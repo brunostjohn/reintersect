@@ -17,6 +17,7 @@ export interface RedisFixtureState {
   readonly expirations: Map<string, number>;
   readonly lists: Map<string, string[]>;
   readonly published: MutableList.MutableList<PublishedRedisMessage>;
+  readonly sets: Map<string, Set<string>>;
   readonly store: Map<string, StoredRedisValue>;
   readonly subscribers: Map<string, Set<RedisSubscriber>>;
   readonly zsets: Map<string, Map<string, number>>;
@@ -26,6 +27,7 @@ export interface RedisTestService {
   readonly getExpirations: Effect.Effect<Map<string, number>>;
   readonly getLists: Effect.Effect<Map<string, string[]>>;
   readonly getPublished: Effect.Effect<Array<PublishedRedisMessage>>;
+  readonly getSets: Effect.Effect<Map<string, Set<string>>>;
   readonly getStore: Effect.Effect<Map<string, StoredRedisValue>>;
   readonly getZsets: Effect.Effect<Map<string, Map<string, number>>>;
 }
@@ -84,6 +86,7 @@ export interface FakeRedisMulti {
   readonly exec: () => Promise<ReadonlyArray<readonly [null, number]>>;
   readonly expire: (key: string, seconds: number) => FakeRedisMulti;
   readonly publish: (channel: string, message: string) => FakeRedisMulti;
+  readonly sadd: (key: string, ...members: string[]) => FakeRedisMulti;
   readonly zadd: (key: string, score: number, member: string) => FakeRedisMulti;
   readonly zrem: (key: string, member: string) => FakeRedisMulti;
 }

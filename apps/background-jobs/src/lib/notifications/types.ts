@@ -4,6 +4,8 @@ import type { ParseError } from "effect/ParseResult";
 import type { LayersProvidedByMainLive } from "@/layers";
 
 export interface Notification {
+  /** Required at runtime when an undigested definition sets `ephemeral: true`. */
+  ephemeralId?: string;
   primaryAction?:
     | {
         label: string;
@@ -51,6 +53,14 @@ export interface CreateUndigestedNotificationJobOptions<
     context: CreateNotificationContext,
   ) => Effect.Effect<Notification, Errors, Dependencies>;
   digest?: undefined;
+  /** Fan out through the realtime stream and Web Push without persisting an inbox row. */
+  ephemeral?: boolean;
+  /** Optional last-moment recipient gate for ephemeral delivery. */
+  filterEphemeralRecipients?: (
+    memberIds: string[],
+    payload: Schema.Schema.Type<Schema.Struct<Fields>>,
+    context: CreateNotificationContext,
+  ) => Effect.Effect<string[], unknown, LayersProvidedByMainLive>;
 }
 export interface CreateDigestedNotificationJobOptions<
   Id extends string,

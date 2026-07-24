@@ -24,6 +24,7 @@ export const useUnreadCounts = () => {
     conversationsQuery.current?.reduce((acc, { unreadCount }) => acc + (unreadCount ?? 0), 0) ?? 0,
   );
   const total = $derived(notifications + conversations);
+  const complete = $derived(notificationsQuery.complete && conversationsQuery.complete);
 
   // Per-circle unread counts for the sidebar circle list, derived from the same
   // filtered set so they can never diverge from the totals above.
@@ -52,6 +53,9 @@ export const useUnreadCounts = () => {
     },
     get total() {
       return total;
+    },
+    get complete() {
+      return complete;
     },
     get circleCounts() {
       return circleCounts;

@@ -1,12 +1,24 @@
 ---
 name: notifications
-description: In-app notification patterns for Reintersect with digested and undigested notifications. Use when creating, modifying, or debugging notifications, digest windows, or notification delivery.
+description: In-app notification creation, persistence, and digest patterns for Reintersect. Use when creating, modifying, or debugging notification definitions, recipients, digest windows, or durable notification rows.
 version: 1.0.0
 ---
 
 # Notifications Skill
 
-This skill covers the in-app notification system in Reintersect, featuring digested (batched) and undigested (immediate) notification patterns.
+This skill covers notification creation in Reintersect, featuring digested (batched), durable
+undigested (immediate), and explicitly ephemeral undigested patterns.
+
+## Scope boundary
+
+This skill owns notification definitions, recipient selection, durable rows, explicit ephemeral
+delivery, Redis foreground delivery, digests, read/delete keys, and the notification-creation
+failure boundary.
+
+For browser subscriptions, VAPID, Web Push payloads and delivery, service-worker display and
+clicks, visible-notification dismissal, push settings, logout cleanup, or Zero wake-up, also read
+the `web-push` skill. Keep that transport contract there instead of duplicating it in this already
+large notification-definition guide.
 
 ## Architecture Overview
 
@@ -85,6 +97,36 @@ export const AddedToCircleNotification = createNotification({
   ),
 });
 ```
+
+### Ephemeral undigested alerts
+
+Set `ephemeral: true` only when the product explicitly wants the immediate Redis stream and Web
+Push alert without a durable home-feed row:
+
+```ts
+export const NewDirectMessageNotification = createNotification({
+  id: "new-direct-message",
+  ephemeral: true,
+  payload: Schema.Struct({ messageId: Schema.String }),
+  membersToNotify,
+  create,
+});
+```
+
+The ordinary notification queue, schema-shaped delivery envelope, recipient resolution, and retry
+boundary remain in use. The undigested runner skips `Notification` persistence and fans the
+ephemeral envelope directly to the recipient stream and Web Push, then finishes. Ephemeral
+definitions cannot be digested and do not appear in the home feed, archive, unread count, or Zero
+notification queries.
+
+Use a stable domain ID for the ephemeral envelope so browser tags collapse any transient overlap.
+Return it as `ephemeralId`; the undigested runner treats a missing ID as a configuration defect
+rather than generating a retry-dependent random ID. Ephemeral envelopes carry
+`data.ephemeral: true` so browser click and badge behavior never assumes a durable row exists.
+Resolve authorized candidate recipients in `membersToNotify`, then use
+`filterEphemeralRecipients` for presence or other last-moment checks after content creation and
+immediately before fanout. A filter failure must fail open when silently losing the alert would be
+worse than an extra notification. Do not create a parallel queue or browser-only event format.
 
 ### Digested (Batched)
 
@@ -372,7 +414,13 @@ interface NotificationContent {
 }
 ```
 
-## Real-Time Delivery
+## Fallback In-App Real-Time Delivery
+
+This Redis/WebSocket stream is the in-app fallback delivery path, not standards-based Web Push.
+Clients with a synchronized Push subscription ignore its display events (the service worker owns
+display; an actively focused dashboard is silent and relies on live unread UI). ToDesktop and
+browsers without synchronized Push use it for visible delivery. Read the `web-push` skill before
+changing when web clients retain or stop this stream.
 
 Notifications are pushed to connected clients via Redis pub/sub:
 

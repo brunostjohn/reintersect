@@ -12,6 +12,15 @@ const ASSET_SIGNED_URL_EXPIRY = Duration.days(7);
 const ASSET_CACHE_MAX_AGE = Duration.subtract(ASSET_SIGNED_URL_EXPIRY, Duration.hours(1));
 const ASSET_CACHE_CONTROL = `private, max-age=${Duration.toSeconds(ASSET_CACHE_MAX_AGE)}`;
 
+const wantsPresignedUrlJson = (query: string | undefined) =>
+  new URLSearchParams(query).get("redirect") === "false";
+
+// Consumed by the dashboard service worker's asset image cache: a
+// credentialed cors fetch may not follow the cross-origin 302 to R2, so the
+// worker asks for the presigned URL as JSON and fetches the object itself.
+const presignedUrlResponse = (file: string) =>
+  HttpServerResponse.unsafeJson({ url: file }, { headers: { "Cache-Control": "no-store" } });
+
 const memberHasAccessToAsset = Effect.fn("asset.memberHasAccessToAsset")(
   function* (memberId: string, assetId: string) {
     const db = yield* PrismaService;
@@ -48,7 +57,8 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
         const request = yield* HttpServerRequest.HttpServerRequest;
 
         // Strip query string before parsing the path to avoid it leaking into the key
-        const key = request.url.split("?")[0].replace("/asset/banner/", "");
+        const [rawPath = "", query] = request.url.split("?");
+        const key = rawPath.replace("/asset/banner/", "");
 
         yield* memberHasAccessToAsset(member.id, key);
 
@@ -58,6 +68,8 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
           expireIn: Duration.toSeconds(ASSET_SIGNED_URL_EXPIRY),
           cacheControl: ASSET_CACHE_CONTROL,
         });
+
+        if (wantsPresignedUrlJson(query)) return presignedUrlResponse(file);
 
         return HttpServerResponse.redirect(file, {
           status: 302,
@@ -76,7 +88,8 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
         const request = yield* HttpServerRequest.HttpServerRequest;
 
         // Strip query string before parsing the path to avoid it leaking into the key
-        const path = request.url.split("?")[0].replace("/asset/image/", "");
+        const [rawPath = "", query] = request.url.split("?");
+        const path = rawPath.replace("/asset/image/", "");
         const [id] = path.split("/");
 
         yield* Effect.annotateCurrentSpan("asset.id", id);
@@ -110,6 +123,8 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
           expireIn: Duration.toSeconds(ASSET_SIGNED_URL_EXPIRY),
           cacheControl: ASSET_CACHE_CONTROL,
         });
+
+        if (wantsPresignedUrlJson(query)) return presignedUrlResponse(file);
 
         return HttpServerResponse.redirect(file, {
           status: 302,

@@ -30,6 +30,7 @@ export const makeRedisConnection = ({
         state.store.clear();
         state.zsets.clear();
         state.lists.clear();
+        state.sets.clear();
         state.expirations.clear();
         MutableList.reset(state.published);
         return "OK" as const;
@@ -74,9 +75,45 @@ export const makeRedisConnection = ({
         values.write({ key, now: Date.now(), ttlSeconds, value });
         return "OK" as const;
       }),
+    sadd: (key: string, ...members: string[]) =>
+      command("sadd", () => {
+        const set = state.sets.get(key) ?? new Set<string>();
+        const initialSize = set.size;
+        members.forEach((member) => {
+          set.add(member);
+        });
+        state.sets.set(key, set);
+        return set.size - initialSize;
+      }),
+    smembers: (key: string) =>
+      command("smembers", () => Array.fromIterable(state.sets.get(key) ?? [])),
+    spop: (key: string, count: number) =>
+      command("spop", () => {
+        const set = state.sets.get(key);
+        if (set === undefined) return Array.empty<string>();
+
+        const selected = pipe(set, Array.fromIterable, Array.take(count));
+        selected.forEach((member) => {
+          set.delete(member);
+        });
+        if (set.size === 0) {
+          state.sets.delete(key);
+          state.expirations.delete(key);
+        }
+
+        return selected;
+      }),
     unlink: (...keys: ReadonlyArray<string>) =>
       command("unlink", () =>
-        Array.reduce(keys, 0, (removed, key) => (state.store.delete(key) ? removed + 1 : removed)),
+        Array.reduce(keys, 0, (removed, key) => {
+          const deleted =
+            state.store.delete(key) ||
+            state.lists.delete(key) ||
+            state.sets.delete(key) ||
+            state.zsets.delete(key);
+          state.expirations.delete(key);
+          return deleted ? removed + 1 : removed;
+        }),
       ),
     zadd: (key: string, score: number, member: string) =>
       command("zadd", () => {

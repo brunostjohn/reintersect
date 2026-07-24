@@ -1,0 +1,293 @@
+import { cleanup, render } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import FallbackNotificationStream from "$lib/components/ui/FallbackNotificationStream.svelte";
+
+const mocks = vi.hoisted(() => ({
+  closeBrowserNotificationsByIds: vi.fn(),
+  closeNotification: vi.fn(),
+  dockBounce: vi.fn(),
+  focus: false,
+  getBrowserNotificationIds: vi.fn<() => Promise<string[]>>(),
+  idle: false,
+  isDesktop: false,
+  isReading: false,
+  lastBrowserNotification: undefined as { onclick: (() => void) | null } | undefined,
+  mutate: vi.fn(),
+  notification: vi.fn(),
+  order: [] as string[],
+  pushSubscribed: false,
+  reconcilePushNotifications: vi.fn(),
+  setNotificationStreamReady: vi.fn(),
+  startSubscription: vi.fn(),
+  subscriber: undefined as ((event: unknown) => void) | undefined,
+  toast: vi.fn(),
+  unsubscribe: vi.fn(),
+  wakeUp: vi.fn(),
+}));
+
+vi.mock("@reintersect/effect-atom-svelte", () => ({
+  Result: {
+    getOrElse: (event: { _tag?: string; value?: unknown }) =>
+      event?._tag === "Success" ? event.value : undefined,
+  },
+  useAtom: () => [
+    {
+      subscribe: (subscriber: (event: unknown) => void) => {
+        mocks.subscriber = subscriber;
+        return mocks.unsubscribe;
+      },
+    },
+    mocks.startSubscription,
+  ],
+}));
+
+vi.mock("@reintersect/zero", () => ({
+  mutators: {
+    notifications: {
+      changeReadStatus: vi.fn(),
+    },
+  },
+}));
+
+vi.mock("@todesktop/client-core", () => ({
+  app: {
+    dock: { bounce: mocks.dockBounce },
+    focus: vi.fn(),
+  },
+  nativeWindow: { flashFrame: vi.fn() },
+  platform: { os: { getOSPlatform: () => "darwin" } },
+}));
+
+vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+vi.mock("$lib/components/notifications/GlobalNotificationDisplay.svelte", () => ({
+  default: {},
+}));
+vi.mock("$lib/components/notifications/readContext.svelte", () => ({
+  useNotificationReadContext: () => ({
+    isReading: () => mocks.isReading,
+  }),
+}));
+vi.mock("$lib/components/notifications/subscription", () => ({
+  notificationSubscriptionAtom: {},
+}));
+vi.mock("$lib/components/zero", () => ({
+  useZero: () => ({ mutate: mocks.mutate, wakeUp: mocks.wakeUp }),
+}));
+vi.mock("$lib/effect", () => ({
+  PushRPCClient: {},
+  ReintersectClientRuntime: { runPromise: mocks.reconcilePushNotifications },
+}));
+vi.mock("$lib/hooks", () => ({
+  useIsDesktop: () => ({
+    get current() {
+      return mocks.isDesktop;
+    },
+  }),
+  useWindowFocus: () => ({
+    get value() {
+      return mocks.focus;
+    },
+  }),
+}));
+vi.mock("$lib/pushNotifications", () => ({
+  closeBrowserNotificationsByIds: mocks.closeBrowserNotificationsByIds,
+  getBrowserNotificationIds: mocks.getBrowserNotificationIds,
+  isEphemeralNotificationData: (data: unknown) =>
+    typeof data === "object" && data !== null && "ephemeral" in data && data.ephemeral === true,
+  toBrowserNotificationArgs: () => ["New notification", { body: "Body" }],
+  usePushNotifications: () => ({
+    get isSubscribed() {
+      return mocks.pushSubscribed;
+    },
+  }),
+}));
+vi.mock("$lib/realtimeActivity", () => ({
+  useRealtimeActivity: () => ({
+    get isUserIdle() {
+      return mocks.idle;
+    },
+    setNotificationStreamReady: mocks.setNotificationStreamReady,
+  }),
+}));
+vi.mock("svelte-sonner", () => ({
+  toast: { custom: mocks.toast },
+}));
+
+class TestNotification {
+  static permission: NotificationPermission = "granted";
+  onclick: (() => void) | null = null;
+  close = mocks.closeNotification;
+
+  constructor(...args: unknown[]) {
+    mocks.order.push("notification");
+    mocks.notification(...args);
+    mocks.lastBrowserNotification = this;
+  }
+}
+
+const notification = {
+  id: "notification-1",
+  readKeys: ["conversation::member-1"],
+  redirectUrl: "/notifications/notification-1",
+};
+
+const emitStreamEvent = (value: unknown) => {
+  mocks.subscriber?.({ _tag: "Success", value, waiting: true });
+};
+
+describe("FallbackNotificationStream", () => {
+  beforeEach(() => {
+    mocks.focus = false;
+    mocks.idle = false;
+    mocks.isDesktop = false;
+    mocks.isReading = false;
+    mocks.lastBrowserNotification = undefined;
+    mocks.order.length = 0;
+    mocks.pushSubscribed = false;
+    mocks.subscriber = undefined;
+    mocks.getBrowserNotificationIds.mockResolvedValue([]);
+    mocks.reconcilePushNotifications.mockResolvedValue({ activeIds: [] });
+    TestNotification.permission = "granted";
+    window.history.replaceState({}, "", "/notifications");
+    mocks.wakeUp.mockImplementation(() => {
+      mocks.order.push("wakeUp");
+    });
+    vi.stubGlobal("Notification", TestNotification);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("advertises focus delivery only while the notification stream is live", async () => {
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent({ kind: "notificationReady" });
+    expect(mocks.setNotificationStreamReady).toHaveBeenLastCalledWith(true);
+
+    mocks.subscriber?.({ _tag: "Failure", waiting: false });
+    expect(mocks.setNotificationStreamReady).toHaveBeenLastCalledWith(false);
+  });
+
+  it("ignores stream events entirely while push is subscribed", async () => {
+    mocks.pushSubscribed = true;
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(notification);
+    mocks.focus = true;
+    emitStreamEvent(notification);
+
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.wakeUp).not.toHaveBeenCalled();
+  });
+
+  it("shows an in-app toast in an active focused tab", async () => {
+    mocks.focus = true;
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(notification);
+
+    expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.wakeUp).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledOnce();
+  });
+
+  it("suppresses the in-app toast while reading the notification target", async () => {
+    mocks.focus = true;
+    mocks.isReading = true;
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(notification);
+
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(mocks.notification).not.toHaveBeenCalled();
+  });
+
+  it("sends a system notification when the focused tab is idle", async () => {
+    mocks.focus = true;
+    mocks.idle = true;
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(notification);
+
+    expect(mocks.notification).toHaveBeenCalledOnce();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it("wakes Zero after delivering a browser notification", async () => {
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(notification);
+
+    expect(mocks.notification).toHaveBeenCalledExactlyOnceWith("New notification", {
+      body: "Body",
+    });
+    expect(mocks.wakeUp).toHaveBeenCalledOnce();
+    expect(mocks.order).toEqual(["notification", "wakeUp"]);
+  });
+
+  it("does not wake Zero when browser notification permission is denied", async () => {
+    TestNotification.permission = "denied";
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(notification);
+
+    expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.wakeUp).not.toHaveBeenCalled();
+  });
+
+  it("keeps the fallback for ToDesktop and requests attention while unfocused", async () => {
+    mocks.isDesktop = true;
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(notification);
+
+    expect(mocks.notification).toHaveBeenCalledOnce();
+    expect(mocks.wakeUp).toHaveBeenCalledOnce();
+    expect(mocks.dockBounce).toHaveBeenCalledOnce();
+  });
+
+  it("reconciles visible browser notifications when mounted focused", async () => {
+    mocks.focus = true;
+    mocks.getBrowserNotificationIds.mockResolvedValue(["notification-1", "notification-2"]);
+    mocks.reconcilePushNotifications.mockResolvedValue({ activeIds: ["notification-1"] });
+
+    render(FallbackNotificationStream);
+
+    await vi.waitFor(() =>
+      expect(mocks.closeBrowserNotificationsByIds).toHaveBeenCalledExactlyOnceWith([
+        "notification-2",
+      ]),
+    );
+  });
+
+  it("does not mutate a durable row when a transient DM system notification is clicked", async () => {
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent({
+      ...notification,
+      data: { ephemeral: true },
+      notificationType: "new-direct-message",
+    });
+    mocks.lastBrowserNotification?.onclick?.();
+
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(mocks.closeNotification).toHaveBeenCalledOnce();
+    expect(mocks.closeBrowserNotificationsByIds).toHaveBeenCalledExactlyOnceWith([
+      "notification-1",
+    ]);
+  });
+});

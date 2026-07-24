@@ -96,6 +96,27 @@ const invalidateSubsCache = (referenceId: string) =>
     ReintersectRuntime.runPromise,
   );
 
+const resolveCrossSubDomainCookies = () => {
+  if (!dev) {
+    return {
+      enabled: true,
+      domain: "reintersect.com",
+    };
+  }
+
+  if (
+    appUrl === "https://dashboard.reintersect.localhost:1355" &&
+    backendUrl === "https://api.reintersect.localhost:1355"
+  ) {
+    return {
+      enabled: true,
+      domain: "reintersect.localhost",
+    };
+  }
+
+  return undefined;
+};
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
@@ -557,12 +578,7 @@ export const auth = betterAuth({
   },
   advanced: {
     generateId: () => createId(),
-    crossSubDomainCookies: !dev
-      ? {
-          enabled: true,
-          domain: "reintersect.com",
-        }
-      : undefined,
+    crossSubDomainCookies: resolveCrossSubDomainCookies(),
   },
   basePath: "/auth",
   baseURL: `${backendUrl}`,
@@ -578,6 +594,7 @@ export const auth = betterAuth({
         "https://panopticon.reintersect.com",
       ]
     : [
+        appUrl,
         `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`,
         "https://app.reintersect.com",
         "com.reintersect.desktop://",

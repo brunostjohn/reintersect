@@ -6,13 +6,14 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import Trash from "@lucide/svelte/icons/trash";
-  import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
   import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
+  import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
   import { useZero } from "$lib/components/zero";
   import { useCommentSubscription } from "$lib/hooks";
+  import { getReplyPermalink, getReplyShareData } from "$lib/sharing";
 
   interface Props {
     reply:
@@ -68,13 +69,14 @@
   const subscription = useCommentSubscription(() => ({ commentId: commentIdToSubscribe }));
 
   const handleCopyLink = () => {
-    const hash = formatReplyPermalinkHash({
-      parentReplyId: isSubReply ? subreply.repliesToId : undefined,
-      replyId: maybeReply.id,
-    });
-
     navigator.clipboard.writeText(
-      `${window.location.origin}/circles/${teamSlug}/conversation/${reply.postId}${hash}`,
+      getReplyPermalink({
+        origin: window.location.origin,
+        parentReplyId: isSubReply ? subreply.repliesToId : undefined,
+        postId: reply.postId,
+        replyId: maybeReply.id,
+        teamSlug,
+      }),
     );
   };
 
@@ -121,6 +123,17 @@
     <LinkIcon class="mr-2 size-4" />
     Copy reply link
   </DropdownContextMenu.Item>
+  <SharePermalinkMenuItem
+    label="Share reply"
+    getShareData={() =>
+      getReplyShareData({
+        origin: window.location.origin,
+        parentReplyId: isSubReply ? subreply.repliesToId : undefined,
+        postId: reply.postId,
+        replyId: maybeReply.id,
+        teamSlug,
+      })}
+  />
   <DropdownContextMenu.Item closeOnSelect onSelect={handleToggleSubscription}>
     {#if subscription.isSubscribed}
       <BellOff class="mr-2 size-4" />

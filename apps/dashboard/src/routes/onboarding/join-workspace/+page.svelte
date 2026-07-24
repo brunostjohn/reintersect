@@ -9,18 +9,20 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { auth, handleSignOut } from "$lib/authClient";
+  import { auth } from "$lib/authClient";
   import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { eq, InviteRPCClient, WorkspaceRPCClient } from "$lib/effect";
   import { BetterAuthClientError } from "$lib/effect/errors";
   import { useTitle } from "$lib/hooks";
+  import { createLogoutMutation } from "$lib/logout";
   import { dev, wrapApollo } from "$lib/utils";
 
   const pendingInviteStorageKey = "reintersect::pendingInviteId";
 
   const qc = useQueryClient();
   const authQuery = createAuthQuery();
+  const logoutMutation = createLogoutMutation();
   const inviteId = page.state.inviteId ?? localStorage.getItem(pendingInviteStorageKey);
 
   const inviteQuery = createQuery(() =>
@@ -54,9 +56,9 @@
     titleStore.title = "Join workspace | Reintersect";
   });
 
-  const signOut = async () => {
+  const signOut = () => {
     localStorage.removeItem(pendingInviteStorageKey);
-    await handleSignOut(qc);
+    logoutMutation.mutate();
   };
 
   const joinWorkspaceMutation = createMutation(() =>
@@ -140,7 +142,7 @@
         <Button
           class="w-full bg-brand-600 text-white transition-colors hover:bg-brand-700"
           onclick={handleJoin}
-          disabled={joinWorkspaceMutation.isPending}
+          disabled={joinWorkspaceMutation.isPending || logoutMutation.isPending}
           >Join workspace</Button
         >
 
@@ -149,9 +151,14 @@
             type="button"
             class="m-2 flex flex-row items-center justify-center gap-2 rounded-md p-1 hover:bg-accent"
             onclick={signOut}
+            disabled={logoutMutation.isPending || joinWorkspaceMutation.isPending}
           >
             <ArrowLeftIcon class="size-4" />
-            not {authQuery.data?.user?.email}?
+            {#if logoutMutation.isPending}
+              Signing out…
+            {:else}
+              not {authQuery.data?.user?.email}?
+            {/if}
           </button>
         </div>
       </div>

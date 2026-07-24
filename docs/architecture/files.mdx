@@ -13,8 +13,8 @@ Backend file flows use S3-compatible object storage, currently wired through Clo
 | `FileApi` | `GET /files/download/:id` | Requires `PaidMiddleware`, verifies access with `hasAccessToFile`, and returns a presigned download URL (powers the in-place Download button on file and image blocks). |
 | `FileApi` | `POST /files/link/:id` | Requires `PaidMiddleware`, verifies access with `prepareFileDownload`, mints an opaque share ID in Redis, and returns `{ shareId, fileName, mimeType }` (powers Copy link). |
 | `FileApi` | `POST /files/link/:shareId/resolve` | Requires `AuthMiddleware`, resolves the share ID, checks the file's workspace has a billable subscription, authorizes the requester as an active member of that workspace, charges their bandwidth policy, and returns a fresh five-minute presigned URL. Sensitive failures use the same `NotFoundError`. |
-| `AssetApi` | `GET /asset/banner/*` | Validates team banner access and redirects to a signed or CDN URL. |
-| `AssetApi` | `GET /asset/image/*` | Validates uploaded image access and redirects to a signed or CDN URL. |
+| `AssetApi` | `GET /asset/banner/*` | Validates team banner access and redirects to a signed or CDN URL. With `?redirect=false`, returns the signed URL as `no-store` JSON for the dashboard service worker's image cache. |
+| `AssetApi` | `GET /asset/image/*` | Validates uploaded image access and redirects to a signed or CDN URL. With `?redirect=false`, returns the signed URL as `no-store` JSON for the dashboard service worker's image cache. |
 
 Upload, download, and link routes enforce a `2GB/hour/member` rate limit (link resolution charges the requester's bucket, so shared links count against each downloader; resolve additionally caps lookup attempts per user per hour to throttle slug enumeration). Asset signed URLs expire after `7` days. Asset redirects and their private object responses carry the same browser cache policy, expiring one hour before the signature, so remounting a rendered image can reuse the cached object without revalidation.
 

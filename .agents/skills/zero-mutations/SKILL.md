@@ -83,14 +83,20 @@ import { defineServerEffectMutator } from "@/zero/effect/server";
 export const articleServerMutators = {
   rename: defineServerEffectMutator(
     Schema.Struct({ id: Cuid2Schema, title: Schema.Trim.pipe(Schema.nonEmptyString()) }),
-    Effect.fn("article.rename.server")(function* ({ args, ctx }) {
+    Effect.fn("article.rename.server")(function* ({
+      args: { id, title, ...restArgs },
+      ctx,
+    }) {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
 
-      yield* articleClientMutators.rename.effect({ args, ctx });
+      yield* articleClientMutators.rename.effect({
+        args: { id, title, ...restArgs },
+        ctx,
+      });
 
       const article = yield* tx
-        .run(builder.teamMessageBoardPost.where("id", "=", args.id).one())
+        .run(builder.teamMessageBoardPost.where("id", "=", id).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
       const session = analytics.sessionFromCtx(ctx, { circleId: article.teamId });
@@ -108,12 +114,32 @@ export const articleServerMutators = {
 Rules:
 
 - Keep authoritative authorization and domain validation in the server override.
+- When an override consumes individual mutation fields, destructure them at the handler boundary,
+  for example
+  `({ args: { id, isRead, ...restArgs }, ctx })`, and explicitly reconstruct
+  `{ id, isRead, ...restArgs }` when forwarding to the shared client effect. Do not repeatedly read
+  `args.foo` or forward an opaque object after consuming part of it. A true untouched pass-through
+  does not need gratuitous destructuring.
 - Reuse `clientMutators.<resource>.<action>.effect({ args, ctx })` for the transactional write.
 - Register irreversible external work with `defer(...)`. The Zero service flushes deferred effects only after commit.
 - Never perform notifications, analytics, indexing, storage changes, or job publication inside the database transaction.
 - Deferred failures are observable post-commit failures; they cannot roll back the committed mutation.
 - Keep service acquisition together, then leave a blank line before operational yields.
 - Register the override statically in `apps/backend/src/mutations/server/index.ts`.
+
+When a deferred job should run only for one mutation outcome, compose the condition in the Effect
+pipeline instead of branching around the scheduling Effect:
+
+```ts
+yield* schedule("job-id", {
+  payload,
+}).pipe(
+  defer,
+  Effect.when(() => shouldSchedule),
+);
+```
+
+Keep `defer` before `Effect.when` so the selected scheduling Effect retains post-commit ownership.
 
 ## Dashboard handling
 

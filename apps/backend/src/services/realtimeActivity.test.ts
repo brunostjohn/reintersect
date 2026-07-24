@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { memberFocusedRedisKey, messageViewingRedisKey } from "@reintersect/effect/schema";
 import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer, TestClock } from "effect";
 import {
@@ -229,6 +230,50 @@ describe("RealtimeActivityService", () => {
       expect(published[0]?.message).toBe(
         JSON.stringify({ scopeKey: "messages:dm:alice:bob:typing" }),
       );
+    }).pipe(Effect.provide(ActivityTestLayer)),
+  );
+
+  it.effect("tracks DM viewing per tab without publishing broker invalidations", () =>
+    Effect.gen(function* () {
+      const activity = yield* RealtimeActivityService;
+      const redis = yield* RedisTest;
+      const firstTab = { memberId: "alice", connectionId: "c1" };
+      const secondTab = { memberId: "alice", connectionId: "c2" };
+      const key = messageViewingRedisKey("alice", "bob");
+
+      yield* activity.pulseMessageViewing({ memberId: "bob", actor: firstTab });
+      yield* activity.pulseMessageViewing({ memberId: "bob", actor: secondTab });
+
+      expect((yield* redis.getZsets).get(key)?.size).toBe(2);
+      expect(yield* redis.getPublished).toStrictEqual([]);
+
+      yield* activity.stopMessageViewing({ memberId: "bob", actor: firstTab });
+      expect((yield* redis.getZsets).get(key)?.size).toBe(1);
+
+      yield* activity.stopMessageViewing({ memberId: "bob", actor: secondTab });
+      expect((yield* redis.getZsets).get(key)?.size).toBe(0);
+    }).pipe(Effect.provide(ActivityTestLayer)),
+  );
+
+  it.effect("tracks focused dashboard presence per tab", () =>
+    Effect.gen(function* () {
+      const activity = yield* RealtimeActivityService;
+      const redis = yield* RedisTest;
+      const firstTab = { memberId: "alice", connectionId: "c1" };
+      const secondTab = { memberId: "alice", connectionId: "c2" };
+      const key = memberFocusedRedisKey("alice");
+
+      yield* activity.pulseFocused({ actor: firstTab });
+      yield* activity.pulseFocused({ actor: secondTab });
+
+      expect((yield* redis.getZsets).get(key)?.size).toBe(2);
+      expect(yield* redis.getPublished).toStrictEqual([]);
+
+      yield* activity.stopFocused({ actor: firstTab });
+      expect((yield* redis.getZsets).get(key)?.size).toBe(1);
+
+      yield* activity.stopFocused({ actor: secondTab });
+      expect((yield* redis.getZsets).get(key)?.size).toBe(0);
     }).pipe(Effect.provide(ActivityTestLayer)),
   );
 

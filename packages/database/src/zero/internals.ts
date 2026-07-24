@@ -30,6 +30,7 @@ export type {
 } from "../../node_modules/@rocicorp/zero/out/zql/src/query/query-delegate";
 export type { QueryDefinitionFunction } from "../../node_modules/@rocicorp/zero/out/zql/src/query/query-registry";
 export { assert, unreachable } from "../../node_modules/@rocicorp/zero/out/shared/src/asserts";
+export { getDocumentVisibilityWatcher } from "../../node_modules/@rocicorp/zero/out/shared/src/document-visible";
 export { deepEqual } from "../../node_modules/@rocicorp/zero/out/shared/src/json";
 export { createSilentLogContext } from "../../node_modules/@rocicorp/zero/out/shared/src/logging-test-utils";
 export { must } from "../../node_modules/@rocicorp/zero/out/shared/src/must";

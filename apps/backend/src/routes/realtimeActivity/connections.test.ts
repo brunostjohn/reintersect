@@ -1,7 +1,11 @@
 import type { ActivityStreamEvent } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
-import { activityScopeKey } from "@reintersect/effect/schema";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import {
+  activityScopeKey,
+  memberFocusedRedisKey,
+  messageViewingRedisKey,
+} from "@reintersect/effect/schema";
+import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
 import { type Context, Effect, Layer, Mailbox, Option } from "effect";
 import { RealtimeActivityService } from "@/services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "@/services/realtimeActivityAccessCache";
@@ -66,19 +70,28 @@ describe("realtime activity connection registry", () => {
     Effect.gen(function* () {
       const registry = yield* makeConnectionRegistry(brokerStub);
       const activity = yield* RealtimeActivityService;
+      const redis = yield* RedisTest;
       const state = yield* registerConnection(registry, 1, aliceSession);
 
       state.activeTyping = { scopeKey: activityScopeKey(postScope, "alice"), scope: postScope };
       yield* activity.pulseTyping({ scope: postScope, actor: actorFor(state), orgId: ORG_ID });
+      state.focused = true;
+      yield* activity.pulseFocused({ actor: actorFor(state) });
       state.viewingPostId = POST_ID;
       yield* activity.pulseViewing({ postId: POST_ID, actor: actorFor(state), orgId: ORG_ID });
+      state.viewingDmMemberId = "bob";
+      yield* activity.pulseMessageViewing({ memberId: "bob", actor: actorFor(state) });
 
       yield* registry.cleanupConnection(1, state);
 
       expect(state.activeTyping).toBeNull();
+      expect(state.focused).toBe(false);
       expect(state.viewingPostId).toBeNull();
+      expect(state.viewingDmMemberId).toBeNull();
       expect(yield* activity.typingSnapshot(postScope, "bob")).toStrictEqual([]);
       expect(yield* activity.viewingSnapshot(POST_ID, "bob")).toStrictEqual([]);
+      expect((yield* redis.getZsets).get(messageViewingRedisKey("alice", "bob"))?.size).toBe(0);
+      expect((yield* redis.getZsets).get(memberFocusedRedisKey("alice"))?.size).toBe(0);
       expect(registry.get(1, aliceSession)).toStrictEqual(Option.none());
     }).pipe(Effect.provide(RegistryTestLayer)),
   );

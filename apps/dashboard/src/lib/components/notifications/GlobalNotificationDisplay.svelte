@@ -4,37 +4,31 @@
   import Bell from "@lucide/svelte/icons/bell";
   import { cn } from "@reintersect/ui/utils";
   import { Debounced } from "runed";
-  import { createEventDispatcher } from "svelte";
   import { workflowIdToIconMap } from "$lib/components/notifications/NotificationItem.svelte";
   import { useNotificationTargetPrefetch } from "$lib/components/notifications/useNotificationTargetPrefetch.svelte";
   import { DASHBOARD_URL } from "$lib/constants";
-
-  const dispatch = createEventDispatcher();
 
   interface Props {
     notification: Omit<
       QueryResultType<typeof queries.notifications.list>[number],
       "primaryActionIsCompleted" | "secondaryActionIsCompleted"
     >;
+    closeToast?: () => void;
   }
 
-  const { notification }: Props = $props();
+  const { notification, closeToast }: Props = $props();
 
   useNotificationTargetPrefetch(() => notification.redirectUrl);
 
   const Icon = $derived(
-    workflowIdToIconMap[(notification?.data as Record<string, string>)?.workflow ?? ""],
+    workflowIdToIconMap[(notification.data as Record<string, string>)?.workflow ?? ""],
   );
 
   let toastParent = $state<HTMLDivElement>();
 
   const getToastParent = () => toastParent?.parentElement;
 
-  const isParentSwiping = () => {
-    const parent = getToastParent();
-
-    return parent?.dataset.swiping === "true";
-  };
+  const isParentSwiping = () => getToastParent()?.dataset.swiping === "true";
 
   let swiping = $state(false);
 
@@ -64,7 +58,7 @@
                   !notification.isArchived &&
                   !notification.isSnoozed
                 ),
-              }
+              },
             )}
           >
             <Icon />
@@ -99,18 +93,15 @@
   {#if notification.redirectUrl}
     <a
       class="contents"
-      href={notification.redirectUrl?.replace(DASHBOARD_URL, "")}
-      onclick={(e) => {
+      href={notification.redirectUrl.replace(DASHBOARD_URL, "")}
+      onclick={(event) => {
         if (isParentSwipingRef.current) {
-          e.preventDefault();
-          e.stopPropagation();
+          event.preventDefault();
+          event.stopPropagation();
           return;
         }
 
-        if (!isParentSwipingRef.current) {
-          // $notificationReadMutation.mutate(notification);
-          dispatch("closeToast");
-        }
+        closeToast?.();
       }}
       onmousedown={() => {
         swiping = isParentSwiping();

@@ -1,4 +1,4 @@
-import type { Notification } from "@reintersect/effect/schema";
+import type { Notification, NotificationStreamEvent } from "@reintersect/effect/schema";
 import { Atom, Registry, Result } from "@reintersect/effect-atom-svelte";
 import { Effect, Layer, Mailbox, type Stream } from "effect";
 import { describe, expect, it } from "vitest";
@@ -29,22 +29,24 @@ describe("notificationSubscriptionAtom", () => {
   it("emits each new notification instead of repeating the first one", async () => {
     const first = makeNotification("notification-1");
     const second = makeNotification("notification-2");
-    const mailbox = await Effect.runPromise(Mailbox.make<Notification>());
+    const mailbox = await Effect.runPromise(Mailbox.make<NotificationStreamEvent>());
     function client(
       _tag: "ListenNotifications",
       _payload: ListenNotificationsPayload,
       options: { readonly asMailbox: true },
-    ): Effect.Effect<Mailbox.Mailbox<Notification>>;
+    ): Effect.Effect<Mailbox.Mailbox<NotificationStreamEvent>>;
     function client(
       _tag: "ListenNotifications",
       _payload: ListenNotificationsPayload,
       options?: { readonly asMailbox?: false },
-    ): Stream.Stream<Notification>;
+    ): Stream.Stream<NotificationStreamEvent>;
     function client(
       _tag: "ListenNotifications",
       _payload: ListenNotificationsPayload,
       options?: { readonly asMailbox?: boolean },
-    ): Effect.Effect<Mailbox.Mailbox<Notification>> | Stream.Stream<Notification> {
+    ):
+      | Effect.Effect<Mailbox.Mailbox<NotificationStreamEvent>>
+      | Stream.Stream<NotificationStreamEvent> {
       return options?.asMailbox ? Effect.succeed(mailbox) : Mailbox.toStream(mailbox);
     }
     const registry = Registry.make({
@@ -57,8 +59,8 @@ describe("notificationSubscriptionAtom", () => {
     });
     const received: Notification[] = [];
     const unsubscribe = registry.subscribe(notificationSubscriptionAtom, (event) => {
-      const notification = Result.getOrElse(event, () => undefined);
-      if (notification) received.push(notification);
+      const streamEvent = Result.getOrElse(event, () => undefined);
+      if (streamEvent && !("kind" in streamEvent)) received.push(streamEvent);
     });
 
     registry.set(notificationSubscriptionAtom, void 0);

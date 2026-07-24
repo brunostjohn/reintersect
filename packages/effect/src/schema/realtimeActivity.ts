@@ -1,7 +1,11 @@
-import { Schema } from "effect";
+import { Duration, Schema } from "effect";
 
 export const OBSERVED_ACTIVITY_POSTS_CAP = 30;
 export const WATCHED_ACTIVITY_TYPING_SCOPES_CAP = 30;
+export const REALTIME_ACTIVITY_FOCUS_TTL = Duration.seconds(45);
+export const REALTIME_ACTIVITY_VIEWING_TTL = Duration.seconds(45);
+
+export const REALTIME_ACTIVITY_KEY_PREFIX = "reintersect::presence";
 
 /**
  * Realtime activity scopes.
@@ -91,6 +95,12 @@ export const ActivityStateSchema = Schema.Struct({
     Schema.maxItems(WATCHED_ACTIVITY_TYPING_SCOPES_CAP),
   ),
   viewingPostId: Schema.NullOr(Schema.String),
+  // Rollout compat (owner: Bruno): dashboards built before these fields
+  // existed omit them, and a required decode would kill their presence
+  // streams into a reconnect loop. Remove the defaults once the deploy
+  // that introduced them has saturated.
+  focused: Schema.optionalWith(Schema.Boolean, { default: () => false }),
+  viewingDmMemberId: Schema.optionalWith(Schema.NullOr(Schema.String), { default: () => null }),
 });
 
 export type ActivityState = Schema.Schema.Type<typeof ActivityStateSchema>;
@@ -98,6 +108,16 @@ export type ActivityState = Schema.Schema.Type<typeof ActivityStateSchema>;
 /** Canonical DM pair ordering used in scope keys and Redis keys. */
 export const canonicalDmPair = (memberIdA: string, memberIdB: string): [string, string] =>
   memberIdA < memberIdB ? [memberIdA, memberIdB] : [memberIdB, memberIdA];
+
+/** Redis ZSET shared by both participants while either is actively viewing their DM. */
+export const messageViewingRedisKey = (memberIdA: string, memberIdB: string) => {
+  const [low, high] = canonicalDmPair(memberIdA, memberIdB);
+  return `${REALTIME_ACTIVITY_KEY_PREFIX}::messages::dm::{${low}}:{${high}}::viewing`;
+};
+
+/** Redis ZSET containing the member's focused dashboard connection instances. */
+export const memberFocusedRedisKey = (memberId: string) =>
+  `${REALTIME_ACTIVITY_KEY_PREFIX}::member::{${memberId}}::focused`;
 
 /**
  * Canonical scope key, used as the org-channel invalidation payload and for

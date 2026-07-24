@@ -10,6 +10,9 @@ Effect; web applications use Svelte 5 and SvelteKit; Biome formats and lints the
 
 - Read this file, then any nearer `AGENTS.md` and the skill matching the task.
 - Inspect the current implementation before choosing paths, symbols, schemas, or commands.
+- Treat observed runtime behavior, logs, and successfully reached boundaries as evidence. Reconcile
+  hypotheses with that evidence instead of repeating a generic platform explanation after a later
+  stage has already been observed.
 - Preserve user changes and avoid editing unrelated dirty files.
 - Prefer the smallest coherent change that solves the requested problem.
 - Use `rg` and `rg --files` for discovery and `apply_patch` for manual edits.
@@ -60,6 +63,8 @@ Load the relevant `.agents/skills/<name>/SKILL.md` before acting. Important rout
 | Zero query, mutation, frontend, or scalar work | `zero-queries`, `zero-mutations`, `zero-frontend`, `zero-scalar-check` |
 | Svelte files | `svelte-code-writer` and `svelte5-best-practices` |
 | BullMQ jobs | `background-jobs` |
+| In-app notification creation and digests | `notifications` |
+| Web Push, browser notifications, service-worker clicks, VAPID, dismissal, or Zero wake-up | `web-push` |
 | Better Auth | `better-auth-best-practices` and the matching auth skill |
 | Tests and Playwright | `running-tests`, `playwright-best-practices` |
 | MCP work | `mcp-apps-builder` |
@@ -101,6 +106,12 @@ Correct stale instructions in the same change when they materially affect future
   arbitrary line ranges.
 - Keep abstractions static and searchable. Avoid generated handler registration and dynamic
   indirection where ordinary declarations express the same behavior.
+- Keep one-use logic at its owning declaration. Do not introduce curry-only decoder aliases,
+  one-to-one handler wrappers, test-only implementation exports, pass-through executors, or IIFEs
+  merely to name one expression. Extract code only for reuse or a cohesive, independently testable
+  boundary that materially removes complexity.
+- Do not hand-declare framework-generated ambient modules or types, such as SvelteKit's
+  `$env/static/public`. Fix the owning environment or generation workflow instead.
 
 ### Effect-first code
 
@@ -225,6 +236,9 @@ Start with the narrowest relevant command. Use package scripts instead of invent
 - Backend tests that require secrets run through the repository's Infisical workflow.
 - Use `@effect/vitest` for Effect tests and compare typed failures through `Exit` or Effect equality.
 - Keep tests next to source unless the package has a stronger established convention.
+- A validation failure does not authorize unrelated changes to user-authored configuration,
+  environments, deployment behavior, generated-type ownership, registration, or package-manager
+  state. Diagnose the failing boundary and keep the implementation scope unchanged.
 - Report exactly what ran and any failure or skipped validation.
 
 ## Safety and source control

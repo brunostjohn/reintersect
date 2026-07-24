@@ -6,32 +6,30 @@
   import SquareKanban from "@lucide/svelte/icons/square-kanban";
   import { Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
-  import { useQueryClient } from "@tanstack/svelte-query";
   import { openChangelogPopup } from "featurebase-js";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
-  import { handleSignOut } from "$lib/authClient";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import UserFooterWarnings from "$lib/components/ui/sidebar/warnings/UserFooterWarnings.svelte";
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
-  import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { useZeroQuery } from "$lib/components/zero";
   import { useIsDesktop } from "$lib/hooks";
+  import { createLogoutMutation } from "$lib/logout";
+  import { usePushNotifications } from "$lib/pushNotifications";
   import { wrapApollo } from "$lib/utils";
 
   const isDesktop = useIsDesktop();
-  const qc = useQueryClient();
-  const z = useZero();
+  const pushNotifications = usePushNotifications();
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+  const logoutMutation = createLogoutMutation({
+    unregisterCurrentDevice: () => pushNotifications.unregisterCurrentDevice(),
+  });
 
   let accountMenuOpen = $state(false);
 
   const handleChangelog = () => {
     openChangelogPopup();
     accountMenuOpen = false;
-  };
-
-  const signOut = async () => {
-    await handleSignOut(qc, z);
   };
 
   let intercomOpen = $state(false);
@@ -159,9 +157,13 @@
         <BadgePlus />
         Changelog
       </Dropdown.Item>
-      <Dropdown.Item onSelect={signOut}>
+      <Dropdown.Item disabled={logoutMutation.isPending} onSelect={() => logoutMutation.mutate()}>
         <LogOut />
-        Sign out
+        {#if logoutMutation.isPending}
+          Signing out…
+        {:else}
+          Sign out
+        {/if}
       </Dropdown.Item>
     </Dropdown.Content>
   </Dropdown.Root>

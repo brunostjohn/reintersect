@@ -1,13 +1,14 @@
-import type { NotificationKey } from "@reintersect/effect/schema";
-import type { ChainableCommander, Cluster, Redis } from "ioredis";
-import type { Notification } from "./types";
+import type { NotificationEncoded, NotificationKey } from "@reintersect/effect/schema";
+import type { ChainableCommander } from "ioredis";
+import type { Notification as NotificationContent } from "./types";
 import { PrismaService } from "@reintersect/database";
-import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
-import { NotificationSchema } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { captureException } from "@sentry/bun";
-import { Array, Effect, pipe, Schema } from "effect";
+import { Array, Effect, pipe, Record, Schema } from "effect";
 import { stringify } from "superjson";
+import { queuePushNotificationDismissals } from "./pushDismissals";
+import { tryPipeline } from "./redis";
+import { sendNewNotificationPushes } from "./webPush";
 
 export const DigestPayloadSchema = Schema.Struct({
   memberId: Schema.String,
@@ -15,36 +16,34 @@ export const DigestPayloadSchema = Schema.Struct({
   payload: Schema.Any,
 });
 
-export const tryRedis = Effect.fn(function* <T>(fn: (redis: Redis | Cluster) => Promise<T>) {
-  const redis = yield* RedisClientService;
-
-  return yield* Effect.tryPromise({
-    try: async () => await fn(redis.getConnection),
-    catch: (error) =>
-      new RedisError({
-        cause: new RedisGenericCause({ message: "Redis operation failed", originalError: error }),
-      }),
-  });
-});
-
-export const tryPipeline = <Ret>(
-  fn: (txn: ChainableCommander) => Promise<Ret>,
-  txn: ChainableCommander,
-) =>
-  Effect.tryPromise({
-    try: async () => await fn(txn),
-    catch: (error) =>
-      new RedisError({
-        cause: new RedisGenericCause({
-          message: "Redis pipeline operation failed",
-          originalError: error,
-        }),
-      }),
-  });
-
 export const notificationKey = (memberId: string) => `reintersect::notifications::{${memberId}}`;
-export const serializeNotification = (notification: unknown) =>
-  stringify(Schema.decodeUnknownSync(NotificationSchema)(notification));
+
+export const publishNotifications = Effect.fn("notifications.publishNotifications")(function* (
+  notifications: ReadonlyArray<NotificationEncoded>,
+  txn?: ChainableCommander,
+) {
+  const redis = yield* RedisClientService;
+  const pipeline = txn ?? redis.getConnection.pipeline();
+
+  yield* Effect.forEach(notifications, (notification) =>
+    Effect.try(() =>
+      pipeline.publish(notificationKey(notification.memberId), stringify(notification)),
+    ).pipe(
+      Effect.catchAll((cause) =>
+        Effect.sync(() => captureException(cause)).pipe(
+          Effect.zipRight(
+            Effect.logError("Failed to serialize notification for publish", {
+              cause,
+              notificationId: notification.id,
+            }),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  if (!txn) yield* tryPipeline(async () => await pipeline.exec(), pipeline);
+});
 
 export const createNotifications = Effect.fn("notifications.createNotifications")(function* (
   memberIds: string[],
@@ -60,11 +59,10 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     tags,
     deleteKeys,
     readKeys,
-  }: Notification & { notificationType: string },
+  }: NotificationContent & { notificationType: string },
   txn?: ChainableCommander,
 ) {
   const db = yield* PrismaService;
-  const redis = yield* RedisClientService;
 
   const notifications = yield* db.notification.createManyAndReturn({
     data: pipe(
@@ -89,30 +87,8 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     ),
   });
 
-  const pipeline = txn ?? redis.getConnection.pipeline();
-
-  yield* Effect.forEach(notifications, (notification) =>
-    Effect.try({
-      try: () =>
-        pipeline.publish(
-          notificationKey(notification.memberId),
-          serializeNotification(notification),
-        ),
-      catch: (error) => {
-        captureException(error);
-        return error;
-      },
-    }).pipe(
-      Effect.catchAll((cause) =>
-        Effect.logError("Failed to serialize notification for publish", {
-          cause,
-          notificationId: notification.id,
-        }),
-      ),
-    ),
-  );
-
-  if (!txn) yield* tryPipeline(async () => await pipeline.exec(), pipeline);
+  yield* publishNotifications(notifications, txn);
+  yield* sendNewNotificationPushes(notifications);
 });
 
 export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDeleteKey")(
@@ -126,6 +102,11 @@ export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDe
       },
       select: {
         id: true,
+        member: {
+          select: {
+            userId: true,
+          },
+        },
       },
     });
 
@@ -135,7 +116,15 @@ export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDe
       return;
     }
 
-    const notificationIds = notifications.map(({ id }) => id);
+    const notificationIds = pipe(
+      notifications,
+      Array.map(({ id }) => id),
+    );
+    const notificationsByUser = pipe(
+      notifications,
+      Array.groupBy(({ member }) => member.userId),
+      Record.toEntries,
+    );
 
     yield* db.notification.deleteMany({
       where: {
@@ -146,6 +135,26 @@ export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDe
     });
 
     yield* Effect.log({ notificationIds }, "Deleted notifications");
+
+    yield* Effect.forEach(
+      notificationsByUser,
+      ([userId, userNotifications]) =>
+        queuePushNotificationDismissals(
+          userId,
+          pipe(
+            userNotifications,
+            Array.map(({ id }) => id),
+          ),
+        ).pipe(
+          Effect.catchAll(() =>
+            Effect.logError("Failed to queue deleted push notification dismissals", {
+              notificationCount: userNotifications.length,
+              userId,
+            }),
+          ),
+        ),
+      { discard: true },
+    );
 
     return notificationIds;
   },

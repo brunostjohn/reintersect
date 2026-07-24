@@ -271,7 +271,8 @@
     "dev": {
       "dependsOn": ["^codegen"],
       "persistent": true,
-      "cache": false
+      "cache": false,
+      "env": ["BACKEND_URL", "DASHBOARD_URL", "PWA_DEV"]
     },
     "dev:zero": {
       "dependsOn": ["^codegen"],

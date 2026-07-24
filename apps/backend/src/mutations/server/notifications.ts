@@ -1,17 +1,41 @@
+import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { NotificationKeySchema } from "@reintersect/effect/schema";
-import { Effect, Schema } from "effect";
+import { defer } from "@reintersect/effect/utils";
+import { notificationsClientMutators } from "@reintersect/zero/mutations";
+import { Array, Clock, Effect, pipe, Schema } from "effect";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 
 export const notificationsServerMutators = {
+  changeReadStatus: defineServerEffectMutator(
+    Schema.Struct({
+      id: Schema.String,
+      isRead: Schema.Boolean,
+    }),
+    Effect.fn("notifications.changeReadStatus.server")(function* ({ args, ctx }) {
+      const schedule = yield* BackgroundJobs;
+
+      yield* notificationsClientMutators.changeReadStatus.effect({ args, ctx });
+
+      yield* schedule("queue-push-notification-dismissals", {
+        payload: { userId: ctx.userId, ids: [args.id] },
+      }).pipe(
+        defer,
+        Effect.when(() => args.isRead),
+      );
+    }),
+  ),
   markReadByReadKey: defineServerEffectMutator(
     Schema.Struct({
       readKey: NotificationKeySchema,
     }),
     Effect.fn("notifications.markReadByReadKey.server")(function* ({ args: { readKey }, ctx }) {
       const db = yield* PrismaService;
+      const schedule = yield* BackgroundJobs;
 
-      yield* db.notification.updateMany({
+      const now = yield* Clock.currentTimeMillis;
+
+      const notifications = yield* db.notification.updateManyAndReturn({
         where: {
           memberId: ctx.memberId,
           isRead: false,
@@ -21,9 +45,41 @@ export const notificationsServerMutators = {
         },
         data: {
           isRead: true,
-          readAt: new Date(),
+          readAt: new Date(now),
         },
+        select: { id: true },
       });
+
+      yield* schedule("queue-push-notification-dismissals", {
+        payload: {
+          userId: ctx.userId,
+          ids: pipe(
+            notifications,
+            Array.map(({ id }) => id),
+          ),
+        },
+      }).pipe(
+        defer,
+        Effect.when(() => notifications.length > 0),
+      );
+    }),
+  ),
+  changeArchivedStatus: defineServerEffectMutator(
+    Schema.Struct({
+      id: Schema.String,
+      isArchived: Schema.Boolean,
+    }),
+    Effect.fn("notifications.changeArchivedStatus.server")(function* ({ args, ctx }) {
+      const schedule = yield* BackgroundJobs;
+
+      yield* notificationsClientMutators.changeArchivedStatus.effect({ args, ctx });
+
+      yield* schedule("queue-push-notification-dismissals", {
+        payload: { userId: ctx.userId, ids: [args.id] },
+      }).pipe(
+        defer,
+        Effect.when(() => args.isArchived),
+      );
     }),
   ),
 };

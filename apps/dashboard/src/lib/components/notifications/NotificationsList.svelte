@@ -4,7 +4,6 @@
   import { queries } from "@reintersect/zero";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { PersistedState } from "runed";
-  import { useAuthContext } from "$lib/components";
   import NoPermission from "$lib/components/notifications/NoPermission.svelte";
   import NotificationDateSeparatorSkeleton from "$lib/components/notifications/NotificationDateSeparatorSkeleton.svelte";
   import NotificationFilters from "$lib/components/notifications/NotificationFilters.svelte";
@@ -17,7 +16,7 @@
     NOTIFICATIONS_INITIAL_PAGE_SIZE,
   } from "$lib/components/notifications/notificationQuery";
   import { ZeroVirtualizer } from "$lib/components/zero";
-  import { useIsDesktop } from "$lib/hooks";
+  import { usePushNotifications } from "$lib/pushNotifications";
 
   const snoozedStore = useQueryState("snoozed", parseAsBoolean.withDefault(false));
   const archivedStore = useQueryState("archived", parseAsBoolean.withDefault(false));
@@ -25,43 +24,28 @@
 
   let filtersRef = $state<NotificationFilters>();
 
-  const ctx = useAuthContext();
-
-  let notificationPermission = $state<NotificationPermission | undefined>(
-    globalThis.Notification?.permission,
-  );
+  const pushNotifications = usePushNotifications();
+  const isTabletOrBelow = new IsTabletOrBelow();
   const dismissed = new PersistedState("reintersect::notifications-dismissed", false);
+  const shouldShowNotificationPrompt = $derived(
+    !(pushNotifications.isDesktop || isTabletOrBelow.current) &&
+      pushNotifications.capability === "supported" &&
+      pushNotifications.hasCheckedPermission &&
+      pushNotifications.permission === "default" &&
+      !dismissed.current,
+  );
 
   const dismiss = () => {
     dismissed.current = true;
   };
 
   const enable = () => {
-    void globalThis.Notification?.requestPermission().then((permission) => {
-      if (!permission) return;
-
-      notificationPermission = permission;
-
-      if (permission === "granted") {
-        dismissed.current = false;
-        return;
-      }
-
-      dismissed.current = true;
-    });
+    void pushNotifications.enable();
   };
-
-  const isDesktop = useIsDesktop();
-  const isTabletOrBelow = new IsTabletOrBelow();
-  const shouldShowNotificationPrompt = $derived(
-    !(isDesktop.current || isTabletOrBelow.current) &&
-      notificationPermission === "default" &&
-      !dismissed.current,
-  );
 </script>
 
 {#if shouldShowNotificationPrompt}
-  <NoPermission {dismiss} {enable} />
+  <NoPermission {dismiss} {enable} isPending={pushNotifications.operation === "enabling"} />
 {/if}
 
 <NotificationFilters

@@ -84,6 +84,10 @@ export class Z<
     this.#zero?.connection.connect();
   }
 
+  wakeUp(options?: { keepAlive?: boolean }) {
+    this.#zero?.wakeUp(options);
+  }
+
   /** Synchronous state cleanup — returns the old Zero instance for async closing. */
   #teardown(): Zero<TSchema, MD, C> | null {
     const zero = this.#zero;

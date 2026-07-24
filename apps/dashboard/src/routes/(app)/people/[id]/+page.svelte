@@ -19,6 +19,7 @@
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useNotificationRead, useTitle, useTyping } from "$lib/hooks";
+  import { useRealtimeActivity } from "$lib/realtimeActivity";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
@@ -34,6 +35,8 @@
   useNotificationRead(() => NotificationKeys.conversation(toMemberId));
 
   const typing = useTyping(() => ({ kind: "message", memberId: toMemberId }));
+  const realtimeActivity = useRealtimeActivity();
+  $effect(() => realtimeActivity.registerViewingDm(toMemberId));
 
   const handleSendMessage = async () => {
     if (editor?.isContentEmpty()) return;

@@ -24,10 +24,14 @@ export interface ConnectionState {
   memberId: string;
   orgId: string;
   userId: string;
+  /** Whether this dashboard connection currently owns browser focus. */
+  focused: boolean;
   /** Validated post ids the client renders previews for. */
   observedPostIds: ReadonlySet<string>;
   /** Validated post the client has open in a full post view (and is visible). */
   viewingPostId: string | null;
+  /** Validated member whose DM conversation the client currently has open and visible. */
+  viewingDmMemberId: string | null;
   /** Typing scopes the client wants snapshots for, keyed by scope key. Validated. */
   watchedTypingScopes: Map<string, TypingScope>;
   /**
@@ -63,8 +67,10 @@ const makeState = (
   memberId,
   orgId,
   userId,
+  focused: false,
   observedPostIds: new Set(),
   viewingPostId: null,
+  viewingDmMemberId: null,
   watchedTypingScopes: new Map(),
   activeTyping: null,
   lastSentTyping: new Map(),
@@ -103,10 +109,8 @@ export const makeConnectionRegistry = Effect.fn("realtimeActivity.makeConnection
     });
 
     const finalizeCleanup = Effect.fn("realtimeActivity.finalizeConnectionCleanup")(function* (
-      clientId: number,
       state: ConnectionState,
     ) {
-      if (connections.get(clientId) === state) connections.delete(clientId);
       yield* access
         .clearConnectionAccess(state)
         .pipe(
@@ -119,6 +123,12 @@ export const makeConnectionRegistry = Effect.fn("realtimeActivity.makeConnection
     const removeEphemeralState = Effect.fn("realtimeActivity.removeEphemeralState")(function* (
       state: ConnectionState,
     ) {
+      const { focused, viewingPostId, viewingDmMemberId } = state;
+      // Cleanup failures are repaired by TTL. Advance heartbeat-owned state
+      // first so a closing connection can never renew a stale signal.
+      state.focused = false;
+      state.viewingDmMemberId = null;
+
       yield* broker
         .detach(state)
         .pipe(
@@ -131,24 +141,47 @@ export const makeConnectionRegistry = Effect.fn("realtimeActivity.makeConnection
           Effect.logError("Failed to stop realtime activity typing during cleanup", { cause }),
         ),
       );
-      const { viewingPostId } = state;
-      if (!viewingPostId) return;
-      yield* activity
-        .stopViewing({
-          postId: viewingPostId,
-          actor: actorFor(state),
-          orgId: state.orgId,
-        })
-        .pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              if (state.viewingPostId === viewingPostId) state.viewingPostId = null;
-            }),
-          ),
-          Effect.catchAll((cause) =>
-            Effect.logError("Failed to stop realtime activity viewing during cleanup", { cause }),
-          ),
-        );
+      if (viewingPostId) {
+        yield* activity
+          .stopViewing({
+            postId: viewingPostId,
+            actor: actorFor(state),
+            orgId: state.orgId,
+          })
+          .pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                if (state.viewingPostId === viewingPostId) state.viewingPostId = null;
+              }),
+            ),
+            Effect.catchAll((cause) =>
+              Effect.logError("Failed to stop realtime activity viewing during cleanup", { cause }),
+            ),
+          );
+      }
+      if (viewingDmMemberId) {
+        yield* activity
+          .stopMessageViewing({
+            memberId: viewingDmMemberId,
+            actor: actorFor(state),
+          })
+          .pipe(
+            Effect.catchAll((cause) =>
+              Effect.logError("Failed to stop realtime activity DM viewing during cleanup", {
+                cause,
+              }),
+            ),
+          );
+      }
+      if (focused) {
+        yield* activity
+          .stopFocused({ actor: actorFor(state) })
+          .pipe(
+            Effect.catchAll((cause) =>
+              Effect.logError("Failed to stop realtime activity focus during cleanup", { cause }),
+            ),
+          );
+      }
     });
 
     /** Remove this connection's ephemeral Redis state. Used on socket close. */
@@ -156,7 +189,11 @@ export const makeConnectionRegistry = Effect.fn("realtimeActivity.makeConnection
       clientId: number,
       state: ConnectionState,
     ) {
-      yield* removeEphemeralState(state).pipe(Effect.ensuring(finalizeCleanup(clientId, state)));
+      // Retire the connection before cleanup awaits so a concurrent
+      // SetActivityState no-ops instead of re-pulsing presence after the
+      // removal below, which would suppress push until the TTL expires.
+      if (connections.get(clientId) === state) connections.delete(clientId);
+      yield* removeEphemeralState(state).pipe(Effect.ensuring(finalizeCleanup(state)));
     });
 
     /** Create state for a new listener, replacing any stale state for the client id. */

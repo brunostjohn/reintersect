@@ -19,13 +19,20 @@ The export uses `svelte` and `import` conditions pointing at `dist/`, built with
 
 | File | Purpose |
 | --- | --- |
-| `src/Z.svelte.ts` | `Z` reactive wrapper around the Zero client. Rebuilds on option changes via `watch.pre`, manages materialized views deduped by query hash, and exposes the session context through the `z.context` getter (backed by `$state`). |
+| `src/Z.svelte.ts` | `Z` reactive wrapper around the Zero client. Rebuilds on option changes via `watch.pre`, manages materialized views deduped by query hash, exposes the session context through the `z.context` getter (backed by `$state`), and wakes runnable hidden clients through `z.wakeUp()`. |
 | `src/ZeroProvider.svelte` | Creates a `Z` instance and `setContext`s it under `ZERO_CONTEXT_KEY`. |
 | `src/context.ts` | `ZERO_CONTEXT_KEY = Symbol.for("zero-provider")` — a global symbol so embedded consumers (for example tiptap node views) can read the client from a forwarded context map. |
 | `src/query.svelte.ts` | `useZero()` (reads the client from context, throws without a provider), the `Query` class, `useZeroQuery(query, options?)` (the everyday hook), and `useZeroQueryWithContext(query, options?, zeroOverride?, contextGetter?)` (test escape hatches: `zeroOverride` swaps the client, `contextGetter` swaps the session context). The session context defaults to the resolved client's own `z.context`. Function-form queries are disabled (return `undefined`) while the context is `undefined`, giving graceful degradation when unauthenticated. |
 | `src/usePrefetch.svelte.ts` | `usePrefetch(options)` owns a reactive Zero preload and cleans it up on dependency changes or unmount. It defaults omitted TTLs to `"10m"`, accepts `queries: undefined` to disable the preload reactively, and exposes `complete` and `fetching` state. |
 | `src/viewFactory.svelte.ts` | View factory bridging Zero materialized views into Svelte reactivity. |
 | `src/zeroMutation.svelte.ts` | `useZeroMutation` — wraps a mutator with `@tanstack/svelte-query`, splitting client and server promises. |
+
+## Wake-up
+
+`z.wakeUp()` reconnects a runnable client that Zero disconnected after the tab stayed hidden. It
+restarts Zero's normal hidden-tab timeout; `z.wakeUp({ keepAlive: true })` keeps the client active
+for the current hidden period instead. Browsers can freeze or discard background pages entirely,
+so callers must treat wake-up as best effort until the page resumes.
 
 ## Build, typecheck, test
 

@@ -4,7 +4,7 @@
   "tasks": {
     "dev": {
       "persistent": true,
-      "env": ["APP_ENV"],
+      "env": ["$TURBO_EXTENDS$", "APP_ENV"],
       "dependsOn": [
         "^codegen",
         "@reintersect/background-jobs#codegen",

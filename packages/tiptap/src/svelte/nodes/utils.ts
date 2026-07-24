@@ -14,12 +14,23 @@ const resolveDevHost = () => {
   return window.location.hostname || "localhost";
 };
 
+const resolveDevProtocol = () => {
+  if (typeof window === "undefined") return undefined;
+  return window.location.protocol;
+};
+
 const devHost = resolveDevHost();
 const isLocal = DEV || import.meta.env.VITE_PLAYWRIGHT || deploymentEnvironment === "undeployed";
 
-export const API_URL = isLocal
-  ? `http://${devHost}:${import.meta.env.VITE_PLAYWRIGHT ? "3007" : "3000"}`
-  : resolveRootSubdomain("api");
+const resolveLocalApiUrl = () => {
+  if (devHost === "dashboard.reintersect.localhost" && resolveDevProtocol() === "https:") {
+    const proxyPort = typeof window !== "undefined" && window.location.port;
+    return `https://api.reintersect.localhost${proxyPort ? `:${proxyPort}` : ""}`;
+  }
+  return `http://${devHost}:${import.meta.env.VITE_PLAYWRIGHT ? "3007" : "3000"}`;
+};
+
+export const API_URL = isLocal ? resolveLocalApiUrl() : resolveRootSubdomain("api");
 
 export const getAssetUrl = (type: string, id: string) => {
   if (!id) return undefined;

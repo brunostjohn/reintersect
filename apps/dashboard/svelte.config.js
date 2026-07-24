@@ -22,6 +22,12 @@ const config = {
 
   kit: {
     adapter: adapterStatic({ fallback: "index.html" }),
+    paths: {
+      // The SPA/navigation-fallback shell is served for deep routes (service
+      // worker NavigationRoute and Vite preview), so assets must resolve
+      // absolutely from the origin root regardless of the current URL depth.
+      relative: false,
+    },
     serviceWorker: {
       register: false,
     },

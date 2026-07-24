@@ -1,33 +1,33 @@
 import { dev as svelteDev } from "$app/environment";
+import {
+  isPortlessDashboardLocation,
+  resolveServiceOrigin,
+  type ServiceName,
+} from "$lib/serviceOrigins";
 
-export const dev = svelteDev || import.meta.env.VITE_PLAYWRIGHT;
-
-const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon" | "sherlock") => {
-  const subdomain = import.meta.env.APP_DEPLOYMENT_ENV as string;
-  if (subdomain === "production")
-    return `https://${resource === "dashboard" ? "app" : resource}.reintersect.com`;
-  return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
+const resolveRuntimeLocation = () => {
+  if (typeof globalThis.location === "undefined") return undefined;
+  return globalThis.location;
 };
 
-const resolveDevHost = () => {
-  if (typeof window === "undefined") return "localhost";
-  return window.location.hostname || "localhost";
+const runtimeLocation = resolveRuntimeLocation();
+const devHost = runtimeLocation?.hostname || "localhost";
+const isPlaywright = String(import.meta.env.VITE_PLAYWRIGHT) === "true";
+const isPortlessDev = runtimeLocation ? isPortlessDashboardLocation(runtimeLocation) : false;
+const deploymentEnvironment = import.meta.env.APP_DEPLOYMENT_ENV ?? "undeployed";
+
+export const dev = svelteDev || isPlaywright;
+export const localRuntime = dev || isPortlessDev;
+
+const resolveServiceUrl = (service: ServiceName, devPort: string) => {
+  if (dev && !isPortlessDev) return `http://${devHost}:${devPort}`;
+  return resolveServiceOrigin({ deploymentEnvironment, location: runtimeLocation, service });
 };
 
-const devHost = resolveDevHost();
+export const API_URL = resolveServiceUrl("api", isPlaywright ? "3007" : "3000");
 
-export const API_URL = dev
-  ? `http://${devHost}:${import.meta.env.VITE_PLAYWRIGHT ? "3007" : "3000"}`
-  : resolveRootSubdomain("api");
+export const DASHBOARD_URL = resolveServiceUrl("dashboard", isPlaywright ? "5177" : "5173");
 
-export const DASHBOARD_URL = dev
-  ? `http://${devHost}:${import.meta.env.VITE_PLAYWRIGHT ? "5177" : "5173"}`
-  : resolveRootSubdomain("dashboard");
+export const ZERO_URL = resolveServiceUrl("zero", isPlaywright ? "4747" : "4848");
 
-export const ZERO_URL = dev
-  ? `http://${devHost}:${import.meta.env.VITE_PLAYWRIGHT ? "4747" : "4848"}`
-  : resolveRootSubdomain("panopticon");
-
-export const MEILISEARCH_URL = dev
-  ? `http://${devHost}:${import.meta.env.VITE_PLAYWRIGHT ? "7707" : "7700"}`
-  : resolveRootSubdomain("sherlock");
+export const MEILISEARCH_URL = resolveServiceUrl("search", isPlaywright ? "7707" : "7700");

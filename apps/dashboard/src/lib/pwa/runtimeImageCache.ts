@@ -1,0 +1,67 @@
+import { type RuntimeLocation, resolveServiceOrigin } from "$lib/serviceOrigins";
+
+interface RuntimeImageRouteMatchOptions {
+  request: Pick<Request, "destination">;
+  url: URL;
+}
+
+interface ResolveServiceWorkerApiOriginOptions {
+  deploymentEnvironment: string;
+  isPlaywright: boolean;
+  location: RuntimeLocation;
+}
+
+export const APOLLO_IMAGE_CACHE_NAME = "reintersect-apollo-images";
+export const BACKEND_ASSET_CACHE_NAME = "reintersect-backend-assets";
+
+const apolloDeploymentEnvironment = import.meta.env.APP_DEPLOYMENT_ENV as string;
+const apolloSubdomain =
+  apolloDeploymentEnvironment === "undeployed" ? "local-dev" : apolloDeploymentEnvironment;
+
+export const APOLLO_IMAGE_ORIGIN =
+  apolloDeploymentEnvironment === "production"
+    ? "https://apollo.cdn.reintersect.com"
+    : `https://${apolloSubdomain}.apollo.cdn-internal.corp.reintersect.com`;
+
+export const isApolloImageRequest = ({ request, url }: RuntimeImageRouteMatchOptions) =>
+  request.destination === "image" && url.origin === APOLLO_IMAGE_ORIGIN;
+
+interface BackendAssetRouteMatchOptions extends RuntimeImageRouteMatchOptions {
+  apiOrigin: string;
+}
+
+export const isBackendAssetImageRequest = ({
+  request,
+  url,
+  apiOrigin,
+}: BackendAssetRouteMatchOptions) =>
+  request.destination === "image" && url.origin === apiOrigin && url.pathname.startsWith("/asset/");
+
+/** Asks the backend for the presigned URL as JSON instead of the 302. */
+export const toAssetPresignUrl = (url: string) => {
+  const presign = new URL(url);
+  presign.searchParams.set("redirect", "false");
+  return presign.toString();
+};
+
+export const resolveServiceWorkerApiOrigin = ({
+  deploymentEnvironment,
+  isPlaywright,
+  location,
+}: ResolveServiceWorkerApiOriginOptions) => {
+  if (isPlaywright) return `http://${location.hostname || "localhost"}:3007`;
+  return resolveServiceOrigin({ deploymentEnvironment, location, service: "api" });
+};
+
+export const isCacheableRuntimeImageResponse = (response: Pick<Response, "status">) =>
+  response.status === 200;
+
+export const runtimeImageResponsePlugin = {
+  // Refetch in cors mode so the CDN's real status is visible (the apollo R2
+  // buckets send Access-Control-Allow-Origin: *); a no-cors image response
+  // would hide a 404/500 behind an opaque status 0 and get cached.
+  requestWillFetch: async ({ request }: { request: Request }) =>
+    new Request(request.url, { mode: "cors" }),
+  cacheWillUpdate: async ({ response }: { response: Response }) =>
+    isCacheableRuntimeImageResponse(response) ? response : null,
+};

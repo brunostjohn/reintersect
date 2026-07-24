@@ -122,6 +122,27 @@ yield* backgroundJobs("record-user-signup-in-marketing", {
 - Use stable job IDs for queue deduplication only when the operation defines a stable logical key.
 - Do not claim queue deduplication makes the underlying side effect exactly once.
 
+### Schedule conditionally after a Zero commit
+
+At a Zero server-mutation boundary, compose the established post-commit bridge and predicate:
+
+```ts
+yield* backgroundJobs("queue-push-notification-dismissals", {
+  payload: { userId, ids },
+}).pipe(
+  defer,
+  Effect.when(() => shouldSchedule),
+);
+```
+
+`defer` registers the scheduling Effect during the mutation and runs it only after the transaction
+commits, so the predicate and the captured payload are evaluated in-transaction. Put it before
+`Effect.when` and do not wrap the `yield*` in an imperative `if`.
+
+When the contract explicitly makes a post-commit follow-up best effort, log and ignore only that
+scheduling failure. Do not catch the durable mutation or the whole worker, and do not imply that a
+committed write can be rolled back by a later scheduling failure.
+
 ## Test jobs and scheduling
 
 Use `@effect/vitest`. For backend scheduling tests, provide `BackgroundJobsTestLayer`, acquire

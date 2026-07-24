@@ -3,6 +3,7 @@
 import type { Client, ExtractActorsFromRegistry } from "rivetkit/client";
 import {
   type ActorOptions,
+  type ActorsStateDerived,
   type AnyActorRegistry,
   type CreateRivetKitOptions,
   createRivetKit as createVanillaRivetKit,
@@ -12,6 +13,19 @@ import { useStore } from "@tanstack/svelte-store";
 export { createClient } from "rivetkit/client";
 
 /**
+ * `useActor`'s reactive state plus the event subscription hook. Spelled with
+ * exported names only so declaration emit stays portable (TS2742) across pnpm
+ * store layouts.
+ */
+type UseActorState<
+  Registry extends AnyActorRegistry,
+  ActorName extends keyof ExtractActorsFromRegistry<Registry>,
+> = Readonly<ActorsStateDerived<Registry, ActorName>["state"]> & {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  useEvent: (eventName: string, handler: (...args: any[]) => void) => void;
+};
+
+/**
  * Creates a RivetKit instance for Svelte 5 using runes.
  * @param client - The RivetKit client
  * @param opts - Optional configuration
@@ -19,7 +33,11 @@ export { createClient } from "rivetkit/client";
 export function createRivetKit<Registry extends AnyActorRegistry>(
   client: Client<Registry>,
   opts: CreateRivetKitOptions<Registry> = {},
-) {
+): {
+  useActor: <ActorName extends keyof ExtractActorsFromRegistry<Registry>>(
+    opts: ActorOptions<Registry, ActorName>,
+  ) => UseActorState<Registry, ActorName>;
+} {
   const { getOrCreateActor } = createVanillaRivetKit<Registry, ExtractActorsFromRegistry<Registry>>(
     client,
     opts,

@@ -11,8 +11,9 @@ import {
 import {
   ActivityStateSchema,
   ActivityStreamEventSchema,
-  NotificationSchema,
+  NotificationStreamEventSchema,
   TypingScopeSchema,
+  WebPushEndpointSchema,
 } from "@reintersect/effect/schema";
 import { Layer, Schema } from "effect";
 import { BetterAuthError, DbError, HashError, InviteError, UnauthorizedError } from "@/errors";
@@ -199,7 +200,7 @@ export class NotificationsRPC extends RpcGroup.make(
   Rpc.make("ListenNotifications", {
     error: Schema.Union(RedisError, GenericError),
     stream: true,
-    success: NotificationSchema,
+    success: NotificationStreamEventSchema,
   }).middleware(OrgRpcMiddleware),
 ) {}
 
@@ -230,6 +231,56 @@ export class RealtimeActivityRPC extends RpcGroup.make(
     error: Schema.Union(RedisError, DbError, GenericError),
   }),
 ).middleware(OrgRpcMiddleware) {}
+
+export class PushRPC extends RpcGroup.make(
+  Rpc.make("MarkPushNotificationRead", {
+    payload: {
+      id: Schema.String,
+    },
+    success: Schema.Struct({
+      markedRead: Schema.Literal(true),
+    }),
+    error: DbError,
+  }),
+  Rpc.make("ReconcilePushNotifications", {
+    payload: {
+      ids: Schema.Array(Schema.String),
+    },
+    success: Schema.Struct({
+      activeIds: Schema.Array(Schema.String),
+    }),
+    error: DbError,
+  }),
+  Rpc.make("RegisterWebPushSubscription", {
+    payload: {
+      endpoint: WebPushEndpointSchema,
+      expirationTime: Schema.optional(Schema.NullOr(Schema.Number)),
+      keys: Schema.Struct({
+        p256dh: Schema.String,
+        auth: Schema.String,
+      }),
+    },
+    success: Schema.Struct({
+      registered: Schema.Boolean,
+    }),
+    error: DbError,
+  }),
+  Rpc.make("UnregisterWebPushSubscription", {
+    payload: {
+      endpoint: Schema.String,
+    },
+    success: Schema.Struct({
+      registered: Schema.Boolean,
+    }),
+    error: DbError,
+  }),
+).middleware(AuthRpcMiddleware) {}
+
+const PushHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/push",
+  group: PushRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
 const WorkspaceHttpProtocol = RpcServer.layerHttpRouter({
   path: "/rpc/workspace",
@@ -278,4 +329,5 @@ export const AllRPCs = Layer.mergeAll(
   OrganisationHttpProtocol,
   NotificationsHttpProtocol,
   RealtimeActivityHttpProtocol,
+  PushHttpProtocol,
 );

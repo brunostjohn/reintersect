@@ -1,13 +1,15 @@
 <script lang="ts">
   import Bell from "@lucide/svelte/icons/bell";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { Button, Card } from "@reintersect/ui";
 
   interface Props {
     dismiss: () => void;
     enable: () => void;
+    isPending: boolean;
   }
 
-  const { dismiss, enable }: Props = $props();
+  const { dismiss, enable, isPending }: Props = $props();
 </script>
 
 <Card.Root class="flex items-center gap-3 p-4 align-middle">
@@ -21,7 +23,14 @@
     </p>
   </div>
   <div class="ml-auto flex items-center gap-2">
-    <Button variant="outline" onclick={dismiss}>Dismiss</Button>
-    <Button onclick={enable}>Enable</Button>
+    <Button variant="outline" onclick={dismiss} disabled={isPending}>Dismiss</Button>
+    <Button onclick={enable} disabled={isPending}>
+      {#if isPending}
+        <LoaderCircle class="size-4 animate-spin" />
+        Enabling…
+      {:else}
+        Enable
+      {/if}
+    </Button>
   </div>
 </Card.Root>

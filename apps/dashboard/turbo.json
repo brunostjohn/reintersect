@@ -21,6 +21,7 @@
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
         "APP_DEPLOYMENT_ENV",
+        "PWA_PREVIEW",
         "RAILWAY_GIT_COMMIT_SHA"
       ]
     },

@@ -1,4 +1,3 @@
-import { FetchHttpClient } from "@effect/platform";
 import { BrowserSocket } from "@effect/platform-browser";
 import { RpcClient, RpcSerialization } from "@effect/rpc";
 import {
@@ -6,23 +5,14 @@ import {
   MemberRPC,
   NotificationsRPC,
   OrganisationRPC,
+  PushRPC,
   RealtimeActivityRPC,
   WorkspaceRPC,
 } from "@reintersect/backend/client";
 import { AtomRpc } from "@reintersect/effect-atom-svelte";
 import { Effect, Layer } from "effect";
 import { API_URL } from "$lib/constants";
-
-/** NDJSON-over-HTTP protocol with credentials, for request/response RPC groups. */
-const httpProtocol = (path: string) =>
-  RpcClient.layerProtocolHttp({ url: `${API_URL}${path}` }).pipe(
-    Layer.provide([
-      FetchHttpClient.layer.pipe(
-        Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include" })),
-      ),
-      RpcSerialization.layerNdjson,
-    ]),
-  );
+import { httpProtocol } from "$lib/effect/httpProtocol";
 
 /** NDJSON-over-WebSocket protocol, for streaming RPC groups. */
 const socketProtocol = (path: string) =>
@@ -37,7 +27,7 @@ export class WorkspaceRPCClient extends Effect.Service<WorkspaceRPCClient>()(
   "@reintersect/backend/client/WorkspaceRPCClient",
   {
     scoped: RpcClient.make(WorkspaceRPC),
-    dependencies: [httpProtocol("/rpc/workspace")],
+    dependencies: [httpProtocol(`${API_URL}/rpc/workspace`)],
   },
 ) {}
 
@@ -45,7 +35,7 @@ export class InviteRPCClient extends Effect.Service<InviteRPCClient>()(
   "@reintersect/backend/client/InviteRPCClient",
   {
     scoped: RpcClient.make(InviteRPC),
-    dependencies: [httpProtocol("/rpc/invite")],
+    dependencies: [httpProtocol(`${API_URL}/rpc/invite`)],
   },
 ) {}
 
@@ -53,7 +43,7 @@ export class MemberRPCClient extends Effect.Service<MemberRPCClient>()(
   "@reintersect/backend/client/MemberRPCClient",
   {
     scoped: RpcClient.make(MemberRPC),
-    dependencies: [httpProtocol("/rpc/member")],
+    dependencies: [httpProtocol(`${API_URL}/rpc/member`)],
   },
 ) {}
 
@@ -61,7 +51,7 @@ export class OrganisationRPCClient extends Effect.Service<OrganisationRPCClient>
   "@reintersect/backend/client/OrganisationRPCClient",
   {
     scoped: RpcClient.make(OrganisationRPC),
-    dependencies: [httpProtocol("/rpc/organisation")],
+    dependencies: [httpProtocol(`${API_URL}/rpc/organisation`)],
   },
 ) {}
 
@@ -81,9 +71,18 @@ export class RealtimeActivityRPCClient extends AtomRpc.Tag<RealtimeActivityRPCCl
   },
 ) {}
 
+export class PushRPCClient extends Effect.Service<PushRPCClient>()(
+  "@reintersect/dashboard/effect/rpc/PushRPCClient",
+  {
+    scoped: RpcClient.make(PushRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/push`)],
+  },
+) {}
+
 export const RPCClient = Layer.mergeAll(
   WorkspaceRPCClient.Default,
   InviteRPCClient.Default,
   MemberRPCClient.Default,
   OrganisationRPCClient.Default,
+  PushRPCClient.Default,
 );

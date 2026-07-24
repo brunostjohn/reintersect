@@ -13,6 +13,9 @@ const TYPING_REFRESH = Duration.seconds(2);
 const TYPING_IDLE = Duration.seconds(3);
 const IDLE_CLOSE = Duration.seconds(10);
 const MIN_TYPING_DISPLAY = Duration.seconds(1);
+const USER_IDLE_TIMEOUT = Duration.minutes(1);
+
+const USER_ACTIVITY_EVENTS = ["click", "keydown", "mousemove", "scroll", "touchmove"] as const;
 
 /**
  * The single typing scope this client is currently typing in. A user can only
@@ -58,6 +61,10 @@ export class RealtimeActivityStore {
   #activityStateSendQueued = false;
   #activeTyping: ActiveTypingState | null = null;
   #closeTimer: ReturnType<typeof setTimeout> | null = null;
+  #focusBlurTimer: ReturnType<typeof setTimeout> | null = null;
+  #focused = document.visibilityState === "visible" && document.hasFocus();
+  #userIdle = false;
+  #userIdleTimer: ReturnType<typeof setTimeout> | null = null;
   #connection = new RealtimeActivityConnection({
     getDesiredState: () => this.#desiredState,
     hasDesiredState: () => this.#hasDesiredState,
@@ -66,22 +73,38 @@ export class RealtimeActivityStore {
     onStreamClosed: () => this.#handleStreamClosed(),
   });
   #observedPostRefs = new Map<string, number>();
+  #notificationStreamReady = false;
   #selfMemberId: string | null = null;
   #typingClearTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #typingFirstSeenAt = new Map<string, number>();
+  #viewingDmRefs = new Map<string, number>();
   #viewingPostRefs = new Map<string, number>();
   #watchedTypingRefs = new Map<string, number>();
   #watchedTypingScopes = new Map<string, TypingScope>();
 
   constructor() {
-    document.addEventListener("visibilitychange", this.#queueActivityStateSend);
+    document.addEventListener("visibilitychange", this.#handleVisibilityChange);
+    window.addEventListener("blur", this.#handleBlur);
+    window.addEventListener("focus", this.#handleFocus);
+    for (const eventName of USER_ACTIVITY_EVENTS) {
+      window.addEventListener(eventName, this.#handleUserActivity, { passive: true });
+    }
+    this.#restartUserIdleTimer();
   }
 
   dispose() {
-    document.removeEventListener("visibilitychange", this.#queueActivityStateSend);
+    document.removeEventListener("visibilitychange", this.#handleVisibilityChange);
+    window.removeEventListener("blur", this.#handleBlur);
+    window.removeEventListener("focus", this.#handleFocus);
+    for (const eventName of USER_ACTIVITY_EVENTS) {
+      window.removeEventListener(eventName, this.#handleUserActivity);
+    }
 
     if (this.#closeTimer) clearTimeout(this.#closeTimer);
     this.#closeTimer = null;
+    if (this.#userIdleTimer) clearTimeout(this.#userIdleTimer);
+    this.#userIdleTimer = null;
+    this.#clearFocusBlurTimer();
 
     this.#clearActiveTyping();
     this.#clearSnapshots();
@@ -103,6 +126,26 @@ export class RealtimeActivityStore {
     }
 
     return this.#registerInterest(this.#viewingPostRefs, postId);
+  }
+
+  registerViewingDm(memberId: string) {
+    return this.#registerInterest(this.#viewingDmRefs, memberId);
+  }
+
+  /**
+   * Focus may suppress Web Push only while the lossy foreground notification
+   * stream has confirmed its Redis subscription is live.
+   */
+  setNotificationStreamReady(ready: boolean) {
+    if (ready === this.#notificationStreamReady) return;
+
+    this.#notificationStreamReady = ready;
+    this.#queueActivityStateSend();
+    if (this.#hasDesiredState) {
+      this.#ensureConnected();
+      return;
+    }
+    this.#scheduleIdleCloseIfUnused();
   }
 
   registerTypingScope(scope: TypingScope, selfMemberId: string) {
@@ -132,6 +175,11 @@ export class RealtimeActivityStore {
 
   getTypers(scope: TypingScope, selfMemberId: string) {
     return this.#typingByScopeKey[activityScopeKey(scope, selfMemberId)] ?? [];
+  }
+
+  /** True after a minute without pointer, keyboard, or scroll activity. */
+  get isUserIdle() {
+    return this.#userIdle;
   }
 
   pulseTyping(scope: TypingScope, selfMemberId: string) {
@@ -301,12 +349,25 @@ export class RealtimeActivityStore {
       this.#observedPostRefs.size > 0 ||
       this.#watchedTypingRefs.size > 0 ||
       this.#viewingPostRefs.size > 0 ||
-      this.#activeTyping !== null
+      this.#viewingDmRefs.size > 0 ||
+      this.#activeTyping !== null ||
+      this.#focusLeaseActive
     );
+  }
+
+  // Idleness folds into the reported focus signal: an idle dashboard stops
+  // hushing member-wide Web Push, so devices buzz when the user walks away.
+  get #focusLeaseActive() {
+    return this.#focused && !this.#userIdle && this.#notificationStreamReady;
   }
 
   get #currentViewingPostId(): string | null {
     const [first] = this.#viewingPostRefs.keys();
+    return first ?? null;
+  }
+
+  get #currentViewingDmMemberId(): string | null {
+    const [first] = this.#viewingDmRefs.keys();
     return first ?? null;
   }
 
@@ -323,6 +384,70 @@ export class RealtimeActivityStore {
     );
   }
 
+  #clearFocusBlurTimer() {
+    if (this.#focusBlurTimer) clearTimeout(this.#focusBlurTimer);
+    this.#focusBlurTimer = null;
+  }
+
+  #restartUserIdleTimer() {
+    if (this.#userIdleTimer) clearTimeout(this.#userIdleTimer);
+    this.#userIdleTimer = setTimeout(() => {
+      this.#userIdleTimer = null;
+      this.#userIdle = true;
+      this.#queueActivityStateSend();
+      this.#scheduleIdleCloseIfUnused();
+    }, Duration.toMillis(USER_IDLE_TIMEOUT));
+  }
+
+  #handleUserActivity = () => {
+    this.#restartUserIdleTimer();
+    if (!this.#userIdle) return;
+
+    this.#userIdle = false;
+    this.#queueActivityStateSend();
+    if (this.#hasDesiredState) this.#ensureConnected();
+  };
+
+  #handleVisibilityChange = () => {
+    this.#focused = document.visibilityState === "visible" && document.hasFocus();
+    if (this.#focused) this.#handleUserActivity();
+    this.#queueActivityStateSend();
+    if (this.#hasDesiredState) {
+      this.#ensureConnected();
+      return;
+    }
+    this.#scheduleIdleCloseIfUnused();
+  };
+
+  // Regaining focus counts as activity: alt-tabbing back produces no pointer
+  // or keyboard event, and a visibly used dashboard must never stay idle.
+  #handleFocus = () => {
+    this.#clearFocusBlurTimer();
+    this.#handleUserActivity();
+    if (this.#focused) return;
+
+    this.#focused = document.visibilityState === "visible" && document.hasFocus();
+    if (!this.#focused) return;
+
+    if (this.#hasDesiredState) this.#ensureConnected();
+    this.#queueActivityStateSend();
+  };
+
+  // Defer the blur check so focus entering a same-page iframe does not briefly
+  // report the dashboard as unfocused while document.hasFocus() remains true.
+  #handleBlur = () => {
+    this.#clearFocusBlurTimer();
+    this.#focusBlurTimer = setTimeout(() => {
+      this.#focusBlurTimer = null;
+      const focused = document.visibilityState === "visible" && document.hasFocus();
+      if (focused === this.#focused) return;
+
+      this.#focused = focused;
+      this.#queueActivityStateSend();
+      this.#scheduleIdleCloseIfUnused();
+    }, 0);
+  };
+
   #queueActivityStateSend = () => {
     if (this.#activityStateSendQueued) return;
     this.#activityStateSendQueued = true;
@@ -334,12 +459,14 @@ export class RealtimeActivityStore {
 
   get #desiredState(): ActivityState {
     return {
+      focused: this.#focusLeaseActive,
       observedPostIds: this.#observedPostIds,
       watchedTypingScopes: firstN(
         this.#watchedTypingScopes.values(),
         WATCHED_ACTIVITY_TYPING_SCOPES_CAP,
       ),
       viewingPostId: document.visibilityState === "visible" ? this.#currentViewingPostId : null,
+      viewingDmMemberId: this.#focusLeaseActive ? this.#currentViewingDmMemberId : null,
     };
   }
 

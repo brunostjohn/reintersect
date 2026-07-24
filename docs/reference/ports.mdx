@@ -48,6 +48,79 @@ description: "Local development and test port reference."
 | Zero | `http://localhost:4848` | `http://localhost:4747` |
 | Meilisearch | `http://localhost:7700` | `http://localhost:7707` |
 
+## HTTPS with Portless
+
+Portless exposes the existing fixed-port services through separate HTTPS hostnames. It is opt-in;
+ordinary `pnpm dev`, mobile development, and Playwright keep using the URLs above.
+
+Stop any existing `pnpm dev` process, select Node 24, then start the lightweight development stack:
+
+```sh
+nvm use 24
+pnpm dev:portless
+```
+
+The first run creates a local CA and adds it to your macOS login keychain. The proxy uses
+unprivileged port `1355`, so it does not need an interactive `sudo` password. Host syncing is
+disabled because `.localhost` resolves to loopback directly in Chromium and Firefox. Portless
+also binds port `80` to redirect matching HTTP requests to HTTPS; another process using port `80`
+will prevent that redirect listener from starting.
+
+| Service | Portless URL | Target |
+| --- | --- | --- |
+| Dashboard | `https://dashboard.reintersect.localhost:1355` | `http://localhost:5173` |
+| Backend | `https://api.reintersect.localhost:1355` | `http://localhost:3000` |
+| Zero | `https://zero.reintersect.localhost:1355` | `http://localhost:4848` |
+| Meilisearch | `https://search.reintersect.localhost:1355` | `http://localhost:7700` |
+
+The four hosts share secure development auth cookies through the `reintersect.localhost` cookie
+domain. Backend CORS and Better Auth trust only the exact dashboard origin. Portless forwards
+WebSocket upgrades for Vite HMR, backend RPC, and Zero.
+
+Use `pnpm portless:list` to inspect routes, `pnpm portless:doctor` to diagnose the proxy, and
+`pnpm portless:stop` to stop it. Portless uses one per-user state directory and one shared proxy,
+so other local projects configured for port `1355` can share the listener. Stopping it also stops
+Portless routing for those projects.
+
+`dev:portless` sets `PWA_DEV=true`. This makes vite-plugin-pwa register its module development
+worker at `/dev-sw.js?dev-sw`, but the development worker has no precache or navigation fallback.
+Ordinary `pnpm dev` leaves it disabled.
+
+For production-faithful offline and update testing, stop the development stack and run:
+
+```sh
+nvm use 24
+pnpm preview:pwa
+```
+
+This runs Portless setup, performs one `PWA_PREVIEW=true` dashboard production build, starts the
+backend, background jobs, and Zero without the dashboard development task, and serves the built
+dashboard on `127.0.0.1:5173`. The public URLs and targets remain exactly those in the table above.
+Dashboard builds always emit absolute `/_app` asset paths: the SPA/navigation-fallback shell is
+served for deep routes (by the service worker's navigation route and by Vite preview), so assets
+must resolve from the origin root regardless of the current URL depth.
+It is a one-shot build, so restart `preview:pwa` after changing source. Do not rebuild the dashboard
+in place while Vite preview is serving it.
+
+With the preview running, run the PWA Playwright project against it:
+`pnpm --filter @reintersect/dashboard exec playwright test --config=playwright.pwa.config.ts`.
+It checks the installed worker, manifest, cache policy, and offline application shell in system
+Chrome. If an older broken worker survives the switch, clear site data and unregister it once in
+Chrome's Application panel. Verify the update prompt manually when changing the worker or update
+flow: load the preview, change the worker, restart `preview:pwa` (which rebuilds), reload, and
+accept the refresh prompt.
+
+<Note>
+  Safari may need `portless hosts sync`, which requires interactive administrator approval to
+  maintain Portless's managed `/etc/hosts` block.
+</Note>
+
+<Note>
+  The HTTPS dashboard is a new browser origin, so it has separate cookies, storage, IndexedDB,
+  service workers, and push subscriptions. OAuth providers may also reject `.localhost`
+  subdomains; use the ordinary localhost flow or an owned development domain for those callbacks.
+</Note>
+
 ## Testing on a phone over LAN
 
 The dashboard derives its API, Zero, and Meilisearch URLs from `window.location.hostname` in dev, so opening the dashboard from a phone at `http://192.168.x.y:5173` automatically points the other services at the same host. The backend's dev CORS predicate also accepts private LAN ranges (`10.x`, `172.16–31.x`, `192.168.x`) on the dev ports, so no extra configuration is needed.

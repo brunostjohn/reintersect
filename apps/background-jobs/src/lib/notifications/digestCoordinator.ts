@@ -6,7 +6,8 @@ import { RedisClientService } from "@reintersect/effect/services";
 import { captureException } from "@sentry/bun";
 import { Array, Duration, Effect, Option, pipe } from "effect";
 import { type NotificationQueueData, NotificationsOnWorker } from "@/services";
-import { createNotifications, tryPipeline } from "./util";
+import { tryPipeline } from "./redis";
+import { createNotifications } from "./util";
 
 export interface DigestScope {
   notificationId: string;

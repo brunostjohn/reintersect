@@ -10,10 +10,17 @@ Notifications must be correct about recipients and durable enough for both realt
     Identify the actor, target entity, workspace, and recipients.
   </Step>
   <Step title="Persist notification records">
-    Create records in the same transaction as the product event when consistency matters. Set `deleteKeys` for cascade cleanup and `readKeys` for auto-read destinations.
+    Durable notifications create records after the product event commits. Set `deleteKeys` for
+    cascade cleanup and `readKeys` for auto-read destinations. For an immediate transport-only
+    alert that must never enter the notification feed, use an undigested definition with
+    `ephemeral: true`; the standard worker then emits the same stream/Web Push envelope without a
+    database insert. Its `create` result must provide a stable `ephemeralId`.
   </Step>
-  <Step title="Deliver realtime updates">
-    Fan out only to authorized recipients.
+  <Step title="Deliver realtime and push updates">
+    Fan out only to authorized recipients. The shared creation helper publishes the legacy stream
+    event and attempts visible Web Push delivery from the same persisted notification row. Do not
+    create cleanup-only pushes; read/archive cleanup is queued as exact IDs and piggybacked on a
+    later real notification.
   </Step>
   <Step title="Handle digest behavior">
     Decide whether the notification is digested, undigested, or both. For digested notifications,
@@ -35,6 +42,8 @@ Notifications must be correct about recipients and durable enough for both realt
 | `apps/backend/src/routes/notifications.ts` | Realtime Redis subscription and RPC stream implementation. |
 
 Realtime fanout publishes to `reintersect::notifications::{memberId}` and streams through `/wsrpc/notifications`.
+Web Push delivery uses the registered subscriptions belonging to that member's user and the shared
+whole-envelope `WebPushPayloadSchema` contract.
 
 ## Keys
 
@@ -57,8 +66,11 @@ Do not copy every `deleteKey` into `readKeys`. `deleteKeys` are cascade semantic
 
 - Notification type is named consistently.
 - Recipient query is authorization-safe.
+- `ephemeral: true` is used only when the product explicitly does not want a durable feed row.
+- Ephemeral delivery has a stable domain `ephemeralId`; it never relies on a retry-time random ID.
 - Digest rendering has enough context.
 - Digest grouping isolates independent conversations for the same recipient.
 - `readKeys` is explicit. Use `[]` only when no destination should auto-read it.
 - UI can render the notification state.
+- Foreground toast and workflow-icon rendering recognize the new workflow.
 - Tests cover at least one non-recipient.

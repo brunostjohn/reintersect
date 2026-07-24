@@ -24,23 +24,13 @@ export default defineConfig({
 
     // Add the types file to be loaded automatically
     typecheck: {
-      include: ["**/*.{test,spec}.{js,ts,jsx,tsx}"],
+      include: ["src/**/*.{test,spec}.{js,ts,jsx,tsx}"],
     },
 
     testTimeout: 15_000,
     hookTimeout: 10_000,
 
-    include: ["**/*.{test,spec}.{js,ts,jsx,tsx}"],
-    exclude: [
-      "node_modules",
-      "dist",
-      "build",
-      ".sst",
-      ".swc",
-      ".turbo",
-      ".workflows",
-      ".workflow-data",
-    ],
+    include: ["src/**/*.{test,spec}.{js,ts,jsx,tsx}"],
 
     environment: "node",
 

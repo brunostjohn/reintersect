@@ -30,6 +30,7 @@ import {
   S3Service,
   Stripe,
   WaitTokens,
+  WebPush,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { dev } from "@reintersect/effect/utils";
@@ -59,7 +60,8 @@ export const MainLive: Layer.Layer<
   | Drizzle
   | Loops
   | AttioService
-  | MarketingService,
+  | MarketingService
+  | WebPush,
   | ConfigError.ConfigError
   | StripeError
   | ResendError
@@ -90,6 +92,7 @@ export const MainLive: Layer.Layer<
   MarketingLayer,
   LoopsLayer,
   AttioService.Default,
+  WebPush.Default,
 );
 
 export type LayersProvidedByMainLive = Layer.Layer.Success<typeof MainLive>;

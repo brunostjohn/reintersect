@@ -1,20 +1,27 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
   import { Button } from "@reintersect/ui";
-  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { createQuery } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { handleSignOut } from "$lib/authClient";
   import { BrandHeader } from "$lib/components";
   import { LoginForm } from "$lib/components/auth";
   import AuthCheckLoading from "$lib/components/authGuard/AuthCheckLoading.svelte";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { APIClient, eq, WorkspaceRPCClient } from "$lib/effect";
+  import { createLogoutMutation } from "$lib/logout";
 
   const { data }: PageProps = $props();
-  const queryClient = useQueryClient();
   const authQuery = createAuthQuery();
+  const logoutMutation = createLogoutMutation({
+    redirectTo: () => {
+      const params = new URLSearchParams({ id: data.id });
+      if (data.email) params.set("email", data.email);
+
+      return `${resolve("/auth/accept-invite")}?${params.toString()}`;
+    },
+  });
 
   const inviteQuery = createQuery(() =>
     eq.queryOptions({
@@ -61,17 +68,6 @@
       isCheckingAuthenticatedInvite,
   );
 
-  const signOutToAcceptInvite = async () => {
-    const params = new URLSearchParams({ id: data.id });
-    if (data.email) params.set("email", data.email);
-
-    await handleSignOut(
-      queryClient,
-      undefined,
-      `${resolve("/auth/accept-invite")}?${params.toString()}`,
-    );
-  };
-
   $effect(() => {
     if (!inviteMatchesSignedInUser) return;
 
@@ -110,7 +106,17 @@
 
     {#if !expired}
       <div class="flex flex-col gap-3">
-        <Button class="w-full" onclick={signOutToAcceptInvite}>Sign out and continue</Button>
+        <Button
+          class="w-full"
+          onclick={() => logoutMutation.mutate()}
+          disabled={logoutMutation.isPending}
+        >
+          {#if logoutMutation.isPending}
+            Signing out…
+          {:else}
+            Sign out and continue
+          {/if}
+        </Button>
         <Button variant="ghost" class="w-full" onclick={() => goto(resolve("/"))}>Go home</Button>
       </div>
     {/if}

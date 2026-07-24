@@ -1,15 +1,19 @@
 import type { TypingScope } from "@reintersect/effect/schema";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
-import { activityScopeKey, canonicalDmPair } from "@reintersect/effect/schema";
+import {
+  activityScopeKey,
+  canonicalDmPair,
+  REALTIME_ACTIVITY_KEY_PREFIX as KEY_PREFIX,
+  memberFocusedRedisKey,
+  messageViewingRedisKey,
+  REALTIME_ACTIVITY_FOCUS_TTL,
+  REALTIME_ACTIVITY_VIEWING_TTL,
+} from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
 
 /** Typing entries older than this are considered stale. */
 export const TYPING_TTL = Duration.seconds(10);
-/** Viewing entries older than this are considered stale. */
-export const VIEWING_TTL = Duration.seconds(45);
-
-const KEY_PREFIX = "reintersect::presence";
 
 /**
  * Redis ZSET key for a typing scope. DM keys are canonicalized over both
@@ -65,6 +69,15 @@ interface ViewingSignalOptions {
    * periodic self-heal instead.
    */
   silent?: boolean;
+}
+
+interface MessageViewingSignalOptions {
+  memberId: string;
+  actor: ActivityActor;
+}
+
+interface FocusSignalOptions {
+  actor: ActivityActor;
 }
 
 interface WriteSignalOptions {
@@ -159,6 +172,15 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
         },
       );
 
+      const removeSignal = Effect.fn("realtimeActivity.removeSignal")(function* ({
+        key,
+        actor,
+      }: Pick<RemoveSignalOptions, "actor" | "key">) {
+        yield* tryRedis("remove signal", async () => {
+          await connection.zrem(key, instanceMember(actor));
+        });
+      });
+
       const liveInstances = Effect.fn("realtimeActivity.liveInstances")(function* (
         key: string,
         ttl: Duration.Duration,
@@ -219,13 +241,17 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
         }: ViewingSignalOptions) {
           const scopeKey = activityScopeKey({ kind: "postViewing", postId }, actor.memberId);
           if (silent) {
-            yield* writeSignal({ key: viewingRedisKey(postId), actor, ttl: VIEWING_TTL });
+            yield* writeSignal({
+              key: viewingRedisKey(postId),
+              actor,
+              ttl: REALTIME_ACTIVITY_VIEWING_TTL,
+            });
             return;
           }
           yield* writeSignalAndPublish({
             key: viewingRedisKey(postId),
             actor,
-            ttl: VIEWING_TTL,
+            ttl: REALTIME_ACTIVITY_VIEWING_TTL,
             orgId,
             scopeKey,
           });
@@ -242,6 +268,50 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
             actor,
             orgId,
             scopeKey: activityScopeKey({ kind: "postViewing", postId }, actor.memberId),
+          });
+        }),
+
+        /** Record (or heartbeat) that one connection is viewing a DM conversation. */
+        pulseMessageViewing: Effect.fn("realtimeActivity.pulseMessageViewing")(function* ({
+          memberId,
+          actor,
+        }: MessageViewingSignalOptions) {
+          yield* writeSignal({
+            key: messageViewingRedisKey(actor.memberId, memberId),
+            actor,
+            ttl: REALTIME_ACTIVITY_VIEWING_TTL,
+          });
+        }),
+
+        /** Remove one connection's DM viewing signal. */
+        stopMessageViewing: Effect.fn("realtimeActivity.stopMessageViewing")(function* ({
+          memberId,
+          actor,
+        }: MessageViewingSignalOptions) {
+          yield* removeSignal({
+            key: messageViewingRedisKey(actor.memberId, memberId),
+            actor,
+          });
+        }),
+
+        /** Record (or heartbeat) that one dashboard connection is focused. */
+        pulseFocused: Effect.fn("realtimeActivity.pulseFocused")(function* ({
+          actor,
+        }: FocusSignalOptions) {
+          yield* writeSignal({
+            key: memberFocusedRedisKey(actor.memberId),
+            actor,
+            ttl: REALTIME_ACTIVITY_FOCUS_TTL,
+          });
+        }),
+
+        /** Remove one dashboard connection's focused signal. */
+        stopFocused: Effect.fn("realtimeActivity.stopFocused")(function* ({
+          actor,
+        }: FocusSignalOptions) {
+          yield* removeSignal({
+            key: memberFocusedRedisKey(actor.memberId),
+            actor,
           });
         }),
 
@@ -264,7 +334,10 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
          * stale entries before reading.
          */
         viewingMembers: Effect.fn("realtimeActivity.viewingMembers")(function* (postId: string) {
-          const instances = yield* liveInstances(viewingRedisKey(postId), VIEWING_TTL);
+          const instances = yield* liveInstances(
+            viewingRedisKey(postId),
+            REALTIME_ACTIVITY_VIEWING_TTL,
+          );
           return distinctMemberIds(instances);
         }),
 
@@ -282,7 +355,10 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
           postId: string,
           selfMemberId: string,
         ) {
-          const instances = yield* liveInstances(viewingRedisKey(postId), VIEWING_TTL);
+          const instances = yield* liveInstances(
+            viewingRedisKey(postId),
+            REALTIME_ACTIVITY_VIEWING_TTL,
+          );
           return distinctMemberIds(instances).filter((memberId) => memberId !== selfMemberId);
         }),
       };

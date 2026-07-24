@@ -8,6 +8,7 @@
   import { mutators, type queries } from "@reintersect/zero";
   // import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
   import { useZero } from "$lib/components/zero";
+  import { closeBrowserNotificationsByIds } from "$lib/pushNotifications";
 
   interface Props {
     variant: "dropdown" | "context-menu";
@@ -17,6 +18,21 @@
   const z = useZero();
 
   const { variant, notification }: Props = $props();
+
+  const markRead = () => {
+    z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }));
+    void closeBrowserNotificationsByIds([notification.id]);
+  };
+
+  const archive = () => {
+    z.mutate(
+      mutators.notifications.changeArchivedStatus({
+        id: notification.id,
+        isArchived: true,
+      }),
+    );
+    void closeBrowserNotificationsByIds([notification.id]);
+  };
 </script>
 
 {#if notification.isRead && !notification.isArchived && !notification.isSnoozed}
@@ -31,9 +47,7 @@
 {:else if !(notification.isSnoozed || notification.isArchived)}
   {@render item(
     variant,
-    () => {
-      z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }));
-    },
+    markRead,
     BellMinus,
     "Mark as read"
   )}
@@ -62,14 +76,7 @@
 {:else if !notification.isSnoozed}
   {@render item(
     variant,
-    () => {
-      z.mutate(
-        mutators.notifications.changeArchivedStatus({
-          id: notification.id,
-          isArchived: true,
-        })
-      );
-    },
+    archive,
     Archive,
     "Archive"
   )}

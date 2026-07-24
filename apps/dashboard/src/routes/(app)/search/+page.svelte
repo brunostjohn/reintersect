@@ -12,7 +12,7 @@
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { FilterChip, ResultItem, SearchEmpty } from "$lib/components/search";
-  import { dev, MEILISEARCH_URL } from "$lib/constants";
+  import { localRuntime, MEILISEARCH_URL } from "$lib/constants";
   import { useQueryMultiToggleState, useTitle } from "$lib/hooks";
 
   const authContext = useAuthContext();
@@ -43,7 +43,7 @@
       indexUid: "posts",
       q: searchTerm,
       showMatchesPosition: true,
-      ...(!dev && {
+      ...(!localRuntime && {
         hybrid: {
           embedder: "posts-openai",
         },

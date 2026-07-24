@@ -100,6 +100,14 @@
         "noInferrableTypes": "error",
         "noNestedTernary": "error",
         "noParameterAssign": "error",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@lucide/svelte": "Import each icon directly from @lucide/svelte/icons/<icon-name> so the language server does not load the full icon barrel."
+            }
+          }
+        },
         "noUnusedTemplateLiteral": {
           "level": "warn",
           "fix": "safe"

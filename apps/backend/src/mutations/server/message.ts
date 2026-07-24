@@ -1,3 +1,4 @@
+import { Notifications } from "@reintersect/background-jobs";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
@@ -5,7 +6,6 @@ import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { messageClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
 import { scheduleActivation } from "@/marketing/scheduling";
-import { notifyPeopleMentionedInMessage } from "@/mentions";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 import {
   associateUploads,
@@ -22,6 +22,7 @@ export const messageServerMutators = {
     }),
     Effect.fn("message.create.server")(function* ({ args: { content, toMemberId, id }, ctx }) {
       const analytics = yield* AnalyticsService;
+      const notify = yield* Notifications;
       const session = analytics.sessionFromCtx(ctx);
 
       yield* messageClientMutators.create.effect({
@@ -31,7 +32,13 @@ export const messageServerMutators = {
 
       yield* associateUploads(ctx.memberId, "Message", id, content);
 
-      yield* defer(notifyPeopleMentionedInMessage(id, ctx.memberId, content));
+      yield* defer(
+        notify("new-direct-message", {
+          payload: { messageId: id },
+          actorId: ctx.memberId,
+          idempotencyKey: `message-${id}`,
+        }),
+      );
 
       yield* defer(
         session.capture("dm_sent", {

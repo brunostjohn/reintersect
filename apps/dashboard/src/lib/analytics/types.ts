@@ -14,6 +14,7 @@ export interface AnalyticsSpecialProperties {
 }
 
 export type ComposerEntrypoint =
+  | "app_shortcut"
   | "keyboard_shortcut"
   | "home_post_box"
   | "circle_post_box"

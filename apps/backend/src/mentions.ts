@@ -8,7 +8,7 @@ import { getMentionedPersonIds } from "@reintersect/tiptap/isomorphic/contentHel
 import { Effect } from "effect";
 
 interface ForEachMentionedPersonOptions {
-  sourceType: "post" | "comment" | "message";
+  sourceType: "post" | "comment";
   sourceId: string;
   contents: JSONContent[];
 }
@@ -55,20 +55,6 @@ export const notifyPeopleMentionedInComment = Effect.fn("mentions.notifyPeopleMe
           payload: { commentId, mentionedMemberId },
           actorId,
           idempotencyKey: `comment-${commentId}-${mentionedMemberId}`,
-        }),
-    );
-  },
-);
-
-export const notifyPeopleMentionedInMessage = Effect.fn("mentions.notifyPeopleMentionedInMessage")(
-  function* (messageId: string, actorId: string, ...contents: JSONContent[]) {
-    yield* forEachMentionedPerson(
-      { sourceType: "message", sourceId: messageId, contents },
-      (notify, mentionedMemberId) =>
-        notify("person-mentioned-in-message", {
-          payload: { messageId, mentionedMemberId },
-          actorId,
-          idempotencyKey: `message-${messageId}-${mentionedMemberId}`,
         }),
     );
   },

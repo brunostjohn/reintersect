@@ -1,6 +1,6 @@
 ---
 title: "Notifications"
-description: "How realtime, digested, and undigested notification flows work."
+description: "How realtime, web-push, digested, and undigested notification flows work."
 ---
 
 Notifications combine product events, persisted notification records, realtime delivery, and digest jobs.
@@ -11,9 +11,11 @@ flowchart LR
   Mutator --> Database[(Database)]
   Mutator --> Queue[BullMQ notification queue]
   Queue --> Realtime[Realtime fanout]
+  Queue --> WebPush[Web Push]
   Database --> DigestJob[Digest background job]
   DigestJob --> Email[Resend email]
   Realtime --> Dashboard[Dashboard notification UI]
+  WebPush --> ServiceWorker[Dashboard Service Worker]
 ```
 
 ## Delivery modes
@@ -21,6 +23,7 @@ flowchart LR
 | Mode | Use |
 | --- | --- |
 | Realtime | Immediate in-app updates for active users. |
+| Web Push | Browser-level delivery for registered web devices. |
 | Undigested | Individual notification records that should not wait for a digest. |
 | Digested | Batched notification emails over a digest window. |
 
@@ -32,9 +35,9 @@ Notification definitions are registered in `apps/background-jobs/src/notificatio
 | --- | --- |
 | `AddedToCircleNotification` | Member added to a circle. |
 | `NewPostNotification` | New post in an accessible circle. |
+| `NewDirectMessageNotification` | Ephemeral stream/Web Push alert for the other DM participant. |
 | `PersonMentionedInPostNotification` | Person mentioned in a newly created post. |
 | `PersonMentionedInCommentNotification` | Person mentioned in a newly created reply. |
-| `PersonMentionedInMessageNotification` | Person mentioned in a newly created direct message. |
 | `PostReplyNotification` | Reply to a post. |
 | `PostSubReplyNotification` | Reply to a subscribed post. |
 
@@ -43,6 +46,61 @@ The `Notifications` service in `apps/background-jobs/src/exports/services/notifi
 ## Realtime endpoint
 
 The backend exposes notification streaming through `NotificationsRPC.ListenNotifications` at `/wsrpc/notifications`. The implementation in `apps/backend/src/routes/notifications.ts` subscribes to Redis, decodes `NotificationSchema` with `superjson`, and emits a stream mailbox to connected clients.
+
+## Web Push
+
+Authenticated devices register and unregister their browser endpoint through `PushRPC`. The endpoint
+is unique, ownership-scoped on removal, and upserted with the latest user, keys, and optional
+expiration. Neither RPC returns subscription credentials.
+
+The worker SuperJSON-stringifies the complete visible `WebPushPayload` envelope. A
+`newNotification` contains the decoded notification and may carry up to 16 exact notification IDs
+to dismiss. Delivery attempts every subscription with bounded concurrency, removes 404/410
+endpoints, and does not retry the parent notification-creation job when push delivery fails.
+
+The dashboard Service Worker validates the complete envelope. New notifications and the fallback
+page stream share the same browser-notification argument constructor and exact notification ID tag.
+Before Web Push fanout, the delivery worker checks member-scoped focused-dashboard presence from the
+authenticated realtime-activity connection. A focused member receives only the Redis page stream;
+an unfocused member receives Web Push. Presence lookup failure fails open to Push, and focus in a
+different workspace membership does not suppress delivery.
+
+Every valid Push that reaches the Service Worker produces the real application notification. The
+worker first closes visible notifications whose IDs were piggybacked on the payload, then calls
+`showNotification` unconditionally. Same-origin client lookup is used only to wake Zero. This avoids
+Chrome synthesizing its generic background-update notification for a `userVisibleOnly` Push that
+finishes without a visible result.
+
+Read, read-key, archive, push-click, and delete-key operations queue exact notification IDs only
+after their durable transaction commits. The `queue-push-notification-dismissals` job accumulates
+those IDs in one user-scoped Redis Set with a seven-day TTL; it never sends a standalone push.
+Before the next real notification is delivered, the worker atomically pops at most 16 IDs and sends
+the same piggybacked payload to every subscription for that user. If the piggyback is lost after
+being popped, focus reconciliation repairs the browser state.
+
+Clicking a Service Worker notification closes it immediately and starts navigation. Durable
+notifications run the credentialed `PushRPC.MarkPushNotificationRead` request concurrently. The
+backend scopes the update through the notification member's user rather than the active workspace,
+returns idempotent success for missing, foreign, or already-read IDs, and queues dismissal only
+after a successful unread update. Mark-read request failures are logged without blocking
+navigation. Ephemeral notifications skip the nonexistent-row request.
+
+The dashboard always mounts the fallback realtime stream. A tab with synchronized Push ignores
+stream events: the Service Worker owns display, and an actively focused dashboard receives no Push
+at all (the delivery worker's presence gate holds while the tab is visible, focused, and non-idle),
+so live unread UI is the notification. Devices without synchronized Push and ToDesktop use the
+fallback matrix with three outcomes: focused and active shows the in-app toast; focused and active
+while already reading that conversation shows nothing (the live unread UI is the signal); blurred
+or idle shows the page-created system notification, which web browsers show only while
+notification permission is granted.
+
+On mount and whenever the dashboard regains focus, it enumerates its Service Worker notifications
+and sends their IDs to authenticated `PushRPC.ReconcilePushNotifications`. The backend checks rows
+across every membership owned by that user and returns only unread, unarchived, unsnoozed IDs. The
+dashboard closes everything else. This user-wide reconciliation is the authoritative cleanup path;
+it requires no polling, delivery acknowledgement, or per-device server state. The push store remains
+owned by `PushNotificationsProvider` beneath `AuthGuard` in the authenticated app layout and reads
+the shared auth context directly.
 
 ## Notification keys
 
@@ -57,24 +115,48 @@ Set `readKeys` explicitly on every notification definition. Use `[]` only when n
 
 Circle-level notifications use `NotificationKeys.team(teamId)`. Post, reply, and sub-reply notifications use `NotificationKeys.post(postId)` because the post conversation page is their read boundary. Direct-message notifications use `NotificationKeys.conversation(otherMemberId)` so opening that member conversation marks them read.
 
+## Direct messages
+
+Each created direct message schedules one undigested `new-direct-message` alert for the other active
+participant after the message transaction commits. Self-notifications are excluded. The definition
+sets `ephemeral: true`, so it constructs the normal notification-shaped delivery envelope and fans
+it out through the Redis stream and Web Push without inserting a `Notification` row. DMs therefore
+never appear in the home notification feed or archive.
+
+The alert uses the sender's name and avatar, routes to `/people/{senderId}`, and uses
+`NotificationKeys.conversation(senderId)` as its read destination for foreground suppression. Its
+body is a whitespace-normalized plain-text excerpt capped at 220 characters. The message ID keys
+the alert and the scheduling idempotency key.
+
+The DM page reports focused-and-visible conversation presence through the existing
+realtime-activity connection. Presence is stored in Redis under a canonical member-pair key with the
+same bounded heartbeat/TTL behavior as post viewing. Immediately before ephemeral fanout, the worker
+skips a recipient who is currently viewing that conversation. Leaving, hiding, blurring, or closing
+the route clears that connection's entry; stale crash state expires. No separate presence transport
+or polling loop is used.
+
+Ephemeral envelopes carry a stable domain ID and an internal `data.ephemeral` marker. The marker
+prevents nonexistent-row read mutations and app-badge updates. A Service Worker notification is
+still closed by focus reconciliation because its ID has no durable active row.
+
+A direct message containing an `@mention` still produces only this one notification. Direct
+messages do not use a second mention-specific notification definition.
+
 ## Person mentions
 
 Creation mutators extract unique person mention IDs from TipTap JSON and enqueue one
-source-specific mention job per recipient. Post, reply, and direct-message mentions have independent
-payloads and handlers. Mentions introduced by edits do not enqueue notifications.
-Each source has its own registered notification and payload Schema exported by
+source-specific mention job per recipient for posts and replies. Mentions introduced by edits do not
+enqueue notifications. Each source has its own registered notification and payload Schema exported by
 `@reintersect/background-jobs`; backend scheduling consumes those canonical contracts.
 Scheduling deduplicates recipients, caps each source at 20 recipients, and uses bounded concurrency.
 The worker filters out the actor, inactive members, and anyone who cannot currently access the
-source. For direct messages, only the other participant can receive a mention notification.
+source.
 The worker converts the complete source TipTap JSON to mention-aware plain text without rebuilding a
 ProseMirror schema. It generates a recipient-specific summary focused on why that person was
 mentioned and what information or action applies to them. Post and reply subjects also identify the
 conversation and circle.
 
-Post and reply mention notifications use their existing team, post, and reply keys. Direct-message
-mention notifications use the other participant's conversation key as their read destination; they
-do not need a message-level key because opening the conversation is the read boundary.
+Post and reply mention notifications use their existing team, post, and reply keys.
 
 ## Digest concurrency
 

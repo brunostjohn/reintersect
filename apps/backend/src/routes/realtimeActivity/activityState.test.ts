@@ -3,7 +3,7 @@ import type { Context } from "effect";
 import type { ConnectionState } from "./connections";
 import { describe, expect, it } from "@effect/vitest";
 import { activityScopeKey, WATCHED_ACTIVITY_TYPING_SCOPES_CAP } from "@reintersect/effect/schema";
-import { Effect, Layer, Mailbox } from "effect";
+import { Effect, Exit, Layer, Mailbox } from "effect";
 import { RealtimeActivityService } from "@/services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "@/services/realtimeActivityAccessCache";
 import { applyActivityState } from "./activityState";
@@ -20,6 +20,7 @@ const makeState: Effect.Effect<ConnectionState> = Effect.gen(function* () {
   return {
     activeTyping: null,
     connectionId: "connection1",
+    focused: false,
     lastSentTyping: new Map(),
     lastSentViewing: new Map(),
     mailbox,
@@ -28,6 +29,7 @@ const makeState: Effect.Effect<ConnectionState> = Effect.gen(function* () {
     orgId: ORG_ID,
     userId: USER_ID,
     viewingPostId: null,
+    viewingDmMemberId: null,
     watchedTypingScopes: new Map(),
   };
 });
@@ -39,15 +41,31 @@ interface AccessCalls {
 }
 
 interface ActivityCalls {
+  pulseFocusedCount: number;
+  readonly pulseViewingDmMemberIds: string[];
   readonly pulseViewingPostIds: string[];
+  stopFocusedCount: number;
+  readonly stopViewingDmMemberIds: string[];
   readonly stopViewingPostIds: string[];
 }
+
+const makeActivityCalls = (): ActivityCalls => ({
+  pulseFocusedCount: 0,
+  pulseViewingDmMemberIds: [],
+  pulseViewingPostIds: [],
+  stopFocusedCount: 0,
+  stopViewingDmMemberIds: [],
+  stopViewingPostIds: [],
+});
 
 interface MakeTestLayerOptions {
   readonly accessCalls: AccessCalls;
   readonly activityCalls: ActivityCalls;
   readonly allowedPostIds: ReadonlySet<string>;
   readonly allowedTypingScopeKeys: ReadonlySet<string>;
+  readonly failAccessiblePostIds?: boolean;
+  readonly failStopFocused?: boolean;
+  readonly failStopViewingDm?: boolean;
 }
 
 const makeTestLayer = ({
@@ -55,10 +73,15 @@ const makeTestLayer = ({
   activityCalls,
   allowedPostIds,
   allowedTypingScopeKeys,
+  failAccessiblePostIds = false,
+  failStopFocused = false,
+  failStopViewingDm = false,
 }: MakeTestLayerOptions) => {
   const accessCacheStub = Layer.succeed(RealtimeActivityAccessCache, {
     accessiblePostIds: (postIds: readonly string[]) =>
-      Effect.succeed(new Set(postIds.filter((postId) => allowedPostIds.has(postId)))),
+      failAccessiblePostIds
+        ? Effect.fail(new Error("post access lookup failed"))
+        : Effect.succeed(new Set(postIds.filter((postId) => allowedPostIds.has(postId)))),
     allowedTypingScopes: (scopes: ReadonlyMap<string, TypingScope>) =>
       Effect.sync(() => {
         accessCalls.allowedTypingScopeSizes.push(scopes.size);
@@ -81,12 +104,32 @@ const makeTestLayer = ({
   } as unknown as Context.Tag.Service<typeof RealtimeActivityAccessCache>);
 
   const activityStub = Layer.succeed(RealtimeActivityService, {
+    pulseFocused: () =>
+      Effect.sync(() => {
+        activityCalls.pulseFocusedCount += 1;
+      }),
+    pulseMessageViewing: ({ memberId }: { memberId: string }) =>
+      Effect.sync(() => {
+        activityCalls.pulseViewingDmMemberIds.push(memberId);
+      }),
     pulseTyping: () => Effect.void,
     pulseViewing: ({ postId }: { postId: string }) =>
       Effect.sync(() => {
         activityCalls.pulseViewingPostIds.push(postId);
       }),
+    stopFocused: () =>
+      failStopFocused
+        ? Effect.fail(new Error("focus stop failed"))
+        : Effect.sync(() => {
+            activityCalls.stopFocusedCount += 1;
+          }),
     stopTyping: () => Effect.void,
+    stopMessageViewing: ({ memberId }: { memberId: string }) =>
+      failStopViewingDm
+        ? Effect.fail(new Error("DM viewing stop failed"))
+        : Effect.sync(() => {
+            activityCalls.stopViewingDmMemberIds.push(memberId);
+          }),
     stopViewing: ({ postId }: { postId: string }) =>
       Effect.sync(() => {
         activityCalls.stopViewingPostIds.push(postId);
@@ -123,14 +166,16 @@ describe("applyActivityState", () => {
         prunedPostIds: [],
         prunedTypingScopeKeys: [],
       };
-      const activityCalls: ActivityCalls = { pulseViewingPostIds: [], stopViewingPostIds: [] };
+      const activityCalls = makeActivityCalls();
       let reindexCount = 0;
       let reindexedObservedPostIds: string[] = [];
 
       yield* applyActivityState(
         {
+          focused: false,
           observedPostIds: [allowedObservedPostId, deniedObservedPostId],
           viewingPostId: deniedViewingPostId,
+          viewingDmMemberId: null,
           watchedTypingScopes: [allowedScope, deniedScope],
         },
         state,
@@ -183,11 +228,17 @@ describe("applyActivityState", () => {
         prunedPostIds: [],
         prunedTypingScopeKeys: [],
       };
-      const activityCalls: ActivityCalls = { pulseViewingPostIds: [], stopViewingPostIds: [] };
+      const activityCalls = makeActivityCalls();
       const state = yield* makeState;
 
       yield* applyActivityState(
-        { observedPostIds: [], viewingPostId: null, watchedTypingScopes: scopes },
+        {
+          focused: false,
+          observedPostIds: [],
+          viewingPostId: null,
+          viewingDmMemberId: null,
+          watchedTypingScopes: scopes,
+        },
         state,
         { reindexConnection: () => Effect.void },
       ).pipe(
@@ -221,11 +272,17 @@ describe("applyActivityState", () => {
         prunedPostIds: [],
         prunedTypingScopeKeys: [],
       };
-      const activityCalls: ActivityCalls = { pulseViewingPostIds: [], stopViewingPostIds: [] };
+      const activityCalls = makeActivityCalls();
       let reindexedViewingPostId: string | null = null;
 
       yield* applyActivityState(
-        { observedPostIds: [], viewingPostId: nextPostId, watchedTypingScopes: [] },
+        {
+          focused: false,
+          observedPostIds: [],
+          viewingPostId: nextPostId,
+          viewingDmMemberId: null,
+          watchedTypingScopes: [],
+        },
         state,
         {
           reindexConnection: (nextState) =>
@@ -250,6 +307,338 @@ describe("applyActivityState", () => {
       expect(reindexedViewingPostId).toBe(nextPostId);
       expect(accessCalls.prunedPostIds).toStrictEqual([[nextPostId]]);
       expect(accessCalls.prunedTypingScopeKeys).toStrictEqual([[]]);
+    }),
+  );
+
+  it.effect("syncs focused presence and keeps it connection scoped", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      const accessCalls: AccessCalls = {
+        allowedTypingScopeSizes: [],
+        prunedPostIds: [],
+        prunedTypingScopeKeys: [],
+      };
+      const activityCalls = makeActivityCalls();
+      const layer = makeTestLayer({
+        accessCalls,
+        activityCalls,
+        allowedPostIds: new Set(),
+        allowedTypingScopeKeys: new Set(),
+      });
+
+      yield* applyActivityState(
+        {
+          focused: true,
+          observedPostIds: [],
+          viewingPostId: null,
+          viewingDmMemberId: null,
+          watchedTypingScopes: [],
+        },
+        state,
+        { reindexConnection: () => Effect.void },
+      ).pipe(Effect.provide(layer));
+
+      expect(state.focused).toBe(true);
+      expect(activityCalls.pulseFocusedCount).toBe(1);
+
+      yield* applyActivityState(
+        {
+          focused: false,
+          observedPostIds: [],
+          viewingPostId: null,
+          viewingDmMemberId: null,
+          watchedTypingScopes: [],
+        },
+        state,
+        { reindexConnection: () => Effect.void },
+      ).pipe(Effect.provide(layer));
+
+      expect(state.focused).toBe(false);
+      expect(activityCalls.stopFocusedCount).toBe(1);
+    }),
+  );
+
+  it.effect("authorizes, retains, and clears DM viewing presence", () =>
+    Effect.gen(function* () {
+      const partnerId = "bob";
+      const partnerScopeKey = activityScopeKey(messageScope(partnerId), MEMBER_ID);
+      const state = yield* makeState;
+      const accessCalls: AccessCalls = {
+        allowedTypingScopeSizes: [],
+        prunedPostIds: [],
+        prunedTypingScopeKeys: [],
+      };
+      const activityCalls = makeActivityCalls();
+      const layer = makeTestLayer({
+        accessCalls,
+        activityCalls,
+        allowedPostIds: new Set(),
+        allowedTypingScopeKeys: new Set([partnerScopeKey]),
+      });
+
+      yield* applyActivityState(
+        {
+          focused: true,
+          observedPostIds: [],
+          viewingPostId: null,
+          viewingDmMemberId: partnerId,
+          watchedTypingScopes: [],
+        },
+        state,
+        { reindexConnection: () => Effect.void },
+      ).pipe(Effect.provide(layer));
+
+      expect(state.viewingDmMemberId).toBe(partnerId);
+      expect(activityCalls.pulseViewingDmMemberIds).toStrictEqual([partnerId]);
+      expect(accessCalls.prunedTypingScopeKeys).toStrictEqual([[partnerScopeKey]]);
+
+      yield* applyActivityState(
+        {
+          focused: true,
+          observedPostIds: [],
+          viewingPostId: null,
+          viewingDmMemberId: null,
+          watchedTypingScopes: [],
+        },
+        state,
+        { reindexConnection: () => Effect.void },
+      ).pipe(Effect.provide(layer));
+
+      expect(state.viewingDmMemberId).toBeNull();
+      expect(activityCalls.stopViewingDmMemberIds).toStrictEqual([partnerId]);
+    }),
+  );
+
+  it.effect("does not retain a left DM when Redis cleanup fails", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      state.viewingDmMemberId = "bob";
+      const activityCalls = makeActivityCalls();
+      const exit = yield* applyActivityState(
+        {
+          focused: true,
+          observedPostIds: [],
+          viewingPostId: null,
+          viewingDmMemberId: null,
+          watchedTypingScopes: [],
+        },
+        state,
+        { reindexConnection: () => Effect.void },
+      ).pipe(
+        Effect.provide(
+          makeTestLayer({
+            accessCalls: {
+              allowedTypingScopeSizes: [],
+              prunedPostIds: [],
+              prunedTypingScopeKeys: [],
+            },
+            activityCalls,
+            allowedPostIds: new Set(),
+            allowedTypingScopeKeys: new Set(),
+            failStopViewingDm: true,
+          }),
+        ),
+        Effect.exit,
+      );
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(state.viewingDmMemberId).toBeNull();
+    }),
+  );
+
+  it.effect("clears the old DM before switching cleanup fails", () =>
+    Effect.gen(function* () {
+      const nextMemberId = "carol";
+      const state = yield* makeState;
+      state.viewingDmMemberId = "bob";
+      const activityCalls = makeActivityCalls();
+      const exit = yield* applyActivityState(
+        {
+          focused: true,
+          observedPostIds: [],
+          viewingPostId: null,
+          viewingDmMemberId: nextMemberId,
+          watchedTypingScopes: [],
+        },
+        state,
+        { reindexConnection: () => Effect.void },
+      ).pipe(
+        Effect.provide(
+          makeTestLayer({
+            accessCalls: {
+              allowedTypingScopeSizes: [],
+              prunedPostIds: [],
+              prunedTypingScopeKeys: [],
+            },
+            activityCalls,
+            allowedPostIds: new Set(),
+            allowedTypingScopeKeys: new Set([
+              activityScopeKey(messageScope(nextMemberId), MEMBER_ID),
+            ]),
+            failStopViewingDm: true,
+          }),
+        ),
+        Effect.exit,
+      );
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(state.viewingDmMemberId).toBeNull();
+      expect(activityCalls.pulseViewingDmMemberIds).toStrictEqual([]);
+    }),
+  );
+
+  it.effect("does not retain focused state when Redis cleanup fails", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      state.focused = true;
+      state.viewingDmMemberId = "bob";
+      const exit = yield* applyActivityState(
+        {
+          focused: false,
+          observedPostIds: [],
+          viewingPostId: null,
+          viewingDmMemberId: null,
+          watchedTypingScopes: [],
+        },
+        state,
+        { reindexConnection: () => Effect.void },
+      ).pipe(
+        Effect.provide(
+          makeTestLayer({
+            accessCalls: {
+              allowedTypingScopeSizes: [],
+              prunedPostIds: [],
+              prunedTypingScopeKeys: [],
+            },
+            activityCalls: makeActivityCalls(),
+            allowedPostIds: new Set(),
+            allowedTypingScopeKeys: new Set(),
+            failStopFocused: true,
+          }),
+        ),
+        Effect.exit,
+      );
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(state.focused).toBe(false);
+      expect(state.viewingDmMemberId).toBeNull();
+    }),
+  );
+
+  it.effect("ignores a DM viewing claim from an unfocused client", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      const partnerId = "bob";
+      const activityCalls = makeActivityCalls();
+
+      yield* applyActivityState(
+        {
+          focused: false,
+          observedPostIds: [],
+          viewingPostId: null,
+          viewingDmMemberId: partnerId,
+          watchedTypingScopes: [],
+        },
+        state,
+        { reindexConnection: () => Effect.void },
+      ).pipe(
+        Effect.provide(
+          makeTestLayer({
+            accessCalls: {
+              allowedTypingScopeSizes: [],
+              prunedPostIds: [],
+              prunedTypingScopeKeys: [],
+            },
+            activityCalls,
+            allowedPostIds: new Set(),
+            allowedTypingScopeKeys: new Set([activityScopeKey(messageScope(partnerId), MEMBER_ID)]),
+          }),
+        ),
+      );
+
+      expect(state.focused).toBe(false);
+      expect(state.viewingDmMemberId).toBeNull();
+      expect(activityCalls.pulseViewingDmMemberIds).toStrictEqual([]);
+    }),
+  );
+
+  it.effect("clears heartbeat-owned state before unrelated access lookup fails", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      state.focused = true;
+      state.viewingDmMemberId = "bob";
+      const activityCalls = makeActivityCalls();
+      const exit = yield* applyActivityState(
+        {
+          focused: false,
+          observedPostIds: ["post-with-failing-access"],
+          viewingPostId: null,
+          viewingDmMemberId: null,
+          watchedTypingScopes: [],
+        },
+        state,
+        { reindexConnection: () => Effect.void },
+      ).pipe(
+        Effect.provide(
+          makeTestLayer({
+            accessCalls: {
+              allowedTypingScopeSizes: [],
+              prunedPostIds: [],
+              prunedTypingScopeKeys: [],
+            },
+            activityCalls,
+            allowedPostIds: new Set(),
+            allowedTypingScopeKeys: new Set(),
+            failAccessiblePostIds: true,
+          }),
+        ),
+        Effect.exit,
+      );
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(state.focused).toBe(false);
+      expect(state.viewingDmMemberId).toBeNull();
+      expect(activityCalls.stopFocusedCount).toBe(1);
+      expect(activityCalls.stopViewingDmMemberIds).toStrictEqual(["bob"]);
+    }),
+  );
+
+  it.effect("rejects self, foreign, and deactivated DM viewing targets", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      const accessCalls: AccessCalls = {
+        allowedTypingScopeSizes: [],
+        prunedPostIds: [],
+        prunedTypingScopeKeys: [],
+      };
+      const activityCalls = makeActivityCalls();
+      const layer = makeTestLayer({
+        accessCalls,
+        activityCalls,
+        allowedPostIds: new Set(),
+        allowedTypingScopeKeys: new Set(),
+      });
+
+      yield* Effect.forEach(
+        [MEMBER_ID, "foreign-member", "deactivated-member"],
+        (viewingDmMemberId) =>
+          applyActivityState(
+            {
+              focused: true,
+              observedPostIds: [],
+              viewingPostId: null,
+              viewingDmMemberId,
+              watchedTypingScopes: [],
+            },
+            state,
+            { reindexConnection: () => Effect.void },
+          ).pipe(Effect.provide(layer)),
+        { discard: true },
+      );
+
+      expect(state.viewingDmMemberId).toBeNull();
+      expect(activityCalls.pulseViewingDmMemberIds).toStrictEqual([]);
+      expect(activityCalls.stopViewingDmMemberIds).toStrictEqual([]);
     }),
   );
 });

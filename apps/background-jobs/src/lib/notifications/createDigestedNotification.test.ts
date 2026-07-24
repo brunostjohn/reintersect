@@ -1,11 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
-import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTest, RedisTestLayer, WebPushTestLayer } from "@reintersect/effect/test";
 import { Duration, Effect, Exit, Layer, Schema } from "effect";
 import { createDigestedNotification } from "./createDigestedNotification";
 import { digestArrayKey, digestClaimKey, makeDigestScope } from "./digestCoordinator";
-import { tryPipeline } from "./util";
+import { tryPipeline } from "./redis";
 
 class CreateDigestTestError extends Schema.TaggedError<CreateDigestTestError>(
   "CreateDigestTestError",
@@ -26,6 +26,9 @@ const makePrismaLayer = () => {
   const notifications: unknown[] = [];
 
   const layer = Layer.succeed(PrismaService, {
+    member: {
+      findMany: () => Effect.succeed([]),
+    },
     notification: {
       createManyAndReturn: ({ data }: { data: Record<string, unknown>[] }) =>
         Effect.sync(() =>
@@ -132,6 +135,6 @@ describe("createDigestedNotification", () => {
       expect((yield* redisTest.getLists).has(eventsKey)).toBe(false);
       expect(prisma.notifications).toHaveLength(1);
       expect(yield* redisTest.getPublished).toHaveLength(1);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, prisma.layer)));
+    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prisma.layer)));
   });
 });

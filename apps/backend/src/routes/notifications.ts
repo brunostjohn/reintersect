@@ -1,4 +1,4 @@
-import { type Notification, NotificationSchema } from "@reintersect/effect/schema";
+import { NotificationSchema, type NotificationStreamEvent } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Effect, Mailbox, pipe, Schema, Stream } from "effect";
 import { parse } from "superjson";
@@ -18,7 +18,7 @@ export const NotificationRPCLive = NotificationsRPC.toLayer(
 
         const { subscribe } = yield* redis.subscribe(`reintersect::notifications::{${member.id}}`);
 
-        const mailbox = yield* Mailbox.make<Notification>();
+        const mailbox = yield* Mailbox.make<NotificationStreamEvent>();
         const stream = yield* subscribe;
 
         yield* pipe(
@@ -63,6 +63,7 @@ export const NotificationRPCLive = NotificationsRPC.toLayer(
           Effect.forkScoped,
           Effect.withSpan("notifications.listenNotifications.stream"),
         );
+        yield* mailbox.offer({ kind: "notificationReady" });
 
         return mailbox;
       }),

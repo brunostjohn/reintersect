@@ -13,6 +13,8 @@ import { defineConfig } from "vitest/config";
 import { generateEmojiColourMaps } from "./scripts/generateEmojiColourMaps";
 
 const isCI = !!process.env.GITHUB_ACTIONS;
+const isPwaDevEnabled = process.env.PWA_DEV === "true";
+const isPwaPreview = process.env.PWA_PREVIEW === "true";
 
 const commitHash = process.env.VERCEL
   ? execSync("git rev-parse --short HEAD").toString().replace("\n", "")
@@ -77,6 +79,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    strictPort: true,
     fs: {
       allow: [join(__dirname, "scripts")],
     },
@@ -94,9 +97,11 @@ export default defineConfig({
             telemetry: false,
             authToken: process.env.SENTRY_AUTH_TOKEN,
             release: { name: commitHash, inject: true },
-            sourcemaps: {
-              filesToDeleteAfterUpload: ["./.svelte-kit/**/*.map", "./build/**/*.map"],
-            },
+            sourcemaps: isPwaPreview
+              ? { disable: true }
+              : {
+                  filesToDeleteAfterUpload: ["./.svelte-kit/**/*.map", "./build/**/*.map"],
+                },
           },
           autoInstrument: false,
         }),
@@ -105,22 +110,24 @@ export default defineConfig({
           strategies: "injectManifest",
           scope: "/",
           base: "/",
+          injectRegister: false,
           srcDir: "src",
           registerType: "prompt",
           injectManifest: {
-            globPatterns: ["client/**/*.{js,css,ico,png,svg,webp,woff,woff2}"],
-          },
-          workbox: {
-            globPatterns: ["client/**/*.{js,css,ico,png,svg,webp,woff,woff2}"],
+            injectionPoint: undefined,
           },
           devOptions: {
-            enabled: true,
+            enabled: isPwaDevEnabled,
+            suppressWarnings: false,
             type: "module",
-            navigateFallback: "/",
           },
           filename: "service-worker.js",
           kit: {
-            includeVersionFile: true,
+            includeVersionFile: false,
+            spa: {
+              fallbackMapping: "/",
+            },
+            adapterFallback: "index.html",
           },
           manifest: {
             short_name: "Reintersect",
@@ -153,6 +160,47 @@ export default defineConfig({
                 sizes: "512x512",
                 type: "image/png",
                 purpose: "maskable",
+              },
+            ],
+            shortcuts: [
+              {
+                name: "New Conversation",
+                short_name: "New Conversation",
+                description: "Start a new conversation",
+                url: "/?compose=true",
+                icons: [
+                  {
+                    src: "shortcut-compose-192x192.png",
+                    sizes: "192x192",
+                    type: "image/png",
+                  },
+                ],
+              },
+              {
+                name: "Unread",
+                short_name: "Unread",
+                description: "View unread activity",
+                url: "/?unread=true",
+                icons: [
+                  {
+                    src: "shortcut-unread-192x192.png",
+                    sizes: "192x192",
+                    type: "image/png",
+                  },
+                ],
+              },
+              {
+                name: "Search",
+                short_name: "Search",
+                description: "Search Reintersect",
+                url: "/search",
+                icons: [
+                  {
+                    src: "shortcut-search-192x192.png",
+                    sizes: "192x192",
+                    type: "image/png",
+                  },
+                ],
               },
             ],
           },

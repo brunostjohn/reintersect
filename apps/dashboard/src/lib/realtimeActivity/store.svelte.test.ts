@@ -1,5 +1,6 @@
 import type { ActivitySnapshot, ActivityState } from "@reintersect/effect/schema";
-import { Effect } from "effect";
+import { ActivityStateSchema } from "@reintersect/effect/schema";
+import { Effect, Schema } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RealtimeActivityStore } from "./store.svelte";
 
@@ -11,6 +12,8 @@ interface MockConnectionOptions {
   readonly onStreamClosed: () => void;
 }
 
+type MockActivityClient = (method: string, payload: unknown) => Effect.Effect<void>;
+
 const connectionMock = vi.hoisted(() => ({
   disconnect: vi.fn(),
   dispose: vi.fn(),
@@ -18,6 +21,7 @@ const connectionMock = vi.hoisted(() => ({
   options: null as MockConnectionOptions | null,
   runRpc: vi.fn(),
 }));
+const documentHasFocus = vi.fn();
 
 vi.mock("$lib/realtimeActivity/connection", () => ({
   RealtimeActivityConnection: class RealtimeActivityConnectionMock {
@@ -47,6 +51,15 @@ const postScope = { kind: "post", postId: "post-1" } as const;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    value: "visible",
+  });
+  Object.defineProperty(document, "hasFocus", {
+    configurable: true,
+    value: documentHasFocus,
+  });
+  documentHasFocus.mockReturnValue(true);
   connectionMock.options = null;
   connectionMock.runRpc.mockReturnValue(false);
 });
@@ -65,13 +78,22 @@ const makeStore = () => {
   return { cleanup, store };
 };
 
+const sentActivityStates = () =>
+  connectionMock.runRpc.mock.calls.flatMap(([send]) => {
+    const client = vi.fn<MockActivityClient>(() => Effect.void);
+    (send as (client: MockActivityClient) => Effect.Effect<unknown>)(client);
+    return client.mock.calls.flatMap(([method, payload]) =>
+      method === "SetActivityState" ? [Schema.decodeUnknownSync(ActivityStateSchema)(payload)] : [],
+    );
+  });
+
 describe("RealtimeActivityStore typing pulses", () => {
   it("flushes a cold-connection typing pulse when the listener becomes ready", () => {
     const { cleanup, store } = makeStore();
 
     store.pulseTyping(postScope, "member-1");
 
-    expect(connectionMock.ensureConnected).toHaveBeenCalledOnce();
+    expect(connectionMock.ensureConnected).toHaveBeenCalled();
     expect(connectionMock.runRpc).toHaveBeenCalledOnce();
 
     connectionMock.runRpc.mockReturnValue(true);
@@ -79,9 +101,9 @@ describe("RealtimeActivityStore typing pulses", () => {
 
     expect(connectionMock.runRpc).toHaveBeenCalledTimes(2);
     const sendPulse = connectionMock.runRpc.mock.calls[1]?.[0] as (
-      client: ReturnType<typeof vi.fn>,
+      client: MockActivityClient,
     ) => Effect.Effect<void>;
-    const client = vi.fn(() => Effect.void);
+    const client = vi.fn<MockActivityClient>(() => Effect.void);
     sendPulse(client);
     expect(client).toHaveBeenCalledExactlyOnceWith("PulseTyping", { scope: postScope });
 
@@ -100,6 +122,225 @@ describe("RealtimeActivityStore typing pulses", () => {
     connectionMock.options?.onListenerReady();
 
     expect(connectionMock.runRpc).toHaveBeenCalledTimes(callsAfterIdle);
+
+    store.dispose();
+    cleanup();
+  });
+});
+
+describe("RealtimeActivityStore DM viewing", () => {
+  it("sends the viewed DM on visible, hidden, and refocused transitions", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+    store.setNotificationStreamReady(true);
+    const unregister = store.registerViewingDm("member-2");
+    await Promise.resolve();
+
+    expect(connectionMock.options?.hasDesiredState()).toBe(true);
+    expect(sentActivityStates().map(({ viewingDmMemberId }) => viewingDmMemberId)).toStrictEqual([
+      "member-2",
+    ]);
+    expect(sentActivityStates().map(({ focused }) => focused)).toStrictEqual([true]);
+
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await Promise.resolve();
+
+    expect(sentActivityStates().map(({ viewingDmMemberId }) => viewingDmMemberId)).toStrictEqual([
+      "member-2",
+      null,
+    ]);
+    expect(sentActivityStates().map(({ focused }) => focused)).toStrictEqual([true, false]);
+
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "visible",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await Promise.resolve();
+
+    expect(sentActivityStates().map(({ viewingDmMemberId }) => viewingDmMemberId)).toStrictEqual([
+      "member-2",
+      null,
+      "member-2",
+    ]);
+    expect(sentActivityStates().map(({ focused }) => focused)).toStrictEqual([true, false, true]);
+
+    unregister();
+    expect(connectionMock.options?.hasDesiredState()).toBe(true);
+
+    store.dispose();
+    cleanup();
+  });
+
+  it("keeps same-DM presence until the final registration is removed", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+    store.setNotificationStreamReady(true);
+    const unregisterFirst = store.registerViewingDm("member-2");
+    const unregisterSecond = store.registerViewingDm("member-2");
+    await Promise.resolve();
+
+    expect(connectionMock.options?.hasDesiredState()).toBe(true);
+    expect(sentActivityStates().at(-1)?.viewingDmMemberId).toBe("member-2");
+
+    unregisterFirst();
+    await Promise.resolve();
+    expect(connectionMock.options?.hasDesiredState()).toBe(true);
+    expect(sentActivityStates().at(-1)?.viewingDmMemberId).toBe("member-2");
+
+    unregisterSecond();
+    await Promise.resolve();
+    expect(connectionMock.options?.hasDesiredState()).toBe(true);
+    expect(sentActivityStates().at(-1)?.viewingDmMemberId).toBeNull();
+
+    store.dispose();
+    cleanup();
+  });
+
+  it("clears DM presence on window blur and restores it on focus", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+    store.setNotificationStreamReady(true);
+    const unregister = store.registerViewingDm("member-2");
+    await Promise.resolve();
+
+    documentHasFocus.mockReturnValue(false);
+    window.dispatchEvent(new Event("blur"));
+    vi.advanceTimersByTime(0);
+    await Promise.resolve();
+
+    documentHasFocus.mockReturnValue(true);
+    window.dispatchEvent(new Event("focus"));
+    await Promise.resolve();
+
+    expect(sentActivityStates().map(({ viewingDmMemberId }) => viewingDmMemberId)).toStrictEqual([
+      "member-2",
+      null,
+      "member-2",
+    ]);
+
+    unregister();
+    store.dispose();
+    cleanup();
+  });
+});
+
+describe("RealtimeActivityStore focused presence", () => {
+  it("advertises focus only while the notification stream is ready", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+
+    expect(connectionMock.options?.hasDesiredState()).toBe(false);
+    expect(connectionMock.options?.getDesiredState().focused).toBe(false);
+    expect(connectionMock.ensureConnected).not.toHaveBeenCalled();
+
+    store.setNotificationStreamReady(true);
+    await Promise.resolve();
+    expect(connectionMock.options?.hasDesiredState()).toBe(true);
+    expect(connectionMock.options?.getDesiredState().focused).toBe(true);
+    expect(connectionMock.ensureConnected).toHaveBeenCalled();
+
+    store.setNotificationStreamReady(false);
+    await Promise.resolve();
+    expect(connectionMock.options?.hasDesiredState()).toBe(false);
+    expect(sentActivityStates().at(-1)?.focused).toBe(false);
+
+    store.setNotificationStreamReady(true);
+    await Promise.resolve();
+
+    documentHasFocus.mockReturnValue(false);
+    window.dispatchEvent(new Event("blur"));
+    expect(connectionMock.options?.getDesiredState().focused).toBe(true);
+
+    vi.advanceTimersByTime(0);
+    await Promise.resolve();
+    expect(connectionMock.options?.hasDesiredState()).toBe(false);
+    expect(sentActivityStates().at(-1)?.focused).toBe(false);
+
+    documentHasFocus.mockReturnValue(true);
+    window.dispatchEvent(new Event("focus"));
+    await Promise.resolve();
+    expect(connectionMock.options?.hasDesiredState()).toBe(true);
+    expect(sentActivityStates().at(-1)?.focused).toBe(true);
+
+    store.dispose();
+    cleanup();
+  });
+
+  it("does not flicker unfocused when focus moves into a same-page iframe", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+    store.setNotificationStreamReady(true);
+    await Promise.resolve();
+
+    window.dispatchEvent(new Event("blur"));
+    vi.advanceTimersByTime(0);
+    await Promise.resolve();
+
+    expect(connectionMock.options?.getDesiredState().focused).toBe(true);
+    expect(sentActivityStates().map(({ focused }) => focused)).not.toContain(false);
+
+    store.dispose();
+    cleanup();
+  });
+
+  it("stops advertising focus after a minute without user activity", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+    store.setNotificationStreamReady(true);
+    await Promise.resolve();
+    expect(sentActivityStates().at(-1)?.focused).toBe(true);
+
+    vi.advanceTimersByTime(60_000);
+    await Promise.resolve();
+
+    expect(store.isUserIdle).toBe(true);
+    expect(connectionMock.options?.getDesiredState().focused).toBe(false);
+    expect(connectionMock.options?.hasDesiredState()).toBe(false);
+    expect(sentActivityStates().at(-1)?.focused).toBe(false);
+
+    store.dispose();
+    cleanup();
+  });
+
+  it("restores advertised focus when the idle user becomes active", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+    store.setNotificationStreamReady(true);
+    vi.advanceTimersByTime(60_000);
+    await Promise.resolve();
+    expect(sentActivityStates().at(-1)?.focused).toBe(false);
+
+    window.dispatchEvent(new Event("mousemove"));
+    await Promise.resolve();
+
+    expect(store.isUserIdle).toBe(false);
+    expect(connectionMock.options?.getDesiredState().focused).toBe(true);
+    expect(connectionMock.options?.hasDesiredState()).toBe(true);
+    expect(sentActivityStates().at(-1)?.focused).toBe(true);
+
+    store.dispose();
+    cleanup();
+  });
+
+  it("keeps advertising focus while user activity continues", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+    store.setNotificationStreamReady(true);
+    await Promise.resolve();
+
+    vi.advanceTimersByTime(45_000);
+    window.dispatchEvent(new Event("keydown"));
+    vi.advanceTimersByTime(45_000);
+    await Promise.resolve();
+
+    expect(store.isUserIdle).toBe(false);
+    expect(connectionMock.options?.getDesiredState().focused).toBe(true);
+    expect(sentActivityStates().map(({ focused }) => focused)).not.toContain(false);
 
     store.dispose();
     cleanup();

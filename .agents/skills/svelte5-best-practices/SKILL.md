@@ -69,6 +69,54 @@ metadata:
 <button onclick={() => onclick?.({ data })}>Click</button>
 ```
 
+## Reintersect reactive classes and context
+
+- On a context-shared reactive `.svelte.ts` class, back every public reactive value with a private
+  rune field and expose it through a getter:
+
+```ts
+class FeatureStore {
+  readonly #permission = $derived(source.permission);
+
+  get permission() {
+    return this.#permission;
+  }
+}
+```
+
+Public rune class fields are reactive through property access; the private field plus `get`-only
+accessor is this repository's encapsulation convention for a truly readonly public boundary, not a
+workaround for any reactivity limitation.
+
+- Use `$derived(expression)` directly when one expression is sufficient. Reserve `$derived.by`
+  for genuinely multi-statement computation.
+- Let TypeScript infer getter and function return types unless inference fails or a public boundary
+  requires one.
+- Context dependency injection means ownership, not a manually assembled dependency bag. A
+  provider creates exactly one store and calls `setContext`; the consumer hook only calls
+  `getContext` and never creates a singleton, fallback, or lifecycle.
+- A store created beneath an existing provider acquires ambient context with the established hook,
+  such as `useAuthContext()` or `useQueryClient()`, during initialization. Do not plumb those
+  contexts through every caller.
+- Place a feature provider at the narrowest lifecycle/ownership boundary that covers its consumers
+  and beneath any context it depends on. Do not edit the dependency provider component merely to
+  make it own unrelated children.
+
+## TanStack Svelte Query
+
+- Let queries and mutations own asynchronous data, pending, error, retry, cancellation, and
+  identity state. Do not recreate them with Promise queues, operation IDs, stale-operation tokens,
+  synchronization flags, or dependency interfaces full of browser/RPC functions.
+- Return query options directly: `createQuery(() => ({ ... }))`. Compute genuinely complex
+  reactive inputs outside the factory instead of turning a block-bodied options closure into a
+  mini-controller that declares locals and then returns the object.
+- Define owning RPC mutations inline with
+  `createMutation(() => eq.mutationOptions({ ... }))`; do not hide them behind one-use wrappers.
+- Acquire `useQueryClient()` inside the hook or store that owns the query workflow instead of
+  requiring every component to pass it.
+- Use `mutate` for UI actions whose state renders reactively. Use `mutateAsync` only when another
+  operation genuinely depends on its settlement.
+
 ## Common Mistakes
 
 1. **Using `let` without `$state`** - Variables are not reactive without `$state()`
@@ -79,3 +127,5 @@ metadata:
 6. **Forgetting `$bindable()`** - Required for `bind:` to work
 7. **Setting module-level state in SSR** - Causes cross-request leaks
 8. **Sequential awaits in load functions** - Use `Promise.all` for parallel requests
+9. **Hand-declaring `$env` modules** - SvelteKit generates environment-module types
+10. **Showing fallback state as confirmed state** - Gate UX on a completed current-context check

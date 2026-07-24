@@ -34,7 +34,7 @@ const contentMentioning = (memberId: string) => ({
 
 describe("[zero.server] message.create", () => {
   it.effect(
-    "schedules person mention processing on creation",
+    "schedules exactly one direct-message notification when the recipient is mentioned",
     Effect.fn(
       function* () {
         const notifications = yield* NotificationsTest;
@@ -53,16 +53,54 @@ describe("[zero.server] message.create", () => {
           },
         });
 
-        expect(yield* notifications.getScheduledNotifications).toContainEqual({
-          id: "person-mentioned-in-message",
-          payload: {
-            messageId: id,
-            mentionedMemberId: FABIA_MEMBER_ID,
+        expect(yield* notifications.getScheduledNotifications).toEqual([
+          {
+            id: "new-direct-message",
+            payload: {
+              messageId: id,
+            },
+            actorId: BRUNO_MEMBER_ID,
+            idempotencyKey: `message-${id}`,
+            options: {},
           },
-          actorId: BRUNO_MEMBER_ID,
-          idempotencyKey: `message-${id}-${FABIA_MEMBER_ID}`,
-          options: {},
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "schedules exactly one direct-message notification without a mention",
+    Effect.fn(
+      function* () {
+        const notifications = yield* NotificationsTest;
+        const id = createId();
+
+        yield* runMutator(messageServerMutators.create, {
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
         });
+
+        expect(yield* notifications.getScheduledNotifications).toEqual([
+          {
+            id: "new-direct-message",
+            payload: {
+              messageId: id,
+            },
+            actorId: BRUNO_MEMBER_ID,
+            idempotencyKey: `message-${id}`,
+            options: {},
+          },
+        ]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

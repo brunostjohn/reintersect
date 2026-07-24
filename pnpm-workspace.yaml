@@ -10,6 +10,8 @@ minimumReleaseAge: 10080
 blockExoticSubdeps: false
 
 catalog:
+  '@types/web-push': 3.6.4
+  web-push: 3.6.7
   attio-js: 0.1.1
   loops: 6.3.0
   '@axiomhq/js': 1.6.0

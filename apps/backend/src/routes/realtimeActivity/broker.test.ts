@@ -49,6 +49,7 @@ const makeConnection = Effect.fn("realtimeActivity.brokerTest.makeConnection")(f
   return {
     activeTyping: null,
     connectionId,
+    focused: false,
     lastSentTyping: new Map(),
     lastSentViewing: new Map(),
     mailbox,
@@ -57,6 +58,7 @@ const makeConnection = Effect.fn("realtimeActivity.brokerTest.makeConnection")(f
     orgId: ORG_ID,
     userId: `${memberId}-user`,
     viewingPostId,
+    viewingDmMemberId: null,
     watchedTypingScopes: new Map(
       watchedTypingScopes.map((scope) => [activityScopeKey(scope, memberId), scope]),
     ),

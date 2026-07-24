@@ -10,11 +10,11 @@ import {
 import { messageClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Exit, Option } from "effect";
 import {
-  createAllDbsLayer,
   createContentWithFile,
   createContentWithFileAndImage,
   createContentWithImage,
   createFileUpload,
+  createServerTestLayer,
   emptyContent,
   expectParseError,
   filePlaceholderContent,
@@ -45,7 +45,7 @@ describe("[zero.server] message.edit", () => {
 
         expectParseError(result, "Invalid cuid2 ID");
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -69,7 +69,7 @@ describe("[zero.server] message.edit", () => {
 
         expectParseError(result, "Content is empty");
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -92,7 +92,7 @@ describe("[zero.server] message.edit", () => {
 
         expectParseError(result, "Content has placeholder nodes");
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -128,7 +128,7 @@ describe("[zero.server] message.edit", () => {
         expect(edited.content).toEqual(updatedContent);
         expect(edited.editedAt).not.toBeNull();
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -159,7 +159,7 @@ describe("[zero.server] message.edit — file uploads", () => {
         expect(updated?.uploadLocation).toBe("Message");
         expect(updated?.locationId).toBe(id);
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -188,7 +188,7 @@ describe("[zero.server] message.edit — file uploads", () => {
         expect(updated?.uploadLocation).toBe("Message");
         expect(updated?.locationId).toBe(id);
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -221,7 +221,7 @@ describe("[zero.server] message.edit — file uploads", () => {
         expect(updatedImage?.uploadLocation).toBe("Message");
         expect(updatedImage?.locationId).toBe(id);
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -256,7 +256,7 @@ describe("[zero.server] message.edit — file uploads", () => {
         const after = yield* db.fileUpload.findUnique({ where: { id: file.id } });
         expect(after?.status).toBe("MarkedForDeletion");
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -293,7 +293,7 @@ describe("[zero.server] message.edit — file uploads", () => {
         expect(updatedFile?.status).toBe("MarkedForDeletion");
         expect(updatedImage?.status).toBe("MarkedForDeletion");
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -327,7 +327,7 @@ describe("[zero.server] message.edit — file uploads", () => {
         expect(updatedNew?.uploadLocation).toBe("Message");
         expect(updatedNew?.locationId).toBe(id);
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -369,7 +369,7 @@ describe("[zero.server] message.edit — file uploads", () => {
         expect(updatedNew?.uploadLocation).toBe("Message");
         expect(updatedNew?.locationId).toBe(id);
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -412,7 +412,7 @@ describe("[zero.server] message.edit — file uploads", () => {
         expect(updated?.locationId).toBe(id);
         expect(updated?.status).toBe("Uploaded");
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -446,7 +446,7 @@ describe("[zero.server] message.edit — file uploads", () => {
         expect(updatedFile?.uploadLocation).toBe("Message");
         expect(updatedFile?.locationId).toBe(id);
       },
-      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );

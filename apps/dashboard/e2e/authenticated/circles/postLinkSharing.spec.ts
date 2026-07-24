@@ -30,8 +30,8 @@ test.describe("Post link sharing", () => {
 
     await postPreview.locator("svelte=PostActionsDropdown").click();
 
-    // Click "Copy post link"
-    await adminPage.getByRole("menuitem", { name: "Copy post link" }).click();
+    // Click "Copy conversation link"
+    await adminPage.getByRole("menuitem", { name: "Copy conversation link" }).click();
 
     // Read the clipboard
     const clipboardUrl = await adminPage.evaluate(() => navigator.clipboard.readText());

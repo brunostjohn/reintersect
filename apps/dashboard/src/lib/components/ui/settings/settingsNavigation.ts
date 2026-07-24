@@ -1,4 +1,5 @@
 import type { Component } from "svelte";
+import Bell from "@lucide/svelte/icons/bell";
 import CreditCard from "@lucide/svelte/icons/credit-card";
 import Key from "@lucide/svelte/icons/key";
 import Mail from "@lucide/svelte/icons/mail";
@@ -62,6 +63,12 @@ export const getSettingsNavigation = ({
         href: "/settings",
         mobileHref: "/settings/profile",
         mustExactMatch: true,
+      },
+      {
+        id: "notifications",
+        name: "Notifications",
+        icon: Bell,
+        href: "/settings/notifications",
       },
     ],
   },

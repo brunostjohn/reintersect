@@ -16,8 +16,79 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 | `src/lib/realtimeActivity` | Dashboard realtime activity connection and desired-state store. |
 | `src/lib/stores/appShell.svelte.ts` | App-shell context that controls mobile topbar padding for the main scroll area. |
 | `src/lib/sentry.ts` | Sentry SvelteKit/browser setup and backend tunnel. |
-| `vite.config.ts` | SvelteKit, Sentry, Partytown, aliases, optimizeDeps. |
+| `src/service-worker.js` | Workbox precache, offline navigation, Web Push, and notification click handling. |
+| `src/lib/components/UpdatePlease.svelte` | Single service-worker registration owner and update prompt. |
+| `vite.config.ts` | SvelteKit, PWA/Workbox, Sentry, Partytown, aliases, optimizeDeps. |
 | `playwright.config.ts` | E2E services, projects, env, sharding behavior. |
+| `playwright.pwa.config.ts` | Isolated Chrome smoke coverage for the running Portless PWA preview. |
+
+## PWA and offline shell
+
+The dashboard is a static SPA. `@vite-pwa/sveltekit` still owns the web manifest, PWA metadata, and
+`virtual:pwa-register/svelte`, but its Workbox placeholder injection is disabled. SvelteKit
+compiles `src/service-worker.js`, whose production precache manifest is derived from
+`$service-worker.build`, `$service-worker.files`, `$service-worker.prerendered`, and
+`$service-worker.version`. It adds `/` because adapter-static creates the SPA fallback after the
+worker is compiled, and adds `/manifest.webmanifest` because VitePWA generates the manifest outside
+SvelteKit's static-file inventory.
+
+`svelte.config.js` disables SvelteKit's automatic service-worker registration.
+`UpdatePlease.svelte` owns the single `virtual:pwa-register/svelte` registration and uses prompt
+mode. An updated worker waits while the current UI is open; accepting the existing refresh toast
+sends `SKIP_WAITING`, then workbox-window reloads after the new worker controls the page. The
+SvelteKit version poll starts a worker update check, but `_app/version.json` is deliberately not
+precached so the poll can observe a deployment change.
+
+The service worker precaches only the application shell and static assets. It does not runtime-cache
+backend, Zero, or Meilisearch responses; user data remains owned by those clients and their own
+storage semantics. Images are the exception, with two runtime caches that store only real `200`
+responses so an error response can never be pinned. Apollo CDN images are refetched in CORS mode
+under StaleWhileRevalidate. Backend `/asset/*` images (circle banners, document images) are
+CacheFirst with a three-day TTL — asset keys are content-addressed, so a new image always gets a
+new URL — and, because a credentialed CORS fetch may not follow the authed cross-origin 302, the
+worker asks the backend for the presigned R2 URL as JSON (`?redirect=false`, credentialed) and
+fetches R2 directly. Both caches depend on the apollo and aphrodite R2 buckets (prod, `dev`,
+`local-dev`) sending `Access-Control-Allow-Origin: *` — configured on each bucket's CORS policy in
+Cloudflare, not in this repository. Removing those policies breaks image loading through the
+worker.
+
+For browser notifications, the fallback realtime stream (`FallbackNotificationStream`) is always
+mounted. A tab with a synchronized Web Push subscription ignores stream events entirely: the
+Service Worker owns display, and while the dashboard is actively focused the delivery worker sends
+no Push at all — the live unread badge and notification list are the notification. ToDesktop and
+web devices without synchronized Push use the fallback matrix: focused and active renders the
+in-app toast unless the matching conversation is already being read (then nothing — the live
+unread UI is the signal); otherwise the page-created system notification, which web browsers show
+only while notification permission is granted (ToDesktop shows it regardless).
+The realtime-activity socket reports member-scoped focus presence, so the delivery worker does not
+send Web Push when that membership has a focused dashboard. Every valid Push that does arrive calls
+`showNotification`; same-origin client lookup is used only to wake Zero. This preserves Chrome's
+visible-Push contract and avoids its generic background-update fallback.
+
+Web Push never sends cleanup-only messages. Read and archived notification IDs accumulate
+server-side and are piggybacked in small batches on the next real visible notification. On mount and
+whenever the window regains focus, the dashboard enumerates its displayed Service Worker
+notifications, reconciles those candidate IDs through the authenticated Push RPC, and closes any
+that are no longer unread and active. Locally initiated read, archive, and read-key actions close
+the exact displayed IDs immediately.
+
+There are two local PWA workflows:
+
+- `pnpm dev:portless` is the fast Vite development loop for push, notification-click, registration,
+  and lifecycle debugging. Its module development worker does not precache or provide offline
+  navigation, so it cannot hide HMR failures behind cached assets.
+- `pnpm preview:pwa` is the authoritative full-PWA environment. It builds once in production mode,
+  serves the result on `127.0.0.1:5173`, and keeps the backend, Zero, and local services running
+  through their HTTPS Portless aliases. Restart it after source changes.
+
+In Chrome DevTools, open **Application → Service workers** and confirm there is exactly one
+root-scoped registration. Reload once so the page is controlled before testing offline navigation.
+The production preview uses `/service-worker.js`; the lightweight development mode uses
+`/dev-sw.js?dev-sw`.
+
+If the dashboard origin still has a broken worker from the earlier configuration, use
+**Application → Storage → Clear site data**, unregister the worker once, and reload. This resets
+only the Portless dashboard origin.
 
 ## Main routes
 
@@ -68,16 +139,31 @@ Use `$set_once` to set first-seen person properties without overwriting them on 
 
 ## Realtime activity
 
-`src/lib/realtimeActivity` maintains the dashboard's desired typing and viewing state and sends it to backend `RealtimeActivityRPC` over `/wsrpc/activity`. It tracks observed posts, the post currently being viewed, watched typing scopes, and active typing pulses. The connection becomes command-ready only after the backend emits `activityReady`; typing pulses attempted during connection setup remain pending and are sent after that acknowledgement if the user is still typing.
+`src/lib/realtimeActivity` maintains the dashboard's desired typing, viewing, and focused state and
+sends it to backend `RealtimeActivityRPC` over `/wsrpc/activity`. It tracks observed posts, the post
+currently being viewed, the focused-and-visible direct-message conversation, watched typing scopes,
+active typing pulses, and member-scoped dashboard focus. DM viewing presence suppresses the
+ephemeral stream/Web Push alert only while the recipient is actually looking at that conversation;
+it is not added to the notification feed. The reported focus lease folds visibility, window focus,
+60-second idleness, and stream readiness; while it holds, the delivery worker suppresses Web Push
+member-wide and the focused dashboard stays silent, relying on live unread UI. Going idle or
+blurring releases the lease so Push resumes on every device. The connection becomes command-ready
+only after the backend emits
+`activityReady`; typing pulses attempted during connection setup remain pending and are sent after
+that acknowledgement if the user is still typing.
 
 The store is provided through Svelte context: `setRealtimeActivityContext()` runs in the `(app)` layout, owns the store and its WebSocket runtime, and disposes both in `onDestroy`. Components resolve it with `useRealtimeActivity()`.
 
-Use the hooks in `src/lib/hooks` instead of calling the store directly:
+Use the hooks in `src/lib/hooks` for shared typing and post-presence behavior:
 
 | Hook | Use |
 | --- | --- |
 | `useTyping` | Register a typing scope and expose `startTyping` / `stopTyping`. |
 | `usePostPresence` | Register observed post ids and the currently viewed post for viewing snapshots. |
+
+The `/people/[id]` route is the sole owner of DM-viewing presence. It resolves the public
+`useRealtimeActivity()` context and registers that conversation directly for the lifetime of the
+route; the store reports it only while the document is visible and the dashboard has focus.
 
 Typing UI is split into a query adapter and a presentational component. `TypersWrapper.svelte` queries member rows for the typing member ids and normalizes them. `TypingIndicator.svelte` owns rendering, copy, avatars, and animation.
 
@@ -113,6 +199,7 @@ Set `PUBLIC_FEATUREBASE_APP_ID` in the dashboard environment for the widget to l
 | --- | --- |
 | `dev` | Vite dev server. |
 | `build` | Vite production build. |
+| `preview:pwa` | Serve the already-built dashboard on the fixed Portless target port. |
 | `typecheck` | `svelte-kit sync && svelte-fast-check --incremental`. |
 | `typecheck:ci` | `svelte-check`. |
 | `test` | Vitest. |

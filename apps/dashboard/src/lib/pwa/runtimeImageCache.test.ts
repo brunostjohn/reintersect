@@ -1,0 +1,162 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  APOLLO_IMAGE_ORIGIN,
+  isApolloImageRequest,
+  isBackendAssetImageRequest,
+  isCacheableRuntimeImageResponse,
+  resolveServiceWorkerApiOrigin,
+  runtimeImageResponsePlugin,
+  toAssetPresignUrl,
+} from "$lib/pwa/runtimeImageCache";
+
+const imageRequest = { destination: "image" } as const;
+const fetchRequest = { destination: "" } as const;
+const location = {
+  hostname: "dashboard.reintersect.localhost",
+  origin: "https://dashboard.reintersect.localhost:1355",
+  port: "1355",
+  protocol: "https:",
+};
+
+describe("runtime image cache routing", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("matches only image requests on the exact Apollo origin", () => {
+    expect(
+      isApolloImageRequest({
+        request: imageRequest,
+        url: new URL(`${APOLLO_IMAGE_ORIGIN}/profile-key`),
+      }),
+    ).toBe(true);
+    expect(
+      isApolloImageRequest({
+        request: fetchRequest,
+        url: new URL(`${APOLLO_IMAGE_ORIGIN}/profile-key`),
+      }),
+    ).toBe(false);
+    expect(
+      isApolloImageRequest({
+        request: imageRequest,
+        url: new URL(`https://evil.example/${APOLLO_IMAGE_ORIGIN}/profile-key`),
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("backend asset routing", () => {
+  const apiOrigin = "http://localhost:3007";
+
+  it("matches only image requests for /asset/ paths on the API origin", () => {
+    expect(
+      isBackendAssetImageRequest({
+        request: imageRequest,
+        url: new URL(`${apiOrigin}/asset/banner/team-1/banner/key`),
+        apiOrigin,
+      }),
+    ).toBe(true);
+    expect(
+      isBackendAssetImageRequest({
+        request: imageRequest,
+        url: new URL(`${apiOrigin}/asset/image/upload-1/name.png`),
+        apiOrigin,
+      }),
+    ).toBe(true);
+    expect(
+      isBackendAssetImageRequest({
+        request: fetchRequest,
+        url: new URL(`${apiOrigin}/asset/banner/key`),
+        apiOrigin,
+      }),
+    ).toBe(false);
+    expect(
+      isBackendAssetImageRequest({
+        request: imageRequest,
+        url: new URL(`${APOLLO_IMAGE_ORIGIN}/asset/banner/key`),
+        apiOrigin,
+      }),
+    ).toBe(false);
+    expect(
+      isBackendAssetImageRequest({
+        request: imageRequest,
+        url: new URL(`${apiOrigin}/rpc/push`),
+        apiOrigin,
+      }),
+    ).toBe(false);
+  });
+
+  it("asks the backend for the presigned URL as JSON", () => {
+    expect(toAssetPresignUrl(`${apiOrigin}/asset/banner/team-1/banner/key`)).toBe(
+      `${apiOrigin}/asset/banner/team-1/banner/key?redirect=false`,
+    );
+  });
+});
+
+describe("service-worker API origin", () => {
+  it("uses the dedicated API origin in each supported runtime topology", () => {
+    expect(
+      resolveServiceWorkerApiOrigin({
+        deploymentEnvironment: "undeployed",
+        isPlaywright: true,
+        location: {
+          hostname: "localhost",
+          origin: "http://localhost:5177",
+          port: "5177",
+          protocol: "http:",
+        },
+      }),
+    ).toBe("http://localhost:3007");
+    expect(
+      resolveServiceWorkerApiOrigin({
+        deploymentEnvironment: "undeployed",
+        isPlaywright: false,
+        location,
+      }),
+    ).toBe("https://api.reintersect.localhost:1355");
+    expect(
+      resolveServiceWorkerApiOrigin({
+        deploymentEnvironment: "production",
+        isPlaywright: false,
+        location: {
+          hostname: "app.reintersect.com",
+          origin: "https://app.reintersect.com",
+          port: "",
+          protocol: "https:",
+        },
+      }),
+    ).toBe("https://api.reintersect.com");
+  });
+});
+
+describe("runtime image response cacheability", () => {
+  it.each([
+    [{ status: 200, type: "basic" }, true],
+    [{ status: 200, type: "cors" }, true],
+    [{ status: 0, type: "opaque" }, false],
+    [{ status: 302, type: "basic" }, false],
+    [{ status: 0, type: "opaqueredirect" }, false],
+    [{ status: 0, type: "error" }, false],
+  ] as const)("evaluates %o as %s", (response, expected) => {
+    expect(isCacheableRuntimeImageResponse(response)).toBe(expected);
+  });
+
+  it("refetches images in cors mode so statuses stay visible", async () => {
+    const request = new Request(`${APOLLO_IMAGE_ORIGIN}/profile-key`, { mode: "no-cors" });
+
+    const rewritten = await runtimeImageResponsePlugin.requestWillFetch({ request });
+
+    expect(rewritten.url).toBe(`${APOLLO_IMAGE_ORIGIN}/profile-key`);
+    expect(rewritten.mode).toBe("cors");
+  });
+
+  it("keeps a followed final response cacheable", async () => {
+    const response = {
+      redirected: true,
+      status: 200,
+      type: "cors",
+    } as Response;
+
+    await expect(runtimeImageResponsePlugin.cacheWillUpdate({ response })).resolves.toBe(response);
+  });
+});

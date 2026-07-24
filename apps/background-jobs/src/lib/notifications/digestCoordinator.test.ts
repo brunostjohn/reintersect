@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
+import { RedisTest, RedisTestLayer, WebPushTestLayer } from "@reintersect/effect/test";
 import { Duration, Effect, Exit, Layer, Option } from "effect";
 import { AddBulkError, NotificationsOnWorker } from "@/services";
 import {
@@ -55,6 +55,9 @@ const makePrismaLayer = ({ failCreate = false }: PrismaLayerOptions = {}) => {
   let sequence = 0;
 
   const layer = Layer.succeed(PrismaService, {
+    member: {
+      findMany: () => Effect.succeed([]),
+    },
     notification: {
       createManyAndReturn: ({ data }: { data: NotificationInsert[] }) =>
         failCreate
@@ -128,7 +131,9 @@ describe("coordinateDigestEvent", () => {
       expect(scheduledJobs).toHaveLength(1);
       expect(scheduledJobs[0]?.opts.delay).toBe(300_000);
       expect(prisma.notifications.size).toBe(1);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, queueLayer, prisma.layer)));
+    }).pipe(
+      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+    );
   });
 
   it.effect("releases the claim when first-notification initialization fails", () => {
@@ -153,7 +158,9 @@ describe("coordinateDigestEvent", () => {
       expect((yield* redisTest.getStore).has(digestClaimKey(scope, "member-1"))).toBe(false);
       expect(scheduledJobs).toHaveLength(0);
       expect(prisma.notifications.size).toBe(0);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, queueLayer, prisma.layer)));
+    }).pipe(
+      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+    );
   });
 
   it.effect("releases the claim when first-notification persistence fails", () => {
@@ -177,7 +184,9 @@ describe("coordinateDigestEvent", () => {
       );
       expect(scheduledJobs).toHaveLength(0);
       expect(prisma.notifications.size).toBe(0);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, queueLayer, prisma.layer)));
+    }).pipe(
+      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+    );
   });
 
   it.effect("keeps the first notification when scheduling fails and releases the claim", () => {
@@ -207,7 +216,9 @@ describe("coordinateDigestEvent", () => {
       expect(secondAttempt.membersStartingDigest).toEqual(["member-1"]);
       expect(schedulingAttempts).toBe(2);
       expect(prisma.notifications.size).toBe(2);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, queueLayer, prisma.layer)));
+    }).pipe(
+      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+    );
   });
 
   it.effect("uses one canonical scope for notification, group, and recipient", () => {
@@ -246,6 +257,8 @@ describe("coordinateDigestEvent", () => {
       expect(deduplicationIds).toContain(
         digestRecipientScopeId(makeDigestScope("new-post-subreply", "post-1"), "member-1"),
       );
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, queueLayer, prisma.layer)));
+    }).pipe(
+      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+    );
   });
 });

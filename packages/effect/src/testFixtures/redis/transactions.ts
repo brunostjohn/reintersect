@@ -36,6 +36,16 @@ export const makeRedisMulti = ({ deliver, state }: MakeRedisTransactionOptions):
       });
       return multi;
     },
+    sadd: (key, ...members) => {
+      append(() => {
+        const set = state.sets.get(key) ?? new Set<string>();
+        members.forEach((member) => {
+          set.add(member);
+        });
+        state.sets.set(key, set);
+      });
+      return multi;
+    },
     zadd: (key, score, member) => {
       append(() => {
         getRedisSortedSet(state.zsets, key).set(member, score);
@@ -62,7 +72,11 @@ export const makeRedisPipeline = ({
   const pipeline: FakeRedisPipeline = {
     del: (key) => {
       append(() => {
-        const deleted = state.store.delete(key) || state.lists.delete(key);
+        const deleted =
+          state.store.delete(key) ||
+          state.lists.delete(key) ||
+          state.sets.delete(key) ||
+          state.zsets.delete(key);
         state.expirations.delete(key);
         return [null, deleted ? 1 : 0];
       });

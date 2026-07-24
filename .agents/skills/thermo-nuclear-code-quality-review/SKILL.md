@@ -70,8 +70,16 @@ block growth that deepens the problem without a compelling reason.
 - Broad `catchAll`/`mapError` translations that erase semantic tags or defects.
 - Mutable accumulators and nested loops where Effect collections, `Match`, or `Option` clarify the
   model.
-- Thin wrappers, identity helpers, service factories returning `Effect.gen`, and abstractions that
-  add names without removing complexity.
+- Thin wrappers, identity helpers, service factories returning `Effect.gen`, curry-only decoder
+  aliases, detached one-use RPC handlers, pass-through workflow executors, avoidable event-handler
+  IIFEs, and other abstractions that add names without removing complexity.
+- Test-only implementation exports created to bypass the registered production boundary.
+- Tests that bypass a registered RPC or layer boundary by calling an extracted implementation
+  helper created only for the test.
+- Manual Promise queues, operation IDs, stale-operation tokens, or duplicated async state machines
+  adjacent to TanStack queries and mutations.
+- A renamed or slightly reshaped version of an abstraction the user explicitly rejected, without
+  new evidence that changes the underlying tradeoff.
 - Zero-argument `Effect.fn` wrappers, service arguments that replace normal environment acquisition,
   and explicit return types or casts that TypeScript does not require.
 - Detached `make…Service()` Effects passed into `Effect.Service` options instead of inline service
@@ -86,7 +94,8 @@ block growth that deepens the problem without a compelling reason.
 - Secrets, documents, URLs, binary data, or credentials in logs and errors.
 
 Search for a “code-judo” move: a change in ownership or model that deletes branches, layers, and
-special cases. A refactor that merely redistributes the same conceptual load is not enough.
+special cases. A refactor that merely redistributes, renames, or slightly reshapes the same
+conceptual load—including an abstraction the user already rejected—is not enough.
 
 ## Cross-cutting changes
 

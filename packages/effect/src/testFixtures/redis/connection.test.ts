@@ -83,6 +83,30 @@ describe("RedisTestLayer raw connection", () => {
     ),
   );
 
+  it.effect("supports set deduplication and counted atomic pops", () =>
+    redisFixtureTest(
+      Effect.fn("redis.fixture.test.setPop")(function* () {
+        const redis = yield* RedisClientService;
+        const test = yield* RedisTest;
+        const connection = redis.getConnection;
+
+        expect(
+          yield* runRedisConnectionCommand(() => connection.sadd("pending", "one", "two")),
+        ).toBe(2);
+        expect(
+          yield* runRedisConnectionCommand(() => connection.sadd("pending", "two", "three")),
+        ).toBe(1);
+        expect(yield* runRedisConnectionCommand(() => connection.spop("pending", 2))).toStrictEqual(
+          ["one", "two"],
+        );
+        expect(
+          yield* runRedisConnectionCommand(() => connection.smembers("pending")),
+        ).toStrictEqual(["three"]);
+        expect(yield* test.getSets).toStrictEqual(new Map([["pending", new Set(["three"])]]));
+      })(),
+    ),
+  );
+
   it.effect("fails loudly for unsupported Redis commands", () =>
     redisFixtureTest(
       Effect.fn("redis.fixture.test.unsupportedCommand")(function* () {

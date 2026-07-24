@@ -4,7 +4,7 @@ import { MAX_MENTION_RECIPIENTS } from "@reintersect/background-jobs";
 import { NotificationsTest } from "@reintersect/background-jobs/test";
 import { Effect } from "effect";
 import { createServerTestLayer } from "@/__test__";
-import { notifyPeopleMentionedInMessage, notifyPeopleMentionedInPost } from "@/mentions";
+import { notifyPeopleMentionedInPost } from "@/mentions";
 
 const contentWithMentions = (...memberIds: string[]): JSONContent => ({
   type: "doc",
@@ -83,7 +83,7 @@ describe("mention notifications", () => {
     Effect.fn(
       function* () {
         const notifications = yield* NotificationsTest;
-        yield* notifyPeopleMentionedInMessage("message-1", "actor-1", {
+        yield* notifyPeopleMentionedInPost("post-1", "actor-1", {
           type: "doc",
           content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
         });

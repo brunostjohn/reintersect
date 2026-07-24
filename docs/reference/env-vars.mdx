@@ -36,6 +36,10 @@ This page documents names and purpose only. Secret values live in Infisical or p
 | `APHRODITE_BUCKET_NAME` | Private file object bucket. |
 | `APP_STAGE` | Runtime stage selector. |
 | `APP_ENV` | Runtime app environment. |
+| `DASHBOARD_URL` | Optional development dashboard URL override. `dev:portless` and `preview:pwa` set the public HTTPS dashboard origin for generated links and auth redirects. |
+| `BACKEND_URL` | Optional development backend URL override. `dev:portless` and `preview:pwa` set the public HTTPS API origin used by Better Auth. |
+| `PWA_DEV` | Enables the vite-plugin-pwa development worker. `dev:portless` sets it because the HTTPS dashboard origin is the supported service-worker debugging environment; ordinary `pnpm dev` leaves it disabled. |
+| `PWA_PREVIEW` | Internal build flag for the one-shot local production PWA preview. It participates in the dashboard Turbo build cache key and suppresses local Sentry source-map upload/deletion; it is not exposed to browser code or used to change production worker semantics. |
 | `DISABLE_WAITLIST` | Boolean. When `true`, bypasses waitlist and invitation checks during sign-in and on `POST /auth/waitlist/add`. Defaults to `false`. |
 | `SENTRY_ORG` | Sentry organization metadata for PostHog/Sentry integration. |
 | `SENTRY_PROJECT_ID` | Sentry project id metadata for PostHog/Sentry integration. |
@@ -43,6 +47,9 @@ This page documents names and purpose only. Secret values live in Infisical or p
 | `OPENAI_API_KEY` | Meilisearch embedder setup key. |
 | `IN_PLAYWRIGHT` | Test runtime flag that selects the Loops test layer and changes instrumentation and ports. |
 | `VITEST` | Unit-test runtime flag that disables Sentry/OTel setup. Tests isolate Loops through `LoopsTestLayer`. |
+| `VAPID_PUBLIC_KEY` | Public VAPID key used by server-side Web Push delivery. |
+| `VAPID_PRIVATE_KEY` | Secret VAPID key used to sign Web Push delivery requests. |
+| `VAPID_SUBJECT` | VAPID contact subject, such as a `mailto:` address or HTTPS URL. |
 
 ## Dashboard
 
@@ -63,6 +70,9 @@ This page documents names and purpose only. Secret values live in Infisical or p
 | `PUBLIC_FEATUREBASE_APP_ID` | Featurebase browser app id. Required to initialize the Featurebase SDK, identify the signed-in user, and render the changelog widget. |
 | `PUBLIC_GOOGLE_ONETAP_CLIENT_ID` | Google One Tap client id. |
 | `PUBLIC_CARTOGRAPHER_ANNUAL_PRICE_ID` | Public annual price id for Cartographer plan. |
+| `PUBLIC_VAPID_PUBLIC_KEY_DEV` | Browser-facing VAPID public key for local development. |
+| `PUBLIC_VAPID_PUBLIC_KEY_STAGING` | Browser-facing VAPID public key for staging. |
+| `PUBLIC_VAPID_PUBLIC_KEY_PROD` | Browser-facing VAPID public key for production. |
 | `VITE_PLAYWRIGHT` | Enables test-only Svelte metadata and selectors. |
 
 ## Mobile

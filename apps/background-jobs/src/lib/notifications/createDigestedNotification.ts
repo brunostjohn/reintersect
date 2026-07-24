@@ -10,7 +10,8 @@ import {
   digestClaimKey,
   makeDigestScope,
 } from "./digestCoordinator";
-import { createNotifications, DigestPayloadSchema, tryPipeline } from "./util";
+import { tryPipeline } from "./redis";
+import { createNotifications, DigestPayloadSchema } from "./util";
 
 const digestRedisError = (message: string, originalError?: unknown) =>
   new RedisError({

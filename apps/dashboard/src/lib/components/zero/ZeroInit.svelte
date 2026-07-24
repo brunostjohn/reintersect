@@ -6,6 +6,7 @@
   import { ZeroProvider } from "$lib/components/zero";
   import { ZERO_URL } from "$lib/constants";
   import { dev } from "$lib/utils";
+  import ZeroWakeListener from "./ZeroWakeListener.svelte";
 
   interface Props
     extends Omit<ZeroOptions, "schema" | "server" | "mutators" | "userID" | "auth" | "context"> {
@@ -34,4 +35,7 @@
   });
 </script>
 
-<ZeroProvider options={zeroOpts}> {@render children?.()} </ZeroProvider>
+<ZeroProvider options={zeroOpts}>
+  <ZeroWakeListener />
+  {@render children?.()}
+</ZeroProvider>

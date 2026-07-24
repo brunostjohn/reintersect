@@ -98,6 +98,24 @@ schema, query scope, strict dashboard derivation, types, and UI together.
 - Authorization must fail closed when session, member, workspace, subscription, or key metadata is
   absent or malformed.
 
+## Dashboard logout
+
+Use one TanStack helper named `createLogoutMutation`. Put the workflow directly in its mutation;
+do not add an `executeLogout` pass-through abstraction.
+
+- Acquire `useQueryClient()` and, when `ZERO_CONTEXT_KEY` is present, `useZero()` inside the helper.
+  Do not require callers to pass a query client or `Z`.
+- Authenticated app consumers may inject the shared push store's
+  `unregisterCurrentDevice`. Routes outside that provider use the context-free unregister
+  operation; they never construct a second reactive push store.
+- Attempt cleanup in order: unregister the backend push endpoint before browser unsubscribe, close
+  Zero, drop local Zero databases, sign out, clear query state and desktop badge, then navigate.
+- Cleanup, sign-out, badge, and navigation failures are captured but do not prevent the remaining
+  logout steps. Do not leave the user signed in behind an error/retry branch because ancillary
+  cleanup failed.
+- While logout is pending, disable the control and the entire surrounding onboarding form. Replace
+  its back arrow with a spinning `LoaderCircle`; do not render retry/error copy for logout.
+
 ## Tests
 
 Add focused coverage for the boundary being changed:
@@ -111,6 +129,8 @@ Add focused coverage for the boundary being changed:
 - direct `apikey` Zero synchronization and user/member display scoping;
 - one-time secret reveal without later disclosure;
 - Promise callback defects versus expected `APIError` responses.
+- best-effort logout ordering, contextual and context-free Zero behavior, and navigation despite
+  cleanup failure.
 
 Use current package scripts and test layers. Do not contact real OAuth, email, storage, or billing
 providers in unit tests.

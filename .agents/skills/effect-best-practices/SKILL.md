@@ -61,6 +61,9 @@ Choose the abstraction by ownership:
   live implementation. Wire environment-specific alternatives at a composition root.
 - Compose sibling layers with `Layer.mergeAll`; use `Layer.provide` or `Layer.provideMerge`
   intentionally and keep the dependency graph readable.
+- Define one-use `RpcGroup.toLayer` handlers directly in the object returned by the layer. Extract a
+  separate Effect only when it is reused independently or represents a real domain operation; do
+  not create a one-to-one handler alias.
 
 Read [services-and-layers.md](references/services-and-layers.md) before adding or restructuring a
 service.
@@ -88,10 +91,23 @@ export const loadMembers = Effect.fn("members.load")(function* (ids: ReadonlyArr
   public boundary requires it. Prefer changing the implementation over casting it into the desired
   return type.
 - Use `Effect.if`, `Match`, and `Option.match` when they express the branch more directly.
+- Use `Effect.when` to conditionally run one Effect instead of wrapping `yield*` in an imperative
+  `if`.
 - Convert nullable database output at the boundary. Do not ask the ORM to pretend a required value
   is non-null.
 - Preserve meaningful ordering. Do not parallelize effects until transaction, causality, rate-limit,
   and side-effect ordering requirements are proven independent.
+- At a Promise adapter boundary, when the repository runtime exposes a pipeable/data-last
+  `runPromise`, keep the Effect as the readable pipeline and put the runtime call last:
+
+```ts
+await program.pipe(
+  Effect.withSpan("operation"),
+  runtime.runPromise,
+);
+```
+
+Do not wrap that pipeline as `runtime.runPromise(program.pipe(...))`.
 
 Read [effects-and-resources.md](references/effects-and-resources.md) for composition, retries,
 resource safety, and Promise boundaries.
@@ -129,8 +145,13 @@ Read [errors.md](references/errors.md) before defining or translating errors.
 - Import `Schema` from `effect`; do not add `@effect/schema`.
 - Decode untrusted input with strict excess-property handling where the boundary owns a closed
   contract.
+- Apply a one-use decoder inline, such as
+  `Schema.decodeUnknownSync(MySchema)(value)`. Do not introduce a curry-only `decodeX` alias.
 - Prefer schema-derived encoded and decoded types over parallel handwritten wire types.
 - Test Effects with `@effect/vitest`, fixture layers, `Effect.exit`, and Effect equality conventions.
+- Test registered RPC behavior through the group/layer, such as
+  `RpcGroup.accessHandler("Operation")`, instead of exporting a detached implementation solely for
+  tests.
 - Test the error channel and interruption/resource behavior, not only successful values.
 
 Read [schemas-and-testing.md](references/schemas-and-testing.md) for concrete patterns.

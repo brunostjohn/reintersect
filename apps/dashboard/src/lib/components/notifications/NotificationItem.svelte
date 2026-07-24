@@ -2,9 +2,11 @@
   import Bell from "@lucide/svelte/icons/bell";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import MessageCircleReply from "@lucide/svelte/icons/message-circle-reply";
+  import MessageSquare from "@lucide/svelte/icons/message-square";
 
   export const workflowIdToIconMap = {
     "new-circle-post": MessageCircle,
+    "new-direct-message": MessageSquare,
     "new-post-reply": MessageCircleReply,
   } as Record<string, typeof Bell>;
 
@@ -21,6 +23,7 @@
   import { useNotificationTargetPrefetch } from "$lib/components/notifications/useNotificationTargetPrefetch.svelte";
   import { useZero } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
+  import { closeBrowserNotificationsByIds } from "$lib/pushNotifications";
 
   interface Props {
     notification: NonNullable<QueryResultType<typeof queries.notifications.byId>>;
@@ -75,6 +78,11 @@
 
   const z = useZero();
   useNotificationTargetPrefetch(() => notification.redirectUrl);
+
+  const markRead = () => {
+    z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }));
+    void closeBrowserNotificationsByIds([notification.id]);
+  };
 </script>
 
 {#snippet contents()}
@@ -168,7 +176,10 @@
                 {/if}
               </div>
             {:else}
-              {@const Icon = workflowIdToIconMap[((notification as unknown as {workflow: {identifier: string}}).workflow)?.identifier ?? ""]}
+              {@const Icon =
+                workflowIdToIconMap[
+                  ((notification.data as Record<string, unknown>)?.workflow as string) ?? ""
+                ]}
               <div
                 class="flex size-10 items-center justify-center rounded-full bg-muted xl:size-12"
               >
@@ -224,12 +235,7 @@
 {/snippet}
 
 {#if notification.redirectUrl}
-  <a
-    class="contents"
-    href={notification.redirectUrl.replace(DASHBOARD_URL, "")}
-    onclick={() =>
-      z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }))}
-  >
+  <a class="contents" href={notification.redirectUrl.replace(DASHBOARD_URL, "")} onclick={markRead}>
     {@render contents()}
   </a>
 {:else}

@@ -1,18 +1,23 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { JSONContent } from "@tiptap/core";
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import LinkIcon from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash from "@lucide/svelte/icons/trash";
+  import { contentToPlainText } from "@reintersect/tiptap/svelte";
   import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
+  import removeMarkdown from "remove-markdown";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
+  import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
   import { useZero } from "$lib/components/zero";
   import { usePostSubscription } from "$lib/hooks";
+  import { getConversationPermalink, getConversationShareData } from "$lib/sharing";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
@@ -48,9 +53,17 @@
 
   const subscription = usePostSubscription(() => ({ postId: post.id }));
 
+  const conversationTitle = $derived(
+    removeMarkdown(contentToPlainText(post.title as unknown as JSONContent, "title")).trim(),
+  );
+
   const handleCopyLink = () => {
     navigator.clipboard.writeText(
-      `${window.location.origin}/circles/${teamSlug}/conversation/${post.id}`,
+      getConversationPermalink({
+        origin: window.location.origin,
+        postId: post.id,
+        teamSlug,
+      }),
     );
   };
 
@@ -91,8 +104,18 @@
   {/if}
   <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
     <LinkIcon class="mr-2 size-4" />
-    Copy post link
+    Copy conversation link
   </DropdownContextMenu.Item>
+  <SharePermalinkMenuItem
+    label="Share conversation"
+    getShareData={() =>
+      getConversationShareData({
+        origin: window.location.origin,
+        postId: post.id,
+        teamSlug,
+        title: conversationTitle,
+      })}
+  />
   <DropdownContextMenu.Item closeOnSelect onSelect={handleToggleSubscription}>
     {#if subscription.isSubscribed}
       <BellOff class="mr-2 size-4" />

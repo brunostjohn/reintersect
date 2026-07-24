@@ -10,9 +10,9 @@ import {
 import { processQueuedNotificationJob } from "@/notificationHandler";
 import {
   AddedToCircleNotification,
+  NewDirectMessageNotification,
   NewPostNotification,
   PersonMentionedInCommentNotification,
-  PersonMentionedInMessageNotification,
   PersonMentionedInPostNotification,
   PostReplyNotification,
   PostSubReplyNotification,
@@ -165,17 +165,20 @@ describe("registered notification jobs", () => {
     ).resolves.toEqual({ postId: "post-1" });
   });
 
+  test("parses new-direct-message jobs", async () => {
+    const notification = NewDirectMessageNotification as unknown as UndigestedNotificationForTest;
+    const payload = { messageId: "message-1" };
+
+    expect(notification.isJob("new-direct-message-message-1")).toBe(true);
+    await expect(Effect.runPromise(notification.parsePayload(payload))).resolves.toEqual(payload);
+  });
+
   test.each([
     [PersonMentionedInPostNotification, "person-mentioned-in-post", { postId: "post-1" }],
     [
       PersonMentionedInCommentNotification,
       "person-mentioned-in-comment",
       { commentId: "comment-1" },
-    ],
-    [
-      PersonMentionedInMessageNotification,
-      "person-mentioned-in-message",
-      { messageId: "message-1" },
     ],
   ])("parses %s jobs", async (definition, id, sourcePayload) => {
     const notification = definition as unknown as UndigestedNotificationForTest;

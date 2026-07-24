@@ -5,9 +5,9 @@ import { Cause } from "effect/Cause";
 import { NodeInspectSymbol } from "effect/Inspectable";
 import {
   AddedToCircleNotification,
+  NewDirectMessageNotification,
   NewPostNotification,
   PersonMentionedInCommentNotification,
-  PersonMentionedInMessageNotification,
   PersonMentionedInPostNotification,
   PostReplyNotification,
   PostSubReplyNotification,
@@ -15,10 +15,10 @@ import {
 
 export const notifications = [
   AddedToCircleNotification,
+  NewDirectMessageNotification,
   NewPostNotification,
   PersonMentionedInPostNotification,
   PersonMentionedInCommentNotification,
-  PersonMentionedInMessageNotification,
   PostReplyNotification,
   PostSubReplyNotification,
 ] as const;

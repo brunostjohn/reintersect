@@ -2,6 +2,7 @@ import type { NotificationKey } from "@reintersect/effect/schema";
 import { mutators, queries } from "@reintersect/zero";
 import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
 import { useZero, useZeroQuery } from "$lib/components/zero";
+import { closeBrowserNotificationsByIds } from "$lib/pushNotifications";
 
 const UNREAD_NOTIFICATION_LIMIT = 100;
 
@@ -51,6 +52,14 @@ export const useNotificationRead = (readKey: () => NotificationKey | undefined) 
       })
     ) {
       z.mutate(mutators.notifications.markReadByReadKey({ readKey: currentReadKey }));
+      void closeBrowserNotificationsByIds(
+        unreadQuery.current
+          ?.filter(
+            (notification) =>
+              !notification.isSnoozed && notification.readKeys.includes(currentReadKey),
+          )
+          .map((notification) => notification.id) ?? [],
+      );
     }
 
     return () => notificationReadContext.clearActiveReadKey(currentReadKey);

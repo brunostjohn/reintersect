@@ -70,7 +70,8 @@ Use read-only evidence first:
 - check current processes and listening ports;
 - inspect `docker compose ... ps` for the exact test project;
 - inspect the Zero replica path and current database/container state;
-- confirm generated and built artifacts are current for packages consumed from `dist`;
+- regenerate or build the owning contract package before downstream tests/typechecks consume its
+  `dist`; do not patch consumers around stale generated output;
 - reproduce with one test and one browser.
 
 Common symptoms such as a Zero schema-version error, an occupied health port, native module ABI
@@ -105,9 +106,20 @@ manager and pinned dependency when a rebuild is actually required.
 - Avoid clipboard-content assertions in headless browsers; assert resulting UI or durable state.
 - Keep selectors in the repository priority order: test ID, Svelte locator, ARIA role,
   label/placeholder, then CSS.
+- When production behavior is registered through an RPC group or layer, acquire and invoke that
+  registered handler in tests. Do not export a parallel implementation solely for unit-test
+  convenience.
+- A logged service-worker `push` event proves transport reached the browser. Continue testing
+  payload parsing, `showNotification`, permission, secure context, and visible behavior rather than
+  relabeling the failure as delivery.
 
 ## Report results honestly
 
 State the exact commands and whether they passed, failed, timed out, or were not run. Separate code
 failures from environment/setup failures and include the first actionable error. Never claim the
 full suite passed after only a focused test.
+
+Compare diagnostics with the files and contracts actually changed. A failure in an unrelated
+pre-existing file is not a regression in the current change. A validation failure does not
+authorize changes to user-authored PWA configuration, environment values, deployment behavior,
+framework-generated types, registration, or package-manager state.

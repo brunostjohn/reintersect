@@ -8,8 +8,9 @@ import { RealtimeActivityService } from "@/services/realtimeActivity";
 import { applyActivityState, authorizeTypingScope } from "./activityState";
 import { makeActivityBroker } from "./broker";
 import { actorFor, makeConnectionRegistry } from "./connections";
+import { refreshConnectionPresence } from "./presenceHeartbeat";
 
-const VIEWING_REFRESH_INTERVAL = Duration.seconds(15);
+const PRESENCE_REFRESH_INTERVAL = Duration.seconds(15);
 
 export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
   Effect.gen(function* () {
@@ -42,18 +43,6 @@ export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
         return;
       }
       yield* use(state.value);
-    });
-
-    const refreshViewing = Effect.fn("realtimeActivity.refreshViewing", { root: true })(function* (
-      state: ConnectionState,
-    ) {
-      if (!state.viewingPostId) return;
-      yield* activity.pulseViewing({
-        postId: state.viewingPostId,
-        actor: actorFor(state),
-        orgId: state.orgId,
-        silent: true,
-      });
     });
 
     const pulseTyping = Effect.fn("realtimeActivity.pulseTypingForConnection")(function* (
@@ -108,7 +97,9 @@ export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
           yield* Effect.annotateCurrentSpan({
             desiredObservedPostCount: desiredState.observedPostIds.length,
             desiredTypingScopeCount: desiredState.watchedTypingScopes.length,
+            focused: desiredState.focused,
             hasDesiredViewingPost: desiredState.viewingPostId !== null,
+            hasDesiredViewingMessage: desiredState.viewingDmMemberId != null,
           });
 
           yield* Effect.addFinalizer(() => registry.cleanupConnection(clientId, state));
@@ -120,11 +111,11 @@ export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
           });
           yield* mailbox.offer({ kind: "activityReady" });
 
-          yield* refreshViewing(state).pipe(
+          yield* refreshConnectionPresence(state).pipe(
             Effect.catchAll((cause) =>
-              Effect.logError("Realtime activity viewing refresh failed", { cause }),
+              Effect.logError("Realtime activity presence refresh failed", { cause }),
             ),
-            Effect.repeat(Schedule.spaced(VIEWING_REFRESH_INTERVAL)),
+            Effect.repeat(Schedule.spaced(PRESENCE_REFRESH_INTERVAL)),
             Effect.forkScoped,
           );
 
@@ -140,7 +131,9 @@ export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
           yield* Effect.annotateCurrentSpan({
             desiredObservedPostCount: desiredState.observedPostIds.length,
             desiredTypingScopeCount: desiredState.watchedTypingScopes.length,
+            focused: desiredState.focused,
             hasDesiredViewingPost: desiredState.viewingPostId !== null,
+            hasDesiredViewingMessage: desiredState.viewingDmMemberId != null,
           });
           yield* withConnection(clientId, (state) =>
             applyActivityState(desiredState, state, { reindexConnection: broker.reindex }),

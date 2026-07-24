@@ -14,6 +14,7 @@ export const RedisFixtureStateLayer = Layer.sync(RedisFixtureStateService, () =>
   expirations: new Map(),
   lists: new Map(),
   published: MutableList.empty(),
+  sets: new Map(),
   store: new Map(),
   subscribers: new Map(),
   zsets: new Map(),
@@ -28,6 +29,7 @@ export const RedisTestLive = Layer.effect(
       getExpirations: Effect.succeed(state.expirations),
       getLists: Effect.succeed(state.lists),
       getPublished: Effect.sync(() => Array.fromIterable(state.published)),
+      getSets: Effect.succeed(state.sets),
       getStore: Effect.succeed(state.store),
       getZsets: Effect.succeed(state.zsets),
     } satisfies RedisTestService;

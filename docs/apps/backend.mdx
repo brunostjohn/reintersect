@@ -45,12 +45,12 @@ pnpm --filter @reintersect/backend test
 
 ## Realtime activity RPC
 
-`src/rpc.ts` exposes `RealtimeActivityRPC` over `/wsrpc/activity`. The dashboard uses this WebSocket RPC for ephemeral typing and post-viewing presence. The protocol uses shared schemas from `@reintersect/effect/schema` for desired state and streamed snapshots.
+`src/rpc.ts` exposes `RealtimeActivityRPC` over `/wsrpc/activity`. The dashboard uses this WebSocket RPC for ephemeral typing, post viewing, focused-dashboard presence, and focused DM-viewing presence. The protocol uses shared schemas from `@reintersect/effect/schema` for desired state and streamed snapshots.
 
 | Command | Purpose |
 | --- | --- |
 | `ListenActivity` | Opens the activity stream and emits `activityReady` after the RPC client id is registered and its initial state is reconciled. |
-| `SetActivityState` | Sends observed post ids, watched typing scopes, and the currently viewed post. |
+| `SetActivityState` | Sends observed post ids, watched typing scopes, the currently viewed post, the member's dashboard focus flag, and the currently viewed DM member. |
 | `PulseTyping` | Refreshes the member's active typing signal for one typing scope. |
 | `StopTyping` | Removes the member's active typing signal for a scope. |
 

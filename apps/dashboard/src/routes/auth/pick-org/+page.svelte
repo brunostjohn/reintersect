@@ -3,15 +3,16 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { Separator } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
-  import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { createMutation, createQuery } from "@tanstack/svelte-query";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { auth, handleSignOut } from "$lib/authClient";
+  import { auth } from "$lib/authClient";
   import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
+  import { createLogoutMutation } from "$lib/logout";
   import { wrapApollo } from "$lib/utils";
 
-  const qc = useQueryClient();
+  const logoutMutation = createLogoutMutation();
   const orgsQuery = createQuery(() => ({
     queryKey: ["orgs"],
     queryFn: async () => {
@@ -98,10 +99,15 @@
       <button
         type="button"
         class="mx-auto mt-4 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
-        onclick={() => handleSignOut(qc)}
+        onclick={() => logoutMutation.mutate()}
+        disabled={logoutMutation.isPending}
       >
         <ArrowLeftIcon class="size-4" />
-        Sign out
+        {#if logoutMutation.isPending}
+          Signing out…
+        {:else}
+          Sign out
+        {/if}
       </button>
 
       <!-- <div class="grid gap-3">

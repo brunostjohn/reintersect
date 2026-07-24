@@ -38,6 +38,12 @@ const memberId = getApiKeyMemberId(apiKey.metadata);
 
 `NotificationKeys` generates scoped notification keys such as `team::<teamId>`, `team::<teamId>::member::<memberId>`, `post::<postId>`, `reply::<replyId>`, and `conversation::<memberId>`. `NotificationKeySchema` validates those canonical formats for mutator inputs and realtime payloads.
 
+`WebPushPayloadSchema` validates the complete SuperJSON-decoded Web Push envelope. Its only variant
+is `newNotification`, carrying `NotificationSchema` in `data` plus an optional
+`dismissedNotificationIds` array piggybacked for dismissal cleanup. `WebPushEndpointSchema`
+restricts registered subscription endpoints to the HTTPS hosts real browser push services use
+(Chromium/FCM, Edge/WNS, Safari/APNs, Firefox/autopush).
+
 Reply links use `formatReplyPermalinkHash` and `parseReplyPermalinkHash` so notification jobs and the dashboard share the canonical `#reply-<id>` and `#reply-<parent>-subreply-<child>` formats.
 
 Realtime activity code uses the same package for the dashboard/backend protocol contract:
@@ -45,7 +51,7 @@ Realtime activity code uses the same package for the dashboard/backend protocol 
 | Export | Use |
 | --- | --- |
 | `TypingScopeSchema` | Validates typing scopes for posts, replies, and direct messages. |
-| `ActivityStateSchema` | Validates the dashboard's desired realtime state: observed posts, watched typing scopes, and current viewing post. |
+| `ActivityStateSchema` | Validates the dashboard's desired realtime state: observed posts, watched typing scopes, the current viewing post, the focused-dashboard flag, and the currently viewed DM member. |
 | `ActivitySnapshotSchema` | Validates streamed backend snapshots for typing members and viewing members. |
 | `ActivityReadySchema` | Validates the stream control event sent after the backend registers and initializes a listener. |
 | `ActivityStreamEventSchema` | Validates the complete activity stream protocol: readiness plus presence snapshots. |
@@ -58,7 +64,7 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 ## Services
 
 `src/services/index.ts` exports services for Analytics, Drizzle, Expo, logging, Meilisearch,
-PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, and WaitTokens.
+PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, WaitTokens, and Web Push.
 
 Services should expose Effect-returning methods and be provided through layers in apps.
 

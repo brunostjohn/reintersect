@@ -87,12 +87,38 @@ const resolveViewingPostId = Effect.fn("realtimeActivity.resolveViewingPostId")(
   return desiredPostId;
 });
 
-const pruneAccessForState = Effect.fn("realtimeActivity.pruneAccessForState")(function* (
-  accessiblePostIds: ReadonlySet<string>,
-  viewingPostId: string | null,
-  watchedTypingScopes: ReadonlyMap<string, TypingScope>,
+const resolveViewingDmMemberId = Effect.fn("realtimeActivity.resolveViewingDmMemberId")(function* (
+  desiredMemberId: string | null,
   state: ConnectionState,
 ) {
+  if (desiredMemberId === null) return null;
+  const access = yield* RealtimeActivityAccessCache;
+  const scope = { kind: "message", memberId: desiredMemberId } as const;
+  if (!(yield* access.isTypingScopeAllowed(scope, state))) {
+    yield* Effect.logDebug("Ignoring inaccessible viewing message conversation", {
+      memberId: desiredMemberId,
+    });
+    return null;
+  }
+
+  return desiredMemberId;
+});
+
+interface PruneAccessForStateOptions {
+  readonly accessiblePostIds: ReadonlySet<string>;
+  readonly state: ConnectionState;
+  readonly viewingDmMemberId: string | null;
+  readonly viewingPostId: string | null;
+  readonly watchedTypingScopes: ReadonlyMap<string, TypingScope>;
+}
+
+const pruneAccessForState = Effect.fn("realtimeActivity.pruneAccessForState")(function* ({
+  accessiblePostIds,
+  viewingPostId,
+  viewingDmMemberId,
+  watchedTypingScopes,
+  state,
+}: PruneAccessForStateOptions) {
   const access = yield* RealtimeActivityAccessCache;
 
   const keptPostAccess = new Set(accessiblePostIds);
@@ -100,6 +126,11 @@ const pruneAccessForState = Effect.fn("realtimeActivity.pruneAccessForState")(fu
 
   const keptTypingAccess = new Set(watchedTypingScopes.keys());
   if (state.activeTyping) keptTypingAccess.add(state.activeTyping.scopeKey);
+  if (viewingDmMemberId) {
+    keptTypingAccess.add(
+      activityScopeKey({ kind: "message", memberId: viewingDmMemberId }, state.memberId),
+    );
+  }
 
   yield* access.pruneConnectionAccess(state, {
     postIds: keptPostAccess,
@@ -134,6 +165,47 @@ const syncViewingPresence = Effect.fn("realtimeActivity.syncViewingPresence")(fu
   });
 });
 
+const syncViewingDmPresence = Effect.fn("realtimeActivity.syncViewingDmPresence")(function* (
+  previousMemberId: string | null,
+  nextMemberId: string | null,
+  state: ConnectionState,
+) {
+  const activity = yield* RealtimeActivityService;
+
+  if (previousMemberId && previousMemberId !== nextMemberId) {
+    state.viewingDmMemberId = null;
+    yield* activity.stopMessageViewing({
+      memberId: previousMemberId,
+      actor: actorFor(state),
+    });
+  }
+
+  state.viewingDmMemberId = nextMemberId;
+  if (!nextMemberId) return;
+
+  yield* activity.pulseMessageViewing({
+    memberId: nextMemberId,
+    actor: actorFor(state),
+  });
+});
+
+const syncFocusedPresence = Effect.fn("realtimeActivity.syncFocusedPresence")(function* (
+  wasFocused: boolean,
+  focused: boolean,
+  state: ConnectionState,
+) {
+  const activity = yield* RealtimeActivityService;
+
+  if (wasFocused && !focused) {
+    yield* activity.stopFocused({ actor: actorFor(state) });
+    return;
+  }
+
+  if (focused) {
+    yield* activity.pulseFocused({ actor: actorFor(state) });
+  }
+});
+
 /** Validate a desired activity state and reconcile the connection towards it. */
 export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState")(function* (
   desiredState: ActivityState,
@@ -142,6 +214,20 @@ export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState
 ) {
   const { reindexConnection } = options;
 
+  const wasFocused = state.focused;
+  const previousViewingDmMemberId = state.viewingDmMemberId;
+  const desiredViewingDmMemberId = desiredState.focused ? desiredState.viewingDmMemberId : null;
+  // Advance unauthenticated heartbeat state synchronously before any fallible
+  // Redis or access operation. Failed cleanup is then repaired by TTL without
+  // a heartbeat resurrecting stale focused/DM presence.
+  state.focused = desiredState.focused;
+  if (previousViewingDmMemberId !== desiredViewingDmMemberId) {
+    state.viewingDmMemberId = null;
+  }
+
+  yield* syncFocusedPresence(wasFocused, desiredState.focused, state);
+  const nextViewingDmMemberId = yield* resolveViewingDmMemberId(desiredViewingDmMemberId, state);
+  yield* syncViewingDmPresence(previousViewingDmMemberId, nextViewingDmMemberId, state);
   const previouslyWatchedViewing = watchedViewingPostIds(state);
   const previousWatchedTypingScopes = new Map(state.watchedTypingScopes);
   const accessible = yield* accessibleObservedPostIds(desiredState.observedPostIds, state);
@@ -158,7 +244,9 @@ export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState
   yield* Effect.annotateCurrentSpan({
     desiredObservedPostCount: desiredState.observedPostIds.length,
     desiredTypingScopeCount: desiredState.watchedTypingScopes.length,
+    focused: desiredState.focused,
     hasViewingPost: nextViewingPostId !== null,
+    hasViewingMessage: nextViewingDmMemberId !== null,
     nextObservedPostCount: accessible.size,
     nextTypingScopeCount: nextWatchedTypingScopes.size,
   });
@@ -170,7 +258,13 @@ export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState
   state.viewingPostId = nextViewingPostId;
 
   yield* reindexConnection(state);
-  yield* pruneAccessForState(accessible, nextViewingPostId, nextWatchedTypingScopes, state);
+  yield* pruneAccessForState({
+    accessiblePostIds: accessible,
+    state,
+    viewingDmMemberId: nextViewingDmMemberId,
+    viewingPostId: nextViewingPostId,
+    watchedTypingScopes: nextWatchedTypingScopes,
+  });
   forgetUnwatchedSnapshots(
     previousWatchedTypingScopes,
     nextWatchedTypingScopes,

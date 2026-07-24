@@ -3,28 +3,206 @@
 /// <reference lib="esnext" />
 /// <reference types="@sveltejs/kit" />
 
+import { WebPushPayloadSchema } from "@reintersect/effect/schema";
+import { Schema } from "effect";
+import { parse } from "superjson";
+import { CacheableResponsePlugin } from "workbox-cacheable-response";
+import { ExpirationPlugin } from "workbox-expiration";
 import {
   cleanupOutdatedCaches,
   createHandlerBoundToURL,
   precacheAndRoute,
 } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
-import { build, files, version } from "$service-worker";
+import { StaleWhileRevalidate, Strategy } from "workbox-strategies";
+import { toAppPath } from "$lib/components/ui/notificationNavigation";
+import {
+  isEphemeralNotificationData,
+  shouldCloseBrowserNotification,
+  toBrowserNotificationArgs,
+} from "$lib/pushNotifications/browserNotification";
+import { markPushNotificationRead } from "$lib/pushNotifications/markPushNotificationRead";
+import { setBadge } from "$lib/pwa/badge";
+import {
+  APOLLO_IMAGE_CACHE_NAME,
+  BACKEND_ASSET_CACHE_NAME,
+  isApolloImageRequest,
+  isBackendAssetImageRequest,
+  resolveServiceWorkerApiOrigin,
+  runtimeImageResponsePlugin,
+  toAssetPresignUrl,
+} from "$lib/pwa/runtimeImageCache";
+import { build, files, prerendered, version } from "$service-worker";
 
-const ASSETS = [
-  ...build, // the app itself
-  ...files, // everything in `static`
-];
+const API_ORIGIN = resolveServiceWorkerApiOrigin({
+  deploymentEnvironment: import.meta.env.APP_DEPLOYMENT_ENV,
+  isPlaywright: String(import.meta.env.VITE_PLAYWRIGHT) === "true",
+  location: self.location,
+});
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
-precacheAndRoute([...self.__WB_MANIFEST, ...ASSETS.map((url) => ({ url, revision: version }))]);
+/**
+ * @param {import("$lib/pushNotifications/browserNotification").BrowserNotificationDismissal} dismissal
+ */
+const closeMatchingNotifications = async (dismissal) => {
+  const notifications = await self.registration.getNotifications();
 
-cleanupOutdatedCaches();
+  for (const notification of notifications) {
+    if (shouldCloseBrowserNotification(notification, dismissal)) notification.close();
+  }
+};
 
-let allowlist;
-if (import.meta.env.DEV) allowlist = [/^\/$/];
+/** @param {PushEvent} event */
+const handlePush = async (event) => {
+  if (!event.data) return;
 
-registerRoute(new NavigationRoute(createHandlerBoundToURL("/"), { allowlist }));
+  const payload = Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(event.data.text()));
+  const windowClients = self.clients
+    .matchAll({ type: "window", includeUncontrolled: true })
+    .catch(() => []);
+  const [title, options] = toBrowserNotificationArgs(payload.data);
+  const isEphemeral = isEphemeralNotificationData(payload.data.data);
+
+  try {
+    await closeMatchingNotifications({ idx: payload.dismissedNotificationIds }).catch((error) => {
+      // biome-ignore lint/suspicious/noConsole: dismissal cleanup must not block the mandatory visible display
+      console.error("Failed to close dismissed push notifications", error);
+    });
+
+    await Promise.all([
+      isEphemeral
+        ? Promise.resolve()
+        : setBadge().catch((error) => {
+            // biome-ignore lint/suspicious/noConsole: badge synchronization must not reject visible push delivery
+            console.error("Failed to update the application badge after push", error);
+          }),
+      self.registration.showNotification(title, options),
+    ]);
+  } finally {
+    for (const client of await windowClients) {
+      client.postMessage({ type: "wakeUpZero" });
+    }
+  }
+};
+
+self.addEventListener("push", (event) => {
+  event.waitUntil(handlePush(event));
+});
+
+/** @param {string | null | undefined} redirectUrl */
+const focusOrOpenNotificationTarget = async (redirectUrl) => {
+  const appPath = toAppPath(redirectUrl, self.location.origin);
+  const targetUrl = new URL(appPath, self.location.origin).href;
+  const windowClients = await self.clients.matchAll({
+    type: "window",
+    includeUncontrolled: true,
+  });
+  const targetClient = windowClients.find((client) => client.url === targetUrl);
+
+  if (targetClient) {
+    await targetClient.focus();
+    return;
+  }
+
+  const appClient = windowClients.at(0);
+  if (appClient) {
+    await appClient.navigate(targetUrl);
+    await appClient.focus();
+    return;
+  }
+
+  await self.clients.openWindow(targetUrl);
+};
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+
+  const notificationData = event.notification.data;
+  const markRead =
+    notificationData?.ephemeral === true
+      ? Promise.resolve()
+      : markPushNotificationRead(notificationData?.id, API_ORIGIN).catch((error) => {
+          // biome-ignore lint/suspicious/noConsole: service-worker failures are best-effort but observable
+          console.error("Failed to mark push notification as read", error);
+        });
+
+  event.waitUntil(
+    Promise.all([focusOrOpenNotificationTarget(notificationData?.redirectUrl), markRead]),
+  );
+});
+
+const precacheManifest = [
+  { url: "/", revision: version },
+  { url: "/manifest.webmanifest", revision: version },
+  ...build.map((url) => ({ url, revision: null })),
+  ...files.map((url) => ({ url, revision: version })),
+  ...prerendered.map((url) => ({ url, revision: version })),
+];
+
+if (!import.meta.env.DEV) {
+  const cacheableImageResponsePlugin = new CacheableResponsePlugin({
+    statuses: [200],
+  });
+
+  // Apollo images are refetched in cors mode (the apollo R2 buckets send
+  // Access-Control-Allow-Origin: *), so real statuses are visible and only
+  // genuine 200s are ever cached — a transient 404/5xx is never stored.
+  registerRoute(
+    isApolloImageRequest,
+    new StaleWhileRevalidate({
+      cacheName: APOLLO_IMAGE_CACHE_NAME,
+      plugins: [
+        runtimeImageResponsePlugin,
+        cacheableImageResponsePlugin,
+        new ExpirationPlugin({
+          maxEntries: 200,
+          maxAgeSeconds: 30 * 24 * 60 * 60,
+          purgeOnQuotaError: true,
+        }),
+      ],
+    }),
+  );
+
+  // Backend /asset/ images sit behind an authed 302 to a presigned R2 URL,
+  // and a credentialed cors fetch may not follow that cross-origin redirect.
+  // This strategy asks the backend for the presigned URL as JSON and fetches
+  // R2 directly, so real statuses stay visible and only 200s are cached
+  // (CacheFirst: asset keys are content-addressed, a new image gets a new
+  // URL). Any hop failing falls back to the browser's native behavior.
+  class PresignedAssetStrategy extends Strategy {
+    async _handle(request, handler) {
+      const cached = await handler.cacheMatch(request);
+      if (cached) return cached;
+
+      const presign = await fetch(toAssetPresignUrl(request.url), { credentials: "include" });
+      if (!presign.ok) return fetch(request);
+
+      const { url } = await presign.json();
+      const upstream = await fetch(url, { mode: "cors" });
+      if (upstream.ok) await handler.cachePut(request, upstream.clone());
+      return upstream;
+    }
+  }
+
+  registerRoute(
+    ({ request, url }) => isBackendAssetImageRequest({ request, url, apiOrigin: API_ORIGIN }),
+    new PresignedAssetStrategy({
+      cacheName: BACKEND_ASSET_CACHE_NAME,
+      plugins: [
+        cacheableImageResponsePlugin,
+        new ExpirationPlugin({
+          maxEntries: 100,
+          maxAgeSeconds: 3 * 24 * 60 * 60,
+          purgeOnQuotaError: true,
+        }),
+      ],
+    }),
+  );
+
+  precacheAndRoute(precacheManifest);
+  cleanupOutdatedCaches();
+  registerRoute(new NavigationRoute(createHandlerBoundToURL("/")));
+}

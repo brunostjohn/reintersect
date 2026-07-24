@@ -11,12 +11,13 @@
   import { defaults, superForm } from "sveltekit-superforms/client";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { auth, handleSignOut } from "$lib/authClient";
+  import { auth } from "$lib/authClient";
   import { BrandHeader } from "$lib/components";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { type YouForm, YouFormSchema } from "$lib/components/onboarding/youFormSchema";
   import { APIClient, eq, WorkspaceRPCClient } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
+  import { createLogoutMutation } from "$lib/logout";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -34,6 +35,7 @@
   }: Props = $props();
 
   const qc = useQueryClient();
+  const logoutMutation = createLogoutMutation();
 
   const youMutation = createMutation(() =>
     eq.mutationOptions({
@@ -60,10 +62,6 @@
   );
 
   const authQuery = createAuthQuery();
-
-  const signOut = async () => {
-    await handleSignOut(qc);
-  };
 
   const getInviteMutation = createMutation(() =>
     eq.mutationOptions({
@@ -152,7 +150,7 @@
 
 <div {...props} class={cn("flex flex-col gap-6", className)}>
   <form method="POST" use:enhance class="mx-auto my-auto w-full max-w-sm pb-24">
-    <div class="flex flex-col">
+    <fieldset class="m-0 flex min-w-0 flex-col border-0 p-0" disabled={logoutMutation.isPending}>
       <BrandHeader
         class="mb-8"
         description="We'd like to get to know you a bit better so we can make sure you have a great experience."
@@ -218,10 +216,16 @@
         <button
           type="button"
           class="m-2 flex flex-row items-center justify-center gap-2 rounded-md p-1 hover:bg-accent"
-          onclick={signOut}
+          onclick={() => logoutMutation.mutate()}
+          disabled={logoutMutation.isPending}
         >
-          <ArrowLeftIcon class="size-4" />
-          not {authQuery.data?.user?.email}?
+          {#if logoutMutation.isPending}
+            <LoaderCircle class="size-4 animate-spin" />
+            Signing out…
+          {:else}
+            <ArrowLeftIcon class="size-4" />
+            not {authQuery.data?.user?.email}?
+          {/if}
         </button>
       </div>
 
@@ -250,7 +254,7 @@
           Continue with Google
         </Button>
       </div> -->
-    </div>
+    </fieldset>
   </form>
   <!-- <div
     class="text-muted-foreground *:[a]:hover:text-primary *:[a]:underline *:[a]:underline-offset-4 text-balance text-center text-xs"

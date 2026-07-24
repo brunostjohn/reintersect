@@ -7,6 +7,11 @@ description: Reintersect Svelte Zero conventions. Use when reading synchronized 
 
 `@reintersect/zero-svelte` owns the Svelte client, provider, reactive query wrapper, and mutation wrapper. The dashboard barrel at `$lib/components/zero` reexports those bindings and adds the app-owned `ZeroVirtualizer`.
 
+Do not exclude Zero reflexively. Dashboard reads and authenticated page mutations should use the
+contextual Zero client whenever its identity and mutation contract fit. Choose another boundary
+only for a concrete runtime or authorization constraint, such as a service worker that cannot own
+Reintersect's member/workspace context.
+
 ## Imports and context
 
 ```ts
@@ -29,6 +34,11 @@ const conversation = useZeroQuery(() =>
 ```
 
 Use the callback's `ctx` only when choosing a query locally genuinely depends on client context; it is not an argument forwarding mechanism.
+
+Context-owned utilities acquire `useZero()` themselves instead of requiring callers to pass a
+`Z`. If the same utility intentionally runs both inside and outside `ZeroProvider`, check
+`hasContext(ZERO_CONTEXT_KEY)` before acquisition and skip Zero-specific cleanup outside the
+provider. Never construct a second Zero instance as a fallback.
 
 ## Reactive query state
 
@@ -85,6 +95,29 @@ if (authoritative.type === "error") showError(authoritative.error);
 - Preserve editable input until the relevant result succeeds.
 - Do not build retry loops or cache invalidation around mutations.
 - `useZeroMutation` is available when TanStack mutation state callbacks are useful; direct `z.mutate(...)` remains the normal lightweight path.
+
+## Waking a hidden client
+
+`z.wakeUp(options?)` forwards to the pinned Zero visibility-watcher wake mechanism.
+`z.connection.connect()` is not an equivalent replacement: the hidden connection loop remains
+gated by `DocumentVisibilityWatcher`.
+
+- `z.wakeUp()` treats a runnable hidden page as active and restarts the normal hidden disconnect
+  timer. Repeated calls reset that timer. The current pinned Zero interval is five minutes; verify
+  the installed source instead of treating that duration as a public API.
+- `z.wakeUp({ keepAlive: true })` keeps the current hidden period active until the next real
+  visibility cycle.
+- A visible-to-hidden transition restores normal sleeping, and stale timers must not hide an
+  actually visible page.
+- It is safe for closed clients and runtimes without `document`.
+- A service worker cannot execute page Zero. It posts `{ type: "wakeUpZero" }`; a listener beneath
+  `ZeroProvider` calls the contextual `z.wakeUp()`.
+- Page-created browser-notification delivery also calls `z.wakeUp()`.
+- Worker messaging cannot force a frozen/discarded page to execute or make a hidden page visible.
+
+This API patches pinned Zero internals. Inspect the installed Zero source and retain focused
+visibility-watcher tests on every Zero upgrade. Read the `web-push` skill before changing the
+service-worker message bridge or notification-delivery wake behavior.
 
 ## Virtualized lists
 
