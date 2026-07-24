@@ -59,9 +59,12 @@ export const isCacheableRuntimeImageResponse = (response: Pick<Response, "status
 export const runtimeImageResponsePlugin = {
   // Refetch in cors mode so the CDN's real status is visible (the apollo R2
   // buckets send Access-Control-Allow-Origin: *); a no-cors image response
-  // would hide a 404/500 behind an opaque status 0 and get cached.
+  // would hide a 404/500 behind an opaque status 0 and get cached. no-cache
+  // forces a conditional revalidation past the browser HTTP cache, whose
+  // entries can predate the bucket CORS policy and lack the header — the
+  // 304 re-grafts fresh headers without re-downloading the bytes.
   requestWillFetch: async ({ request }: { request: Request }) =>
-    new Request(request.url, { mode: "cors" }),
+    new Request(request.url, { mode: "cors", cache: "no-cache" }),
   cacheWillUpdate: async ({ response }: { response: Response }) =>
     isCacheableRuntimeImageResponse(response) ? response : null,
 };

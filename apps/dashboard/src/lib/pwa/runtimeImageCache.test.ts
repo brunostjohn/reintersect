@@ -141,13 +141,14 @@ describe("runtime image response cacheability", () => {
     expect(isCacheableRuntimeImageResponse(response)).toBe(expected);
   });
 
-  it("refetches images in cors mode so statuses stay visible", async () => {
+  it("refetches images in cors mode, revalidating past the browser cache", async () => {
     const request = new Request(`${APOLLO_IMAGE_ORIGIN}/profile-key`, { mode: "no-cors" });
 
     const rewritten = await runtimeImageResponsePlugin.requestWillFetch({ request });
 
     expect(rewritten.url).toBe(`${APOLLO_IMAGE_ORIGIN}/profile-key`);
     expect(rewritten.mode).toBe("cors");
+    expect(rewritten.cache).toBe("no-cache");
   });
 
   it("keeps a followed final response cacheable", async () => {
