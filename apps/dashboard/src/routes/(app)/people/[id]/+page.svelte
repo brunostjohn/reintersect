@@ -163,7 +163,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class={cn(
-        "align-center relative z-10 mb-0 w-full shrink-0 overflow-x-hidden px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[env(safe-area-inset-bottom)]",
+        "align-center relative z-10 mb-0 w-full shrink-0 overflow-x-hidden px-0 pb-0 sm:px-4 sm:pb-[env(safe-area-inset-bottom)]",
       )}
       onkeydown={handleKeyDown}
     >
@@ -173,20 +173,21 @@
       />
       <div
         class={cn(
-          "flex w-full flex-col items-center justify-center border-t border-l border-r border-muted-foreground/15 shadow-lg shadow-black/20 sm:rounded-t-lg",
+          "flex w-full flex-col items-center justify-center border-t border-muted-foreground/10 shadow-lg shadow-black/20 sm:rounded-t-lg sm:border-l sm:border-r sm:border-muted-foreground/15",
           "bg-muted/30 backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
           {
-            "border-muted-foreground/30": editorFocused,
+            "sm:border-muted-foreground/30": editorFocused,
           }
         )}
       >
-        <div class="w-full px-1 pb-1 pt-0 sm:px-2 sm:pb-2 sm:pt-0">
+        <div class="w-full px-0 pb-1 pt-0 sm:px-2 sm:pb-2 sm:pt-0">
           <TopAccessories editorRef={editor} />
-          <div class="rounded-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75">
+          <div class="mx-1 rounded-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75 sm:mx-0">
             <Tiptap
               placeholder="Type a message"
               disableDefaultExtensions
               fuckYourPadding
+              ignoreEnter
               onFocusChange={handleFocusChange}
               onContentChange={handleContentChange}
               class="p-3"
