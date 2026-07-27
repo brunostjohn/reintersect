@@ -14,6 +14,7 @@
   import MessageDropdownContents from "$lib/components/dms/MessageDropdownContents.svelte";
   import MessageGroupActions from "$lib/components/dms/MessageGroupActions.svelte";
   import MessageReactionList from "$lib/components/dms/MessageReactionList.svelte";
+  import { messagesShareGroup } from "$lib/components/dms/messageGrouping";
   import NewMessageIndicator from "$lib/components/dms/NewMessageIndicator.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
@@ -22,10 +23,8 @@
   import { testIdProps } from "$lib/utils";
 
   interface Props {
-    prevMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null;
-    nextMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null;
-    isFirstMessage: boolean;
-    isLastMessage: boolean;
+    olderMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null;
+    newerMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null;
     message: NonNullable<QueryResultType<typeof queries.people.oneSingularMessage>>;
     createReaction: (messageId: string, reaction: string) => void;
     removeReaction: (messageId: string, reaction: string) => void;
@@ -33,10 +32,8 @@
   }
 
   const {
-    prevMessage,
-    nextMessage,
-    isFirstMessage,
-    isLastMessage,
+    olderMessage,
+    newerMessage,
     message,
     createReaction,
     removeReaction,
@@ -45,14 +42,13 @@
 
   const auth = useAuthContext();
 
-  const previousNotSameUser = $derived(message.fromMemberId !== prevMessage?.fromMemberId);
-  const previousTimeDiff = $derived((prevMessage?.createdAt ?? 0) - message.createdAt);
-  const isFullMessage = $derived(isLastMessage || previousNotSameUser || previousTimeDiff > 10_000);
-
-  const nextNotSameUser = $derived(message.fromMemberId !== nextMessage?.fromMemberId);
-  const nextTimeDiff = $derived(message.createdAt - (nextMessage?.createdAt ?? 0));
+  const isFullMessage = $derived(
+    !(olderMessage && messagesShareGroup({ earlierMessage: olderMessage, laterMessage: message })),
+  );
   const isNextFullMessage = $derived(
-    nextMessage ? nextNotSameUser || nextTimeDiff > 10_000 : false,
+    newerMessage
+      ? !messagesShareGroup({ earlierMessage: message, laterMessage: newerMessage })
+      : false,
   );
 
   const isOwnMessage = $derived(message.fromMemberId === auth.memberId);
@@ -115,8 +111,8 @@
 
 <div
   class="flex max-w-full flex-col overflow-x-clip"
-  class:pt-20={isLastMessage}
-  class:pb-2={isFirstMessage}
+  class:pt-20={!olderMessage}
+  class:pb-2={!newerMessage}
   {...testIdProps("messageGroup")}
 >
   {#if isFirstNewMessage}

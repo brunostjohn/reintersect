@@ -195,15 +195,13 @@
       {#snippet beforeItems()}
         <div class="flex-grow"></div>
       {/snippet}
-      {#snippet children(message, index, nextMessage, prevMessage)}
+      {#snippet children(message, index, newerMessage, olderMessage)}
         <MessageGroup
           {message}
           {createReaction}
           {removeReaction}
-          {prevMessage}
-          {nextMessage}
-          isFirstMessage={!nextMessage}
-          isLastMessage={!prevMessage}
+          {olderMessage}
+          {newerMessage}
           isFirstNewMessage={index === firstNewMessageIndex && message.fromMemberId === id}
         />
       {/snippet}
