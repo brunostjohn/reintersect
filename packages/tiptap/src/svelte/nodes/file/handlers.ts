@@ -1,5 +1,6 @@
-import type { Editor } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
+import { NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import { DEV } from "esm-env";
 import { toast } from "svelte-sonner";
 import { blurhashImageFile } from "@/svelte/nodes/image/utils";
@@ -22,6 +23,41 @@ const extractMimeGroup = (file: File): string => {
   const parts = file.type.split("/");
   invariant(parts.length > 1, `Expected MIME type to have a group and subtype: ${file.type}`);
   return `${parts[0]}/*`;
+};
+
+interface InsertPlaceholderOptions {
+  editor: Editor;
+  insertPosition: number;
+  placeholder: JSONContent;
+}
+
+const insertPlaceholder = ({ editor, insertPosition, placeholder }: InsertPlaceholderOptions) => {
+  editor
+    .chain()
+    .insertContentAt(insertPosition, placeholder)
+    .command(({ tr }) => {
+      const { selection } = tr;
+      if (!(selection instanceof NodeSelection) || selection.node.type.name !== placeholder.type) {
+        return true;
+      }
+
+      const selectionAfter = Selection.findFrom(selection.$to, 1, true);
+      if (selectionAfter) {
+        tr.setSelection(selectionAfter);
+        return true;
+      }
+
+      const positionAfter = selection.to;
+      const $positionAfter = tr.doc.resolve(positionAfter);
+      const { defaultType } = $positionAfter.parent.contentMatchAt($positionAfter.index());
+      const textBlock = defaultType?.isTextblock ? defaultType.createAndFill() : null;
+      if (!textBlock) return true;
+
+      tr.insert(positionAfter, textBlock);
+      tr.setSelection(TextSelection.create(tr.doc, positionAfter + 1));
+      return true;
+    })
+    .run();
 };
 
 const processFile = async (editor: Editor, file: File, pos?: number) => {
@@ -65,24 +101,23 @@ const handleImageFile = async (editor: Editor, file: File, insertPosition: numbe
   // pick it up by id without round-tripping the bytes through ProseMirror state.
   editor.storage.fileHandler.pendingFiles.set(placeholderId, file);
 
-  let blur: Awaited<ReturnType<typeof blurhashImageFile>>;
-  try {
-    blur = await blurhashImageFile(file);
-  } catch {
-    blur = undefined;
-  }
+  const blur = await blurhashImageFile(file);
 
-  editor.commands.insertContentAt(insertPosition, {
-    type: "imagePlaceholder",
-    attrs: {
-      id: placeholderId,
-      title: file.name,
-      type: file.type,
-      size: file.size,
-      previewUrl,
-      blurhash: blur?.hash ?? null,
-      width: blur?.width ?? null,
-      height: blur?.height ?? null,
+  insertPlaceholder({
+    editor,
+    insertPosition,
+    placeholder: {
+      type: "imagePlaceholder",
+      attrs: {
+        id: placeholderId,
+        title: file.name,
+        type: file.type,
+        size: file.size,
+        previewUrl,
+        blurhash: blur?.hash ?? null,
+        width: blur?.width ?? null,
+        height: blur?.height ?? null,
+      },
     },
   });
 };
@@ -91,13 +126,17 @@ const handleGenericFile = (editor: Editor, file: File, insertPosition: number) =
   const placeholderId = createId();
   editor.storage.fileHandler.pendingFiles.set(placeholderId, file);
 
-  editor.commands.insertContentAt(insertPosition, {
-    type: "filePlaceholder",
-    attrs: {
-      id: placeholderId,
-      title: file.name,
-      type: file.type,
-      size: file.size,
+  insertPlaceholder({
+    editor,
+    insertPosition,
+    placeholder: {
+      type: "filePlaceholder",
+      attrs: {
+        id: placeholderId,
+        title: file.name,
+        type: file.type,
+        size: file.size,
+      },
     },
   });
 };
