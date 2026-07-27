@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import Lock from "@lucide/svelte/icons/lock";
   import { Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -79,11 +80,11 @@
                   )}
                   class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
                 >
-                  {#snippet child({ props })}
+                  {#snippet child({ props: _props })}
                     <a
+                      {..._props}
                       href={subsection.href}
                       onclick={(event) => navigateWithinSettings(event, subsection.href)}
-                      {...props}
                     >
                       {#if subsection.icon}
                         <subsection.icon />
@@ -95,7 +96,13 @@
                           {subsection.emoji}
                         </span>
                       {/if}
-                      <span>{subsection.name}</span>
+                      <span class="min-w-0 truncate">{subsection.name}</span>
+                      {#if subsection.visibility === "private"}
+                        <Lock
+                          class="!size-3 shrink-0 text-muted-foreground"
+                          aria-label="Private circle"
+                        />
+                      {/if}
                       {#if "badge" in subsection && subsection.badge}
                         <Sidebar.MenuBadge>{subsection.badge}</Sidebar.MenuBadge>
                       {/if}

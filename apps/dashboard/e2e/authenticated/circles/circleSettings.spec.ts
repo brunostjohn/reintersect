@@ -82,14 +82,17 @@ test.describe("Circle settings routes", () => {
       page: adminPage,
       circleNamePrefix: "Extended circle",
       explicitSlug: `${slugPrefix}-team`,
+      visibility: "public",
     });
 
     await adminPage.goto(`/settings/circle/${extendedCircle.slug}/general`, { waitUntil: "load" });
 
-    const prefixLink = adminPage.getByRole("link", { name: prefixCircle.name, exact: true });
+    const prefixLink = adminPage.getByRole("link", { name: prefixCircle.name });
     const extendedLink = adminPage.getByRole("link", { name: extendedCircle.name, exact: true });
     await expect(prefixLink).toHaveAttribute("data-active", "false");
     await expect(extendedLink).toHaveAttribute("data-active", "true");
+    await expect(prefixLink.locator('[aria-label="Private circle"]')).toBeVisible();
+    await expect(extendedLink.locator('[aria-label="Private circle"]')).toHaveCount(0);
 
     await extendedCircle.deleteCircle();
     await prefixCircle.deleteCircle();

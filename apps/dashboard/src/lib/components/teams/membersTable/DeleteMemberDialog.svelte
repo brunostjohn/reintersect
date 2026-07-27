@@ -6,6 +6,7 @@
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
+    disabled?: boolean;
     id: string;
     slug: string;
     open?: boolean;
@@ -14,6 +15,7 @@
   }
 
   let {
+    disabled = false,
     id,
     slug,
     open = $bindable(false),
@@ -58,12 +60,13 @@
         <Button
           {..._triggerProps}
           variant="outline"
+          {disabled}
           class="h-11 w-full border-red-500/80 bg-transparent text-red-400 shadow-none hover:border-red-400 hover:bg-red-500/10 hover:text-red-300"
         >
           Remove from circle…
         </Button>
       {:else}
-        <Dropdown.Item {..._triggerProps} closeOnSelect={!open} class="text-red-400">
+        <Dropdown.Item {..._triggerProps} {disabled} closeOnSelect={!open} class="text-red-400">
           Remove member
         </Dropdown.Item>
       {/if}

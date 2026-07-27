@@ -1,3 +1,4 @@
+import type { TeamVisibility } from "@reintersect/database/zero";
 import type { Component } from "svelte";
 import Bell from "@lucide/svelte/icons/bell";
 import CreditCard from "@lucide/svelte/icons/credit-card";
@@ -16,6 +17,7 @@ interface SettingsNavigationItemBase {
   mobileHref?: string;
   mustExactMatch?: boolean;
   badge?: number;
+  visibility?: TeamVisibility;
 }
 
 type SettingsNavigationItem = SettingsNavigationItemBase &
@@ -38,6 +40,7 @@ export interface ManagedCircleNavigationItem {
   emoji: string;
   name: string;
   slug: string;
+  visibility: TeamVisibility;
 }
 
 export const navigateWithinSettings = (event: MouseEvent, href: string) => {
@@ -130,11 +133,12 @@ export const getSettingsNavigation = ({
         {
           id: "circles",
           name: "Your circles",
-          subsections: managedCircles.map(({ emoji, name, slug }) => ({
+          subsections: managedCircles.map(({ emoji, name, slug, visibility }) => ({
             id: `circle-${slug}`,
             name,
             emoji,
             href: `/settings/circle/${slug}`,
+            visibility,
           })),
         },
       ]

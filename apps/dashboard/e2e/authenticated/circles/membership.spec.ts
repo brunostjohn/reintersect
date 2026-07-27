@@ -8,6 +8,47 @@ import {
 } from "$e2e/fixtures";
 
 test.describe("Circle membership", () => {
+  test("explains why public circle members cannot be removed", async ({ adminPage }) => {
+    const { slug, deleteCircle } = await makeCircle({
+      page: adminPage,
+      visibility: "public",
+    });
+
+    await adminPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
+
+    const memberRow = adminPage.getByRole("row").filter({ hasText: "fabia@reintersect.com" });
+    await expect(memberRow).toBeVisible();
+    await memberRow.getByRole("button", { name: "Member actions unavailable" }).hover();
+
+    const publicCircleTooltip = adminPage.getByText(
+      "Members cannot be removed from a public circle.",
+      { exact: true },
+    );
+    await expect(publicCircleTooltip).toBeVisible();
+    await expect(publicCircleTooltip).toHaveAttribute("data-side", "top");
+
+    await deleteCircle();
+  });
+
+  test("explains why an owner cannot be removed", async ({ adminPage }) => {
+    const { slug, deleteCircle } = await makeCircle({ page: adminPage });
+    await addMemberToCircle({ page: adminPage, circleSlug: slug });
+
+    await adminPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
+
+    const ownerRow = adminPage.getByRole("row").filter({ hasText: "Owner" });
+    await expect(ownerRow).toBeVisible();
+    await ownerRow.getByRole("button", { name: "Member actions unavailable" }).hover();
+
+    const ownerTooltip = adminPage.getByText("Owners cannot be removed from a circle.", {
+      exact: true,
+    });
+    await expect(ownerTooltip).toBeVisible();
+    await expect(ownerTooltip).toHaveAttribute("data-side", "top");
+
+    await deleteCircle();
+  });
+
   test("user does not see a circle they are not a member of", async ({
     adminPage,
     testUserPage,

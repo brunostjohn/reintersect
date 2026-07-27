@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { TeamRole, TeamVisibility } from "@reintersect/database/zero";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
-  import { Button, cn, Dropdown } from "@reintersect/ui";
+  import { Button, cn, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteMemberDialog from "$lib/components/teams/membersTable/DeleteMemberDialog.svelte";
+  import { getMemberRemovalBlockedReason } from "$lib/components/teams/membersTable/memberRemoval";
 
   interface Props {
     id: string;
@@ -13,37 +14,62 @@
   }
 
   const { id, memberRole, slug, visibility }: Props = $props();
+  const triggerId = $props.id();
 
   let openDeleteAlert = $state(false);
 
   const auth = useAuthContext();
   const isMe = $derived(auth.memberId === id);
-  const isOwner = $derived(memberRole === "owner");
+  const removalBlockedReason = $derived(
+    getMemberRemovalBlockedReason({ isMe, memberRole, visibility }),
+  );
+  const buttonClass = $derived(
+    cn("relative size-8 p-0 text-muted-foreground", {
+      "cursor-not-allowed": !!removalBlockedReason,
+    }),
+  );
+
+  const handleOpenChange = (open: boolean) => {
+    if (!removalBlockedReason) openDeleteAlert = open;
+  };
 </script>
 
-<Dropdown.Root bind:open={openDeleteAlert}>
-  <Dropdown.Trigger>
-    {#snippet child({ props: _triggerProps })}
-      <Button
-        {..._triggerProps}
-        variant="ghost"
-        size="icon"
-        class={cn("relative size-8 p-0", { "opacity-0": isMe || isOwner })}
-        disabled={isMe || isOwner || visibility === "public"}
-      >
-        <span class="sr-only">Open menu</span>
-        <Ellipsis />
-      </Button>
+<Dropdown.Root open={openDeleteAlert} onOpenChange={handleOpenChange}>
+  <Dropdown.Trigger id={triggerId}>
+    {#snippet child({ props: _dropdownProps })}
+      <Tooltip.Root delayDuration={300} disabled={!removalBlockedReason}>
+        <Tooltip.Trigger id={triggerId}>
+          {#snippet child({ props: _tooltipProps })}
+            <Button
+              {...mergeProps(_tooltipProps, _dropdownProps)}
+              variant="ghost"
+              size="icon"
+              class={buttonClass}
+              aria-disabled={removalBlockedReason ? "true" : undefined}
+            >
+              <span class="sr-only">
+                {removalBlockedReason ? "Member actions unavailable" : "Manage Member"}
+              </span>
+              <Ellipsis />
+            </Button>
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Portal to={document.body}>
+          <Tooltip.Content side="top" class="max-w-xs whitespace-normal break-words">
+            {removalBlockedReason}
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
     {/snippet}
   </Dropdown.Trigger>
-  <Dropdown.Content>
-    {#if visibility !== "public" && !isOwner}
+  {#if !removalBlockedReason}
+    <Dropdown.Content>
       <DeleteMemberDialog
         {id}
         {slug}
         bind:open={openDeleteAlert}
         onSuccess={() => (openDeleteAlert = false)}
       />
-    {/if}
-  </Dropdown.Content>
+    </Dropdown.Content>
+  {/if}
 </Dropdown.Root>

@@ -20,7 +20,7 @@ export const removeMemberFromCircle = async ({
 
   const row = page.getByRole("row").filter({ hasText: memberEmail });
   await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Open menu" }).click();
+  await row.getByRole("button", { name: "Manage Member" }).click();
 
   await page.getByRole("menuitem", { name: "Remove member" }).click();
 

@@ -11,7 +11,14 @@ class ManagedCirclesStore {
       this.#circlesQuery.current
         .flatMap(({ role, team }) =>
           (role === "owner" || role === "admin") && team
-            ? [{ emoji: team.emoji, name: team.name, slug: team.slug }]
+            ? [
+                {
+                  emoji: team.emoji,
+                  name: team.name,
+                  slug: team.slug,
+                  visibility: team.visibility,
+                },
+              ]
             : [],
         )
         .toSorted((a, b) => a.name.localeCompare(b.name)),

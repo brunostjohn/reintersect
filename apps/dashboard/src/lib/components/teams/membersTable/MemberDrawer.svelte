@@ -5,6 +5,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteMemberDialog from "$lib/components/teams/membersTable/DeleteMemberDialog.svelte";
   import EmailCell from "$lib/components/teams/membersTable/EmailCell.svelte";
+  import { getMemberRemovalBlockedReason } from "$lib/components/teams/membersTable/memberRemoval";
   import RoleSelect from "$lib/components/teams/membersTable/RoleSelect.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
@@ -20,7 +21,9 @@
 
   const auth = useAuthContext();
   const isMe = $derived(auth.memberId === member.memberId);
-  const canRemove = $derived(!isMe && member.memberRole !== "owner" && visibility !== "public");
+  const removalBlockedReason = $derived(
+    getMemberRemovalBlockedReason({ isMe, memberRole: member.memberRole, visibility }),
+  );
 </script>
 
 <Drawer.Root bind:open>
@@ -74,16 +77,20 @@
         />
       </section>
 
-      {#if canRemove}
-        <section>
-          <DeleteMemberDialog
-            id={member.memberId}
-            {slug}
-            triggerVariant="button"
-            onSuccess={() => (open = false)}
-          />
-        </section>
-      {/if}
+      <section class="space-y-2">
+        <DeleteMemberDialog
+          id={member.memberId}
+          {slug}
+          disabled={!!removalBlockedReason}
+          triggerVariant="button"
+          onSuccess={() => (open = false)}
+        />
+        {#if removalBlockedReason}
+          <p class="px-1 text-xs leading-relaxed text-muted-foreground">
+            {removalBlockedReason}
+          </p>
+        {/if}
+      </section>
     </div>
   </Drawer.Content>
 </Drawer.Root>
