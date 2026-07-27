@@ -17,6 +17,20 @@ describe("shouldOpenRichContentContextMenu", () => {
 
     expect(shouldOpenRichContentContextMenu({ target: paragraph })).toBe(true);
   });
+
+  it.each(["touch", "pen"])("keeps the native menu for %s input", (pointerType) => {
+    const paragraph = document.createElement("p");
+
+    expect(shouldOpenRichContentContextMenu({ pointerType, target: paragraph })).toBe(false);
+  });
+
+  it("uses the custom menu for mouse input", () => {
+    const paragraph = document.createElement("p");
+
+    expect(shouldOpenRichContentContextMenu({ pointerType: "mouse", target: paragraph })).toBe(
+      true,
+    );
+  });
 });
 
 describe("shouldOpenMessageContextMenu", () => {
@@ -41,6 +55,19 @@ describe("shouldOpenMessageContextMenu", () => {
         makeOptions({ hasEntityActions: true }),
       ),
     ).toBe(true);
+  });
+
+  it("keeps the native menu for touch even when the message contributes entity actions", () => {
+    const boundary = document.createElement("article");
+    const target = document.createElement("div");
+    boundary.append(target);
+
+    expect(
+      shouldOpenMessageContextMenu(
+        { currentTarget: boundary, pointerType: "touch", target },
+        makeOptions({ hasEntityActions: true }),
+      ),
+    ).toBe(false);
   });
 
   it("rejects an empty non-owner message menu", () => {

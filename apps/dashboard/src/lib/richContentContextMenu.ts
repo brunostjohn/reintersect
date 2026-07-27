@@ -1,4 +1,5 @@
 interface ContextMenuTarget {
+  pointerType?: string;
   target: EventTarget | null;
 }
 
@@ -15,8 +16,10 @@ interface MessageContextMenuOptions {
   richContentActions: RichContentActionResolver | undefined;
 }
 
-/** Keep the browser's native image menu until the custom menu supports copying image bytes. */
-export const shouldOpenRichContentContextMenu = ({ target }: ContextMenuTarget) =>
+/** Keep native touch/pen selection and image menus instead of competing with browser behavior. */
+export const shouldOpenRichContentContextMenu = ({ pointerType, target }: ContextMenuTarget) =>
+  pointerType !== "touch" &&
+  pointerType !== "pen" &&
   !(target instanceof Element && target.closest("img"));
 
 /** Avoid replacing the native menu when a DM has no message-level or target-level actions. */
