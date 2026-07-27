@@ -141,10 +141,8 @@
 
     {#if isTabletOrBelow.current}
       <Button
-        variant="secondary"
-        class={cn("aspect-square size-10 shrink-0 p-2 transition-all", {
-          "bg-primary/40 hover:bg-primary/35": page.url.pathname.startsWith("/search"),
-        })}
+        variant="ghost"
+        class="aspect-square size-10 shrink-0 p-2"
         href="/search"
         onclick={closeMobileSidebar}
       >
