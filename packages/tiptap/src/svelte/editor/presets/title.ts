@@ -11,6 +11,7 @@ import { emojiSuggestion } from "@/svelte/editor/suggestions/emoji";
 export interface TitlePresetConfig {
   placeholder?: string;
   editorId?: string;
+  onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
   contexts: Contexts;
@@ -20,6 +21,7 @@ export const getTitlePreset = (config: TitlePresetConfig): Extensions => {
   const {
     placeholder = "What is this post about?",
     editorId = "",
+    onIgnoredEnter,
     onEscapeStart,
     onEscapeEnd,
   } = config;
@@ -49,7 +51,7 @@ export const getTitlePreset = (config: TitlePresetConfig): Extensions => {
     Typography.configure({}),
     Emoji.configure({ suggestion: emojiSuggestion }),
     collapseSelectionOnEscape,
-    ignoreEnter,
+    ignoreEnter.configure({ onIgnoredEnter }),
     ignoreCmdEnter,
     EditorNavExtension.configure({
       onEscapeStart,

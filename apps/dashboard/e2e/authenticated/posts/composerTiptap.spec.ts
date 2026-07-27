@@ -145,6 +145,24 @@ test.describe("Composer TipTap menus", () => {
     await expect(rocketSuggestion).not.toBeVisible();
   });
 
+  test("title emoji suggestions keep Enter in the title", async ({ adminPage }) => {
+    await adminPage.getByTestId("circleComposerButton").click();
+
+    const titleEditor = adminPage.getByTestId("titleEditor");
+    const title = titleEditor.getByRole("textbox");
+    await title.pressSequentially(":rocket");
+
+    const rocketSuggestion = adminPage.getByText(":rocket:", { exact: true });
+    await expect(rocketSuggestion).toBeVisible();
+
+    await adminPage.keyboard.press("Enter");
+
+    await expect(titleEditor).toContainText("🚀");
+    await expect(title).toBeFocused();
+    await expect(title.locator("p")).toHaveCount(1);
+    await expect(rocketSuggestion).not.toBeVisible();
+  });
+
   test("mentions show delayed hover details, navigate on click, and filter self", async ({
     adminPage,
   }) => {
@@ -389,6 +407,40 @@ test.describe("Composer TipTap menus", () => {
     await title.click();
     await title.pressSequentially("@fabia");
     await expect(adminPage.getByLabel("Mention suggestions")).toHaveCount(0);
+  });
+
+  test("Enter moves from the post title to the body without submitting", async ({ adminPage }) => {
+    await adminPage.getByTestId("circleComposerButton").click();
+
+    const dialog = adminPage.getByRole("dialog");
+    const title = adminPage.getByTestId("titleEditor").getByRole("textbox");
+    const body = adminPage.getByTestId("contentEditor").getByRole("textbox");
+    const postButton = dialog.getByRole("button", { name: "Post", exact: true });
+    const originalUrl = adminPage.url();
+
+    await title.pressSequentially(`Focus handoff ${shortId()}`);
+    await body.pressSequentially("Body is ready to submit");
+    await expect(postButton).toBeEnabled();
+    await postButton.evaluate((button) => {
+      const observer = new MutationObserver(() => {
+        if (button.hasAttribute("disabled")) {
+          button.setAttribute("data-observed-submit-pending", "true");
+        }
+      });
+      observer.observe(button, { attributeFilter: ["disabled"], attributes: true });
+    });
+
+    await title.focus();
+    const titleText = await title.textContent();
+    await title.press("Enter");
+
+    await expect(body).toBeFocused();
+    await expect(title).toHaveText(titleText ?? "");
+    await expect(title.locator("p")).toHaveCount(1);
+    expect(await postButton.getAttribute("data-observed-submit-pending")).toBeNull();
+    await expect(postButton).toBeEnabled();
+    await expect(dialog).toBeVisible();
+    await expect(adminPage).toHaveURL(originalUrl);
   });
 
   test("seeded posts are searchable through Meilisearch", async ({ adminPage }) => {

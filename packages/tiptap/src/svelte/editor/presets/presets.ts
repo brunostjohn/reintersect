@@ -13,6 +13,7 @@ export interface PresetConfig {
   placeholder?: string;
   compactProse?: boolean;
   editorId?: string;
+  onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
   disableDefaultExtensions?: boolean;

@@ -42,6 +42,7 @@ export interface TiptapProps {
   scrollThreshold?: number;
   type: ExtensionType;
   saveKey?: string;
+  onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
 }

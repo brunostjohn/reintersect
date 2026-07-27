@@ -3,6 +3,7 @@ import { useSuggestionState } from "./suggestionState.svelte";
 
 interface IgnoreEnterOptions {
   shouldIgnoreEnter: () => boolean;
+  onIgnoredEnter?: () => void;
 }
 
 export const ignoreEnter = Extension.create<IgnoreEnterOptions>({
@@ -10,6 +11,7 @@ export const ignoreEnter = Extension.create<IgnoreEnterOptions>({
   addOptions() {
     return {
       shouldIgnoreEnter: () => true,
+      onIgnoredEnter: undefined,
     };
   },
   addKeyboardShortcuts() {
@@ -20,6 +22,7 @@ export const ignoreEnter = Extension.create<IgnoreEnterOptions>({
         if (!this.options.shouldIgnoreEnter()) return false;
         if (suggestionState.checkOpenByPrefix(`${editor.commands.getEditorId()}`)) return false;
 
+        this.options.onIgnoredEnter?.();
         return true;
       },
     };

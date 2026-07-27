@@ -59,7 +59,7 @@ Reusable extensions live in `@/svelte/editor/editorExtensions` and are re-export
 
 | Extension | Behavior |
 | --- | --- |
-| `ignoreEnter` | Suppresses the default `Enter` handler so the caller can wire submit-on-enter. |
+| `ignoreEnter` | Suppresses the default `Enter` handler so the caller can wire submit-on-enter. Its optional `onIgnoredEnter` callback runs only when the extension consumes the key and no suggestion UI is open, so a surface can move focus without inserting a paragraph. |
 | `ignoreCmdEnter` | Suppresses `Cmd/Ctrl+Enter` so the form layer can own the shortcut. |
 | `collapseSelectionOnEscape` | When `Escape` is pressed with a non-empty selection, collapses the selection to its end instead of bubbling up. Useful for dismissing the bubble menu without leaving the editor. |
 | `linkWithKeyboardShortcut` | Extends `@tiptap/extension-link` with a `createLinkFromSelection` command and binds it to `Mod-K`. If the selection already contains a link, it reuses the existing `href`; if the selected text starts with `http`, it pre-fills the URL. |

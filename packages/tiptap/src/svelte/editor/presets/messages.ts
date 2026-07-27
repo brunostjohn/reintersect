@@ -33,6 +33,7 @@ import { Mention } from "@/svelte/nodes/mention";
 export interface MessagesPresetConfig {
   placeholder?: string;
   editorId?: string;
+  onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
   ignoreCmdEnter?: boolean;
@@ -45,6 +46,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
   const {
     placeholder = "Start typing or press '/' for commands...",
     editorId = "",
+    onIgnoredEnter,
     onEscapeStart,
     onEscapeEnd,
     ignoreCmdEnter: shouldIgnoreCmdEnter = false,
@@ -100,7 +102,9 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     PasteCleanup,
     collapseSelectionOnEscape,
     ...(shouldIgnoreCmdEnter ? [ignoreCmdEnter] : []),
-    ...(ignoreEnterCondition ? [IgnoreEnterExtension.configure({ shouldIgnoreEnter })] : []),
+    ...(ignoreEnterCondition
+      ? [IgnoreEnterExtension.configure({ onIgnoredEnter, shouldIgnoreEnter })]
+      : []),
     ...(shiftEnterIsNewLine ? [shiftEnter] : []),
     EditorNavExtension.configure({
       onEscapeStart,

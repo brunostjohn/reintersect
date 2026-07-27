@@ -364,6 +364,9 @@
         saveKey={`${auth.orgId}::${auth.memberId}::composer::title`}
         disableDefaultExtensions
         fuckYourPadding
+        onIgnoredEnter={() => {
+          editorRef?.focusEditor();
+        }}
         onEscapeStart={() => {
           teamSelectorRef?.focus();
         }}
