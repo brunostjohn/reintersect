@@ -27,9 +27,7 @@ export const orgQueries = {
         .whereExists(
           "organization",
           (q) =>
-            q
-              .where("id", "=", ctx.orgId)
-              .whereExists("members", isAdminOrOwner(ctx), { scalar: true }),
+            q.where("id", "=", ctx.orgId).whereExists("members", isMember(ctx), { scalar: true }),
           { scalar: true },
         )
         .related("user", (q) => {
