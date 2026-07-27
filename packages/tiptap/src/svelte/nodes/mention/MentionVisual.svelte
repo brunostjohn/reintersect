@@ -1,7 +1,6 @@
 <script lang="ts">
   import { FacehashAvatar } from "@reintersect/ui";
   import { normalizeMentionType } from "./mentionType";
-  import { useMentionAdapter } from "./searchContext";
 
   interface Props {
     id: string;
@@ -13,11 +12,10 @@
 
   const { id, itemType, text, imageUrl, emoji }: Props = $props();
   const type = $derived(normalizeMentionType(itemType));
-  const { imageResolver } = useMentionAdapter();
 </script>
 
 {#if type === "person"}
-  <FacehashAvatar {id} name={text} imageUrl={imageResolver(imageUrl)} class="size-6 shrink-0" />
+  <FacehashAvatar {id} name={text} {imageUrl} class="size-6 shrink-0" />
 {:else if type === "circle"}
   <span
     class="bg-muted flex size-6 shrink-0 select-none items-center justify-center rounded-md text-sm"

@@ -3,6 +3,7 @@ import { deleteCircle, makeCircle, shortId, test } from "$e2e/fixtures";
 
 const BRUNO_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb2";
 const FABIA_MEMBER_ID = "g3fqi8eda9sbsg1jd437idum";
+const FABIA_SEARCH_AVATAR_URL = "https://placehold.co/64x64.png";
 
 interface MockMemberHit {
   id: string;
@@ -171,7 +172,7 @@ test.describe("Composer TipTap menus", () => {
       {
         id: FABIA_MEMBER_ID,
         name: "Fabia Becaus",
-        avatar: "fabiaprofile.jpg",
+        avatar: FABIA_SEARCH_AVATAR_URL,
         subtitle: "CEO / Co-founder",
       },
     ]);
@@ -186,7 +187,7 @@ test.describe("Composer TipTap menus", () => {
     await expect(fabiaSuggestion.getByText("Fabia Becaus", { exact: true })).toBeVisible();
     await expect(fabiaSuggestion.locator('img[alt="Fabia Becaus"]')).toHaveAttribute(
       "src",
-      "https://local-dev.apollo.cdn-internal.corp.reintersect.com/fabiaprofile.jpg",
+      FABIA_SEARCH_AVATAR_URL,
     );
     await adminPage.keyboard.press("Enter");
 
