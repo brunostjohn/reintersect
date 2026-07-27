@@ -6,6 +6,7 @@
   import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
   import { cn, IsPhone } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
+  import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
   import { onMount, tick } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -86,25 +87,31 @@
     editorFocused = focus;
   };
 
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
-      e.preventDefault();
-      e.stopPropagation();
-      handleSendMessage();
-    }
-    if (e.key === "ArrowUp" && editor?.isContentEmpty()) {
-      const lastOwn = display?.getLastOwnMessage();
-      if (lastOwn) {
-        e.preventDefault();
-        e.stopPropagation();
-        editDrafts.start(messageEditKey(lastOwn.id), lastOwn.content as JSONContent);
-      }
-    }
+  const isPhone = new IsPhone();
+  const shouldIgnoreEnter = () => !isPhone.current;
+  const sendHotkey = createHotkeyAttachment("Enter", handleSendMessage, () => ({
+    enabled: !isPhone.current,
+    ignoreInputs: false,
+  }));
+
+  const handleEditLastMessage = (event: KeyboardEvent) => {
+    if (!editor?.isContentEmpty()) return;
+
+    const lastOwn = display?.getLastOwnMessage();
+    if (!lastOwn) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    editDrafts.start(messageEditKey(lastOwn.id), lastOwn.content as JSONContent);
   };
+  const editLastMessageHotkey = createHotkeyAttachment("ArrowUp", handleEditLastMessage, {
+    ignoreInputs: false,
+    preventDefault: false,
+    stopPropagation: false,
+  });
 
   let display = $state<ReturnType<typeof MessageDisplay> | null>(null);
   const appShell = useAppShellContext();
-  const isPhone = new IsPhone();
 
   onMount(() => {
     appShell.setShouldPadMainForTopbar(false);
@@ -160,12 +167,12 @@
 
   {#if personQuery.current}
     <!-- eslint-disable-next-line svelte/valid-compile -->
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class={cn(
         "align-center relative z-10 mb-0 w-full shrink-0 overflow-x-hidden px-0 pb-0 sm:px-4 sm:pb-[env(safe-area-inset-bottom)]",
       )}
-      onkeydown={handleKeyDown}
+      {@attach sendHotkey}
+      {@attach editLastMessageHotkey}
     >
       <TypersWrapper
         typers={typing.activeTypers}
@@ -187,7 +194,7 @@
               placeholder="Type a message"
               disableDefaultExtensions
               fuckYourPadding
-              ignoreEnter
+              ignoreEnter={shouldIgnoreEnter}
               onFocusChange={handleFocusChange}
               onContentChange={handleContentChange}
               class="p-3"

@@ -63,6 +63,25 @@ test.describe("Sending messages", () => {
     await expect(sendButton).toBeDisabled();
   });
 
+  test("desktop Enter sends without inserting a new paragraph", async ({ adminPage }) => {
+    await navigateToPerson({ page: adminPage, personName: "Fabia" });
+
+    const content = `Desktop keyboard send ${shortId()}`;
+    const editor = adminPage.getByRole("textbox");
+    await editor.fill(content);
+
+    const paragraphCount = await editor.evaluate((element) => {
+      element.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter" }),
+      );
+      return element.querySelectorAll("p").length;
+    });
+
+    expect(paragraphCount).toBe(1);
+    await expect(editor).toHaveText("");
+    await expect(adminPage.getByText(content)).toBeVisible();
+  });
+
   test("mobile sends on the first tap", async ({ browser }) => {
     await withMobileDmPage(browser, async (page) => {
       const content = `Immediate mobile send ${shortId()}`;
@@ -97,21 +116,15 @@ test.describe("Sending messages", () => {
     });
   });
 
-  test("mobile Enter sends without inserting a new paragraph", async ({ browser }) => {
+  test("mobile Enter adds a new paragraph instead of sending", async ({ browser }) => {
     await withMobileDmPage(browser, async (page) => {
-      const content = `Mobile keyboard send ${shortId()}`;
+      const content = `Mobile multiline ${shortId()}`;
       const editor = page.getByRole("textbox");
       await editor.fill(content);
+      await editor.press("Enter");
 
-      const paragraphCount = await editor.evaluate((element) => {
-        element.dispatchEvent(
-          new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter" }),
-        );
-        return element.querySelectorAll("p").length;
-      });
-
-      expect(paragraphCount).toBe(1);
-      await expect(page.getByText(content)).toBeVisible();
+      await expect(editor).toContainText(content);
+      await expect(editor.locator("p")).toHaveCount(2);
     });
   });
 });

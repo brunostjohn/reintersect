@@ -1,5 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "@/lib/svelte";
+import type { IgnoreEnterCondition } from "@/svelte/editor/types";
 import { Emoji } from "@tiptap/extension-emoji";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
@@ -14,7 +15,7 @@ import {
 } from "@/isomorphic";
 import {
   collapseSelectionOnEscape,
-  ignoreEnter,
+  ignoreEnter as IgnoreEnterExtension,
   linkWithKeyboardShortcut,
 } from "@/svelte/editor/editorExtensions";
 import { emojiSuggestion } from "@/svelte/editor/suggestions/emoji";
@@ -35,7 +36,7 @@ export interface MessagesPresetConfig {
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
   ignoreCmdEnter?: boolean;
-  ignoreEnter?: boolean;
+  ignoreEnter?: IgnoreEnterCondition;
   shiftEnterIsNewLine?: boolean;
   contexts: Contexts;
 }
@@ -47,10 +48,12 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     onEscapeStart,
     onEscapeEnd,
     ignoreCmdEnter: shouldIgnoreCmdEnter = false,
-    ignoreEnter: shouldIgnoreEnter = true,
+    ignoreEnter: ignoreEnterCondition = true,
     shiftEnterIsNewLine = false,
     contexts,
   } = config;
+  const shouldIgnoreEnter =
+    typeof ignoreEnterCondition === "function" ? ignoreEnterCondition : () => ignoreEnterCondition;
 
   return [
     EditorIdExtension.configure({
@@ -97,7 +100,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     PasteCleanup,
     collapseSelectionOnEscape,
     ...(shouldIgnoreCmdEnter ? [ignoreCmdEnter] : []),
-    ...(shouldIgnoreEnter ? [ignoreEnter] : []),
+    ...(ignoreEnterCondition ? [IgnoreEnterExtension.configure({ shouldIgnoreEnter })] : []),
     ...(shiftEnterIsNewLine ? [shiftEnter] : []),
     EditorNavExtension.configure({
       onEscapeStart,

@@ -2,6 +2,7 @@ import type { JSONContent, Editor as TiptapEditor } from "@tiptap/core";
 import type { TiptapContentType } from "@/isomorphic";
 
 export type ExtensionType = TiptapContentType;
+export type IgnoreEnterCondition = boolean | (() => boolean);
 
 export interface TiptapHandle {
   focusEditor: (pos?: "start" | "end", options?: { scrollIntoView?: boolean }) => void;
@@ -31,7 +32,7 @@ export interface TiptapProps {
   onContentChange?: (content: JSONContent) => void;
   disableDragHandle?: boolean;
   ignoreCmdEnter?: boolean;
-  ignoreEnter?: boolean;
+  ignoreEnter?: IgnoreEnterCondition;
   disableDefaultExtensions?: boolean;
   shiftEnterIsNewLine?: boolean;
   fuckYourPadding?: boolean;
