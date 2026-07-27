@@ -24,14 +24,14 @@ export interface UseDevToolsPosition {
 }
 
 export const useDevToolsPosition = (): UseDevToolsPosition => {
-  const position = new PersistedState<DevToolsTriggerPosition | null>(
+  const preferredPosition = new PersistedState<DevToolsTriggerPosition | null>(
     "reintersect::devtools::triggerPosition",
     null,
   );
-  const currentPosition = $derived(position.current);
+  let visiblePosition = $state<DevToolsTriggerPosition | null>(null);
   const triggerStyle = $derived(
-    currentPosition
-      ? `left: ${currentPosition.x}px; top: ${currentPosition.y}px;`
+    visiblePosition
+      ? `left: ${visiblePosition.x}px; top: ${visiblePosition.y}px;`
       : `right: ${VIEWPORT_MARGIN}px; bottom: ${VIEWPORT_MARGIN}px;`,
   );
 
@@ -48,8 +48,8 @@ export const useDevToolsPosition = (): UseDevToolsPosition => {
     const rect = triggerRef?.getBoundingClientRect();
 
     return {
-      width: rect?.width ?? FALLBACK_TRIGGER_SIZE,
-      height: rect?.height ?? FALLBACK_TRIGGER_SIZE,
+      width: rect?.width || FALLBACK_TRIGGER_SIZE,
+      height: rect?.height || FALLBACK_TRIGGER_SIZE,
     };
   };
 
@@ -68,28 +68,13 @@ export const useDevToolsPosition = (): UseDevToolsPosition => {
     };
   };
 
-  const getDefaultPosition = () => {
-    const { width, height } = getTriggerSize();
-
-    return clampPosition({
-      x: window.innerWidth - width - VIEWPORT_MARGIN,
-      y: window.innerHeight - height - VIEWPORT_MARGIN,
-    });
-  };
-
   const syncPositionToViewport = () => {
     if (typeof window === "undefined" || !triggerRef) {
       return;
     }
 
-    const nextPosition = position.current ? clampPosition(position.current) : getDefaultPosition();
-    if (
-      !position.current ||
-      nextPosition.x !== position.current.x ||
-      nextPosition.y !== position.current.y
-    ) {
-      position.current = nextPosition;
-    }
+    const nextPreferredPosition = preferredPosition.current;
+    visiblePosition = nextPreferredPosition ? clampPosition(nextPreferredPosition) : null;
   };
 
   const attach = (node: HTMLButtonElement) => {
@@ -142,7 +127,7 @@ export const useDevToolsPosition = (): UseDevToolsPosition => {
       x: dragOriginX + distanceX,
       y: dragOriginY + distanceY,
     });
-    position.current = dragPosition;
+    visiblePosition = dragPosition;
   };
 
   const handlePointerUp = (event: PointerEvent) => {
@@ -155,7 +140,7 @@ export const useDevToolsPosition = (): UseDevToolsPosition => {
     }
 
     if (moved && dragPosition) {
-      position.current = dragPosition;
+      preferredPosition.current = dragPosition;
     }
 
     dragging = false;
@@ -178,7 +163,7 @@ export const useDevToolsPosition = (): UseDevToolsPosition => {
 
   return {
     get current() {
-      return position.current;
+      return visiblePosition;
     },
     get dragging() {
       return dragging;
@@ -193,10 +178,12 @@ export const useDevToolsPosition = (): UseDevToolsPosition => {
     handleClick,
     handleContextMenu,
     set: (nextPosition) => {
-      position.current = nextPosition;
+      preferredPosition.current = nextPosition;
+      visiblePosition = clampPosition(nextPosition);
     },
     reset: () => {
-      position.current = null;
+      preferredPosition.current = null;
+      visiblePosition = null;
     },
   };
 };
