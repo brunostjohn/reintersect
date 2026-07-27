@@ -100,7 +100,7 @@
         <div
           {...props}
           class={cn(
-            "-mx-3 flex items-center gap-3 rounded-xl px-3 py-3 align-middle transition-colors hover:bg-muted",
+            "-mx-3 flex items-center gap-3 rounded-xl px-3 py-3 align-middle transition-colors [@media(hover:hover){&:hover}]:bg-muted",
             {
               "opacity-50":
                 notification.isRead && !notification.isArchived && !notification.isSnoozed,
