@@ -71,6 +71,7 @@ Load the relevant `.agents/skills/<name>/SKILL.md` before acting. Important rout
 | Documentation | `mintlify` |
 | Library builds | `tsdown` |
 | Strict maintainability review | `thermo-nuclear-code-quality-review` |
+| Creating or splitting PRs, dev merges, prod deploys, pushing dev to main | `pr-flow` |
 
 Treat the current code and package manifests as the source of truth when instructions drift.
 Correct stale instructions in the same change when they materially affect future work.
@@ -248,6 +249,14 @@ Start with the narrowest relevant command. Use package scripts instead of invent
 - Do not run destructive Git, database, container, or filesystem commands without explicit scope
   and approval.
 - Prefer Graphite for stacked branch and PR workflows when it supports the required operation.
+- All PR creation, dev merges, and prod deploys follow the `pr-flow` skill: PRs stay under
+  500 changed source lines (stack larger changes), every dev merge and every prod deploy
+  requires explicit user approval, and prod deploys overwrite `main` with `dev` via
+  `git push origin dev:main --force-with-lease` only after the dev-HEAD deployment gate passes.
+- When the working tree is on `dev`, offer to move to a new worktree with a fresh stack
+  branch before changing anything. When it is on `main`, refuse to do any work unless the
+  user explicitly overrides — `main` is production and only receives `dev` through the
+  pr-flow deploy.
 - Use Conventional Commits, `workspace:*` for local packages, and `catalog:` for catalog-managed
   dependencies.
 - Do not stage, commit, push, or create a PR unless the user asks.
