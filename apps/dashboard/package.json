@@ -28,7 +28,7 @@
     "typecheck": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
     "typecheck:ci": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "typecheck:e2e": "tsc --noEmit -p e2e/tsconfig.json",
-    "generate-pwa-assets": "pwa-assets-generator"
+    "generate-pwa-assets": "pwa-assets-generator && mv pwa-64x64.png pwa-192x192.png pwa-512x512.png maskable-icon-512x512.png apple-touch-icon-180x180.png favicon.ico static/"
   },
   "dependencies": {
     "@better-auth/api-key": "catalog:",
