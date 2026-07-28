@@ -39,6 +39,12 @@
       "sourceType": "github",
       "computedHash": "747d7f73bd9e2ec5317b8ef88dc70f97df716d00e3d02de4051feebaa48b062d"
     },
+    "find-skills": {
+      "source": "vercel-labs/skills",
+      "sourceType": "github",
+      "skillPath": "skills/find-skills/SKILL.md",
+      "computedHash": "b146008599c31057cef1c145774cea5d5afb30e8f43fa802e47a4b461419aaaf"
+    },
     "full-output-enforcement": {
       "source": "Leonxlnx/taste-skill",
       "sourceType": "github",
@@ -156,6 +162,12 @@
       "source": "rivet-dev/skills",
       "sourceType": "github",
       "computedHash": "ebbce37823cbc46aae8e0b513da09038daf845870aab5fe3bcd4a1a56de5ac70"
+    },
+    "skill-writer": {
+      "source": "getsentry/skills",
+      "sourceType": "github",
+      "skillPath": "skills/skill-writer/SKILL.md",
+      "computedHash": "a716c1791f543c0b83bf6671b63b39c3b9d4cfcfa9fa6332d4bedbde32b148fb"
     },
     "stitch-design-taste": {
       "source": "Leonxlnx/taste-skill",
