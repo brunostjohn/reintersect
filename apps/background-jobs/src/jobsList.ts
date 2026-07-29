@@ -21,6 +21,7 @@ import {
   SendWaitlistEmail,
   SyncOrganizationSubscriptionSeats,
   SyncOrgMarketingProperties,
+  SyncUserMembersToMeilisearch,
 } from "./jobs";
 
 export const jobs = [
@@ -44,6 +45,7 @@ export const jobs = [
   SendOrgInviteEmail,
   SendVerificationOTP,
   SendWaitlistEmail,
+  SyncUserMembersToMeilisearch,
   SyncOrganizationSubscriptionSeats,
   SyncOrgMarketingProperties,
 ] as const;

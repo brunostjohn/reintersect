@@ -34,7 +34,12 @@ import {
   SessionSchema,
   UserSchema,
 } from "@/middleware/definitions";
-import { SubscriptionSchema, TokenHashSchema, TokenSchema } from "@/schema";
+import {
+  MemberProfileNameSchema,
+  SubscriptionSchema,
+  TokenHashSchema,
+  TokenSchema,
+} from "@/schema";
 
 export const AssetApi = HttpApiGroup.make("Assets")
   .add(
@@ -161,8 +166,8 @@ export const MemberApi = HttpApiGroup.make("Members")
       .setPayload(
         HttpApiSchema.Multipart(
           Schema.Struct({
-            firstName: Schema.OptionFromUndefinedOr(Schema.String),
-            lastName: Schema.OptionFromUndefinedOr(Schema.String),
+            firstName: Schema.OptionFromUndefinedOr(MemberProfileNameSchema),
+            lastName: Schema.OptionFromUndefinedOr(MemberProfileNameSchema),
             email: Schema.OptionFromUndefinedOr(Schema.String),
             image: Schema.OptionFromUndefinedOr(Multipart.FilesSchema),
             subtitle: Schema.OptionFromUndefinedOr(Schema.String),

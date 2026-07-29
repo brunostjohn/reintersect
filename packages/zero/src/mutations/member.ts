@@ -2,6 +2,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option, Schema } from "effect";
 import { builder } from "@/builder";
 import { defineEffectMutator } from "@/effect/client";
+import { InvalidArgumentException } from "@/effect/errors";
 
 export const memberClientMutators = {
   updateProfile: defineEffectMutator(
@@ -20,6 +21,23 @@ export const memberClientMutators = {
       const trimmedFirstName = firstName?.trim();
       const trimmedLastName = lastName?.trim();
       const trimmedSubtitle = subtitle?.trim();
+
+      if (trimmedFirstName !== undefined && trimmedFirstName.length === 0) {
+        return yield* Effect.fail(
+          new InvalidArgumentException({
+            argumentName: "firstName",
+            message: "First name cannot be empty",
+          }),
+        );
+      }
+      if (trimmedLastName !== undefined && trimmedLastName.length === 0) {
+        return yield* Effect.fail(
+          new InvalidArgumentException({
+            argumentName: "lastName",
+            message: "Last name cannot be empty",
+          }),
+        );
+      }
 
       if (trimmedFirstName !== undefined || trimmedLastName !== undefined) {
         // Fetch current user to get existing names for computing full name

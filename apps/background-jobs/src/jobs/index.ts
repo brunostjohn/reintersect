@@ -2,6 +2,7 @@ export * from "./addCommentToMeilisearch";
 export * from "./addWaitlistContactToAttioAndLoops";
 export * from "./createAISummaryAndNotify";
 export * from "./deletedFileCleanup";
+export * from "./meilisearch";
 export * from "./onboardUserInMarketing";
 export * from "./pendingFileCleanup";
 export * from "./queuePushNotificationDismissals";

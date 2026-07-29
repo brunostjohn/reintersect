@@ -4,6 +4,7 @@ import { AnalyticsService, Drizzle } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Schema } from "effect";
 import { Api } from "@/api";
 import { DbError, InviteError } from "@/errors";
+import { scheduleUserMembersSync } from "@/meilisearchSync";
 import {
   AuthMiddlewareLive,
   CurrentPaid,
@@ -38,6 +39,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
           );
 
           const org = yield* auth.organisation.create({ name, slug });
+          yield* scheduleUserMembersSync(user.id);
           yield* kv.remove(`reintersect::orgsForUser::${user.id}`).pipe(
             Effect.mapError(
               () =>

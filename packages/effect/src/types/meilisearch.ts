@@ -11,6 +11,7 @@ export interface MembersIndexDocument {
   avatar?: string;
   orgId: string;
   createdAt: number;
+  deactivated: boolean;
   name: string;
   email: string;
 }

@@ -5,8 +5,9 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit, Option } from "effect";
+import { Effect, Equal, Exit, Option } from "effect";
 import { createAllDbsLayer, runMutator } from "@/__test__";
+import { InvalidArgumentException } from "@/effect/errors";
 import { memberClientMutators } from "@/mutations";
 
 describe("[zero.client] member.updateProfile", () => {
@@ -272,6 +273,35 @@ describe("[zero.client] member.updateProfile", () => {
         expect(unchangedUser.firstName).toBe(originalUser.firstName);
         expect(unchangedUser.lastName).toBe(originalUser.lastName);
         expect(unchangedMember.subtitle).toBe(originalMember.subtitle);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject clearing a name that could leave a stale search document",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(memberClientMutators.updateProfile, {
+          args: { firstName: "   " },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(
+              new InvalidArgumentException({
+                argumentName: "firstName",
+                message: "First name cannot be empty",
+              }),
+            ),
+          ),
+        ).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

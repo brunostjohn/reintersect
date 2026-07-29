@@ -1,10 +1,9 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { MeilisearchService, S3Service } from "@reintersect/effect/services";
-import { assert } from "@reintersect/effect/utils";
+import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
-import { isActiveMemberByUserId } from "@reintersect/zero/helpers";
 import { memberClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
+import { scheduleUserMembersSync } from "@/meilisearchSync";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 
 export const memberServerMutators = {
@@ -19,16 +18,17 @@ export const memberServerMutators = {
       ctx,
     }) {
       const tx = yield* TransactionService;
-      const meilisearch = yield* MeilisearchService;
-      const { getFileIfKey } = yield* S3Service;
 
-      const memberProfile = yield* tx
-        .run(isActiveMemberByUserId(ctx)(builder.member).related("user").one())
+      yield* tx
+        .run(
+          builder.member
+            .where("id", "=", ctx.memberId)
+            .where("userId", "=", ctx.userId)
+            .where("organizationId", "=", ctx.orgId)
+            .where("deactivated", "=", false)
+            .one(),
+        )
         .pipe(Effect.andThen(Option.fromNullable));
-
-      yield* assert(!!memberProfile.user, "User not found");
-      yield* assert(!!memberProfile.user!.firstName, "User first name not found");
-      yield* assert(!!memberProfile.user!.lastName, "User last name not found");
 
       // Trim input values
       const trimmedFirstName = firstName?.trim();
@@ -44,26 +44,7 @@ export const memberServerMutators = {
         ctx,
       });
 
-      // Compute the effective values for Meilisearch indexing
-      const effectiveFirstName = trimmedFirstName ?? memberProfile.user!.firstName!;
-      const effectiveLastName = trimmedLastName ?? memberProfile.user!.lastName!;
-      const effectiveSubtitle = trimmedSubtitle ?? memberProfile.subtitle;
-      const name = `${effectiveFirstName} ${effectiveLastName}`.trim();
-
-      const task = yield* meilisearch.members.addDocument({
-        id: memberProfile.id,
-        userId: memberProfile.user!.id,
-        firstName: effectiveFirstName,
-        lastName: effectiveLastName,
-        subtitle: effectiveSubtitle ?? undefined,
-        avatar: yield* getFileIfKey({ key: memberProfile.user!.image }),
-        orgId: memberProfile.organizationId,
-        createdAt: Math.floor(new Date(memberProfile.createdAt).getTime() / 1000),
-        name,
-        email: memberProfile.user!.email,
-      });
-
-      yield* Effect.log(task, "Added member to MeiliSearch");
+      yield* scheduleUserMembersSync(ctx.userId).pipe(defer);
     }),
   ),
 };

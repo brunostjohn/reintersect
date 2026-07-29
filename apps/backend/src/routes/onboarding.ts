@@ -6,6 +6,7 @@ import { Effect, Option } from "effect";
 import { Api } from "@/api";
 import { UnauthorizedError } from "@/errors";
 import { scheduleOnboardingMarketing } from "@/marketing/scheduling";
+import { scheduleUserMembersSync } from "@/meilisearchSync";
 import { UserSchema } from "@/middleware";
 import { BetterAuth } from "@/services";
 import { uploadUserImage } from "@/utils";
@@ -63,6 +64,8 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
             },
           })
           .pipe(Effect.mapError(() => new GenericError({ message: "Failed to update user" })));
+
+        yield* scheduleUserMembersSync(updatedUser.id);
 
         // Refresh better auth session
         const baUpdateResponse = yield* auth.user

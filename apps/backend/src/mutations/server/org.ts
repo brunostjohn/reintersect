@@ -10,6 +10,7 @@ import { orgClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { invalidateBetterAuthOrganizationCache } from "@/billing/subscriptions";
 import { DbError } from "@/errors";
+import { scheduleUserMembersSync } from "@/meilisearchSync";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 
 export const orgServerMutators = {
@@ -75,6 +76,7 @@ export const orgServerMutators = {
       });
 
       yield* defer(
+        scheduleUserMembersSync(removedMember.userId),
         session.capture("workspace_member_removed", {
           target_member_id: removedMemberId,
         }),

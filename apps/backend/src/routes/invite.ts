@@ -3,17 +3,13 @@ import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
-import {
-  AnalyticsService,
-  MeilisearchService,
-  RedisClientService,
-  S3Service,
-} from "@reintersect/effect/services";
+import { AnalyticsService, RedisClientService, S3Service } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
 import { Api } from "@/api";
 import { assertCurrentBillableSubscriptionRow } from "@/billing/currentBillableSubscription";
 import { DbError, InviteError, UnauthorizedError } from "@/errors";
 import { scheduleActivation, scheduleInviteAcceptedMarketing } from "@/marketing/scheduling";
+import { scheduleUserMembersSync } from "@/meilisearchSync";
 import { InviteRPC } from "@/rpc";
 import { BetterAuth } from "@/services";
 
@@ -169,7 +165,6 @@ export const InviteRPCLive = InviteRPC.toLayer(
           const db = yield* PrismaService;
           const auth = yield* BetterAuth;
           const kv = yield* KeyValueStore.KeyValueStore;
-          const meilisearch = yield* MeilisearchService;
           const analytics = yield* AnalyticsService;
           const redis = yield* RedisClientService;
           const schedule = yield* BackgroundJobs;
@@ -302,19 +297,7 @@ export const InviteRPCLive = InviteRPC.toLayer(
             Effect.mapError(() => new InviteError({ message: "Failed to schedule seat update" })),
           );
 
-          if (member.user.firstName && member.user.lastName) {
-            yield* meilisearch.members.addDocument({
-              id: member.id,
-              userId: member.userId,
-              firstName: member.user.firstName,
-              lastName: member.user.lastName,
-              subtitle: member.subtitle ?? undefined,
-              createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-              orgId: member.organizationId,
-              name: `${member.user.firstName} ${member.user.lastName}`,
-              email: member.user.email,
-            });
-          }
+          yield* scheduleUserMembersSync(member.userId);
 
           const waitlist = yield* db.waitlist
             .findFirst({ where: { email: member.user.email } })

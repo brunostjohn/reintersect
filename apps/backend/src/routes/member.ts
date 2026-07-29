@@ -23,6 +23,7 @@ import { sign } from "jsonwebtoken";
 import { Api } from "@/api";
 import { BetterAuthError, DbError } from "@/errors";
 import { scheduleActivation } from "@/marketing/scheduling";
+import { scheduleUserMembersSync } from "@/meilisearchSync";
 import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "@/middleware";
 import { MemberRPC } from "@/rpc";
 import { selectUsableSubscription, TokenHashSchema } from "@/schema";
@@ -330,8 +331,6 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
           const analytics = yield* AnalyticsService;
           const session = analytics.sessionFromAuth({ user, member, org });
           const db = yield* PrismaService;
-          const { getFile } = yield* S3Service;
-          const meilisearch = yield* MeilisearchService;
 
           const resolvedImage = yield* image.pipe(
             Option.map(([image]) => image),
@@ -377,19 +376,6 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             yield* assert(userUpdated.lastName, "User last name is required");
             yield* assert(userUpdated.email, "User email is required");
 
-            yield* meilisearch.members.addDocument({
-              avatar: yield* getFile({ key: userUpdated.image }),
-              createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-              email: userUpdated.email,
-              firstName: userUpdated.firstName!,
-              id: member.id,
-              lastName: userUpdated.lastName!,
-              name: userUpdated.name,
-              orgId: org.id,
-              subtitle: member.subtitle ?? undefined,
-              userId: userUpdated.id,
-            });
-
             if (resolvedImage !== undefined) {
               yield* session.capture("workspace_member_image_updated", {
                 $set_once: { first_workspace_member_image_updated_at: new Date() },
@@ -398,30 +384,15 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
           }
 
           if (Option.isSome(trimmedSubtitle)) {
-            const memberUpdated = yield* db.member
+            yield* db.member
               .update({
                 data: { subtitle: trimmedSubtitle.value },
-                include: { user: true },
                 where: { id: member.id },
               })
               .pipe(Effect.mapError(() => new DbError({ message: "Failed to update member" })));
-
-            yield* assert(memberUpdated.user.firstName, "User first name is required");
-            yield* assert(memberUpdated.user.lastName, "User last name is required");
-
-            yield* meilisearch.members.addDocument({
-              avatar: yield* getFile({ key: memberUpdated.user.image }),
-              createdAt: Math.floor(new Date(memberUpdated.createdAt).getTime() / 1000),
-              email: memberUpdated.user.email,
-              firstName: memberUpdated.user.firstName!,
-              id: memberUpdated.id,
-              lastName: memberUpdated.user.lastName!,
-              name: memberUpdated.user.name,
-              orgId: org.id,
-              subtitle: memberUpdated.subtitle ?? undefined,
-              userId: memberUpdated.user.id,
-            });
           }
+
+          yield* scheduleUserMembersSync(user.id);
         },
         Effect.onError((e) =>
           Effect.logError("Failed to handle member.updateMember", { cause: e }),
@@ -440,8 +411,6 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
           const analytics = yield* AnalyticsService;
           const session = analytics.sessionFromAuth({ user, member, org });
           const db = yield* PrismaService;
-          const { getFile } = yield* S3Service;
-          const meilisearch = yield* MeilisearchService;
 
           const resolvedImage = yield* uploadUserImage(image, user.id);
 
@@ -454,18 +423,7 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
 
           yield* assert(userUpdated.image, "User image is required");
 
-          yield* meilisearch.members.addDocument({
-            avatar: yield* getFile({ key: userUpdated.image }),
-            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-            email: userUpdated.email,
-            firstName: userUpdated.firstName!,
-            id: member.id,
-            lastName: userUpdated.lastName!,
-            name: `${userUpdated.firstName} ${userUpdated.lastName}`,
-            orgId: org.id,
-            subtitle: member.subtitle ?? undefined,
-            userId: userUpdated.id,
-          });
+          yield* scheduleUserMembersSync(user.id);
 
           yield* session.capture("workspace_member_image_updated", {
             $set_once: { first_workspace_member_image_updated_at: new Date() },
