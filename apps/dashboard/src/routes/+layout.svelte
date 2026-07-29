@@ -6,6 +6,7 @@
   import { HotkeysProvider } from "@tanstack/svelte-hotkeys";
   // import { RenderScan } from "svelte-render-scan";
   import { QueryClientProvider } from "@tanstack/svelte-query";
+  import { ModeWatcher } from "mode-watcher";
   import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
   import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
@@ -31,7 +32,10 @@
   <RenderScan />
 {/if} -->
 
-<!-- <ModeWatcher /> -->
+<!-- Must precede <Toaster />: ModeWatcher assigns darkClassNames when it is created, and
+     Sonner reads mode.current, whose getter performs the class write. Created in the other
+     order, the first read runs while the class list is still empty. -->
+<ModeWatcher defaultMode="system" disableHeadScriptInjection />
 <Head />
 <Toaster />
 <UpdatePlease />

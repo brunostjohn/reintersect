@@ -141,7 +141,10 @@ export default defineConfig({
             description: "",
             display: "standalone",
             theme_color: "#9068F7",
-            background_color: "#09090b",
+            // Static per manifest spec, so it cannot follow the theme. Brand purple reads
+            // as intentional on a light or dark launch; #09090b flashed dark before a
+            // light app.
+            background_color: "#9068F7",
             shortcuts: [
               {
                 name: "New Conversation",

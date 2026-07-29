@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$app/environment", () => ({ dev: false }));
@@ -37,5 +38,17 @@ describe("dashboard service origins", () => {
 
     expect(constants.localRuntime).toBe(false);
     expect(constants.API_URL).not.toContain("reintersect.localhost");
+  });
+});
+
+describe("theme bootstrap coupling", () => {
+  // app.html cannot import anything, so it hardcodes the mode storage key. If the two
+  // drift apart, the pre-paint bootstrap and ModeWatcher read different keys — which
+  // surfaces as a flash of the wrong theme on every cold load, not as a build failure.
+  it("keeps the app.html bootstrap on MODE_STORAGE_KEY", async () => {
+    const { MODE_STORAGE_KEY } = await import("$lib/constants");
+    const appHtml = readFileSync(new URL("../app.html", import.meta.url), "utf8");
+
+    expect(appHtml).toContain(`"${MODE_STORAGE_KEY}"`);
   });
 });

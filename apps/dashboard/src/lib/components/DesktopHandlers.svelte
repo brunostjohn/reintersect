@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { nativeTheme } from "@todesktop/client-core";
+  import { userPrefersMode } from "mode-watcher";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { DASHBOARD_URL } from "$lib/constants";
@@ -17,6 +19,15 @@
   if (isDesktop.current) {
     document.body.classList.add("re-in-desktop-env");
   }
+
+  // macOS vibrancy and the Windows titlebar overlay follow Electron's nativeTheme rather
+  // than the web view, so an in-app theme override has to be pushed down to the shell or
+  // a light UI ends up framed in dark chrome.
+  $effect(() => {
+    if (!isDesktop.current) return;
+
+    void nativeTheme.setThemeSource(userPrefersMode.current);
+  });
 
   onMount(() => {
     const destroyContextMenu = initDesktopContextMenu();

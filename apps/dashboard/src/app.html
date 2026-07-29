@@ -1,9 +1,37 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark" style="color-scheme: dark">
   <head>
     <meta charset="utf-8">
     <link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script>
+      {
+        const MODE_KEY = "mode-watcher-mode";
+
+        const readMode = () => {
+          try {
+            const stored = localStorage.getItem(MODE_KEY);
+            return stored === "light" || stored === "dark" || stored === "system"
+              ? stored
+              : "system";
+          } catch {
+            return "system";
+          }
+        };
+
+        const mode = readMode();
+        const light =
+          mode === "light" ||
+          (mode === "system" && window.matchMedia("(prefers-color-scheme: light)").matches);
+
+        document.documentElement.classList.toggle("dark", !light);
+        document.documentElement.style.colorScheme = light ? "light" : "dark";
+
+        try {
+          localStorage.setItem(MODE_KEY, mode);
+        } catch {}
+      }
+    </script>
     <style>
       html.todesktop,
       html.todesktop body,
@@ -15,7 +43,7 @@
   </head>
   <body
     data-sveltekit-preload-data="hover"
-    class="dark flex h-dvh w-full flex-col overflow-hidden bg-background desktop:bg-transparent"
+    class="flex h-dvh w-full flex-col overflow-hidden bg-background desktop:bg-transparent"
   >
     <div style="display: contents">%sveltekit.body%</div>
   </body>
