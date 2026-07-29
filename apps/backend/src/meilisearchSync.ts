@@ -34,3 +34,35 @@ export const schedulePostSync = Effect.fn("search.schedulePostSync")(function* (
     ),
   );
 });
+
+export const scheduleCommentSync = Effect.fn("search.scheduleCommentSync")(function* (
+  commentId: string,
+) {
+  const schedule = yield* BackgroundJobs;
+
+  yield* schedule("sync-comment-to-meilisearch", {
+    payload: { commentId },
+    ...SEARCH_SYNC_JOB_OPTIONS,
+    deduplication: searchSyncDeduplication(`comment:${commentId}`),
+  }).pipe(
+    Effect.catchAll((error) =>
+      Effect.logError("Failed to schedule comment search sync", { cause: error, commentId }),
+    ),
+  );
+});
+
+export const scheduleCircleSync = Effect.fn("search.scheduleCircleSync")(function* (
+  teamId: string,
+) {
+  const schedule = yield* BackgroundJobs;
+
+  yield* schedule("sync-circle-to-meilisearch", {
+    payload: { teamId },
+    ...SEARCH_SYNC_JOB_OPTIONS,
+    deduplication: searchSyncDeduplication(`circle:${teamId}`),
+  }).pipe(
+    Effect.catchAll((error) =>
+      Effect.logError("Failed to schedule circle search sync", { cause: error, teamId }),
+    ),
+  );
+});

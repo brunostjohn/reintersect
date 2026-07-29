@@ -1,6 +1,6 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { AnalyticsService, MeilisearchService, S3Service } from "@reintersect/effect/services";
+import { AnalyticsService } from "@reintersect/effect/services";
 import { assert, defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
@@ -8,6 +8,7 @@ import { teamClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import emojiRegex from "emoji-regex";
 import { scheduleActivation } from "@/marketing/scheduling";
+import { scheduleCircleSync } from "@/meilisearchSync";
 import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 
@@ -42,9 +43,7 @@ export const teamServerMutators = {
       ctx,
     }) {
       const tx = yield* TransactionService;
-      const meilisearch = yield* MeilisearchService;
       const analytics = yield* AnalyticsService;
-      const { getFileIfKey } = yield* S3Service;
 
       const slug = rawSlug.trim();
 
@@ -68,20 +67,10 @@ export const teamServerMutators = {
         .run(builder.team.where("slug", "=", slug).where("orgId", "=", ctx.orgId).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
-      const task = yield* meilisearch.circles.addDocument({
-        id: createdTeam.id,
-        name: createdTeam.name,
-        emoji: createdTeam.emoji,
-        slug: createdTeam.slug,
-        orgId: createdTeam.orgId,
-        image: yield* getFileIfKey({ key: createdTeam.image }),
-      });
-
-      yield* Effect.log(task, "Added team to MeiliSearch");
-
       const session = analytics.sessionFromCtx(ctx, { circleId: createdTeam.id });
 
       yield* defer(
+        scheduleCircleSync(createdTeam.id),
         session.capture("circle_created", {
           circle_id: createdTeam.id,
           circle_visibility: visibility,

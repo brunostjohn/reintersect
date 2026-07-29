@@ -1,7 +1,7 @@
 import { BackgroundJobs, CreateReplyDeleteKey, Notifications } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { AnalyticsService, MeilisearchService } from "@reintersect/effect/services";
+import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
@@ -9,6 +9,7 @@ import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
 import { commentClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "@/marketing/scheduling";
+import { scheduleCommentSync } from "@/meilisearchSync";
 import { notifyPeopleMentionedInComment } from "@/mentions";
 import { scheduleTopCommentersRecomputation } from "@/mutations/server/comment.utils";
 import { defineServerEffectMutator } from "@/zero/effect/server";
@@ -36,7 +37,6 @@ export const commentServerMutators = {
       id: Cuid2Schema,
     }),
     Effect.fn("comment.delete.server")(function* ({ args: { id }, ctx }) {
-      const meilisearch = yield* MeilisearchService;
       const schedule = yield* BackgroundJobs;
       const tx = yield* TransactionService;
 
@@ -67,9 +67,7 @@ export const commentServerMutators = {
           idempotencyKey: id,
         }),
       );
-      const task = yield* meilisearch.comments.deleteDocument(id);
-
-      yield* Effect.log(task, "Deleted comment from MeiliSearch");
+      yield* scheduleCommentSync(id).pipe(defer);
     }),
   ),
   create: defineServerEffectMutator(
@@ -85,7 +83,6 @@ export const commentServerMutators = {
     }) {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
-      const schedule = yield* BackgroundJobs;
       const notify = yield* Notifications;
 
       yield* commentClientMutators.create.effect({
@@ -125,11 +122,8 @@ export const commentServerMutators = {
           post_id: postId,
           $set_once: { first_comment_at: new Date() },
         }),
-        schedule("add-comment-to-meilisearch", {
-          payload: { commentId: id },
-          idempotencyKey: id,
-        }),
       );
+      yield* scheduleCommentSync(id).pipe(defer);
 
       yield* associateUploads(memberId, "Comment", id, content);
 
@@ -169,8 +163,6 @@ export const commentServerMutators = {
       args: { id, content },
       ctx: { memberId, ...restCtx },
     }) {
-      const schedule = yield* BackgroundJobs;
-
       yield* commentClientMutators.edit.effect({
         args: { id, content },
         ctx: { memberId, ...restCtx },
@@ -178,12 +170,7 @@ export const commentServerMutators = {
 
       yield* reassociateUploads(memberId, "Comment", id, content);
 
-      yield* defer(
-        schedule("add-comment-to-meilisearch", {
-          payload: { commentId: id },
-          idempotencyKey: `edit-${id}`,
-        }),
-      );
+      yield* defer(scheduleCommentSync(id));
     }),
   ),
 };

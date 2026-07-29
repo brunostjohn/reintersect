@@ -47,6 +47,7 @@ import {
   scheduleSubscriptionMarketing,
   scheduleWorkspaceCreatedJobs,
 } from "@/marketing/scheduling";
+import { scheduleCircleSync, scheduleUserMembersSync } from "@/meilisearchSync";
 import { AUTO_TRIAL_DAYS } from "@/schema";
 import { stripe } from "@/stripe";
 
@@ -312,6 +313,10 @@ export const auth = betterAuth({
               createdAt: new Date(),
               updatedAt: new Date(),
             });
+
+            await Effect.all([scheduleUserMembersSync(user.id), scheduleCircleSync(team.id)]).pipe(
+              ReintersectRuntime.runPromise,
+            );
 
             // Workspace-creation marketing + delayed trial-lifecycle signals.
             // Covers new trials only (no backfill).

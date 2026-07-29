@@ -1,5 +1,4 @@
 import {
-  AddCommentToMeilisearch,
   AddWaitlistContactToAttioAndLoops,
   CreateAISummaryAndNotify,
   DeletedFileCleanup,
@@ -18,6 +17,8 @@ import {
   SendOrgInviteEmail,
   SendVerificationOTP,
   SendWaitlistEmail,
+  SyncCircleToMeilisearch,
+  SyncCommentToMeilisearch,
   SyncOrganizationSubscriptionSeats,
   SyncOrgMarketingProperties,
   SyncPostToMeilisearch,
@@ -25,7 +26,6 @@ import {
 } from "./jobs";
 
 export const jobs = [
-  AddCommentToMeilisearch,
   AddWaitlistContactToAttioAndLoops,
   CreateAISummaryAndNotify,
   DeletedFileCleanup,
@@ -46,6 +46,8 @@ export const jobs = [
   SendWaitlistEmail,
   SyncUserMembersToMeilisearch,
   SyncPostToMeilisearch,
+  SyncCircleToMeilisearch,
+  SyncCommentToMeilisearch,
   SyncOrganizationSubscriptionSeats,
   SyncOrgMarketingProperties,
 ] as const;

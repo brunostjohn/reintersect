@@ -2,10 +2,11 @@ import { FileSystem, HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { GenericError, NotFoundError } from "@reintersect/effect/errors";
-import { AnalyticsService, MeilisearchService, S3Service } from "@reintersect/effect/services";
+import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { Effect, Layer, Option } from "effect";
 import { Api } from "@/api";
 import { DbError } from "@/errors";
+import { scheduleCircleSync } from "@/meilisearchSync";
 import { CurrentPaid, PaidMiddlewareLive } from "@/middleware";
 
 const teamWithSlugWhereUserIsAdminOrOwner = (
@@ -33,8 +34,7 @@ export const TeamApiLive = HttpApiBuilder.group(Api, "Teams", (handlers) =>
         const { member, org, user } = yield* CurrentPaid;
         const db = yield* PrismaService;
         const fs = yield* FileSystem.FileSystem;
-        const { uploadFile, getFile } = yield* S3Service;
-        const meilisearch = yield* MeilisearchService;
+        const { uploadFile } = yield* S3Service;
         const analytics = yield* AnalyticsService;
 
         const team = yield* db.team
@@ -76,14 +76,7 @@ export const TeamApiLive = HttpApiBuilder.group(Api, "Teams", (handlers) =>
           })
           .pipe(Effect.mapError(() => new DbError({ message: "Failed to update team" })));
 
-        yield* meilisearch.circles.updateDocument({
-          id: teamUpdated.id,
-          name: teamUpdated.name,
-          emoji: teamUpdated.emoji,
-          slug: teamUpdated.slug,
-          orgId: teamUpdated.orgId,
-          image: yield* getFile({ key: teamUpdated.image }),
-        });
+        yield* scheduleCircleSync(teamUpdated.id);
 
         yield* session.capture("circle_banner_updated", {
           circle_id: teamUpdated.id,
