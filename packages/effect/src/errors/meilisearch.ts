@@ -49,6 +49,16 @@ export class MeilisearchGetKeysCause extends Schema.TaggedError<MeilisearchGetKe
   message: Schema.String,
 }) {}
 
+export class MeilisearchWaitForTaskCause extends Schema.TaggedError<MeilisearchWaitForTaskCause>(
+  "MeilisearchWaitForTaskCause",
+)("MeilisearchWaitForTaskCause", {
+  errorCode: Schema.Option(Schema.String),
+  originalError: Schema.Option(Schema.Any),
+  message: Schema.String,
+  taskStatus: Schema.Option(Schema.String),
+  taskUid: Schema.Number,
+}) {}
+
 export type AnyMeilisearchCause =
   | MeilisearchAddDocumentCause
   | MeilisearchAddDocumentsCause
@@ -56,6 +66,7 @@ export type AnyMeilisearchCause =
   | MeilisearchUpdateDocumentCause
   | MeilisearchUpdateDocumentsCause
   | MeilisearchGetKeysCause
+  | MeilisearchWaitForTaskCause
   | MeilisearchGenericCause;
 export const AnyMeilisearchCause = Schema.Union(
   MeilisearchAddDocumentCause,
@@ -64,6 +75,7 @@ export const AnyMeilisearchCause = Schema.Union(
   MeilisearchUpdateDocumentCause,
   MeilisearchUpdateDocumentsCause,
   MeilisearchGetKeysCause,
+  MeilisearchWaitForTaskCause,
   MeilisearchGenericCause,
 );
 

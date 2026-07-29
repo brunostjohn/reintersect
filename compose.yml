@@ -17,7 +17,7 @@ services:
     command: postgres -c wal_level=logical
 
   meilisearch:
-    image: getmeili/meilisearch:v1.16
+    image: getmeili/meilisearch:v1.45.1
     volumes:
       - meili-data:/meili_data
     environment:

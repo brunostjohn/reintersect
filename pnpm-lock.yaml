@@ -604,8 +604,8 @@ catalogs:
       specifier: 6.3.0
       version: 6.3.0
     meilisearch:
-      specifier: 0.53.0
-      version: 0.53.0
+      specifier: 0.59.0
+      version: 0.59.0
     mode-watcher:
       specifier: 1.1.0
       version: 1.1.0
@@ -1274,7 +1274,7 @@ importers:
         version: 5.2.2(supports-color@10.2.2)
       meilisearch:
         specifier: 'catalog:'
-        version: 0.53.0
+        version: 0.59.0
       postgres:
         specifier: ^3.4.7
         version: 3.4.7
@@ -2184,7 +2184,7 @@ importers:
         version: 4.0.0
       meilisearch:
         specifier: 'catalog:'
-        version: 0.53.0
+        version: 0.59.0
       mode-watcher:
         specifier: 'catalog:'
         version: 1.1.0(svelte@5.55.5(@typescript-eslint/types@8.64.0))
@@ -3621,7 +3621,7 @@ importers:
         version: 5.2.2(supports-color@10.2.2)
       meilisearch:
         specifier: 'catalog:'
-        version: 0.53.0
+        version: 0.59.0
       posthog-node:
         specifier: 'catalog:'
         version: 5.34.6(rxjs@7.8.2)
@@ -22620,8 +22620,9 @@ packages:
   mediabunny@1.42.0:
     resolution: {integrity: sha512-s9ypTqLi6kbh95gC+YaJlG0PkLvMxu37Q/wO/pFZx0fUCA5Ym5mp+2dWoa83mKQ3Uo18aNlgev5iJ5ESZqWwgQ==}
 
-  meilisearch@0.53.0:
-    resolution: {integrity: sha512-nG4VXbEOSzUmtbfsgOo+t6yX1ECEgXaT4hC0ap9MBpQGK5xwT+NWYDENYsKWR75cVaWaAqva+ok4zHlgtdXlLw==}
+  meilisearch@0.59.0:
+    resolution: {integrity: sha512-9KxasX98+qYhOVa4PPeaX/yY/ukM9DMuJlUJRgJVwrdCkWw+mkkiIh6EJmYyCxU8nXhj0VEzdYr3dNUJT1BQow==}
+    engines: {node: ^20.19.0 || >=22.12.0}
 
   mem@4.3.0:
     resolution: {integrity: sha512-qX2bG48pTqYRVmDB37rn/6PT7LcR8T7oAX3bf99u1Tt1nzxYfxkgqDwUwolPlXweM0XzBOBFzSx4kfp7KP1s/w==}
@@ -56169,7 +56170,7 @@ snapshots:
       '@types/dom-mediacapture-transform': 0.1.11
       '@types/dom-webcodecs': 0.1.13
 
-  meilisearch@0.53.0: {}
+  meilisearch@0.59.0: {}
 
   mem@4.3.0:
     dependencies:
