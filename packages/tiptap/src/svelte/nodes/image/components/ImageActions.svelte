@@ -41,7 +41,7 @@
   const filteredActions = $derived(ACTIONS.filter((item) => actions[item.key]));
 </script>
 
-<ActionWrapper class={cn({ "opacity-100": isOpen })}>
+<ActionWrapper class={cn("hidden md:flex", { "opacity-100": isOpen })}>
   {#if shouldMerge}
     <Dropdown.Root bind:open={isOpen}>
       <Dropdown.Trigger>
