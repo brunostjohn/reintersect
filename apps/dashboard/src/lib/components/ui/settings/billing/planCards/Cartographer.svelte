@@ -32,7 +32,9 @@
   });
 </script>
 
-<Card.Root class="relative overflow-hidden">
+<Card.Root
+  class="dark relative overflow-hidden light:border-0 light:shadow-lg light:ring-1 light:ring-black/10"
+>
   <LightPillar pillarRotation={50} topColor="#9068F7" bottomColor="#9068F7" />
   <Card.Header>
     <Card.Title class="flex items-center gap-2"> <Telescope />Cartographer </Card.Title>

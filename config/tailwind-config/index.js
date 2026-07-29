@@ -112,6 +112,12 @@ const config = {
   plugins: [
     tailwindcssAnimate,
     plugin(({ addVariant }) => {
+      // Targets the page theme rather than the nearest `.dark` scope, so it still works on
+      // elements that opt into dark tokens themselves (the billing plan cards). `dark:` is
+      // a descendant selector and cannot match such an element.
+      addVariant("light", "html:not(.dark) &");
+    }),
+    plugin(({ addVariant }) => {
       // html.todesktop is added by ToDesktop's preload before any page script runs;
       // body.re-in-desktop-env is kept as a JS-set fallback for the legacy Electron shell.
       addVariant("desktop", [
