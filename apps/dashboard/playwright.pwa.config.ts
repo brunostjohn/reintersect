@@ -12,6 +12,9 @@ export default defineConfig({
   timeout: 45_000,
   use: {
     baseURL,
+    // Matches playwright.config.ts — pin the theme rather than inherit Playwright's
+    // light default, so PWA runs stay deterministic once the app follows the OS.
+    colorScheme: "dark",
     serviceWorkers: "allow",
     ignoreHTTPSErrors: false,
     trace: "retain-on-failure",

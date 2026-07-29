@@ -47,6 +47,10 @@ export default defineConfig({
   reporter: getReporter(),
   use: {
     baseURL: COMMON_BACKEND_ENV.DASHBOARD_URL,
+    // The dashboard follows the OS colour scheme, and Playwright's default is light.
+    // Pin dark so the suite exercises one deterministic theme; switching it is a
+    // deliberate choice, not a side effect of a browser default.
+    colorScheme: "dark",
     trace: "on-first-retry",
     screenshot: "on-first-failure",
     video: "on-first-retry",
