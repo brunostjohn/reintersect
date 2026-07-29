@@ -126,11 +126,41 @@ PR (the historical dev→main "deploy" PRs are legacy; do not revive them).
 3. **Ask the user.** Hard rule 2. Only on explicit approval:
 
    ```bash
-   git push origin dev:main --force-with-lease
+   git push origin origin/dev:main --force-with-lease
    ```
+
+   **Push `origin/dev`, never the bare `dev`.** A refspec's left side is resolved locally,
+   so `git push origin dev:main` ships whatever the *local* `dev` branch points at. In a
+   worktree used for stacked branches, local `dev` is usually stale — it is never checked
+   out, so nothing updates it, and `git fetch` only moves `origin/dev`. It can be many
+   commits behind, and `--force-with-lease` will not catch this: the lease guards the
+   remote `main` against unexpected *other* writers, not against you pushing the wrong
+   source ref. The result is a silent production rollback that looks like a successful
+   deploy.
+
+   Confirm the ref you are about to ship is the one you gated on:
+
+   ```bash
+   git rev-parse --short origin/dev main
+   ```
+
+   `origin/dev` must equal the SHA whose checks you verified in step 1. If a local `dev`
+   exists and differs, ignore it — do not "fix" it by pushing local `dev`.
+
+   Immediately after pushing, assert the deploy actually points where you meant:
+
+   ```bash
+   git fetch origin main --quiet && git rev-parse origin/main origin/dev
+   ```
+
+   The two SHAs must match. If they do not, you have rolled production back: re-push with
+   the correct ref at once, then check `gh run list --branch main` for a workflow run on
+   the wrong SHA — if one started, the bad code deployed and needs to be reported, not
+   just corrected.
 
 4. **Verify.** The deploy is done only when both are clean:
    - push.yml on `main`: all four deploy jobs (backend, worker, MCP server, monorepo)
-     green — `gh run watch` the triggered run.
+     green — `gh run watch` the triggered run. Check the run's `headSha` matches the SHA
+     you intended to ship before reading its result.
    - Axiom monitors: run a `checkMonitors` pass via the Axiom MCP and report anything
      firing.
