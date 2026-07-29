@@ -234,6 +234,9 @@ Start with the narrowest relevant command. Use package scripts instead of invent
 | `pnpm knip` | Find unused code and dependencies |
 | `pnpm e2e` | Run Playwright through Turbo |
 
+- Local development and Playwright sign in to seeded accounts with OTP `111111`. See
+  `docs/reference/test-accounts.mdx` for the seeded emails; it is the source of truth.
+  These are internal development identifiers, not secrets.
 - Backend tests that require secrets run through the repository's Infisical workflow.
 - Use `@effect/vitest` for Effect tests and compare typed failures through `Exit` or Effect equality.
 - Keep tests next to source unless the package has a stronger established convention.

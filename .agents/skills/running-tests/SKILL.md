@@ -48,6 +48,10 @@ pnpm --filter @reintersect/dashboard e2e -- e2e/authenticated/feature.spec.ts \
   --project="authenticated chromium"
 ```
 
+Auth setup and local development both sign in to seeded accounts with OTP `111111`. See
+`docs/reference/test-accounts.mdx` for the seeded emails; it is the source of truth. These are
+internal development identifiers, not secrets.
+
 Before running:
 
 1. Inspect `apps/dashboard/playwright.config.ts` and its setup/teardown files.
