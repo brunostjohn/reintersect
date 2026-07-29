@@ -55,7 +55,39 @@ services:
     entrypoint: ["sh", "/init.sh"]
     restart: "no"
 
+  zero-cache:
+    image: ghcr.io/rocicorp/zero:1.8.0
+    ports:
+      - 4848:4848
+    volumes:
+      - zero-data:/data
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    environment:
+      NODE_ENV: development
+      ZERO_AUTO_RESET: "true"
+      ZERO_CVR_MAX_CONNS: "6"
+      ZERO_LOG_FORMAT: text
+      ZERO_MUTATE_FORWARD_COOKIES: "true"
+      ZERO_MUTATE_URL: http://host.docker.internal:3000/zero/push
+      ZERO_NUM_SYNC_WORKERS: "1"
+      ZERO_QUERY_FORWARD_COOKIES: "true"
+      ZERO_QUERY_URL: http://host.docker.internal:3000/zero/queries
+      ZERO_REPLICA_FILE: /data/replica.db
+      ZERO_UPSTREAM_DB: postgresql://postgres:postgres@toxiproxy:5432/postgres
+      ZERO_UPSTREAM_MAX_CONNS: "6"
+    depends_on:
+      toxiproxy:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:4848/keepalive"]
+      interval: 1s
+      timeout: 5s
+      retries: 120
+    stop_grace_period: 2m
+
 volumes:
   redis-data:
   postgres-data:
   meili-data:
+  zero-data:

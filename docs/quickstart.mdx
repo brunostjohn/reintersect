@@ -22,10 +22,10 @@ This repo is optimized for local development with pnpm, Bun, Docker Compose, Inf
     Run `pnpm install` from the repository root.
   </Step>
   <Step title="Start local infrastructure">
-    Run `pnpm containers:reset`. This tears down old volumes, starts Docker services, seeds the database, and configures Meilisearch.
+    Run `pnpm containers:reset`. This removes local volumes, starts Docker services, seeds the database, and configures Meilisearch.
   </Step>
   <Step title="Run the monorepo">
-    Run `pnpm dev`. Turbo starts persistent dev tasks and the Zero cache while excluding `@reintersect/connect`.
+    Run `pnpm dev`. Turbo starts persistent application and package dev tasks while excluding `@reintersect/connect`. Docker Compose keeps the local infrastructure, including Zero, running separately.
   </Step>
   <Step title="Open the dashboard">
     The dashboard dev server is a SvelteKit/Vite app. Backend API traffic goes to the Bun backend and Zero sync goes through the Zero cache.
@@ -37,8 +37,8 @@ This repo is optimized for local development with pnpm, Bun, Docker Compose, Inf
 | Command | Purpose |
 | --- | --- |
 | `pnpm dev` | Run the main dev graph with `DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres`. |
-| `pnpm containers:up` | Start Docker services after cleaning old volumes. |
-| `pnpm containers:reset` | Start containers, seed data, and configure Meilisearch. |
+| `pnpm containers:up` | Start Docker services, including Zero, while preserving existing volumes. |
+| `pnpm containers:reset` | Recreate containers and volumes, seed data, configure Meilisearch, then start Zero. |
 | `pnpm build` | Build all packages and apps through Turbo. |
 | `pnpm typecheck` | Typecheck through Turbo with dependency-aware continuation. |
 | `pnpm test` | Run unit tests through Turbo. |
@@ -49,7 +49,9 @@ This repo is optimized for local development with pnpm, Bun, Docker Compose, Inf
 
 ## Local infrastructure
 
-`compose.yml` starts Postgres `16`, Redis Stack, Meilisearch, Toxiproxy, and Jaeger. Test infra uses `compose.test.yml` with Postgres `5437`, Redis `6377`, and Meilisearch `7707`.
+`compose.yml` defines Postgres `16`, Redis Stack, Meilisearch, Toxiproxy, Jaeger, and the official Zero image. `containers:up` starts Zero alongside the other detached infrastructure and preserves its disposable `zero-data` replica cache. `containers:reset` deletes the local volumes, initializes and seeds Postgres, then starts Zero against the completed schema.
+
+Test infra uses `compose.test.yml` with Postgres `5437`, Redis `6377`, Meilisearch `7707`, and Zero `4747`. All E2E data directories use tmpfs and the Compose project is removed after each run.
 
 See `/reference/ports` for the full local, E2E, and mobile port map.
 

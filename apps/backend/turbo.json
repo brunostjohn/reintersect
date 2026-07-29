@@ -12,14 +12,6 @@
         "@reintersect/database#codegen"
       ]
     },
-    "dev:zero": {
-      "persistent": true,
-      "dependsOn": [
-        "^codegen",
-        "@reintersect/database#db:generate",
-        "@reintersect/database#codegen"
-      ]
-    },
     "build": {
       "dependsOn": [
         "codegen",

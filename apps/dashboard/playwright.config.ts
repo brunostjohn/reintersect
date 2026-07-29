@@ -44,9 +44,6 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
   globalSetup: process.env.KNIP_RUNNING ? undefined : require.resolve("./e2e/setup/global.setup"),
-  globalTeardown: process.env.KNIP_RUNNING
-    ? undefined
-    : require.resolve("./e2e/setup/global.teardown"),
   reporter: getReporter(),
   use: {
     baseURL: COMMON_BACKEND_ENV.DASHBOARD_URL,
@@ -131,108 +128,24 @@ export default defineConfig({
     // },
   ],
 
-  webServer: [
-    {
-      // docker containers
-      command: "docker compose -p reintersect-e2e-test -f ../../compose.test.yml up",
-      name: "containers",
-      reuseExistingServer: false,
-      timeout: 240 * 1000,
-      port: 7707,
-      stdout: PIPE_STDIO ? "pipe" : "ignore",
-      stderr: PIPE_STDIO ? "pipe" : "ignore",
-      gracefulShutdown: {
-        signal: "SIGTERM",
-        timeout: 120_000,
-      },
+  webServer: {
+    command: "sh scripts/e2e-services.sh",
+    name: "e2e services",
+    reuseExistingServer: false,
+    timeout: 300 * 1000,
+    cwd: "./",
+    url: COMMON_BACKEND_ENV.DASHBOARD_URL,
+    stdout: PIPE_STDIO ? "pipe" : "ignore",
+    stderr: PIPE_STDIO ? "pipe" : "ignore",
+    env: {
+      ...process.env,
+      ...COMMON_BACKEND_ENV,
+      AXIOM_DATASET: "dev-reintersect-backend",
+      IN_PLAYWRIGHT: "true",
     },
-    {
-      // frontend
-      command: "pnpm vite build && pnpm vite preview --port 5177",
-      name: "frontend",
-      reuseExistingServer: false,
-      timeout: 120 * 1000,
-      cwd: "./",
-      url: COMMON_BACKEND_ENV.DASHBOARD_URL,
-      env: {
-        VITE_PLAYWRIGHT: "true",
-      },
-      gracefulShutdown: {
-        signal: "SIGINT",
-        timeout: 120_000,
-      },
+    gracefulShutdown: {
+      signal: "SIGTERM",
+      timeout: 180_000,
     },
-    {
-      // backend
-      command: "bun run src/index.ts",
-      cwd: "../backend",
-      name: "backend",
-      reuseExistingServer: false,
-      url: `${COMMON_BACKEND_ENV.BACKEND_URL}/healthz`,
-      stdout: PIPE_STDIO ? "pipe" : "ignore",
-      stderr: PIPE_STDIO ? "pipe" : "ignore",
-      timeout: 120 * 1000,
-      gracefulShutdown: {
-        signal: "SIGINT",
-        timeout: 120_000,
-      },
-      env: {
-        ...process.env,
-        ...COMMON_BACKEND_ENV,
-        AXIOM_DATASET: "dev-reintersect-backend",
-        IN_PLAYWRIGHT: "true",
-      },
-    },
-    {
-      // worker
-      command: "bun run src/index.ts",
-      cwd: "../background-jobs",
-      name: "worker",
-      reuseExistingServer: false,
-      url: `${COMMON_BACKEND_ENV.WORKER_URL}/healthz`,
-      stdout: PIPE_STDIO ? "pipe" : "ignore",
-      stderr: PIPE_STDIO ? "pipe" : "ignore",
-      timeout: 120 * 1000,
-      gracefulShutdown: {
-        signal: "SIGINT",
-        timeout: 120_000,
-      },
-      env: {
-        ...process.env,
-        ...COMMON_BACKEND_ENV,
-        AXIOM_DATASET: "dev-reintersect-backend",
-        IN_PLAYWRIGHT: "true",
-        REINTERSECT_WORKER: "1",
-      },
-    },
-    {
-      // zero cache
-      command: `pnpm prisma db push --accept-data-loss --force-reset && pnpm prisma db seed && bun ../../apps/backend/scripts/meiliSetupE2e.ts && pnpm exec zero-cache-dev --query-url ${COMMON_BACKEND_ENV.BACKEND_URL}/zero/queries --mutate-url ${COMMON_BACKEND_ENV.BACKEND_URL}/zero/push`,
-      cwd: "../../packages/database",
-      name: "zero cache",
-      reuseExistingServer: false,
-      url: `${COMMON_BACKEND_ENV.ZERO_CACHE_URL}/`,
-      stdout: PIPE_STDIO ? "pipe" : "ignore",
-      stderr: PIPE_STDIO ? "pipe" : "ignore",
-      timeout: 120 * 1000,
-      env: {
-        APP_STAGE: COMMON_BACKEND_ENV.APP_STAGE,
-        DATABASE_URL: "postgresql://postgres:postgres@localhost:5437/postgres",
-        IN_PLAYWRIGHT: "true",
-        MEILISEARCH_MASTER_KEY: COMMON_BACKEND_ENV.MEILISEARCH_MASTER_KEY,
-        MEILISEARCH_URL: COMMON_BACKEND_ENV.MEILISEARCH_URL,
-        ZERO_UPSTREAM_DB: "postgresql://postgres:postgres@localhost:5437/postgres",
-        ZERO_QUERY_FORWARD_COOKIES: "true",
-        ZERO_MUTATE_FORWARD_COOKIES: "true",
-        ZERO_QUERY_URL: `${COMMON_BACKEND_ENV.BACKEND_URL}/zero/queries`,
-        ZERO_MUTATE_URL: `${COMMON_BACKEND_ENV.BACKEND_URL}/zero/push`,
-        ZERO_REPLICA_FILE: "/tmp/e2e-test-sync-replica.db",
-        ZERO_PORT: "4747",
-      },
-      gracefulShutdown: {
-        signal: "SIGINT",
-        timeout: 120_000,
-      },
-    },
-  ],
+  },
 });

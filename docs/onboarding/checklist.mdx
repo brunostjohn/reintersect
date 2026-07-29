@@ -26,7 +26,7 @@ Use this checklist when setting up a new machine or onboarding a new engineer.
     Run `pnpm install` from the repository root.
   </Step>
   <Step title="Start infrastructure">
-    Run `pnpm containers:reset` to start Postgres, Redis Stack, Meilisearch, Toxiproxy, and Jaeger, then seed data and configure Meilisearch.
+    Run `pnpm containers:reset` to recreate the local infrastructure, seed the database, configure Meilisearch, and start Zero.
   </Step>
   <Step title="Run the app stack">
     Use package scripts from the root or targeted `pnpm --filter` commands. Backend tests use Infisical and PGlite; E2E starts its own test services.

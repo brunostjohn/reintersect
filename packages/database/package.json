@@ -95,8 +95,7 @@
     "db:studio": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma studio",
     "db:studio:prod": "infisical run --env=prod -- prisma studio",
     "format": "biome format --write .",
-    "lint": "biome lint --write .",
-    "zero-cache-dev": "zero-cache-dev --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push"
+    "lint": "biome lint --write ."
   },
   "devDependencies": {
     "@prisma/client": "catalog:",

@@ -9,7 +9,6 @@
     "deploy:dev": "exit 0",
     "deploy:prod": "exit 0",
     "dev": "APP_ENV=development MEILISEARCH_URL=http://localhost:7700 AXIOM_DATASET=dev-reintersect-backend APP_STAGE=local-dev infisical run --env=dev -- bun run --watch src/index.ts",
-    "dev:zero": "ZERO_QUERY_FORWARD_COOKIES=true ZERO_MUTATE_FORWARD_COOKIES=true infisical run --env=dev -- pnpm run --filter=@reintersect/database zero-cache-dev --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "meili:setup": "infisical run --env=dev -- bun run scripts/meiliSetup.ts",

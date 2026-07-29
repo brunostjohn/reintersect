@@ -9,7 +9,7 @@ description: "Build, codegen, deploy, package, and Git workflows used across the
 
 - `build` depends on `codegen` and upstream `codegen`.
 - `test` and `typecheck` depend on generated artifacts.
-- `dev` and `dev:zero` are persistent and uncached.
+- `dev` is persistent and uncached.
 - deploy tasks pass through Infisical and provider credentials.
 - desktop make/package/publish tasks depend on the dashboard build.
 - MCP has a special `@reintersect/mcp#build` override.

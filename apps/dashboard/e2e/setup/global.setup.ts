@@ -15,7 +15,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const waitForZeroStatus = async () => {
   try {
-    const response = await fetch("http://localhost:4747/");
+    const response = await fetch("http://localhost:4747/keepalive");
     if (!response.ok) {
       console.warn("Zero cache is not ready, retrying in 1s...");
       await sleep(1000);
