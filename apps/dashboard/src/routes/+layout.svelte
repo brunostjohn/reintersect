@@ -1,5 +1,6 @@
 <script lang="ts">
   import "@reintersect/tailwind-config/styles.css";
+  import "../app.css";
   import type { LayoutProps } from "./$types";
   import { RegistryProvider } from "@reintersect/effect-atom-svelte";
   import { Toaster, Tooltip } from "@reintersect/ui";

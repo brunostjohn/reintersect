@@ -1,3 +1,20 @@
-@import "tailwindcss/base";
-@import "tailwindcss/components";
-@import "tailwindcss/utilities";
+/*
+ * Dashboard-only token overrides, imported after @reintersect/tailwind-config/styles.css.
+ *
+ * Scoped here rather than edited in the shared stylesheet because apps/landing renders the
+ * same :root block in production, so a change there is visible on the marketing site.
+ *
+ * `:root:not(.dark)` rather than `:root` on purpose: the shared stylesheet's `.dark` block
+ * has the same specificity as `:root`, so a bare `:root` override placed later in the
+ * cascade would win in dark mode too. The :not() makes this light-only regardless of
+ * import order.
+ */
+:root:not(.dark) {
+  /*
+   * The shared light --muted (240 4.8% 95.9%) is only ~4/255 from white once composited,
+   * so the ~47 `bg-muted/50`-style inset surfaces — composer wells, list rows, hover
+   * chips — flatten into the page. Dark gets a clear 6%-lightness step from the same
+   * utilities; this restores a comparable step for light without touching the dark block.
+   */
+  --muted: 240 5% 88%;
+}
