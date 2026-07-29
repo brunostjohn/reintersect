@@ -13,7 +13,7 @@
  */
 .tiptapEditor .mention-chip[data-rei-selected],
 .tiptapEditor .ProseMirror-focused .mention-chip.mention-chip-node-selected {
-  color: white;
+  color: HighlightText;
   background-color: Highlight;
   border-color: Highlight;
 }
@@ -22,7 +22,7 @@
 .tiptapEditor .mention-chip[data-rei-selected] *::selection,
 .tiptapEditor .ProseMirror-focused .mention-chip.mention-chip-node-selected::selection,
 .tiptapEditor .ProseMirror-focused .mention-chip.mention-chip-node-selected *::selection {
-  color: white;
+  color: HighlightText;
   background-color: transparent;
 }
 
@@ -44,7 +44,7 @@
 }
 
 .placeholder-first .tiptap p.is-editor-empty:first-child::before {
-  color: #adb5bd;
+  @apply text-muted-foreground;
   content: attr(data-placeholder);
   float: left;
   height: 0;
@@ -217,7 +217,7 @@
 }
 
 .tiptapEditor a {
-  @apply text-blue-400 underline;
+  @apply text-blue-600 underline dark:text-blue-400;
 }
 
 .drag-handle {
@@ -235,12 +235,12 @@
 }
 
 .drag-handle:hover {
-  background-color: var(--novel-stone-100);
+  @apply bg-muted;
   transition: background-color 0.2s;
 }
 
 .drag-handle:active {
-  background-color: var(--novel-stone-200);
+  @apply bg-muted-foreground/20;
   transition: background-color 0.2s;
   cursor: grabbing;
 }
@@ -264,14 +264,14 @@
 .tiptapEditor .hljs-template-variable,
 .tiptapEditor .hljs-type,
 .tiptapEditor .hljs-variable.language_ {
-  @apply text-red-400;
+  @apply text-red-700 dark:text-red-400;
 }
 
 .tiptapEditor .hljs-title,
 .tiptapEditor .hljs-title.class_,
 .tiptapEditor .hljs-title.class_.inherited__,
 .tiptapEditor .hljs-title.function_ {
-  @apply text-purple-400;
+  @apply text-purple-700 dark:text-purple-400;
 }
 
 .tiptapEditor .hljs-attr,
@@ -284,18 +284,18 @@
 .tiptapEditor .hljs-selector-attr,
 .tiptapEditor .hljs-selector-class,
 .tiptapEditor .hljs-selector-id {
-  @apply text-cyan-400;
+  @apply text-cyan-700 dark:text-cyan-400;
 }
 
 .tiptapEditor .hljs-regexp,
 .tiptapEditor .hljs-string,
 .tiptapEditor .hljs-meta .hljs-string {
-  @apply text-blue-400;
+  @apply text-blue-700 dark:text-blue-400;
 }
 
 .tiptapEditor .hljs-built_in,
 .tiptapEditor .hljs-symbol {
-  @apply text-orange-400;
+  @apply text-orange-700 dark:text-orange-400;
 }
 
 .tiptapEditor .hljs-comment,
@@ -308,7 +308,7 @@
 .tiptapEditor .hljs-quote,
 .tiptapEditor .hljs-selector-tag,
 .tiptapEditor .hljs-selector-pseudo {
-  @apply text-green-400;
+  @apply text-green-700 dark:text-green-400;
 }
 
 .tiptapEditor .hljs-subst {
@@ -316,32 +316,30 @@
 }
 
 .tiptapEditor .hljs-section {
-  color: #005cc5;
+  @apply text-sky-700 dark:text-sky-400;
   font-weight: bold;
 }
 
 .tiptapEditor .hljs-bullet {
-  color: #735c0f;
+  @apply text-yellow-700 dark:text-yellow-500;
 }
 
 .tiptapEditor .hljs-emphasis {
-  color: #24292e;
+  @apply text-foreground;
   font-style: italic;
 }
 
 .tiptapEditor .hljs-strong {
-  color: #24292e;
+  @apply text-foreground;
   font-weight: bold;
 }
 
 .tiptapEditor .hljs-addition {
-  color: #22863a;
-  background-color: #f0fff4;
+  @apply bg-green-500/10 text-green-700 dark:text-green-400;
 }
 
 .tiptapEditor .hljs-deletion {
-  color: #b31d28;
-  background-color: #ffeef0;
+  @apply bg-red-500/10 text-red-700 dark:text-red-400;
 }
 
 .tiptapEditor .hljs-char.escape_,
