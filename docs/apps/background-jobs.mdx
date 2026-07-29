@@ -21,14 +21,12 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 
 ## Registered jobs
 
-- `AddCommentToMeilisearch`
 - `AddWaitlistContactToAttioAndLoops`
 - `CreateAISummaryAndNotify`
 - `DeletedFileCleanup`
 - `OnboardUserInMarketing`
 - `PendingFileCleanup`
 - `RecomputeTopCommenters`
-- `ReindexPostInMeilisearch`
 - `RecordTrialStatusInMarketing`
 - `RecordUserAcceptedInviteInMarketing`
 - `RecordUserActivationInMarketing`
@@ -42,6 +40,14 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 - `SendMagicLinkEmail`
 - `SyncOrganizationSubscriptionSeats`
 - `SyncOrgMarketingProperties`
+- `SyncCircleToMeilisearch`
+- `SyncCommentToMeilisearch`
+- `SyncPostToMeilisearch`
+- `SyncUserMembersToMeilisearch`
+
+Meilisearch jobs and their shared database-to-document extraction live in `src/jobs/meilisearch`. The four entity sync jobs own all document upserts and deletes; backend mutators and the AI summary worker schedule them after commit instead of writing search documents inline.
+
+The indices use foreign-key hydration for member, circle, and post display data. A normal sync updates only its own entity document, except that user-member reconciliation also enqueues canonical post reconciliations to keep search-only author names current. Post and circle deletion jobs additionally remove descendants because Meilisearch does not cascade foreign-key deletes.
 
 Marketing/lifecycle jobs feed Loops to drive onboarding, activation, trial, and conversion emails. See `/architecture/marketing` for the full signal-to-campaign contract.
 

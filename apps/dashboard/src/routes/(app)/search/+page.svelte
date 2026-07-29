@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { MeiliIndexDocument, MeiliIndexName } from "@reintersect/backend/meilisearch";
+  import type { MeiliIndexName, MeiliSearchDocument } from "@reintersect/backend/meilisearch";
   import type { SearchFilter } from "$lib/analytics";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
@@ -32,6 +32,7 @@
   });
 
   const possibleFilters = ["everything", "conversations", "people", "circles"] as const;
+  const ACTIVE_MEMBERS_FILTER = "deactivated = false";
   const multiToggleState = useQueryMultiToggleState("everything", possibleFilters);
   const activeFilter = $derived(
     possibleFilters.find((filter) => multiToggleState.get(filter)) ?? "everything",
@@ -59,6 +60,7 @@
         {
           indexUid: "members",
           q: searchTerm,
+          filter: ACTIVE_MEMBERS_FILTER,
         },
       ] satisfies MultiSearchQueryWithFederation[];
 
@@ -74,6 +76,7 @@
       {
         indexUid: "members",
         q: searchTerm,
+        filter: ACTIVE_MEMBERS_FILTER,
       },
       {
         indexUid: "circles",
@@ -233,7 +236,7 @@
       <VList data={searchQuery?.current?.hits ?? []} getKey={({ id }) => id} class="mt-2 h-full">
         {#snippet children(hit)}
           <ResultItem
-            hit={hit as Hit<MeiliIndexDocument>}
+            hit={hit as Hit<MeiliSearchDocument>}
             hitType={hit._federation!.indexUid as MeiliIndexName}
             query={searchCleaned}
           />

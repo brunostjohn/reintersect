@@ -1,14 +1,17 @@
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
-import { S3Service } from "@reintersect/effect/services";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
 import { Effect, Option } from "effect";
 import removeMarkdown from "remove-markdown";
 
 const POST_SEARCH_INCLUDE = {
-  author: { include: { user: true } },
-  team: true,
+  author: {
+    select: {
+      user: { select: { firstName: true, lastName: true } },
+    },
+  },
+  team: { select: { orgId: true } },
 } as const;
 
 type SearchPost = Prisma.TeamMessageBoardPostGetPayload<{
@@ -16,9 +19,6 @@ type SearchPost = Prisma.TeamMessageBoardPostGetPayload<{
 }>;
 
 const buildPostDocument = Effect.fn("meilisearch.buildPostDocument")(function* (post: SearchPost) {
-  const { getFileIfKey } = yield* S3Service;
-  const firstName = yield* Option.fromNullable(post.author.user.firstName);
-  const lastName = yield* Option.fromNullable(post.author.user.lastName);
   const title = post.title as JSONContent;
   const content = post.content as JSONContent;
   const summary = post.aiGeneratedSummary ?? "";
@@ -27,6 +27,9 @@ const buildPostDocument = Effect.fn("meilisearch.buildPostDocument")(function* (
     id: post.id,
     orgId: post.team.orgId,
     teamId: post.teamId,
+    author: post.authorId,
+    authorName: `${post.author.user.firstName ?? ""} ${post.author.user.lastName ?? ""}`.trim(),
+    circle: post.teamId,
     title: post.title,
     titleMarkdown: yield* convertToMarkdown("title", title),
     titleWithoutMarkdown: yield* convertToText("title", title),
@@ -36,15 +39,7 @@ const buildPostDocument = Effect.fn("meilisearch.buildPostDocument")(function* (
     summary,
     summaryWithoutMarkdown: removeMarkdown(summary),
     betterTitle: post.aiGeneratedTitle ?? "",
-    authorFirstName: firstName,
-    authorLastName: lastName,
-    authorEmail: post.author.user.email,
-    authorAvatar: yield* getFileIfKey({ key: post.author.user.image }),
-    authorSubtitle: post.author.subtitle ?? undefined,
     createdAt: Math.floor(post.createdAt.getTime() / 1000),
-    teamSlug: post.team.slug,
-    teamEmoji: post.team.emoji,
-    teamName: post.team.name,
   };
 });
 

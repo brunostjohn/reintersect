@@ -1,10 +1,10 @@
-<script lang="ts" generics="HitType extends Hit<D>, D extends MeiliIndexDocument">
-  import type { MeiliIndexDocument, MeiliIndexName } from "@reintersect/backend/meilisearch";
+<script lang="ts" generics="HitType extends Hit<D>, D extends MeiliSearchDocument">
+  import type { MeiliIndexName, MeiliSearchDocument } from "@reintersect/backend/meilisearch";
   import type { Hit } from "meilisearch";
   import { Command } from "@reintersect/ui";
   import ResultItem from "$lib/components/search/ResultItem.svelte";
 
-  interface Props<H extends Hit<D>, D extends MeiliIndexDocument> {
+  interface Props<H extends Hit<D>, D extends MeiliSearchDocument> {
     indexUid: MeiliIndexName;
     hits: H[];
     isDisplayed: boolean;

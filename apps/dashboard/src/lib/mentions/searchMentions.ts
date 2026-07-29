@@ -2,7 +2,7 @@ import type {
   CirclesIndexDocument,
   MeiliIndexName,
   MembersIndexDocument,
-  PostsIndexDocument,
+  PostsSearchDocument,
 } from "@reintersect/backend/meilisearch";
 import type {
   Mentionable,
@@ -25,6 +25,13 @@ const INDEX_FOR_TYPE: Record<Mentionable, MeiliIndexName> = {
 };
 
 const ALL_TYPES: Mentionable[] = ["person", "circle", "post"];
+const ACTIVE_MEMBERS_FILTER = "deactivated = false";
+
+const hasHydratedPostRelations = (hit: Hit): hit is Hit<PostsSearchDocument> =>
+  typeof hit.author === "object" &&
+  hit.author !== null &&
+  typeof hit.circle === "object" &&
+  hit.circle !== null;
 
 const toMentionItem = (hit: Hit): MentionSuggestionItem | null => {
   const index = hit._federation?.indexUid as MeiliIndexName | undefined;
@@ -52,16 +59,18 @@ const toMentionItem = (hit: Hit): MentionSuggestionItem | null => {
   }
 
   if (index === "posts") {
-    const post = hit as Hit<PostsIndexDocument>;
-    const author = [post.authorFirstName, post.authorLastName].filter(Boolean).join(" ").trim();
-    const subtitle = [author && `by ${author}`, post.teamName].filter(Boolean).join(" · ");
+    if (!hasHydratedPostRelations(hit)) return null;
+
+    const post = hit;
+    const author = post.author.name.trim();
+    const subtitle = [author && `by ${author}`, post.circle.name].filter(Boolean).join(" · ");
     return {
       id: post.id,
       type: "post",
       text: post.titleWithoutMarkdown || "Untitled post",
-      imageUrl: post.authorAvatar ?? null,
-      emoji: post.teamEmoji,
-      contextLabel: post.teamName,
+      imageUrl: post.author.avatar ?? null,
+      emoji: post.circle.emoji,
+      contextLabel: post.circle.name,
       subtitle: subtitle || null,
     };
   }
@@ -88,10 +97,11 @@ export const createMentionSearch =
 
     const meili = new Meilisearch({ host: MEILISEARCH_URL, apiKey: token });
     const types = options?.types?.length ? options.types : ALL_TYPES;
-    const queries = types.map(
-      (type) =>
-        ({ indexUid: INDEX_FOR_TYPE[type], q: trimmed }) satisfies MultiSearchQueryWithFederation,
-    );
+    const queries = types.map((type) => ({
+      indexUid: INDEX_FOR_TYPE[type],
+      q: trimmed,
+      ...(type === "person" && { filter: ACTIVE_MEMBERS_FILTER }),
+    })) satisfies MultiSearchQueryWithFederation[];
 
     const { hits } = await meili.multiSearch(
       { federation: { limit: 20 }, queries },

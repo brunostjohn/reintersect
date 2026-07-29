@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PostsIndexDocument } from "@reintersect/backend/meilisearch";
+  import type { PostsSearchDocument } from "@reintersect/backend/meilisearch";
   import { createId } from "@paralleldrive/cuid2";
   import { Avatar, Command } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
@@ -8,7 +8,7 @@
   import { useZero } from "$lib/components/zero";
 
   interface Props {
-    postHit: PostsIndexDocument;
+    postHit: PostsSearchDocument;
     query: string;
   }
 
@@ -20,7 +20,7 @@
   type MatchesPositionExt = {
     _matchesPosition: {
       [K in keyof Exclude<
-        PostsIndexDocument,
+        PostsSearchDocument,
         "id" | "orgId" | "teamId" | "createdAt"
       >]: MatchesPosition[];
     };
@@ -43,12 +43,12 @@
   type Tokens = Token[];
 
   const { postHit, query }: Props = $props();
-  const postHitExt = $derived(postHit as PostsIndexDocument & MatchesPositionExt);
+  const postHitExt = $derived(postHit as PostsSearchDocument & MatchesPositionExt);
 
   const desiredFieldsInOrder = [
     "contentWithoutMarkdown",
     "summaryWithoutMarkdown",
-  ] as const satisfies (keyof PostsIndexDocument)[];
+  ] as const satisfies (keyof PostsSearchDocument)[];
 
   const matchedField = $derived.by(() => {
     for (const field of desiredFieldsInOrder) {
@@ -111,7 +111,7 @@
       }),
     ).client;
 
-    await goto(resolve(`/circles/${postHit.teamSlug}/conversation/${postHit.id}`));
+    await goto(resolve(`/circles/${postHit.circle.slug}/conversation/${postHit.id}`));
   };
 </script>
 
@@ -122,15 +122,15 @@
 >
   <div class="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
     <Avatar.Root class="size-4">
-      <Avatar.Image src={postHit.authorAvatar} />
+      <Avatar.Image src={postHit.author.avatar} />
       <Avatar.Fallback class="text-[0.4rem]">
-        {postHit.authorFirstName.charAt(0).toUpperCase()}
-        {postHit.authorLastName
+        {postHit.author.firstName.charAt(0).toUpperCase()}
+        {postHit.author.lastName
           .charAt(0)
           .toUpperCase()}
       </Avatar.Fallback>
     </Avatar.Root>
-    <p>{postHit.authorFirstName} in {postHit.teamEmoji}{postHit.teamName}</p>
+    <p>{postHit.author.firstName} in {postHit.circle.emoji}{postHit.circle.name}</p>
   </div>
   <p class="mb-0.5">{postHit.titleWithoutMarkdown}</p>
   {#if matchedText}

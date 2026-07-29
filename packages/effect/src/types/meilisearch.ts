@@ -1,4 +1,14 @@
 import type { JsonValue } from "@reintersect/database";
+import type { OpenAiEmbedder, Settings } from "meilisearch";
+
+interface MeilisearchIndexDefinition {
+  readonly name: MeiliIndexName;
+  readonly settings: Settings;
+  readonly embedder: {
+    readonly name: string;
+    readonly settings: Omit<OpenAiEmbedder, "apiKey">;
+  };
+}
 
 export type MeiliIndexName = keyof MeiliIndexByName;
 
@@ -29,6 +39,9 @@ export interface PostsIndexDocument {
   id: string;
   orgId: string;
   teamId: string;
+  author: string;
+  authorName: string;
+  circle: string;
   title: JsonValue;
   titleMarkdown: string;
   titleWithoutMarkdown: string;
@@ -38,37 +51,34 @@ export interface PostsIndexDocument {
   summary: string;
   summaryWithoutMarkdown: string;
   betterTitle: string;
-  authorFirstName: string;
-  authorLastName: string;
-  authorEmail: string;
-  authorAvatar?: string;
-  authorSubtitle?: string;
   createdAt: number;
-  teamSlug: string;
-  teamEmoji: string;
-  teamName: string;
 }
 
 export interface CommentsIndexDocument {
   id: string;
   orgId: string;
   teamId: string;
-  teamSlug: string;
-  teamEmoji: string;
-  teamName: string;
   postId: string;
+  author: string;
+  circle: string;
+  post: string;
   createdAt: number;
   content: JsonValue;
   contentMarkdown: string;
   contentWithoutMarkdown: string;
-  authorFirstName: string;
-  authorLastName: string;
-  authorEmail: string;
-  authorAvatar?: string;
-  authorSubtitle?: string;
-  repliesToPostId: string;
-  repliesToPostTitleMarkdown: string;
-  repliesToPostSummaryMarkdown: string;
+}
+
+export interface PostsSearchDocument
+  extends Omit<PostsIndexDocument, "author" | "authorName" | "circle"> {
+  author: MembersIndexDocument;
+  circle: CirclesIndexDocument;
+}
+
+export interface CommentsSearchDocument
+  extends Omit<CommentsIndexDocument, "author" | "circle" | "post"> {
+  author: MembersIndexDocument;
+  circle: CirclesIndexDocument;
+  post: Omit<PostsIndexDocument, "authorName">;
 }
 
 export type MeiliIndexDocument =
@@ -77,9 +87,141 @@ export type MeiliIndexDocument =
   | PostsIndexDocument
   | CommentsIndexDocument;
 
+export type MeiliSearchDocument =
+  | MembersIndexDocument
+  | CirclesIndexDocument
+  | PostsSearchDocument
+  | CommentsSearchDocument;
+
 export type MeiliIndexByName = {
   members: MembersIndexDocument;
   circles: CirclesIndexDocument;
   posts: PostsIndexDocument;
   comments: CommentsIndexDocument;
 };
+
+export const MEILISEARCH_INDEX_DEFINITIONS = [
+  {
+    name: "members",
+    settings: {
+      filterableAttributes: ["deactivated", "id", "orgId", "userId"],
+      searchableAttributes: ["name", "firstName", "lastName", "subtitle"],
+      sortableAttributes: ["createdAt", "name", "firstName", "lastName"],
+      displayedAttributes: [
+        "avatar",
+        "createdAt",
+        "deactivated",
+        "firstName",
+        "id",
+        "lastName",
+        "name",
+        "orgId",
+        "subtitle",
+        "userId",
+      ],
+    },
+    embedder: {
+      name: "members-openai",
+      settings: {
+        model: "text-embedding-3-small",
+        source: "openAi",
+        documentTemplate: "A workspace member named {{doc.firstName}} {{doc.lastName}}",
+      },
+    },
+  },
+  {
+    name: "circles",
+    settings: {
+      filterableAttributes: ["id", "orgId", "slug"],
+      searchableAttributes: ["name", "emoji", "slug"],
+      sortableAttributes: ["name"],
+      displayedAttributes: ["emoji", "id", "image", "name", "orgId", "slug"],
+    },
+    embedder: {
+      name: "circles-openai",
+      settings: {
+        model: "text-embedding-3-small",
+        source: "openAi",
+        documentTemplate: "A circle named {{doc.name}}",
+      },
+    },
+  },
+  {
+    name: "posts",
+    settings: {
+      foreignKeys: [
+        { fieldName: "author", foreignIndexUid: "members" },
+        { fieldName: "circle", foreignIndexUid: "circles" },
+      ],
+      filterableAttributes: ["id", "orgId", "createdAt", "teamId"],
+      searchableAttributes: [
+        "titleWithoutMarkdown",
+        "contentWithoutMarkdown",
+        "authorName",
+        "betterTitle",
+        "summaryWithoutMarkdown",
+      ],
+      sortableAttributes: ["createdAt"],
+      displayedAttributes: [
+        "author",
+        "betterTitle",
+        "content",
+        "contentMarkdown",
+        "contentWithoutMarkdown",
+        "circle",
+        "createdAt",
+        "id",
+        "orgId",
+        "summary",
+        "summaryWithoutMarkdown",
+        "teamId",
+        "title",
+        "titleMarkdown",
+        "titleWithoutMarkdown",
+      ],
+    },
+    embedder: {
+      name: "posts-openai",
+      settings: {
+        model: "text-embedding-3-small",
+        source: "openAi",
+        documentTemplate:
+          "A conversation titled {{doc.titleWithoutMarkdown}} {% if doc.summaryWithoutMarkdown %}where {{doc.summaryWithoutMarkdown}}{%else%}with the content {{doc.contentWithoutMarkdown | truncatewords: 20}}{% endif %}",
+      },
+    },
+  },
+  {
+    name: "comments",
+    settings: {
+      foreignKeys: [
+        { fieldName: "author", foreignIndexUid: "members" },
+        { fieldName: "circle", foreignIndexUid: "circles" },
+        { fieldName: "post", foreignIndexUid: "posts" },
+      ],
+      filterableAttributes: ["id", "orgId", "teamId", "postId", "createdAt"],
+      searchableAttributes: ["contentWithoutMarkdown"],
+      sortableAttributes: ["createdAt"],
+      displayedAttributes: [
+        "author",
+        "circle",
+        "content",
+        "contentMarkdown",
+        "contentWithoutMarkdown",
+        "createdAt",
+        "id",
+        "orgId",
+        "post",
+        "postId",
+        "teamId",
+      ],
+    },
+    embedder: {
+      name: "comments-openai",
+      settings: {
+        model: "text-embedding-3-small",
+        source: "openAi",
+        documentTemplate: "A reply with the content {{doc.contentMarkdown | truncatewords: 20}}",
+      },
+    },
+  },
+] as const satisfies ReadonlyArray<MeilisearchIndexDefinition>;

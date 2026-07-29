@@ -4,6 +4,7 @@ import { PrismaClient } from "@reintersect/database";
 import { __convertToMarkdown as convertToMarkdown } from "@reintersect/tiptap/utils";
 import { Meilisearch } from "meilisearch";
 import removeMarkdown from "remove-markdown";
+import { waitForMeilisearchTasks } from "./meiliTasks";
 
 interface GetFileOptions {
   key: string | null;
@@ -25,9 +26,16 @@ const addDocumentsInBatches = async <Document>(
   addBatch: (batch: Document[]) => Promise<{ taskUid: number }>,
 ) => {
   const taskUids: number[] = [];
+  const batches = Array.from(
+    { length: Math.ceil(documents.length / INDEX_BATCH_SIZE) },
+    (_, batchIndex) => {
+      const start = batchIndex * INDEX_BATCH_SIZE;
+      return documents.slice(start, start + INDEX_BATCH_SIZE);
+    },
+  );
 
-  for (let start = 0; start < documents.length; start += INDEX_BATCH_SIZE) {
-    const task = await addBatch(documents.slice(start, start + INDEX_BATCH_SIZE));
+  for (const batch of batches) {
+    const task = await addBatch(batch);
     taskUids.push(task.taskUid);
   }
 
@@ -82,6 +90,7 @@ const membersMapped = allMembers.map(
     user: { firstName, lastName, image, email },
     organizationId,
     createdAt,
+    deactivated,
   }) => ({
     id,
     userId,
@@ -91,6 +100,7 @@ const membersMapped = allMembers.map(
     avatar: getFile({ key: image }),
     orgId: organizationId,
     createdAt: Math.floor(new Date(createdAt).getTime() / 1000),
+    deactivated,
     name: `${firstName} ${lastName}`,
     email: email,
   }),
@@ -126,34 +136,8 @@ console.log("Circles added to MeiliSearch");
 console.log("Getting all posts");
 const allPosts = await prisma.teamMessageBoardPost.findMany({
   include: {
-    author: {
-      include: {
-        user: true,
-      },
-    },
-    team: {
-      include: {
-        org: true,
-      },
-    },
-  },
-  where: {
-    aiGeneratedSummary: {
-      not: null,
-    },
-    aiGeneratedTitle: {
-      not: null,
-    },
-    author: {
-      user: {
-        firstName: {
-          not: null,
-        },
-        lastName: {
-          not: null,
-        },
-      },
-    },
+    author: { select: { user: { select: { firstName: true, lastName: true } } } },
+    team: { select: { orgId: true } },
   },
 });
 console.log(`Found ${allPosts.length} posts`);
@@ -167,34 +151,28 @@ const postsMapped = allPosts.map(
     content,
     aiGeneratedSummary,
     aiGeneratedTitle,
+    authorId,
     author: {
-      user: { firstName, lastName, email, image },
+      user: { firstName: authorFirstName, lastName: authorLastName },
     },
     createdAt,
     team: { orgId },
-    team: { slug, emoji, name },
-    author: { subtitle },
   }) => ({
     id,
     orgId,
     teamId,
+    author: authorId,
+    authorName: `${authorFirstName ?? ""} ${authorLastName ?? ""}`.trim(),
+    circle: teamId,
     title,
     titleMarkdown: convertToMarkdown(title as JSONContent, "title"),
     titleWithoutMarkdown: removeMarkdown(convertToMarkdown(title as JSONContent, "title")),
     content: content as JSONContent,
     contentMarkdown: convertToMarkdown(content as JSONContent, "posts"),
     contentWithoutMarkdown: removeMarkdown(convertToMarkdown(content as JSONContent, "posts")),
-    summary: aiGeneratedSummary,
-    summaryWithoutMarkdown: removeMarkdown(aiGeneratedSummary!),
-    betterTitle: aiGeneratedTitle,
-    authorFirstName: firstName,
-    authorLastName: lastName,
-    authorEmail: email,
-    authorAvatar: getFile({ key: image }),
-    authorSubtitle: subtitle,
-    teamSlug: slug,
-    teamEmoji: emoji,
-    teamName: name,
+    summary: aiGeneratedSummary ?? "",
+    summaryWithoutMarkdown: removeMarkdown(aiGeneratedSummary ?? ""),
+    betterTitle: aiGeneratedTitle ?? "",
     createdAt: Math.floor(new Date(createdAt).getTime() / 1000),
   }),
 );
@@ -208,26 +186,7 @@ console.log("Posts added to MeiliSearch");
 console.log("Getting all comments");
 const allComments = await prisma.teamMessageBoardPostComment.findMany({
   include: {
-    post: {
-      include: { team: true, author: true },
-    },
-    author: {
-      include: {
-        user: true,
-      },
-    },
-  },
-  where: {
-    author: {
-      user: {
-        firstName: {
-          not: null,
-        },
-        lastName: {
-          not: null,
-        },
-      },
-    },
+    post: { include: { team: { select: { orgId: true } } } },
   },
 });
 console.log(`Found ${allComments.length} comments`);
@@ -238,37 +197,24 @@ const commentsMapped = allComments.map(
     id,
     postId,
     content,
-    author: {
-      subtitle,
-      user: { firstName, lastName, email, image },
-    },
+    authorId,
     createdAt,
     post: {
       teamId,
-      team: { orgId, slug, emoji, name },
-      title,
-      aiGeneratedSummary,
+      team: { orgId },
     },
   }) => ({
     id,
     orgId,
     teamId,
-    teamSlug: slug,
-    teamEmoji: emoji,
-    teamName: name,
     postId,
+    author: authorId,
+    circle: teamId,
+    post: postId,
     createdAt: Math.floor(new Date(createdAt).getTime() / 1000),
     content: content as JSONContent,
     contentMarkdown: convertToMarkdown(content as JSONContent, "comments"),
     contentWithoutMarkdown: removeMarkdown(convertToMarkdown(content as JSONContent, "comments")),
-    authorFirstName: firstName,
-    authorLastName: lastName,
-    authorEmail: email,
-    authorAvatar: getFile({ key: image }),
-    authorSubtitle: subtitle,
-    repliesToPostId: postId,
-    repliesToPostTitleMarkdown: convertToMarkdown(title as JSONContent, "title"),
-    repliesToPostSummaryMarkdown: aiGeneratedSummary!,
   }),
 );
 indexingTaskUids.push(
@@ -278,6 +224,6 @@ indexingTaskUids.push(
 );
 console.log("Comments added to MeiliSearch");
 
-await meili.tasks.waitForTasks(indexingTaskUids);
+await waitForMeilisearchTasks(meili, indexingTaskUids);
 await prisma.$disconnect();
 console.log("MeiliSearch migration complete");

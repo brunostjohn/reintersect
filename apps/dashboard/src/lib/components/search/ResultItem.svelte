@@ -1,10 +1,10 @@
 <script lang="ts">
   import type {
     CirclesIndexDocument,
-    MeiliIndexDocument,
     MeiliIndexName,
+    MeiliSearchDocument,
     MembersIndexDocument,
-    PostsIndexDocument,
+    PostsSearchDocument,
   } from "@reintersect/backend/meilisearch";
   import type { Hit } from "meilisearch";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -20,7 +20,7 @@
   import { useZero } from "$lib/components/zero";
 
   interface Props {
-    hit: Hit<MeiliIndexDocument>;
+    hit: Hit<MeiliSearchDocument>;
     hitType: MeiliIndexName;
     query: string;
   }
@@ -29,7 +29,17 @@
 
   const z = useZero();
 
-  const postHit = $derived(hitType === "posts" ? (hit as PostsIndexDocument) : null);
+  const hasHydratedPostRelations = (
+    document: MeiliSearchDocument,
+  ): document is PostsSearchDocument =>
+    "author" in document &&
+    typeof document.author === "object" &&
+    document.author !== null &&
+    "circle" in document &&
+    typeof document.circle === "object" &&
+    document.circle !== null;
+
+  const postHit = $derived(hitType === "posts" && hasHydratedPostRelations(hit) ? hit : null);
   const circleHit = $derived(hitType === "circles" ? (hit as CirclesIndexDocument) : null);
   const memberHit = $derived(hitType === "members" ? (hit as MembersIndexDocument) : null);
 

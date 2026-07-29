@@ -31,7 +31,7 @@ Use background jobs for delayed, retryable, expensive, or fanout work.
 | `apps/background-jobs/src/jobsList.ts` | Register the job so the worker runs it. |
 | `apps/background-jobs/src/queue.ts` | Shared BullMQ queue `{reintersect-background-jobs}` and OTel setup. |
 
-Use existing jobs such as `CreateAISummaryAndNotify`, `AddCommentToMeilisearch`, and `ReindexPostInMeilisearch` as references.
+Use existing jobs such as `CreateAISummaryAndNotify`, `SyncCommentToMeilisearch`, and `SyncPostToMeilisearch` as references. Keep related job families and reusable operations in a focused directory such as `src/jobs/meilisearch`, then export them through `src/jobs/index.ts` for registration.
 
 ## Related docs
 
