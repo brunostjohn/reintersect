@@ -320,6 +320,8 @@ test.describe("Composer TipTap menus", () => {
         _federation: { indexUid: "circles", queriesPosition: 0, weightedRankingScore: 1 },
       },
       {
+        author: { name: "Former Author" },
+        circle: { emoji: "💬", name: "Former Circle" },
         id: "missing-post",
         titleWithoutMarkdown: "Former Post",
         _federation: { indexUid: "posts", queriesPosition: 1, weightedRankingScore: 1 },

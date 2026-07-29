@@ -11,11 +11,12 @@ import type {
 } from "@reintersect/tiptap/svelte";
 import type { Hit, MultiSearchQueryWithFederation } from "meilisearch";
 import { Meilisearch } from "meilisearch";
-import { MEILISEARCH_URL } from "$lib/constants";
+import { localRuntime, MEILISEARCH_URL } from "$lib/constants";
 
 interface MentionAuthContext {
   memberId: string;
   meilisearchToken: string | undefined;
+  userId: string | undefined;
 }
 
 const INDEX_FOR_TYPE: Record<Mentionable, MeiliIndexName> = {
@@ -26,6 +27,20 @@ const INDEX_FOR_TYPE: Record<Mentionable, MeiliIndexName> = {
 
 const ALL_TYPES: Mentionable[] = ["person", "circle", "post"];
 const ACTIVE_MEMBERS_FILTER = "deactivated = false";
+const MENTION_RANKING_SCORE_THRESHOLD = 0.2;
+const MENTION_SEMANTIC_RATIO = 0.2;
+
+const EMBEDDER_FOR_TYPE: Record<Mentionable, string> = {
+  person: "members-openai",
+  circle: "circles-openai",
+  post: "posts-openai",
+};
+
+const SEARCHABLE_ATTRIBUTES_FOR_TYPE: Record<Mentionable, string[]> = {
+  person: ["name", "firstName", "lastName", "subtitle"],
+  circle: ["name", "slug"],
+  post: ["titleWithoutMarkdown", "authorName", "betterTitle", "summaryWithoutMarkdown"],
+};
 
 const hasHydratedPostRelations = (hit: Hit): hit is Hit<PostsSearchDocument> =>
   typeof hit.author === "object" &&
@@ -78,6 +93,18 @@ const toMentionItem = (hit: Hit): MentionSuggestionItem | null => {
   return null;
 };
 
+const matchPriority = (item: MentionSuggestionItem, query: string) => {
+  const normalizedText = item.text.trim().toLocaleLowerCase();
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+
+  if (normalizedText === normalizedQuery) return 0;
+  if (normalizedText.startsWith(normalizedQuery)) return 1;
+  return 2;
+};
+
+const prioritizeLiteralMatches = (items: MentionSuggestionItem[], query: string) =>
+  [0, 1, 2].flatMap((priority) => items.filter((item) => matchPriority(item, query) === priority));
+
 /**
  * Builds the `searchMentions` callback that the Tiptap mention popup consumes.
  * Reads the Meilisearch tenant token from the (reactive) auth context at call
@@ -89,9 +116,9 @@ export const createMentionSearch =
   (auth: MentionAuthContext): MentionSearchFn =>
   async (query, options) => {
     const trimmed = query.trim();
-    const token = auth.meilisearchToken;
+    const { meilisearchToken: token, userId } = auth;
 
-    if (!token || trimmed.length === 0) {
+    if (!(token && userId) || trimmed.length === 0) {
       return [];
     }
 
@@ -100,16 +127,27 @@ export const createMentionSearch =
     const queries = types.map((type) => ({
       indexUid: INDEX_FOR_TYPE[type],
       q: trimmed,
+      attributesToSearchOn: SEARCHABLE_ATTRIBUTES_FOR_TYPE[type],
+      rankingScoreThreshold: MENTION_RANKING_SCORE_THRESHOLD,
       ...(type === "person" && { filter: ACTIVE_MEMBERS_FILTER }),
+      ...(!localRuntime && {
+        hybrid: {
+          embedder: EMBEDDER_FOR_TYPE[type],
+          semanticRatio: MENTION_SEMANTIC_RATIO,
+        },
+      }),
     })) satisfies MultiSearchQueryWithFederation[];
 
     const { hits } = await meili.multiSearch(
       { federation: { limit: 20 }, queries },
-      { signal: options?.signal },
+      { headers: { "X-MS-USER-ID": userId }, signal: options?.signal },
     );
 
-    return hits
-      .map(toMentionItem)
-      .filter((item): item is MentionSuggestionItem => item !== null)
-      .filter((item) => !(item.type === "person" && item.id === auth.memberId));
+    return prioritizeLiteralMatches(
+      hits
+        .map(toMentionItem)
+        .filter((item): item is MentionSuggestionItem => item !== null)
+        .filter((item) => !(item.type === "person" && item.id === auth.memberId)),
+      trimmed,
+    );
   };

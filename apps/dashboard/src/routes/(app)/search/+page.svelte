@@ -38,6 +38,7 @@
 
   const possibleFilters = ["everything", "conversations", "people", "circles"] as const;
   const ACTIVE_MEMBERS_FILTER = "deactivated = false";
+  const SEARCH_RANKING_SCORE_THRESHOLD = 0.1;
   const multiToggleState = useQueryMultiToggleState("everything", possibleFilters);
   const activeFilter = $derived(
     possibleFilters.find((filter) => multiToggleState.get(filter)) ?? "everything",
@@ -48,6 +49,7 @@
     ({
       indexUid: "posts",
       q: searchTerm,
+      rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
       showMatchesPosition: true,
       ...(!localRuntime && {
         hybrid: {
@@ -57,37 +59,34 @@
       }),
     }) satisfies MultiSearchQueryWithFederation;
 
+  const createMembersQuery = (searchTerm: string) =>
+    ({
+      indexUid: "members",
+      q: searchTerm,
+      filter: ACTIVE_MEMBERS_FILTER,
+      rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
+    }) satisfies MultiSearchQueryWithFederation;
+
+  const createCirclesQuery = (searchTerm: string) =>
+    ({
+      indexUid: "circles",
+      q: searchTerm,
+      rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
+    }) satisfies MultiSearchQueryWithFederation;
+
   const getQueriesByFilter = (searchTerm: string, filter: SearchPageFilter) => {
     if (filter === "conversations")
       return [createPostsQuery(searchTerm)] satisfies MultiSearchQueryWithFederation[];
 
     if (filter === "people")
-      return [
-        {
-          indexUid: "members",
-          q: searchTerm,
-          filter: ACTIVE_MEMBERS_FILTER,
-        },
-      ] satisfies MultiSearchQueryWithFederation[];
+      return [createMembersQuery(searchTerm)] satisfies MultiSearchQueryWithFederation[];
 
     if (filter === "circles")
-      return [
-        {
-          indexUid: "circles",
-          q: searchTerm,
-        },
-      ] satisfies MultiSearchQueryWithFederation[];
+      return [createCirclesQuery(searchTerm)] satisfies MultiSearchQueryWithFederation[];
 
     return [
-      {
-        indexUid: "members",
-        q: searchTerm,
-        filter: ACTIVE_MEMBERS_FILTER,
-      },
-      {
-        indexUid: "circles",
-        q: searchTerm,
-      },
+      createMembersQuery(searchTerm),
+      createCirclesQuery(searchTerm),
       createPostsQuery(searchTerm),
     ] satisfies MultiSearchQueryWithFederation[];
   };
