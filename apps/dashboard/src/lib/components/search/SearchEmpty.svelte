@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Sticker from "@lucide/svelte/icons/sticker";
   import { Command } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import RecentSearchResolver from "$lib/components/search/RecentSearchResolver.svelte";
@@ -22,4 +23,12 @@
       <RecentSearchResolver item={search} />
     {/each}
   </Command.Group>
+{:else}
+  <div
+    class="flex h-48 flex-col items-center justify-center gap-1 p-10 text-center text-muted-foreground"
+  >
+    <Sticker aria-hidden="true" class="mb-2 size-10" />
+    <p class="text-lg font-semibold">Search your workspace</p>
+    <p class="text-sm">Find conversations, people, and circles.</p>
+  </div>
 {/if}

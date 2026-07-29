@@ -8,12 +8,17 @@
   import { resource } from "runed";
   import { onMount } from "svelte";
   import { crossfade, fade } from "svelte/transition";
-  import { VList } from "virtua/svelte";
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
-  import { FilterChip, ResultItem, SearchEmpty } from "$lib/components/search";
+  import {
+    FilterChip,
+    ResultItem,
+    SearchEmpty,
+    SearchResultsSkeleton,
+  } from "$lib/components/search";
   import { localRuntime, MEILISEARCH_URL } from "$lib/constants";
   import { useQueryMultiToggleState, useTitle } from "$lib/hooks";
+  import { searchIsPending } from "./searchProgress";
 
   const authContext = useAuthContext();
 
@@ -121,6 +126,22 @@
     },
   );
 
+  const currentSearch = $derived(
+    searchQuery.current?.query === searchCleaned && searchQuery.current.filter === activeFilter
+      ? searchQuery.current
+      : undefined,
+  );
+  const isSearchPending = $derived(
+    searchIsPending({
+      current: searchQuery.current,
+      enabled: Boolean(authContext.meilisearchToken),
+      failed: Boolean(searchQuery.error),
+      filter: activeFilter,
+      loading: searchQuery.loading,
+      query: searchCleaned,
+    }),
+  );
+
   const trackedSearches = new Set<string>();
   const trackedSearchEmptyStates = new Set<string>();
 
@@ -196,15 +217,15 @@
 </script>
 
 <Command.Root
-  class="h-full w-full max-w-full overflow-x-hidden outline-none ring-0 ring-transparent focus-visible:ring-0"
+  class="h-full min-h-0 w-full max-w-full overflow-hidden outline-none ring-0 ring-transparent focus-visible:ring-0"
   shouldFilter={false}
 >
-  <div class="flex h-full w-full max-w-full flex-col overflow-x-hidden">
-    <div class="flex w-full items-center gap-4 border-b p-4">
-      {#if !searchQuery.loading}
+  <div class="flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden">
+    <div class="flex w-full shrink-0 items-center gap-4 border-b p-4">
+      {#if isSearchPending}
+        <LoaderCircle aria-hidden="true" class="size-6 animate-spin text-muted-foreground" />
+      {:else}
         <Search class="size-6 text-muted-foreground" />
-      {:else if searchCleaned.length > 0}
-        <LoaderCircle class="size-6 animate-spin text-muted-foreground" />
       {/if}
       <Command.Input renderNothing>
         {#snippet child({ props })}
@@ -220,28 +241,30 @@
         {/snippet}
       </Command.Input>
     </div>
-    <div class="flex w-full items-center gap-1 border-b px-4 py-2">
+    <div class="flex w-full shrink-0 items-center gap-1 border-b px-4 py-2">
       <FilterChip key="everything" {multiToggleState} {send} {receive}>Everything</FilterChip>
       <FilterChip key="conversations" {multiToggleState} {send} {receive}>Conversations</FilterChip>
       <FilterChip key="people" {multiToggleState} {send} {receive}>People</FilterChip>
       <FilterChip key="circles" {multiToggleState} {send} {receive}>Circles</FilterChip>
     </div>
 
-    <Command.List class="h-full max-h-full max-w-full overflow-x-hidden px-2">
+    <Command.List class="min-h-0 max-h-none max-w-full flex-1 overflow-y-auto px-2">
       {#if searchCleaned.length === 0}
         <SearchEmpty />
-      {:else if !searchQuery.loading}
+      {:else if isSearchPending}
+        <SearchResultsSkeleton />
+      {:else}
         <Command.Empty>No results found.</Command.Empty>
+        <div class="pt-2">
+          {#each currentSearch?.hits ?? [] as hit (hit.id)}
+            <ResultItem
+              hit={hit as Hit<MeiliSearchDocument>}
+              hitType={hit._federation!.indexUid as MeiliIndexName}
+              query={searchCleaned}
+            />
+          {/each}
+        </div>
       {/if}
-      <VList data={searchQuery?.current?.hits ?? []} getKey={({ id }) => id} class="mt-2 h-full">
-        {#snippet children(hit)}
-          <ResultItem
-            hit={hit as Hit<MeiliSearchDocument>}
-            hitType={hit._federation!.indexUid as MeiliIndexName}
-            query={searchCleaned}
-          />
-        {/snippet}
-      </VList>
     </Command.List>
   </div>
 </Command.Root>
