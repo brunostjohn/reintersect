@@ -123,7 +123,7 @@
   class="relative flex justify-center text-center leading-none"
 >
   <div
-    class="group/node-image relative rounded-md object-contain p-2"
+    class="group/node-image relative rounded-md object-contain"
     style={`width: min(${imageLayout.preferredWidth}px, ${boundedContainerWidth}px, 100%); min-width: min(${MIN_IMAGE_WIDTH}px, 100%); max-height: ${MAX_IMAGE_HEIGHT}px; aspect-ratio: ${imageWidth} / ${imageHeight};`}
   >
     <div

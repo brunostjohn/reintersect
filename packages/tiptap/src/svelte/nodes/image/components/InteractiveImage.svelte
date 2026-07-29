@@ -95,21 +95,23 @@
         class="absolute inset-0 size-full rounded object-contain"
       />
     {/if}
-    <Zoom is_zoomed={isZoomed} on_zoom_change={onZoomChange}>
-      <img
-        src={imageSrc}
-        alt={alt || ""}
-        {title}
-        {id}
-        width={imageWidth}
-        height={imageHeight}
-        class={cn("size-full cursor-pointer object-contain", {
-          "opacity-0": imageStatus !== "loaded",
-        })}
-        onload={onImageLoad}
-        onerror={onImageError}
-      >
-    </Zoom>
+    <div class="size-full [&>[data-smiz]]:size-full [&_[data-smiz-content]]:size-full">
+      <Zoom is_zoomed={isZoomed} on_zoom_change={onZoomChange}>
+        <img
+          src={imageSrc}
+          alt={alt || ""}
+          {title}
+          {id}
+          width={imageWidth}
+          height={imageHeight}
+          class={cn("size-full cursor-pointer object-contain", {
+            "opacity-0": imageStatus !== "loaded",
+          })}
+          onload={onImageLoad}
+          onerror={onImageError}
+        >
+      </Zoom>
+    </div>
     {#if imageStatus === "loaded"}
       <ImageActions
         shouldMerge={imageLayout.shouldMergeActions}
