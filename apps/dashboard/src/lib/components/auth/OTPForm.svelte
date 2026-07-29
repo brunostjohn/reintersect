@@ -289,12 +289,12 @@
                 </InputOTP.Root>
               {/snippet}
             </Form.Control>
-            <Form.FieldErrors class="dark:text-red-600" />
+            <Form.FieldErrors />
           </Form.Field>
         </div>
 
         {#if hasInvalidOTP}
-          <p class="text-center text-sm font-semibold text-red-600 dark:text-red-500">
+          <p class="text-center text-sm font-semibold text-destructive">
             Invalid OTP. Please try again.
           </p>
         {/if}

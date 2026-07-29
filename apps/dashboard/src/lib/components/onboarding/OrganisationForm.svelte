@@ -149,7 +149,7 @@
             />
           {/snippet}
         </Form.Control>
-        <Form.FieldErrors class="dark:text-red-600" />
+        <Form.FieldErrors />
       </Form.Field>
 
       <Form.Button

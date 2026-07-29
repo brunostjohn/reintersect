@@ -8,7 +8,7 @@
     "relative flex cursor-default select-none items-center gap-0 rounded-lg px-2 py-1.5 text-xs font-normal leading-5 text-primary outline-none transition-colors data-[disabled]:pointer-events-none data-[highlighted]:bg-muted/50 data-[highlighted]:text-primary data-[disabled]:opacity-50 max-md:min-h-10 max-md:px-3 max-md:py-2.5 max-md:text-base [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0 max-md:[&_svg]:size-5";
 
   const DESTRUCTIVE_ITEM_CLASS =
-    "text-destructive data-[highlighted]:bg-destructive/10 data-[highlighted]:text-destructive dark:text-destructive-foreground dark:data-[highlighted]:text-destructive-foreground";
+    "text-destructive data-[highlighted]:bg-destructive/10 data-[highlighted]:text-destructive";
 
   const contextOrDropdown = whichOne();
 

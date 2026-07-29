@@ -150,7 +150,7 @@
         </Popover.Content>
       {/if}
     </Popover.Root>
-    <p class="min-h-5 text-sm text-destructive-foreground">{chips.error ?? ""}</p>
+    <p class="min-h-5 text-sm text-destructive">{chips.error ?? ""}</p>
   </div>
 
   <Button

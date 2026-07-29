@@ -85,7 +85,7 @@
 {/if}
 
 {#if !isPublic}
-  <Dropdown.Item class="text-destructive-foreground" onSelect={() => onLeaveRequest?.()}>
+  <Dropdown.Item class="text-destructive" onSelect={() => onLeaveRequest?.()}>
     <LogOut class="mr-2 size-4" />
     <span>Leave Circle</span>
   </Dropdown.Item>

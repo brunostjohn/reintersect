@@ -179,24 +179,24 @@
       <Form.Field {form} name="firstName" class="mb-2">
         <Form.Control>
           {#snippet children({ props })}
-            <Form.Label class="data-[fs-error]:text-red-600">Your first name</Form.Label>
+            <Form.Label class="data-[fs-error]:text-destructive">Your first name</Form.Label>
             <Input {...props} bind:value={$formData.firstName} disabled={$delayed} />
           {/snippet}
         </Form.Control>
-        <Form.FieldErrors class="dark:text-red-600" />
+        <Form.FieldErrors />
       </Form.Field>
 
       <Form.Field {form} name="lastName">
         <Form.Control>
           {#snippet children({ props })}
-            <Form.Label class="data-[fs-error]:text-red-600">Your last name</Form.Label>
+            <Form.Label class="data-[fs-error]:text-destructive">Your last name</Form.Label>
             <Input {...props} bind:value={$formData.lastName} disabled={$delayed} />
           {/snippet}
         </Form.Control>
         <Form.Description class="text-xs text-muted-foreground">
           We'll use your name to address you in the app and show it to your team.
         </Form.Description>
-        <Form.FieldErrors class="dark:text-red-600" />
+        <Form.FieldErrors />
       </Form.Field>
 
       <Form.Button

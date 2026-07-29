@@ -142,7 +142,7 @@
             </p>
           </div>
           {#if expired}
-            <p class="text-center text-xs font-semibold text-red-600 dark:text-red-500">
+            <p class="text-center text-xs font-semibold text-destructive">
               This invitation has expired. Please ask the inviter to send you a new one.
             </p>
           {:else}
@@ -180,7 +180,7 @@
                   />
                 {/snippet}
               </Form.Control>
-              <Form.FieldErrors class="dark:text-red-600" />
+              <Form.FieldErrors />
             </Form.Field>
           </div>
 

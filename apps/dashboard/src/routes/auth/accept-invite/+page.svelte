@@ -93,7 +93,7 @@
     <div class="flex flex-col gap-2">
       <h1 class="text-xl font-semibold tracking-tight">Workspace invitation</h1>
       {#if expired}
-        <p class="text-sm text-red-600 dark:text-red-500">
+        <p class="text-sm text-destructive">
           This invitation has expired. Please ask the inviter to send you a new one.
         </p>
       {:else}
