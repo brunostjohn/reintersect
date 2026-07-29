@@ -70,9 +70,9 @@
     <div class="flex min-w-0 flex-1 items-center gap-4">
       <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted">
         {#if status.kind === "subscribed"}
-          <CircleCheck class="size-5 text-green-600" />
+          <CircleCheck class="size-5 text-green-600 dark:text-green-400" />
         {:else if status.kind === "error" || status.kind === "denied"}
-          <TriangleAlert class="size-5 text-amber-600" />
+          <TriangleAlert class="size-5 text-amber-600 dark:text-amber-400" />
         {:else}
           <Bell class="size-5" />
         {/if}

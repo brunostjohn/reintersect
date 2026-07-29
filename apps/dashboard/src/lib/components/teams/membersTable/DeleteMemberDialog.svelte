@@ -61,12 +61,12 @@
           {..._triggerProps}
           variant="outline"
           {disabled}
-          class="h-11 w-full border-red-500/80 bg-transparent text-red-400 shadow-none hover:border-red-400 hover:bg-red-500/10 hover:text-red-300"
+          class="h-11 w-full border-destructive/80 bg-transparent text-destructive shadow-none hover:border-destructive hover:bg-destructive/10 hover:text-destructive"
         >
           Remove from circle…
         </Button>
       {:else}
-        <Dropdown.Item {..._triggerProps} {disabled} closeOnSelect={!open} class="text-red-400">
+        <Dropdown.Item {..._triggerProps} {disabled} closeOnSelect={!open} class="text-destructive">
           Remove member
         </Dropdown.Item>
       {/if}

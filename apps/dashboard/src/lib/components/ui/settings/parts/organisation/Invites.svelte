@@ -51,9 +51,9 @@
   };
 
   const inviteExpiryProgressClass = (remainingPercent: number) => {
-    if (remainingPercent <= LOW_REMAINING_PERCENT) return "h-1.5 bg-zinc-800 [&>div]:bg-red-500";
-    if (remainingPercent <= MID_REMAINING_PERCENT) return "h-1.5 bg-zinc-800 [&>div]:bg-amber-500";
-    return "h-1.5 bg-zinc-800 [&>div]:bg-emerald-500";
+    if (remainingPercent <= LOW_REMAINING_PERCENT) return "h-1.5 bg-muted [&>div]:bg-destructive";
+    if (remainingPercent <= MID_REMAINING_PERCENT) return "h-1.5 bg-muted [&>div]:bg-amber-500";
+    return "h-1.5 bg-muted [&>div]:bg-emerald-500";
   };
 
   const invitationRole = (invitation: Invitation) => {

@@ -44,11 +44,11 @@
       "flex max-w-full select-none items-center gap-1.5 rounded-full py-0.5 pl-2.5 pr-1.5 text-xs font-medium transition-colors",
       chip.status === "rejected"
         ? "border-destructive/60 bg-destructive/15 text-destructive hover:border-destructive hover:bg-destructive/25"
-        : "border border-transparent bg-zinc-800 text-zinc-50 hover:bg-zinc-700",
+        : "border border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
       selected &&
         (chip.status === "rejected"
           ? "border-destructive bg-destructive/30"
-          : "border-zinc-500 bg-zinc-700"),
+          : "border-border bg-secondary/70"),
     ]}
   >
     <span class="min-w-0 truncate">{chip.email}</span>
@@ -57,7 +57,7 @@
       aria-label={chip.status === "rejected" ? `Remove invalid ${chip.email}` : `Remove ${chip.email}`}
       class={[
         "shrink-0 rounded-full p-0.5",
-        chip.status === "rejected" ? "hover:bg-destructive/20" : "hover:bg-zinc-600",
+        chip.status === "rejected" ? "hover:bg-destructive/20" : "hover:bg-foreground/10",
       ]}
       onclick={() => onRemove(chip)}
     >

@@ -135,7 +135,7 @@
 
         {#if unreadCount > 0}
           <div
-            class="ml-auto flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-xs text-white"
+            class="ml-auto flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-xs text-destructive-foreground"
           >
             <span>{unreadCount}</span>
           </div>

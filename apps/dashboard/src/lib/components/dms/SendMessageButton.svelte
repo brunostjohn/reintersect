@@ -24,7 +24,7 @@
       <Button
         {...props}
         {...testIdProps("sendMessageButton")}
-        class="ml-auto h-8 w-8 rounded-full bg-[#9068f7aa] text-white transition-all hover:bg-[#9068f7ff]"
+        class="ml-auto h-8 w-8 rounded-full bg-brand-500/70 text-white transition-all hover:bg-brand-500"
         disabled={!readyToSend}
         onclick={onSendMessage}
         onpointerdown={preserveMobileEditorFocus}

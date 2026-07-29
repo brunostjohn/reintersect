@@ -70,9 +70,9 @@
           {#if copyFeedback.status === "running"}
             <Loader2 class="size-3.5 animate-spin" />
           {:else if copyFeedback.status === "completed"}
-            <Check class="size-3.5 text-green-500" />
+            <Check class="size-3.5 text-green-600 dark:text-green-400" />
           {:else if copyFeedback.status === "failed"}
-            <X class="size-3.5 text-red-500" />
+            <X class="size-3.5 text-destructive" />
           {:else}
             <Copy class="size-3.5" />
           {/if}

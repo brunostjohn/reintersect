@@ -132,7 +132,7 @@
 
 {#if imageMutation.isError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
-    <p class="text-sm font-semibold text-red-400">
+    <p class="text-sm font-semibold text-destructive">
       There was an error while saving your workspace. Please try again.
     </p>
   </div>

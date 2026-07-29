@@ -30,7 +30,7 @@
       <ChevronRight class="text-muted-foreground ml-auto h-4 w-4" />
     </li>
     <li class="align-center flex flex-row items-center gap-2">
-      <Book class="h-4 w-4 text-pink-300" />
+      <Book class="h-4 w-4 text-pink-600 dark:text-pink-300" />
       <p class="text-sm">Team Wiki</p>
       <ChevronRight class="text-muted-foreground ml-auto h-4 w-4" />
     </li>

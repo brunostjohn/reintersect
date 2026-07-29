@@ -43,7 +43,7 @@
 <AlertDialog.Root bind:open={openDeleteDialog}>
   <AlertDialog.Trigger>
     {#snippet child({ props })}
-      <Dropdown.Item {...props} closeOnSelect={!open} class="text-red-400"
+      <Dropdown.Item {...props} closeOnSelect={!open} class="text-destructive"
         >Remove member</Dropdown.Item
       >
     {/snippet}

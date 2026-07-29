@@ -93,7 +93,7 @@
           {...triggerProps}
           variant="ghost"
           size="icon"
-          class="size-8 p-0 text-red-400 hover:text-red-400"
+          class="size-8 p-0 text-destructive hover:text-destructive"
           disabled={isRunning}
           aria-label="Cancel invite"
           onclick={() => {

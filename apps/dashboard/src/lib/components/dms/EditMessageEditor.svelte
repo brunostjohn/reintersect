@@ -88,11 +88,17 @@
   </div>
   <div class="flex items-center gap-2 py-1 text-xs text-muted-foreground">
     <button type="button" onclick={handleCancel}>
-      Escape to <span class="text-blue-400 hover:text-blue-300">Cancel</span>
+      Escape to
+      <span class="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+        >Cancel</span
+      >
     </button>
     <span class="text-muted-foreground/50">·</span>
     <button type="button" onclick={() => handleConfirm()}>
-      Enter to <span class="text-blue-400 hover:text-blue-300">Save</span>
+      Enter to
+      <span class="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+        >Save</span
+      >
     </button>
   </div>
 </div>

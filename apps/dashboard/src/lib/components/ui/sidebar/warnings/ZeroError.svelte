@@ -11,13 +11,13 @@
 </script>
 
 <div
-  class="flex flex-col gap-2 rounded-md border border-orange-500/30 bg-gradient-to-tr from-background to-orange-500/20 p-4 text-sm text-orange-100"
+  class="flex flex-col gap-2 rounded-md border border-orange-500/30 bg-gradient-to-tr from-background to-orange-500/20 p-4 text-sm"
 >
   <div class="flex items-center gap-2">
-    <CircleAlert class="size-5 shrink-0 text-orange-500" />
+    <CircleAlert class="size-5 shrink-0 text-orange-600 dark:text-orange-500" />
     <p class="font-medium leading-none">Sync error</p>
   </div>
-  <p class="text-sm leading-relaxed text-orange-100/90">
+  <p class="text-sm leading-relaxed text-muted-foreground">
     Something went wrong while syncing. You can keep browsing, but won't be able to make changes
     until we reconnect.
   </p>

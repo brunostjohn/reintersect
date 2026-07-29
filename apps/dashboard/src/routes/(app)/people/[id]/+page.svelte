@@ -146,7 +146,7 @@
 
 <div class="relative flex h-full min-h-0 w-full flex-col overflow-hidden">
   <div
-    class="absolute left-0 right-0 top-[var(--mobile-topbar-offset,0rem)] z-10 flex w-full items-center gap-2 border-b px-3 py-2 backdrop-blur-md backdrop-brightness-50 backdrop-saturate-150 transition-[top] duration-200 ease-out sm:p-4 lg:top-0"
+    class="absolute left-0 right-0 top-[var(--mobile-topbar-offset,0rem)] z-10 flex w-full items-center gap-2 border-b px-3 py-2 backdrop-blur-md backdrop-brightness-110 dark:backdrop-brightness-50 backdrop-saturate-150 transition-[top] duration-200 ease-out sm:p-4 lg:top-0"
   >
     <MessagePartner memberId={toMemberId} />
   </div>
@@ -189,7 +189,9 @@
       >
         <div class="w-full px-0 pb-1 pt-0 sm:px-2 sm:pb-2 sm:pt-0">
           <TopAccessories editorRef={editor} />
-          <div class="mx-1 rounded-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75 sm:mx-0">
+          <div
+            class="mx-1 rounded-xl bg-muted/35 backdrop-blur-md backdrop-brightness-105 dark:backdrop-brightness-75 sm:mx-0"
+          >
             <Tiptap
               placeholder="Type a message"
               disableDefaultExtensions

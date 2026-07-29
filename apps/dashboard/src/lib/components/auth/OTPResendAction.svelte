@@ -109,7 +109,7 @@
         class="col-start-1 row-start-1 inline-flex items-center justify-center gap-1 whitespace-nowrap"
       >
         {#if resendOTPFeedback.completed}
-          <CheckIcon class="size-4 text-green-600 dark:text-green-500" />
+          <CheckIcon class="size-4 text-green-600 dark:text-green-400" />
         {:else if resendOTPFeedback.running}
           <LoaderCircle class="size-4 animate-spin" />
         {/if}

@@ -23,7 +23,7 @@
     class="relative overflow-hidden border-brand-700/30 bg-background/80 text-sm shadow-none"
   >
     <div
-      class="pointer-events-none absolute inset-0 opacity-70 [background-image:radial-gradient(circle_at_center,rgba(255,255,255,0.24)_1px,transparent_1px),radial-gradient(circle_at_center,rgba(144,104,247,0.2)_1px,transparent_1px)] [background-position:0_0,14px_18px] [background-size:28px_28px,44px_44px]"
+      class="pointer-events-none absolute inset-0 opacity-70 [background-image:radial-gradient(circle_at_center,hsl(var(--foreground)/0.14)_1px,transparent_1px),radial-gradient(circle_at_center,rgba(144,104,247,0.2)_1px,transparent_1px)] [background-position:0_0,14px_18px] [background-size:28px_28px,44px_44px]"
     ></div>
 
     <Card.Header class="relative">

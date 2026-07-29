@@ -40,7 +40,7 @@
   </SkeletonContext>
 {:else if personQuery.error}
   <div class="flex items-center gap-2">
-    <CircleAlert class="size-6 shrink-0 text-red-500" />
+    <CircleAlert class="size-6 shrink-0 text-destructive" />
     <p class="text-sm leading-none text-muted-foreground">
       There was an error loading this person.
     </p>

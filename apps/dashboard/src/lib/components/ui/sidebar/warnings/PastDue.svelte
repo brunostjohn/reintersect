@@ -9,13 +9,13 @@
 </script>
 
 <div
-  class="flex flex-col gap-2 rounded-md border border-destructive/30 bg-gradient-to-tr from-background to-destructive/20 p-4 text-sm text-red-500"
+  class="flex flex-col gap-2 rounded-md border border-destructive/30 bg-gradient-to-tr from-background to-destructive/20 p-4 text-sm"
 >
   <div class="flex items-center gap-2">
-    <AlertTriangle class="size-5 shrink-0 text-red-500" />
+    <AlertTriangle class="size-5 shrink-0 text-destructive" />
     <p class="font-medium leading-none">Past due</p>
   </div>
-  <p class="text-sm leading-relaxed text-red-500/90">
+  <p class="text-sm leading-relaxed text-muted-foreground">
     {#if isAdminOrOwner}
       We were unable to process your payment. Please update your payment method to avoid losing
       access to Reintersect.

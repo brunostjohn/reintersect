@@ -132,7 +132,7 @@
             >
 
             {#if findTeamBySlugQuery.current && $formData.slug?.trim()?.length !== 0 && !isPending}
-              <p class="col-span-3 text-sm font-semibold text-red-500">Taken</p>
+              <p class="col-span-3 text-sm font-semibold text-destructive">Taken</p>
             {/if}
           </div>
         {/snippet}

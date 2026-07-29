@@ -86,7 +86,7 @@
           {/if}
         {/each}
       {:else if orgsQuery.error}
-        <div class="text-center text-sm text-red-500">"Failed to get organizations"</div>
+        <div class="text-center text-sm text-destructive">"Failed to get organizations"</div>
       {/if}
 
       <div class="pt-4 text-center text-sm text-muted-foreground">

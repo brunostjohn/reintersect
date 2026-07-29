@@ -124,7 +124,7 @@
               {#if Icon}
                 <div
                   class={cn(
-                    "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-muted p-1.5 backdrop-blur-md backdrop-saturate-150",
+                    "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-border bg-muted p-1.5 backdrop-blur-md backdrop-saturate-150",
                     {
                       "bg-opacity-20": !(
                         notification.isRead &&
