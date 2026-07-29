@@ -145,7 +145,7 @@
         <Dropdown.RadioGroup bind:value={userPrefersMode.current}>
           {#each THEME_OPTIONS as option (option.value)}
             <Dropdown.RadioItem value={option.value} closeOnSelect={false}>
-              <option.icon class="mr-2 size-4 shrink-0" />
+              <option.icon />
               {option.label}
             </Dropdown.RadioItem>
           {/each}
