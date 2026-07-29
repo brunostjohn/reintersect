@@ -5,10 +5,11 @@ import { assert, defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { teamClientMutators } from "@reintersect/zero/mutations";
-import { Effect, Option, Schema } from "effect";
+import { Array, Effect, Option, Schema } from "effect";
 import emojiRegex from "emoji-regex";
 import { scheduleActivation } from "@/marketing/scheduling";
 import { scheduleCircleSync } from "@/meilisearchSync";
+import { invalidateMeilisearchTokens } from "@/meilisearchTokens";
 import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 
@@ -19,7 +20,7 @@ const isEmoji = (str: string) => {
   if (!trimmed) return false;
 
   const regex = emojiRegex();
-  const matches = Array.from(trimmed.matchAll(regex)).map((m) => m[0]);
+  const matches = Array.map(Array.fromIterable(trimmed.matchAll(regex)), (match) => match[0]);
 
   return matches.length === 1 && matches[0] === trimmed;
 };
@@ -67,6 +68,14 @@ export const teamServerMutators = {
         .run(builder.team.where("slug", "=", slug).where("orgId", "=", ctx.orgId).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
+      yield* tx
+        .run(builder.teamMember.where("teamId", "=", createdTeam.id).where("disabled", "=", false))
+        .pipe(
+          Effect.map(Array.map(({ memberId }) => memberId)),
+          Effect.flatMap(invalidateMeilisearchTokens),
+          Effect.when(() => visibility === "public"),
+        );
+
       const session = analytics.sessionFromCtx(ctx, { circleId: createdTeam.id });
 
       yield* defer(
@@ -88,6 +97,36 @@ export const teamServerMutators = {
       );
 
       yield* defer(scheduleActivation("createdCircle", ctx.userId));
+    }),
+  ),
+  transitionToPrivate: defineServerEffectMutator(
+    Schema.Struct({ id: Cuid2Schema }),
+    Effect.fn("team.transitionToPrivate.server")(function* ({ args: { id }, ctx }) {
+      const tx = yield* TransactionService;
+
+      const affectedMembers = yield* tx.run(
+        builder.teamMember
+          .where("teamId", "=", id)
+          .where("disabled", "=", false)
+          .where("role", "NOT IN", ["owner", "admin"]),
+      );
+
+      yield* teamClientMutators.transitionToPrivate.effect({ args: { id }, ctx });
+      yield* invalidateMeilisearchTokens(Array.map(affectedMembers, ({ memberId }) => memberId));
+    }),
+  ),
+  transitionToPublic: defineServerEffectMutator(
+    Schema.Struct({ id: Cuid2Schema }),
+    Effect.fn("team.transitionToPublic.server")(function* ({ args: { id }, ctx }) {
+      const tx = yield* TransactionService;
+
+      yield* teamClientMutators.transitionToPublic.effect({ args: { id }, ctx });
+
+      const affectedMembers = yield* tx.run(
+        builder.teamMember.where("teamId", "=", id).where("disabled", "=", false),
+      );
+
+      yield* invalidateMeilisearchTokens(Array.map(affectedMembers, ({ memberId }) => memberId));
     }),
   ),
   delete: defineServerEffectMutator(
@@ -113,7 +152,12 @@ export const teamServerMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
+      const affectedMembers = yield* tx.run(
+        builder.teamMember.where("teamId", "=", team.id).where("disabled", "=", false),
+      );
+
       yield* teamClientMutators.delete.effect({ args: { slug }, ctx });
+      yield* invalidateMeilisearchTokens(Array.map(affectedMembers, ({ memberId }) => memberId));
 
       yield* teamDeleteSideEffects({
         memberId: ctx.memberId,

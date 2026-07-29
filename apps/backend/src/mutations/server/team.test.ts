@@ -1,7 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
-import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
+import {
+  ALL_HANDS_TEAM_ID,
+  AUSTIN_MEMBER_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { RedisClientService } from "@reintersect/effect/services";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit, ParseResult } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "@/__test__";
@@ -230,6 +238,154 @@ describe("[zero.server] team.create", () => {
           milestone: "createdCircle",
         });
         expect(activationJobs[0]?.idempotencyKey).toBe(`activation-createdCircle-${BRUNO_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] team membership token invalidation", () => {
+  it.effect(
+    "invalidates implicitly provisioned members when creating a public circle",
+    Effect.fn(
+      function* () {
+        const redis = yield* RedisClientService;
+        const fabiaTokenKey = `reintersect::{meilisearchTokens}::${FABIA_MEMBER_ID}`;
+        const austinTokenKey = `reintersect::{meilisearchTokens}::${AUSTIN_MEMBER_ID}`;
+
+        yield* redis.set(fabiaTokenKey, "cached-token");
+        yield* redis.set(austinTokenKey, "cached-token");
+
+        yield* runMutator(teamServerMutators.create, {
+          args: {
+            id: createId(),
+            teamMemberId: createId(),
+            slug: "public-token-invalidation",
+            name: "Public Token Invalidation",
+            emoji: "🚀",
+            visibility: "public",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(yield* redis.get(fabiaTokenKey)).toBeNull();
+        expect(yield* redis.get(austinTokenKey)).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "invalidates every enabled member when a circle becomes public",
+    Effect.fn(
+      function* () {
+        const redis = yield* RedisClientService;
+        const fabiaTokenKey = `reintersect::{meilisearchTokens}::${FABIA_MEMBER_ID}`;
+        const austinTokenKey = `reintersect::{meilisearchTokens}::${AUSTIN_MEMBER_ID}`;
+
+        yield* redis.set(fabiaTokenKey, "cached-token");
+        yield* redis.set(austinTokenKey, "cached-token");
+
+        yield* runMutator(teamServerMutators.transitionToPublic, {
+          args: { id: ALL_HANDS_TEAM_ID },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(yield* redis.get(fabiaTokenKey)).toBeNull();
+        expect(yield* redis.get(austinTokenKey)).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "invalidates members removed when a public circle becomes private",
+    Effect.fn(
+      function* () {
+        const redis = yield* RedisClientService;
+        const teamId = createId();
+        const fabiaTokenKey = `reintersect::{meilisearchTokens}::${FABIA_MEMBER_ID}`;
+
+        yield* runMutator(teamServerMutators.create, {
+          args: {
+            id: teamId,
+            teamMemberId: createId(),
+            slug: "private-token-invalidation",
+            name: "Private Token Invalidation",
+            emoji: "🚀",
+            visibility: "public",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        yield* redis.set(fabiaTokenKey, "cached-token");
+
+        yield* runMutator(teamServerMutators.transitionToPrivate, {
+          args: { id: teamId },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(yield* redis.get(fabiaTokenKey)).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "invalidates enabled members when deleting a circle",
+    Effect.fn(
+      function* () {
+        const redis = yield* RedisClientService;
+        const fabiaTokenKey = `reintersect::{meilisearchTokens}::${FABIA_MEMBER_ID}`;
+
+        yield* runMutator(teamServerMutators.create, {
+          args: {
+            id: createId(),
+            teamMemberId: createId(),
+            slug: "delete-token-invalidation",
+            name: "Delete Token Invalidation",
+            emoji: "🚀",
+            visibility: "public",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        yield* redis.set(fabiaTokenKey, "cached-token");
+
+        yield* runMutator(teamServerMutators.delete, {
+          args: { slug: "delete-token-invalidation" },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(yield* redis.get(fabiaTokenKey)).toBeNull();
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

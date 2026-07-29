@@ -12,6 +12,7 @@ import { builder } from "@reintersect/zero";
 import { teamMemberClientMutators } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { scheduleActivation } from "@/marketing/scheduling";
+import { invalidateMeilisearchTokens } from "@/meilisearchTokens";
 import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 
@@ -43,7 +44,7 @@ export const teamMemberServerMutators = {
         const teamData = yield* team;
         const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
-        yield* redis.delete(`reintersect::{meilisearchTokens}::${memberId}`);
+        yield* invalidateMeilisearchTokens([memberId]);
         yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
 
         yield* defer(
@@ -86,7 +87,6 @@ export const teamMemberServerMutators = {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
       const notify = yield* Notifications;
-      const redis = yield* RedisClientService;
 
       yield* Effect.log(
         { slug, members, addedBy: ctx.memberId, orgId: ctx.orgId },
@@ -103,9 +103,9 @@ export const teamMemberServerMutators = {
         const teamData = yield* team;
         const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
-        for (const entry of members) {
-          yield* redis.delete(`reintersect::{meilisearchTokens}::${entry.memberId}`);
+        yield* invalidateMeilisearchTokens(Array.map(members, ({ memberId }) => memberId));
 
+        for (const entry of members) {
           yield* defer(
             notify("added-to-circle", {
               payload: {
@@ -127,7 +127,7 @@ export const teamMemberServerMutators = {
           builder.member.where(
             "id",
             "IN",
-            members.map((entry) => entry.memberId),
+            Array.map(members, (entry) => entry.memberId),
           ),
         );
 
@@ -166,7 +166,7 @@ export const teamMemberServerMutators = {
         const teamData = yield* team;
         const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
-        yield* redis.delete(`reintersect::{meilisearchTokens}::${memberId}`);
+        yield* invalidateMeilisearchTokens([memberId]);
         yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
 
         yield* defer(
@@ -208,7 +208,7 @@ export const teamMemberServerMutators = {
         const teamData = yield* teamBefore;
         const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
-        yield* redis.delete(`reintersect::{meilisearchTokens}::${ctx.memberId}`);
+        yield* invalidateMeilisearchTokens([ctx.memberId]);
         yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
 
         // Check if the team was deleted (owner was sole member)

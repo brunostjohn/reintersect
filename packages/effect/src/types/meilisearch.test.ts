@@ -24,6 +24,10 @@ describe("Meilisearch index definitions", () => {
     expect(posts.settings.searchableAttributes).toContain("authorName");
     expect(posts.settings.displayedAttributes).not.toContain("authorName");
     expect(posts.settings.displayedAttributes).not.toContain("teamName");
+    expect(posts.embedder.settings.documentTemplate).toContain("summaryWithoutMarkdown");
+    expect(posts.embedder.settings.documentTemplate).toContain("contentWithoutMarkdown");
+    expect(posts.embedder.settings.documentTemplate).toContain("truncatewords: 200");
+    expect(posts.embedder.settings.documentTemplate).not.toContain("authorName");
   });
 
   it("hydrates every comment relationship", () => {
@@ -38,5 +42,7 @@ describe("Meilisearch index definitions", () => {
       { fieldName: "circle", foreignIndexUid: "circles" },
       { fieldName: "post", foreignIndexUid: "posts" },
     ]);
+    expect(comments.embedder.settings.documentTemplate).toContain("contentWithoutMarkdown");
+    expect(comments.embedder.settings.documentTemplate).not.toContain("contentMarkdown");
   });
 });

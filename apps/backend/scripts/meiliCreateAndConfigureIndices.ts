@@ -13,7 +13,9 @@ const meili = new Meilisearch({
   apiKey: process.env.MEILISEARCH_MASTER_KEY,
 });
 
-await meili.updateExperimentalFeatures({ foreignKeys: true });
+if (process.env.APP_STAGE === "local-dev") {
+  await meili.updateExperimentalFeatures({ foreignKeys: true });
+}
 
 const existingIndexNames = new Set(
   (await meili.getRawIndexes({ limit: 1000 })).results.map(({ uid }) => uid),

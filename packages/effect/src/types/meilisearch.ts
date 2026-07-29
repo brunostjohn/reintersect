@@ -125,7 +125,8 @@ export const MEILISEARCH_INDEX_DEFINITIONS = [
       settings: {
         model: "text-embedding-3-small",
         source: "openAi",
-        documentTemplate: "A workspace member named {{doc.firstName}} {{doc.lastName}}",
+        documentTemplate:
+          "A workspace member named {{doc.name}}{% if doc.subtitle %}. Profile: {{doc.subtitle}}{% endif %}",
       },
     },
   },
@@ -142,7 +143,7 @@ export const MEILISEARCH_INDEX_DEFINITIONS = [
       settings: {
         model: "text-embedding-3-small",
         source: "openAi",
-        documentTemplate: "A circle named {{doc.name}}",
+        documentTemplate: "A workspace circle named {{doc.name}}",
       },
     },
   },
@@ -186,7 +187,7 @@ export const MEILISEARCH_INDEX_DEFINITIONS = [
         model: "text-embedding-3-small",
         source: "openAi",
         documentTemplate:
-          "A conversation titled {{doc.titleWithoutMarkdown}} {% if doc.summaryWithoutMarkdown %}where {{doc.summaryWithoutMarkdown}}{%else%}with the content {{doc.contentWithoutMarkdown | truncatewords: 20}}{% endif %}",
+          "A conversation titled {{doc.titleWithoutMarkdown}}.{% if doc.summaryWithoutMarkdown %} Summary: {{doc.summaryWithoutMarkdown}}.{% endif %} Content: {{doc.contentWithoutMarkdown | truncatewords: 200}}",
       },
     },
   },
@@ -220,7 +221,8 @@ export const MEILISEARCH_INDEX_DEFINITIONS = [
       settings: {
         model: "text-embedding-3-small",
         source: "openAi",
-        documentTemplate: "A reply with the content {{doc.contentMarkdown | truncatewords: 20}}",
+        documentTemplate:
+          "A conversation reply: {{doc.contentWithoutMarkdown | truncatewords: 100}}",
       },
     },
   },

@@ -1,7 +1,7 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
+import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { NoActionsOnYourselfException } from "@reintersect/zero/effect/errors";
@@ -11,6 +11,7 @@ import { Effect, Option, Schema } from "effect";
 import { invalidateBetterAuthOrganizationCache } from "@/billing/subscriptions";
 import { DbError } from "@/errors";
 import { scheduleUserMembersSync } from "@/meilisearchSync";
+import { invalidateMeilisearchTokens } from "@/meilisearchTokens";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 
 export const orgServerMutators = {
@@ -25,7 +26,6 @@ export const orgServerMutators = {
       const analytics = yield* AnalyticsService;
       const tx = yield* TransactionService;
       const db = yield* PrismaService;
-      const redis = yield* RedisClientService;
       const schedule = yield* BackgroundJobs;
       const session = analytics.sessionFromCtx({ memberId, orgId, ...restCtx });
 
@@ -70,7 +70,7 @@ export const orgServerMutators = {
       });
 
       yield* invalidateBetterAuthOrganizationCache(removedMember.userId, orgId);
-      yield* redis.delete(`reintersect::{meilisearchTokens}::${removedMemberId}`);
+      yield* invalidateMeilisearchTokens([removedMemberId]);
       yield* schedule("sync-organization-subscription-seats", {
         payload: { orgId },
       });

@@ -3,13 +3,14 @@ import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
-import { AnalyticsService, RedisClientService, S3Service } from "@reintersect/effect/services";
+import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
 import { Api } from "@/api";
 import { assertCurrentBillableSubscriptionRow } from "@/billing/currentBillableSubscription";
 import { DbError, InviteError, UnauthorizedError } from "@/errors";
 import { scheduleActivation, scheduleInviteAcceptedMarketing } from "@/marketing/scheduling";
 import { scheduleUserMembersSync } from "@/meilisearchSync";
+import { invalidateMeilisearchTokens } from "@/meilisearchTokens";
 import { InviteRPC } from "@/rpc";
 import { BetterAuth } from "@/services";
 
@@ -166,7 +167,6 @@ export const InviteRPCLive = InviteRPC.toLayer(
           const auth = yield* BetterAuth;
           const kv = yield* KeyValueStore.KeyValueStore;
           const analytics = yield* AnalyticsService;
-          const redis = yield* RedisClientService;
           const schedule = yield* BackgroundJobs;
 
           const { session, user } = yield* auth.session.get(headers);
@@ -285,11 +285,7 @@ export const InviteRPCLive = InviteRPC.toLayer(
 
           yield* addMemberToPublicTeams(member.id, invite.organizationId);
 
-          yield* redis
-            .delete(`reintersect::{meilisearchTokens}::${member.id}`)
-            .pipe(
-              Effect.mapError(() => new DbError({ message: "Failed to delete meilisearch token" })),
-            );
+          yield* invalidateMeilisearchTokens([member.id]);
 
           yield* schedule("sync-organization-subscription-seats", {
             payload: { orgId: invite.organizationId },

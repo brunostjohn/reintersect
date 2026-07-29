@@ -52,6 +52,7 @@
       ...(!localRuntime && {
         hybrid: {
           embedder: "posts-openai",
+          semanticRatio: 0.5,
         },
       }),
     }) satisfies MultiSearchQueryWithFederation;
@@ -92,10 +93,18 @@
   };
 
   const searchQuery = resource(
-    [() => searchCleaned, () => authContext.meilisearchToken, () => activeFilter],
-    async ([searchGot, meilisearchToken, filterForRequest], _, { signal }) => {
+    [
+      () => searchCleaned,
+      () => authContext.meilisearchToken,
+      () => activeFilter,
+      () => authContext.userId,
+      () => authContext.orgId,
+    ],
+    async ([searchGot, meilisearchToken, filterForRequest, userId, orgId], _, { signal }) => {
       if (searchGot.length === 0) return null;
       if (!meilisearchToken) return null;
+      if (!userId) return null;
+      if (!orgId) return null;
 
       const meili = new Meilisearch({
         host: MEILISEARCH_URL,
@@ -108,6 +117,7 @@
           queries: getQueriesByFilter(searchGot, filterForRequest),
         },
         {
+          headers: { "X-MS-USER-ID": userId },
           signal,
         },
       );
@@ -115,8 +125,10 @@
       if (!results) throw new Error("Failed to search");
 
       return {
+        accessScope: meilisearchToken,
         filter: filterForRequest,
         hits: results.hits,
+        orgId,
         query: searchGot,
       };
     },
@@ -126,18 +138,26 @@
     },
   );
 
-  const currentSearch = $derived(
-    searchQuery.current?.query === searchCleaned && searchQuery.current.filter === activeFilter
-      ? searchQuery.current
-      : undefined,
-  );
+  const currentSearch = $derived.by(() => {
+    const { current } = searchQuery;
+    if (!current) return undefined;
+
+    return current.accessScope === authContext.meilisearchToken &&
+      current.query === searchCleaned &&
+      current.filter === activeFilter &&
+      current.orgId === authContext.orgId
+      ? current
+      : undefined;
+  });
   const isSearchPending = $derived(
     searchIsPending({
+      accessScope: authContext.meilisearchToken,
       current: searchQuery.current,
-      enabled: Boolean(authContext.meilisearchToken),
+      enabled: Boolean(authContext.meilisearchToken && authContext.userId && authContext.orgId),
       failed: Boolean(searchQuery.error),
       filter: activeFilter,
       loading: searchQuery.loading,
+      orgId: authContext.orgId,
       query: searchCleaned,
     }),
   );
@@ -158,13 +178,10 @@
   };
 
   $effect(() => {
-    const completedSearch = searchQuery.current;
+    if (!currentSearch || searchQuery.loading) return;
+    if (currentSearch.query.length < 2) return;
 
-    if (!completedSearch || searchQuery.loading) return;
-    if (completedSearch.query !== searchCleaned || completedSearch.filter !== activeFilter) return;
-    if (completedSearch.query.length < 2) return;
-
-    const { filter, hits, query } = completedSearch;
+    const { filter, hits, query } = currentSearch;
     const hitsLength = hits.length;
 
     const timeout = window.setTimeout(() => {
@@ -253,10 +270,11 @@
         <SearchEmpty />
       {:else if isSearchPending}
         <SearchResultsSkeleton />
-      {:else}
+      {:else if currentSearch?.hits.length === 0}
         <Command.Empty>No results found.</Command.Empty>
+      {:else if currentSearch}
         <div class="pt-2">
-          {#each currentSearch?.hits ?? [] as hit (hit.id)}
+          {#each currentSearch.hits as hit (hit.id)}
             <ResultItem
               hit={hit as Hit<MeiliSearchDocument>}
               hitType={hit._federation!.indexUid as MeiliIndexName}

@@ -18,7 +18,18 @@ import {
   S3Service,
 } from "@reintersect/effect/services";
 import { appUrl, assert } from "@reintersect/effect/utils";
-import { Array, Config, Duration, Effect, Layer, Option, pipe, Redacted, Schema } from "effect";
+import {
+  Array,
+  Clock,
+  Config,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  pipe,
+  Redacted,
+  Schema,
+} from "effect";
 import { sign } from "jsonwebtoken";
 import { Api } from "@/api";
 import { BetterAuthError, DbError } from "@/errors";
@@ -36,6 +47,8 @@ import {
 } from "@/utils";
 
 const INVITATION_EXPIRATION = Duration.days(7);
+const MEILISEARCH_TOKEN_EXPIRATION = Duration.days(3);
+const MEILISEARCH_TOKEN_CACHE_EXPIRATION = Duration.days(2);
 const EMAIL_REGEX = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 const BULK_INVITE_CONCURRENCY = 5;
 
@@ -563,6 +576,7 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
     const db = yield* Drizzle;
     const meilisearch = yield* MeilisearchService;
     const redis = yield* RedisClientService;
+    const now = yield* Clock.currentTimeMillis;
 
     const tokenCached = yield* redis.get(`reintersect::{meilisearchTokens}::${member.id}`).pipe(
       Effect.map(Option.fromNullable),
@@ -641,13 +655,13 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
     const token = yield* generateMeilisearchToken({
       apiKey: searchKey.key,
       apiKeyUid: searchKey.uid,
-      expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30),
+      expiresAt: new Date(now + Duration.toMillis(MEILISEARCH_TOKEN_EXPIRATION)),
       searchRules,
     });
 
     yield* redis
       .set(`reintersect::{meilisearchTokens}::${member.id}`, token, {
-        expire: Duration.days(15),
+        expire: MEILISEARCH_TOKEN_CACHE_EXPIRATION,
       })
       .pipe(Effect.mapError(() => new DbError({ message: "Failed to set meilisearch token" })));
 
