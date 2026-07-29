@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
+import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchTest, MeilisearchTestLayer, S3TestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
+import { SearchSyncSchedulerLive } from "@/services/searchSyncScheduler";
 import { syncUserMembersToMeilisearch } from "./syncUserMembersToMeilisearch";
 
 const USER_ID = "user-1";
@@ -44,6 +46,9 @@ const makePrismaLayer = (firstName: string | null = "Ada", lastName: string | nu
     member: {
       findMany: vi.fn(() => Effect.succeed(makeMembers(firstName, lastName))),
     },
+    teamMessageBoardPost: {
+      findMany: vi.fn(() => Effect.succeed([{ id: "post-1" }])),
+    },
     teamMessageBoardPostComment: { findMany: vi.fn(() => Effect.succeed([])) },
   } as never);
 
@@ -51,6 +56,7 @@ describe("syncUserMembersToMeilisearch", () => {
   it.effect("replaces every workspace membership and waits for completion", () =>
     Effect.gen(function* () {
       const meilisearch = yield* MeilisearchTest;
+      const backgroundJobs = yield* BackgroundJobsTest;
 
       yield* syncUserMembersToMeilisearch({ userId: USER_ID });
 
@@ -92,14 +98,25 @@ describe("syncUserMembersToMeilisearch", () => {
         updated: [],
       });
       expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0]);
+      expect(yield* backgroundJobs.getScheduledJobs).toEqual([
+        expect.objectContaining({
+          jobId: "sync-post-to-meilisearch",
+          payload: { postId: "post-1" },
+        }),
+      ]);
       expect((yield* meilisearch.getPosts).added).toEqual([]);
       expect((yield* meilisearch.getComments).added).toEqual([]);
-    }).pipe(Effect.provide(Layer.mergeAll(makePrismaLayer(), MeilisearchTestLayer, S3TestLayer))),
+    }).pipe(
+      Effect.provide(SearchSyncSchedulerLive),
+      Effect.provide(BackgroundJobsTestLayer),
+      Effect.provide(Layer.mergeAll(makePrismaLayer(), MeilisearchTestLayer, S3TestLayer)),
+    ),
   );
 
   it.effect("removes stale memberships when the user has no indexable names", () =>
     Effect.gen(function* () {
       const meilisearch = yield* MeilisearchTest;
+      const backgroundJobs = yield* BackgroundJobsTest;
 
       yield* syncUserMembersToMeilisearch({ userId: USER_ID });
 
@@ -108,7 +125,15 @@ describe("syncUserMembersToMeilisearch", () => {
         { filter: `userId = "${USER_ID}"` },
       ]);
       expect(yield* meilisearch.getWaitedTaskUids).toEqual([0]);
+      expect(yield* backgroundJobs.getScheduledJobs).toEqual([
+        expect.objectContaining({
+          jobId: "sync-post-to-meilisearch",
+          payload: { postId: "post-1" },
+        }),
+      ]);
     }).pipe(
+      Effect.provide(SearchSyncSchedulerLive),
+      Effect.provide(BackgroundJobsTestLayer),
       Effect.provide(
         Layer.mergeAll(makePrismaLayer("Ada", null), MeilisearchTestLayer, S3TestLayer),
       ),

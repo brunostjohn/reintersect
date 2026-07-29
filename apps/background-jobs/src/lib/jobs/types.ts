@@ -2,12 +2,13 @@ import type { Job, WorkerOptions } from "bullmq";
 import type { Effect, Option, Runtime, Schema } from "effect";
 import type { Notifications } from "@/exports/services/notifications";
 import type { LayersProvidedByMainLive } from "@/layers";
+import type { SearchSyncScheduler } from "@/services/searchSync";
 
 export interface MakeOptions<
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends LayersProvidedByMainLive | Notifications,
+  Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
 > {
   id: Id;
   payload: Schema.Struct<Fields>;
@@ -33,14 +34,14 @@ export type MakeJobWorkerOptions<
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends LayersProvidedByMainLive | Notifications,
+  Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
 > = MakeOptions<Id, Fields, Errors, Dependencies> & Omit<WorkerOptions, "connection" | "telemetry">;
 
 export interface ProcessQueuedJobOptions<
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends LayersProvidedByMainLive | Notifications,
+  Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
 > {
   readonly definitionId: Id;
   readonly job: QueuedJob<Fields>;

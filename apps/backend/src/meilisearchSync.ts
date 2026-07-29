@@ -20,3 +20,17 @@ export const scheduleUserMembersSync = Effect.fn("search.scheduleUserMembersSync
     ),
   );
 });
+
+export const schedulePostSync = Effect.fn("search.schedulePostSync")(function* (postId: string) {
+  const schedule = yield* BackgroundJobs;
+
+  yield* schedule("sync-post-to-meilisearch", {
+    payload: { postId },
+    ...SEARCH_SYNC_JOB_OPTIONS,
+    deduplication: searchSyncDeduplication(`post:${postId}`),
+  }).pipe(
+    Effect.catchAll((error) =>
+      Effect.logError("Failed to schedule post search sync", { cause: error, postId }),
+    ),
+  );
+});

@@ -1,5 +1,6 @@
 import type { Notifications } from "@/exports/services/notifications";
 import type { LayersProvidedByMainLive } from "@/layers";
+import type { SearchSyncScheduler } from "@/services/searchSync";
 import type { MakeJobWorkerOptions, MakeOptions, WorkerData } from "./types";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Queue, type WorkerOptions } from "bullmq";
@@ -11,7 +12,7 @@ const makeLayer = <
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends LayersProvidedByMainLive | Notifications,
+  Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
 >({
   id,
   payload,
@@ -26,7 +27,7 @@ const makeClient = Effect.fn("worker.makeClient")(function* <
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends LayersProvidedByMainLive | Notifications,
+  Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
 >({
   id,
   payload,
@@ -52,7 +53,7 @@ export const createJob = <
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends LayersProvidedByMainLive | Notifications,
+  Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
 >({
   id,
   payload,

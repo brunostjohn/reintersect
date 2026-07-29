@@ -2,7 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { AnalyticsService, MeilisearchService } from "@reintersect/effect/services";
+import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema, TiptapTitleSchema } from "@reintersect/tiptap/isomorphic/validators";
 import {
@@ -18,6 +18,7 @@ import {
 import { postClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "@/marketing/scheduling";
+import { schedulePostSync } from "@/meilisearchSync";
 import { notifyPeopleMentionedInPost } from "@/mentions";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 import {
@@ -106,9 +107,12 @@ export const postServerMutators = {
       );
 
       yield* defer(
+        schedulePostSync(id),
         schedule("create-ai-summary-and-notify", {
           payload: { teamId: team.id, postId: id, userId: userId, orgId: orgId },
           idempotencyKey: id,
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
         }),
       );
 
@@ -125,7 +129,6 @@ export const postServerMutators = {
       ctx: { memberId, userId, orgId },
     }) {
       const tx = yield* TransactionService;
-      const meilisearch = yield* MeilisearchService;
       const schedule = yield* BackgroundJobs;
       const analytics = yield* AnalyticsService;
 
@@ -166,9 +169,7 @@ export const postServerMutators = {
         }),
       );
 
-      const task = yield* meilisearch.posts.deleteDocument(postId);
-
-      yield* Effect.log(task, "Deleted post from MeiliSearch");
+      yield* schedulePostSync(postId).pipe(defer);
     }),
   ),
   edit: defineServerEffectMutator(
@@ -181,8 +182,6 @@ export const postServerMutators = {
       args: { id, title, content },
       ctx: { memberId, ...restCtx },
     }) {
-      const schedule = yield* BackgroundJobs;
-
       yield* postClientMutators.edit.effect({
         args: { id, title, content },
         ctx: { memberId, ...restCtx },
@@ -190,12 +189,7 @@ export const postServerMutators = {
 
       yield* reassociateUploads(memberId, "Post", id, content);
 
-      yield* defer(
-        schedule("reindex-post-in-meilisearch", {
-          payload: { postId: id },
-          idempotencyKey: `edit-${id}-${Date.now()}`,
-        }),
-      );
+      yield* defer(schedulePostSync(id));
     }),
   ),
 };

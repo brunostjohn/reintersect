@@ -1,5 +1,6 @@
 import type { Notifications } from "@/exports/services/notifications";
 import type { LayersProvidedByMainLive } from "@/layers";
+import type { SearchSyncScheduler } from "@/services/searchSync";
 import type { CreateJobProcessorOptions, ProcessQueuedJobOptions, QueuedJob } from "./types";
 import * as OtelApi from "@opentelemetry/api";
 import { continueTrace, startSpan } from "@sentry/node";
@@ -14,7 +15,7 @@ export const processQueuedJob = Effect.fn("worker.processQueuedJob")(function* <
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends LayersProvidedByMainLive | Notifications,
+  Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
 >({
   definitionId,
   job,

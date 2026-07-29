@@ -13,7 +13,6 @@ import {
   RecordUserConvertedInMarketing,
   RecordUserCreatedWorkspaceInMarketing,
   RecordUserSignupInMarketing,
-  ReindexPostInMeilisearch,
   RemoveNotifications,
   SendMagicLinkEmail,
   SendOrgInviteEmail,
@@ -21,6 +20,7 @@ import {
   SendWaitlistEmail,
   SyncOrganizationSubscriptionSeats,
   SyncOrgMarketingProperties,
+  SyncPostToMeilisearch,
   SyncUserMembersToMeilisearch,
 } from "./jobs";
 
@@ -33,7 +33,6 @@ export const jobs = [
   PendingFileCleanup,
   QueuePushNotificationDismissals,
   RecomputeTopCommenters,
-  ReindexPostInMeilisearch,
   RecordTrialStatusInMarketing,
   RecordUserAcceptedInviteInMarketing,
   RecordUserActivationInMarketing,
@@ -46,6 +45,7 @@ export const jobs = [
   SendVerificationOTP,
   SendWaitlistEmail,
   SyncUserMembersToMeilisearch,
+  SyncPostToMeilisearch,
   SyncOrganizationSubscriptionSeats,
   SyncOrgMarketingProperties,
 ] as const;

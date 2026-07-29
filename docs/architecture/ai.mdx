@@ -14,8 +14,8 @@ The job:
 - Converts Tiptap title/content to Markdown and plain text.
 - Calls `summarizePost` from `createAISummaryAndNotify.utils.ts`.
 - Writes `aiGeneratedSummary` and `aiGeneratedTitle` on the post.
+- Enqueues the shared deduplicated post reconciliation so the summary-bearing database projection is indexed after any initial pre-summary sync.
 - Sends the `new-circle-post` notification.
-- Adds the post document to Meilisearch.
 
 In Playwright, the summary helper skips provider calls and returns deterministic content for tests.
 

@@ -1,0 +1,21 @@
+import { Effect, Layer } from "effect";
+import { SEARCH_SYNC_JOB_OPTIONS, searchSyncDeduplication } from "@/exports/searchSync";
+import { BackgroundJobs } from "@/exports/services/backgroundJobs";
+import { SearchSyncScheduler } from "./searchSync";
+
+export const SearchSyncSchedulerLive = Layer.effect(
+  SearchSyncScheduler,
+  Effect.gen(function* () {
+    const schedule = yield* BackgroundJobs;
+
+    return {
+      schedulePostSync: Effect.fn("search.schedulePostSync")(function* (postId: string) {
+        yield* schedule("sync-post-to-meilisearch", {
+          payload: { postId },
+          ...SEARCH_SYNC_JOB_OPTIONS,
+          deduplication: searchSyncDeduplication(`post:${postId}`),
+        });
+      }),
+    };
+  }),
+);

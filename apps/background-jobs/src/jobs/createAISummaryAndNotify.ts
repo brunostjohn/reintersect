@@ -1,13 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
-import { MeilisearchService, S3Service } from "@reintersect/effect/services";
-import { assert } from "@reintersect/effect/utils";
-import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
+import { convertToMarkdown } from "@reintersect/tiptap/utils";
 import { Effect, Schema } from "effect";
-import removeMarkdown from "remove-markdown";
 import { Notifications } from "@/exports/services/notifications";
 import { summarizePost } from "@/jobs/createAISummaryAndNotify.utils";
 import { createJob } from "@/lib/jobs";
+import { SearchSyncScheduler } from "@/services/searchSync";
 
 export const CreateAISummaryAndNotify = createJob({
   id: "create-ai-summary-and-notify",
@@ -19,9 +17,8 @@ export const CreateAISummaryAndNotify = createJob({
   }),
   run: Effect.fn("CreateAISummaryAndNotifyJob.run")(function* ({ teamId, postId, userId, orgId }) {
     const db = yield* PrismaService;
-    const meilisearch = yield* MeilisearchService;
-    const { getFileIfKey } = yield* S3Service;
     const notify = yield* Notifications;
+    const searchSync = yield* SearchSyncScheduler;
 
     yield* Effect.annotateCurrentSpan({ teamId, postId, userId, orgId });
 
@@ -67,6 +64,8 @@ export const CreateAISummaryAndNotify = createJob({
     yield* Effect.annotateCurrentSpan({ summary });
     yield* Effect.logTrace({ summary }, "Updated post with AI summary");
 
+    yield* searchSync.schedulePostSync(postId);
+
     yield* notify("new-circle-post", {
       payload: {
         postId,
@@ -74,36 +73,5 @@ export const CreateAISummaryAndNotify = createJob({
       actorId: post.author.id,
       idempotencyKey: postId,
     });
-
-    yield* assert(post.author.user.firstName, "Author first name is required");
-    yield* assert(post.author.user.lastName, "Author last name is required");
-    yield* assert(post.author.user.email, "Author email is required");
-
-    const task = yield* meilisearch.posts.addDocument({
-      id: postId,
-      orgId,
-      teamId,
-      title: post.title,
-      titleMarkdown: titleMarkdown,
-      titleWithoutMarkdown: yield* convertToText("title", title as JSONContent),
-      content: post.content,
-      contentMarkdown: contentMarkdown,
-      contentWithoutMarkdown: yield* convertToText("posts", content as JSONContent),
-      summary: contentSummary,
-      summaryWithoutMarkdown: removeMarkdown(contentSummary),
-      betterTitle: betterTitle,
-      authorFirstName: post.author.user.firstName!,
-      authorLastName: post.author.user.lastName!,
-      authorEmail: post.author.user.email,
-      authorAvatar: yield* getFileIfKey({ key: post.author.user.image }),
-      authorSubtitle: post.author.subtitle ?? undefined,
-      createdAt: Math.floor(new Date(post.createdAt).getTime() / 1000),
-      teamSlug: post.team.slug,
-      teamEmoji: post.team.emoji,
-      teamName: post.team.name,
-    });
-
-    yield* Effect.logTrace(task, "Added documents to MeiliSearch");
-    yield* Effect.annotateCurrentSpan({ task });
   }),
 });

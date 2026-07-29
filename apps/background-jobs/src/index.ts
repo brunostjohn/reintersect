@@ -8,6 +8,7 @@ import { GenericError } from "@reintersect/effect/errors";
 import { LivePrismaLayer, RedisClientService } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { Effect, Layer, Logger, LogLevel } from "effect";
+import { BackgroundJobs } from "@/exports/services/backgroundJobs";
 import { Notifications } from "@/exports/services/notifications";
 import { jobs } from "@/jobsList";
 import { MainLive } from "@/layers";
@@ -15,6 +16,7 @@ import { NotificationsLive as NotificationsLiveHandler } from "@/notificationHan
 import { RetoolRPCService } from "@/retoolRpc";
 import { AcceptFromWaitlist, AddToWaitlist, GetWaitlist } from "@/rpcs";
 import { NotificationsOnWorker } from "@/services";
+import { SearchSyncSchedulerLive } from "@/services/searchSyncScheduler";
 
 type JobLayers = (typeof jobs)[number]["layer"];
 
@@ -45,7 +47,11 @@ const Http = HttpLayerRouter.serve(AllRoutes).pipe(
 const allJobs = jobs.map((job) => job.layer) as JobLayers[];
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(
-    MainLive.pipe(Layer.merge(Notifications.Default), Layer.merge(NotificationsOnWorker.Default)),
+    MainLive.pipe(
+      Layer.merge(Notifications.Default),
+      Layer.merge(NotificationsOnWorker.Default),
+      Layer.merge(SearchSyncSchedulerLive.pipe(Layer.provide(BackgroundJobs.Default))),
+    ),
   ),
 );
 
