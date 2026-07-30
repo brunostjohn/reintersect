@@ -92,7 +92,7 @@
     "@vitest/coverage-v8": "catalog:",
     "effect": "catalog:",
     "publint": "catalog:",
-    "tsdown": "catalog:",
+    "tsdown": "0.20.1",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

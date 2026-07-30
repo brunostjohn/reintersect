@@ -270,7 +270,7 @@ catalog:
   tippy.js: ^6.3.7
   tiptap-extension-global-drag-handle: 0.1.18
   torph: 0.0.5
-  tsdown: 0.20.1
+  tsdown: 0.22.12
   tsup: 8.2.4
   tsx: ^4.19.2
   turbo: 2.10.5

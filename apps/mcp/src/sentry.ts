@@ -65,7 +65,6 @@ const traceExporter =
         },
       });
 
-// @ts-expect-error - monorepo type resolution skill issue, this works fine
 const sentryOptions: NodeOptions =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
     ? {}

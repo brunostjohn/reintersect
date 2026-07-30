@@ -1,12 +1,8 @@
 import type { Buffer } from "node:buffer";
 import { Config, Effect, Redacted } from "effect";
-import {
-  type PushSubscription,
-  type RequestOptions,
-  sendNotification,
-  setVapidDetails,
-  WebPushError as WebPushErrorBase,
-} from "web-push";
+// web-push is legacy CJS whose named exports Node's ESM lexer cannot detect;
+// the default-import pattern works in every runtime that loads this source.
+import webPush, { type PushSubscription, type RequestOptions } from "web-push";
 import { WebPushSendError } from "#errors/index";
 
 // web-push applies no socket timeout unless one is passed, so an
@@ -20,7 +16,7 @@ export class WebPush extends Effect.Service<WebPush>()("@reintersect/effect/serv
     const vapidSubject = yield* Config.string("VAPID_SUBJECT");
 
     yield* Effect.sync(() =>
-      setVapidDetails(vapidSubject, vapidPublicKey, Redacted.value(vapidPrivateKey)),
+      webPush.setVapidDetails(vapidSubject, vapidPublicKey, Redacted.value(vapidPrivateKey)),
     );
 
     return {
@@ -31,10 +27,13 @@ export class WebPush extends Effect.Service<WebPush>()("@reintersect/effect/serv
       ) =>
         Effect.tryPromise({
           try: () =>
-            sendNotification(subscription, payload, { timeout: SEND_TIMEOUT_MS, ...options }),
+            webPush.sendNotification(subscription, payload, {
+              timeout: SEND_TIMEOUT_MS,
+              ...options,
+            }),
           catch: (error) =>
             new WebPushSendError({
-              statusCode: error instanceof WebPushErrorBase ? error.statusCode : undefined,
+              statusCode: error instanceof webPush.WebPushError ? error.statusCode : undefined,
             }),
         }).pipe(Effect.withSpan("webPush.sendNotification")),
     };

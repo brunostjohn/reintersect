@@ -16,7 +16,7 @@ export default defineConfig([
     format: "esm",
     sourcemap: true,
     codeSplitting: false,
-    dts: { enabled: true, resolver: "tsc", sourcemap: true },
+    dts: { enabled: true, resolver: "tsc", sourcemap: false },
   },
   {
     entry: ["src/server/index.ts"],
@@ -28,6 +28,6 @@ export default defineConfig([
     format: "esm",
     sourcemap: true,
     codeSplitting: false,
-    dts: { enabled: true, resolver: "tsc", sourcemap: true },
+    dts: { enabled: true, resolver: "tsc", sourcemap: false },
   },
 ]);

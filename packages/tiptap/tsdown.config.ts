@@ -4,7 +4,7 @@ export default defineConfig([
   {
     entry: ["src/index.ts"],
     clean: false,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     sourcemap: true,
     format: "esm",
     shims: false,
@@ -23,7 +23,7 @@ export default defineConfig([
   {
     entry: ["src/utils/index.ts"],
     clean: false,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     sourcemap: true,
     format: "esm",
     shims: false,
@@ -42,7 +42,7 @@ export default defineConfig([
   {
     entry: ["src/utils/browser.ts"],
     clean: false,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     sourcemap: true,
     format: "esm",
     shims: false,
@@ -61,7 +61,7 @@ export default defineConfig([
   {
     entry: ["src/isomorphic/index.ts"],
     clean: false,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     sourcemap: true,
     format: "esm",
     shims: false,
@@ -81,7 +81,7 @@ export default defineConfig([
   {
     entry: ["src/isomorphic/contentHelpers.ts"],
     clean: false,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     sourcemap: true,
     format: "esm",
     shims: false,
@@ -101,7 +101,7 @@ export default defineConfig([
   {
     entry: ["src/isomorphic/validators.ts"],
     clean: false,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     sourcemap: true,
     format: "esm",
     shims: false,
@@ -121,7 +121,7 @@ export default defineConfig([
   {
     entry: ["src/errors/index.ts"],
     clean: false,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     sourcemap: true,
     format: "esm",
     shims: false,
@@ -141,7 +141,7 @@ export default defineConfig([
   {
     entry: ["src/lib/index.ts"],
     clean: false,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     sourcemap: true,
     format: "esm",
     shims: false,
@@ -161,7 +161,7 @@ export default defineConfig([
   {
     entry: ["src/server/index.ts"],
     clean: false,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     sourcemap: true,
     outDir: "dist/server",
     outExtensions: () => ({ js: ".js", dts: ".d.ts" }),
@@ -174,7 +174,7 @@ export default defineConfig([
       propertyReadSideEffects: false,
       propertyWriteSideEffects: false,
     },
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     sourcemap: true,
     format: "esm",
     shims: false,

@@ -2,9 +2,9 @@ import { defineConfig } from "tsdown";
 
 export default defineConfig({
   entry: ["src/exports.ts"],
-  clean: false,
+  clean: true,
   tsconfig: "./tsconfig.json",
-  dts: { enabled: true, sourcemap: true, emitDtsOnly: true, emitJs: false },
+  dts: { enabled: true, sourcemap: false, emitDtsOnly: true, emitJs: false, resolver: "tsc" },
   sourcemap: true,
   platform: "browser",
   inlineOnly: ["@electron-toolkit/preload"],

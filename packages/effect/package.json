@@ -69,7 +69,6 @@
     "@effect/vitest": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
-    "@sentry/core": "catalog:",
     "@sentry/node": "catalog:",
     "@types/pg": "catalog:",
     "@types/react": "catalog:",
@@ -87,8 +86,7 @@
     "stripe": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "web-push": "catalog:"
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "@abcx3/prisma-bun-adapter": "catalog:",
@@ -115,10 +113,12 @@
     "@axiomhq/js": "catalog:",
     "@axiomhq/logging": "catalog:",
     "@reintersect/database": "workspace:*",
+    "@sentry/core": "catalog:",
     "@tiptap/core": "catalog:",
+    "attio-js": "catalog:",
     "expo-server-sdk": "catalog:",
     "loops": "catalog:",
     "resend": "catalog:",
-    "attio-js": "catalog:"
+    "web-push": "catalog:"
   }
 }

@@ -10,10 +10,13 @@ export default defineConfig([
       "src/drizzle/bun.ts",
       "src/drizzle/pg.ts",
     ],
+    // Deliberately not cleaned: all four configs share this outDir, and
+    // build.dependsOn is ["codegen", "^codegen"], so consumers' builds read
+    // dist/ while database#build is still running. Wiping it races them.
     clean: false,
     tsconfig: "./tsconfig.json",
     sourcemap: true,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     inlineOnly: ["@prisma/client", "@prisma/client-runtime-utils"],
   },
   {
@@ -21,7 +24,7 @@ export default defineConfig([
     clean: false,
     tsconfig: "./tsconfig.json",
     sourcemap: true,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     inlineOnly: [
       "@rocicorp/zero",
       "@badrap/valita",
@@ -49,7 +52,7 @@ export default defineConfig([
       "src/zero/server.ts",
     ],
     sourcemap: true,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     inlineOnly: [
       "@rocicorp/zero",
       "@badrap/valita",
@@ -80,7 +83,7 @@ export default defineConfig([
     platform: "browser",
     entry: ["src/zero/internals.ts"],
     sourcemap: true,
-    dts: { enabled: true, sourcemap: true },
+    dts: { enabled: true, sourcemap: false },
     inlineOnly: [
       "@rocicorp/zero",
       "@badrap/valita",
