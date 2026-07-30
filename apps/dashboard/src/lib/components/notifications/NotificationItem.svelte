@@ -8,6 +8,7 @@
     "new-circle-post": MessageCircle,
     "new-direct-message": MessageSquare,
     "new-post-reply": MessageCircleReply,
+    "new-post-subreply": MessageCircleReply,
   } as Record<string, typeof Bell>;
 
   export type WorkflowId = keyof typeof workflowIdToIconMap;
@@ -16,10 +17,11 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
-  import { Button, ContextMenu, cn, Dropdown, mergeProps } from "@reintersect/ui";
+  import { Button, ContextMenu, cn, Dropdown, FacehashAvatar, mergeProps } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { getNotificationDayKey } from "$lib/components/notifications/dateGrouping";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
+  import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
   import { useNotificationTargetPrefetch } from "$lib/components/notifications/useNotificationTargetPrefetch.svelte";
   import { useZero } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
@@ -69,12 +71,12 @@
     });
   });
 
-  const isReplyNotification = $derived(
-    (notification?.data as Record<string, unknown>)?.workflow === "new-post-reply",
+  const notificationVisual = $derived(
+    getNotificationVisual({ avatar: notification.avatar, data: notification.data }),
   );
-  const replyNotificationAuthors = $derived(
-    (notification?.data as Record<string, unknown>)?.replyAuthor ?? [],
-  ) as { id: string; avatar: string }[];
+  const primaryReplyAuthor = $derived(
+    notificationVisual.replyAuthors.length === 1 ? notificationVisual.replyAuthors[0] : undefined,
+  );
 
   const z = useZero();
   useNotificationTargetPrefetch(() => notification.redirectUrl);
@@ -110,17 +112,61 @@
           )}
         >
           <div class="relative">
-            {#if notification.avatar || (isReplyNotification && replyNotificationAuthors.length === 1)}
-              <!-- svelte-ignore a11y_missing_attribute -->
-              <img
-                alt="Profile"
-                src={notification.avatar ?? replyNotificationAuthors[0].avatar}
-                class="size-10 min-h-10 min-w-10 rounded-full bg-opacity-100 xl:size-12 xl:min-h-12 xl:min-w-12"
+            {#if notificationVisual.replyAuthors.length > 1}
+              <div
+                class="relative grid aspect-square h-10 min-h-10 w-10 min-w-10 grid-cols-2 grid-rows-2 xl:h-12 xl:min-h-12 xl:w-12 xl:min-w-12"
               >
-              {@const Icon =
-                workflowIdToIconMap[
-                  ((notification?.data as Record<string, unknown>)?.workflow as string) ?? ""
-                ]}
+                {#each notificationVisual.replyAuthors.slice(0, 3) as author, index (author.id)}
+                  <FacehashAvatar
+                    id={author.id}
+                    name={author.name}
+                    imageUrl={author.avatar}
+                    class={cn("col-span-1 row-span-1 size-full rounded-none", {
+                      "rounded-tl-md": index === 0,
+                      "rounded-bl-md": index === 2,
+                      "rounded-tr-md": index === 1,
+                    })}
+                  />
+                {/each}
+                {#if notificationVisual.replyAuthors.length === 3 || notificationVisual.replyAuthors.length === 2}
+                  <div
+                    class="row-span-1 flex items-center justify-center bg-muted text-center"
+                    class:col-span-2={notificationVisual.replyAuthors.length === 2}
+                    class:col-span-1={notificationVisual.replyAuthors.length === 3}
+                    class:aspect-square={notificationVisual.replyAuthors.length === 3}
+                    class:rounded-br-md={notificationVisual.replyAuthors.length === 3}
+                    class:rounded-b-md={notificationVisual.replyAuthors.length === 2}
+                  >
+                    <p class="mt-[0px] text-[0.5rem]"><MessageCircleReply class="size-3" /></p>
+                  </div>
+                {/if}
+                {#if notificationVisual.replyAuthors.length > 3}
+                  <div
+                    class="col-span-1 row-span-1 flex aspect-square items-center justify-center rounded-br-md bg-muted text-center"
+                  >
+                    <p class="mt-[1px] text-[0.5rem]">
+                      +{notificationVisual.replyAuthors.length - 3}
+                    </p>
+                  </div>
+                {/if}
+              </div>
+            {:else if notificationVisual.notificationAvatar || primaryReplyAuthor}
+              {#if primaryReplyAuthor}
+                <FacehashAvatar
+                  id={primaryReplyAuthor.id}
+                  name={primaryReplyAuthor.name}
+                  imageUrl={notificationVisual.notificationAvatar ?? primaryReplyAuthor.avatar}
+                  class="size-10 min-h-10 min-w-10 xl:size-12 xl:min-h-12 xl:min-w-12"
+                />
+              {:else if notificationVisual.notificationAvatar}
+                <!-- svelte-ignore a11y_missing_attribute -->
+                <img
+                  alt="Profile"
+                  src={notificationVisual.notificationAvatar}
+                  class="size-10 min-h-10 min-w-10 rounded-full bg-opacity-100 xl:size-12 xl:min-h-12 xl:min-w-12"
+                >
+              {/if}
+              {@const Icon = workflowIdToIconMap[notificationVisual.workflow ?? ""]}
               {#if Icon}
                 <div
                   class={cn(
@@ -137,49 +183,8 @@
                   <Icon />
                 </div>
               {/if}
-            {:else if isReplyNotification && replyNotificationAuthors.length > 1}
-              <div
-                class="relative grid aspect-square h-10 min-h-10 w-10 min-w-10 grid-cols-2 grid-rows-2 xl:h-12 xl:min-h-12 xl:w-12 xl:min-w-12"
-              >
-                {#each replyNotificationAuthors
-                  .slice(0, 3)
-                  .filter(({ id }) => id)
-                  .filter(({ avatar }) => avatar) as author, index (author.id)}
-                  <!-- svelte-ignore a11y_missing_attribute -->
-                  <img
-                    alt="Profile"
-                    src={author.avatar}
-                    class="col-span-1 row-span-1 bg-opacity-100"
-                    class:rounded-tl-md={index === 0}
-                    class:rounded-bl-md={index === 2}
-                    class:rounded-tr-md={index === 1}
-                  >
-                {/each}
-                {#if replyNotificationAuthors.length === 3 || replyNotificationAuthors.length === 2}
-                  <div
-                    class="row-span-1 flex items-center justify-center bg-muted text-center"
-                    class:col-span-2={replyNotificationAuthors.length === 2}
-                    class:col-span-1={replyNotificationAuthors.length === 3}
-                    class:aspect-square={replyNotificationAuthors.length === 3}
-                    class:rounded-br-md={replyNotificationAuthors.length === 3}
-                    class:rounded-b-md={replyNotificationAuthors.length === 2}
-                  >
-                    <p class="mt-[0px] text-[0.5rem]"><MessageCircleReply class="size-3" /></p>
-                  </div>
-                {/if}
-                {#if replyNotificationAuthors.length > 3}
-                  <div
-                    class="col-span-1 row-span-1 flex aspect-square items-center justify-center rounded-br-md bg-muted text-center"
-                  >
-                    <p class="mt-[1px] text-[0.5rem]">+{replyNotificationAuthors.length - 3}</p>
-                  </div>
-                {/if}
-              </div>
             {:else}
-              {@const Icon =
-                workflowIdToIconMap[
-                  ((notification.data as Record<string, unknown>)?.workflow as string) ?? ""
-                ]}
+              {@const Icon = workflowIdToIconMap[notificationVisual.workflow ?? ""]}
               <div
                 class="flex size-10 items-center justify-center rounded-full bg-muted xl:size-12"
               >
