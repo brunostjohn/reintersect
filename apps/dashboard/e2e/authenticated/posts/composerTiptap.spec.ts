@@ -365,7 +365,9 @@ test.describe("Composer TipTap menus", () => {
       await expect(highlighted).toHaveAttribute("data-mention-id", "missing-post");
     }).toPass();
     await adminPage.keyboard.press("Enter");
-    const postMention = adminPage.getByLabel("Post mention: Former Post", { exact: true });
+    const postMention = adminPage.getByLabel("Post mention: Former Circle, Former Post", {
+      exact: true,
+    });
     await expect(postMention).not.toHaveAttribute("role", "button");
     await expect(postMention.getByLabel("Post mention unavailable")).toBeVisible();
     await postMention.click();
