@@ -57,6 +57,11 @@ Docker Compose owns the Zero runtime. Local Zero uses a named, disposable `zero-
 
 The main entrypoint exports Prisma model types, `PrismaClient`, `TeamRole`, generated Effect Prisma services, and seed helpers. The Zero entrypoints re-export `@rocicorp/zero` plus generated schema and React/server integrations. Drizzle entrypoints re-export `drizzle-orm`, generated schema, Redis cache helpers, `EffectCache`, `EffectLogger`, and `PgDrizzle`.
 
+Keep browser-compatible Zero query and client helpers on `@reintersect/database/zero/internals`.
+Server-only query execution (`executePostgresQuery` and `ZQLDatabase`) belongs to
+`@reintersect/database/zero/server`; re-exporting it from the client internals entrypoint pulls
+Zero's server SQL compiler into source-consuming browser applications.
+
 ## Gotchas
 
 - Migrations are part of the product contract. Do not edit applied migrations casually.

@@ -12,7 +12,7 @@ import type {
   DBTransaction,
   ServerSchema,
 } from "@reintersect/database/zero/internals";
-import { executePostgresQuery, ZQLDatabase } from "@reintersect/database/zero/internals";
+import { executePostgresQuery, ZQLDatabase } from "@reintersect/database/zero/server";
 
 export type { ZQLDatabase };
 

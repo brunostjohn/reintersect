@@ -37,7 +37,7 @@ export default defineConfig({
   },
   plugins: [enhancedImages(), sveltekit(), partytownVite(), bannerPlugin(banner)],
   optimizeDeps: {
-    include: ["@reintersect/ui"],
+    exclude: ["@reintersect/ui"],
   },
   ssr: {
     // react-email (reached through @reintersect/emails source) imports

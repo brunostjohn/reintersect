@@ -35,8 +35,6 @@ export { deepEqual } from "../../node_modules/@rocicorp/zero/out/shared/src/json
 export { createSilentLogContext } from "../../node_modules/@rocicorp/zero/out/shared/src/logging-test-utils";
 export { must } from "../../node_modules/@rocicorp/zero/out/shared/src/must";
 export { stringCompare } from "../../node_modules/@rocicorp/zero/out/shared/src/string-compare";
-export { executePostgresQuery } from "../../node_modules/@rocicorp/zero/out/zero-server/src/pg-query-executor";
-export { ZQLDatabase } from "../../node_modules/@rocicorp/zero/out/zero-server/src/zql-database";
 export {
   makeAddChange,
   makeChildChange,
