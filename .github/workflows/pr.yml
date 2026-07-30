@@ -681,6 +681,7 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           failOnError: true
+          filterChanges: false
           paths: ${{ steps.detect.outputs.svelte_paths }}
       - name: Set up reviewdog 🐶
         uses: reviewdog/action-setup@v1
