@@ -34,6 +34,11 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     watch: false,
+    // These suites run in ~0.4s alone but ~4.4s when the whole workspace's
+    // test tasks run concurrently in CI, against a 5s default. FeatureBase in
+    // particular sat close enough to the line to fail intermittently.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     reporters: isCI ? ["default", "junit"] : ["default"],
     outputFile: isCI ? { junit: "../../test-results/dashboard.xml" } : undefined,
     coverage: {
