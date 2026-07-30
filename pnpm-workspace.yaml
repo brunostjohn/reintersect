@@ -175,7 +175,7 @@ catalog:
   '@tiptap/starter-kit': 3.23.1
   '@tiptap/static-renderer': 3.23.1
   '@tiptap/suggestion': 3.23.1
-  '@turbo/gen': 2.9.15
+  '@turbo/gen': 2.10.5
   '@types/bun': 1.3.12
   '@types/electron-squirrel-startup': 1.0.2
   '@types/pg': 8.16.0
@@ -273,7 +273,7 @@ catalog:
   tsdown: 0.20.1
   tsup: 8.2.4
   tsx: ^4.19.2
-  turbo: 2.9.15
+  turbo: 2.10.5
   typescript: 5.9.3
   typescript-svelte-plugin: 0.3.50
   undici-types: ^7.3.0

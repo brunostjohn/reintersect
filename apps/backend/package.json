@@ -107,7 +107,6 @@
     "@reintersect/rivetkit-effect": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
-    "@reintersect/ui": "workspace:*",
     "@sentry/bun": "catalog:",
     "@sentry/core": "catalog:",
     "@sentry/effect": "catalog:",

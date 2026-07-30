@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsdown",
     "codegen": "pnpm run build",
-    "dev": "email dev --dir src/ --port 4000",
+    "dev": "email dev --dir src/ --port 4100",
     "resend:setup": "email resend setup",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsc --noEmit"

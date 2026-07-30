@@ -91,7 +91,6 @@
     "@sentry/bun": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
     "effect": "catalog:",
-    "@reintersect/ui": "workspace:*",
     "@effect/language-service": "catalog:",
     "@effect/vitest": "catalog:",
     "@vitest/coverage-v8": "catalog:",

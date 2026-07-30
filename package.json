@@ -49,6 +49,7 @@
   },
   "scripts": {
     "build": "turbo run build",
+    "cache:prune": "find .turbo/cache -type f -mtime +14 -delete && turbo daemon restart",
     "clean": "docker compose down -v",
     "commit": "git-cz",
     "containers:up": "docker compose up -d && wait-on tcp:5432 tcp:6379 tcp:7700 http-get://localhost:4848/keepalive",

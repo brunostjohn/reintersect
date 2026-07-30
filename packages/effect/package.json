@@ -115,7 +115,6 @@
     "@axiomhq/js": "catalog:",
     "@axiomhq/logging": "catalog:",
     "@reintersect/database": "workspace:*",
-    "@reintersect/ui": "workspace:*",
     "@tiptap/core": "catalog:",
     "expo-server-sdk": "catalog:",
     "loops": "catalog:",

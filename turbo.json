@@ -6,9 +6,34 @@
     "apiUrl": "https://hhbi4pjzg4r6cdrpy4vx4jdvne0uafqc.lambda-url.eu-west-1.on.aws"
   },
   "ui": "tui",
+  "futureFlags": {
+    "watchUsingTaskInputs": true
+  },
   "tasks": {
     "codegen": {
       "dependsOn": ["^codegen"],
+      "inputs": [
+        "src/**",
+        "static/**",
+        "scripts/**",
+        "makeJsons.ts",
+        "prisma/**",
+        "generatedClient/**",
+        "generatedZero/**",
+        "generatedEffect/**",
+        "generatedDrizzle/**",
+        "tsdown.config.ts",
+        "svelte.config.js",
+        "vite.config.ts",
+        "tsconfig.json",
+        "tsconfig.*.json",
+        "package.json",
+        "!src/**/*.test.*",
+        "!src/**/*.spec.*",
+        "!src/**/__test__/**",
+        "!src/**/*.stories.*",
+        "!**/*.md"
+      ],
       "outputs": [".svelte-kit/**", "dist/**", "dist-extensions/**"],
       "env": ["DATABASE_URL", "SENTRY_AUTH_TOKEN", "APP_DEPLOYMENT_ENV"]
     },
