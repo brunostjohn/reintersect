@@ -178,7 +178,7 @@ jobs:
           github_token: ${{ secrets.github_token }}
           reporter: github-pr-review
           fail_level: error
-          biome_flags: --skip-parse-errors
+          biome_flags: --skip-parse-errors --config-path=./biome.ci.jsonc
 
   build-monorepo:
     name: Build monorepo 🔨

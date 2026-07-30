@@ -1,0 +1,18 @@
+{
+  // CI-only Biome configuration: everything from biome.jsonc plus the
+  // cross-file analyses that are too expensive for the editor/daemon hot
+  // path. Invoked via `pnpm lint:ci` (and the PR lint job).
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "extends": ["./biome.jsonc"],
+  "linter": {
+    "domains": {
+      "project": "recommended",
+      "turborepo": "all"
+    },
+    "rules": {
+      "suspicious": {
+        "noImportCycles": "warn"
+      }
+    }
+  }
+}

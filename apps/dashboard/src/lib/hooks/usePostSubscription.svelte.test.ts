@@ -112,29 +112,29 @@ describe("usePostSubscription", () => {
     cleanup();
   });
 
-  it.each([
-    "client",
-    "server",
-  ] as const)("reports a resolved %s mutation error", async (failedResult) => {
-    const errorResult = {
-      type: "error" as const,
-      error: { type: "zero" as const, message: "Offline" },
-    };
-    const successResult = { type: "success" as const };
-    subscriptionMock.mutate.mockReturnValue({
-      client: Promise.resolve(failedResult === "client" ? errorResult : successResult),
-      server: Promise.resolve(failedResult === "server" ? errorResult : successResult),
-    });
-    const { cleanup, subscription } = createSubscription();
-    const { client, server } = subscription.subscribe();
+  it.each(["client", "server"] as const)(
+    "reports a resolved %s mutation error",
+    async (failedResult) => {
+      const errorResult = {
+        type: "error" as const,
+        error: { type: "zero" as const, message: "Offline" },
+      };
+      const successResult = { type: "success" as const };
+      subscriptionMock.mutate.mockReturnValue({
+        client: Promise.resolve(failedResult === "client" ? errorResult : successResult),
+        server: Promise.resolve(failedResult === "server" ? errorResult : successResult),
+      });
+      const { cleanup, subscription } = createSubscription();
+      const { client, server } = subscription.subscribe();
 
-    await Promise.all([client, server]);
+      await Promise.all([client, server]);
 
-    expect(toastMock.error).toHaveBeenCalledOnce();
-    expect(toastMock.error).toHaveBeenCalledWith(
-      "Something went wrong while subscribing to this conversation.",
-      { description: "Please try again." },
-    );
-    cleanup();
-  });
+      expect(toastMock.error).toHaveBeenCalledOnce();
+      expect(toastMock.error).toHaveBeenCalledWith(
+        "Something went wrong while subscribing to this conversation.",
+        { description: "Please try again." },
+      );
+      cleanup();
+    },
+  );
 });

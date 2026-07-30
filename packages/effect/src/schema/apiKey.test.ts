@@ -134,12 +134,10 @@ describe("getApiKeyMemberId", () => {
     );
   });
 
-  test.each([
-    null,
-    undefined,
-    "{not-json}",
-    '{"access":"read"}',
-  ])("returns null for unscoped or invalid metadata", (metadata) => {
-    expect(getApiKeyMemberId(metadata)).toBeNull();
-  });
+  test.each([null, undefined, "{not-json}", '{"access":"read"}'])(
+    "returns null for unscoped or invalid metadata",
+    (metadata) => {
+      expect(getApiKeyMemberId(metadata)).toBeNull();
+    },
+  );
 });

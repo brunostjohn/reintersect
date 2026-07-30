@@ -26,12 +26,10 @@ describe("reply permalinks", () => {
     });
   });
 
-  it.each([
-    "",
-    "#reply-",
-    "#reply-parent-subreply-",
-    "#legacy-comment-id",
-  ])("ignores unsupported hash %s", (hash) => {
-    expect(parseReplyPermalinkHash(hash)).toBeUndefined();
-  });
+  it.each(["", "#reply-", "#reply-parent-subreply-", "#legacy-comment-id"])(
+    "ignores unsupported hash %s",
+    (hash) => {
+      expect(parseReplyPermalinkHash(hash)).toBeUndefined();
+    },
+  );
 });

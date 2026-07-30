@@ -24,14 +24,12 @@ describe("ReintersectDocumentSchema", () => {
     expect(Schema.decodeUnknownSync(ReintersectDocumentSchema)(submission)).toEqual(submission);
   });
 
-  it.each([
-    Number.NaN,
-    Number.POSITIVE_INFINITY,
-    undefined,
-    () => undefined,
-  ])("rejects a non-JSON value", (value) => {
-    expect(() =>
-      Schema.decodeUnknownSync(ReintersectDocumentSchema)({ ...document, value }),
-    ).toThrow();
-  });
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, undefined, () => undefined])(
+    "rejects a non-JSON value",
+    (value) => {
+      expect(() =>
+        Schema.decodeUnknownSync(ReintersectDocumentSchema)({ ...document, value }),
+      ).toThrow();
+    },
+  );
 });
