@@ -5,7 +5,6 @@
   import { cn } from "@reintersect/ui/utils";
   import { Debounced } from "runed";
   import { workflowIdToIconMap } from "$lib/components/notifications/NotificationItem.svelte";
-  import { useNotificationTargetPrefetch } from "$lib/components/notifications/useNotificationTargetPrefetch.svelte";
   import { DASHBOARD_URL } from "$lib/constants";
 
   interface Props {
@@ -17,8 +16,6 @@
   }
 
   const { notification, closeToast }: Props = $props();
-
-  useNotificationTargetPrefetch(() => notification.redirectUrl);
 
   const Icon = $derived(
     workflowIdToIconMap[(notification.data as Record<string, string>)?.workflow ?? ""],
