@@ -95,7 +95,7 @@ jobs:
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
@@ -206,7 +206,7 @@ jobs:
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
@@ -371,7 +371,7 @@ jobs:
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
@@ -435,10 +435,22 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
-      - name: Cache Docker images 🐳
-        uses: ScribeMD/docker-cache@0.5.0
+      # Org-scoped and needs no key reservation, so the four shards stop racing each
+      # other to save the same key -- which is why this cache never warmed before.
+      # Non-fatal because stickydisk is beta: a failed mount leaves an empty dir and
+      # the install step below refills it, degrading to a cold start, not red CI.
+      #
+      # Deliberately NOT used for the pnpm store. A sticky disk is a separate block
+      # device, so the store would land on a different filesystem from node_modules
+      # and pnpm would fall back from hardlinking to copying every package. Measured
+      # on this PR: install went from 33s to 98s with an identical
+      # "reused 4211, downloaded 0". The store stays on the Actions cache below.
+      - name: Mount Playwright browsers 💾
+        uses: useblacksmith/stickydisk@v1
+        continue-on-error: true
         with:
-          key: docker-${{ runner.os }}-${{ hashFiles('compose.test.yml') }}
+          key: ${{ github.repository }}-playwright-browsers
+          path: /home/runner/.cache/ms-playwright
       - name: Install Node 🌍
         uses: actions/setup-node@v6
         with:
@@ -455,7 +467,7 @@ jobs:
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
@@ -466,43 +478,12 @@ jobs:
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
-      - name: Cache Playwright system dependencies 💾
-        uses: awalsh128/cache-apt-pkgs-action@latest
-        with:
-          packages: >-
-            xvfb fonts-noto-color-emoji fonts-unifont libfontconfig1 libfreetype6
-            xfonts-cyrillic xfonts-scalable fonts-liberation fonts-ipafont-gothic
-            fonts-wqy-zenhei fonts-tlwg-loma-otf fonts-freefont-ttf
-            libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64
-            libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64
-            libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1
-            libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2
-            libavcodec60 libcairo-gobject2 libgdk-pixbuf-2.0-0 libgtk-3-0t64
-            libpangocairo-1.0-0 libx11-xcb1 libxcb-shm0 libxcursor1 libxi6 libxrender1
-            gstreamer1.0-libav gstreamer1.0-plugins-bad gstreamer1.0-plugins-base
-            gstreamer1.0-plugins-good libicu74 libatomic1 libepoxy0 libevent-2.1-7t64
-            libflite1 libgles2 libgstreamer-gl1.0-0 libgstreamer-plugins-bad1.0-0
-            libgstreamer-plugins-base1.0-0 libgstreamer1.0-0 libgtk-4-1
-            libharfbuzz-icu0 libharfbuzz0b libhyphen0 libjpeg-turbo8 liblcms2-2
-            libmanette-0.2-0 libopus0 libpng16-16t64 libsecret-1-0 libvpx9
-            libwayland-client0 libwayland-egl1 libwayland-server0 libwebp7
-            libwebpdemux2 libwoff1 libxml2 libxslt1.1 libx264-164 libavif16
-            libenchant-2-2
-          version: ${{ hashFiles('**/pnpm-lock.yaml') }}-${{ env.ImageOS }}-${{ env.ImageVersion }}
-          execute_install_scripts: true
-      - name: Cache Playwright browsers 💾
-        id: cache-playwright
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-browsers-
-      - name: Install Playwright browsers 🎭
-        if: steps.cache-playwright.outputs.cache-hit != 'true'
-        run: cd apps/dashboard && pnpm playwright install
-      - name: Install Playwright system deps 🎭
-        run: cd apps/dashboard && pnpm playwright install-deps
+      # Installs browsers (a no-op when the sticky disk already has them) and their
+      # apt dependencies in one pass. This replaces a hand-maintained 79-package apt
+      # list whose cache never hit, plus a separate install-deps step that re-ran apt
+      # over the exact same packages.
+      - name: Install Playwright browsers and system deps 🎭
+        run: cd apps/dashboard && pnpm playwright install --with-deps
       - name: Codegen everything 🔨
         run: pnpm codegen
         env:
@@ -559,7 +540,7 @@ jobs:
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
@@ -616,7 +597,7 @@ jobs:
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦

@@ -37,10 +37,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
-      - name: Cache Docker images 🐳
-        uses: ScribeMD/docker-cache@0.5.0
-        with:
-          key: docker-${{ runner.os }}-backend-${{ hashFiles('apps/backend/Dockerfile') }}
       - name: Set up Docker Buildx 🐳
         uses: useblacksmith/setup-docker-builder@v1
       - name: Login to GitHub Container Registry 🔑
@@ -78,7 +74,7 @@ jobs:
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
@@ -199,10 +195,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
-      - name: Cache Docker images 🐳
-        uses: ScribeMD/docker-cache@0.5.0
-        with:
-          key: docker-${{ runner.os }}-worker-${{ hashFiles('apps/background-jobs/Dockerfile') }}
       - name: Set up Docker Buildx 🐳
         uses: useblacksmith/setup-docker-builder@v1
       - name: Login to GitHub Container Registry 🔑
@@ -240,7 +232,7 @@ jobs:
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
@@ -362,10 +354,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
-      - name: Cache Docker images 🐳
-        uses: ScribeMD/docker-cache@0.5.0
-        with:
-          key: docker-${{ runner.os }}-mcp-${{ hashFiles('apps/mcp/Dockerfile') }}
       - name: Set up Docker Buildx 🐳
         uses: useblacksmith/setup-docker-builder@v1
       - name: Login to GitHub Container Registry 🔑
@@ -403,7 +391,7 @@ jobs:
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
@@ -557,7 +545,7 @@ jobs:
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
