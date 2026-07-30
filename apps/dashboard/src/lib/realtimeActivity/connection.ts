@@ -3,11 +3,34 @@ import type {
   ActivityState,
   ActivityStreamEvent,
 } from "@reintersect/effect/schema";
+import { Socket } from "@effect/platform";
+import { RpcClientError } from "@effect/rpc/RpcClientError";
 import { captureException } from "@sentry/sveltekit";
 import { Duration, Effect, Fiber, ManagedRuntime, Stream } from "effect";
 import { RealtimeActivityRPCClient } from "$lib/effect";
 
 const RECONNECT_DELAY = Duration.seconds(1);
+
+const findSocketError = (error: unknown) => {
+  if (Socket.isSocketError(error)) return error;
+  if (!(error instanceof RpcClientError)) return undefined;
+  return Socket.isSocketError(error.cause) ? error.cause : undefined;
+};
+
+/** Socket churn that the connection lifecycle repairs without user action. */
+export const isRecoverableSocketFailure = (error: unknown) => {
+  const socketError = findSocketError(error);
+  if (!socketError) return false;
+  if (socketError.reason === "Read") return true;
+  return (
+    Socket.SocketCloseError.is(socketError) && !Socket.defaultCloseCodeIsError(socketError.code)
+  );
+};
+
+const reportConnectionFailure = (error: unknown) =>
+  Effect.sync(() => {
+    if (!isRecoverableSocketFailure(error)) captureException(error);
+  });
 
 type ActivityClient = Effect.Effect.Success<typeof RealtimeActivityRPCClient>;
 
@@ -82,10 +105,12 @@ export class RealtimeActivityConnection {
       return yield* effect(client);
     });
     this.#commandQueue = this.#commandQueue
-      .then(() => this.#runtime.runPromise(runCommand()))
+      .then(() =>
+        runCommand().pipe(Effect.catchAll(reportConnectionFailure), this.#runtime.runPromise),
+      )
       .then(() => undefined)
-      .catch((error: unknown) => {
-        captureException(error);
+      .catch((defect: unknown) => {
+        captureException(defect);
       });
 
     return true;
@@ -112,11 +137,7 @@ export class RealtimeActivityConnection {
     });
     this.#listenFiber = this.#runtime.runFork(
       listen().pipe(
-        Effect.catchAll((error) =>
-          Effect.sync(() => {
-            captureException(error);
-          }),
-        ),
+        Effect.catchAll(reportConnectionFailure),
         Effect.ensuring(Effect.sync(() => this.#handleStreamClosed(generation))),
       ),
     );
