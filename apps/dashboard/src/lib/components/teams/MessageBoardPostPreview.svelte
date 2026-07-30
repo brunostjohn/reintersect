@@ -126,7 +126,7 @@
               <HighCommenters {post} />
             {/if}
             {#if presence.viewerCount > 0}
-              <HereIndicator count={presence.viewerCount} />
+              <HereIndicator count={presence.viewerCount} class="text-xs" />
             {/if}
           </div>
           {#if post.reactions.length > 0 && (post.commentCount > 0 || presence.viewerCount > 0)}

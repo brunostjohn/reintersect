@@ -107,7 +107,7 @@
                   autofocus: false,
                 }}
                 type="comments"
-                class="mb-1 mt-1 pl-8"
+                class="mb-1 mt-1 pl-8 text-sm sm:text-base"
               />
             {/if}
 
