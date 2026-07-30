@@ -9,7 +9,7 @@
   "tasks": {
     "codegen": {
       "dependsOn": ["^codegen"],
-      "outputs": ["dist/**", "dist-extensions/**"],
+      "outputs": [".svelte-kit/**", "dist/**", "dist-extensions/**"],
       "env": ["DATABASE_URL", "SENTRY_AUTH_TOKEN", "APP_DEPLOYMENT_ENV"]
     },
     "db:generate:prod": {
