@@ -34,11 +34,53 @@ pnpm --filter @reintersect/ui build
 
 ## Typechecking
 
-SvelteKit apps use `svelte-fast-check --incremental` locally and `svelte-check` in CI. Non-Svelte packages use `tsgo --noEmit` locally and `tsc --noEmit` in CI.
+Svelte packages use `svelte-check` locally and in CI (svelte-fast-check is retired, and
+`svelte-check --incremental` is unusable here: SvelteKit tsconfigs live in `.svelte-kit/`, so
+package sources sit outside the root directory and incremental mode silently loads partial
+programs). Non-Svelte packages use `tsgo --noEmit` locally and in CI: the `tsgo` bin ships
+with the `@reintersect/effect-tsgo` root devDependency and launches the platform package's
+Effect-patched TypeScript 7 native binary directly (Effect language service and macOS realpath
+fix included), so fresh installs need no patch step. The `@effect/language-service` plugin is
+declared once in `@reintersect/typescript-config/base.json`; Effect suggestions and warnings
+are advisory (they never fail the exit code), while error-severity diagnostics fail the check.
+The `typescript` catalog alias (`@typescript/typescript6`) remains only for JS-API consumers —
+`svelte-check`, `svelte2tsx`, the Svelte language server, and the fallback tsserver — and its
+`tsc6` bin is no longer invoked anywhere.
+
+In Cursor, `js/ts.experimental.useTsgo` routes `.ts` files to the patched native compiler as
+the sole TypeScript language server; `.svelte` files use the workspace-pinned
+`svelte-language-server` on TypeScript 6. After upgrading `@typescript/native`, re-run
+`pnpm exec effect-tsgo patch`.
+
+Workspace packages export TypeScript source directly (`exports` point at `src/`), so the dev
+loop performs no dist builds: editors and checkers resolve stable source files, `bun --watch`
+and Vite pick up package changes without a rebuild step, and `codegen` only produces genuinely
+generated artifacts (Prisma/Zero clients, the ui emoji indexes). `dist` is built only for npm
+publishing (`sdk`, `facehash`) and deploy bundles.
+
+## Typecheck benchmarks (2026-07-28 overhaul)
+
+Measured on the `bruno/unfucking-devex` branch (M-series MacBook Pro; A = before,
+B = source-first exports on the old checker, C = source-first + the fork tsgo toolchain):
+
+| Lane | A (before) | B (source-first) | C (tsgo toolchain) |
+| --- | --- | --- | --- |
+| backend full typecheck | 3.2s (tsc 5.9) | 3.2s | **0.45s** (fork tsgo, drift-free) |
+| dashboard tsc program | 5.4s / 1.7 GB | **2.6s / 1.26 GB** | n/a (tsgo lane) |
+| dashboard svelte-check | 11s (6.7k files) | 15s (10.4k files, ui/tiptap source now checked) | 15s |
+| ui svelte-check | 5s | 5s | 5s |
+| effect no-op rebuild | 8s, renames chunks | n/a — dev loop builds nothing | n/a |
+
+The editor-side wins are structural rather than benchmarked: package rebuilds no longer
+exist in the dev loop, so the tsserver/svelte-LS cache-invalidation storms (measured at
+715 MB → 1.1 GB RSS per rebuild before) are gone by construction.
 
 ## Formatting and linting
 
-Biome enforces formatting, linting, and import order. `pnpm lint` and `pnpm format` both write fixes. Biome info diagnostics are non-blocking unless explicitly requested.
+Biome enforces formatting, linting, and import order. `pnpm lint` and `pnpm format` both write
+fixes. Cross-file analysis (the `project` domain and `noImportCycles`) runs only in CI via
+`pnpm lint:ci` (`biome.ci.jsonc`); the editor and `pnpm lint:check` stay on cheap per-file rules.
+Prune the local turbo cache occasionally with `pnpm cache:prune`. Biome info diagnostics are non-blocking unless explicitly requested.
 
 ## Git
 
