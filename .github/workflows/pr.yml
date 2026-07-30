@@ -691,32 +691,54 @@ jobs:
         run: |
           failed=0
 
+          mkdir -p .tsc-logs
+
+          # Each project is an independent program, so they compile
+          # concurrently - this step is the long pole across ~30 tsconfigs.
+          # reviewdog stays serial on purpose: concurrent reporters race each
+          # other posting review comments to the same pull request.
+          pids=()
+          projects=()
           while IFS= read -r project; do
+            projects+=("$project")
+            pnpm exec tsc --noEmit --project "$project" --pretty false \
+              > ".tsc-logs/$(echo "$project" | tr '/' '_').log" 2>&1 &
+            pids+=("$!")
+          done < ts-projects.txt
+
+          tsc_statuses=()
+          for pid in "${pids[@]}"; do
+            set +e
+            wait "$pid"
+            tsc_statuses+=("$?")
+            set -e
+          done
+
+          for index in "${!projects[@]}"; do
+            project="${projects[$index]}"
+
             echo "::group::Typecheck $project"
 
             set +e
-            pnpm exec tsc --noEmit --project "$project" --pretty false 2>&1 \
-              | reviewdog \
-                  -f=tsc \
-                  -name="TypeScript typechecks 📝 ($project)" \
-                  -reporter=github-pr-review \
-                  -filter-mode=added \
-                  -level=error \
-                  -fail-level=error \
-                  -tee
-            statuses=("${PIPESTATUS[@]}")
-            tsc_status=${statuses[0]}
-            reviewdog_status=${statuses[1]}
+            reviewdog \
+                -f=tsc \
+                -name="TypeScript typechecks 📝 ($project)" \
+                -reporter=github-pr-review \
+                -filter-mode=added \
+                -level=error \
+                -fail-level=error \
+                -tee < ".tsc-logs/$(echo "$project" | tr '/' '_').log"
+            reviewdog_status=$?
             set -e
 
-            echo "tsc exited with $tsc_status; reviewdog exited with $reviewdog_status"
+            echo "tsc exited with ${tsc_statuses[$index]}; reviewdog exited with $reviewdog_status"
 
             if [ "$reviewdog_status" -ne 0 ]; then
               failed=1
             fi
 
             echo "::endgroup::"
-          done < ts-projects.txt
+          done
 
           echo "failed=$failed" >> "$GITHUB_OUTPUT"
       - name: Fail if typechecks failed 📝
