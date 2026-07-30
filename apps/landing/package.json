@@ -15,7 +15,7 @@
     "sync": "svelte-kit sync",
     "test": "vitest run --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests",
-    "typecheck": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
+    "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "typecheck:ci": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "devDependencies": {
@@ -24,8 +24,8 @@
     "@lucide/svelte": "catalog:",
     "@prisma/adapter-pg": "catalog:",
     "@qwik.dev/partytown": "catalog:",
-    "@reintersect/background-jobs": "workspace:*",
     "@reintersect/database": "workspace:*",
+    "@reintersect/background-jobs": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
@@ -62,10 +62,10 @@
     "@vercel/analytics": "catalog:",
     "@vercel/speed-insights": "catalog:",
     "botid": "^1.5.10",
-    "ioredis": "catalog:",
     "resend": "catalog:",
     "svelte-meta-tags": "catalog:",
     "torph": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "ioredis": "catalog:"
   }
 }

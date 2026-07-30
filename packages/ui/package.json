@@ -20,7 +20,7 @@
     "sync": "svelte-kit sync",
     "test": "vitest run --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests",
-    "typecheck": "svelte-kit sync && svelte-fast-check --incremental --project ./.svelte-kit/tsconfig.json",
+    "typecheck": "svelte-kit sync && svelte-check --tsconfig ./.svelte-kit/tsconfig.json",
     "typecheck:ci": "svelte-kit sync && svelte-check --tsconfig ./.svelte-kit/tsconfig.json",
     "make-jsons": "bun run --bun makeJsons.ts"
   },

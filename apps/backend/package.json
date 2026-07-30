@@ -19,8 +19,8 @@
     "loops:delete:all": "APP_STAGE=production bun run scripts/deleteAllLoopsContacts.ts",
     "test": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev -- vitest",
     "test:ci": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- vitest",
-    "typecheck": "tsc --noEmit",
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit"
   },
   "dependencies": {
     "@better-auth/core": "catalog:",
@@ -101,6 +101,7 @@
     "@reintersect/background-jobs": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/emails": "workspace:*",
     "@reintersect/rivetkit-effect": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
@@ -123,7 +124,6 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/turndown": "^5.0.5",
-    "@typescript/native-preview": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "ai": "catalog:",
     "arktype": "catalog:",

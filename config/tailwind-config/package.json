@@ -3,12 +3,13 @@
   "module": "index.ts",
   "type": "module",
   "scripts": {
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck:ci": "tsgo --noEmit"
   },
   "peerDependencies": {
     "typescript": "catalog:"
   },
   "devDependencies": {
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "typescript": "catalog:"
   },

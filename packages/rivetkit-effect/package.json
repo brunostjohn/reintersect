@@ -20,7 +20,7 @@
     "test": "vitest run --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests",
     "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck:ci": "tsgo --noEmit"
   },
   "keywords": [],
   "author": "",
@@ -30,15 +30,15 @@
     "rivetkit": "catalog:"
   },
   "dependencies": {
-    "@standard-schema/spec": "catalog:",
     "effect": "catalog:",
-    "rivetkit": "catalog:"
+    "rivetkit": "catalog:",
+    "@standard-schema/spec": "catalog:"
   },
   "devDependencies": {
     "@hono/node-server": "^1.14.0",
     "@hono/node-ws": "^1.1.0",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
-    "@typescript/native-preview": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "effect": "catalog:",
     "rivetkit": "catalog:",

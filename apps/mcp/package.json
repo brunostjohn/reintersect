@@ -15,8 +15,8 @@
     "deploy": "mcp-use deploy -p src/",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
-    "typecheck": "tsc --noEmit",
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit"
   },
   "dependencies": {
     "ioredis": "catalog:",
@@ -59,6 +59,7 @@
     "@reintersect/background-jobs": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/emails": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",

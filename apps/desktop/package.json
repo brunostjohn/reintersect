@@ -20,8 +20,8 @@
     "start": "electron-forge start",
     "test": "vitest run --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests",
-    "typecheck": "tsc --noEmit",
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit"
   },
   "peerDependencies": {
     "better-auth": "catalog:",
@@ -58,11 +58,11 @@
     "@infisical/cli": "catalog:",
     "@reintersect/backend": "workspace:*",
     "@reintersect/database": "workspace:*",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/vite-plugin": "^3.5.0",
     "@types/electron-squirrel-startup": "catalog:",
     "@types/tough-cookie": "^4.0.5",
-    "@typescript/native-preview": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "better-auth": "catalog:",
     "better-call": "catalog:",
@@ -83,7 +83,6 @@
   "dependencies": {
     "@egoist/tipc": "catalog:",
     "@electron-toolkit/preload": "^3.0.2",
-    "@reintersect/effect": "workspace:*",
     "@sentry/electron": "^6.6.0",
     "conf": "^15.1.0",
     "electron-serve": "^2.1.1",
@@ -91,7 +90,8 @@
     "electron-store": "^10.1.0",
     "tough-cookie": "^6.0.0",
     "update-electron-app": "catalog:",
-    "zod": "^4.4.3"
+    "zod": "^4.4.3",
+    "@reintersect/effect": "workspace:*"
   },
   "exports": {
     "./auth": {

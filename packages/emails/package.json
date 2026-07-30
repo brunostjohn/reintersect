@@ -8,7 +8,7 @@
     "dev": "email dev --dir src/ --port 4100",
     "resend:setup": "email resend setup",
     "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck:ci": "tsgo --noEmit"
   },
   "keywords": [],
   "author": "",
@@ -22,10 +22,10 @@
   },
   "devDependencies": {
     "@react-email/ui": "catalog:",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@typescript/native-preview": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-email": "catalog:",

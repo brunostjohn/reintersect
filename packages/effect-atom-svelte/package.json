@@ -9,7 +9,7 @@
     "build": "vite build && npm run prepack",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-    "typecheck": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
+    "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "typecheck:ci": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "format": "biome format --write .",
     "lint": "biome lint --write .",

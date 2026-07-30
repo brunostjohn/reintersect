@@ -16,19 +16,19 @@
     "test": "vitest run --config vitest.config.ts",
     "test:ci": "vitest run --config vitest.config.ts",
     "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck:ci": "tsgo --noEmit"
   },
   "dependencies": {
     "@effect/platform": "catalog:",
-    "@effect/platform-bun": "catalog:",
     "@reintersect/sdk": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "@effect/platform-bun": "catalog:"
   },
   "devDependencies": {
     "@effect/language-service": "catalog:",
     "@effect/vitest": "catalog:",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
-    "@typescript/native-preview": "catalog:",
     "bun-types": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

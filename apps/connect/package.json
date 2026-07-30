@@ -11,7 +11,7 @@
     "test:ci": "vitest run --passWithNoTests",
     "dev": "APP_ENV=development APP_STAGE=local-dev infisical run --env=dev -- bun run --watch src/index.ts",
     "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck:ci": "tsgo --noEmit"
   },
   "peerDependencies": {
     "@effect/platform": "catalog:",
@@ -33,11 +33,11 @@
     "@paralleldrive/cuid2": "catalog:",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/bun": "catalog:",
     "@sentry/effect": "catalog:",
     "@types/bun": "catalog:",
-    "@typescript/native-preview": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "chat": "^4.24.0",
     "effect": "catalog:",

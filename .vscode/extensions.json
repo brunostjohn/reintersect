@@ -3,7 +3,6 @@
     "infracost.infracost",
     "biomejs.biome",
     "hashicorp.terraform",
-    "esbenp.prettier-vscode",
     "yoavbls.pretty-ts-errors",
     "Prisma.prisma",
     "svelte.svelte-vscode",
@@ -16,5 +15,10 @@
     "typescriptteam.native-preview",
     "graphite.gti-vscode",
     "SocketSecurity.vscode-socket-security"
+  ],
+  "unwantedRecommendations": [
+    "esbenp.prettier-vscode",
+    "dbaeumer.vscode-eslint",
+    "leonardssh.vscord"
   ]
 }

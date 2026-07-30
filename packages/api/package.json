@@ -38,7 +38,7 @@
     "test": "node scripts/verifyTsconfig.mjs && vitest run --config vitest.config.ts",
     "test:ci": "node scripts/verifyTsconfig.mjs && vitest run --config vitest.config.ts",
     "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck:ci": "tsgo --noEmit"
   },
   "dependencies": {
     "@effect/platform": "catalog:",
@@ -47,8 +47,8 @@
   "devDependencies": {
     "@effect/language-service": "catalog:",
     "@effect/vitest": "catalog:",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
-    "@typescript/native-preview": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

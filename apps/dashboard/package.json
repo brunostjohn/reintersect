@@ -28,9 +28,9 @@
     "sync": "svelte-kit sync",
     "test": "vitest run --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests",
-    "typecheck": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
+    "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "typecheck:ci": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "typecheck:e2e": "tsc --noEmit -p e2e/tsconfig.json",
+    "typecheck:e2e": "tsgo --noEmit -p e2e/tsconfig.json",
     "generate-pwa-assets": "pwa-assets-generator"
   },
   "dependencies": {
@@ -77,6 +77,7 @@
     "@reintersect/desktop": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/effect-atom-svelte": "workspace:*",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/facehash": "workspace:*",
     "@reintersect/frecency": "workspace:*",
     "@reintersect/rivetkit-svelte": "workspace:*",

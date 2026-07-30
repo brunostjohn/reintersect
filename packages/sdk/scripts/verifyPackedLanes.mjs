@@ -1,12 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
 const distDirectory = fileURLToPath(new URL("../dist/", import.meta.url));
-const typescriptBin = fileURLToPath(new URL("../node_modules/typescript/bin/tsc", import.meta.url));
+const require = createRequire(import.meta.url);
+const tsgoManifestPath = require.resolve("@reintersect/effect-tsgo/package.json");
+const tsgoBin = join(dirname(tsgoManifestPath), require(tsgoManifestPath).bin.tsgo);
 
 const asyncTypeScript = `/** @jsxImportSource @reintersect/sdk */
 import { Bold, type ReintersectElement } from "@reintersect/sdk";
@@ -107,7 +110,7 @@ const verifyConsumer = async ({ effect, name, runtime, source }) => {
     execFileSync(
       process.execPath,
       [
-        typescriptBin,
+        tsgoBin,
         "--jsx",
         "react-jsx",
         "--lib",

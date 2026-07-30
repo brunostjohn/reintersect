@@ -22,13 +22,15 @@
     "strict": true,
     "target": "ES2022",
     "types": [],
-    "allowImportingTsExtensions": true,
     "noEmit": true,
     "noUncheckedSideEffectImports": false,
     "plugins": [
       {
-        "name": "@effect/language-service"
+        "name": "@effect/language-service",
+        "ignoreEffectSuggestionsInTscExitCode": true,
+        "ignoreEffectWarningsInTscExitCode": true
       }
-    ]
+    ],
+    "allowImportingTsExtensions": true
   }
 }

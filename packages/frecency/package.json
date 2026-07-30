@@ -10,11 +10,11 @@
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck:ci": "tsgo --noEmit"
   },
   "devDependencies": {
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
-    "@typescript/native-preview": "catalog:",
     "bun-types": "latest",
     "tsdown": "catalog:",
     "typescript": "catalog:"

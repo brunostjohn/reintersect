@@ -692,7 +692,7 @@ jobs:
         run: |
           failed=0
 
-          mkdir -p .tsc-logs
+          mkdir -p .tsgo-logs
 
           # Each project is an independent program, so they compile
           # concurrently - this step is the long pole across ~30 tsconfigs.
@@ -702,16 +702,16 @@ jobs:
           projects=()
           while IFS= read -r project; do
             projects+=("$project")
-            pnpm exec tsc --noEmit --project "$project" --pretty false \
-              > ".tsc-logs/$(echo "$project" | tr '/' '_').log" 2>&1 &
+            pnpm exec tsgo --noEmit --project "$project" --pretty false \
+              > ".tsgo-logs/$(echo "$project" | tr '/' '_').log" 2>&1 &
             pids+=("$!")
           done < ts-projects.txt
 
-          tsc_statuses=()
+          tsgo_statuses=()
           for pid in "${pids[@]}"; do
             set +e
             wait "$pid"
-            tsc_statuses+=("$?")
+            tsgo_statuses+=("$?")
             set -e
           done
 
@@ -728,11 +728,11 @@ jobs:
                 -filter-mode=added \
                 -level=error \
                 -fail-level=error \
-                -tee < ".tsc-logs/$(echo "$project" | tr '/' '_').log"
+                -tee < ".tsgo-logs/$(echo "$project" | tr '/' '_').log"
             reviewdog_status=$?
             set -e
 
-            echo "tsc exited with ${tsc_statuses[$index]}; reviewdog exited with $reviewdog_status"
+            echo "tsgo exited with ${tsgo_statuses[$index]}; reviewdog exited with $reviewdog_status"
 
             if [ "$reviewdog_status" -ne 0 ]; then
               failed=1

@@ -9,7 +9,7 @@
     "studio": "remotion studio",
     "upgrade": "remotion upgrade",
     "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck:ci": "tsgo --noEmit"
   },
   "keywords": [],
   "author": "",
@@ -45,12 +45,12 @@
   },
   "devDependencies": {
     "@babel/parser": "^7.29.0",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/web": "catalog:",
-    "@typescript/native-preview": "catalog:",
     "typescript": "catalog:"
   }
 }

@@ -15,7 +15,7 @@
     "test:ci": "vitest run --passWithNoTests",
     "dev": "APP_ENV=development MEILISEARCH_URL=http://localhost:7700 AXIOM_DATASET=dev-reintersect-worker REINTERSECT_WORKER=1 APP_STAGE=local-dev infisical run --env=dev -- bun run --watch src/index.ts",
     "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsc --noEmit"
+    "typecheck:ci": "tsgo --noEmit"
   },
   "keywords": [],
   "author": "",
@@ -106,6 +106,7 @@
     "@prisma/instrumentation": "catalog:",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/emails": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/bun": "catalog:",
@@ -115,7 +116,6 @@
     "@tiptap/core": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@typescript/native-preview": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "ai": "catalog:",
     "bullmq": "catalog:",

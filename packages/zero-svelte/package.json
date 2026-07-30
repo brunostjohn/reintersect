@@ -44,7 +44,6 @@
     "@tanstack/query-core": "catalog:",
     "@tanstack/svelte-query": "catalog:",
     "@types/node": "^20.19.43",
-    "@typescript/native-preview": "catalog:",
     "jsdom": "catalog:",
     "svelte": "catalog:",
     "svelte-check": "catalog:",

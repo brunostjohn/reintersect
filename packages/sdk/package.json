@@ -44,7 +44,7 @@
     "test": "node scripts/verifyTsconfig.mjs && vitest run",
     "test:ci": "node scripts/verifyTsconfig.mjs && vitest run",
     "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsc --noEmit",
+    "typecheck:ci": "tsgo --noEmit",
     "verify:documentation": "node scripts/verifyDocumentation.mjs"
   },
   "keywords": [
@@ -85,14 +85,14 @@
     "@effect/platform": "catalog:",
     "@effect/vitest": "catalog:",
     "@reintersect/api": "workspace:*",
+    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/jsx": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
-    "@typescript/native-preview": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "effect": "catalog:",
     "publint": "catalog:",
     "tsdown": "0.20.1",
-    "typescript": "catalog:",
+    "typescript": "5.9.3",
     "vitest": "catalog:"
   }
 }
