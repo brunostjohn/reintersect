@@ -354,7 +354,16 @@ test.describe("Composer TipTap menus", () => {
 
     await textbox.pressSequentially("@former");
     await expect(suggestions.getByText("Former Post", { exact: true })).toBeVisible();
-    await adminPage.keyboard.press("ArrowDown");
+    // pressSequentially runs a debounced search per keystroke, and every result
+    // that lands resets the highlighted option to the first item. Matching hits
+    // are visible before the last search settles, so a plain ArrowDown can be
+    // undone by a later result and Enter then re-commits the circle. Retry
+    // until the post really is highlighted.
+    const highlighted = suggestions.locator('[aria-selected="true"]');
+    await expect(async () => {
+      await adminPage.keyboard.press("ArrowDown");
+      await expect(highlighted).toHaveAttribute("data-mention-id", "missing-post");
+    }).toPass();
     await adminPage.keyboard.press("Enter");
     const postMention = adminPage.getByLabel("Post mention: Former Post", { exact: true });
     await expect(postMention).not.toHaveAttribute("role", "button");
