@@ -659,7 +659,7 @@ jobs:
           #   - packages/database (generated code)
           # Note: packages/tiptap IS included here (it's in both)
           : > ts-projects.txt
-          for tsconfig in $(find apps packages -maxdepth 2 -name 'tsconfig.json' | sort); do
+          for tsconfig in $(find apps packages -maxdepth 3 -name 'tsconfig.json' -not -path '*/.svelte-kit/*' -not -path '*/node_modules/*' | sort); do
             dir="$(dirname "$tsconfig")"
             # Skip excluded directories
             if [ "$dir" = "packages/database" ]; then

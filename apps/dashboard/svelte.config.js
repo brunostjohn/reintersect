@@ -38,7 +38,7 @@ const config = {
       config: (c) => {
         c.extends = ["../../../tsconfig.json", "@reintersect/typescript-config/base.json"];
 
-        c.disableSizeLimit = true;
+        c.compilerOptions.disableSizeLimit = true;
 
         c.compilerOptions.types = [];
 
@@ -52,12 +52,7 @@ const config = {
 
         c.compilerOptions.emitDeclarationOnly = true;
 
-        c.compilerOptions.paths = {
-          ...c.compilerOptions.paths,
-          "$e2e/*": ["../e2e/*"],
-        };
-
-        c.plugins = [
+        c.compilerOptions.plugins = [
           {
             name: "@effect/language-service",
           },
@@ -115,7 +110,8 @@ const config = {
           "../vite.config.ts",
         ];
 
-        c.include = [...c.include, "../scripts/generateEmojiColourMaps.ts", "../e2e/**/*.ts"];
+        // e2e is checked by e2e/tsconfig.json (typecheck:e2e), not the app program.
+        c.include = [...c.include, "../scripts/generateEmojiColourMaps.ts"];
       },
     },
   },

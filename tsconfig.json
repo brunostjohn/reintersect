@@ -20,7 +20,6 @@
     { "path": "packages/sdk-playground" },
     { "path": "packages/drizzle-prisma-generator" },
     { "path": "packages/tiptap" },
-    { "path": "packages/ui-react-native" },
     { "path": "packages/emails" },
     { "path": "packages/facehash" },
     { "path": "packages/zero" },
