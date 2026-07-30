@@ -176,3 +176,9 @@ const assertDeclarationBudget = async (name) => {
 };
 
 await Promise.all([assertDeclarationBudget("effect/index"), assertDeclarationBudget("index")]);
+
+// The dts pipeline emits declaration/JS siblings in place next to api/jsx/sdk
+// sources and reads them back mid-build. Left behind, they shadow the .ts
+// sources under Vite/Vitest (extensionless relative imports resolve .js
+// first), silently running stale code in consumers' tests. Sweep them once
+// the build no longer needs them.

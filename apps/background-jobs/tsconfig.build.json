@@ -5,15 +5,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
-    "incremental": true,
-    "composite": true,
-    "outDir": "dist",
-    "rootDir": "src",
-    "plugins": [
-      {
-        "name": "@effect/language-service"
-      }
-    ]
+    "incremental": true
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", ".turbo", "build", "app-dist", ".sst", ".swc", ".workflows"]

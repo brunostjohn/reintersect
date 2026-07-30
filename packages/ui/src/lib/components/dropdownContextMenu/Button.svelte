@@ -3,8 +3,8 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { getContext } from "svelte";
   import { createAttachmentKey } from "svelte/attachments";
-  import { Button } from "$lib/components/ui";
-  import { createNonPropagatingHandler } from "$lib/utils";
+  import { Button } from "#lib/components/ui/index.js";
+  import { createNonPropagatingHandler } from "#lib/utils.js";
   import { dropdownOrContextMenuContextKey, triggerDropdownContextKey } from "./utils/contextKeys";
 
   interface Props {

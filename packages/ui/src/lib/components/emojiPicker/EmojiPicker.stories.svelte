@@ -1,8 +1,8 @@
 <script lang="ts" module>
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { toast } from "svelte-sonner";
-  import EmojiPicker from "$lib/components/emojiPicker/EmojiPicker.svelte";
-  import { Button, Popover, Toaster, Tooltip } from "$lib/components/ui";
+  import EmojiPicker from "#lib/components/emojiPicker/EmojiPicker.svelte";
+  import { Button, Popover, Toaster, Tooltip } from "#lib/components/ui/index.js";
 
   const { Story } = defineMeta({
     title: "EmojiPicker",

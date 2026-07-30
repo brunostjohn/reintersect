@@ -1,8 +1,8 @@
 <script lang="ts">
   import { Select as SelectPrimitive, type WithoutChild } from "bits-ui";
-  import SelectScrollDownButton from "$lib/components/ui/select/select-scroll-down-button.svelte";
-  import SelectScrollUpButton from "$lib/components/ui/select/select-scroll-up-button.svelte";
-  import { cn } from "$lib/utils.js";
+  import SelectScrollDownButton from "#lib/components/ui/select/select-scroll-down-button.svelte";
+  import SelectScrollUpButton from "#lib/components/ui/select/select-scroll-up-button.svelte";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

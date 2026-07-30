@@ -3,9 +3,9 @@ import type {
   Emoji,
   EmojiCategory,
   EmojiMartData,
-} from "$lib/components/emojiPicker/types";
+} from "#lib/components/emojiPicker/types.js";
 import { Array, pipe } from "effect";
-import { getEmojiCategoryPrettyName } from "$lib/components/emojiPicker/utils";
+import { getEmojiCategoryPrettyName } from "#lib/components/emojiPicker/utils.js";
 
 export const SECTION_HEADER_HEIGHT = 32;
 export const DEFAULT_COLUMN_COUNT = 9;

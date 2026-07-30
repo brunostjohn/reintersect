@@ -1,7 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "declarationMap": false,
     "paths": {
       "@/*": ["../jsx/src/*"],
       "@api/*": ["../api/src/*"],
@@ -17,7 +16,7 @@
       "@reintersect/sdk/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"],
       "@reintersect/sdk/jsx-runtime": ["./src/jsx-runtime.ts"]
     },
-    "sourceMap": false
-  },
-  "references": []
+    "sourceMap": false,
+    "allowImportingTsExtensions": false
+  }
 }

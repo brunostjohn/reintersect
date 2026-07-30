@@ -6,10 +6,10 @@
     SIDEBAR_COOKIE_NAME,
     SIDEBAR_WIDTH,
     SIDEBAR_WIDTH_ICON,
-  } from "$lib/components/ui/sidebar/constants.js";
-  import { setSidebar } from "$lib/components/ui/sidebar/context.svelte.js";
-  import * as Tooltip from "$lib/components/ui/tooltip/index.js";
-  import { cn } from "$lib/utils.js";
+  } from "#lib/components/ui/sidebar/constants.js";
+  import { setSidebar } from "#lib/components/ui/sidebar/context.svelte.js";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.js";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

@@ -24,22 +24,6 @@ const config = {
 
         c.compilerOptions.types = [];
 
-        c.compilerOptions.composite = true;
-
-        c.compilerOptions.declaration = true;
-
-        c.compilerOptions.declarationMap = true;
-
-        c.compilerOptions.noEmit = false;
-
-        c.compilerOptions.emitDeclarationOnly = true;
-
-        c.references = [
-          {
-            path: "../../../config/tailwind-config",
-          },
-        ];
-
         c.exclude = [
           ...c.exclude,
           "../node_modules",

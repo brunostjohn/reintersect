@@ -1,4 +1,4 @@
-import type { EmojiCategory } from "$lib/components/emojiPicker/types";
+import type { EmojiCategory } from "#lib/components/emojiPicker/types.js";
 import { createContext } from "svelte";
 
 interface EmojiPickerNavigationContext {

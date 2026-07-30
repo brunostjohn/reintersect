@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { WithElementRef } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
-  import { useSidebar } from "$lib/components/ui/sidebar/context.svelte.js";
-  import { cn } from "$lib/utils.js";
+  import { useSidebar } from "#lib/components/ui/sidebar/context.svelte.js";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

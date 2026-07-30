@@ -1,9 +1,9 @@
 import type * as Atom from "@effect-atom/atom/Atom";
 import type * as Registry from "@effect-atom/atom/Registry";
-import type { AtomStore } from "$lib/hooks/storeRegistry";
+import type { AtomStore } from "#lib/hooks/storeRegistry.js";
 import { extract, type MaybeGetter } from "runed";
 import { createSubscriber } from "svelte/reactivity";
-import { makeStore } from "$lib/hooks/makeStore";
+import { makeStore } from "#lib/hooks/makeStore.js";
 
 export class UseStoreStore<A> {
   #atom: Atom.Atom<A>;

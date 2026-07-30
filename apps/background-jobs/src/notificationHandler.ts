@@ -13,7 +13,7 @@ export const NotificationsLive = Layer.scopedDiscard(
     yield* makeNotificationWorker<LayersProvidedByMainLive | NotificationsOnWorker>(
       processQueuedNotificationJob,
     );
-    yield* Effect.never;
+    return yield* Effect.never;
   }).pipe(Effect.withSpan("notifications.layer")),
 );
 

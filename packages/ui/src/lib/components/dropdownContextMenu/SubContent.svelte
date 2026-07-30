@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { whichOne } from "$lib/components/dropdownContextMenu/utils/validateContext";
-  import { ContextMenu, Dropdown } from "$lib/components/ui";
-  import { COMPACT_MENU_CONTENT_CLASS } from "$lib/components/ui/menuAppearance";
-  import { cn } from "$lib/utils";
+  import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
+  import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
+  import { COMPACT_MENU_CONTENT_CLASS } from "#lib/components/ui/menuAppearance.js";
+  import { cn } from "#lib/utils.js";
 
   const contextOrDropdown = whichOne();
 

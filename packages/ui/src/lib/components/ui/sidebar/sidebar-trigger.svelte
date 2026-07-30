@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { ComponentProps } from "svelte";
   import PanelLeft from "@lucide/svelte/icons/panel-left";
-  import { Button } from "$lib/components/ui/button/index.js";
-  import { useSidebar } from "$lib/components/ui/sidebar/context.svelte.js";
-  import { cn } from "$lib/utils.js";
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { useSidebar } from "#lib/components/ui/sidebar/context.svelte.js";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

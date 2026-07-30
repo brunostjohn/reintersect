@@ -26,17 +26,17 @@
   },
   "license": "Apache-2.0",
   "devDependencies": {
-    "@typescript/native-preview": "catalog:",
     "@arethetypeswrong/cli": "^0.15.3",
+    "@reintersect/typescript-config": "workspace:*",
     "@types/node": "^20.12.7",
+    "@typescript/native-preview": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "@vitest/ui": "catalog:",
     "dprint": "^0.45.1",
     "prisma": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "@reintersect/typescript-config": "workspace:*"
+    "vitest": "catalog:"
   },
   "keywords": [
     "drizzle",

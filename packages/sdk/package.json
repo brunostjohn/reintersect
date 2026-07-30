@@ -37,7 +37,6 @@
   },
   "scripts": {
     "build": "node scripts/prepareBuild.mjs && tsdown && node scripts/finalizeBuild.mjs && node scripts/verifyPackedLanes.mjs && node scripts/verifyDocumentation.mjs",
-    "codegen": "pnpm run build",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "prepack": "pnpm run build",

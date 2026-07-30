@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Emoji } from "$lib/components/emojiPicker/types";
-  import { emojiFrecency } from "$lib/components/emojiPicker/EmojiPicker.svelte";
+  import type { Emoji } from "#lib/components/emojiPicker/types.js";
+  import { emojiFrecency } from "#lib/components/emojiPicker/EmojiPicker.svelte";
 
   interface Props {
     searchResults: Emoji[];

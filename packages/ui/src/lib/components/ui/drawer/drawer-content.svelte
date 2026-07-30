@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Drawer as DrawerPrimitive } from "vaul-svelte";
-  import DrawerOverlay from "$lib/components/ui/drawer/drawer-overlay.svelte";
-  import { cn } from "$lib/utils.js";
+  import DrawerOverlay from "#lib/components/ui/drawer/drawer-overlay.svelte";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

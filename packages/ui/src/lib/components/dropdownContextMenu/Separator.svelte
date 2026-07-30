@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { whichOne } from "$lib/components/dropdownContextMenu/utils/validateContext";
-  import { ContextMenu, Dropdown } from "$lib/components/ui";
-  import { cn } from "$lib/utils";
+  import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
+  import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
+  import { cn } from "#lib/utils.js";
 
   const COMPACT_SEPARATOR_CLASS = "mx-1 my-0 h-px bg-card-foreground/10";
 

@@ -1,6 +1,6 @@
 import type * as Atom from "@effect-atom/atom/Atom";
 import { extract, type MaybeGetter } from "runed";
-import { registryContext } from "$lib/registry/context";
+import { registryContext } from "#lib/registry/context.js";
 
 export const useAtomSubscribe = <A>(
   atom: MaybeGetter<Atom.Atom<A>>,

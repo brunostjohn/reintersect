@@ -1,7 +1,7 @@
 import type * as Registry from "@effect-atom/atom/Registry";
 import * as Atom from "@effect-atom/atom/Atom";
 import { extract, type MaybeGetter } from "runed";
-import { registryContext } from "$lib/registry";
+import { registryContext } from "#lib/registry/index.js";
 import { type UseStoreStore, useStore } from "./useStore.svelte";
 
 export class UseSingleAtomValueStore<A> {

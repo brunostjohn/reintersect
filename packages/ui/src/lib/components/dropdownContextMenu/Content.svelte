@@ -4,11 +4,11 @@
   import {
     dropdownOrContextMenuContextKey,
     onInteractOutsideContextKey,
-  } from "$lib/components/dropdownContextMenu/utils/contextKeys";
-  import { whichOne } from "$lib/components/dropdownContextMenu/utils/validateContext";
-  import { ContextMenu, Dropdown } from "$lib/components/ui";
-  import { COMPACT_MENU_CONTENT_CLASS } from "$lib/components/ui/menuAppearance";
-  import { cn } from "$lib/utils";
+  } from "#lib/components/dropdownContextMenu/utils/contextKeys.js";
+  import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
+  import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
+  import { COMPACT_MENU_CONTENT_CLASS } from "#lib/components/ui/menuAppearance.js";
+  import { cn } from "#lib/utils.js";
 
   type Side = "top" | "bottom" | "left" | "right";
   type Align = "start" | "center" | "end";

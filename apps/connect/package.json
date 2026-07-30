@@ -22,6 +22,8 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@axiomhq/js": "catalog:",
+    "@axiomhq/logging": "catalog:",
     "@chat-adapter/slack": "^4.24.0",
     "@chat-adapter/state-redis": "^4.24.0",
     "@effect/experimental": "catalog:",
@@ -39,8 +41,6 @@
     "@vitest/coverage-v8": "catalog:",
     "chat": "^4.24.0",
     "effect": "catalog:",
-    "@axiomhq/js": "catalog:",
-    "@axiomhq/logging": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

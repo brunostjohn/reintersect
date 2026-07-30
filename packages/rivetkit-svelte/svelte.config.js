@@ -19,16 +19,6 @@ const config = {
 
         c.compilerOptions.types = [];
 
-        c.compilerOptions.composite = true;
-
-        c.compilerOptions.declaration = true;
-
-        c.compilerOptions.declarationMap = true;
-
-        c.compilerOptions.noEmit = false;
-
-        c.compilerOptions.emitDeclarationOnly = true;
-
         c.exclude = [
           ...c.exclude,
           "../node_modules",

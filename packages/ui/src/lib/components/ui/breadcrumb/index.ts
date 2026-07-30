@@ -1,10 +1,10 @@
-import Root from "$lib/components/ui/breadcrumb/breadcrumb.svelte";
-import Ellipsis from "$lib/components/ui/breadcrumb/breadcrumb-ellipsis.svelte";
-import Item from "$lib/components/ui/breadcrumb/breadcrumb-item.svelte";
-import Link from "$lib/components/ui/breadcrumb/breadcrumb-link.svelte";
-import List from "$lib/components/ui/breadcrumb/breadcrumb-list.svelte";
-import Page from "$lib/components/ui/breadcrumb/breadcrumb-page.svelte";
-import Separator from "$lib/components/ui/breadcrumb/breadcrumb-separator.svelte";
+import Root from "#lib/components/ui/breadcrumb/breadcrumb.svelte";
+import Ellipsis from "#lib/components/ui/breadcrumb/breadcrumb-ellipsis.svelte";
+import Item from "#lib/components/ui/breadcrumb/breadcrumb-item.svelte";
+import Link from "#lib/components/ui/breadcrumb/breadcrumb-link.svelte";
+import List from "#lib/components/ui/breadcrumb/breadcrumb-list.svelte";
+import Page from "#lib/components/ui/breadcrumb/breadcrumb-page.svelte";
+import Separator from "#lib/components/ui/breadcrumb/breadcrumb-separator.svelte";
 
 export {
   Ellipsis,

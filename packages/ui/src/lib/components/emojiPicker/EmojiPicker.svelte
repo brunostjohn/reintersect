@@ -1,8 +1,8 @@
 <script lang="ts" module>
   import type { FuseIndex, FuseIndexRecords, default as FuseType } from "fuse.js";
   import Frecency from "@reintersect/frecency";
-  import emojisJson from "$lib/components/emojiPicker/emojiData.json" with { type: "json" };
-  import emojiIndexJson from "$lib/emojiPickerIndex.json" with { type: "json" };
+  import emojisJson from "#lib/components/emojiPicker/emojiData.json" with { type: "json" };
+  import emojiIndexJson from "#lib/emojiPickerIndex.json" with { type: "json" };
 
   const indexMemo = { current: null } as { current: FuseIndex<Emoji> | null };
   const emojisMemo = { current: null } as { current: EmojiMartData | null };
@@ -60,15 +60,15 @@
 </script>
 
 <script lang="ts">
-  import type { Emoji, EmojiCategory, EmojiMartData } from "$lib/components/emojiPicker/types";
+  import type { Emoji, EmojiCategory, EmojiMartData } from "#lib/components/emojiPicker/types.js";
   import Fuse from "fuse.js";
   import { Debounced } from "runed";
   import { crossfade, fade } from "svelte/transition";
   import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
-  import EmojiCategoryButton from "$lib/components/emojiPicker/EmojiCategoryButton.svelte";
-  import EmojiPickerVirtualList from "$lib/components/emojiPicker/EmojiPickerVirtualList.svelte";
-  import EmojiSearch from "$lib/components/emojiPicker/EmojiSearch.svelte";
-  import { setEmojiPickerNavigationContext } from "$lib/components/emojiPicker/emojiPickerContext";
+  import EmojiCategoryButton from "#lib/components/emojiPicker/EmojiCategoryButton.svelte";
+  import EmojiPickerVirtualList from "#lib/components/emojiPicker/EmojiPickerVirtualList.svelte";
+  import EmojiSearch from "#lib/components/emojiPicker/EmojiSearch.svelte";
+  import { setEmojiPickerNavigationContext } from "#lib/components/emojiPicker/emojiPickerContext.js";
   import {
     COMPACT_COLUMN_COUNT,
     COMPACT_PICKER_WIDTH,
@@ -81,14 +81,14 @@
     getHeaderRowIndexes,
     isEmojiCategory,
     SECTION_HEADER_HEIGHT,
-  } from "$lib/components/emojiPicker/emojiPickerRows";
-  import { getRecentEmoji, saveRecentEmoji } from "$lib/components/emojiPicker/recentEmoji";
+  } from "#lib/components/emojiPicker/emojiPickerRows.js";
+  import { getRecentEmoji, saveRecentEmoji } from "#lib/components/emojiPicker/recentEmoji.js";
   import {
     getStickySection,
     STICKY_SECTION_HANDOFF_LEAD,
-  } from "$lib/components/emojiPicker/stickySection";
-  import { Card } from "$lib/components/ui";
-  import { cn } from "$lib/utils";
+  } from "#lib/components/emojiPicker/stickySection.js";
+  import { Card } from "#lib/components/ui/index.js";
+  import { cn } from "#lib/utils.js";
 
   const FALLBACK_STICKY_SECTION_TOP = 56;
 

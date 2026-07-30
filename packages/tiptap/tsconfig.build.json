@@ -9,14 +9,8 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "incremental": true,
-    "composite": true,
-    "declaration": true,
-    "declarationMap": true,
     "jsxImportSource": "nativewind",
     "strict": true,
-    "outDir": "dist",
-    "rootDir": ".",
-    "noEmit": false,
     "types": []
   },
   "include": [
@@ -28,10 +22,5 @@
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
   ],
-  "exclude": ["node_modules", "dist", ".turbo", "build"],
-  "plugins": [
-    {
-      "name": "@effect/language-service"
-    }
-  ]
+  "exclude": ["node_modules", "dist", ".turbo", "build"]
 }

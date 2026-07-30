@@ -1,4 +1,3 @@
-/// <reference types="@reintersect/zero" />
 import type {
   DefaultContext,
   DefaultSchema,
@@ -9,6 +8,7 @@ import type {
   ReadonlyJSONValue,
   Schema,
 } from "@reintersect/database/zero";
+import type {} from "@reintersect/zero";
 import { createMutation } from "@tanstack/svelte-query";
 import { useZero } from "./query.svelte";
 

@@ -1,6 +1,6 @@
 <script module>
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { Typers } from "$lib/components/ui/typers/index.js";
+  import { Typers } from "#lib/components/ui/typers/index.js";
 
   const { Story } = defineMeta({
     title: "Components/Typers",

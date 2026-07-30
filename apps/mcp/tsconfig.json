@@ -5,20 +5,10 @@
     "jsx": "react-jsx",
     "types": ["node"],
     "incremental": true,
-    "composite": true,
-    "outDir": "dist",
-    "rootDir": ".",
     "paths": {
       "@/*": ["./src/*"]
     }
   },
   "include": ["index.ts", "src/**/*", "resources/**/*", "server.ts", ".mcp-use/**/*.d.ts"],
-  "exclude": ["node_modules", "dist", ".turbo", ".mcp-use", ".vite"],
-  "references": [
-    { "path": "../../packages/database" },
-    { "path": "../../packages/effect" },
-    { "path": "../../packages/emails" },
-    { "path": "../../packages/tiptap" },
-    { "path": "../background-jobs" }
-  ]
+  "exclude": ["node_modules", "dist", ".turbo", ".mcp-use", ".vite"]
 }

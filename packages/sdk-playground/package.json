@@ -7,7 +7,6 @@
   "type": "module",
   "sideEffects": false,
   "scripts": {
-    "codegen": "pnpm run typecheck:ci",
     "effect": "bun run src/effect.tsx",
     "effect:watch": "bun --watch run src/effect.tsx",
     "format": "biome format --write .",
@@ -21,9 +20,9 @@
   },
   "dependencies": {
     "@effect/platform": "catalog:",
+    "@effect/platform-bun": "catalog:",
     "@reintersect/sdk": "workspace:*",
-    "effect": "catalog:",
-    "@effect/platform-bun": "catalog:"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/language-service": "catalog:",

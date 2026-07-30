@@ -1,7 +1,7 @@
 import type * as Atom from "@effect-atom/atom/Atom";
 import type * as Registry from "@effect-atom/atom/Registry";
 import { extract, type MaybeGetter } from "runed";
-import { registryContext } from "$lib/registry";
+import { registryContext } from "#lib/registry/index.js";
 
 export class MountAtomStore<A> {
   #atom: Atom.Atom<A>;

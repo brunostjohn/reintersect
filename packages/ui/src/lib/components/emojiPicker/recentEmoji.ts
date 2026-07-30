@@ -1,4 +1,4 @@
-import type { Emoji } from "$lib/components/emojiPicker/types";
+import type { Emoji } from "#lib/components/emojiPicker/types.js";
 import { BROWSER } from "esm-env";
 
 const RECENT_EMOJI_LIMIT = 10;

@@ -1,22 +1,5 @@
 {
   "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
-  "compilerOptions": {
-    "composite": true,
-    "declaration": true,
-    "declarationMap": true,
-    "rootDir": "src",
-    "outDir": "dist",
-    "plugins": [
-      {
-        "name": "@effect/language-service"
-      }
-    ]
-  },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", ".turbo", "build"],
-  "references": [
-    {
-      "path": "../database"
-    }
-  ]
+  "exclude": ["node_modules", "dist", ".turbo", "build"]
 }

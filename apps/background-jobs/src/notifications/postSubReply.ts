@@ -121,7 +121,7 @@ export const PostSubReplyNotification = createNotification({
       },
     });
 
-    assert(reply.repliesToId, "repliesToId is required");
+    yield* assert(reply.repliesToId, "repliesToId is required");
 
     const postTitleUnmarked = yield* convertToText("title", reply.post.title as JSONContent);
     const replyContentUnmarked = yield* convertToText("comments", reply.content as JSONContent);

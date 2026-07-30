@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Array, pipe } from "effect";
-  import * as Avatar from "$lib/components/ui/avatar/index.js";
-  import { cn } from "$lib/utils.js";
+  import * as Avatar from "#lib/components/ui/avatar/index.js";
+  import { cn } from "#lib/utils.js";
 
   interface TypingMember {
     id: string;

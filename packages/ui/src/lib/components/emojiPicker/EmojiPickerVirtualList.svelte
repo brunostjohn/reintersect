@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { Emoji } from "$lib/components/emojiPicker/types";
+  import type { Emoji } from "#lib/components/emojiPicker/types.js";
   import {
     COMPACT_COLUMN_COUNT,
     type EmojiRow,
     type PickerRow,
-  } from "$lib/components/emojiPicker/emojiPickerRows";
-  import { cn } from "$lib/utils";
+  } from "#lib/components/emojiPicker/emojiPickerRows.js";
+  import { cn } from "#lib/utils.js";
 
   interface Props {
     columnCount: number;

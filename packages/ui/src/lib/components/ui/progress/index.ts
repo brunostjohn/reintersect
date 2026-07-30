@@ -1,4 +1,4 @@
-import Root from "$lib/components/ui/progress/progress.svelte";
+import Root from "#lib/components/ui/progress/progress.svelte";
 
 export {
   Root,

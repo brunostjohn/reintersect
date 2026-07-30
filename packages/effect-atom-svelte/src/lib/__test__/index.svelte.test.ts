@@ -1,12 +1,12 @@
 import { Registry } from "@effect-atom/atom";
 import { act, render, screen, waitFor } from "@testing-library/svelte";
 import { beforeEach, describe, expect, test } from "vitest";
-import RuntimeTest from "$lib/__test__/runtime/RuntimeTest.svelte";
-import ReadValueFromAtom from "$lib/__test__/useAtomValue/ReadValueFromAtom/Index.svelte";
-import ReadValueWithTransformFn from "$lib/__test__/useAtomValue/ReadValueWithTransformFn/Index.svelte";
-import UpdateWhenValueChanges from "$lib/__test__/useAtomValue/UpdateWhenValueChanges/Index.svelte";
-import { atom as updateWhenValueChangesAtom } from "$lib/__test__/useAtomValue/UpdateWhenValueChanges/TestComponent.svelte";
-import WorkWithComputedAtom from "$lib/__test__/useAtomValue/WorkWithComputedAtom/Index.svelte";
+import RuntimeTest from "#lib/__test__/runtime/RuntimeTest.svelte";
+import ReadValueFromAtom from "#lib/__test__/useAtomValue/ReadValueFromAtom/Index.svelte";
+import ReadValueWithTransformFn from "#lib/__test__/useAtomValue/ReadValueWithTransformFn/Index.svelte";
+import UpdateWhenValueChanges from "#lib/__test__/useAtomValue/UpdateWhenValueChanges/Index.svelte";
+import { atom as updateWhenValueChangesAtom } from "#lib/__test__/useAtomValue/UpdateWhenValueChanges/TestComponent.svelte";
+import WorkWithComputedAtom from "#lib/__test__/useAtomValue/WorkWithComputedAtom/Index.svelte";
 
 describe("atom-svelte", () => {
   let registry: Registry.Registry;

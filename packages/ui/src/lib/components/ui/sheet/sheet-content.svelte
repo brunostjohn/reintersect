@@ -24,8 +24,8 @@
   import type { Snippet } from "svelte";
   import X from "@lucide/svelte/icons/x";
   import { Dialog as SheetPrimitive, type WithoutChildrenOrChild } from "bits-ui";
-  import SheetOverlay from "$lib/components/ui/sheet/sheet-overlay.svelte";
-  import { cn } from "$lib/utils.js";
+  import SheetOverlay from "#lib/components/ui/sheet/sheet-overlay.svelte";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

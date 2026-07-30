@@ -1,5 +1,5 @@
 import type { Duration } from "effect";
-import { TimeoutStore } from "$lib/hooks/useTimeout.svelte";
+import { TimeoutStore } from "#lib/hooks/useTimeout.svelte.js";
 
 export interface UseFnWithDelayedExecutionOptions {
   /**

@@ -1,8 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "composite": false,
-    "declarationMap": false,
     "paths": {
       "@/*": ["../jsx/src/*"],
       "@api/*": ["../api/src/*"],
@@ -18,8 +16,9 @@
       "@reintersect/sdk/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"],
       "@reintersect/sdk/jsx-runtime": ["./src/jsx-runtime.ts"]
     },
-    "rootDir": "..",
-    "sourceMap": false
+    "sourceMap": false,
+    "allowImportingTsExtensions": false,
+    "outDir": "./.tsbuild"
   },
   "include": [
     "src/**/*.ts",
@@ -38,6 +37,5 @@
     "../api/src/**/*.test.ts",
     "../jsx/src/**/*.test.ts",
     "../jsx/src/**/*.test.tsx"
-  ],
-  "references": []
+  ]
 }

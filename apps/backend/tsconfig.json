@@ -6,38 +6,8 @@
     "moduleResolution": "Bundler",
     "types": ["bun-types", "effect"],
     "incremental": true,
-    "composite": true,
-    "outDir": "dist",
-    "rootDir": "src",
-    "plugins": [
-      {
-        "name": "@effect/language-service"
-      }
-    ]
+    "jsx": "react-jsx"
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", ".turbo", "build", "app-dist", ".sst", ".swc", ".workflows"],
-  "references": [
-    {
-      "path": "../../packages/api"
-    },
-    {
-      "path": "../../packages/database"
-    },
-    {
-      "path": "../../packages/rivetkit-effect"
-    },
-    {
-      "path": "../../packages/effect"
-    },
-    {
-      "path": "../../packages/emails"
-    },
-    {
-      "path": "../background-jobs"
-    },
-    {
-      "path": "../../packages/tiptap"
-    }
-  ]
+  "exclude": ["node_modules", "dist", ".turbo", "build", "app-dist", ".sst", ".swc", ".workflows"]
 }

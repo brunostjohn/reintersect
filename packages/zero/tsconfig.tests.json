@@ -1,7 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "composite": false,
     "noEmit": true,
     "tsBuildInfoFile": "./.turbo/tsconfig.tests.tsbuildinfo"
   },

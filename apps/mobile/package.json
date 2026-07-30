@@ -27,9 +27,6 @@
     "react-native": "catalog:react-native"
   },
   "devDependencies": {
-    "zod": "catalog:",
-    "@reintersect/ui-react-native": "workspace:*",
-    "@reintersect/effect": "workspace:*",
     "@better-auth/api-key": "catalog:",
     "@better-auth/expo": "catalog:",
     "@better-auth/passkey": "catalog:",
@@ -43,7 +40,6 @@
     "@effect/rpc": "catalog:",
     "@effect/sql": "catalog:",
     "@effect/sql-pg": "catalog:",
-    "@sentry/effect": "catalog:",
     "@expo-google-fonts/inter": "catalog:react-native",
     "@expo/vector-icons": "catalog:react-native",
     "@hookform/resolvers": "catalog:react-native",
@@ -53,9 +49,11 @@
     "@react-navigation/native": "catalog:react-native",
     "@reintersect/backend": "workspace:*",
     "@reintersect/database": "workspace:*",
-    "@reintersect/typescript-config": "workspace:*",
+    "@reintersect/effect": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
+    "@reintersect/typescript-config": "workspace:*",
     "@reintersect/ui": "workspace:*",
+    "@reintersect/ui-react-native": "workspace:*",
     "@reintersect/zero": "workspace:*",
     "@rivetkit/framework-base": "catalog:",
     "@rivetkit/react": "catalog:",
@@ -87,6 +85,7 @@
     "@rnx-kit/metro-config": "catalog:react-native",
     "@rnx-kit/metro-resolver-symlinks": "catalog:react-native",
     "@rocicorp/zero": "catalog:",
+    "@sentry/effect": "catalog:",
     "@sentry/react-native": "catalog:react-native",
     "@shopify/flash-list": "catalog:react-native",
     "@standard-schema/spec": "catalog:",
@@ -159,7 +158,8 @@
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "tailwindcss-animate": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "zod": "catalog:"
   },
   "jest": {
     "preset": "jest-expo"

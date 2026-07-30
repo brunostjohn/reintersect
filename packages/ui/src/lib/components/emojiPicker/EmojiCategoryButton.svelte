@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { crossfade } from "svelte/transition";
-  import type { Category, EmojiCategory } from "$lib/components/emojiPicker/types";
-  import { getEmojiPickerNavigationContext } from "$lib/components/emojiPicker/emojiPickerContext";
+  import type { Category, EmojiCategory } from "#lib/components/emojiPicker/types.js";
+  import { getEmojiPickerNavigationContext } from "#lib/components/emojiPicker/emojiPickerContext.js";
   import {
     getEmojiCategoryIcon,
     getEmojiCategoryPrettyName,
-  } from "$lib/components/emojiPicker/utils";
-  import { cn, Tooltip } from "$lib/components/ui";
+  } from "#lib/components/emojiPicker/utils.js";
+  import { cn, Tooltip } from "#lib/components/ui/index.js";
 
   interface Props {
     id: EmojiCategory;

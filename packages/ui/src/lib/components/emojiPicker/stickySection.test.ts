@@ -1,6 +1,6 @@
-import type { PickerRow } from "$lib/components/emojiPicker/emojiPickerRows";
+import type { PickerRow } from "#lib/components/emojiPicker/emojiPickerRows.js";
 import { describe, expect, it } from "vitest";
-import { getStickySection } from "$lib/components/emojiPicker/stickySection";
+import { getStickySection } from "#lib/components/emojiPicker/stickySection.js";
 
 const rows: PickerRow[] = [
   { type: "header", key: "header-people", sectionId: "people", label: "People" },

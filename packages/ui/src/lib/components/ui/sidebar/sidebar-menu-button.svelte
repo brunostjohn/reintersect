@@ -29,9 +29,9 @@
   import type { ComponentProps, Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { mergeProps, type WithElementRef, type WithoutChildrenOrChild } from "bits-ui";
-  import { useSidebar } from "$lib/components/ui/sidebar/context.svelte.js";
-  import * as Tooltip from "$lib/components/ui/tooltip/index.js";
-  import { cn } from "$lib/utils.js";
+  import { useSidebar } from "#lib/components/ui/sidebar/context.svelte.js";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.js";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

@@ -9,7 +9,7 @@
   "scripts": {
     "build": "pnpm run build:basic && rm -rf dist/src && pnpm run build:bundle && rm -rf app-dist/ && mkdir -p app-dist/ && cp -r dist/* app-dist/ && rm -rf dist/",
     "build:bundle": "bun run build.ts",
-    "build:basic": "AXIOM_DATASET=dev-reintersect-mcp APP_ENV=production APP_STAGE=prod infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- mcp-use build",
+    "build:basic": "NODE_OPTIONS=\"--import tsx\" AXIOM_DATASET=dev-reintersect-mcp APP_ENV=production APP_STAGE=prod infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- mcp-use build --no-typecheck",
     "dev": "AXIOM_DATASET=dev-reintersect-mcp APP_ENV=development APP_STAGE=local-dev infisical run --env=dev -- mcp-use dev --port 4000 -p src/",
     "start": "mcp-use start",
     "deploy": "mcp-use deploy -p src/",
@@ -44,8 +44,8 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@openai/apps-sdk-ui": "^0.2.1",
     "@opentelemetry/api": "catalog:",
-    "@opentelemetry/context-async-hooks": "catalog:",
     "@opentelemetry/auto-instrumentations-node": "catalog:",
+    "@opentelemetry/context-async-hooks": "catalog:",
     "@opentelemetry/exporter-trace-otlp-proto": "catalog:",
     "@opentelemetry/instrumentation": "catalog:",
     "@opentelemetry/instrumentation-ioredis": "catalog:",
@@ -85,7 +85,7 @@
     "react-router": "^7.13.0",
     "redis": "^5.11.0",
     "tailwindcss": "^4.2.0",
-    "tsx": "catalog:",
+    "tsx": "^4.20.0",
     "typescript": "catalog:",
     "vite": "catalog:",
     "zod": "4.4.3"

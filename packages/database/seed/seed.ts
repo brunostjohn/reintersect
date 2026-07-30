@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@/generatedClient/client";
+import type { PrismaClient } from "@reintersect/database/generatedClient";
 import { createId } from "@paralleldrive/cuid2";
 import {
   formattedBlocksContent,

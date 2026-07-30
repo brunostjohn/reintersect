@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
-  import * as Tooltip from "$lib/components/ui/tooltip";
-  import { useTimestamp } from "$lib/hooks";
-  import { cn } from "$lib/utils";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.js";
+  import { useTimestamp } from "#lib/hooks/index.js";
+  import { cn } from "#lib/utils.js";
 
   interface Props extends HTMLAttributes<HTMLParagraphElement> {
     time: Date | string | number;

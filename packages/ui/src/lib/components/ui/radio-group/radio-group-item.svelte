@@ -1,7 +1,7 @@
 <script lang="ts">
   import Circle from "@lucide/svelte/icons/circle";
-  import { RadioGroup as RadioGroupPrimitive, type WithoutChildrenOrChild } from "bits-ui";
-  import { cn } from "$lib/utils.js";
+  import { RadioGroup as RadioGroupPrimitive } from "bits-ui";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

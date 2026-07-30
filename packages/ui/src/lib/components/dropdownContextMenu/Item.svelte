@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { whichOne } from "$lib/components/dropdownContextMenu/utils/validateContext";
-  import { ContextMenu, Dropdown } from "$lib/components/ui";
-  import { cn } from "$lib/utils";
+  import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
+  import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
+  import { cn } from "#lib/utils.js";
 
   const COMPACT_ITEM_CLASS =
     "relative flex cursor-default select-none items-center gap-0 rounded-lg px-2 py-1.5 text-xs font-normal leading-5 text-primary outline-none transition-colors data-[disabled]:pointer-events-none data-[highlighted]:bg-muted/50 data-[highlighted]:text-primary data-[disabled]:opacity-50 max-md:min-h-10 max-md:px-3 max-md:py-2.5 max-md:text-base [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0 max-md:[&_svg]:size-5";

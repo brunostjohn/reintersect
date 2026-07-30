@@ -51,7 +51,6 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
                           });
                           const mutator = mustGetMutator(serverMutators, name);
 
-                          // @ts-expect-error - it doesn't need more arguments, no idea why you think this
                           return await mutator.fn({ args, tx, ctx });
                         } catch (error) {
                           if (error instanceof Error) span.recordException(error);

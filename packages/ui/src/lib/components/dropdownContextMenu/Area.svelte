@@ -3,9 +3,9 @@
   import {
     createContextMenuInvocation,
     getContextMenuInvocationState,
-  } from "$lib/components/dropdownContextMenu/utils/contextMenuInvocation";
-  import { whichOne } from "$lib/components/dropdownContextMenu/utils/validateContext";
-  import { ContextMenu } from "$lib/components/ui";
+  } from "#lib/components/dropdownContextMenu/utils/contextMenuInvocation.js";
+  import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
+  import { ContextMenu } from "#lib/components/ui/index.js";
 
   interface Props {
     children?: Snippet;

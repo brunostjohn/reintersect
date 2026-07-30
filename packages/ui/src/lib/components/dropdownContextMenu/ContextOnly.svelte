@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { whichOne } from "$lib/components/dropdownContextMenu/utils/validateContext";
+  import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
 
   interface Props {
     children?: Snippet;

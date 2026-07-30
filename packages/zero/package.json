@@ -14,45 +14,44 @@
   ],
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
     },
     "./helpers": {
-      "types": "./dist/helpers/index.d.ts",
-      "import": "./dist/helpers/index.js"
+      "types": "./src/helpers/index.ts",
+      "default": "./src/helpers/index.ts"
     },
     "./mutations": {
-      "types": "./dist/mutations/index.d.ts",
-      "import": "./dist/mutations/index.js"
+      "types": "./src/mutations/index.ts",
+      "default": "./src/mutations/index.ts"
     },
     "./effect/client": {
-      "types": "./dist/effect/client.d.ts",
-      "import": "./dist/effect/client.js"
+      "types": "./src/effect/client.ts",
+      "default": "./src/effect/client.ts"
     },
     "./effect/query": {
-      "types": "./dist/effect/query.d.ts",
-      "import": "./dist/effect/query.js"
+      "types": "./src/effect/query.ts",
+      "default": "./src/effect/query.ts"
     },
     "./effect/errors": {
-      "types": "./dist/effect/errors.d.ts",
-      "import": "./dist/effect/errors.js"
+      "types": "./src/effect/errors.ts",
+      "default": "./src/effect/errors.ts"
     },
     "./server": {
-      "types": "./dist/server/index.d.ts",
-      "import": "./dist/server/index.js"
+      "types": "./src/server/index.ts",
+      "default": "./src/server/index.ts"
     },
     "./test": {
       "types": "./src/__test__/index.ts",
-      "import": "./src/__test__/index.ts"
+      "default": "./src/__test__/index.ts"
     },
     "./test/dbSetup": {
       "types": "./src/__test__/dbSetup.ts",
-      "import": "./src/__test__/dbSetup.ts"
+      "default": "./src/__test__/dbSetup.ts"
     }
   },
   "scripts": {
     "build": "tsdown",
-    "codegen": "pnpm run build",
     "format": "biome format --write .",
     "test": "VITEST=1 vitest",
     "test:ci": "VITEST=1 vitest",
@@ -69,9 +68,11 @@
     "@effect/vitest": "catalog:",
     "@electric-sql/pglite": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
+    "@types/node": "^20.19.43",
     "pglite-prisma-adapter": "^0.6.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
-  }
+  },
+  "peerDependencies": {}
 }

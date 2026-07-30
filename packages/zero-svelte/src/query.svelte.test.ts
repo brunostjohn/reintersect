@@ -72,7 +72,6 @@ function newMockZero<MD extends CustomMutatorDefs | undefined = undefined>(
   ) {
     const factory = typeof factoryOrOptions === "function" ? factoryOrOptions : undefined;
     const options = typeof factoryOrOptions === "function" ? maybeOptions : factoryOrOptions;
-    // @ts-expect-error - query is a Query<TTable, TestSchema, TReturn>
     return queryDelegate.materialize(query, factory, options);
   }
   return {

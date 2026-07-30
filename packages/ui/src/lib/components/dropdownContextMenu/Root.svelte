@@ -1,15 +1,15 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { setContext } from "svelte";
-  import ContextMenuContext from "$lib/components/dropdownContextMenu/utils/ContextMenuContext.svelte";
+  import ContextMenuContext from "#lib/components/dropdownContextMenu/utils/ContextMenuContext.svelte";
   import {
     contextMenuInvocationContextKey,
     dropdownOrContextMenuContextKey,
     onInteractOutsideContextKey,
-  } from "$lib/components/dropdownContextMenu/utils/contextKeys";
-  import { createContextMenuInvocationState } from "$lib/components/dropdownContextMenu/utils/contextMenuInvocationState.svelte";
-  import DropdownMenuContext from "$lib/components/dropdownContextMenu/utils/DropdownMenuContext.svelte";
-  import { ContextMenu, Dropdown } from "$lib/components/ui";
+  } from "#lib/components/dropdownContextMenu/utils/contextKeys.js";
+  import { createContextMenuInvocationState } from "#lib/components/dropdownContextMenu/utils/contextMenuInvocationState.svelte.js";
+  import DropdownMenuContext from "#lib/components/dropdownContextMenu/utils/DropdownMenuContext.svelte";
+  import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
 
   interface Props {
     children?: Snippet;

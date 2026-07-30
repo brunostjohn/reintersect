@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CropperProps } from "svelte-easy-crop";
   import Cropper from "svelte-easy-crop";
-  import { useImageCropperCropper } from "$lib/components/ui/image-cropper/image-cropper-hooks.svelte.js";
+  import { useImageCropperCropper } from "#lib/components/ui/image-cropper/image-cropper-hooks.svelte.js";
 
   const {
     cropShape = "round",

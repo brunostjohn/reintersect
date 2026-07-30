@@ -5,7 +5,7 @@
   import { cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { Effect, Option, Schema } from "effect";
+  import { Effect, Schema } from "effect";
   import { toast } from "svelte-sonner";
   import { effect as effectAdapter, effectClient } from "sveltekit-superforms/adapters";
   import { defaults, superForm } from "sveltekit-superforms/client";

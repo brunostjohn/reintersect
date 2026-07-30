@@ -1,5 +1,33 @@
 import { defineConfig } from "tsdown";
 
+// Node configs are unbundled (1:1 source->output, stable names) so rebuilds
+// stop renaming chunks and duplicating the Prisma client surface into every
+// entry's dts (~116MB of near-identical client-*.d.mts before this change).
+// Browser configs stay bundled: they bake in the @databases/sql -> web alias,
+// which requires bundling.
+const BROWSER_ONLY_BUNDLE = [
+  "@rocicorp/zero",
+  "@badrap/valita",
+  "@rocicorp/logger",
+  "@standard-schema/spec",
+  "@rocicorp/resolver",
+  "compare-utf8",
+  "@rocicorp/lock",
+  "js-xxhash",
+  "@databases/validate-unicode",
+  "@databases/escape-identifier",
+  "@databases/sql",
+  "json-custom-numbers",
+];
+
+// The multi-entry browser config below intentionally keeps code splitting:
+// the zero lane must inline exactly ONE shared copy of @rocicorp/zero's
+// types, because packages/zero augments DefaultTypes on the copy reachable
+// through "@reintersect/database/zero". Per-entry bundling would inline one
+// copy per entry and leave the server entry's copy unaugmented (observed as
+// Layer<..., unknown, unknown> in consumers). The single-entry internals
+// config disables splitting for stable output names.
+
 export default defineConfig([
   {
     entry: [
@@ -10,35 +38,22 @@ export default defineConfig([
       "src/drizzle/bun.ts",
       "src/drizzle/pg.ts",
     ],
-    // Deliberately not cleaned: all four configs share this outDir, and
-    // build.dependsOn is ["codegen", "^codegen"], so consumers' builds read
-    // dist/ while database#build is still running. Wiping it races them.
-    clean: false,
+    // Safe to clean here: no export points at dist any more, so nothing reads
+    // this directory while database#build is running. Before the source-first
+    // change it was shared with consumers' builds and had to stay uncleaned.
+    clean: true,
+    unbundle: true,
     tsconfig: "./tsconfig.json",
     sourcemap: true,
-    dts: { enabled: true, sourcemap: false },
-    inlineOnly: ["@prisma/client", "@prisma/client-runtime-utils"],
+    dts: { enabled: true, resolver: "tsc", sourcemap: false },
   },
   {
     entry: ["src/zero/drizzle.ts"],
     clean: false,
+    unbundle: true,
     tsconfig: "./tsconfig.json",
     sourcemap: true,
-    dts: { enabled: true, sourcemap: false },
-    inlineOnly: [
-      "@rocicorp/zero",
-      "@badrap/valita",
-      "@rocicorp/logger",
-      "@standard-schema/spec",
-      "@rocicorp/resolver",
-      "compare-utf8",
-      "@rocicorp/lock",
-      "js-xxhash",
-      "@databases/validate-unicode",
-      "@databases/escape-identifier",
-      "@databases/sql",
-      "json-custom-numbers",
-    ],
+    dts: { enabled: true, resolver: "tsc", sourcemap: false },
   },
   {
     format: "esm",
@@ -52,21 +67,8 @@ export default defineConfig([
       "src/zero/server.ts",
     ],
     sourcemap: true,
-    dts: { enabled: true, sourcemap: false },
-    inlineOnly: [
-      "@rocicorp/zero",
-      "@badrap/valita",
-      "@rocicorp/logger",
-      "@standard-schema/spec",
-      "@rocicorp/resolver",
-      "compare-utf8",
-      "@rocicorp/lock",
-      "js-xxhash",
-      "@databases/validate-unicode",
-      "@databases/escape-identifier",
-      "@databases/sql",
-      "json-custom-numbers",
-    ],
+    dts: { enabled: true, resolver: "tsc", sourcemap: false },
+    deps: { onlyBundle: BROWSER_ONLY_BUNDLE },
     inputOptions: {
       resolve: {
         alias: {
@@ -83,21 +85,8 @@ export default defineConfig([
     platform: "browser",
     entry: ["src/zero/internals.ts"],
     sourcemap: true,
-    dts: { enabled: true, sourcemap: false },
-    inlineOnly: [
-      "@rocicorp/zero",
-      "@badrap/valita",
-      "@rocicorp/logger",
-      "@standard-schema/spec",
-      "@rocicorp/resolver",
-      "compare-utf8",
-      "@rocicorp/lock",
-      "js-xxhash",
-      "@databases/validate-unicode",
-      "@databases/escape-identifier",
-      "@databases/sql",
-      "json-custom-numbers",
-    ],
+    dts: { enabled: true, resolver: "tsc", sourcemap: false },
+    deps: { onlyBundle: BROWSER_ONLY_BUNDLE },
     inputOptions: {
       resolve: {
         alias: {
@@ -105,6 +94,10 @@ export default defineConfig([
         },
       },
     },
+    outputOptions: (opts) => ({
+      ...opts,
+      codeSplitting: false,
+    }),
     tsconfig: "./tsconfig.json",
   },
 ]);

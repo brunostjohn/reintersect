@@ -8,7 +8,7 @@
   "type": "module",
   "scripts": {
     "build": "NODE_ENV=production vite build",
-    "check": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "dev": "vite dev --host",
     "e2e": "infisical run --env=dev -- playwright test",
@@ -31,7 +31,7 @@
     "typecheck": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
     "typecheck:ci": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "typecheck:e2e": "tsc --noEmit -p e2e/tsconfig.json",
-    "generate-pwa-assets": "pwa-assets-generator && mv pwa-64x64.png pwa-192x192.png pwa-512x512.png maskable-icon-512x512.png apple-touch-icon-180x180.png favicon.ico static/"
+    "generate-pwa-assets": "pwa-assets-generator"
   },
   "dependencies": {
     "@better-auth/api-key": "catalog:",
@@ -163,7 +163,6 @@
     "svelte": "catalog:",
     "svelte-adapter-bun": "catalog:",
     "svelte-check": "catalog:",
-    "svelte-fast-check": "catalog:",
     "svelte-keyboard-shortcuts": "^0.0.2",
     "svelte-render-scan": "^1.1.0",
     "svelte-sonner": "catalog:",

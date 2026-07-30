@@ -1,10 +1,10 @@
 import { Dialog as SheetPrimitive } from "bits-ui";
-import Content from "$lib/components/ui/sheet/sheet-content.svelte";
-import Description from "$lib/components/ui/sheet/sheet-description.svelte";
-import Footer from "$lib/components/ui/sheet/sheet-footer.svelte";
-import Header from "$lib/components/ui/sheet/sheet-header.svelte";
-import Overlay from "$lib/components/ui/sheet/sheet-overlay.svelte";
-import Title from "$lib/components/ui/sheet/sheet-title.svelte";
+import Content from "#lib/components/ui/sheet/sheet-content.svelte";
+import Description from "#lib/components/ui/sheet/sheet-description.svelte";
+import Footer from "#lib/components/ui/sheet/sheet-footer.svelte";
+import Header from "#lib/components/ui/sheet/sheet-header.svelte";
+import Overlay from "#lib/components/ui/sheet/sheet-overlay.svelte";
+import Title from "#lib/components/ui/sheet/sheet-title.svelte";
 
 const { Root, Close, Trigger, Portal } = SheetPrimitive;
 

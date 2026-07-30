@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
   import X from "@lucide/svelte/icons/x";
   import { Dialog as DialogPrimitive, type WithoutChildrenOrChild } from "bits-ui";
-  import { cn } from "$lib/utils.js";
+  import { cn } from "#lib/utils.js";
   import * as Dialog from "./index.js";
 
   let {

@@ -1,4 +1,4 @@
-/// <reference types="@reintersect/zero" />
+import type {} from "@reintersect/zero";
 import {
   type ConnectionState,
   type CustomMutatorDefs,
@@ -247,7 +247,6 @@ export class Z<
     queryArgs?: ReadonlyJSONValue,
     queryName?: string,
   ): SvelteView {
-    // @ts-expect-error - this is an issue with type resolution that doesnt need fixing for now
     const internals = asQueryInternals(query);
     const hash = internals.hash();
 

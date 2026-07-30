@@ -1,5 +1,5 @@
 import { getContext, setContext } from "svelte";
-import { IsTabletOrBelow } from "$lib/hooks/is-mobile.svelte.js";
+import { IsTabletOrBelow } from "#lib/hooks/is-mobile.svelte.js";
 
 type Getter<T> = () => T;
 

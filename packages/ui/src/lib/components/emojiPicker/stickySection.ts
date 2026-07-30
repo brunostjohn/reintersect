@@ -1,5 +1,5 @@
-import type { PickerRow, PickerSectionId } from "$lib/components/emojiPicker/emojiPickerRows";
-import { SECTION_HEADER_HEIGHT } from "$lib/components/emojiPicker/emojiPickerRows";
+import type { PickerRow, PickerSectionId } from "#lib/components/emojiPicker/emojiPickerRows.js";
+import { SECTION_HEADER_HEIGHT } from "#lib/components/emojiPicker/emojiPickerRows.js";
 
 export const STICKY_SECTION_HANDOFF_LEAD = 10;
 

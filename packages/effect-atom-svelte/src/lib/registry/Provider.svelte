@@ -2,8 +2,8 @@
   import type * as Atom from "@effect-atom/atom/Atom";
   import { Registry } from "@effect-atom/atom";
   import { onMount, type Snippet } from "svelte";
-  import { registryContext } from "$lib/registry/context";
-  import { scheduleTask as scheduleTaskDefault } from "$lib/registry/scheduleTask";
+  import { registryContext } from "#lib/registry/context.js";
+  import { scheduleTask as scheduleTaskDefault } from "#lib/registry/scheduleTask.js";
 
   interface Props {
     children?: Snippet;

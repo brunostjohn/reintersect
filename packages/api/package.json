@@ -15,25 +15,24 @@
   ],
   "exports": {
     ".": {
-      "types": "./dist/index.d.mts",
-      "import": "./dist/index.mjs"
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
     },
     "./schemas": {
-      "types": "./dist/schemas/index.d.mts",
-      "import": "./dist/schemas/index.mjs"
+      "types": "./src/schemas/index.ts",
+      "default": "./src/schemas/index.ts"
     },
     "./errors": {
-      "types": "./dist/errors.d.mts",
-      "import": "./dist/errors.mjs"
+      "types": "./src/errors.ts",
+      "default": "./src/errors.ts"
     },
     "./server": {
-      "types": "./dist/server.d.mts",
-      "import": "./dist/server.mjs"
+      "types": "./src/server.ts",
+      "default": "./src/server.ts"
     }
   },
   "scripts": {
     "build": "tsdown",
-    "codegen": "pnpm run build",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "test": "node scripts/verifyTsconfig.mjs && vitest run --config vitest.config.ts",

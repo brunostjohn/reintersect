@@ -2,7 +2,13 @@ import { PrismaService } from "@reintersect/database";
 import { GenericError, NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
 import { Effect } from "effect";
 
-const hasAccessToMessage = Effect.fn("files.hasAccessToMessage")(function* ({ id, memberId }) {
+const hasAccessToMessage = Effect.fn("files.hasAccessToMessage")(function* ({
+  id,
+  memberId,
+}: {
+  id: string;
+  memberId: string;
+}) {
   const db = yield* PrismaService;
   yield* db.memberChatMessage
     .findFirst({
@@ -23,7 +29,13 @@ const hasAccessToMessage = Effect.fn("files.hasAccessToMessage")(function* ({ id
   return true;
 });
 
-const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({ id, memberId }) {
+const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({
+  id,
+  memberId,
+}: {
+  id: string;
+  memberId: string;
+}) {
   const db = yield* PrismaService;
   const post = yield* db.teamMessageBoardPost
     .findFirst({
@@ -59,7 +71,13 @@ const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({ id, memb
   return true;
 });
 
-const hasAccessToComment = Effect.fn("files.hasAccessToComment")(function* ({ id, memberId }) {
+const hasAccessToComment = Effect.fn("files.hasAccessToComment")(function* ({
+  id,
+  memberId,
+}: {
+  id: string;
+  memberId: string;
+}) {
   const db = yield* PrismaService;
   const comment = yield* db.teamMessageBoardPostComment
     .findFirst({
@@ -83,7 +101,13 @@ const accessCheckFunctions = {
   Comment: hasAccessToComment,
 };
 
-export const hasAccessToFile = Effect.fn("files.hasAccessToFile")(function* ({ fileId, memberId }) {
+export const hasAccessToFile = Effect.fn("files.hasAccessToFile")(function* ({
+  fileId,
+  memberId,
+}: {
+  fileId: string;
+  memberId: string;
+}) {
   const db = yield* PrismaService;
   const file = yield* db.fileUpload
     .findUnique({

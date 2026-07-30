@@ -2,20 +2,10 @@
   "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
   "compilerOptions": {
     "jsx": "react-jsx",
-    "composite": true,
-    "declaration": true,
-    "declarationMap": true,
-    "outDir": "dist",
-    "rootDir": "src",
     "paths": {
       "@/*": ["./src/*"]
     }
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", ".turbo", "build"],
-  "references": [
-    {
-      "path": "../../config/tailwind-config"
-    }
-  ]
+  "exclude": ["node_modules", "dist", ".turbo", "build"]
 }

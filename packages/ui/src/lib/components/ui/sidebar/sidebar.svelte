@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { WithElementRef } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
-  import * as Sheet from "$lib/components/ui/sheet/index.js";
-  import { SIDEBAR_WIDTH_MOBILE } from "$lib/components/ui/sidebar/constants.js";
-  import { useSidebar } from "$lib/components/ui/sidebar/context.svelte.js";
-  import { cn } from "$lib/utils.js";
+  import * as Sheet from "#lib/components/ui/sheet/index.js";
+  import { SIDEBAR_WIDTH_MOBILE } from "#lib/components/ui/sidebar/constants.js";
+  import { useSidebar } from "#lib/components/ui/sidebar/context.svelte.js";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

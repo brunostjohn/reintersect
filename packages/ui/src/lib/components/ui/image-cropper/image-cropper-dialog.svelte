@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { ImageCropperDialogProps } from "$lib/components/ui/image-cropper/types";
-  import * as Dialog from "$lib/components/ui/dialog";
-  import { useImageCropperDialog } from "$lib/components/ui/image-cropper/image-cropper-hooks.svelte.js";
-  import { cn } from "$lib/utils";
+  import type { ImageCropperDialogProps } from "#lib/components/ui/image-cropper/types.js";
+  import * as Dialog from "#lib/components/ui/dialog/index.js";
+  import { useImageCropperDialog } from "#lib/components/ui/image-cropper/image-cropper-hooks.svelte.js";
+  import { cn } from "#lib/utils.js";
 
   const { children, class: className, ...rest }: ImageCropperDialogProps = $props();
 

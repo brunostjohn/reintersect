@@ -1,5 +1,4 @@
-/// <reference types="@reintersect/effect" />
-
+import type {} from "@reintersect/effect";
 import { defineMutators } from "@reintersect/database/zero";
 import { commentClientMutators } from "#mutations/comment";
 import { commentReactionClientMutators } from "#mutations/commentReaction";

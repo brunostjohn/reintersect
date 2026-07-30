@@ -1,15 +1,15 @@
 import { Menubar as MenubarPrimitive } from "bits-ui";
-import Root from "$lib/components/ui/menubar/menubar.svelte";
-import CheckboxItem from "$lib/components/ui/menubar/menubar-checkbox-item.svelte";
-import Content from "$lib/components/ui/menubar/menubar-content.svelte";
-import GroupHeading from "$lib/components/ui/menubar/menubar-group-heading.svelte";
-import Item from "$lib/components/ui/menubar/menubar-item.svelte";
-import RadioItem from "$lib/components/ui/menubar/menubar-radio-item.svelte";
-import Separator from "$lib/components/ui/menubar/menubar-separator.svelte";
-import Shortcut from "$lib/components/ui/menubar/menubar-shortcut.svelte";
-import SubContent from "$lib/components/ui/menubar/menubar-sub-content.svelte";
-import SubTrigger from "$lib/components/ui/menubar/menubar-sub-trigger.svelte";
-import Trigger from "$lib/components/ui/menubar/menubar-trigger.svelte";
+import Root from "#lib/components/ui/menubar/menubar.svelte";
+import CheckboxItem from "#lib/components/ui/menubar/menubar-checkbox-item.svelte";
+import Content from "#lib/components/ui/menubar/menubar-content.svelte";
+import GroupHeading from "#lib/components/ui/menubar/menubar-group-heading.svelte";
+import Item from "#lib/components/ui/menubar/menubar-item.svelte";
+import RadioItem from "#lib/components/ui/menubar/menubar-radio-item.svelte";
+import Separator from "#lib/components/ui/menubar/menubar-separator.svelte";
+import Shortcut from "#lib/components/ui/menubar/menubar-shortcut.svelte";
+import SubContent from "#lib/components/ui/menubar/menubar-sub-content.svelte";
+import SubTrigger from "#lib/components/ui/menubar/menubar-sub-trigger.svelte";
+import Trigger from "#lib/components/ui/menubar/menubar-trigger.svelte";
 
 const { Menu, Group, Sub, RadioGroup } = MenubarPrimitive;
 

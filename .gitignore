@@ -237,3 +237,6 @@ checks/.auth/user.json
 storybook-static
 
 docs/project-kaizen-runs/**
+
+# sdk dts build scratch (tsc -b emit for sdk + api + jsx sources)
+.tsbuild

@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/correctness/noUnusedImports: stupid dts errors */
 
+import type { Cause } from "effect/Cause";
 import { Channel, Effect, Sink, Stream } from "effect";
-import { Cause } from "effect/Cause";
 import { NodeInspectSymbol } from "effect/Inspectable";
 import {
   AddedToCircleNotification,

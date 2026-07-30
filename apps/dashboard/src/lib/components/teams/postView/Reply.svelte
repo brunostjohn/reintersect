@@ -4,7 +4,6 @@
   import type { JSONContent } from "@tiptap/core";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { cn, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
-  import { onMount } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import CreateNewThreadReply from "$lib/components/teams/postView/CreateNewThreadReply.svelte";

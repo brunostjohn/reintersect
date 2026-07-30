@@ -1,23 +1,23 @@
-import type { createReactiveContext } from "$lib/hooks/createReactiveContext.svelte";
-import { IsMobile, IsPhone, IsTabletOrBelow } from "$lib/hooks/is-mobile.svelte";
+import type { createReactiveContext } from "#lib/hooks/createReactiveContext.svelte.js";
+import { IsMobile, IsPhone, IsTabletOrBelow } from "#lib/hooks/is-mobile.svelte.js";
 import {
   type ActionFeedbackOptions,
   type ActionFeedbackStatus,
   type ActionFeedbackTooltips,
   useActionFeedback,
-} from "$lib/hooks/useActionFeedback.svelte";
-import { useBlurhash } from "$lib/hooks/useBlurhash.svelte";
-import { useDerivedWithDtor } from "$lib/hooks/useDerivedWithDtor.svelte";
-import { useFnWithDelayedExecution } from "$lib/hooks/useFnWithDelayedExecution.svelte";
-import { useInterval } from "$lib/hooks/useInterval.svelte";
-import { useSkeleton } from "$lib/hooks/useSkeleton.svelte";
-import { useTimeout } from "$lib/hooks/useTimeout.svelte";
-import { useTimestamp } from "$lib/hooks/useTimestamp.svelte";
+} from "#lib/hooks/useActionFeedback.svelte.js";
+import { useBlurhash } from "#lib/hooks/useBlurhash.svelte.js";
+import { useDerivedWithDtor } from "#lib/hooks/useDerivedWithDtor.svelte.js";
+import { useFnWithDelayedExecution } from "#lib/hooks/useFnWithDelayedExecution.svelte.js";
+import { useInterval } from "#lib/hooks/useInterval.svelte.js";
+import { useSkeleton } from "#lib/hooks/useSkeleton.svelte.js";
+import { useTimeout } from "#lib/hooks/useTimeout.svelte.js";
+import { useTimestamp } from "#lib/hooks/useTimestamp.svelte.js";
 
-export type { UseBlurhashOptions } from "$lib/hooks/useBlurhash.svelte";
-export type { UseFnWithDelayedExecutionOptions } from "$lib/hooks/useFnWithDelayedExecution.svelte";
-export type { UseIntervalOptions } from "$lib/hooks/useInterval.svelte";
-export type { UseTimeoutOptions } from "$lib/hooks/useTimeout.svelte";
+export type { UseBlurhashOptions } from "#lib/hooks/useBlurhash.svelte.js";
+export type { UseFnWithDelayedExecutionOptions } from "#lib/hooks/useFnWithDelayedExecution.svelte.js";
+export type { UseIntervalOptions } from "#lib/hooks/useInterval.svelte.js";
+export type { UseTimeoutOptions } from "#lib/hooks/useTimeout.svelte.js";
 export type {
   ActionFeedbackOptions,
   ActionFeedbackStatus,

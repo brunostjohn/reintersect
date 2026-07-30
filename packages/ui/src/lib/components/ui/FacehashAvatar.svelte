@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
   import { Facehash } from "@reintersect/facehash";
-  import * as Avatar from "$lib/components/ui/avatar";
-  import { Skeleton } from "$lib/components/ui/skeleton";
-  import { cn } from "$lib/utils";
+  import * as Avatar from "#lib/components/ui/avatar/index.js";
+  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import { cn } from "#lib/utils.js";
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
     id: string;

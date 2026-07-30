@@ -1,5 +1,5 @@
 import type { Component as SvelteComponent } from "svelte";
-import type { Category } from "$lib/components/emojiPicker/types";
+import type { Category } from "#lib/components/emojiPicker/types.js";
 import Activity from "@lucide/svelte/icons/activity";
 import Box from "@lucide/svelte/icons/box";
 import Component from "@lucide/svelte/icons/component";

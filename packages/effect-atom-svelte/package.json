@@ -1,11 +1,13 @@
 {
   "name": "@reintersect/effect-atom-svelte",
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
   "version": "0.0.1",
   "scripts": {
     "sync": "svelte-kit sync",
     "build": "vite build && npm run prepack",
-    "codegen": "pnpm run build",
-    "check": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "typecheck": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
     "typecheck:ci": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -25,13 +27,12 @@
   "sideEffects": [
     "**/*.css"
   ],
-  "svelte": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "type": "module",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "svelte": "./dist/index.js"
+      "types": "./src/lib/index.ts",
+      "svelte": "./src/lib/index.ts",
+      "default": "./src/lib/index.ts"
     }
   },
   "peerDependencies": {
@@ -54,7 +55,6 @@
     "scheduler": "^0.27.0",
     "svelte": "catalog:",
     "svelte-check": "catalog:",
-    "svelte-fast-check": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

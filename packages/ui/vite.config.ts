@@ -5,9 +5,14 @@ import { defineConfig } from "vitest/config";
 
 const isCI = !!process.env.GITHUB_ACTIONS;
 
+// Anchor generated-file paths to this config file, never the process cwd:
+// config loaders (vite, svelte-check's language server, svelte-kit sync)
+// execute this module from arbitrary working directories, and cwd-relative
+// writes have corrupted sibling packages' src trees before.
 const initTasks = async () => {
-  if (existsSync("./src/lib/emojiIndex.json") && existsSync("./src/lib/emojiPickerIndex.json"))
-    return;
+  const emojiIndexPath = new URL("./src/lib/emojiIndex.json", import.meta.url);
+  const pickerIndexPath = new URL("./src/lib/emojiPickerIndex.json", import.meta.url);
+  if (existsSync(emojiIndexPath) && existsSync(pickerIndexPath)) return;
 
   const { default: Fuse } = await import("fuse.js");
   const { emojis } = await import("@tiptap/extension-emoji");
@@ -15,7 +20,7 @@ const initTasks = async () => {
   const index = Fuse.createIndex(["shortcodes", "tags"], emojis);
   const indexStringified = JSON.stringify(index);
 
-  await writeFile("./src/lib/emojiIndex.json", indexStringified);
+  await writeFile(emojiIndexPath, indexStringified);
 
   const { default: emojiData } = await import("./src/lib/components/emojiPicker/emojiData.json", {
     with: { type: "json" },
@@ -26,7 +31,7 @@ const initTasks = async () => {
   );
   const pickerIndexStringified = JSON.stringify(pickerIndex);
 
-  await writeFile("./src/lib/emojiPickerIndex.json", pickerIndexStringified);
+  await writeFile(pickerIndexPath, pickerIndexStringified);
 };
 
 if (!(process.env.KNIP_RUNNING || process.env.VITEST)) {

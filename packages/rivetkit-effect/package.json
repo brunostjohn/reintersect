@@ -1,5 +1,6 @@
 {
   "name": "@reintersect/rivetkit-effect",
+  "type": "module",
   "imports": {
     "#*": "./src/*.ts",
     "#*.json": "./src/*.json"
@@ -8,14 +9,12 @@
   "description": "",
   "exports": {
     ".": {
-      "types": "./dist/index.d.mts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.mjs"
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
     }
   },
   "scripts": {
     "build": "tsdown",
-    "codegen": "pnpm run build",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "test": "vitest run --passWithNoTests",
@@ -31,15 +30,15 @@
     "rivetkit": "catalog:"
   },
   "dependencies": {
+    "@standard-schema/spec": "catalog:",
     "effect": "catalog:",
-    "rivetkit": "catalog:",
-    "@standard-schema/spec": "catalog:"
+    "rivetkit": "catalog:"
   },
   "devDependencies": {
-    "@typescript/native-preview": "catalog:",
     "@hono/node-server": "^1.14.0",
     "@hono/node-ws": "^1.1.0",
     "@reintersect/typescript-config": "workspace:*",
+    "@typescript/native-preview": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "effect": "catalog:",
     "rivetkit": "catalog:",

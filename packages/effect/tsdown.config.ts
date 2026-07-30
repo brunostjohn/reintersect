@@ -12,12 +12,9 @@ export default defineConfig([
       "src/utils/index.ts",
       "src/testFixtures/index.ts",
     ],
-    // Not cleaned while codegen is still an alias for build: turbo then runs
-    // tsdown twice against this same dist, and consumers only depend on
-    // ^codegen, so effect#build wipes the directory while zero#codegen is
-    // reading it. unbundle already keeps output names stable, which is what
-    // the editor caches actually care about.
-    clean: false,
+    // Safe to clean now that codegen no longer aliases build: tsdown runs once
+    // against this dist, and consumers resolve source rather than reading it.
+    clean: true,
     unbundle: true,
     tsconfig: "./tsconfig.json",
     external: ["bun"],

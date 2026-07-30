@@ -2,8 +2,8 @@
   import type { WithElementRef, WithoutChildren } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
   import { getContext } from "svelte";
-  import { useSkeleton } from "$lib/hooks/useSkeleton.svelte";
-  import { cn } from "$lib/utils.js";
+  import { useSkeleton } from "#lib/hooks/useSkeleton.svelte.js";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

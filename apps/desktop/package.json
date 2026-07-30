@@ -21,8 +21,7 @@
     "test": "vitest run --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit",
-    "typecheck:ci": "tsc --noEmit",
-    "codegen": "tsdown"
+    "typecheck:ci": "tsc --noEmit"
   },
   "peerDependencies": {
     "better-auth": "catalog:",
@@ -40,11 +39,8 @@
     "stripe": "catalog:"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "catalog:",
-    "@typescript/native-preview": "catalog:",
     "@better-auth/api-key": "catalog:",
     "@better-auth/electron": "catalog:",
-    "tsdown": "catalog:",
     "@better-auth/passkey": "catalog:",
     "@better-auth/sso": "catalog:",
     "@better-auth/stripe": "catalog:",
@@ -61,21 +57,22 @@
     "@electron/fuses": "catalog:",
     "@infisical/cli": "catalog:",
     "@reintersect/backend": "workspace:*",
+    "@reintersect/database": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/vite-plugin": "^3.5.0",
     "@types/electron-squirrel-startup": "catalog:",
     "@types/tough-cookie": "^4.0.5",
+    "@typescript/native-preview": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
     "better-auth": "catalog:",
     "better-call": "catalog:",
     "electron": "catalog:",
-
     "glob": "catalog:",
+    "tsdown": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:",
-
-    "@reintersect/database": "workspace:*"
+    "vitest": "catalog:"
   },
   "keywords": [],
   "author": {
@@ -86,6 +83,7 @@
   "dependencies": {
     "@egoist/tipc": "catalog:",
     "@electron-toolkit/preload": "^3.0.2",
+    "@reintersect/effect": "workspace:*",
     "@sentry/electron": "^6.6.0",
     "conf": "^15.1.0",
     "electron-serve": "^2.1.1",
@@ -93,15 +91,14 @@
     "electron-store": "^10.1.0",
     "tough-cookie": "^6.0.0",
     "update-electron-app": "catalog:",
-    "zod": "^4.4.3",
-    "@reintersect/effect": "workspace:*"
+    "zod": "^4.4.3"
   },
   "exports": {
     "./auth": {
       "types": "./src/auth.ts"
     },
     ".": {
-      "types": "./dist/exports.d.ts"
+      "types": "./src/exports.ts"
     }
   }
 }

@@ -14,12 +14,11 @@ export type SessionContext = {
  * Pins Zero's `DefaultTypes` to the app schema and session context so
  * `DefaultSchema` / `DefaultContext` resolve concretely for every consumer.
  *
- * This must target `@reintersect/database/zero` (not `@rocicorp/zero`): the
- * database package bundles its d.ts, inlining a copy of `DefaultTypes`, and
- * that copy is the one consumers resolve.
- *
- * Note: tsgo mis-handles this augmentation (~50 false implicit-any errors);
- * packages that include it must typecheck with `tsc` / `svelte-check`.
+ * The augmentation targets `@reintersect/database/zero` (a source barrel
+ * re-exporting `@rocicorp/zero`) rather than `@rocicorp/zero` directly:
+ * pnpm materialises peer-variant instances of `@rocicorp/zero`, and the
+ * database package's instance is the one every consumer's types flow
+ * through. Augmenting through the re-export merges into that instance.
  */
 declare module "@reintersect/database/zero" {
   interface DefaultTypes {

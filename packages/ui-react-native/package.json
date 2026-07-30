@@ -3,8 +3,8 @@
   "imports": {
     "#*": "./*"
   },
-  "main": "entry.js",
   "version": "1.0.0",
+  "main": "entry.js",
   "scripts": {
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
@@ -13,7 +13,6 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "build": "tsdown",
-    "codegen": "pnpm run build",
     "storybook-generate": "sb-rn-get-stories",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
@@ -24,9 +23,8 @@
   },
   "exports": {
     ".": {
-      "import": "./dist/exports.mjs",
-      "types": "./dist/exports.d.mts",
-      "require": "./dist/exports.mjs"
+      "types": "./exports.ts",
+      "default": "./exports.ts"
     },
     "./globals.css": {
       "import": "./globals.css",
@@ -152,8 +150,8 @@
     "@storybook/addon-a11y": "catalog:react-native",
     "@storybook/addon-docs": "catalog:react-native",
     "@storybook/addon-vitest": "catalog:react-native",
-    "@storybook/react-native-web-vite": "catalog:react-native",
     "@storybook/react": "catalog:react-native",
+    "@storybook/react-native-web-vite": "catalog:react-native",
     "@tanstack/react-query": "catalog:",
     "@testing-library/react-native": "catalog:react-native",
     "@tiptap/core": "catalog:",

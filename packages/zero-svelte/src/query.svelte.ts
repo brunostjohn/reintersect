@@ -1,4 +1,3 @@
-/// <reference types="@reintersect/zero" />
 import type {
   CustomMutatorDefs,
   DefaultContext,
@@ -15,6 +14,7 @@ import type {
   TTL,
   Zero,
 } from "@reintersect/database/zero";
+import type {} from "@reintersect/zero";
 import type { Z } from "./Z.svelte";
 import { addContextToQuery, asQueryInternals } from "@reintersect/database/zero/internals";
 import { extract, watch } from "runed";
@@ -162,7 +162,6 @@ export class Query<
 
     // @ts-expect-error - this is an issue with type resolution that doesnt need fixing for now
     this.#q = $derived(this.#query_impl ? addContextToQuery(this.#query_impl, ctx) : undefined);
-    // @ts-expect-error - this is an issue with type resolution that doesnt need fixing for now
     this.#qi = $derived(this.#q ? asQueryInternals(this.#q) : undefined);
 
     // @ts-expect-error - hash is a method that exists. we erroring because the cast dont work

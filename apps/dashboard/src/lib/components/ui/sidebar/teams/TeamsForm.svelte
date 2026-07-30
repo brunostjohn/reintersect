@@ -1,10 +1,8 @@
 <script lang="ts">
   import Circle from "@lucide/svelte/icons/circle";
   import Globe from "@lucide/svelte/icons/globe";
-  import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Lock from "@lucide/svelte/icons/lock";
-  import Users from "@lucide/svelte/icons/users";
   import { createId } from "@paralleldrive/cuid2";
   import { Button, Dialog, Form, Input, Label, RadioGroup } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";

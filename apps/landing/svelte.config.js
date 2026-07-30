@@ -34,30 +34,8 @@ const config = {
 
         c.compilerOptions.types = [];
 
-        c.compilerOptions.composite = true;
-
-        c.compilerOptions.declaration = true;
-
-        c.compilerOptions.declarationMap = true;
-
-        c.compilerOptions.noEmit = false;
-
-        c.compilerOptions.emitDeclarationOnly = true;
-
-        c.references = [
-          {
-            path: "../../../packages/ui",
-          },
-          {
-            path: "../../../packages/effect",
-          },
-          {
-            path: "../../../packages/database",
-          },
-          {
-            path: "../../../config/tailwind-config",
-          },
-        ];
+        // @reintersect/emails is consumed as raw .tsx source
+        c.compilerOptions.jsx = "react-jsx";
 
         c.exclude = [
           ...c.exclude,

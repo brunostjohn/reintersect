@@ -56,11 +56,17 @@ const deleteTestWorkspace = Effect.fn("deleteTestWorkspace")(function* (organiza
   yield* db.organization.delete({ where: { id: organizationId } });
 });
 
+interface CreateTestUserOptions {
+  email: string;
+  firstName: string;
+  lastName: string;
+}
+
 const createTestUserDirect = Effect.fn("createTestUser")(function* ({
   email,
   firstName,
   lastName,
-}) {
+}: CreateTestUserOptions) {
   const db = yield* PrismaService;
   return yield* db.$transaction(
     Effect.gen(function* () {

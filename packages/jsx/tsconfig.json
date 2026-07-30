@@ -1,18 +1,8 @@
 {
   "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
   "compilerOptions": {
-    "composite": true,
-    "declaration": true,
-    "declarationMap": true,
     "jsx": "react-jsx",
     "jsxImportSource": "@reintersect/jsx",
-    "outDir": "dist",
-    "plugins": [
-      {
-        "name": "@effect/language-service"
-      }
-    ],
-    "rootDir": "src",
     "paths": {
       "@reintersect/jsx": ["./src/index.ts"],
       "@reintersect/jsx/internal": ["./src/internal/index.ts"],

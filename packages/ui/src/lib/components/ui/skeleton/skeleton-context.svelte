@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Snippet, setContext } from "svelte";
-  import { useSkeletonManager } from "$lib/hooks/useSkeleton.svelte";
+  import { useSkeletonManager } from "#lib/hooks/useSkeleton.svelte.js";
 
   interface SkeletonContextProps {
     group: string;

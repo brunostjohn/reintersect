@@ -1,10 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { Array, pipe } from "effect";
 
-const [asyncDeclaration, effectDeclaration, jsxDeclaration, sdkReadme] = await Promise.all([
+// packages/jsx is consumed as source and inlined into the sdk's published
+// lanes, so it no longer emits a dist to read. Its JSDoc is verified through
+// the declarations that actually ship.
+const [asyncDeclaration, effectDeclaration, sdkReadme] = await Promise.all([
   readFile(new URL("../dist/index.d.mts", import.meta.url), "utf8"),
   readFile(new URL("../dist/effect/index.d.mts", import.meta.url), "utf8"),
-  readFile(new URL("../../jsx/dist/index.d.mts", import.meta.url), "utf8"),
   readFile(new URL("../README.md", import.meta.url), "utf8"),
 ]);
 
@@ -48,7 +50,7 @@ const missingImages = pipe(
   imageNames,
   Array.filter(
     (name) =>
-      ![asyncDeclaration, effectDeclaration, jsxDeclaration].every((declaration) =>
+      ![asyncDeclaration, effectDeclaration].every((declaration) =>
         declaration.includes(`https://developers.cdn.reintersect.com/sdk-jsx-docs/${name}`),
       ),
   ),

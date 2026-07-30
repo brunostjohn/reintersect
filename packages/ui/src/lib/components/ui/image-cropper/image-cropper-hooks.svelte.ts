@@ -1,7 +1,7 @@
 import type { CropArea, DispatchEvents } from "svelte-easy-crop";
-import type { ReadableBoxedValues, WritableBoxedValues } from "$lib/utils";
+import type { ReadableBoxedValues, WritableBoxedValues } from "#lib/utils.js";
 import { Context } from "runed";
-import { getCroppedImg } from "$lib/components/ui/image-cropper/utils";
+import { getCroppedImg } from "#lib/components/ui/image-cropper/utils.js";
 
 export type ImageCropperRootProps = WritableBoxedValues<{
   src: string;

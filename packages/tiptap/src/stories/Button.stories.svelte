@@ -1,7 +1,7 @@
 <script module lang="ts">
   import type { Snippet } from "svelte";
   import { Button } from "@reintersect/ui";
-  import { Args, defineMeta } from "@storybook/addon-svelte-csf";
+  import { defineMeta } from "@storybook/addon-svelte-csf";
 
   const { Story } = defineMeta<Snippet<[{ text: string }]> & { text: string }, typeof Button>({
     component: Button,

@@ -1,5 +1,5 @@
 import { Popover as PopoverPrimitive } from "bits-ui";
-import Content from "$lib/components/ui/popover/popover-content.svelte";
+import Content from "#lib/components/ui/popover/popover-content.svelte";
 
 const { Root, Trigger, Close } = PopoverPrimitive;
 

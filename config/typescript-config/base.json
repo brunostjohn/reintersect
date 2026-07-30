@@ -6,8 +6,6 @@
     "checkJs": false,
     "forceConsistentCasingInFileNames": true,
     "sourceMap": true,
-    "declaration": true,
-    "declarationMap": true,
     "esModuleInterop": true,
     "incremental": true,
     "isolatedModules": false,
@@ -24,6 +22,13 @@
     "strict": true,
     "target": "ES2022",
     "types": [],
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "noUncheckedSideEffectImports": false,
+    "plugins": [
+      {
+        "name": "@effect/language-service"
+      }
+    ]
   }
 }

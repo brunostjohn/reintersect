@@ -39,4 +39,11 @@ export default defineConfig({
   optimizeDeps: {
     include: ["@reintersect/ui"],
   },
+  ssr: {
+    // react-email (reached through @reintersect/emails source) imports
+    // tailwindcss v4's `compile`. Externalized, the bare import would resolve
+    // to landing's own tailwind v3 at runtime; bundling keeps the resolution
+    // anchored to react-email's dependency context.
+    noExternal: ["tailwindcss"],
+  },
 });

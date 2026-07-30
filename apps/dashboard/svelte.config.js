@@ -42,15 +42,10 @@ const config = {
 
         c.compilerOptions.types = [];
 
-        c.compilerOptions.composite = true;
-
-        c.compilerOptions.declaration = true;
-
-        c.compilerOptions.declarationMap = true;
-
-        c.compilerOptions.noEmit = false;
-
-        c.compilerOptions.emitDeclarationOnly = true;
+        c.compilerOptions.paths = {
+          ...c.compilerOptions.paths,
+          "$e2e/*": ["../e2e/*"],
+        };
 
         c.compilerOptions.plugins = [
           {
@@ -58,45 +53,6 @@ const config = {
           },
           {
             name: "typescript-svelte-plugin",
-          },
-        ];
-
-        c.references = [
-          {
-            path: "../../../config/tailwind-config",
-          },
-          {
-            path: "../../../packages/database",
-          },
-          {
-            path: "../../../packages/effect-atom-svelte",
-          },
-          {
-            path: "../../../packages/frecency",
-          },
-          {
-            path: "../../../packages/facehash",
-          },
-          {
-            path: "../../../packages/rivetkit-svelte",
-          },
-          {
-            path: "../../../packages/ui",
-          },
-          {
-            path: "../../../packages/effect",
-          },
-          {
-            path: "../../../packages/zero",
-          },
-          {
-            path: "../../../packages/zero-svelte",
-          },
-          {
-            path: "../../../apps/backend",
-          },
-          {
-            path: "../../../apps/desktop",
           },
         ];
 
@@ -110,7 +66,9 @@ const config = {
           "../vite.config.ts",
         ];
 
-        // e2e is checked by e2e/tsconfig.json (typecheck:e2e), not the app program.
+        // e2e files are checked by e2e/tsconfig.json (typecheck:e2e), not the
+        // app program; including them here injected 73 Playwright files with
+        // conflicting global types into every editor/svelte-check pass.
         c.include = [...c.include, "../scripts/generateEmojiColourMaps.ts"];
       },
     },

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Badge, Button, Separator } from "@reintersect/ui";
+  import { Badge, Separator } from "@reintersect/ui";
   import { useZero } from "$lib/components/zero";
   import JSONViewer from "$lib/devtools/JSONViewer.svelte";
 

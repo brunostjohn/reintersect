@@ -81,7 +81,7 @@ const makeStore = () => {
 const sentActivityStates = () =>
   connectionMock.runRpc.mock.calls.flatMap(([send]) => {
     const client = vi.fn<MockActivityClient>(() => Effect.void);
-    (send as (client: MockActivityClient) => Effect.Effect<unknown>)(client);
+    Effect.runSync((send as (client: MockActivityClient) => Effect.Effect<unknown>)(client));
     return client.mock.calls.flatMap(([method, payload]) =>
       method === "SetActivityState" ? [Schema.decodeUnknownSync(ActivityStateSchema)(payload)] : [],
     );
@@ -104,7 +104,7 @@ describe("RealtimeActivityStore typing pulses", () => {
       client: MockActivityClient,
     ) => Effect.Effect<void>;
     const client = vi.fn<MockActivityClient>(() => Effect.void);
-    sendPulse(client);
+    Effect.runSync(sendPulse(client));
     expect(client).toHaveBeenCalledExactlyOnceWith("PulseTyping", { scope: postScope });
 
     store.dispose();

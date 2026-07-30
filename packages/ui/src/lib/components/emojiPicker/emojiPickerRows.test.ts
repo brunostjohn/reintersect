@@ -1,11 +1,11 @@
-import type { Emoji, EmojiMartData } from "$lib/components/emojiPicker/types";
+import type { Emoji, EmojiMartData } from "#lib/components/emojiPicker/types.js";
 import { describe, expect, it } from "vitest";
 import {
   createCategorySections,
   createPickerRows,
   createSearchSections,
   getHeaderRowIndexes,
-} from "$lib/components/emojiPicker/emojiPickerRows";
+} from "#lib/components/emojiPicker/emojiPickerRows.js";
 
 const makeEmoji = (id: string): Emoji => ({
   id,

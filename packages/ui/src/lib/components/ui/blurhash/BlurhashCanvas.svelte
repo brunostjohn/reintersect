@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useBlurhash } from "$lib/hooks";
+  import { useBlurhash } from "#lib/hooks/index.js";
 
   interface Props {
     hash?: string;

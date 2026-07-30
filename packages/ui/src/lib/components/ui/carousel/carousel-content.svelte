@@ -2,8 +2,8 @@
   import type { WithElementRef } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
   import emblaCarouselSvelte from "embla-carousel-svelte";
-  import { getEmblaContext } from "$lib/components/ui/carousel/context.js";
-  import { cn } from "$lib/utils.js";
+  import { getEmblaContext } from "#lib/components/ui/carousel/context.js";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

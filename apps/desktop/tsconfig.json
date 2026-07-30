@@ -17,26 +17,10 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false,
-    "composite": true,
-    "declaration": true,
-    "declarationMap": true,
-    "outDir": "dist",
-    "rootDir": "src",
     "paths": {
       "@/*": ["./src/*"]
     }
   },
   "include": ["src/**/*", "src/*"],
-  "exclude": ["node_modules", "dist", ".turbo", "build", "out"],
-  "references": [
-    {
-      "path": "../backend"
-    },
-    {
-      "path": "../../packages/database"
-    },
-    {
-      "path": "../../packages/effect"
-    }
-  ]
+  "exclude": ["node_modules", "dist", ".turbo", "build", "out"]
 }

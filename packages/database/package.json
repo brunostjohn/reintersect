@@ -10,70 +10,58 @@
   ],
   "exports": {
     ".": {
-      "types": "./dist/src/index.d.mts",
-      "import": "./dist/src/index.mjs",
-      "require": "./dist/src/index.mjs"
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
     },
     "./zero": {
-      "types": "./dist/src/zero/index.d.ts",
-      "import": "./dist/src/zero/index.js",
-      "require": "./dist/src/zero/index.js"
+      "types": "./src/zero/index.ts",
+      "default": "./src/zero/index.ts"
     },
     "./zero/internals": {
-      "types": "./dist/internals.d.ts",
-      "import": "./dist/internals.js",
-      "require": "./dist/internals.js"
+      "types": "./src/zero/internals.ts",
+      "default": "./src/zero/internals.ts"
     },
     "./zero/react": {
-      "types": "./dist/src/zero/react.d.ts",
-      "import": "./dist/src/zero/react.js",
-      "require": "./dist/src/zero/react.js"
+      "types": "./src/zero/react.ts",
+      "default": "./src/zero/react.ts"
     },
     "./zero/server": {
-      "types": "./dist/src/zero/server.d.ts",
-      "import": "./dist/src/zero/server.js",
-      "require": "./dist/src/zero/server.js"
+      "types": "./src/zero/server.ts",
+      "default": "./src/zero/server.ts"
     },
     "./zero/drizzle": {
-      "types": "./dist/drizzle.d.mts",
-      "import": "./dist/drizzle.mjs",
-      "require": "./dist/drizzle.mjs"
+      "types": "./src/zero/drizzle.ts",
+      "default": "./src/zero/drizzle.ts"
     },
     "./generatedZero": {
-      "types": "./dist/generatedZero/schema.d.mts",
-      "import": "./dist/generatedZero/schema.mjs",
-      "require": "./dist/generatedZero/schema.mjs"
+      "types": "./generatedZero/schema.ts",
+      "default": "./generatedZero/schema.ts"
     },
     "./generatedClient": {
-      "types": "./dist/generatedClient/client.d.mts",
-      "import": "./dist/generatedClient/client.mjs",
-      "require": "./dist/generatedClient/client.mjs"
+      "types": "./generatedClient/client.ts",
+      "default": "./generatedClient/client.ts"
     },
     "./drizzle": {
-      "types": "./dist/src/drizzle/index.d.mts",
-      "import": "./dist/src/drizzle/index.mjs",
-      "require": "./dist/src/drizzle/index.mjs"
+      "types": "./src/drizzle/index.ts",
+      "default": "./src/drizzle/index.ts"
     },
     "./drizzle/bun": {
-      "types": "./dist/src/drizzle/bun.d.mts",
-      "import": "./dist/src/drizzle/bun.mjs",
-      "require": "./dist/src/drizzle/bun.mjs"
+      "types": "./src/drizzle/bun.ts",
+      "default": "./src/drizzle/bun.ts"
     },
     "./drizzle/pg": {
-      "types": "./dist/src/drizzle/pg.d.mts",
-      "import": "./dist/src/drizzle/pg.mjs",
-      "require": "./dist/src/drizzle/pg.mjs"
+      "types": "./src/drizzle/pg.ts",
+      "default": "./src/drizzle/pg.ts"
     },
     "./effect": {
-      "types": "./dist/generatedEffect/index.d.mts",
-      "import": "./dist/generatedEffect/index.mjs",
-      "require": "./dist/generatedEffect/index.mjs"
+      "types": "./generatedEffect/index.ts",
+      "default": "./generatedEffect/index.ts"
     }
   },
   "scripts": {
     "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",
     "build": "cross-env NODE_OPTIONS='--max-old-space-size=8192' tsdown",
-    "codegen": "pnpm run build",
+    "codegen": "pnpm run db:generate",
     "db:connect:dev": "basti connect database-dev",
     "db:connect:prod": "basti connect database-prod",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",

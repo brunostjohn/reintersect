@@ -2,29 +2,30 @@
   "name": "@reintersect/frecency",
   "version": "0.0.1",
   "type": "module",
-  "main": "dist/index.mjs",
-  "module": "dist/index.mjs",
-  "types": "dist/index.d.mts",
   "files": [
     "dist"
   ],
   "scripts": {
     "build": "tsdown",
-    "codegen": "pnpm run build",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsc --noEmit"
   },
   "devDependencies": {
-    "@typescript/native-preview": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
+    "@typescript/native-preview": "catalog:",
     "bun-types": "latest",
-
     "tsdown": "catalog:",
     "typescript": "catalog:"
   },
   "peerDependencies": {
     "typescript": "catalog:"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
   }
 }

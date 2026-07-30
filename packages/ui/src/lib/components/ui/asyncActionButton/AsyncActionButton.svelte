@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { ActionFeedbackStore } from "$lib/hooks/useActionFeedback.svelte";
+  import type { ActionFeedbackStore } from "#lib/hooks/useActionFeedback.svelte.js";
   import Check from "@lucide/svelte/icons/check";
   import Loader2 from "@lucide/svelte/icons/loader-2";
   import X from "@lucide/svelte/icons/x";
-  import { Button, type ButtonProps } from "$lib/components/ui/button";
-  import * as Tooltip from "$lib/components/ui/tooltip";
-  import { cn } from "$lib/utils";
+  import { Button, type ButtonProps } from "#lib/components/ui/button/index.js";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.js";
+  import { cn } from "#lib/utils.js";
 
   interface Props extends ButtonProps {
     /** Feedback controller returned by `useActionFeedback`. Owns tooltip and transient icon state. */

@@ -1,11 +1,11 @@
 import { Select as SelectPrimitive } from "bits-ui";
-import Content from "$lib/components/ui/select/select-content.svelte";
-import GroupHeading from "$lib/components/ui/select/select-group-heading.svelte";
-import Item from "$lib/components/ui/select/select-item.svelte";
-import ScrollDownButton from "$lib/components/ui/select/select-scroll-down-button.svelte";
-import ScrollUpButton from "$lib/components/ui/select/select-scroll-up-button.svelte";
-import Separator from "$lib/components/ui/select/select-separator.svelte";
-import Trigger from "$lib/components/ui/select/select-trigger.svelte";
+import Content from "#lib/components/ui/select/select-content.svelte";
+import GroupHeading from "#lib/components/ui/select/select-group-heading.svelte";
+import Item from "#lib/components/ui/select/select-item.svelte";
+import ScrollDownButton from "#lib/components/ui/select/select-scroll-down-button.svelte";
+import ScrollUpButton from "#lib/components/ui/select/select-scroll-up-button.svelte";
+import Separator from "#lib/components/ui/select/select-separator.svelte";
+import Trigger from "#lib/components/ui/select/select-trigger.svelte";
 
 const { Root, Group } = SelectPrimitive;
 

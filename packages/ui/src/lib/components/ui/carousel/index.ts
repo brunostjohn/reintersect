@@ -1,8 +1,8 @@
-import Root from "$lib/components/ui/carousel/carousel.svelte";
-import Content from "$lib/components/ui/carousel/carousel-content.svelte";
-import Item from "$lib/components/ui/carousel/carousel-item.svelte";
-import Next from "$lib/components/ui/carousel/carousel-next.svelte";
-import Previous from "$lib/components/ui/carousel/carousel-previous.svelte";
+import Root from "#lib/components/ui/carousel/carousel.svelte";
+import Content from "#lib/components/ui/carousel/carousel-content.svelte";
+import Item from "#lib/components/ui/carousel/carousel-item.svelte";
+import Next from "#lib/components/ui/carousel/carousel-next.svelte";
+import Previous from "#lib/components/ui/carousel/carousel-previous.svelte";
 
 export {
   Content,

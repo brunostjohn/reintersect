@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { WithElementRef } from "bits-ui";
   import type { HTMLLabelAttributes } from "svelte/elements";
-  import { useImageCropperTrigger } from "$lib/components/ui/image-cropper/image-cropper-hooks.svelte.js";
-  import { cn } from "$lib/utils.js";
+  import { useImageCropperTrigger } from "#lib/components/ui/image-cropper/image-cropper-hooks.svelte.js";
+  import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),

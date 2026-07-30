@@ -102,13 +102,13 @@
       duration: prefersReducedMotion.current ? 0 : 180,
       easing: cubicOut,
       css: (t: number, u: number) => `
-                              height: ${t * height}px;
-                              margin-top: ${t * marginTopPixels}px;
-                              margin-bottom: ${t * marginBottomPixels}px;
-                              opacity: ${t};
-                              overflow: hidden;
-                              transform: translate3d(0, ${u * 6}px, 0);
-                            `,
+                                        height: ${t * height}px;
+                                        margin-top: ${t * marginTopPixels}px;
+                                        margin-bottom: ${t * marginBottomPixels}px;
+                                        opacity: ${t};
+                                        overflow: hidden;
+                                        transform: translate3d(0, ${u * 6}px, 0);
+                                      `,
     };
     // biome-ignore-end format: Preserve CSS template indentation; Biome churn is rejected by reviewdog.
   };
