@@ -2,9 +2,9 @@ import * as TogglePrimitive from "@rn-primitives/toggle";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 import { Platform } from "react-native";
-import { Icon } from "@/components/ui/icon";
-import { TextClassContext } from "@/components/ui/text";
-import { cn } from "@/lib/utils";
+import { Icon } from "#components/ui/icon.tsx";
+import { TextClassContext } from "#components/ui/text.tsx";
+import { cn } from "#lib/utils.ts";
 
 const toggleVariants = cva(
   cn(

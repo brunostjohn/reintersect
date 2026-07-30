@@ -1,7 +1,7 @@
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import { RedisTestLayer } from "@/testFixtures/redis";
+import { RedisTestLayer } from "#testFixtures/redis";
 import { RedisClientService } from "./redis";
 import { RedisKeyValueStoreLayer } from "./redisKeyValueStore";
 

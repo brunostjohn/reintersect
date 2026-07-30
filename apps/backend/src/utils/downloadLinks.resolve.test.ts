@@ -8,13 +8,13 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect, Layer } from "effect";
-import { createFileUpload, createServerTestLayer, testPostId } from "@/__test__";
+import { createFileUpload, createServerTestLayer, testPostId } from "#__test__/index";
 import {
   createDownloadShareId,
   resolveDownloadLink,
   storeDownloadLink,
-} from "@/utils/downloadLinks";
-import { FILE_DOWNLOAD_RATE_LIMIT } from "@/utils/fileDownload";
+} from "#utils/downloadLinks";
+import { FILE_DOWNLOAD_RATE_LIMIT } from "#utils/fileDownload";
 
 const createTestLayer = () =>
   Layer.mergeAll(

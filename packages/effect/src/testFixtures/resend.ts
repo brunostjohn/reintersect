@@ -1,6 +1,6 @@
 import type { CreateContactOptions, CreateEmailOptions, LegacyCreateContactOptions } from "resend";
 import { Context, Effect, Layer } from "effect";
-import { Resend } from "@/services";
+import { Resend } from "#services/index";
 
 interface SentEmail {
   payload: CreateEmailOptions;

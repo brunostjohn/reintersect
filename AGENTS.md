@@ -83,7 +83,13 @@ Correct stale instructions in the same change when they materially affect future
 - Use strict TypeScript, named exports, and `node:` imports for Node built-ins.
 - A relative import may contain exactly one segment after `./`, such as `./types.ts` or
   `./directory` (its index). Never use `../anything` or deep paths such as
-  `./directory/types.ts`; use the owning package export or a configured alias instead.
+  `./directory/types.ts`; use the owning package export or a `#` subpath import instead.
+- Library packages consumed by other workspace packages use the package.json `imports` field
+  for internal absolute imports (`#services/index`, `#lib/utils.js` in Svelte packages), never
+  tsconfig `paths`: paths do not compose across packages, and every workspace package is
+  consumed as source. Targets require extensions (`"#*": "./src/*.ts"`), so directory indexes
+  are written `#dir/index`; Metro-consumed packages (tiptap, ui-react-native) write the real
+  extension in the specifier itself. App-internal aliases (`@/*`) may keep tsconfig paths.
 - Do not use enums, default exports outside established tooling exceptions, nested ternaries,
   inferrable annotations, or floating Promises.
 - Prefer interfaces for object shapes and type aliases for unions, intersections, mapped types,

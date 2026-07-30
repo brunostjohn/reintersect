@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Effect } from "effect";
 import { afterEach, vi } from "vitest";
-import { Loops } from "@/services/loops";
-import { LoopsTestServiceLayer } from "@/testFixtures/loops";
+import { Loops } from "#services/loops";
+import { LoopsTestServiceLayer } from "#testFixtures/loops";
 
 const exerciseEveryLoopsOperation = Effect.gen(function* () {
   const loops = yield* Loops;

@@ -9,7 +9,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer } from "@/__test__";
+import { createAllDbsLayer } from "#__test__/index";
 import { decodeApiKeyRevokeBody, sanitizeAuthBefore } from "./apiKeyHooks";
 
 const KEY_ID = createId();

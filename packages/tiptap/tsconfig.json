@@ -17,10 +17,7 @@
     "outDir": "dist",
     "rootDir": ".",
     "noEmit": false,
-    "types": [],
-    "paths": {
-      "@/*": ["./src/*"]
-    }
+    "types": []
   },
   "include": [
     "src/**/*",

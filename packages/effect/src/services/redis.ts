@@ -1,14 +1,14 @@
 import { Config, Effect, Redacted } from "effect";
-import { makeRedisCommands } from "@/services/redis/commands";
-import { makeRedisConnections } from "@/services/redis/connection";
-import { makeRedisPublisher } from "@/services/redis/publisher";
-import { makeRedisStringPubSub } from "@/services/redis/schemaPubSub";
+import { makeRedisCommands } from "#services/redis/commands";
+import { makeRedisConnections } from "#services/redis/connection";
+import { makeRedisPublisher } from "#services/redis/publisher";
+import { makeRedisStringPubSub } from "#services/redis/schemaPubSub";
 import {
   makeRedisBufferSubscriberStream,
   makeRedisSubscriberStream,
-} from "@/services/redis/subscription";
+} from "#services/redis/subscription";
 
-export type { RedisPubSub, RedisSchemaPubSub, RedisStringPubSub } from "@/services/redis/types";
+export type { RedisPubSub, RedisSchemaPubSub, RedisStringPubSub } from "#services/redis/types";
 
 export class RedisClientService extends Effect.Service<RedisClientService>()(
   "@reintersect/backend/redis/RedisClientService",

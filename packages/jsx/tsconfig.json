@@ -14,7 +14,6 @@
     ],
     "rootDir": "src",
     "paths": {
-      "@/*": ["./src/*"],
       "@reintersect/jsx": ["./src/index.ts"],
       "@reintersect/jsx/internal": ["./src/internal/index.ts"],
       "@reintersect/jsx/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"],

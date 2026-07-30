@@ -13,8 +13,8 @@ import type {
   ZeroMutationCtxLike,
 } from "./types";
 import { Effect } from "effect";
-import { PosthogService } from "@/services/posthog";
-import { logAndIgnoreFailure } from "@/utils";
+import { PosthogService } from "#services/posthog/index";
+import { logAndIgnoreFailure } from "#utils/index";
 import {
   logAnalyticsFailure,
   normalizeGroups,

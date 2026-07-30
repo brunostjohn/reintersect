@@ -2,7 +2,7 @@ import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import { convertToText } from "@reintersect/tiptap/utils";
 import { Config, Effect, Option } from "effect";
-import { generateText, getModel } from "@/ai";
+import { generateText, getModel } from "#ai";
 
 type MentionSourceType = "post" | "comment" | "message";
 

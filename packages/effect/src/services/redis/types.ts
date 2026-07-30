@@ -1,7 +1,7 @@
 import type { RedisClient as BunRedisClient } from "bun";
 import type { Duration, Effect, Option, ParseResult, Schema, Scope, Stream } from "effect";
 import type Redis from "ioredis";
-import type { RedisError } from "@/errors";
+import type { RedisError } from "#errors/index";
 
 export interface RedisPubSub<A> {
   readonly publish: (message: A) => Effect.Effect<number, RedisError>;

@@ -12,8 +12,6 @@
     ],
     "rootDir": "src",
     "paths": {
-      "@/*": ["./src/*"],
-      "@api/*": ["./src/*"],
       "@reintersect/api": ["./src/index.ts"],
       "@reintersect/api/errors": ["./src/errors.ts"],
       "@reintersect/api/schemas": ["./src/schemas/index.ts"],

@@ -1,7 +1,7 @@
 import type { Extensions } from "@tiptap/core";
-import type { TiptapContentType } from "@/isomorphic";
-import type { Contexts } from "@/lib/svelte";
-import type { IgnoreEnterCondition } from "@/svelte/editor/types";
+import type { TiptapContentType } from "#isomorphic/index.ts";
+import type { Contexts } from "#lib/svelte/index.ts";
+import type { IgnoreEnterCondition } from "#svelte/editor/types.ts";
 import { getCommentsPreset } from "./comments";
 import { getMessagesPreset } from "./messages";
 import { getPostsPreset } from "./posts";

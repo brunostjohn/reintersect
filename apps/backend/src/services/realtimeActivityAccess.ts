@@ -1,7 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { Effect } from "effect";
-import { DbError } from "@/errors";
+import { DbError } from "#errors/index";
 
 export interface ActivitySession {
   memberId: string;

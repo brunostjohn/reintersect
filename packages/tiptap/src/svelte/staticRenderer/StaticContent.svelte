@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { HTMLAttributes } from "svelte/elements";
-  import type { PresetConfig, PresetType } from "@/svelte/editor/presets";
+  import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
   import { getAllContexts } from "svelte";
-  import { tiptapContentClass } from "@/svelte/tiptapContentClass";
+  import { tiptapContentClass } from "#svelte/tiptapContentClass.ts";
   import { useStaticDocument } from "./useStaticDocument.svelte";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {

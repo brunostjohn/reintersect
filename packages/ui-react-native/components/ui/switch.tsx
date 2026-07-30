@@ -1,6 +1,6 @@
 import * as SwitchPrimitives from "@rn-primitives/switch";
 import { Platform } from "react-native";
-import { cn } from "@/lib/utils";
+import { cn } from "#lib/utils.ts";
 
 function Switch({
   className,

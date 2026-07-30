@@ -17,15 +17,11 @@ import {
 } from "@reintersect/zero/helpers";
 import { postClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
-import { scheduleActivation } from "@/marketing/scheduling";
-import { schedulePostSync } from "@/meilisearchSync";
-import { notifyPeopleMentionedInPost } from "@/mentions";
-import { defineServerEffectMutator } from "@/zero/effect/server";
-import {
-  associateUploads,
-  deleteAssociatedUploads,
-  reassociateUploads,
-} from "@/zero/helpers/files";
+import { scheduleActivation } from "#marketing/scheduling";
+import { schedulePostSync } from "#meilisearchSync";
+import { notifyPeopleMentionedInPost } from "#mentions";
+import { defineServerEffectMutator } from "#zero/effect/server";
+import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
 export const postServerMutators = {
   subscribeComments: defineServerEffectMutator(

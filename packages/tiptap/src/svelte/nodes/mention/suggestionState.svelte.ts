@@ -1,4 +1,4 @@
-import type { Mentionable, MentionNodeAttrs, MentionSuggestionItem } from "@/isomorphic";
+import type { Mentionable, MentionNodeAttrs, MentionSuggestionItem } from "#isomorphic/index.ts";
 import type { MentionSearchFn } from "./searchContext";
 
 const SEARCH_DEBOUNCE_MS = 100;

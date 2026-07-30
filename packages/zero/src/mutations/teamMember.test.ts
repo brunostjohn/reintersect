@@ -16,13 +16,13 @@ import {
 } from "@reintersect/database";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "@/__test__";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
 import {
   AlreadyExistsException,
   NoActionsOnYourselfException,
   NotAllowedException,
-} from "@/effect/errors";
-import { teamMemberClientMutators } from "@/mutations";
+} from "#effect/errors";
+import { teamMemberClientMutators } from "#mutations/index";
 
 describe("[zero.client] teamMember.add", () => {
   it.effect(

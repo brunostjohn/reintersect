@@ -33,23 +33,23 @@ import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { customSession, emailOTP, mcp, organization } from "better-auth/plugins";
 import { Duration, Effect } from "effect";
 import { parse, stringify } from "superjson";
-import { ac, adminRole, memberRole, ownerRole } from "@/auth/acl";
-import { ReintersectAuthBeforeHook } from "@/auth/apiKeyHooks";
-import { secondaryStorage } from "@/auth/redisStorage";
-import { waitlistPlugin } from "@/auth/waitlist";
-import { bunRedis, drizzle, prisma } from "@/db";
-import { ReintersectRuntime } from "@/effects";
-import { env } from "@/env";
-import { getFile } from "@/fs";
-import { log } from "@/log";
+import { ac, adminRole, memberRole, ownerRole } from "#auth/acl/index";
+import { ReintersectAuthBeforeHook } from "#auth/apiKeyHooks";
+import { secondaryStorage } from "#auth/redisStorage";
+import { waitlistPlugin } from "#auth/waitlist";
+import { bunRedis, drizzle, prisma } from "#db";
+import { ReintersectRuntime } from "#effects";
+import { env } from "#env";
+import { getFile } from "#fs/index";
+import { log } from "#log";
 import {
   scheduleSignupMarketing,
   scheduleSubscriptionMarketing,
   scheduleWorkspaceCreatedJobs,
-} from "@/marketing/scheduling";
-import { scheduleCircleSync, scheduleUserMembersSync } from "@/meilisearchSync";
-import { AUTO_TRIAL_DAYS } from "@/schema";
-import { stripe } from "@/stripe";
+} from "#marketing/scheduling";
+import { scheduleCircleSync, scheduleUserMembersSync } from "#meilisearchSync";
+import { AUTO_TRIAL_DAYS } from "#schema/index";
+import { stripe } from "#stripe";
 
 const STATIC_CODE_USERS = [
   "a.mitchell.demo@outlook.com",

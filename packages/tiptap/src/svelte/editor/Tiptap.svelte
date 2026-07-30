@@ -6,11 +6,11 @@
   import { Editor } from "@tiptap/core";
   import { PersistedState, watch } from "runed";
   import { getAllContexts, untrack } from "svelte";
-  import { isEmptyContent, trimJsonContent } from "@/isomorphic";
-  import BubbleMenu from "@/svelte/editor/ui/bubbleMenu/BubbleMenu.svelte";
-  import BubbleMenuWrapper from "@/svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
-  import LinkBubbleMenu from "@/svelte/editor/ui/linkMenu/LinkBubbleMenu.svelte";
-  import { tiptapContentClass } from "@/svelte/tiptapContentClass";
+  import { isEmptyContent, trimJsonContent } from "#isomorphic/index.ts";
+  import BubbleMenu from "#svelte/editor/ui/bubbleMenu/BubbleMenu.svelte";
+  import BubbleMenuWrapper from "#svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
+  import LinkBubbleMenu from "#svelte/editor/ui/linkMenu/LinkBubbleMenu.svelte";
+  import { tiptapContentClass } from "#svelte/tiptapContentClass.ts";
   import "../staticRenderer/tiptap.css";
   import { getSvelteExtensions } from "./extensions";
   import { splitter } from "./stateOriginSplitter.svelte";

@@ -35,8 +35,8 @@ import {
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { dev } from "@reintersect/effect/utils";
 import { type ConfigError, Layer, Logger, type Scope } from "effect";
-import { env } from "@/env";
-import { effectOpenTelemetry, SentryLayer } from "@/instrument";
+import { env } from "#env";
+import { effectOpenTelemetry, SentryLayer } from "#instrument";
 
 const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN);
 const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));

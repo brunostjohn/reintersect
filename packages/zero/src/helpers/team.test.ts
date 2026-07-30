@@ -10,9 +10,9 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "@/__test__";
-import { builder } from "@/builder";
-import { bySlug, hasAccess, hasAccessFull, isMember, isTeamMember } from "@/helpers";
+import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { builder } from "#builder";
+import { bySlug, hasAccess, hasAccessFull, isMember, isTeamMember } from "#helpers/index";
 
 describe("isTeamMember", () => {
   const brunoCtx = { memberId: BRUNO_MEMBER_ID };

@@ -3,17 +3,21 @@ import { GenericError } from "@reintersect/effect/errors";
 import { Drizzle, RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Option, Schema } from "effect";
 import { parse, stringify } from "superjson";
-import { Api, FullAuthData, PartialAuthData } from "@/api";
-import { UnauthorizedError } from "@/errors";
+import { Api, FullAuthData, PartialAuthData } from "#api";
+import { UnauthorizedError } from "#errors/index";
 import {
   CurrentOrgAndMember,
   type OrgAndMember,
   OrgMiddlewareImpl,
   SessionAndUser,
-} from "@/middleware";
-import { GetFeaturebaseJWT, GetIntercomJWT, GetMeilisearchJWT } from "@/routes/member";
-import { getTrialAwareCacheExpiry, SubscriptionSchema, selectUsableSubscription } from "@/schema";
-import { BetterAuth } from "@/services";
+} from "#middleware/index";
+import { GetFeaturebaseJWT, GetIntercomJWT, GetMeilisearchJWT } from "#routes/member";
+import {
+  getTrialAwareCacheExpiry,
+  SubscriptionSchema,
+  selectUsableSubscription,
+} from "#schema/index";
+import { BetterAuth } from "#services/index";
 
 const SubsCachedSchema = Schema.Struct({
   subscriptions: Schema.Array(SubscriptionSchema),

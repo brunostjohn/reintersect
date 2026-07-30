@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
-  import type { MentionNodeAttrs } from "@/isomorphic";
+  import type { MentionNodeAttrs } from "#isomorphic/index.ts";
   import { cn } from "@reintersect/ui";
-  import NodeViewWrapper from "@/lib/svelte/NodeViewWrapper.svelte";
+  import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import InteractiveMention from "./InteractiveMention.svelte";
 
   const { node, selected }: NodeViewProps = $props();

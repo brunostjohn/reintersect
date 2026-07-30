@@ -2,7 +2,7 @@ import type { RedisClient as BunRedisClient } from "bun";
 import type { RedisConnections } from "./types";
 import { Effect, Option } from "effect";
 import Redis from "ioredis";
-import { isBunRuntime } from "@/utils/isBunRuntime";
+import { isBunRuntime } from "#utils/isBunRuntime";
 import { redisConnectionError } from "./errors";
 
 const makeIoRedis = Effect.fn("RedisClientService.makeIoRedis")(function* (url: string) {

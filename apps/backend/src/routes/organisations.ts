@@ -3,12 +3,12 @@ import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { AnalyticsService, Drizzle, S3Service } from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option, pipe } from "effect";
-import { Api } from "@/api";
-import { DbError } from "@/errors";
-import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "@/middleware";
-import { OrganisationRPC } from "@/rpc";
-import { BetterAuth } from "@/services";
-import { genOrgSlug, uploadOrgImage } from "@/utils";
+import { Api } from "#api";
+import { DbError } from "#errors/index";
+import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
+import { OrganisationRPC } from "#rpc";
+import { BetterAuth } from "#services/index";
+import { genOrgSlug, uploadOrgImage } from "#utils";
 
 export const OrganisationApiLive = HttpApiBuilder.group(Api, "Organisations", (handlers) =>
   handlers.handle(

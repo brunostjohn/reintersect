@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Deferred, Effect, Exit, Fiber, Option, Ref } from "effect";
-import { withPendingFileUpload } from "@/public/files/uploadLifecycle";
+import { withPendingFileUpload } from "#public/files/uploadLifecycle";
 
 describe("withPendingFileUpload", () => {
   it.effect("marks a persisted pending upload as failed when interrupted during acquisition", () =>

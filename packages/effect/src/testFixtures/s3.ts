@@ -1,9 +1,9 @@
 import type { PutObjectCommandOutput } from "@aws-sdk/client-s3";
-import type { GetFileOptions, UploadFileOptions } from "@/services/s3";
+import type { GetFileOptions, UploadFileOptions } from "#services/s3/index";
 import type { DeletedS3File, S3TestService, SignedS3File, StoredS3File } from "./types";
 import { Array, Context, Effect, Layer, Option, Ref } from "effect";
-import { GetFileCause, S3Error } from "@/errors/s3";
-import { S3Service } from "@/services";
+import { GetFileCause, S3Error } from "#errors/s3";
+import { S3Service } from "#services/index";
 
 export class S3Test extends Context.Tag("@reintersect/effect/testFixtures/s3")<
   S3Test,

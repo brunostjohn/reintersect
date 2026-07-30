@@ -5,8 +5,8 @@
 // import { convertToMarkdown } from "@reintersect/tiptap/utils";
 // import { withMcpAuth } from "better-auth/plugins";
 // import { createMcpHandler } from "mcp-handler";
-// import { auth } from "@/auth";
-// import { db } from "@/db";
+// import { auth } from "#auth/index";
+// import { db } from "#db";
 
 // export const mcp = withMcpAuth(auth, (req, session) =>
 //   createMcpHandler(

@@ -1,4 +1,4 @@
-import "@/instrument";
+import "#instrument";
 
 import { Reactivity } from "@effect/experimental";
 import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
@@ -8,15 +8,15 @@ import { GenericError } from "@reintersect/effect/errors";
 import { LivePrismaLayer, RedisClientService } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { Effect, Layer, Logger, LogLevel } from "effect";
-import { BackgroundJobs } from "@/exports/services/backgroundJobs";
-import { Notifications } from "@/exports/services/notifications";
-import { jobs } from "@/jobsList";
-import { MainLive } from "@/layers";
-import { NotificationsLive as NotificationsLiveHandler } from "@/notificationHandler";
-import { RetoolRPCService } from "@/retoolRpc";
-import { AcceptFromWaitlist, AddToWaitlist, GetWaitlist } from "@/rpcs";
-import { NotificationsOnWorker } from "@/services";
-import { SearchSyncSchedulerLive } from "@/services/searchSyncScheduler";
+import { BackgroundJobs } from "#exports/services/backgroundJobs";
+import { Notifications } from "#exports/services/notifications";
+import { jobs } from "#jobsList";
+import { MainLive } from "#layers";
+import { NotificationsLive as NotificationsLiveHandler } from "#notificationHandler";
+import { RetoolRPCService } from "#retoolRpc/index";
+import { AcceptFromWaitlist, AddToWaitlist, GetWaitlist } from "#rpcs/index";
+import { NotificationsOnWorker } from "#services/index";
+import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
 
 type JobLayers = (typeof jobs)[number]["layer"];
 

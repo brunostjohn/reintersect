@@ -9,9 +9,9 @@ import Animated, {
   useDerivedValue,
   withTiming,
 } from "react-native-reanimated";
-import { Icon } from "@/components/ui/icon";
-import { TextClassContext } from "@/components/ui/text";
-import { cn } from "@/lib/utils";
+import { Icon } from "#components/ui/icon.tsx";
+import { TextClassContext } from "#components/ui/text.tsx";
+import { cn } from "#lib/utils.ts";
 
 function Root({
   children,

@@ -1,5 +1,9 @@
 {
   "name": "@reintersect/backend",
+  "imports": {
+    "#*": "./src/*.ts",
+    "#*.json": "./src/*.json"
+  },
   "version": "1.0.50",
   "types": "src/index.ts",
   "type": "module",

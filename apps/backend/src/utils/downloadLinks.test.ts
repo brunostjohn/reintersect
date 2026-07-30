@@ -7,7 +7,7 @@ import {
   downloadLinkKey,
   loadDownloadLink,
   storeDownloadLink,
-} from "@/utils/downloadLinks";
+} from "#utils/downloadLinks";
 
 const TestLayer = RedisTestLayer;
 

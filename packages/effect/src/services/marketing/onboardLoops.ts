@@ -1,11 +1,11 @@
 import type { PrismaService } from "@reintersect/database";
-import type { Loops } from "@/services/loops";
-import type { OnboardUserOptions } from "@/services/marketing/types";
-import type { S3Service } from "@/services/s3";
+import type { Loops } from "#services/loops";
+import type { OnboardUserOptions } from "#services/marketing/types";
+import type { S3Service } from "#services/s3/index";
 import { Effect } from "effect";
-import { buildProperties } from "@/services/marketing/properties";
-import { resolveUser } from "@/services/marketing/resolveUser";
-import { resolveMailingLists } from "@/services/marketing/setMailingLists";
+import { buildProperties } from "#services/marketing/properties";
+import { resolveUser } from "#services/marketing/resolveUser";
+import { resolveMailingLists } from "#services/marketing/setMailingLists";
 
 export const onboardUserLoops = Effect.fn("MarketingService.onboardUser.Loops")(function* (
   { source, mailingLists, ...rest }: OnboardUserOptions,

@@ -1,7 +1,7 @@
 import { Axiom } from "@axiomhq/js";
 import { AxiomJSTransport, Logger as AxiomLogger, ConsoleTransport } from "@axiomhq/logging";
 import { Logger } from "effect";
-import { dev } from "@/utils";
+import { dev } from "#utils/index";
 
 const createAxiom = (token: string) =>
   dev

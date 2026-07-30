@@ -1,7 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
-import type { Contexts } from "@/lib/svelte";
+import type { Contexts } from "#lib/svelte/index.ts";
 import { renderToHTMLString } from "@tiptap/static-renderer";
-import { getPresetExtensions, type PresetConfig, type PresetType } from "@/svelte/editor/presets";
+import {
+  getPresetExtensions,
+  type PresetConfig,
+  type PresetType,
+} from "#svelte/editor/presets/index.ts";
 
 export interface StaticDocumentConfig {
   content: JSONContent;

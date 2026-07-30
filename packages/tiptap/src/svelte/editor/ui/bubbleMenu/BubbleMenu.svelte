@@ -3,7 +3,7 @@
   import { Separator } from "@reintersect/ui";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { watch } from "runed";
-  import { debounce } from "@/svelte/editor/debounce";
+  import { debounce } from "#svelte/editor/debounce.ts";
   import {
     Blockquote,
     Bold,

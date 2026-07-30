@@ -6,7 +6,7 @@ import {
   isPresent,
   pickProperties,
   pickUnsetProperties,
-} from "@/services/marketing/properties";
+} from "#services/marketing/properties";
 
 describe("isEmpty / isPresent", () => {
   it("treats undefined, null and empty string as empty", () => {

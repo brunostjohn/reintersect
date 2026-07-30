@@ -1,7 +1,7 @@
-import type { CustomImageOptions as BaseCustomImageOptions } from "@/isomorphic";
-import type { Contexts } from "@/lib/svelte";
-import { Image as ImageBase } from "@/isomorphic";
-import { SvelteNodeViewRenderer } from "@/lib/svelte";
+import type { CustomImageOptions as BaseCustomImageOptions } from "#isomorphic/index.ts";
+import type { Contexts } from "#lib/svelte/index.ts";
+import { Image as ImageBase } from "#isomorphic/index.ts";
+import { SvelteNodeViewRenderer } from "#lib/svelte/index.ts";
 import ImageViewBlock from "./ImageViewBlock.svelte";
 
 export type {
@@ -10,7 +10,7 @@ export type {
   ImageActionProps,
   ReplaceImagePlaceholderAttrs,
   SetImageAttrs,
-} from "@/isomorphic";
+} from "#isomorphic/index.ts";
 export {
   getPreferredImageDimensions,
   IMAGE_ACTIONS_MERGE_WIDTH,
@@ -18,7 +18,7 @@ export {
   MAX_IMAGE_WIDTH,
   MIN_IMAGE_HEIGHT,
   MIN_IMAGE_WIDTH,
-} from "@/isomorphic";
+} from "#isomorphic/index.ts";
 
 export interface CustomImageOptions extends BaseCustomImageOptions {
   contexts: Contexts;

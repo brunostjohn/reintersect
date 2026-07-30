@@ -5,11 +5,11 @@ import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToText } from "@reintersect/tiptap/utils";
 import { Effect } from "effect";
-import { PersonMentionedInCommentPayload } from "@/exports/mentionNotifications";
-import { createNotification } from "@/lib/notifications";
-import { loadMentionPeople } from "@/notifications/personMentioned.shared";
-import { summarizePersonMention } from "@/notifications/personMentioned.utils";
-import { NotificationKeys } from "@/notifications/utils";
+import { PersonMentionedInCommentPayload } from "#exports/mentionNotifications";
+import { createNotification } from "#lib/notifications/index";
+import { loadMentionPeople } from "#notifications/personMentioned.shared";
+import { summarizePersonMention } from "#notifications/personMentioned.utils";
+import { NotificationKeys } from "#notifications/utils";
 
 interface ResolveCommentMentionRecipientsOptions {
   commentId: string;

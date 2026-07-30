@@ -1,7 +1,7 @@
 import type { MarkConfig } from "@tiptap/core";
-import type { BaseMarkCreate } from "@/lib/mark";
-import type { Contexts, SvelteMarkOptions } from "@/lib/svelte/types";
-import { SvelteMarkViewRenderer } from "@/lib/svelte/svelteMarkViewRenderer.svelte";
+import type { BaseMarkCreate } from "#lib/mark.ts";
+import type { Contexts, SvelteMarkOptions } from "#lib/svelte/types.ts";
+import { SvelteMarkViewRenderer } from "#lib/svelte/svelteMarkViewRenderer.svelte.ts";
 
 export const createSvelteMark = <Options = any, Storage = any>(
   base: BaseMarkCreate<Options & { contexts?: Contexts }, Storage>,

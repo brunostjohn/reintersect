@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { createJob } from "#lib/jobs/index";
 import { makePendingFileCleanupDatabase } from "./pendingFileCleanup/database";
 import {
   currentPendingFileCleanupCutoff,

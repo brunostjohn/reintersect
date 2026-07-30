@@ -18,8 +18,8 @@ import { postgresIntegration, vercelAIIntegration, zodErrorsIntegration } from "
 import { SentrySpanProcessor } from "@sentry/opentelemetry";
 import { Layer } from "effect";
 import { sentryIntegration } from "posthog-node";
-import { env } from "@/env";
-import { posthog } from "@/posthog";
+import { env } from "#env";
+import { posthog } from "#posthog";
 
 declare const COMMIT_SHORT_SHA: string;
 

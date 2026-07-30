@@ -14,7 +14,7 @@ import { dev } from "@reintersect/effect/utils";
 import { Config, Effect, Option, Redacted } from "effect";
 import { generateTenantToken } from "meilisearch/token";
 import slugify from "slugify";
-import { HashError } from "@/errors";
+import { HashError } from "#errors/index";
 import { createRedis, redis } from "./db";
 
 export { dev };

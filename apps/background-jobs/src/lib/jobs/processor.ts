@@ -1,6 +1,6 @@
-import type { Notifications } from "@/exports/services/notifications";
-import type { LayersProvidedByMainLive } from "@/layers";
-import type { SearchSyncScheduler } from "@/services/searchSync";
+import type { Notifications } from "#exports/services/notifications";
+import type { LayersProvidedByMainLive } from "#layers";
+import type { SearchSyncScheduler } from "#services/searchSync";
 import type { CreateJobProcessorOptions, ProcessQueuedJobOptions, QueuedJob } from "./types";
 import * as OtelApi from "@opentelemetry/api";
 import { continueTrace, startSpan } from "@sentry/node";

@@ -2,10 +2,10 @@ import { type Headers as EffectHeaders, KeyValueStore } from "@effect/platform";
 import { sql } from "@reintersect/database/drizzle";
 import { Drizzle, type DrizzleService, RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
-import { DbError, UnauthorizedError } from "@/errors";
-import { AuthMiddlewareImpl } from "@/middleware/auth/implementation";
-import { OrgAndMember, OrgMiddleware, OrgRpcMiddleware } from "@/middleware/org/definition";
-import { BetterAuth } from "@/services";
+import { DbError, UnauthorizedError } from "#errors/index";
+import { AuthMiddlewareImpl } from "#middleware/auth/implementation";
+import { OrgAndMember, OrgMiddleware, OrgRpcMiddleware } from "#middleware/org/definition";
+import { BetterAuth } from "#services/index";
 
 export const OrgMiddlewareImpl = (
   db: DrizzleService,

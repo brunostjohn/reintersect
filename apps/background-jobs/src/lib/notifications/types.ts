@@ -1,7 +1,7 @@
 import type { NotificationKey } from "@reintersect/effect/schema";
 import type { Duration, Effect, Schema } from "effect";
 import type { ParseError } from "effect/ParseResult";
-import type { LayersProvidedByMainLive } from "@/layers";
+import type { LayersProvidedByMainLive } from "#layers";
 
 export interface Notification {
   /** Required at runtime when an undigested definition sets `ephemeral: true`. */

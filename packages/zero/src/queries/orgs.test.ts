@@ -8,8 +8,8 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "@/__test__";
-import { orgQueries } from "@/queries/orgs";
+import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { orgQueries } from "#queries/orgs";
 
 interface OrgMembersContext {
   memberId: string;

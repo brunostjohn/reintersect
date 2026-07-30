@@ -1,7 +1,7 @@
-import type { CompiledNode, ReintersectDocumentNode } from "@/internal/types";
+import type { CompiledNode, ReintersectDocumentNode } from "#internal/types";
 import { Array, Effect, Option, pipe } from "effect";
-import { errorFields, ReintersectDocumentEmptyError } from "@/internal/errors";
-import { makeDocumentInput } from "@/internal/types";
+import { errorFields, ReintersectDocumentEmptyError } from "#internal/errors";
+import { makeDocumentInput } from "#internal/types";
 
 const isEmptyParagraph = (node: ReintersectDocumentNode) =>
   node.type === "paragraph" &&

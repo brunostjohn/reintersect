@@ -6,12 +6,12 @@
   import { DEV } from "esm-env";
   import { getAbortSignal, getContext, untrack } from "svelte";
   import { toast } from "svelte-sonner";
-  import NodeViewWrapper from "@/lib/svelte/NodeViewWrapper.svelte";
+  import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import {
     UPLOAD_PROVIDER_CONTEXT_KEY,
     type UploadProviderContext,
-  } from "@/svelte/nodes/file/uploadProviderContext";
-  import { invariant } from "@/svelte/utils";
+  } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import { invariant } from "#svelte/utils.ts";
   import ActionButton from "./ActionButton.svelte";
 
   const { node, selected, editor }: NodeViewProps = $props();

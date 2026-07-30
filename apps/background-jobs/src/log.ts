@@ -1,7 +1,7 @@
 import { Axiom } from "@axiomhq/js";
 import { AxiomJSTransport, Logger as AxiomLogger, ConsoleTransport } from "@axiomhq/logging";
 import { dev } from "@reintersect/effect/utils";
-import { env } from "@/env";
+import { env } from "#env";
 
 const axiom = dev
   ? undefined

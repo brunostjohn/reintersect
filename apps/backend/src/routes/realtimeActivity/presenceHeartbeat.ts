@@ -1,6 +1,6 @@
 import type { ConnectionState } from "./connections";
 import { Effect } from "effect";
-import { RealtimeActivityService } from "@/services/realtimeActivity";
+import { RealtimeActivityService } from "#services/realtimeActivity";
 import { actorFor } from "./connections";
 
 /**

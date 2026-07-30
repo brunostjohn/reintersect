@@ -2,19 +2,19 @@ import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, Drizzle } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Schema } from "effect";
-import { Api } from "@/api";
-import { DbError, InviteError } from "@/errors";
-import { scheduleUserMembersSync } from "@/meilisearchSync";
+import { Api } from "#api";
+import { DbError, InviteError } from "#errors/index";
+import { scheduleUserMembersSync } from "#meilisearchSync";
 import {
   AuthMiddlewareLive,
   CurrentPaid,
   CurrentSessionAndUser,
   OrgMiddlewareLive,
   PaidMiddlewareLive,
-} from "@/middleware";
-import { WorkspaceRPC } from "@/rpc";
-import { BetterAuth } from "@/services";
-import { genOrgSlug, uploadOrgImage } from "@/utils";
+} from "#middleware/index";
+import { WorkspaceRPC } from "#rpc";
+import { BetterAuth } from "#services/index";
+import { genOrgSlug, uploadOrgImage } from "#utils";
 
 export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handlers) =>
   handlers

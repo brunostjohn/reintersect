@@ -1,7 +1,7 @@
-import type { UnReadonlyDeep } from "@/util/un-readonly-deep";
+import type { UnReadonlyDeep } from "#util/un-readonly-deep/index";
 import { type DMMF, GeneratorError, type GeneratorOptions } from "@prisma/generator-helper";
-import { s } from "@/util/escape";
-import { extractManyToManyModels } from "@/util/extract-many-to-many-models";
+import { s } from "#util/escape/index";
+import { extractManyToManyModels } from "#util/extract-many-to-many-models/index";
 
 const mySqlImports = new Set<string>(["mysqlTable"]);
 const drizzleImports = new Set<string>([]);

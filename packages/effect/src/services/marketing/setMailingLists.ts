@@ -1,11 +1,11 @@
-import type { Loops } from "@/services/loops";
+import type { Loops } from "#services/loops";
 import type {
   MailingListId,
   MailingListsToSet,
   SetMailingListsOptions,
-} from "@/services/marketing/types";
+} from "#services/marketing/types";
 import { Effect } from "effect";
-import { MAILING_LISTS_TO_ID } from "@/services/marketing/constants";
+import { MAILING_LISTS_TO_ID } from "#services/marketing/constants";
 
 export const resolveMailingLists = (lists?: MailingListsToSet) =>
   Object.fromEntries(

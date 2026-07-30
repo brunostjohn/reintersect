@@ -6,7 +6,7 @@ import type {
 } from "@reintersect/api";
 import type { PrismaService } from "@reintersect/database";
 import type { Redacted } from "effect";
-import type { BetterAuth } from "@/services";
+import type { BetterAuth } from "#services/index";
 
 export type ReintersectApiRequiredAccess = "read" | "readWrite";
 

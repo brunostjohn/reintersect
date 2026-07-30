@@ -1,8 +1,8 @@
 import { isCuid } from "@paralleldrive/cuid2";
 import { Effect, Option } from "effect";
-import { AssertionError, IdError } from "@/errors/assert";
+import { AssertionError, IdError } from "#errors/assert";
 
-export { Cuid2Schema } from "@/schema/validators";
+export { Cuid2Schema } from "#schema/validators";
 
 export const assert = Effect.fn("assert")(function* (
   condition: unknown,

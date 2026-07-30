@@ -3,8 +3,8 @@ import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { memberClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
-import { scheduleUserMembersSync } from "@/meilisearchSync";
-import { defineServerEffectMutator } from "@/zero/effect/server";
+import { scheduleUserMembersSync } from "#meilisearchSync";
+import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const memberServerMutators = {
   updateProfile: defineServerEffectMutator(

@@ -2,7 +2,7 @@ import type {
   FileCleanupRecord,
   PrunePendingFileOptions,
   RunPendingFileCleanupBatchOptions,
-} from "@/jobs/types";
+} from "#jobs/types";
 import { GenericError } from "@reintersect/effect/errors";
 import { Array, Clock, Duration, Effect, pipe, Schema } from "effect";
 

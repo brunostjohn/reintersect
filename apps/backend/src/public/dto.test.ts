@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect } from "effect";
-import { toReintersectReply } from "@/public/dto";
+import { toReintersectReply } from "#public/dto";
 
 describe("public document responses", () => {
   it.effect("normalizes verbatim emoji in stored reply documents", () =>

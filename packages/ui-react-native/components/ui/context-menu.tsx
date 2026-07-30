@@ -12,10 +12,10 @@ import {
 } from "react-native";
 import { FadeIn } from "react-native-reanimated";
 import { FullWindowOverlay as RNFullWindowOverlay } from "react-native-screens";
-import { Icon } from "@/components/ui/icon";
-import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-view";
-import { TextClassContext } from "@/components/ui/text";
-import { cn } from "@/lib/utils";
+import { Icon } from "#components/ui/icon.tsx";
+import { NativeOnlyAnimatedView } from "#components/ui/native-only-animated-view.tsx";
+import { TextClassContext } from "#components/ui/text.tsx";
+import { cn } from "#lib/utils.ts";
 
 const { Root, Trigger, Group, Sub, RadioGroup } = ContextMenuPrimitive;
 

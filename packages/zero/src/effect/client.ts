@@ -12,7 +12,7 @@ import type {
   MutatorDefinitionFunction,
   MutatorDefinitionTypes,
 } from "@reintersect/database/zero/internals";
-import type { schema } from "@/schema";
+import type { schema } from "#schema";
 import { createTransactionLayer } from "@reintersect/effect/clientServices";
 import { Effect, Schema as EffectSchema } from "effect";
 

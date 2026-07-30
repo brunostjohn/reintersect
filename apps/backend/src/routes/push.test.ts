@@ -10,11 +10,11 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect, Layer } from "effect";
-import { createServerTestLayer } from "@/__test__";
-import { DbError, PushEndpointUnsupportedError } from "@/errors";
-import { CurrentSessionAndUser, SessionAndUser } from "@/middleware/auth/definition";
-import { PushRPCLive } from "@/routes/push";
-import { PushRPC } from "@/rpc";
+import { createServerTestLayer } from "#__test__/index";
+import { DbError, PushEndpointUnsupportedError } from "#errors/index";
+import { CurrentSessionAndUser, SessionAndUser } from "#middleware/auth/definition";
+import { PushRPCLive } from "#routes/push";
+import { PushRPC } from "#rpc";
 
 const TEST_ENDPOINT = "https://fcm.googleapis.com/fcm/send/test-device";
 const TEST_EXPIRATION_TIME = Date.UTC(2026, 6, 23);

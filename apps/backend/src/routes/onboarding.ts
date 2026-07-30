@@ -3,13 +3,13 @@ import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
-import { Api } from "@/api";
-import { UnauthorizedError } from "@/errors";
-import { scheduleOnboardingMarketing } from "@/marketing/scheduling";
-import { scheduleUserMembersSync } from "@/meilisearchSync";
-import { UserSchema } from "@/middleware";
-import { BetterAuth } from "@/services";
-import { uploadUserImage } from "@/utils";
+import { Api } from "#api";
+import { UnauthorizedError } from "#errors/index";
+import { scheduleOnboardingMarketing } from "#marketing/scheduling";
+import { scheduleUserMembersSync } from "#meilisearchSync";
+import { UserSchema } from "#middleware/index";
+import { BetterAuth } from "#services/index";
+import { uploadUserImage } from "#utils";
 
 export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handlers) =>
   handlers.handle(

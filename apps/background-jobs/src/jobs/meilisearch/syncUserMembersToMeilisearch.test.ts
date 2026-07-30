@@ -4,7 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { MeilisearchTest, MeilisearchTestLayer, S3TestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
-import { SearchSyncSchedulerLive } from "@/services/searchSyncScheduler";
+import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
 import { syncUserMembersToMeilisearch } from "./syncUserMembersToMeilisearch";
 
 const USER_ID = "user-1";

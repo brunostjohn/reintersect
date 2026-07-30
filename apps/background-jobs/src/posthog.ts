@@ -1,6 +1,6 @@
 import { startSpan } from "@sentry/node";
 import { PostHog } from "posthog-node";
-import { env } from "@/env";
+import { env } from "#env";
 
 // Posthog is disabled in tests because it's not needed
 // however, we need to set a token so that the posthog library doesn't throw an assert on init

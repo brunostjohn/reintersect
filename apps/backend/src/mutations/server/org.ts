@@ -8,11 +8,11 @@ import { NoActionsOnYourselfException } from "@reintersect/zero/effect/errors";
 import { hasName } from "@reintersect/zero/helpers";
 import { orgClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
-import { invalidateBetterAuthOrganizationCache } from "@/billing/subscriptions";
-import { DbError } from "@/errors";
-import { scheduleUserMembersSync } from "@/meilisearchSync";
-import { invalidateMeilisearchTokens } from "@/meilisearchTokens";
-import { defineServerEffectMutator } from "@/zero/effect/server";
+import { invalidateBetterAuthOrganizationCache } from "#billing/subscriptions";
+import { DbError } from "#errors/index";
+import { scheduleUserMembersSync } from "#meilisearchSync";
+import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const orgServerMutators = {
   removeMember: defineServerEffectMutator(

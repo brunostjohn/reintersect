@@ -1,4 +1,4 @@
-import type { TiptapContentType } from "@/isomorphic";
+import type { TiptapContentType } from "#isomorphic/index.ts";
 
 interface TiptapContentClassOptions {
   className?: string | null;

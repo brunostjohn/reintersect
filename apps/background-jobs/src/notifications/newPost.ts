@@ -2,8 +2,8 @@ import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl, assert, objectIf } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
-import { createNotification } from "@/lib/notifications";
-import { NotificationKeys } from "@/notifications/utils";
+import { createNotification } from "#lib/notifications/index";
+import { NotificationKeys } from "#notifications/utils";
 
 export const NewPostNotification = createNotification({
   id: "new-circle-post",

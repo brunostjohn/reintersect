@@ -3,7 +3,7 @@ import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
 import { type Editor, Extension, type Range } from "@tiptap/core";
 import Suggestion, { exitSuggestion } from "@tiptap/suggestion";
 import Fuse from "fuse.js";
-import { SvelteRenderer } from "@/svelte/SvelteRenderer.svelte";
+import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
 import {
   fallbackClientRect,
   getSuggestionAppendTarget,

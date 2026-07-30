@@ -4,7 +4,7 @@
   import { Separator } from "@reintersect/ui";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { Debounced } from "runed";
-  import ToolbarButton from "@/svelte/editor/ui/toolbar/ToolbarButton.svelte";
+  import ToolbarButton from "#svelte/editor/ui/toolbar/ToolbarButton.svelte";
 
   interface LinkPopoverBlockProps {
     url: string;

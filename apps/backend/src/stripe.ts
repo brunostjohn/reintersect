@@ -1,7 +1,7 @@
 import { startSpan } from "@sentry/node";
 // @ts-expect-error - stripe changed something, im not fixin it yet
 import Stripe, { type HttpClientInterface } from "stripe";
-import { env } from "@/env";
+import { env } from "#env";
 
 export type RequestHeaders = Record<string, string | number | string[]>;
 export type ResponseHeaderValue = string | string[];

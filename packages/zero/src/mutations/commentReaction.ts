@@ -1,9 +1,9 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option, Schema } from "effect";
-import { builder } from "@/builder";
-import { defineEffectMutator } from "@/effect/client";
-import { AlreadyExistsException, NotAllowedException } from "@/effect/errors";
-import { inAccessibleTeamBySession, isActiveTeamMemberBySession } from "@/helpers";
+import { builder } from "#builder";
+import { defineEffectMutator } from "#effect/client";
+import { AlreadyExistsException, NotAllowedException } from "#effect/errors";
+import { inAccessibleTeamBySession, isActiveTeamMemberBySession } from "#helpers/index";
 
 export const commentReactionClientMutators = {
   create: defineEffectMutator(

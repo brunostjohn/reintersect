@@ -1,8 +1,13 @@
 import { describe, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, expectParseError, MockConfigProvider, runMutator } from "@/__test__";
-import { searchesServerMutators } from "@/mutations/server/searches";
+import {
+  createAllDbsLayer,
+  expectParseError,
+  MockConfigProvider,
+  runMutator,
+} from "#__test__/index";
+import { searchesServerMutators } from "#mutations/server/searches";
 
 describe("[zero.server] searches.create", () => {
   it.effect(

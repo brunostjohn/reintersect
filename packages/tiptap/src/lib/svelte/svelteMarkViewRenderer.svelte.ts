@@ -1,9 +1,9 @@
 import type { MarkViewProps, MarkViewRenderer, MarkViewRendererOptions } from "@tiptap/core";
 import type { Component } from "svelte";
-import type { Contexts } from "@/lib/svelte/types";
+import type { Contexts } from "#lib/svelte/types.ts";
 import { MarkView } from "@tiptap/core";
-import { TIPTAP_MARK_VIEW } from "@/lib/svelte/keys";
-import { SvelteRenderer } from "@/lib/svelte/svelteRenderer.svelte";
+import { TIPTAP_MARK_VIEW } from "#lib/svelte/keys.ts";
+import { SvelteRenderer } from "#lib/svelte/svelteRenderer.svelte.ts";
 
 export interface SvelteMarkViewContextProps {
   markViewContentRef: (element: HTMLElement | null) => void;

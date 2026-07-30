@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
-import { queuePushNotificationDismissals } from "@/lib/notifications/pushDismissals";
+import { createJob } from "#lib/jobs/index";
+import { queuePushNotificationDismissals } from "#lib/notifications/pushDismissals";
 
 export const QueuePushNotificationDismissals = createJob({
   id: "queue-push-notification-dismissals",

@@ -1,5 +1,9 @@
 {
   "name": "@reintersect/rivetkit-effect",
+  "imports": {
+    "#*": "./src/*.ts",
+    "#*.json": "./src/*.json"
+  },
   "version": "1.0.0",
   "description": "",
   "exports": {
@@ -41,7 +45,6 @@
     "rivetkit": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-
     "vitest": "catalog:"
   }
 }

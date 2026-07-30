@@ -2,7 +2,7 @@ import { Resend } from "@reintersect/effect/services";
 import { appUrl, dev } from "@reintersect/effect/utils";
 import { createOrgInviteEmail } from "@reintersect/emails";
 import { Effect, Schema } from "effect";
-import { createJob, withExternalServiceResilience } from "@/lib/jobs";
+import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 export const SendOrgInviteEmail = createJob({
   id: "send-org-invite-email",

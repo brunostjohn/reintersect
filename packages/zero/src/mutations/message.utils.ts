@@ -1,8 +1,8 @@
 import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option } from "effect";
-import { builder } from "@/builder";
-import { NotAllowedException } from "@/effect/errors";
+import { builder } from "#builder";
+import { NotAllowedException } from "#effect/errors";
 
 interface IncrementUnreadCountOptions {
   fromMemberId: string;

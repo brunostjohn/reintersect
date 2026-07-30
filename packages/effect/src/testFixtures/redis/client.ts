@@ -1,6 +1,6 @@
-import type { RedisScanOptions, RedisSetOptions } from "@/services/redis/types";
+import type { RedisScanOptions, RedisSetOptions } from "#services/redis/types";
 import { Array, Clock, Duration, Effect, Layer, Option, pipe } from "effect";
-import { RedisClientService } from "@/services/redis";
+import { RedisClientService } from "#services/redis";
 import { makeRedisConnection } from "./connection";
 import { redisFixtureSetError } from "./errors";
 import { RedisFixtureStateService } from "./state";

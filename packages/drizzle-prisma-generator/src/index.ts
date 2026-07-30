@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 import path from "node:path";
 import { GeneratorError, generatorHandler } from "@prisma/generator-helper";
-import { version } from "@/../package.json";
-import { defaultPath, generatorName } from "@/globals";
+import { defaultPath, generatorName } from "#globals/index";
+import { version } from "#package.json";
 import {
   generateMsSqlSchema,
   generateMySqlSchema,
   generatePgSchema,
   generateSQLiteSchema,
-} from "@/util/generators";
-import { recursiveWrite } from "@/util/recursive-write";
+} from "#util/generators/index";
+import { recursiveWrite } from "#util/recursive-write/index";
 
 export const generator = generatorHandler({
   onManifest() {

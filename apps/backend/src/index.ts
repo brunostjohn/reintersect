@@ -1,4 +1,4 @@
-import "@/sentry";
+import "#sentry";
 
 import { DevTools, RateLimiter, Reactivity } from "@effect/experimental";
 import { FetchHttpClient, HttpApiScalar, HttpLayerRouter } from "@effect/platform";
@@ -28,14 +28,18 @@ import { dev } from "@reintersect/effect/utils";
 import { ServerZero } from "@reintersect/zero/server";
 import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
-import { Api } from "@/api";
-import { CorsMiddleware } from "@/cors";
-import { LoggerLayer } from "@/log";
-import { AuthRpcMiddlewareLive, OrgRpcMiddlewareLive, PaidRpcMiddlewareLive } from "@/middleware";
+import { Api } from "#api";
+import { CorsMiddleware } from "#cors";
+import { LoggerLayer } from "#log";
+import {
+  AuthRpcMiddlewareLive,
+  OrgRpcMiddlewareLive,
+  PaidRpcMiddlewareLive,
+} from "#middleware/index";
 import {
   ReintersectApiDecodeMiddlewareLive,
   ReintersectApiRequestMiddlewareLive,
-} from "@/public/request";
+} from "#public/request";
 import {
   AssetApiLive,
   AuthOAuthAuthorizationServer,
@@ -65,16 +69,16 @@ import {
   WorkspaceApiLive,
   WorkspaceRPCLive,
   ZeroApiLive,
-} from "@/routes";
-import { AllRPCs } from "@/rpc";
-import { effectOpenTelemetry } from "@/sentry";
-import { BetterAuth as BetterAuthService, Zero } from "@/services";
-import { RateLimiterRedisLayer } from "@/services/rateLimiter";
-import { RealtimeActivityService } from "@/services/realtimeActivity";
-import { RealtimeActivityAccessCache } from "@/services/realtimeActivityAccessCache";
+} from "#routes/index";
+import { AllRPCs } from "#rpc";
+import { effectOpenTelemetry } from "#sentry";
+import { BetterAuth as BetterAuthService, Zero } from "#services/index";
+import { RateLimiterRedisLayer } from "#services/rateLimiter";
+import { RealtimeActivityService } from "#services/realtimeActivity";
+import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
 
-export type { Auth } from "@/auth";
-export { ac } from "@/auth/acl";
+export type { Auth } from "#auth/index";
+export { ac } from "#auth/acl/index";
 
 const RPCLayer = AllRPCs.pipe(
   Layer.provide(

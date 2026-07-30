@@ -1,5 +1,5 @@
 import { Layer } from "effect";
-import { ReintersectApiReadMiddlewareLive, ReintersectApiWriteMiddlewareLive } from "@/public/auth";
+import { ReintersectApiReadMiddlewareLive, ReintersectApiWriteMiddlewareLive } from "#public/auth";
 import { ReintersectCirclesApiLive } from "./circles";
 import { ReintersectConversationsApiLive } from "./conversations";
 import { ReintersectFilesApiLive } from "./files";

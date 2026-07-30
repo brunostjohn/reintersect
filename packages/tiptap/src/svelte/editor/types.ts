@@ -1,5 +1,5 @@
 import type { JSONContent, Editor as TiptapEditor } from "@tiptap/core";
-import type { TiptapContentType } from "@/isomorphic";
+import type { TiptapContentType } from "#isomorphic/index.ts";
 
 export type ExtensionType = TiptapContentType;
 export type IgnoreEnterCondition = boolean | (() => boolean);

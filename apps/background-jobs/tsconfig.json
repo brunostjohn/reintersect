@@ -13,10 +13,7 @@
       {
         "name": "@effect/language-service"
       }
-    ],
-    "paths": {
-      "@/*": ["./src/*"]
-    }
+    ]
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", ".turbo", "build", "app-dist", ".sst", ".swc", ".workflows"],

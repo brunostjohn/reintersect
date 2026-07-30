@@ -3,7 +3,7 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
 import { contentToPlainText } from "./contentToPlainText";
 
-vi.mock("@/svelte/editor/extensions", async () => {
+vi.mock("#svelte/editor/extensions.ts", async () => {
   const [{ Node }, { StarterKit }] = await Promise.all([
     import("@tiptap/core"),
     import("@tiptap/starter-kit"),

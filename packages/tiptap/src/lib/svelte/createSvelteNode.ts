@@ -1,7 +1,7 @@
 import type { NodeConfig } from "@tiptap/core";
-import type { BaseNodeCreate } from "@/lib/node";
-import type { Contexts, SvelteNodeOptions } from "@/lib/svelte/types";
-import SvelteNodeViewRenderer from "@/lib/svelte/svelteNodeViewRenderer.svelte";
+import type { BaseNodeCreate } from "#lib/node.ts";
+import type { Contexts, SvelteNodeOptions } from "#lib/svelte/types.ts";
+import SvelteNodeViewRenderer from "#lib/svelte/svelteNodeViewRenderer.svelte.ts";
 
 export const createSvelteNode = <Options = any, Storage = any>(
   base: BaseNodeCreate<Options & { contexts?: Contexts }, Storage>,

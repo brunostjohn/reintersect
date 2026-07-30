@@ -1,12 +1,12 @@
-import type { Loops } from "@/services/loops";
-import type { SubscriptionLike } from "@/services/marketing/paidTransition";
-import type { UserLike } from "@/services/marketing/types";
+import type { Loops } from "#services/loops";
+import type { SubscriptionLike } from "#services/marketing/paidTransition";
+import type { UserLike } from "#services/marketing/types";
 import { Effect } from "effect";
-import { captureEvent } from "@/services/marketing/captureEvent";
+import { captureEvent } from "#services/marketing/captureEvent";
 import {
   resolveMarketingPaidTransition,
   resolvePaidSubscriptionState,
-} from "@/services/marketing/paidTransition";
+} from "#services/marketing/paidTransition";
 
 export interface SyncPaidStatusOptions {
   user: UserLike;

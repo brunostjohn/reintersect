@@ -10,10 +10,10 @@ import type {
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Decoration, DecorationSource } from "@tiptap/pm/view";
 import type { Component } from "svelte";
-import type { Contexts } from "@/lib/svelte/types";
+import type { Contexts } from "#lib/svelte/types.ts";
 import { type Editor, getRenderedAttributes, NodeView } from "@tiptap/core";
-import { TIPTAP_NODE_VIEW } from "@/lib/svelte/keys";
-import { SvelteRenderer } from "@/lib/svelte/svelteRenderer.svelte";
+import { TIPTAP_NODE_VIEW } from "#lib/svelte/keys.ts";
+import { SvelteRenderer } from "#lib/svelte/svelteRenderer.svelte.ts";
 
 type Invariant = (condition: unknown, message?: string) => asserts condition;
 

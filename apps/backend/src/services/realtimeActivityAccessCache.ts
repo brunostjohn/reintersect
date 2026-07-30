@@ -1,8 +1,8 @@
 import type { TypingScope } from "@reintersect/effect/schema";
-import type { ActivitySession } from "@/services/realtimeActivityAccess";
+import type { ActivitySession } from "#services/realtimeActivityAccess";
 import { activityScopeKey } from "@reintersect/effect/schema";
 import { Clock, Duration, Effect } from "effect";
-import { RealtimeActivityAccessPolicy } from "@/services/realtimeActivityAccess";
+import { RealtimeActivityAccessPolicy } from "#services/realtimeActivityAccess";
 
 const AUTH_CACHE_TTL = Duration.seconds(30);
 

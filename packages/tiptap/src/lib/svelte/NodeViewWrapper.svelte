@@ -1,8 +1,8 @@
 <script lang="ts" generics="T extends keyof SvelteHTMLElements = 'div'">
   import type { SvelteHTMLElements } from "svelte/elements";
-  import type { TiptapNodeViewContext } from "@/lib/svelte/types";
+  import type { TiptapNodeViewContext } from "#lib/svelte/types.ts";
   import { getContext } from "svelte";
-  import { TIPTAP_NODE_VIEW } from "@/lib/svelte/keys";
+  import { TIPTAP_NODE_VIEW } from "#lib/svelte/keys.ts";
 
   type Props = SvelteHTMLElements[T] & {
     as?: T;

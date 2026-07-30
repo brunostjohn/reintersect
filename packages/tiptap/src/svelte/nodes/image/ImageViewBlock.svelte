@@ -5,13 +5,13 @@
   import { BlurhashCanvas, cn } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { getContext } from "svelte";
-  import NodeViewWrapper from "@/lib/svelte/NodeViewWrapper.svelte";
+  import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import {
     UPLOAD_PROVIDER_CONTEXT_KEY,
     type UploadProviderContext,
-  } from "@/svelte/nodes/file/uploadProviderContext";
-  import { getAssetUrl } from "@/svelte/nodes/utils";
-  import { invariant } from "@/svelte/utils";
+  } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import { getAssetUrl } from "#svelte/nodes/utils.ts";
+  import { invariant } from "#svelte/utils.ts";
   import { ActionButton, ActionWrapper, ImageActions } from "./components";
   import {
     getPreferredImageDimensions,

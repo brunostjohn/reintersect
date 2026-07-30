@@ -2,7 +2,7 @@ import type { TypingScope } from "@reintersect/effect/schema";
 import type { ConnectionState } from "./connections";
 import { activityScopeKey } from "@reintersect/effect/schema";
 import { Effect } from "effect";
-import { RealtimeActivityService } from "@/services/realtimeActivity";
+import { RealtimeActivityService } from "#services/realtimeActivity";
 import { watchedViewingPostIds } from "./connections";
 
 /** Order-insensitive equality for distinct member id lists. */

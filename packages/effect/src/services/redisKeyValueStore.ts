@@ -1,13 +1,13 @@
 import { KeyValueStore } from "@effect/platform";
 import { SystemError } from "@effect/platform/Error";
 import { Array, Effect, Layer, Match, Option, Predicate } from "effect";
-import { RedisClientService } from "@/services/redis";
+import { RedisClientService } from "#services/redis";
 import {
   makeRedisKeyValueStoreKey,
   REDIS_KEY_VALUE_STORE_KEY_PATTERN,
-} from "@/services/redisKeyValueStore/keys";
+} from "#services/redisKeyValueStore/keys";
 
-export { makeRedisKeyValueStoreKey } from "@/services/redisKeyValueStore/keys";
+export { makeRedisKeyValueStoreKey } from "#services/redisKeyValueStore/keys";
 
 const redisKeyValueStoreError = (method: string, cause: unknown) =>
   new SystemError({

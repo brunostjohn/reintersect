@@ -6,7 +6,7 @@
   import {
     UPLOAD_PROVIDER_CONTEXT_KEY,
     type UploadProviderContext,
-  } from "@/svelte/nodes/file/uploadProviderContext";
+  } from "#svelte/nodes/file/uploadProviderContext.ts";
   import "svelte-medium-image-zoom/dist/styles.css";
   import { BlurhashCanvas, cn } from "@reintersect/ui";
   import {
@@ -14,10 +14,10 @@
     MAX_IMAGE_HEIGHT,
     MIN_IMAGE_HEIGHT,
     MIN_IMAGE_WIDTH,
-  } from "@/svelte/nodes/image/extension";
-  import { isUrl } from "@/svelte/nodes/image/utils";
-  import { getAssetUrl } from "@/svelte/nodes/utils";
-  import { invariant } from "@/svelte/utils";
+  } from "#svelte/nodes/image/extension.ts";
+  import { isUrl } from "#svelte/nodes/image/utils.ts";
+  import { getAssetUrl } from "#svelte/nodes/utils.ts";
+  import { invariant } from "#svelte/utils.ts";
   import ImageActions from "./ImageActions.svelte";
 
   const { src, alt, title, id, width, height, blurhash } = $props();

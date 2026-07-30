@@ -1,5 +1,5 @@
 import { Duration, Option, Schema } from "effect";
-import { DateOrDateString } from "@/schema/date";
+import { DateOrDateString } from "#schema/date";
 
 export const AUTO_TRIAL_DAYS = 30;
 export const TRIAL_ENDING_SOON_DAYS = 7;

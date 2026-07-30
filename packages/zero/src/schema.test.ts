@@ -1,7 +1,7 @@
 import type { QueryResultType } from "@reintersect/database/zero";
-import type { developerQueries } from "@/queries/developer";
+import type { developerQueries } from "#queries/developer";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { schema } from "@/schema";
+import { schema } from "#schema";
 
 describe("dashboard Zero schema", () => {
   it("synchronizes the Better Auth API-key table directly", () => {

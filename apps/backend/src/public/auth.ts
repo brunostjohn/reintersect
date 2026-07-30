@@ -1,12 +1,12 @@
-import type { ReintersectApiRequiredAccess } from "@/public/types";
+import type { ReintersectApiRequiredAccess } from "#public/types";
 import {
   ReintersectApiReadMiddleware,
   ReintersectApiWriteMiddleware,
 } from "@reintersect/api/server";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
-import { authenticateApiKey } from "@/public/auth/principal";
-import { BetterAuth } from "@/services";
+import { authenticateApiKey } from "#public/auth/principal";
+import { BetterAuth } from "#services/index";
 
 const makeReintersectApiMiddleware = Effect.fn("reintersectApi.auth.makeMiddleware")(function* (
   requiredAccess: ReintersectApiRequiredAccess,

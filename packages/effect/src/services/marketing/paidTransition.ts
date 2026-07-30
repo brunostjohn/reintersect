@@ -7,7 +7,7 @@
  * (`apps/backend/src/schema/subscription.ts` `BILLABLE_SUBSCRIPTION_STATUSES`);
  * keep them in sync if Stripe statuses that count as "paying" change.
  */
-import { isPresent } from "@/services/marketing/properties";
+import { isPresent } from "#services/marketing/properties";
 
 const BILLABLE_STATUSES = new Set<string>(["active", "past_due"]);
 

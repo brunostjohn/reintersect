@@ -1,5 +1,5 @@
 import { Extension } from "@tiptap/core";
-import { isReintersectClipboardHtml } from "@/isomorphic/clipboardOrigin";
+import { isReintersectClipboardHtml } from "#isomorphic/clipboardOrigin.ts";
 
 /**
  * Source-gated paste cleanup.

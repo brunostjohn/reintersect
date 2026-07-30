@@ -1,5 +1,8 @@
 {
   "name": "@reintersect/ui-react-native",
+  "imports": {
+    "#*": "./*"
+  },
   "main": "entry.js",
   "version": "1.0.0",
   "scripts": {

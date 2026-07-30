@@ -10,9 +10,9 @@ import {
 } from "@reintersect/database";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator, validParagraphContent } from "@/__test__";
-import { NotAllowedException } from "@/effect/errors";
-import { commentClientMutators } from "@/mutations";
+import { createAllDbsLayer, runMutator, validParagraphContent } from "#__test__/index";
+import { NotAllowedException } from "#effect/errors";
+import { commentClientMutators } from "#mutations/index";
 
 const ctx = {
   memberId: BRUNO_MEMBER_ID,

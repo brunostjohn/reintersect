@@ -1,6 +1,6 @@
 import * as LabelPrimitive from "@rn-primitives/label";
 import { Platform } from "react-native";
-import { cn } from "@/lib/utils";
+import { cn } from "#lib/utils.ts";
 
 function Label({
   className,

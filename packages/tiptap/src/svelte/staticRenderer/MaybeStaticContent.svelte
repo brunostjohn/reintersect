@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { HTMLAttributes } from "svelte/elements";
-  import type { PresetConfig, PresetType } from "@/svelte/editor/presets";
-  import { hasInteractiveNode } from "@/isomorphic";
-  import Tiptap from "@/svelte/editor/Tiptap.svelte";
+  import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
+  import { hasInteractiveNode } from "#isomorphic/index.ts";
+  import Tiptap from "#svelte/editor/Tiptap.svelte";
   import "./tiptap.css";
   import { handleCanonicalCopy } from "./copyCanonicalizer";
   import InteractiveContent from "./InteractiveContent.svelte";

@@ -17,7 +17,7 @@
   } from "@reintersect/ui";
   import { captureException } from "@sentry/svelte";
   import { onMount } from "svelte";
-  import { useRichContentActions } from "@/svelte/richContentActions";
+  import { useRichContentActions } from "#svelte/richContentActions.ts";
   import LanguageSelect from "./LanguageSelect.svelte";
   import { CODE_BLOCK_COLLAPSE_LINES, formatLanguageLabel } from "./languages";
 

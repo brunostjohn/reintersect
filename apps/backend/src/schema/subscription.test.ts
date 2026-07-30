@@ -5,7 +5,7 @@ import {
   getTrialAwareCacheExpiry,
   isTrialingSubscriptionActive,
   selectUsableSubscription,
-} from "@/schema/subscription";
+} from "#schema/subscription";
 
 describe("subscription helpers", () => {
   afterEach(() => {

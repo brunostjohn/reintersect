@@ -1,4 +1,4 @@
-import type { AddJobError, GetQueueError } from "@/exports/errors";
+import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { Context, type Effect } from "effect";
 
 export interface SearchSyncSchedulerService {

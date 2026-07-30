@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { generateHeading } from "@/notifications/postReply.utils";
+import { generateHeading } from "#notifications/postReply.utils";
 
 describe("generateHeading", () => {
   test("should generate a heading for a single author", () => {

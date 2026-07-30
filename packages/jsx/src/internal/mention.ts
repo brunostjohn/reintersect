@@ -1,10 +1,10 @@
-import type { InternalElement } from "@/ast";
-import type { CompileChildren, ErrorPath, RenderState } from "@/internal/types";
-import type { ReintersectMentionType } from "@/types";
+import type { InternalElement } from "#ast";
+import type { CompileChildren, ErrorPath, RenderState } from "#internal/types";
+import type { ReintersectMentionType } from "#types";
 import { Effect } from "effect";
-import { errorFields, ReintersectDocumentInvalidMentionError } from "@/internal/errors";
-import { compileLeafChildren, makeNode } from "@/internal/nodeStructure";
-import { isRecord, readProperties } from "@/internal/validation";
+import { errorFields, ReintersectDocumentInvalidMentionError } from "#internal/errors";
+import { compileLeafChildren, makeNode } from "#internal/nodeStructure";
+import { isRecord, readProperties } from "#internal/validation";
 
 const CIRCLE_SLUG_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 

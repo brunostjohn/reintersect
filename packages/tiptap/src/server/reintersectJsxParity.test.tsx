@@ -45,7 +45,7 @@ import { Array, Effect, Match, Order, pipe } from "effect";
 import { common } from "lowlight";
 import mimeDatabase from "mime-db/db.json";
 import { describe, expect, it } from "vitest";
-import { isLanguageRegistered, lowlight } from "@/svelte/nodes/codeBlock/lowlight";
+import { isLanguageRegistered, lowlight } from "#svelte/nodes/codeBlock/lowlight.ts";
 import { getServerExtensions } from "./extensions";
 
 interface TrustedMentionMetadata {

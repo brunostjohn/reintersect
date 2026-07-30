@@ -1,6 +1,6 @@
-import type { RedisConnections } from "@/services/redis/types";
+import type { RedisConnections } from "#services/redis/types";
 import { Effect, Option } from "effect";
-import { redisGetError, redisHasError } from "@/services/redis/errors";
+import { redisGetError, redisHasError } from "#services/redis/errors";
 
 export const makeRedisReadCommands = ({ bun, io }: RedisConnections) => {
   const has = Effect.fn("RedisClientService.has")(function* (key: string) {

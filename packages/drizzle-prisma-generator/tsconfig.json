@@ -8,9 +8,6 @@
     "declarationMap": true,
     "rootDir": "src",
     "outDir": "dist",
-    "types": ["node"],
-    "paths": {
-      "@/*": ["./src/*"]
-    }
+    "types": ["node"]
   }
 }

@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { MarketingService } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
-import { createJob, withExternalServiceResilience } from "@/lib/jobs";
+import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 /**
  * Reconciles the workspace owner's Loops contact with the org's current paid

@@ -1,9 +1,9 @@
 import type { JSONContent } from "@tiptap/core";
-import type { TiptapContentType } from "@/isomorphic";
+import type { TiptapContentType } from "#isomorphic/index.ts";
 import { generateHTML } from "@tiptap/html/server";
 import { NodeHtmlMarkdown } from "node-html-markdown";
-import { htmlToPlainText } from "@/isomorphic";
-import { getServerExtensions } from "@/server";
+import { htmlToPlainText } from "#isomorphic/index.ts";
+import { getServerExtensions } from "#server/index.ts";
 
 const nhm = new NodeHtmlMarkdown();
 

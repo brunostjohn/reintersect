@@ -1,10 +1,10 @@
-import type { ReintersectElement, RenderReintersectOptions } from "@/types";
+import type { ReintersectElement, RenderReintersectOptions } from "#types";
 import { Effect } from "effect";
-import { createNodeElement, inspectElement, isReintersectElement } from "@/ast";
-import { canonicalizeDocument } from "@/internal/canonicalize";
-import { compileElement } from "@/internal/compiler";
-import { errorFields, ReintersectDocumentInvalidRootError } from "@/internal/errors";
-import { valueType } from "@/internal/validation";
+import { createNodeElement, inspectElement, isReintersectElement } from "#ast";
+import { canonicalizeDocument } from "#internal/canonicalize";
+import { compileElement } from "#internal/compiler";
+import { errorFields, ReintersectDocumentInvalidRootError } from "#internal/errors";
+import { valueType } from "#internal/validation";
 
 export const renderReintersect = Effect.fn("@reintersect/jsx/renderReintersect")(function* (
   element: ReintersectElement,

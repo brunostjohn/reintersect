@@ -3,9 +3,9 @@
 import type { YieldWrap } from "effect/Utils";
 import type { ActionContext, ActorContext } from "rivetkit";
 import { Effect } from "effect";
-import { ActorContextTag } from "@/actor";
+import { ActorContextTag } from "#actor";
 
-export * from "@/actor";
+export * from "#actor";
 
 export const getConn = <TState, TConnParams, TConnState, TVars, TInput>(
   c: ActionContext<TState, TConnParams, TConnState, TVars, TInput, undefined>,

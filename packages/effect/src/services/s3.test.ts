@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Effect } from "effect";
-import { createPutObjectCommand, S3Service } from "@/services/s3";
+import { createPutObjectCommand, S3Service } from "#services/s3/index";
 
 const TestConfigProvider = ConfigProvider.fromMap(
   new Map([

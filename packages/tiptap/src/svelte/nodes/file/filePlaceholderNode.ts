@@ -1,7 +1,7 @@
-import type { FilePlaceholderOptions as BaseFilePlaceholderOptions } from "@/isomorphic";
-import type { Contexts } from "@/lib/svelte";
-import { FilePlaceholder as FilePlaceholderBase } from "@/isomorphic";
-import { SvelteNodeViewRenderer } from "@/lib/svelte";
+import type { FilePlaceholderOptions as BaseFilePlaceholderOptions } from "#isomorphic/index.ts";
+import type { Contexts } from "#lib/svelte/index.ts";
+import { FilePlaceholder as FilePlaceholderBase } from "#isomorphic/index.ts";
+import { SvelteNodeViewRenderer } from "#lib/svelte/index.ts";
 import FilePlaceholderNodeView from "./components/FilePlaceholderNodeView.svelte";
 
 export interface FilePlaceholderOptions extends BaseFilePlaceholderOptions {

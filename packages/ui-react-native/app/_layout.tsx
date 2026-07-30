@@ -4,7 +4,7 @@ import "react-native-reanimated";
 import "../globals.css";
 
 import { Stack } from "expo-router";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useColorScheme } from "#hooks/use-color-scheme.ts";
 
 export const unstable_settings = {
   anchor: "(tabs)",

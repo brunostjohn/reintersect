@@ -1,7 +1,7 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option } from "effect";
-import { builder } from "@/builder";
-import { NotAllowedException } from "@/effect/errors";
+import { builder } from "#builder";
+import { NotAllowedException } from "#effect/errors";
 
 export const assertPostOwnership = Effect.fn("post.assertOwnership.client")(function* (
   postId: string,

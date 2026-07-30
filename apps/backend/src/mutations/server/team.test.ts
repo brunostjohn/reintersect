@@ -12,8 +12,8 @@ import {
 import { RedisClientService } from "@reintersect/effect/services";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit, ParseResult } from "effect";
-import { createServerTestLayer, MockConfigProvider, runMutator } from "@/__test__";
-import { teamServerMutators } from "@/mutations/server/team";
+import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
+import { teamServerMutators } from "#mutations/server/team";
 
 describe("[zero.server] team.create", () => {
   it.effect(

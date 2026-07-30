@@ -1,4 +1,4 @@
-import { dev } from "@/utils/dev";
+import { dev } from "#utils/dev";
 
 export const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon") => {
   const subdomain = process.env.APP_STAGE as string;

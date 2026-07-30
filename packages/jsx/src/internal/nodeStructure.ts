@@ -1,4 +1,4 @@
-import type { InternalElement } from "@/ast";
+import type { InternalElement } from "#ast";
 import type {
   CompileChildren,
   CompileContainerOptions,
@@ -8,10 +8,10 @@ import type {
   ErrorPath,
   ReintersectDocumentNode,
   RenderState,
-} from "@/internal/types";
+} from "#internal/types";
 import { Array, Effect, Match, pipe } from "effect";
-import { inferParagraphs } from "@/internal/paragraphs";
-import { readProperties, structureError } from "@/internal/validation";
+import { inferParagraphs } from "#internal/paragraphs";
+import { readProperties, structureError } from "#internal/validation";
 
 export const makeNode = (
   name: string,

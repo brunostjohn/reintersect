@@ -11,8 +11,8 @@ import {
 } from "@reintersect/database";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "@/__test__";
-import { searchesClientMutators } from "@/mutations";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { searchesClientMutators } from "#mutations/index";
 
 describe("[zero.client] searches.create", () => {
   it.effect(

@@ -1,14 +1,14 @@
 import type { Subscription } from "@better-auth/stripe";
 import type { Headers as EffectHeaders } from "@effect/platform";
 import { Effect } from "effect";
-import { auth } from "@/auth";
+import { auth } from "#auth/index";
 import {
   BetterAuthError,
   UnauthorizedError,
   UserAlreadyInvitedToThisOrganisationError,
   UserIsAlreadyAMemberOfThisOrganisationError,
-} from "@/errors";
-import { extractHeaders as extractHeadersUtils } from "@/utils";
+} from "#errors/index";
+import { extractHeaders as extractHeadersUtils } from "#utils";
 
 const extractHeaders = (headersMaybe?: EffectHeaders.Headers) =>
   extractHeadersUtils(headersMaybe).pipe(

@@ -15,7 +15,7 @@ import type {
 } from "@reintersect/database/zero";
 import type { ZeroTableCRUD } from "@reintersect/database/zero/internals";
 import { Array, Context, Effect, Layer, pipe } from "effect";
-import { ZeroError } from "@/errors/zeroTxn";
+import { ZeroError } from "#errors/zeroTxn";
 
 export type Location = "client" | "server";
 export type TransactionReason = "optimistic" | "rebase" | "authoritative";

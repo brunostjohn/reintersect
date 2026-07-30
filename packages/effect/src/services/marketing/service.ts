@@ -1,5 +1,5 @@
-import type { Event } from "@/services/marketing/events";
-import type { SyncPaidStatusOptions } from "@/services/marketing/syncPaidStatus";
+import type { Event } from "#services/marketing/events";
+import type { SyncPaidStatusOptions } from "#services/marketing/syncPaidStatus";
 import type {
   CaptureEventOptions,
   OnboardUserOptions,
@@ -8,22 +8,22 @@ import type {
   SetMailingListsOptions,
   UpdateLoopsNameOptions,
   UpdateUserPropertiesOptions,
-} from "@/services/marketing/types";
+} from "#services/marketing/types";
 import { PrismaService } from "@reintersect/database";
 import { Effect } from "effect";
-import { AttioService } from "@/services/attio";
-import { Loops } from "@/services/loops";
-import { captureEvent } from "@/services/marketing/captureEvent";
-import { MILESTONES } from "@/services/marketing/constants";
-import { onboardUserLoops } from "@/services/marketing/onboardLoops";
-import { resolveUser } from "@/services/marketing/resolveUser";
-import { setMailingLists } from "@/services/marketing/setMailingLists";
-import { syncPaidStatus } from "@/services/marketing/syncPaidStatus";
-import { updateLoopsUser } from "@/services/marketing/updateLoopsName";
-import { updateUserPropertiesLoops } from "@/services/marketing/updateUserPropertiesLoops";
-import { updateUserPropertiesOnceLoops } from "@/services/marketing/updateUserPropertiesOnceLoops";
-import { addToWaitlist } from "@/services/marketing/waitlist";
-import { S3Service } from "@/services/s3";
+import { AttioService } from "#services/attio";
+import { Loops } from "#services/loops";
+import { captureEvent } from "#services/marketing/captureEvent";
+import { MILESTONES } from "#services/marketing/constants";
+import { onboardUserLoops } from "#services/marketing/onboardLoops";
+import { resolveUser } from "#services/marketing/resolveUser";
+import { setMailingLists } from "#services/marketing/setMailingLists";
+import { syncPaidStatus } from "#services/marketing/syncPaidStatus";
+import { updateLoopsUser } from "#services/marketing/updateLoopsName";
+import { updateUserPropertiesLoops } from "#services/marketing/updateUserPropertiesLoops";
+import { updateUserPropertiesOnceLoops } from "#services/marketing/updateUserPropertiesOnceLoops";
+import { addToWaitlist } from "#services/marketing/waitlist";
+import { S3Service } from "#services/s3/index";
 
 export class MarketingService extends Effect.Service<MarketingService>()(
   "@reintersect/effect/services/MarketingService",

@@ -2,9 +2,9 @@ import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashMap, Option, pipe, Schema } from "effect";
-import { builder } from "@/builder";
-import { defineEffectMutator } from "@/effect/client";
-import { AlreadyExistsException } from "@/effect/errors";
+import { builder } from "#builder";
+import { defineEffectMutator } from "#effect/client";
+import { AlreadyExistsException } from "#effect/errors";
 
 const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryone")(function* (
   teamId: string,

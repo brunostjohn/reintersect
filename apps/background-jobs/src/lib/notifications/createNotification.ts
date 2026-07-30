@@ -1,12 +1,12 @@
 import type { Schema } from "effect";
-import type { LayersProvidedByMainLive } from "@/layers";
+import type { LayersProvidedByMainLive } from "#layers";
 import type {
   CreateDigestedNotificationJobOptions,
   CreateNotificationJobOptions,
   DigestDuration,
 } from "./types";
-import { createDigestedNotification } from "@/lib/notifications/createDigestedNotification";
-import { createUndigestedNotification } from "@/lib/notifications/createUndigestedNotification";
+import { createDigestedNotification } from "#lib/notifications/createDigestedNotification";
+import { createUndigestedNotification } from "#lib/notifications/createUndigestedNotification";
 
 export const createNotification = <
   Id extends string,

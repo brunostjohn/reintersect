@@ -4,10 +4,10 @@ import { PrismaService } from "@reintersect/database";
 import { GenericError, NotFoundError } from "@reintersect/effect/errors";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { Effect, Layer, Option } from "effect";
-import { Api } from "@/api";
-import { DbError } from "@/errors";
-import { scheduleCircleSync } from "@/meilisearchSync";
-import { CurrentPaid, PaidMiddlewareLive } from "@/middleware";
+import { Api } from "#api";
+import { DbError } from "#errors/index";
+import { scheduleCircleSync } from "#meilisearchSync";
+import { CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
 
 const teamWithSlugWhereUserIsAdminOrOwner = (
   slug: string,

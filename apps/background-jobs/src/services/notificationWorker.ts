@@ -4,7 +4,7 @@ import * as Sentry from "@sentry/node";
 import { Worker } from "bullmq";
 import { BullMQOtel } from "bullmq-otel";
 import { Cause, Effect, Option, Runtime } from "effect";
-import { CreateWorkerError } from "@/exports/errors";
+import { CreateWorkerError } from "#exports/errors/index";
 
 export interface NotificationQueueData {
   id: string;

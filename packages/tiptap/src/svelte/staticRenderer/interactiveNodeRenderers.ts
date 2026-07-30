@@ -1,9 +1,9 @@
 import type { ComponentRenderConfig } from "@humanspeak/svelte-render";
 import { createRender } from "@humanspeak/svelte-render";
-import InteractiveCodeBlock from "@/svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
-import { InteractiveFile } from "@/svelte/nodes/file";
-import { InteractiveImage } from "@/svelte/nodes/image";
-import InteractiveMention from "@/svelte/nodes/mention/InteractiveMention.svelte";
+import InteractiveCodeBlock from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
+import { InteractiveFile } from "#svelte/nodes/file/index.ts";
+import { InteractiveImage } from "#svelte/nodes/image/index.ts";
+import InteractiveMention from "#svelte/nodes/mention/InteractiveMention.svelte";
 
 interface NodeOptions {
   node: Record<string, any>;

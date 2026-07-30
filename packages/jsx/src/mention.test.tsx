@@ -4,7 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Document, Paragraph } from "@reintersect/jsx";
 import { inspectReintersectDocumentInput, renderReintersect } from "@reintersect/jsx/internal";
 import { Effect } from "effect";
-import { createNodeElement } from "@/ast";
+import { createNodeElement } from "#ast";
 
 const MENTION_PATH = ["children", 0, "children", 0] as const;
 

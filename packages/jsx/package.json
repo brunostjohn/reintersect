@@ -1,5 +1,12 @@
 {
   "name": "@reintersect/jsx",
+  "imports": {
+    "#*": [
+      "./src/*.ts",
+      "./src/*.tsx"
+    ],
+    "#*.json": "./src/*.json"
+  },
   "version": "0.1.0",
   "description": "Author validated Reintersect documents with automatic JSX.",
   "license": "ISC",

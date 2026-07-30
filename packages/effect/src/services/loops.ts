@@ -16,7 +16,7 @@ import {
   LoopsSendTransactionalEmailCause,
   LoopsTestApiKeyCause,
   LoopsUpdateContactCause,
-} from "@/errors/loops";
+} from "#errors/loops";
 
 export class Loops extends Effect.Service<Loops>()("@reintersect/effect/services/Loops", {
   effect: Effect.gen(function* () {

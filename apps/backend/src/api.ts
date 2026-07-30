@@ -24,7 +24,7 @@ import {
   HashError,
   MemberHasNoAccessToAssetError,
   UnauthorizedError,
-} from "@/errors";
+} from "#errors/index";
 import {
   AuthMiddleware,
   MemberSchema,
@@ -33,13 +33,13 @@ import {
   PaidMiddleware,
   SessionSchema,
   UserSchema,
-} from "@/middleware/definitions";
+} from "#middleware/definitions";
 import {
   MemberProfileNameSchema,
   SubscriptionSchema,
   TokenHashSchema,
   TokenSchema,
-} from "@/schema";
+} from "#schema/index";
 
 export const AssetApi = HttpApiGroup.make("Assets")
   .add(

@@ -16,7 +16,7 @@ import {
   S3Error,
   S3UploadCause,
   SignedUrlCause,
-} from "@/errors/s3";
+} from "#errors/s3";
 
 /**
  * Build an RFC 6266 `Content-Disposition` value for an attachment download,

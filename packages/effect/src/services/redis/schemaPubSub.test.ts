@@ -1,4 +1,4 @@
-import type { RedisPubSub, RedisSchemaPubSub } from "@/services/redis";
+import type { RedisPubSub, RedisSchemaPubSub } from "#services/redis";
 import { describe, expect, it } from "@effect/vitest";
 import { Array, Context, Effect, Option, Ref, Schema, Stream } from "effect";
 import { expectTypeOf } from "vitest";

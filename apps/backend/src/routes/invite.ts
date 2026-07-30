@@ -5,14 +5,14 @@ import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
-import { Api } from "@/api";
-import { assertCurrentBillableSubscriptionRow } from "@/billing/currentBillableSubscription";
-import { DbError, InviteError, UnauthorizedError } from "@/errors";
-import { scheduleActivation, scheduleInviteAcceptedMarketing } from "@/marketing/scheduling";
-import { scheduleUserMembersSync } from "@/meilisearchSync";
-import { invalidateMeilisearchTokens } from "@/meilisearchTokens";
-import { InviteRPC } from "@/rpc";
-import { BetterAuth } from "@/services";
+import { Api } from "#api";
+import { assertCurrentBillableSubscriptionRow } from "#billing/currentBillableSubscription";
+import { DbError, InviteError, UnauthorizedError } from "#errors/index";
+import { scheduleActivation, scheduleInviteAcceptedMarketing } from "#marketing/scheduling";
+import { scheduleUserMembersSync } from "#meilisearchSync";
+import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import { InviteRPC } from "#rpc";
+import { BetterAuth } from "#services/index";
 
 /**
  * Records the inviter-side `inviteAccepted` activation milestone. Only fires for

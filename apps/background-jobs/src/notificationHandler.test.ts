@@ -2,12 +2,12 @@ import type { Scope } from "@sentry/node";
 import type { Job } from "bullmq";
 import { Effect, Exit, Schema } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { createNotification } from "@/lib/notifications";
+import { createNotification } from "#lib/notifications/index";
 import {
   createNotificationQueueOptions,
   notificationJobDefaultOptions,
-} from "@/lib/notifications/jobOptions";
-import { processQueuedNotificationJob } from "@/notificationHandler";
+} from "#lib/notifications/jobOptions";
+import { processQueuedNotificationJob } from "#notificationHandler";
 import {
   AddedToCircleNotification,
   NewDirectMessageNotification,
@@ -16,8 +16,8 @@ import {
   PersonMentionedInPostNotification,
   PostReplyNotification,
   PostSubReplyNotification,
-} from "@/notifications";
-import { createNotificationProcessor, type NotificationQueueData } from "@/services";
+} from "#notifications/index";
+import { createNotificationProcessor, type NotificationQueueData } from "#services/index";
 
 interface UndigestedNotificationForTest {
   isDigested: false;

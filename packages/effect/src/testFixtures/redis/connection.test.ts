@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { RedisClientService } from "@/services/redis";
-import { RedisTest } from "@/testFixtures/redis";
-import { redisFixtureTest, runRedisConnectionCommand } from "@/testFixtures/redis/testing";
+import { RedisClientService } from "#services/redis";
+import { RedisTest } from "#testFixtures/redis";
+import { redisFixtureTest, runRedisConnectionCommand } from "#testFixtures/redis/testing";
 
 describe("RedisTestLayer raw connection", () => {
   it.effect("supports pipelined SET NX claims and DEL releases", () =>

@@ -1,20 +1,20 @@
+import { Schema } from "effect";
 import {
   ReintersectCodeBlockLanguages,
   ReintersectEmojiNames,
   ReintersectMimeTypes,
-} from "@api/documentValues.generated";
-import { Schema } from "effect";
+} from "#documentValues.generated";
 
 export type {
   ReintersectCodeBlockLanguage,
   ReintersectEmojiName,
   ReintersectMimeType,
-} from "@api/documentValues.generated";
+} from "#documentValues.generated";
 export {
   ReintersectCodeBlockLanguages,
   ReintersectEmojiNames,
   ReintersectMimeTypes,
-} from "@api/documentValues.generated";
+} from "#documentValues.generated";
 
 export const ReintersectApiStrictParseOptions = {
   errors: "all",

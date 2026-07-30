@@ -3,10 +3,10 @@ import type {
   EmojiTextState,
   ErrorPath,
   NormalizedEmojiMatch,
-} from "@/internal/types";
+} from "#internal/types";
 import { Array, HashMap, Option, pipe } from "effect";
 import emojiRegex from "emoji-regex";
-import { ReintersectEmojiCharacters } from "@/emojiCharacters.generated";
+import { ReintersectEmojiCharacters } from "#emojiCharacters.generated";
 
 const EMOJI_PRESENTATION_SELECTOR = "\uFE0F";
 const TEXT_PRESENTATION_SELECTOR = "\uFE0E";

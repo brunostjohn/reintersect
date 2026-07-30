@@ -1,7 +1,7 @@
-import type { LayersProvidedByMainLive } from "@/layers";
+import type { LayersProvidedByMainLive } from "#layers";
 import type { CreateNotificationContext, CreateUndigestedNotificationJobOptions } from "./types";
 import { Effect, Schema } from "effect";
-import { createNotifications } from "@/lib/notifications/util";
+import { createNotifications } from "#lib/notifications/util";
 import { createEphemeralNotifications } from "./createEphemeralNotifications";
 
 export const createUndigestedNotification = <

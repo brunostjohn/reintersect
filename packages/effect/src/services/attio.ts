@@ -51,7 +51,7 @@ import type { PutV2ListsListEntriesRequest } from "attio-js/models/operations/pu
 import type { PutV2ListsListEntriesEntryIdRequest } from "attio-js/models/operations/putv2listslistentriesentryid";
 import type { PutV2ObjectsObjectRecordsRequest } from "attio-js/models/operations/putv2objectsobjectrecords";
 import type { PutV2ObjectsObjectRecordsRecordIdRequest } from "attio-js/models/operations/putv2objectsobjectrecordsrecordid";
-import type { AttioCause } from "@/errors";
+import type { AttioCause } from "#errors/index";
 import { Attio } from "attio-js";
 import { Config, Effect, Redacted } from "effect";
 import {
@@ -114,7 +114,7 @@ import {
   AttioWebhooksPartialUpdateCause,
   AttioWorkspaceMembersGetCause,
   AttioWorkspaceMembersListCause,
-} from "@/errors";
+} from "#errors/index";
 
 const fetchOptions = (signal: AbortSignal) => ({
   fetchOptions: {

@@ -7,8 +7,8 @@ import {
 } from "@reintersect/database";
 import { IdError } from "@reintersect/effect/errors";
 import { Effect, Exit } from "effect";
-import { createAllDbsLayer, runMutator } from "@/__test__";
-import { commentServerMutators } from "@/mutations/server/comment";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { commentServerMutators } from "#mutations/server/comment";
 
 describe("[zero.server] comment.create", () => {
   it.effect(

@@ -1,7 +1,7 @@
-import type { TiptapContentType } from "@/isomorphic";
+import type { TiptapContentType } from "#isomorphic/index.ts";
 import { type ExtensionConfig, generateHTML, type JSONContent } from "@tiptap/core";
-import { htmlToPlainText } from "@/isomorphic";
-import { getSvelteExtensions } from "@/svelte/editor/extensions";
+import { htmlToPlainText } from "#isomorphic/index.ts";
+import { getSvelteExtensions } from "#svelte/editor/extensions.ts";
 
 export const contentToPlainText = (
   content: JSONContent,

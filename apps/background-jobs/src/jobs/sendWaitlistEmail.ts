@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { createJob } from "#lib/jobs/index";
 
 export const SendWaitlistEmail = createJob({
   id: "send-waitlist-invite-email",

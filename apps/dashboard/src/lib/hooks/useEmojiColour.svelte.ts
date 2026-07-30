@@ -1,4 +1,4 @@
-import type { ColourMap } from "$lib/../../../scripts/generateEmojiColourMaps";
+import type { ColourMap } from "#scripts/generateEmojiColourMaps";
 import { mode } from "mode-watcher";
 import { watch } from "runed";
 

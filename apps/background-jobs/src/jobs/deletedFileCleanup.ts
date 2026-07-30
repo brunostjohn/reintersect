@@ -3,7 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { S3Service } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { createJob } from "#lib/jobs/index";
 
 const DELETION_GRACE_PERIOD = Duration.days(7);
 const FILE_CLEANUP_BATCH_SIZE = 100;

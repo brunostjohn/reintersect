@@ -12,8 +12,8 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { Effect, Layer } from "effect";
-import { createServerTestLayer } from "@/__test__";
-import { RealtimeActivityAccessPolicy } from "@/services/realtimeActivityAccess";
+import { createServerTestLayer } from "#__test__/index";
+import { RealtimeActivityAccessPolicy } from "#services/realtimeActivityAccess";
 
 const brunoSession = {
   memberId: BRUNO_MEMBER_ID,

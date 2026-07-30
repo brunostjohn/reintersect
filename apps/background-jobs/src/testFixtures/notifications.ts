@@ -1,8 +1,8 @@
 import type { Job, JobsOptions } from "bullmq";
-import type { AddNotificationOptions } from "@/exports/services";
-import type { NotificationIds } from "@/notificationsList";
+import type { AddNotificationOptions } from "#exports/services/index";
+import type { NotificationIds } from "#notificationsList";
 import { Context, Effect, Layer } from "effect";
-import { Notifications } from "@/exports/services";
+import { Notifications } from "#exports/services/index";
 
 interface ScheduledNotification {
   id: NotificationIds;

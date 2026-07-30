@@ -5,8 +5,8 @@ import type {
   ExpoPushTicket,
 } from "expo-server-sdk";
 import { Context, Effect, Layer, Option } from "effect";
-import { ExpoError, GetPushNotificationReceiptsError } from "@/errors";
-import { Expo } from "@/services";
+import { ExpoError, GetPushNotificationReceiptsError } from "#errors/index";
+import { Expo } from "#services/index";
 
 export class ExpoTest extends Context.Tag("@reintersect/effect/testFixtures/expo")<
   ExpoTest,

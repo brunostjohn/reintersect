@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { NotFoundError, RateLimitError } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Option, Schema } from "effect";
-import { prepareSharedFileDownload } from "@/utils/fileDownload";
+import { prepareSharedFileDownload } from "#utils/fileDownload";
 
 // The Redis TTL is the download-link lifetime; presigned URLs are minted fresh
 // per request with DOWNLOAD_URL_EXPIRY, so the two can never drift apart.

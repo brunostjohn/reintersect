@@ -1,4 +1,5 @@
-import { ReintersectApiInvalidRequestError } from "@api/errors/request";
+import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "@effect/platform";
+import { ReintersectApiInvalidRequestError } from "#errors/request";
 import {
   ReintersectApiCirclesGetError,
   ReintersectApiCirclesListError,
@@ -12,7 +13,7 @@ import {
   ReintersectApiRepliesListError,
   ReintersectApiRepliesListSubrepliesError,
   ReintersectApiRepliesUpdateError,
-} from "@api/errors/types";
+} from "#errors/types";
 import {
   ReintersectCirclePageSchema,
   ReintersectCircleSchema,
@@ -23,7 +24,7 @@ import {
   ReintersectIdentitySchema,
   ReintersectReplyPageSchema,
   ReintersectReplySchema,
-} from "@api/schemas/dtos";
+} from "#schemas/dtos";
 import {
   ReintersectCirclePathSchema,
   ReintersectConversationPathSchema,
@@ -33,8 +34,7 @@ import {
   ReintersectListUrlParamsSchema,
   ReintersectReplyPathSchema,
   ReintersectUpdateReplyPayloadSchema,
-} from "@api/schemas/requests";
-import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "@effect/platform";
+} from "#schemas/requests";
 import { ReintersectApiReadMiddleware, ReintersectApiWriteMiddleware } from "./server";
 
 export const ReintersectIdentityApi = HttpApiGroup.make("identity").add(

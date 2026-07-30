@@ -1,6 +1,6 @@
 import { Container, Section } from "react-email";
-import { Text } from "@/components";
-import { EmailShell } from "@/EmailShell";
+import { Text } from "./components";
+import { EmailShell } from "./EmailShell";
 
 interface LoginCodeEmailProps {
   validationCode?: string;

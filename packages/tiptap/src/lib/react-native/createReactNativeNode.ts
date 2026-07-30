@@ -1,6 +1,6 @@
 import type { NodeConfig } from "@tiptap/core";
-import type { BaseNodeCreate } from "@/lib/node";
-import type { ReactNativeNodeOptions } from "@/lib/react-native/types";
+import type { BaseNodeCreate } from "#lib/node.ts";
+import type { ReactNativeNodeOptions } from "#lib/react-native/types.ts";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 
 export const createReactNativeNode = <Options = any, Storage = any>(

@@ -6,16 +6,16 @@ import type {
   KeysQuery,
   KeysResults,
 } from "meilisearch";
-import type { MeilisearchIndexEffects } from "@/services/meilisearch";
+import type { MeilisearchIndexEffects } from "#services/meilisearch";
 import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
   MeiliIndexDocument,
   MembersIndexDocument,
   PostsIndexDocument,
-} from "@/types";
+} from "#types/index";
 import { Context, Effect, Layer } from "effect";
-import { MeilisearchService } from "@/services";
+import { MeilisearchService } from "#services/index";
 
 interface IndexDocuments<T extends MeiliIndexDocument> {
   added: T[];

@@ -2,8 +2,8 @@ import type { ActivityState, TypingScope } from "@reintersect/effect/schema";
 import type { ConnectionState } from "./connections";
 import { activityScopeKey, WATCHED_ACTIVITY_TYPING_SCOPES_CAP } from "@reintersect/effect/schema";
 import { Effect } from "effect";
-import { RealtimeActivityService } from "@/services/realtimeActivity";
-import { RealtimeActivityAccessCache } from "@/services/realtimeActivityAccessCache";
+import { RealtimeActivityService } from "#services/realtimeActivity";
+import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
 import { actorFor, watchedViewingPostIds } from "./connections";
 import { forgetUnwatchedSnapshots, syncNewlyWatched } from "./snapshots";
 

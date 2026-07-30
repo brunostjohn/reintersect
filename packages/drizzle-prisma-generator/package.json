@@ -1,5 +1,10 @@
 {
   "name": "@reintersect/drizzle-prisma-generator",
+  "imports": {
+    "#package.json": "./package.json",
+    "#*": "./src/*.ts",
+    "#*.json": "./src/*.json"
+  },
   "author": "Drizzle Team",
   "version": "0.1.7",
   "description": "Generate Drizzle schema from Prisma schema",

@@ -1,4 +1,4 @@
-import type { CompiledNode, ErrorPath, ParagraphInferenceState } from "@/internal/types";
+import type { CompiledNode, ErrorPath, ParagraphInferenceState } from "#internal/types";
 import { Array, pipe } from "effect";
 
 const paragraph = (children: ReadonlyArray<CompiledNode>, path: ErrorPath) =>

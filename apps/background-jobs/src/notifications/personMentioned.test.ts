@@ -2,8 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
-import { resolveCommentMentionRecipients } from "@/notifications/personMentionedInComment";
-import { resolvePostMentionRecipients } from "@/notifications/personMentionedInPost";
+import { resolveCommentMentionRecipients } from "#notifications/personMentionedInComment";
+import { resolvePostMentionRecipients } from "#notifications/personMentionedInPost";
 
 interface PrismaMockOptions {
   teamMemberId?: string;

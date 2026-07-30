@@ -1,9 +1,9 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option, Schema } from "effect";
-import { builder } from "@/builder";
-import { defineEffectMutator } from "@/effect/client";
-import { hasName } from "@/helpers/user";
-import { assertPostOwnership } from "@/mutations/post.utils";
+import { builder } from "#builder";
+import { defineEffectMutator } from "#effect/client";
+import { hasName } from "#helpers/user";
+import { assertPostOwnership } from "#mutations/post.utils";
 
 export const postClientMutators = {
   subscribeComments: defineEffectMutator(

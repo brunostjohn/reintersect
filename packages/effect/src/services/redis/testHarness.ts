@@ -1,7 +1,7 @@
 import type { RedisMock } from "./testHarness/types";
 import { Effect } from "effect";
 import { vi } from "vitest";
-import { RedisClientService } from "@/services/redis";
+import { RedisClientService } from "#services/redis";
 
 const redisInstances = vi.hoisted(() => [] as RedisMock[]);
 const bunRedisInstances = vi.hoisted(() => [] as RedisMock[]);

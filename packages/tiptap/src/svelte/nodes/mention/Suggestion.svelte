@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
-  import type { Mentionable, MentionNodeAttrs, MentionSuggestionItem } from "@/isomorphic";
+  import type { Mentionable, MentionNodeAttrs, MentionSuggestionItem } from "#isomorphic/index.ts";
   import SearchX from "@lucide/svelte/icons/search-x";
   import { COMPACT_MENU_CONTENT_CLASS, Command, cn } from "@reintersect/ui";
-  import { useSuggestionState } from "@/svelte/editor/editorExtensions/suggestionState.svelte";
+  import { useSuggestionState } from "#svelte/editor/editorExtensions/suggestionState.svelte.ts";
   import MentionVisual from "./MentionVisual.svelte";
   import { useMentionAdapter } from "./searchContext";
   import { highlightSubsequence, MentionSuggestionState } from "./suggestionState.svelte";

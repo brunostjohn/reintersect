@@ -5,10 +5,10 @@ import { S3Service } from "@reintersect/effect/services";
 import { appUrl, assert, objectIf } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
 import { Array, Duration, Effect, pipe, Schema } from "effect";
-import { createNotification } from "@/lib/notifications";
-import { generateHeading } from "@/notifications/postReply.utils";
-import { summarizeSubReplies } from "@/notifications/postSubReply.utils";
-import { NotificationKeys } from "@/notifications/utils";
+import { createNotification } from "#lib/notifications/index";
+import { generateHeading } from "#notifications/postReply.utils";
+import { summarizeSubReplies } from "#notifications/postSubReply.utils";
+import { NotificationKeys } from "#notifications/utils";
 
 export const PostSubReplyNotification = createNotification({
   id: "new-post-subreply",

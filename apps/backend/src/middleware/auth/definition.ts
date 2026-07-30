@@ -1,7 +1,7 @@
 import { HttpApiMiddleware } from "@effect/platform";
 import { RpcMiddleware } from "@effect/rpc";
 import { Context, Schema } from "effect";
-import { BetterAuthError, UnauthorizedError } from "@/errors";
+import { BetterAuthError, UnauthorizedError } from "#errors/index";
 
 export const SessionSchema = Schema.Struct({
   userId: Schema.String,

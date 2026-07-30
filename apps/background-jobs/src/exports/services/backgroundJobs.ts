@@ -4,8 +4,8 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { RedisClientService } from "@reintersect/effect/services";
 import { getTraceData } from "@sentry/node";
 import { Effect, Option, type Schema } from "effect";
-import { AddJobError, GetQueueError } from "@/exports/errors";
-import { type JobIds, jobs } from "@/jobsList";
+import { AddJobError, GetQueueError } from "#exports/errors/index";
+import { type JobIds, jobs } from "#jobsList";
 
 export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
   "@reintersect/backend/backgroundJobs/BackgroundJobs",

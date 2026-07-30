@@ -2,9 +2,9 @@ import { HttpApiMiddleware } from "@effect/platform";
 import { RpcMiddleware } from "@effect/rpc";
 import { RedisError } from "@reintersect/effect/errors";
 import { Context, Schema } from "effect";
-import { BetterAuthError, DbError, UnauthorizedError, UnpaidError } from "@/errors";
-import { SessionSchema, UserSchema } from "@/middleware/auth/definition";
-import { MemberSchema, OrgSchema } from "@/middleware/org/definition";
+import { BetterAuthError, DbError, UnauthorizedError, UnpaidError } from "#errors/index";
+import { SessionSchema, UserSchema } from "#middleware/auth/definition";
+import { MemberSchema, OrgSchema } from "#middleware/org/definition";
 
 export class Paid extends Schema.Class<Paid>("Paid")({
   paid: Schema.Boolean,

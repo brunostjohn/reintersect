@@ -1,10 +1,10 @@
-import type { FileOptions as BaseFileOptions } from "@/isomorphic";
-import type { Contexts } from "@/lib/svelte";
-import { File as FileBase } from "@/isomorphic";
-import { SvelteNodeViewRenderer } from "@/lib/svelte";
+import type { FileOptions as BaseFileOptions } from "#isomorphic/index.ts";
+import type { Contexts } from "#lib/svelte/index.ts";
+import { File as FileBase } from "#isomorphic/index.ts";
+import { SvelteNodeViewRenderer } from "#lib/svelte/index.ts";
 import FileNodeView from "./components/FileNodeView.svelte";
 
-export type { ReplaceFileOptions, SetFileOptions } from "@/isomorphic";
+export type { ReplaceFileOptions, SetFileOptions } from "#isomorphic/index.ts";
 
 export interface FileOptions extends BaseFileOptions {
   contexts: Contexts;

@@ -1,8 +1,8 @@
 import { PrismaService } from "@reintersect/database";
 import { MarketingService } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
-import { resolveTrialPhaseEvent } from "@/jobs/trialPhase";
-import { createJob, withExternalServiceResilience } from "@/lib/jobs";
+import { resolveTrialPhaseEvent } from "#jobs/trialPhase";
+import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 /**
  * Emits a trial-lifecycle event to Loops. Scheduled as a delayed job when the

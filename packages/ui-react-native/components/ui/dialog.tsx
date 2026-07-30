@@ -4,9 +4,9 @@ import * as React from "react";
 import { Platform, Text, View, type ViewProps } from "react-native";
 import { FadeIn, FadeOut } from "react-native-reanimated";
 import { FullWindowOverlay as RNFullWindowOverlay } from "react-native-screens";
-import { Icon } from "@/components/ui/icon";
-import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-view";
-import { cn } from "@/lib/utils";
+import { Icon } from "#components/ui/icon.tsx";
+import { NativeOnlyAnimatedView } from "#components/ui/native-only-animated-view.tsx";
+import { cn } from "#lib/utils.ts";
 
 const { Root, Trigger, Portal, Close } = DialogPrimitive;
 

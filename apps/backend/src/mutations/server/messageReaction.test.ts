@@ -15,8 +15,8 @@ import {
   expectParseError,
   MockConfigProvider,
   runMutator,
-} from "@/__test__";
-import { messageReactionServerMutators } from "@/mutations/server/messageReaction";
+} from "#__test__/index";
+import { messageReactionServerMutators } from "#mutations/server/messageReaction";
 
 describe("[zero.server] messageReaction.create", () => {
   it.effect(

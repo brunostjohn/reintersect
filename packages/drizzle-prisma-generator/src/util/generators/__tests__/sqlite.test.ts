@@ -7,8 +7,8 @@ import {
   simpleUserModel,
   userModelWithPosts,
   userRoleModel,
-} from "@/util/generators/__tests__/test-fixtures";
-import { generateSQLiteSchema } from "@/util/generators/sqlite";
+} from "#util/generators/__tests__/test-fixtures";
+import { generateSQLiteSchema } from "#util/generators/sqlite";
 
 describe("generateSQLiteSchema", () => {
   describe("basic table generation", () => {

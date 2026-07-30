@@ -1,7 +1,7 @@
-import type { ImagePlaceholderOptions as BaseImagePlaceholderOptions } from "@/isomorphic";
-import type { Contexts } from "@/lib/svelte";
-import { ImagePlaceholder as ImagePlaceholderBase } from "@/isomorphic";
-import { SvelteNodeViewRenderer } from "@/lib/svelte";
+import type { ImagePlaceholderOptions as BaseImagePlaceholderOptions } from "#isomorphic/index.ts";
+import type { Contexts } from "#lib/svelte/index.ts";
+import { ImagePlaceholder as ImagePlaceholderBase } from "#isomorphic/index.ts";
+import { SvelteNodeViewRenderer } from "#lib/svelte/index.ts";
 import ImagePlaceholderNodeView from "./components/ImagePlaceholderNodeView.svelte";
 
 export interface ImagePlaceholderOptions extends BaseImagePlaceholderOptions {

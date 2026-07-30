@@ -5,7 +5,7 @@ import {
   StripeError,
   StripeRetrieveSubscriptionCause,
   StripeUpdateSubscriptionItemCause,
-} from "@/errors/stripe";
+} from "#errors/stripe";
 
 export class Stripe extends Effect.Service<Stripe>()("@reintersect/backend/stripe/Stripe", {
   effect: Effect.gen(function* () {

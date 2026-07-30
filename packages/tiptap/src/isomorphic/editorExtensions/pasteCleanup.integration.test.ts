@@ -4,7 +4,7 @@ import { Emoji } from "@tiptap/extension-emoji";
 import { generateJSON } from "@tiptap/html/server";
 import { StarterKit } from "@tiptap/starter-kit";
 import { describe, expect, it } from "vitest";
-import { Mention } from "@/isomorphic/mention";
+import { Mention } from "#isomorphic/mention/index.ts";
 import { cleanPastedHTML } from "./pasteCleanup";
 
 /**

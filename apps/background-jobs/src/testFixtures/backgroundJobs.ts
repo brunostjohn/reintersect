@@ -1,9 +1,9 @@
 import type { Job, JobsOptions } from "bullmq";
 import type { Schema } from "effect";
-import type { JobIds, jobs } from "@/jobsList";
+import type { JobIds, jobs } from "#jobsList";
 import { Context, Effect, Layer, Option } from "effect";
-import { GetQueueError } from "@/exports/errors";
-import { BackgroundJobs } from "@/exports/services";
+import { GetQueueError } from "#exports/errors/index";
+import { BackgroundJobs } from "#exports/services/index";
 
 interface ScheduledJob {
   jobId: JobIds;

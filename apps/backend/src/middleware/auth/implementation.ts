@@ -1,8 +1,8 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
 import { Effect, Layer, Schema } from "effect";
-import { UnauthorizedError } from "@/errors";
-import { AuthMiddleware, AuthRpcMiddleware, SessionAndUser } from "@/middleware/auth/definition";
-import { BetterAuth } from "@/services";
+import { UnauthorizedError } from "#errors/index";
+import { AuthMiddleware, AuthRpcMiddleware, SessionAndUser } from "#middleware/auth/definition";
+import { BetterAuth } from "#services/index";
 
 export const AuthMiddlewareImpl = (auth: BetterAuth) =>
   Effect.fn("auth.middleware.impl")(

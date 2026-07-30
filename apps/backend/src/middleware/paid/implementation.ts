@@ -8,12 +8,12 @@ import {
   RedisClientService,
 } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
-import { DbError, UnauthorizedError, UnpaidError } from "@/errors";
-import { AuthMiddlewareImpl } from "@/middleware/auth/implementation";
-import { OrgMiddlewareImpl } from "@/middleware/org/implementation";
-import { Paid, PaidMiddleware, PaidRpcMiddleware } from "@/middleware/paid/definition";
-import { BILLABLE_SUBSCRIPTION_STATUSES, getTrialAwareCacheExpiry } from "@/schema";
-import { BetterAuth } from "@/services";
+import { DbError, UnauthorizedError, UnpaidError } from "#errors/index";
+import { AuthMiddlewareImpl } from "#middleware/auth/implementation";
+import { OrgMiddlewareImpl } from "#middleware/org/implementation";
+import { Paid, PaidMiddleware, PaidRpcMiddleware } from "#middleware/paid/definition";
+import { BILLABLE_SUBSCRIPTION_STATUSES, getTrialAwareCacheExpiry } from "#schema/index";
+import { BetterAuth } from "#services/index";
 
 const cachedPaidSchema = Schema.Struct({
   paid: Schema.Literal(true),

@@ -1,5 +1,8 @@
 {
   "name": "@reintersect/dashboard",
+  "imports": {
+    "#scripts/*": "./scripts/*.ts"
+  },
   "private": true,
   "version": "0.0.1",
   "type": "module",

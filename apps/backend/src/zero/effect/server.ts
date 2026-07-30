@@ -19,7 +19,7 @@ import {
   type TransactionService,
 } from "@reintersect/effect/clientServices";
 import { Effect, Schema as EffectSchema, Layer } from "effect";
-import { type LayersProvidedByMainLive, ReintersectRuntime } from "@/effects";
+import { type LayersProvidedByMainLive, ReintersectRuntime } from "#effects";
 
 export type ServerMutatorDefinitionEffect<
   TOutput extends ReadonlyJSONValue | undefined,

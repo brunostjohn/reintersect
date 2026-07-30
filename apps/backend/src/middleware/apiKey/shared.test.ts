@@ -1,16 +1,16 @@
 import type { PrismaService } from "@reintersect/database";
-import type { BetterAuth } from "@/services";
+import type { BetterAuth } from "#services/index";
 import { Headers as EffectHeaders } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { Effect } from "effect";
 import { vi } from "vitest";
-import { ReadOnlyApiKeyMiddlewareImpl } from "@/middleware/apiKey/readOnly/implementation";
-import { ReadWriteApiKeyMiddlewareImpl } from "@/middleware/apiKey/readWrite/implementation";
-import { assertApiKeyAccess } from "@/middleware/apiKey/shared";
+import { ReadOnlyApiKeyMiddlewareImpl } from "#middleware/apiKey/readOnly/implementation";
+import { ReadWriteApiKeyMiddlewareImpl } from "#middleware/apiKey/readWrite/implementation";
+import { assertApiKeyAccess } from "#middleware/apiKey/shared";
 
-vi.mock("@/services", () => ({ BetterAuth: class BetterAuthMock {} }));
-vi.mock("@/utils", async () => {
+vi.mock("#services/index", () => ({ BetterAuth: class BetterAuthMock {} }));
+vi.mock("#utils", async () => {
   const { Effect: EffectModule } = await import("effect");
 
   return {

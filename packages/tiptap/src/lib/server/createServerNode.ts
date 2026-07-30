@@ -1,5 +1,5 @@
 import type { NodeConfig } from "@tiptap/core";
-import type { BaseNodeCreate } from "@/lib/node";
+import type { BaseNodeCreate } from "#lib/node.ts";
 
 export const createServerNode = <Options = any, Storage = any>(
   base: BaseNodeCreate<Options, Storage>,

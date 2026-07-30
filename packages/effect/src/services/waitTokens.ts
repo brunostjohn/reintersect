@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from "effect";
-import { RedisError, RedisGetCause } from "@/errors/redis";
-import { RedisClientService } from "@/services/redis";
+import { RedisError, RedisGetCause } from "#errors/redis";
+import { RedisClientService } from "#services/redis";
 
 const CREATED_TOKEN_STREAM = Schema.Literal("created-token-stream");
 const COMPLETED_TOKEN_STREAM = Schema.Literal("completed-token-stream");

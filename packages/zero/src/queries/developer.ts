@@ -1,6 +1,6 @@
 import { Schema } from "effect";
-import { builder } from "@/builder";
-import { defineQuery } from "@/effect/query";
+import { builder } from "#builder";
+import { defineQuery } from "#effect/query";
 
 export const developerQueries = {
   apiKeys: defineQuery(Schema.Struct({}), ({ ctx }) =>

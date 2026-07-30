@@ -1,6 +1,6 @@
 import { View, type ViewProps } from "react-native";
-import { Text, TextClassContext } from "@/components/ui/text";
-import { cn } from "@/lib/utils";
+import { Text, TextClassContext } from "#components/ui/text.tsx";
+import { cn } from "#lib/utils.ts";
 
 function Root({ className, ...props }: ViewProps & React.RefAttributes<View>) {
   return (

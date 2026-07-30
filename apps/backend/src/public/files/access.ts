@@ -1,9 +1,9 @@
 import type { ReintersectApiPrincipal } from "@reintersect/api";
-import type { FileRow } from "@/public/types";
+import type { FileRow } from "#public/types";
 import { ReintersectApiFileNotFoundError } from "@reintersect/api/errors";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Match, Option } from "effect";
-import { internalError, reintersectApiErrorFields } from "@/public/errors";
+import { internalError, reintersectApiErrorFields } from "#public/errors";
 
 export const fileNotFound = (fileId: string) =>
   new ReintersectApiFileNotFoundError({

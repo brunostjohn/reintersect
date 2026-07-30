@@ -8,10 +8,10 @@
   import {
     UPLOAD_PROVIDER_CONTEXT_KEY,
     type UploadProviderContext,
-  } from "@/svelte/nodes/file/uploadProviderContext";
-  import { formatFileSize } from "@/svelte/nodes/file/utils";
-  import { useRichContentActions } from "@/svelte/richContentActions";
-  import { invariant } from "@/svelte/utils";
+  } from "#svelte/nodes/file/uploadProviderContext.ts";
+  import { formatFileSize } from "#svelte/nodes/file/utils.ts";
+  import { useRichContentActions } from "#svelte/richContentActions.ts";
+  import { invariant } from "#svelte/utils.ts";
   import { COPY_FILE_LINK_TOOLTIPS, DOWNLOAD_FILE_TOOLTIPS } from "./actionFeedback";
 
   interface Props {

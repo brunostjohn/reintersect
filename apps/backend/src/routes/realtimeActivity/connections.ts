@@ -3,8 +3,8 @@ import type { Mailbox } from "effect";
 import type { ActivityBroker } from "./broker";
 import { createId } from "@paralleldrive/cuid2";
 import { Effect, Option } from "effect";
-import { RealtimeActivityService } from "@/services/realtimeActivity";
-import { RealtimeActivityAccessCache } from "@/services/realtimeActivityAccessCache";
+import { RealtimeActivityService } from "#services/realtimeActivity";
+import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
 
 export interface SessionInfo {
   memberId: string;

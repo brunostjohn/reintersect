@@ -1,8 +1,8 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
-import { builder } from "@/builder";
-import { defineQuery } from "@/effect/query";
-import { isMember } from "@/helpers";
+import { builder } from "#builder";
+import { defineQuery } from "#effect/query";
+import { isMember } from "#helpers/index";
 
 export const mySearches = defineQuery(
   Schema.Struct({

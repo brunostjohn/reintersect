@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Either, Schema } from "effect";
-import { MemberProfileNameSchema } from "@/schema/member";
+import { MemberProfileNameSchema } from "#schema/member";
 
 describe("MemberProfileNameSchema", () => {
   it("trims a provided profile name", () => {

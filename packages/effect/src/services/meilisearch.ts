@@ -5,7 +5,7 @@ import type {
   MeiliIndexName,
   MembersIndexDocument,
   PostsIndexDocument,
-} from "@/types";
+} from "#types/index";
 import { Config, Effect, Option, Redacted, Schedule } from "effect";
 import {
   type DocumentsDeletionQuery,
@@ -25,7 +25,7 @@ import {
   MeilisearchUpdateDocumentCause,
   MeilisearchUpdateDocumentsCause,
   MeilisearchWaitForTaskCause,
-} from "@/errors";
+} from "#errors/index";
 
 const MEILISEARCH_TASK_WAIT_TIMEOUT_MS = 60_000;
 

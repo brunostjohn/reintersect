@@ -1,6 +1,6 @@
 import type { Effect, Schema } from "effect";
 import type { RetoolContext } from "retoolrpc";
-import type { LayersProvidedByMainLive } from "@/layers";
+import type { LayersProvidedByMainLive } from "#layers";
 
 type Json = string | number | boolean | null | Json[] | { [property: string]: Json };
 export type ObjectJson = { [property: string]: Json };

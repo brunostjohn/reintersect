@@ -5,8 +5,8 @@ import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
 import Frecency from "@reintersect/frecency";
 import { exitSuggestion, type SuggestionOptions } from "@tiptap/suggestion";
 import Fuse from "fuse.js";
-import { useSuggestionState } from "@/svelte/editor/editorExtensions/suggestionState.svelte";
-import { SvelteRenderer } from "@/svelte/SvelteRenderer.svelte";
+import { useSuggestionState } from "#svelte/editor/editorExtensions/suggestionState.svelte.ts";
+import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
 import {
   fallbackClientRect,
   getSuggestionAppendTarget,

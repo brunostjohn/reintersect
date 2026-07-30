@@ -4,7 +4,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { cn, Dropdown, toggleVariants } from "@reintersect/ui";
   import { watch } from "runed";
-  import { debounce } from "@/svelte/editor/debounce";
+  import { debounce } from "#svelte/editor/debounce.ts";
 
   interface HeadingDropdownProps {
     editor: Editor | null;

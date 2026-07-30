@@ -1,6 +1,6 @@
 import type { Argument } from "retoolrpc";
 import { Array, Effect, type JSONSchema, Match, pipe } from "effect";
-import { RetoolRegisterError } from "@/exports/errors";
+import { RetoolRegisterError } from "#exports/errors/index";
 
 const extractRequiredAndOptionalFields = Effect.fn("extractRequiredAndOptionalFields")(function* (
   schema: JSONSchema.JsonSchema7Object,

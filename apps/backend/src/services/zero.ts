@@ -11,9 +11,9 @@ import { deferredJobStore } from "@reintersect/effect/utils";
 import { queries, schema } from "@reintersect/zero";
 import { captureException } from "@sentry/bun";
 import { Cause, Effect } from "effect";
-import { drizzle } from "@/db";
-import { ZeroError } from "@/errors";
-import { serverMutators } from "@/mutations/server";
+import { drizzle } from "#db";
+import { ZeroError } from "#errors/index";
+import { serverMutators } from "#mutations/server/index";
 
 const tracer = OtelApi.trace.getTracer("reintersect-backend");
 

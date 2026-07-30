@@ -6,9 +6,9 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect, Equal, Exit, Option } from "effect";
-import { createAllDbsLayer, runMutator } from "@/__test__";
-import { InvalidArgumentException } from "@/effect/errors";
-import { memberClientMutators } from "@/mutations";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { InvalidArgumentException } from "#effect/errors";
+import { memberClientMutators } from "#mutations/index";
 
 describe("[zero.client] member.updateProfile", () => {
   it.effect(

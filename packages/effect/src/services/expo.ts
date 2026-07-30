@@ -8,7 +8,7 @@ import {
   ExpoError,
   GetPushNotificationReceiptsError,
   SendPushNotificationError,
-} from "@/errors/expo";
+} from "#errors/expo";
 
 export class Expo extends Effect.Service<Expo>()("@reintersect/effect/expo/Expo", {
   effect: Effect.gen(function* () {

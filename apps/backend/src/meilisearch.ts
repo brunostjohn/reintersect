@@ -1,6 +1,6 @@
 import type { MeiliIndexByName, MeiliIndexName } from "@reintersect/effect/types";
 import { Meilisearch } from "meilisearch";
-import { env } from "@/env";
+import { env } from "#env";
 
 export type {
   CirclesIndexDocument,

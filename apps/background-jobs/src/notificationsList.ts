@@ -11,7 +11,7 @@ import {
   PersonMentionedInPostNotification,
   PostReplyNotification,
   PostSubReplyNotification,
-} from "@/notifications";
+} from "#notifications/index";
 
 export const notifications = [
   AddedToCircleNotification,

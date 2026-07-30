@@ -1,7 +1,7 @@
 import { startSpan } from "@sentry/opentelemetry";
 import { IntercomClient } from "intercom-client";
 import { type Fetcher, fetcherImpl } from "intercom-client/core/fetcher/Fetcher";
-import { env } from "@/env";
+import { env } from "#env";
 
 export const intercom = new IntercomClient({
   token: env.INTERCOM_API_SECRET,

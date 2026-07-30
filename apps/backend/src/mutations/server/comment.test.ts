@@ -20,8 +20,8 @@ import {
   MockConfigProvider,
   runMutator,
   validParagraphContent,
-} from "@/__test__";
-import { commentServerMutators } from "@/mutations/server/comment";
+} from "#__test__/index";
+import { commentServerMutators } from "#mutations/server/comment";
 
 describe("[zero.server] comment.create", () => {
   it.effect(

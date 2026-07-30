@@ -1,5 +1,5 @@
 import type { Effect } from "effect";
-import type { GetFileOptions, UploadFileOptions } from "@/services/s3";
+import type { GetFileOptions, UploadFileOptions } from "#services/s3/index";
 
 export type {
   PublishedRedisMessage,

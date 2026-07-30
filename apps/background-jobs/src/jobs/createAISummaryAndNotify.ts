@@ -2,10 +2,10 @@ import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { convertToMarkdown } from "@reintersect/tiptap/utils";
 import { Effect, Schema } from "effect";
-import { Notifications } from "@/exports/services/notifications";
-import { summarizePost } from "@/jobs/createAISummaryAndNotify.utils";
-import { createJob } from "@/lib/jobs";
-import { SearchSyncScheduler } from "@/services/searchSync";
+import { Notifications } from "#exports/services/notifications";
+import { summarizePost } from "#jobs/createAISummaryAndNotify.utils";
+import { createJob } from "#lib/jobs/index";
+import { SearchSyncScheduler } from "#services/searchSync";
 
 export const CreateAISummaryAndNotify = createJob({
   id: "create-ai-summary-and-notify",

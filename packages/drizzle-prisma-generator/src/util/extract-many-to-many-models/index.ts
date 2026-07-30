@@ -1,5 +1,5 @@
 import type { DMMF } from "@prisma/generator-helper";
-import type { UnReadonlyDeep } from "@/util/un-readonly-deep";
+import type { UnReadonlyDeep } from "#util/un-readonly-deep/index";
 
 /*
 Credit where credit is due:

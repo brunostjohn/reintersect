@@ -5,9 +5,9 @@ import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToText } from "@reintersect/tiptap/utils";
 import { Effect, Schema } from "effect";
-import { createNotification } from "@/lib/notifications";
-import { readLivePresenceInstances } from "@/lib/notifications/redis";
-import { NotificationKeys } from "@/notifications/utils";
+import { createNotification } from "#lib/notifications/index";
+import { readLivePresenceInstances } from "#lib/notifications/redis";
+import { NotificationKeys } from "#notifications/utils";
 
 const isRecipientViewingConversation = Effect.fn(
   "NewDirectMessageNotification.isRecipientViewingConversation",

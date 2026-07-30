@@ -1,7 +1,7 @@
 import type { Extensions } from "@tiptap/core";
-import type { TiptapContentType } from "@/isomorphic";
-import type { Contexts } from "@/lib/svelte";
-import { getPresetExtensions, type PresetConfig } from "@/svelte/editor/presets";
+import type { TiptapContentType } from "#isomorphic/index.ts";
+import type { Contexts } from "#lib/svelte/index.ts";
+import { getPresetExtensions, type PresetConfig } from "#svelte/editor/presets/index.ts";
 
 export interface SvelteExtensionOptions {
   type: TiptapContentType;

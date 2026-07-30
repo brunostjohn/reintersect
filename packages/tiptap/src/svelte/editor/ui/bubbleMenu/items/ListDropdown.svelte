@@ -7,7 +7,7 @@
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
   import { cn, Dropdown, toggleVariants } from "@reintersect/ui";
   import { watch } from "runed";
-  import { debounce } from "@/svelte/editor/debounce";
+  import { debounce } from "#svelte/editor/debounce.ts";
 
   interface ListDropdownProps {
     editor: Editor | null;

@@ -5,7 +5,7 @@ import {
   ReintersectApiServiceUnavailableError,
 } from "@reintersect/api/errors";
 import { Match, Option, pipe, Schema } from "effect";
-import { reintersectApiErrorFields } from "@/public/errors";
+import { reintersectApiErrorFields } from "#public/errors";
 
 const VerificationErrorSchema = Schema.Struct({ code: Schema.optional(Schema.String) });
 

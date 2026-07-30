@@ -14,8 +14,8 @@ import {
   expectParseError,
   MockConfigProvider,
   runMutator,
-} from "@/__test__";
-import { teamMemberServerMutators } from "@/mutations/server/teamMember";
+} from "#__test__/index";
+import { teamMemberServerMutators } from "#mutations/server/teamMember";
 
 describe("[zero.server] teamMember.add", () => {
   it.effect(

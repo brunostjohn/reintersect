@@ -3,15 +3,15 @@ import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { decodeApiKeyMetadata } from "@reintersect/effect/schema";
 import { Effect, Layer, Match, Option } from "effect";
-import { UnauthorizedError } from "@/errors";
+import { UnauthorizedError } from "#errors/index";
 import {
   ReadOnlyApiKeyMiddleware,
   ReadOnlyApiKeyRpcMiddleware,
-} from "@/middleware/apiKey/readOnly/definition";
-import { assertApiKeyAccess } from "@/middleware/apiKey/shared";
-import { BILLABLE_SUBSCRIPTION_STATUSES } from "@/schema";
-import { BetterAuth } from "@/services";
-import { extractHeaders } from "@/utils";
+} from "#middleware/apiKey/readOnly/definition";
+import { assertApiKeyAccess } from "#middleware/apiKey/shared";
+import { BILLABLE_SUBSCRIPTION_STATUSES } from "#schema/index";
+import { BetterAuth } from "#services/index";
+import { extractHeaders } from "#utils";
 
 export const ReadOnlyApiKeyMiddlewareImpl = (auth: BetterAuth, db: PrismaService) =>
   Effect.fn("readOnlyApiKey.middleware.impl")(function* ({

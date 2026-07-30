@@ -10,9 +10,9 @@ import {
 } from "@reintersect/database";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "@/__test__";
-import { InvalidArgumentException, NoActionsOnYourselfException } from "@/effect/errors";
-import { orgClientMutators } from "@/mutations";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { InvalidArgumentException, NoActionsOnYourselfException } from "#effect/errors";
+import { orgClientMutators } from "#mutations/index";
 
 describe("[zero.client] org.update", () => {
   it.effect(

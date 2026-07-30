@@ -1,12 +1,12 @@
-import type { ConsumeFileBandwidthOptions } from "@/public/types";
+import type { ConsumeFileBandwidthOptions } from "#public/types";
 import { RateLimiter } from "@effect/experimental";
 import {
   ReintersectApiRateLimitExceededError,
   ReintersectApiServiceUnavailableError,
 } from "@reintersect/api/errors";
 import { Duration, Effect, Match } from "effect";
-import { reintersectApiErrorFields } from "@/public/errors";
-import { FILE_BANDWIDTH_LIMIT, fileBandwidthKey } from "@/utils/fileBandwidth";
+import { reintersectApiErrorFields } from "#public/errors";
+import { FILE_BANDWIDTH_LIMIT, fileBandwidthKey } from "#utils/fileBandwidth";
 
 export const consumeFileBandwidth = Effect.fn("reintersectApi.files.consumeBandwidth")(function* ({
   bytes,

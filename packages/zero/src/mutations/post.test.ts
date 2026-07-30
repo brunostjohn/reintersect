@@ -14,8 +14,8 @@ import {
 } from "@reintersect/database";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "@/__test__";
-import { postClientMutators } from "@/mutations";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { postClientMutators } from "#mutations/index";
 
 describe("[zero.client] post.subscribeComments", () => {
   it.effect(

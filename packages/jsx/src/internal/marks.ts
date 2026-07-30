@@ -1,26 +1,26 @@
-import type { InternalElement } from "@/ast";
+import type { InternalElement } from "#ast";
 import type {
   CompileChildren,
   CompiledNode,
   ErrorPath,
   ReintersectDocumentMark,
   RenderState,
-} from "@/internal/types";
+} from "#internal/types";
 import { Array, Effect, Option, pipe } from "effect";
-import { mergeAdjacentText } from "@/internal/children";
+import { mergeAdjacentText } from "#internal/children";
 import {
   errorFields,
   ReintersectDocumentInvalidAttributesError,
   ReintersectDocumentUnsafeLinkError,
-} from "@/internal/errors";
-import { unsafeHrefReason } from "@/internal/link";
+} from "#internal/errors";
+import { unsafeHrefReason } from "#internal/link";
 import {
   readProperties,
   sameMarks,
   sortMarks,
   structureError,
   valueType,
-} from "@/internal/validation";
+} from "#internal/validation";
 
 const compileLink = Effect.fn("@reintersect/jsx/compileLink")(function* (
   element: InternalElement,

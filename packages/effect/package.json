@@ -1,5 +1,9 @@
 {
   "name": "@reintersect/effect",
+  "imports": {
+    "#*": "./src/*.ts",
+    "#*.json": "./src/*.json"
+  },
   "version": "1.0.0",
   "description": "",
   "exports": {

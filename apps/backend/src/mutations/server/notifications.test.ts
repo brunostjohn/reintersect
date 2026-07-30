@@ -9,8 +9,8 @@ import {
 } from "@reintersect/database";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit } from "effect";
-import { createServerTestLayer, runMutator } from "@/__test__";
-import { notificationsServerMutators } from "@/mutations/server/notifications";
+import { createServerTestLayer, runMutator } from "#__test__/index";
+import { notificationsServerMutators } from "#mutations/server/notifications";
 
 describe("[zero.server] notifications.markReadByReadKey", () => {
   it.effect(

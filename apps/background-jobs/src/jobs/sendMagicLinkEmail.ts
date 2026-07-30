@@ -1,7 +1,7 @@
 import { Resend } from "@reintersect/effect/services";
 import { createMagicLinkEmail } from "@reintersect/emails";
 import { Effect, Schema } from "effect";
-import { createJob, withExternalServiceResilience } from "@/lib/jobs";
+import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 export const SendMagicLinkEmail = createJob({
   id: "send-magic-link-email",

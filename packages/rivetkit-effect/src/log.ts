@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { ActorContextTag } from "@/actor";
+import { ActorContextTag } from "#actor";
 
 export const info = (message: string, props?: Record<string, unknown>) =>
   Effect.gen(function* () {

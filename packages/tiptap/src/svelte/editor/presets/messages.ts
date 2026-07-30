@@ -1,6 +1,6 @@
 import type { Extensions } from "@tiptap/core";
-import type { Contexts } from "@/lib/svelte";
-import type { IgnoreEnterCondition } from "@/svelte/editor/types";
+import type { Contexts } from "#lib/svelte/index.ts";
+import type { IgnoreEnterCondition } from "#svelte/editor/types.ts";
 import { Emoji } from "@tiptap/extension-emoji";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
@@ -12,23 +12,23 @@ import {
   ignoreCmdEnter,
   PasteCleanup,
   shiftEnter,
-} from "@/isomorphic";
+} from "#isomorphic/index.ts";
 import {
   collapseSelectionOnEscape,
   ignoreEnter as IgnoreEnterExtension,
   linkWithKeyboardShortcut,
-} from "@/svelte/editor/editorExtensions";
-import { emojiSuggestion } from "@/svelte/editor/suggestions/emoji";
-import { createCodeBlock } from "@/svelte/nodes/codeBlock/extension";
+} from "#svelte/editor/editorExtensions/index.ts";
+import { emojiSuggestion } from "#svelte/editor/suggestions/emoji/index.ts";
+import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import {
   FileHandler,
   File as FileNode,
   FilePlaceholder,
   HandleFileInsertion,
   HandleFilePaste,
-} from "@/svelte/nodes/file";
-import { Image, ImagePlaceholder } from "@/svelte/nodes/image";
-import { Mention } from "@/svelte/nodes/mention";
+} from "#svelte/nodes/file/index.ts";
+import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
+import { Mention } from "#svelte/nodes/mention/index.ts";
 
 export interface MessagesPresetConfig {
   placeholder?: string;

@@ -4,7 +4,7 @@ import { NotificationKeySchema } from "@reintersect/effect/schema";
 import { defer } from "@reintersect/effect/utils";
 import { notificationsClientMutators } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, pipe, Schema } from "effect";
-import { defineServerEffectMutator } from "@/zero/effect/server";
+import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const notificationsServerMutators = {
   changeReadStatus: defineServerEffectMutator(

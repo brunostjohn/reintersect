@@ -1,4 +1,4 @@
-import type { ReintersectChild, ReintersectElement } from "@/types";
+import type { ReintersectChild, ReintersectElement } from "#types";
 
 /** A function component accepted by the Reintersect JSX runtime. */
 export type ReintersectComponent<Props = Record<string, never>> = (

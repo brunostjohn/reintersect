@@ -26,9 +26,9 @@ import { ServerZero } from "@reintersect/zero/server";
 import { Cause, Channel, type Effect, Layer, Logger, ManagedRuntime, Sink, Stream } from "effect";
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
 import { NodeInspectSymbol } from "effect/Inspectable";
-import { LoggerLayer } from "@/log";
-import { effectOpenTelemetry, SentryLayer } from "@/sentry";
-import { RateLimiterRedisLayer } from "@/services/rateLimiter";
+import { LoggerLayer } from "#log";
+import { effectOpenTelemetry, SentryLayer } from "#sentry";
+import { RateLimiterRedisLayer } from "#services/rateLimiter";
 
 const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
 const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;

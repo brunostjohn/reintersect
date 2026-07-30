@@ -4,8 +4,8 @@ import type { ConnectionState } from "./connections";
 import { describe, expect, it } from "@effect/vitest";
 import { activityScopeKey, WATCHED_ACTIVITY_TYPING_SCOPES_CAP } from "@reintersect/effect/schema";
 import { Effect, Exit, Layer, Mailbox } from "effect";
-import { RealtimeActivityService } from "@/services/realtimeActivity";
-import { RealtimeActivityAccessCache } from "@/services/realtimeActivityAccessCache";
+import { RealtimeActivityService } from "#services/realtimeActivity";
+import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
 import { applyActivityState } from "./activityState";
 
 const ORG_ID = "org1";

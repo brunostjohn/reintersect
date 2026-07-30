@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { AnalyticsService } from "@/services/analytics";
-import { AnalyticsTestLayer, PosthogTest } from "@/testFixtures";
+import { AnalyticsService } from "#services/analytics/index";
+import { AnalyticsTestLayer, PosthogTest } from "#testFixtures/index";
 
 describe("AnalyticsService", () => {
   it.effect(

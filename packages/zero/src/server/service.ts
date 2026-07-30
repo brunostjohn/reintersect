@@ -13,7 +13,7 @@ import { PrismaClientService } from "@reintersect/database";
 import { zeroPrisma } from "@reintersect/database/zero/server";
 import { deferredJobStore } from "@reintersect/effect/utils";
 import { Cause, Effect, Context as EffectContext, Option } from "effect";
-import { schema } from "@/schema";
+import { schema } from "#schema";
 import { mutationDefect, mutationFailure } from "./failure";
 
 const flushDeferred = <Requirements>(

@@ -1,8 +1,8 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
-import { builder } from "@/builder";
-import { defineQuery } from "@/effect/query";
-import { isAdminOrOwner, isMember, isUser } from "@/helpers";
+import { builder } from "#builder";
+import { defineQuery } from "#effect/query";
+import { isAdminOrOwner, isMember, isUser } from "#helpers/index";
 
 export const orgQueries = {
   current: defineQuery(Schema.Undefined, ({ ctx }) =>

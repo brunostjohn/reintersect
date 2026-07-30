@@ -3,7 +3,7 @@ import type { Context } from "effect";
 import type { ConnectionState } from "./connections";
 import { describe, expect, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, Layer, Mailbox, Ref } from "effect";
-import { RealtimeActivityService } from "@/services/realtimeActivity";
+import { RealtimeActivityService } from "#services/realtimeActivity";
 import { refreshConnectionPresence } from "./presenceHeartbeat";
 
 const makeState: Effect.Effect<ConnectionState> = Effect.gen(function* () {

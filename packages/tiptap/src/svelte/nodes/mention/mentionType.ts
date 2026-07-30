@@ -1,4 +1,4 @@
-import type { Mentionable } from "@/isomorphic";
+import type { Mentionable } from "#isomorphic/index.ts";
 
 export type MentionDisplayType = Mentionable | "unknown";
 

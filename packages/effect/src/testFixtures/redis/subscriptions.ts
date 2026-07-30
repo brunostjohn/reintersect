@@ -1,6 +1,6 @@
 import type { RedisFixtureState, RedisSubscriber } from "./types";
 import { Array, Effect, Mailbox, MutableList, Option, pipe } from "effect";
-import { makeRedisStringPubSub } from "@/services/redis/schemaPubSub";
+import { makeRedisStringPubSub } from "#services/redis/schemaPubSub";
 
 export const deliverRedisMessage = (state: RedisFixtureState, channel: string, message: string) => {
   MutableList.append(state.published, { channel, message });

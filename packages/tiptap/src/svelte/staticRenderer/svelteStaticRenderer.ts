@@ -1,6 +1,6 @@
 import type { Extensions, JSONContent, MarkType, Node, NodeType } from "@tiptap/core";
 import type { TiptapStaticRendererOptions } from "@tiptap/static-renderer";
-import type { PresetConfig, PresetType } from "@/svelte/editor/presets";
+import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
 import { createRender } from "@humanspeak/svelte-render";
 import { renderToElement, TiptapStaticRenderer } from "@tiptap/static-renderer";
 import { Document } from "./components";

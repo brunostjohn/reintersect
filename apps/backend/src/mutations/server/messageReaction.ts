@@ -2,8 +2,8 @@ import { Cuid2Schema } from "@reintersect/effect/schema";
 import { defer } from "@reintersect/effect/utils";
 import { messageReactionClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
-import { scheduleActivation } from "@/marketing/scheduling";
-import { defineServerEffectMutator } from "@/zero/effect/server";
+import { scheduleActivation } from "#marketing/scheduling";
+import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const messageReactionServerMutators = {
   create: defineServerEffectMutator(

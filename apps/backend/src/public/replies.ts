@@ -1,5 +1,5 @@
 import type { ReintersectApiPrincipal } from "@reintersect/api";
-import type { ReplyRow } from "@/public/types";
+import type { ReplyRow } from "#public/types";
 import {
   ReintersectApiInvalidAssetReferenceError,
   ReintersectApiReplyNestingLimitError,
@@ -8,10 +8,10 @@ import {
 } from "@reintersect/api/errors";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option, pipe } from "effect";
-import { loadAccessibleReply, requireCursor } from "@/public/access";
-import { toReintersectReply } from "@/public/dto";
-import { internalError, reintersectApiErrorFields } from "@/public/errors";
-import { nextPageCursor, pageRows, prismaCursor } from "@/public/pagination";
+import { loadAccessibleReply, requireCursor } from "#public/access";
+import { toReintersectReply } from "#public/dto";
+import { internalError, reintersectApiErrorFields } from "#public/errors";
+import { nextPageCursor, pageRows, prismaCursor } from "#public/pagination";
 
 export const replyMutationContext = ({
   memberId,

@@ -1,8 +1,8 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
-import { builder } from "@/builder";
-import { defineQuery } from "@/effect/query";
-import { hasAccess, myPostSub, postReactions, topCommenters } from "@/helpers";
+import { builder } from "#builder";
+import { defineQuery } from "#effect/query";
+import { hasAccess, myPostSub, postReactions, topCommenters } from "#helpers/index";
 
 export const postQueries = {
   thisPost: defineQuery(

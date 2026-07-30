@@ -1,8 +1,8 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option, Schema } from "effect";
-import { builder } from "@/builder";
-import { defineEffectMutator } from "@/effect/client";
-import { InvalidArgumentException } from "@/effect/errors";
+import { builder } from "#builder";
+import { defineEffectMutator } from "#effect/client";
+import { InvalidArgumentException } from "#effect/errors";
 
 export const memberClientMutators = {
   updateProfile: defineEffectMutator(

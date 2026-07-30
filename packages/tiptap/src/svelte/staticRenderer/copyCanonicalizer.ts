@@ -1,7 +1,7 @@
-import type { ClipboardPayload } from "@/svelte/clipboard";
+import type { ClipboardPayload } from "#svelte/clipboard.ts";
 // Import the isomorphic barrel, not a deep path: tsdown bundles dist/isomorphic
 // into a single index.js, so deep imports don't exist in the published dist.
-import { REI_CLIPBOARD_ORIGIN_ATTRIBUTE, REI_CLIPBOARD_ORIGIN_VALUE } from "@/isomorphic";
+import { REI_CLIPBOARD_ORIGIN_ATTRIBUTE, REI_CLIPBOARD_ORIGIN_VALUE } from "#isomorphic/index.ts";
 import { isElementNode, isTextNode } from "./dom";
 import { normalizeMentionRange } from "./selectionNormalizer";
 

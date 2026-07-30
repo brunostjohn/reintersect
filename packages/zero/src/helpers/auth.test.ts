@@ -14,8 +14,8 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "@/__test__";
-import { builder } from "@/builder";
+import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { builder } from "#builder";
 import {
   hasAccess,
   hasAccessFull,
@@ -25,7 +25,7 @@ import {
   isTeamMember,
   isTeamMemberFull,
   isUser,
-} from "@/helpers";
+} from "#helpers/index";
 
 describe("Authorization Chain Integration", () => {
   const brunoSimple = { memberId: BRUNO_MEMBER_ID };

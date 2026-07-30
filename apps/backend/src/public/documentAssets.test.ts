@@ -7,8 +7,8 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createFileUpload, createServerTestLayer } from "@/__test__";
-import { prepareReplyDocument } from "@/public/documents";
+import { createFileUpload, createServerTestLayer } from "#__test__/index";
+import { prepareReplyDocument } from "#public/documents";
 
 const principal = {
   access: "readWrite",

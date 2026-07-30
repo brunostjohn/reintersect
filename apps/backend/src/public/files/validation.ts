@@ -6,7 +6,7 @@ import {
   ReintersectApiInvalidAssetNameError,
 } from "@reintersect/api/errors";
 import { Effect, HashSet } from "effect";
-import { internalError, reintersectApiErrorFields } from "@/public/errors";
+import { internalError, reintersectApiErrorFields } from "#public/errors";
 
 const mimeTypes = HashSet.fromIterable<string>(ReintersectMimeTypes);
 const MAX_NAME_LENGTH = 255;

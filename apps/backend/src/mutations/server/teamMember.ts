@@ -11,10 +11,10 @@ import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { teamMemberClientMutators } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, pipe, Schema } from "effect";
-import { scheduleActivation } from "@/marketing/scheduling";
-import { invalidateMeilisearchTokens } from "@/meilisearchTokens";
-import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
-import { defineServerEffectMutator } from "@/zero/effect/server";
+import { scheduleActivation } from "#marketing/scheduling";
+import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import { teamDeleteSideEffects } from "#mutations/server/team.utils";
+import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const teamMemberServerMutators = {
   add: defineServerEffectMutator(

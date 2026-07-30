@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
-  import NodeViewWrapper from "@/lib/svelte/NodeViewWrapper.svelte";
+  import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import CodeBlockShell from "./CodeBlockShell.svelte";
 
   const { editor, node, getPos, updateAttributes }: NodeViewProps = $props();

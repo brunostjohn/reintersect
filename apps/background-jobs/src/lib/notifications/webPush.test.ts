@@ -14,9 +14,9 @@ import { vi } from "vitest";
 import {
   queuePushNotificationDismissals,
   takePendingPushNotificationDismissals,
-} from "@/lib/notifications/pushDismissals";
-import { deleteNotificationsByDeleteKey } from "@/lib/notifications/util";
-import { sendNewNotificationPushes } from "@/lib/notifications/webPush";
+} from "#lib/notifications/pushDismissals";
+import { deleteNotificationsByDeleteKey } from "#lib/notifications/util";
+import { sendNewNotificationPushes } from "#lib/notifications/webPush";
 
 const makeSubscription = (id: string) => ({
   id,

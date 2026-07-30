@@ -5,13 +5,9 @@ import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { messageClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
-import { scheduleActivation } from "@/marketing/scheduling";
-import { defineServerEffectMutator } from "@/zero/effect/server";
-import {
-  associateUploads,
-  deleteAssociatedUploads,
-  reassociateUploads,
-} from "@/zero/helpers/files";
+import { scheduleActivation } from "#marketing/scheduling";
+import { defineServerEffectMutator } from "#zero/effect/server";
+import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
 export const messageServerMutators = {
   create: defineServerEffectMutator(

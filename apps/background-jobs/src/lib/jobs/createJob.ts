@@ -1,11 +1,11 @@
-import type { Notifications } from "@/exports/services/notifications";
-import type { LayersProvidedByMainLive } from "@/layers";
-import type { SearchSyncScheduler } from "@/services/searchSync";
+import type { Notifications } from "#exports/services/notifications";
+import type { LayersProvidedByMainLive } from "#layers";
+import type { SearchSyncScheduler } from "#services/searchSync";
 import type { MakeJobWorkerOptions, MakeOptions, WorkerData } from "./types";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Queue, type WorkerOptions } from "bullmq";
 import { Effect, Layer, Option, type Schema } from "effect";
-import { CreateQueueError } from "@/exports/errors";
+import { CreateQueueError } from "#exports/errors/index";
 import { makeJobWorker } from "./worker";
 
 const makeLayer = <

@@ -1,6 +1,6 @@
-import type { Milestone } from "@/schema/marketing";
-import type { MAILING_LISTS_TO_ID, MILESTONES } from "@/services/marketing/constants";
-import type { Event, EventPayload } from "@/services/marketing/events";
+import type { Milestone } from "#schema/marketing";
+import type { MAILING_LISTS_TO_ID, MILESTONES } from "#services/marketing/constants";
+import type { Event, EventPayload } from "#services/marketing/events";
 
 export type UserSource = "selfOnboarded" | "waitlist" | "invited";
 export type MemberSource = "createdWorkspace" | "invited";

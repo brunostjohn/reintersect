@@ -1,1 +1,1 @@
-export * from "@api/errors/index";
+export * from "#errors/index";

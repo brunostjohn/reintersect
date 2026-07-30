@@ -8,9 +8,9 @@ import {
   PrismaService,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "@/__test__";
-import { builder } from "@/builder";
-import { myPostSub, postReactions, topCommenters } from "@/helpers";
+import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { builder } from "#builder";
+import { myPostSub, postReactions, topCommenters } from "#helpers/index";
 
 describe("postReactions", () => {
   it.effect(

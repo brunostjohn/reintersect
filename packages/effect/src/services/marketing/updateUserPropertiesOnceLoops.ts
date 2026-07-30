@@ -1,10 +1,10 @@
 import type { PrismaService } from "@reintersect/database";
-import type { Loops } from "@/services/loops";
-import type { UpdateUserPropertiesOptions } from "@/services/marketing/types";
+import type { Loops } from "#services/loops";
+import type { UpdateUserPropertiesOptions } from "#services/marketing/types";
 import { Effect } from "effect";
-import { USER_PROPERTY_KEYS } from "@/services/marketing/constants";
-import { pickUnsetProperties } from "@/services/marketing/properties";
-import { resolveUser } from "@/services/marketing/resolveUser";
+import { USER_PROPERTY_KEYS } from "#services/marketing/constants";
+import { pickUnsetProperties } from "#services/marketing/properties";
+import { resolveUser } from "#services/marketing/resolveUser";
 
 /**
  * Sets contact properties only when they are not already present on the Loops

@@ -1,7 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { createJob } from "#lib/jobs/index";
 
 export const RecomputeTopCommenters = createJob({
   id: "recompute-top-commenters",

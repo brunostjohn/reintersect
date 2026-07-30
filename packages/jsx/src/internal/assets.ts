@@ -1,9 +1,9 @@
-import type { InternalElement } from "@/ast";
-import type { CompiledNode, ErrorPath } from "@/internal/types";
+import type { InternalElement } from "#ast";
+import type { CompiledNode, ErrorPath } from "#internal/types";
 import { Array, Effect, pipe } from "effect";
-import { ReintersectMimeTypes } from "@/documentValues.generated";
-import { errorFields, ReintersectDocumentInvalidAssetError } from "@/internal/errors";
-import { readProperties } from "@/internal/validation";
+import { ReintersectMimeTypes } from "#documentValues.generated";
+import { errorFields, ReintersectDocumentInvalidAssetError } from "#internal/errors";
+import { readProperties } from "#internal/validation";
 
 const assetError = (
   element: "file" | "image",

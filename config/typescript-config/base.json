@@ -23,6 +23,7 @@
     "preserveSymlinks": false,
     "strict": true,
     "target": "ES2022",
-    "types": []
+    "types": [],
+    "allowImportingTsExtensions": true
   }
 }

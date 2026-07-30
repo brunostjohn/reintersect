@@ -1,5 +1,5 @@
 import * as AvatarPrimitive from "@rn-primitives/avatar";
-import { cn } from "@/lib/utils";
+import { cn } from "#lib/utils.ts";
 
 function Root({
   className,

@@ -1,6 +1,6 @@
-import type { RedisConnections, RedisScanOptions } from "@/services/redis/types";
+import type { RedisConnections, RedisScanOptions } from "#services/redis/types";
 import { Effect, Option } from "effect";
-import { redisDeleteError, redisGetError, redisPingError } from "@/services/redis/errors";
+import { redisDeleteError, redisGetError, redisPingError } from "#services/redis/errors";
 
 export const makeRedisServerCommands = ({ bun, io }: RedisConnections) => {
   const scan = Effect.fn("RedisClientService.scan")(function* ({

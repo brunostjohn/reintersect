@@ -9,8 +9,8 @@ import {
   userModelWithPosts,
   userRoleModel,
   userWithRoleModel,
-} from "@/util/generators/__tests__/test-fixtures";
-import { generatePgSchema } from "@/util/generators/pg";
+} from "#util/generators/__tests__/test-fixtures";
+import { generatePgSchema } from "#util/generators/pg";
 
 describe("generatePgSchema", () => {
   describe("basic table generation", () => {

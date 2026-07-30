@@ -1,8 +1,8 @@
-import type { AttioService } from "@/services/attio";
-import type { Loops } from "@/services/loops";
+import type { AttioService } from "#services/attio";
+import type { Loops } from "#services/loops";
 import { Effect } from "effect";
-import { ATTIO_WAITLIST_LIST_ID, LOOPS_WAITLIST_LIST_ID } from "@/services/marketing/constants";
-import { buildProperties } from "@/services/marketing/properties";
+import { ATTIO_WAITLIST_LIST_ID, LOOPS_WAITLIST_LIST_ID } from "#services/marketing/constants";
+import { buildProperties } from "#services/marketing/properties";
 
 export const addToWaitlist = Effect.fn("MarketingService.addToWaitlist")(function* (
   email: string,

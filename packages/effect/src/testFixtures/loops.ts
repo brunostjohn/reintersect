@@ -1,6 +1,6 @@
 import type { LoopsClient } from "loops";
 import { Context, Effect, Layer } from "effect";
-import { Loops } from "@/services";
+import { Loops } from "#services/index";
 
 type LoopsContact = Awaited<ReturnType<LoopsClient["findContact"]>>[number];
 type LoopsContactProperty = string | number | boolean | null;

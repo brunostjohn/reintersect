@@ -3,15 +3,15 @@ import { ReintersectApi } from "@reintersect/api";
 import { CurrentReintersectApiPrincipal } from "@reintersect/api/server";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option, pipe } from "effect";
-import { loadAccessibleCircle, requireCursor } from "@/public/access";
-import { toReintersectCircle } from "@/public/dto";
-import { internalError } from "@/public/errors";
+import { loadAccessibleCircle, requireCursor } from "#public/access";
+import { toReintersectCircle } from "#public/dto";
+import { internalError } from "#public/errors";
 import {
   nextPageCursor,
   pageRows,
   prismaCursor,
   REINTERSECT_API_DEFAULT_PAGE_SIZE,
-} from "@/public/pagination";
+} from "#public/pagination";
 
 export const ReintersectCirclesApiLive = HttpApiBuilder.group(
   ReintersectApi,

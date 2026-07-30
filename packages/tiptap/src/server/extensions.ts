@@ -1,5 +1,5 @@
 import type { Extensions } from "@tiptap/core";
-import type { TiptapContentType } from "@/isomorphic";
+import type { TiptapContentType } from "#isomorphic/index.ts";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { Emoji } from "@tiptap/extension-emoji";
 import { StarterKit } from "@tiptap/starter-kit";

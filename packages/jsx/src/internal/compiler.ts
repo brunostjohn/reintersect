@@ -1,15 +1,15 @@
-import type { InternalElement } from "@/ast";
-import type { CompileChildren, CompileElement } from "@/internal/types";
+import type { InternalElement } from "#ast";
+import type { CompileChildren, CompileElement } from "#internal/types";
 import { Array, Effect, Match, pipe } from "effect";
-import { compileChildren } from "@/internal/children";
+import { compileChildren } from "#internal/children";
 import {
   errorFields,
   ReintersectDocumentCyclicChildrenError,
   ReintersectDocumentInvalidElementError,
-} from "@/internal/errors";
-import { compileMark } from "@/internal/marks";
-import { compileNode } from "@/internal/nodes";
-import { isRecord, readProperties, valueType } from "@/internal/validation";
+} from "#internal/errors";
+import { compileMark } from "#internal/marks";
+import { compileNode } from "#internal/nodes";
+import { isRecord, readProperties, valueType } from "#internal/validation";
 
 const isInternalElement = (element: InternalElement) =>
   isRecord(element) &&

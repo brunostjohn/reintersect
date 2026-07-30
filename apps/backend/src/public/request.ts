@@ -11,7 +11,7 @@ import {
   ReintersectApiInvalidRequestError,
 } from "@reintersect/api";
 import { Array, Cause, Effect } from "effect";
-import { internalError, reintersectApiErrorFields } from "@/public/errors";
+import { internalError, reintersectApiErrorFields } from "#public/errors";
 
 const isSafePathPart = (part: PropertyKey): part is string | number =>
   typeof part === "string" || (typeof part === "number" && Number.isFinite(part));

@@ -21,9 +21,9 @@ import {
   MockConfigProvider,
   runMutator,
   validParagraphContent,
-} from "@/__test__";
-import { commentServerMutators } from "@/mutations/server/comment";
-import { postServerMutators } from "@/mutations/server/post";
+} from "#__test__/index";
+import { commentServerMutators } from "#mutations/server/comment";
+import { postServerMutators } from "#mutations/server/post";
 
 const validTitleContent = {
   type: "doc" as const,

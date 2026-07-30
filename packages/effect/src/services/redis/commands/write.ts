@@ -1,7 +1,7 @@
-import type { RedisError } from "@/errors";
-import type { RedisConnections, RedisSetOptions } from "@/services/redis/types";
+import type { RedisError } from "#errors/index";
+import type { RedisConnections, RedisSetOptions } from "#services/redis/types";
 import { Duration, Effect, Match, Option, Predicate } from "effect";
-import { redisDeleteError, redisSetError } from "@/services/redis/errors";
+import { redisDeleteError, redisSetError } from "#services/redis/errors";
 
 const serializeRedisValue = Effect.fn("RedisClientService.serializeValue")(function* (
   value: object,

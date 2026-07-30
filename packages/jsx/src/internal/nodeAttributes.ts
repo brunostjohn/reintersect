@@ -1,8 +1,8 @@
-import type { InternalElement } from "@/ast";
-import type { CompileChildren, ErrorPath, RenderState } from "@/internal/types";
-import type { ReintersectChild } from "@/types";
+import type { InternalElement } from "#ast";
+import type { CompileChildren, ErrorPath, RenderState } from "#internal/types";
+import type { ReintersectChild } from "#types";
 import { Array, Effect, pipe } from "effect";
-import { ReintersectCodeBlockLanguages, ReintersectEmojiNames } from "@/documentValues.generated";
+import { ReintersectCodeBlockLanguages, ReintersectEmojiNames } from "#documentValues.generated";
 import {
   errorFields,
   ReintersectDocumentCyclicChildrenError,
@@ -11,9 +11,9 @@ import {
   ReintersectDocumentInvalidEmojiNameError,
   ReintersectDocumentNonFiniteNumberError,
   type ReintersectDocumentRenderError,
-} from "@/internal/errors";
-import { compileLeafChildren, ensureChildren, makeNode } from "@/internal/nodeStructure";
-import { readProperties, structureError, valueType } from "@/internal/validation";
+} from "#internal/errors";
+import { compileLeafChildren, ensureChildren, makeNode } from "#internal/nodeStructure";
+import { readProperties, structureError, valueType } from "#internal/validation";
 
 export const compileHeading = Effect.fn("@reintersect/jsx/compileHeading")(function* (
   element: InternalElement,

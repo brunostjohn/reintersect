@@ -13,7 +13,6 @@
     "jsxImportSource": "nativewind",
     "types": [],
     "paths": {
-      "@/*": ["./*"],
       "@app/*": ["./app/*"],
       "@components/*": ["./components/*"],
       "@lib/*": ["./lib/*"],

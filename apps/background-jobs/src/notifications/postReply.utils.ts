@@ -1,7 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import { Config, Effect } from "effect";
-import { generateText, getModel } from "@/ai";
-import { createPostReplySummaryPrompt } from "@/notifications/postReply.prompt";
+import { generateText, getModel } from "#ai";
+import { createPostReplySummaryPrompt } from "#notifications/postReply.prompt";
 
 interface SummarizeRepliesContext {
   post: Prisma.TeamMessageBoardPostGetPayload<{

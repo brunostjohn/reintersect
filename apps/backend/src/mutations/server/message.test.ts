@@ -17,8 +17,8 @@ import {
   MockConfigProvider,
   runMutator,
   validParagraphContent,
-} from "@/__test__";
-import { messageServerMutators } from "@/mutations/server/message";
+} from "#__test__/index";
+import { messageServerMutators } from "#mutations/server/message";
 
 const contentMentioning = (memberId: string) => ({
   type: "doc" as const,

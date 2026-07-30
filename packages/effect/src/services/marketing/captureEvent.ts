@@ -1,8 +1,8 @@
-import type { Loops } from "@/services/loops";
-import type { Event } from "@/services/marketing/events";
-import type { CaptureEventOptions } from "@/services/marketing/types";
+import type { Loops } from "#services/loops";
+import type { Event } from "#services/marketing/events";
+import type { CaptureEventOptions } from "#services/marketing/types";
 import { Effect } from "effect";
-import { buildEventProperties } from "@/services/marketing/properties";
+import { buildEventProperties } from "#services/marketing/properties";
 
 export const captureEvent = Effect.fn("MarketingService.captureEvent")(function* <
   E extends Event,

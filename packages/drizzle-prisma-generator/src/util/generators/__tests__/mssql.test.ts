@@ -7,8 +7,8 @@ import {
   simpleUserModel,
   userModelWithPosts,
   userRoleModel,
-} from "@/util/generators/__tests__/test-fixtures";
-import { generateMsSqlSchema } from "@/util/generators/mssql";
+} from "#util/generators/__tests__/test-fixtures";
+import { generateMsSqlSchema } from "#util/generators/mssql";
 
 describe("generateMsSqlSchema", () => {
   describe("basic table generation", () => {

@@ -1,7 +1,7 @@
 import type { Effect } from "effect";
-import type { InternalElement } from "@/ast";
-import type { ReintersectDocumentRenderError } from "@/internal/errors";
-import type { ReintersectChild, ReintersectDocumentInput } from "@/types";
+import type { InternalElement } from "#ast";
+import type { ReintersectDocumentRenderError } from "#internal/errors";
+import type { ReintersectChild, ReintersectDocumentInput } from "#types";
 
 export type ErrorPath = ReadonlyArray<string | number>;
 export type CompiledCategory = "block" | "document" | "inline" | "listItem";

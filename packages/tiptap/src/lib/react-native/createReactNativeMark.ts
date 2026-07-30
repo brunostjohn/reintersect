@@ -1,6 +1,6 @@
 import type { MarkConfig } from "@tiptap/core";
-import type { BaseMarkCreate } from "@/lib/mark";
-import type { ReactNativeMarkOptions } from "@/lib/react-native/types";
+import type { BaseMarkCreate } from "#lib/mark.ts";
+import type { ReactNativeMarkOptions } from "#lib/react-native/types.ts";
 import { ReactMarkViewRenderer } from "@tiptap/react";
 
 export const createReactNativeMark = <Options = any, Storage = any>(

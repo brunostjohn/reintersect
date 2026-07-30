@@ -1,12 +1,12 @@
-import type { Notifications } from "@/exports/services/notifications";
-import type { LayersProvidedByMainLive } from "@/layers";
-import type { SearchSyncScheduler } from "@/services/searchSync";
+import type { Notifications } from "#exports/services/notifications";
+import type { LayersProvidedByMainLive } from "#layers";
+import type { SearchSyncScheduler } from "#services/searchSync";
 import type { MakeJobWorkerOptions, QueuedJob } from "./types";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Worker } from "bullmq";
 import { BullMQOtel } from "bullmq-otel";
 import { Effect, Option, type Schema } from "effect";
-import { CreateWorkerError } from "@/exports/errors";
+import { CreateWorkerError } from "#exports/errors/index";
 import { createJobProcessor, processQueuedJob } from "./processor";
 
 export const makeJobWorker = Effect.fn("worker.make")(function* <

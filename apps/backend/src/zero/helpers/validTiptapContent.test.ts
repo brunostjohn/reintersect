@@ -10,7 +10,7 @@ import {
   filePlaceholderContent,
   imagePlaceholderContent,
   validParagraphContent,
-} from "@/__test__";
+} from "#__test__/index";
 
 describe("isValidTiptapContent", () => {
   it.effect(

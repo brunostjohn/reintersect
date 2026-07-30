@@ -1,8 +1,8 @@
 import { HttpLayerRouter, HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata } from "better-auth/plugins";
 import { Effect } from "effect";
-import { auth } from "@/auth";
-import { registry } from "@/rivet";
+import { auth } from "#auth/index";
+import { registry } from "#rivet/index";
 
 export const BetterAuth = HttpLayerRouter.route(
   "*",

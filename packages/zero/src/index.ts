@@ -1,6 +1,6 @@
-import type { clientMutators } from "@/mutations";
+import type { clientMutators } from "#mutations/index";
 import { definePermissions } from "@reintersect/database/zero";
-import { schema } from "@/schema";
+import { schema } from "#schema";
 
 export { schema };
 
@@ -28,7 +28,7 @@ declare module "@reintersect/database/zero" {
   }
 }
 
-export { builder } from "@/builder";
+export { builder } from "#builder";
 
 export const permissions = definePermissions(schema, () => ({}));
 
@@ -36,11 +36,11 @@ export type Schema = typeof schema;
 
 export type Mutators = typeof clientMutators;
 
-export type { ClientMutatorsUntouched } from "@/mutations";
-export { clientMutators as mutators } from "@/mutations";
+export type { ClientMutatorsUntouched } from "#mutations/index";
+export { clientMutators as mutators } from "#mutations/index";
 export {
   getInitialPostReplyPageQuery,
   getPostReplyPageQuery,
   POST_REPLIES_INITIAL_PAGE_SIZE,
   queries,
-} from "@/queries";
+} from "#queries/index";

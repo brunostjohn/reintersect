@@ -9,8 +9,8 @@ import {
 import { IdError } from "@reintersect/effect/errors";
 import { AssertPostIdValidError } from "@reintersect/tiptap/errors";
 import { Effect, Exit } from "effect";
-import { createAllDbsLayer, runMutator } from "@/__test__";
-import { postServerMutators } from "@/mutations/server/post";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { postServerMutators } from "#mutations/server/post";
 
 describe("[zero.server] post.subscribeComments", () => {
   it.effect(

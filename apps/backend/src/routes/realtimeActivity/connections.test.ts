@@ -7,8 +7,8 @@ import {
 } from "@reintersect/effect/schema";
 import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
 import { type Context, Effect, Layer, Mailbox, Option } from "effect";
-import { RealtimeActivityService } from "@/services/realtimeActivity";
-import { RealtimeActivityAccessCache } from "@/services/realtimeActivityAccessCache";
+import { RealtimeActivityService } from "#services/realtimeActivity";
+import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
 import { actorFor, makeConnectionRegistry } from "./connections";
 
 const ORG_ID = "org1";

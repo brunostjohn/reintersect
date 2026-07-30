@@ -16,7 +16,7 @@ import {
   ListContactsError,
   ResendError,
   SendEmailError,
-} from "@/errors";
+} from "#errors/index";
 
 const wrapResendMethod = <
   // biome-ignore lint/suspicious/noExplicitAny: any is fine in this context

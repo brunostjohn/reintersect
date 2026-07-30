@@ -10,8 +10,8 @@ import {
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "@/__test__";
-import { notificationsClientMutators } from "@/mutations";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { notificationsClientMutators } from "#mutations/index";
 
 describe("[zero.client] notifications.changeReadStatus", () => {
   it.effect(

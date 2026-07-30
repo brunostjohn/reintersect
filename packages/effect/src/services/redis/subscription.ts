@@ -1,4 +1,4 @@
-import type { RedisError } from "@/errors";
+import type { RedisError } from "#errors/index";
 import type { RedisSubscriptionOptions, RedisSubscriptionReleaseOptions } from "./types";
 import { Effect, Exit, Mailbox } from "effect";
 import { redisSubscribeError } from "./errors";

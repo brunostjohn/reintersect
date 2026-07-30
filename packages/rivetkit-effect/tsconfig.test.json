@@ -4,7 +4,6 @@
     "rootDir": ".",
     "noEmit": true,
     "paths": {
-      "@/*": ["./src/*"],
       "@fixtures/*": ["./fixtures/*"]
     }
   },

@@ -5,7 +5,7 @@ import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
 import { captureException } from "@sentry/bun";
 import { Array, Duration, Effect, Option, pipe } from "effect";
-import { type NotificationQueueData, NotificationsOnWorker } from "@/services";
+import { type NotificationQueueData, NotificationsOnWorker } from "#services/index";
 import { tryPipeline } from "./redis";
 import { createNotifications } from "./util";
 

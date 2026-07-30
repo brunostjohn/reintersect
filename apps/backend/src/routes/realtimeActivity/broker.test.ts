@@ -7,7 +7,7 @@ import { activityScopeKey } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { RedisTestLayer } from "@reintersect/effect/test";
 import { Duration, Effect, Layer, Mailbox, Option, TestClock } from "effect";
-import { orgActivityChannel, RealtimeActivityService } from "@/services/realtimeActivity";
+import { orgActivityChannel, RealtimeActivityService } from "#services/realtimeActivity";
 import { makeActivityBroker } from "./broker";
 import { actorFor } from "./connections";
 

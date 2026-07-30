@@ -1,6 +1,6 @@
-import { ReintersectCircleSlugSchema } from "@api/schemas/primitives";
 import { HttpApiSchema } from "@effect/platform";
 import { Schema } from "effect";
+import { ReintersectCircleSlugSchema } from "#schemas/primitives";
 import { commonErrorFields } from "./common";
 
 /** The submitted document is empty, malformed, or unsupported. */

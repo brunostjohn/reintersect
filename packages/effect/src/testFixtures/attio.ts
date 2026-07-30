@@ -1,5 +1,5 @@
 import { Context, Effect, Layer } from "effect";
-import { AttioService } from "@/services";
+import { AttioService } from "#services/index";
 
 export interface RecordedAttioRecord {
   object?: unknown;

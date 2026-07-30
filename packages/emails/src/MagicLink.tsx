@@ -1,6 +1,6 @@
 import { Container, Section } from "react-email";
-import { Button, Text } from "@/components";
-import { EmailShell } from "@/EmailShell";
+import { Button, Text } from "./components";
+import { EmailShell } from "./EmailShell";
 
 interface MagicLinkEmailProps {
   url?: string;

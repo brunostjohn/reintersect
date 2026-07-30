@@ -1,18 +1,15 @@
-import { ReintersectApiRateLimitExceededError } from "@api/errors/request";
-import { ReintersectApiServiceUnavailableError } from "@api/errors/service";
-import {
-  ReintersectApiAuthenticationError,
-  ReintersectApiAuthorizationError,
-} from "@api/errors/types";
+import { Schema } from "effect";
+import { ReintersectApiRateLimitExceededError } from "#errors/request";
+import { ReintersectApiServiceUnavailableError } from "#errors/service";
+import { ReintersectApiAuthenticationError, ReintersectApiAuthorizationError } from "#errors/types";
 import {
   ReintersectApiAccessSchema,
   ReintersectApiKeyIdSchema,
   ReintersectMemberIdSchema,
   ReintersectUserIdSchema,
   ReintersectWorkspaceIdSchema,
-} from "@api/schemas/primitives";
-import { reintersectApiStrictAnnotations } from "@api/schemas/strict";
-import { Schema } from "effect";
+} from "#schemas/primitives";
+import { reintersectApiStrictAnnotations } from "#schemas/strict";
 
 export const ReintersectApiPrincipalSchema = Schema.Struct({
   apiKeyId: ReintersectApiKeyIdSchema,

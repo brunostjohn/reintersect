@@ -2,10 +2,10 @@ import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Effect, Option, Schema } from "effect";
-import { builder } from "@/builder";
-import { defineEffectMutator } from "@/effect/client";
-import { inAccessibleTeamBySession, isActiveTeamMemberBySession } from "@/helpers";
-import { assertCommentOwnership } from "@/mutations/comment.utils";
+import { builder } from "#builder";
+import { defineEffectMutator } from "#effect/client";
+import { inAccessibleTeamBySession, isActiveTeamMemberBySession } from "#helpers/index";
+import { assertCommentOwnership } from "#mutations/comment.utils";
 
 export const commentClientMutators = {
   create: defineEffectMutator(

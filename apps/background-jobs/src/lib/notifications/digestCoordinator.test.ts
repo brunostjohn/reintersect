@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { RedisTest, RedisTestLayer, WebPushTestLayer } from "@reintersect/effect/test";
 import { Duration, Effect, Exit, Layer, Option } from "effect";
-import { AddBulkError, NotificationsOnWorker } from "@/services";
+import { AddBulkError, NotificationsOnWorker } from "#services/index";
 import {
   coordinateDigestEvent,
   digestClaimKey,

@@ -7,7 +7,7 @@ import {
   ActivityInvalidationSchema,
   orgActivityChannel,
   RealtimeActivityService,
-} from "@/services/realtimeActivity";
+} from "#services/realtimeActivity";
 import {
   HOT_SCOPE_WATCHERS_WARNING,
   indexedWatcherCount,

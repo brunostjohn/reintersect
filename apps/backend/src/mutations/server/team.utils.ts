@@ -2,7 +2,7 @@ import { BackgroundJobs, CreateTeamDeleteKey } from "@reintersect/background-job
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { Effect } from "effect";
-import { scheduleCircleSync } from "@/meilisearchSync";
+import { scheduleCircleSync } from "#meilisearchSync";
 
 interface TeamDeleteSideEffectsArgs {
   memberId: string;

@@ -1,6 +1,6 @@
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { createJob } from "#lib/jobs/index";
 import { loadCircleDocument } from "./circleDocuments";
 
 export const syncCircleToMeilisearch = Effect.fn("SyncCircleToMeilisearchJob.run")(function* ({

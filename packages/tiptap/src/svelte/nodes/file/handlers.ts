@@ -3,8 +3,8 @@ import { createId } from "@paralleldrive/cuid2";
 import { NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import { DEV } from "esm-env";
 import { toast } from "svelte-sonner";
-import { blurhashImageFile } from "@/svelte/nodes/image/utils";
-import { invariant } from "@/svelte/utils";
+import { blurhashImageFile } from "#svelte/nodes/image/utils.ts";
+import { invariant } from "#svelte/utils.ts";
 
 export const HandleFileInsertion = (editor: Editor, files: File[], pos: number) => {
   files.forEach((file) => {

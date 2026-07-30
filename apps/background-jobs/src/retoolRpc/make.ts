@@ -1,7 +1,7 @@
-import type { LayersProvidedByMainLive } from "@/layers";
-import type { RetoolRPCFunctionSpec } from "@/retoolRpc/types";
+import type { LayersProvidedByMainLive } from "#layers";
+import type { RetoolRPCFunctionSpec } from "#retoolRpc/types";
 import { Effect, Layer, type Schema } from "effect";
-import { RetoolRPCService } from "@/retoolRpc/rpcService";
+import { RetoolRPCService } from "#retoolRpc/rpcService";
 
 export const makeRpc = <
   S extends Schema.Annotable.Any,

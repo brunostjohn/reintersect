@@ -1,6 +1,6 @@
-import type { Milestone } from "@/schema/marketing";
-import type { Event } from "@/services/marketing/events";
-import type { UserProperties } from "@/services/marketing/types";
+import type { Milestone } from "#schema/marketing";
+import type { Event } from "#services/marketing/events";
+import type { UserProperties } from "#services/marketing/types";
 
 export const ATTIO_WAITLIST_LIST_ID = "884e9163-db5c-40ec-a2aa-13115e2236e2";
 

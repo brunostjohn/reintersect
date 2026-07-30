@@ -5,15 +5,15 @@ import { ReintersectApi } from "@reintersect/api";
 import { CurrentReintersectApiPrincipal } from "@reintersect/api/server";
 import { ServerZero } from "@reintersect/zero/server";
 import { Effect, Option } from "effect";
-import { commentServerMutators } from "@/mutations/server/comment";
+import { commentServerMutators } from "#mutations/server/comment";
 import {
   loadAccessibleConversation,
   loadAccessibleReply,
   loadAccessibleTopLevelReply,
-} from "@/public/access";
-import { prepareReplyDocument } from "@/public/documents";
-import { toReintersectReply } from "@/public/dto";
-import { REINTERSECT_API_DEFAULT_PAGE_SIZE } from "@/public/pagination";
+} from "#public/access";
+import { prepareReplyDocument } from "#public/documents";
+import { toReintersectReply } from "#public/dto";
+import { REINTERSECT_API_DEFAULT_PAGE_SIZE } from "#public/pagination";
 import {
   loadReplyPage,
   loadReplyParent,
@@ -21,7 +21,7 @@ import {
   replyMutationFailure,
   requireReplyOwnership,
   toReplyPage,
-} from "@/public/replies";
+} from "#public/replies";
 
 export const ReintersectRepliesApiLive = HttpApiBuilder.group(
   ReintersectApi,

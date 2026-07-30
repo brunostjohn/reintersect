@@ -7,7 +7,7 @@ import {
   redisTest,
   resetRedisTest,
   restoreRedisTest,
-} from "@/services/redis/testHarness";
+} from "#services/redis/testHarness";
 
 describe("RedisClientService.set", () => {
   beforeEach(resetRedisTest);

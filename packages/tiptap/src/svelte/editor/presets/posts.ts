@@ -1,28 +1,33 @@
 import type { Extensions } from "@tiptap/core";
-import type { Contexts } from "@/lib/svelte";
+import type { Contexts } from "#lib/svelte/index.ts";
 import { Emoji } from "@tiptap/extension-emoji";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
 import { StarterKit } from "@tiptap/starter-kit";
 import { toast } from "svelte-sonner";
 import GlobalDragHandle from "tiptap-extension-global-drag-handle";
-import { EditorIdExtension, EditorNavExtension, ignoreCmdEnter, PasteCleanup } from "@/isomorphic";
+import {
+  EditorIdExtension,
+  EditorNavExtension,
+  ignoreCmdEnter,
+  PasteCleanup,
+} from "#isomorphic/index.ts";
 import {
   collapseSelectionOnEscape,
   linkWithKeyboardShortcut,
-} from "@/svelte/editor/editorExtensions";
-import { emojiSuggestion } from "@/svelte/editor/suggestions/emoji";
-import { SlashCommandExtension } from "@/svelte/editor/suggestions/slashMenu";
-import { createCodeBlock } from "@/svelte/nodes/codeBlock/extension";
+} from "#svelte/editor/editorExtensions/index.ts";
+import { emojiSuggestion } from "#svelte/editor/suggestions/emoji/index.ts";
+import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
+import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import {
   FileHandler,
   File as FileNode,
   FilePlaceholder,
   HandleFileInsertion,
   HandleFilePaste,
-} from "@/svelte/nodes/file";
-import { Image, ImagePlaceholder } from "@/svelte/nodes/image";
-import { Mention } from "@/svelte/nodes/mention";
+} from "#svelte/nodes/file/index.ts";
+import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
+import { Mention } from "#svelte/nodes/mention/index.ts";
 
 export interface PostsPresetConfig {
   editable?: boolean;

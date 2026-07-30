@@ -1,5 +1,5 @@
 import type { Scope } from "effect";
-import type { RedisClientService } from "@/services/redis";
+import type { RedisClientService } from "#services/redis";
 import type { RedisTest } from "./state";
 import { Effect, Schema } from "effect";
 import { RedisTestLayer } from "./layer";

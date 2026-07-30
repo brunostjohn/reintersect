@@ -1,4 +1,4 @@
-import type { LayersProvidedByMainLive } from "@/layers";
+import type { LayersProvidedByMainLive } from "#layers";
 import type { CreateDigestedNotificationJobOptions, CreateNotificationContext } from "./types";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";

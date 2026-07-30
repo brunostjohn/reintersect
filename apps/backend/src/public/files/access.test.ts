@@ -1,5 +1,5 @@
 import type { ReintersectApiPrincipal } from "@reintersect/api";
-import type { FileRow } from "@/public/types";
+import type { FileRow } from "#public/types";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
@@ -14,8 +14,8 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createFileUpload, createServerTestLayer, validParagraphContent } from "@/__test__";
-import { canAccessFile } from "@/public/files/access";
+import { createFileUpload, createServerTestLayer, validParagraphContent } from "#__test__/index";
+import { canAccessFile } from "#public/files/access";
 
 const brunoPrincipal = {
   access: "readWrite",

@@ -9,8 +9,8 @@ import { startSpan } from "@sentry/node";
 // biome-ignore lint/correctness/noUnusedImports: fixing an annoying ts error
 import { generateText as generateTextAi, type Output } from "ai";
 import { Effect, Schema } from "effect";
-import { env } from "@/env";
-import { posthog } from "@/posthog";
+import { env } from "#env";
+import { posthog } from "#posthog";
 
 type SupportedAIProvider = "openai" | "azure" | "openrouter";
 

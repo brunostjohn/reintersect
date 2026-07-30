@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   resolveMarketingPaidTransition,
   resolvePaidSubscriptionState,
-} from "@/services/marketing/paidTransition";
+} from "#services/marketing/paidTransition";
 
 const NOW = "2026-06-01T00:00:00.000Z";
 

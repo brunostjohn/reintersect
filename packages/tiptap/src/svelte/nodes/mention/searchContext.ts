@@ -1,4 +1,4 @@
-import type { Mentionable, MentionSuggestionItem } from "@/isomorphic";
+import type { Mentionable, MentionSuggestionItem } from "#isomorphic/index.ts";
 import { getContext, setContext } from "svelte";
 
 export interface MentionSearchOptions {

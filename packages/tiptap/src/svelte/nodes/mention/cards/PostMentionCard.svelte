@@ -3,7 +3,7 @@
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
   import { FacehashAvatar } from "@reintersect/ui";
   import removeMarkdown from "remove-markdown";
-  import { contentToPlainText } from "@/svelte/contentToPlainText";
+  import { contentToPlainText } from "#svelte/contentToPlainText.ts";
 
   interface Reaction {
     emoji: string;

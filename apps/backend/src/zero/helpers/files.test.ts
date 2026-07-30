@@ -10,8 +10,8 @@ import {
   createFileUpload,
   runTransaction,
   validParagraphContent,
-} from "@/__test__";
-import { associateUploads, deleteAssociatedUploads } from "@/zero/helpers/files";
+} from "#__test__/index";
+import { associateUploads, deleteAssociatedUploads } from "#zero/helpers/files";
 
 describe("associateUploads", () => {
   it.effect(

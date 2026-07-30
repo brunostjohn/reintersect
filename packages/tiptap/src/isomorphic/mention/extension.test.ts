@@ -1,7 +1,7 @@
 import { generateHTML, generateJSON } from "@tiptap/html/server";
 import { StarterKit } from "@tiptap/starter-kit";
 import { describe, expect, it } from "vitest";
-import { cleanPastedHTML } from "@/isomorphic/editorExtensions/pasteCleanup";
+import { cleanPastedHTML } from "#isomorphic/editorExtensions/pasteCleanup.ts";
 import { Mention } from "./extension";
 
 const extensions = [StarterKit, Mention().baseNodeCreate()];

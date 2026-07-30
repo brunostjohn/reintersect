@@ -13,8 +13,8 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Array, Effect, pipe } from "effect";
-import { createServerTestLayer } from "@/__test__";
-import { prepareReplyDocument } from "@/public/documents";
+import { createServerTestLayer } from "#__test__/index";
+import { prepareReplyDocument } from "#public/documents";
 
 const principal = {
   access: "readWrite",

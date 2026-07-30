@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import type { TiptapContentType } from "@/isomorphic";
+import type { TiptapContentType } from "#isomorphic/index.ts";
 import { Effect } from "effect";
 import removeMarkdown from "remove-markdown";
 import slugifyLib from "slugify";
@@ -8,11 +8,11 @@ import {
   ConvertToTextError,
   MarkdownConvertError,
   SlugifyError,
-} from "@/errors/markdownConvert";
+} from "#errors/markdownConvert.ts";
 import {
   convertToMarkdownConsistentWithBrowser,
   convertToMarkdownConsistentWithBrowserLegacy,
-} from "@/utils/markdownConvert";
+} from "#utils/markdownConvert.ts";
 
 export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (
   postType: TiptapContentType,

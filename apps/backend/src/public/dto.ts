@@ -8,7 +8,7 @@ import {
 } from "@reintersect/api";
 import { S3Service } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
-import { normalizeDocumentEmojis } from "@/public/documentEmoji";
+import { normalizeDocumentEmojis } from "#public/documentEmoji";
 import { internalError } from "./errors";
 
 const validateResponse = <A, I>(schema: Schema.Schema<A, I>, value: I) =>

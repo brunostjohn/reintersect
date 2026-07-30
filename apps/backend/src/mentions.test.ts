@@ -3,8 +3,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { MAX_MENTION_RECIPIENTS } from "@reintersect/background-jobs";
 import { NotificationsTest } from "@reintersect/background-jobs/test";
 import { Effect } from "effect";
-import { createServerTestLayer } from "@/__test__";
-import { notifyPeopleMentionedInPost } from "@/mentions";
+import { createServerTestLayer } from "#__test__/index";
+import { notifyPeopleMentionedInPost } from "#mentions";
 
 const contentWithMentions = (...memberIds: string[]): JSONContent => ({
   type: "doc",

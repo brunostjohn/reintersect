@@ -10,7 +10,7 @@ import {
   RedisPublishCause,
   RedisSetCause,
   RedisSubscribeCause,
-} from "@/errors";
+} from "#errors/index";
 
 const originalError = (error: unknown) => Option.some(error);
 

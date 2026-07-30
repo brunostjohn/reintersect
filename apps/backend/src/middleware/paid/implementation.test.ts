@@ -1,15 +1,15 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
 import type { DrizzleService } from "@reintersect/effect/services";
-import type { OrgMiddlewareImpl } from "@/middleware/org/implementation";
+import type { OrgMiddlewareImpl } from "#middleware/org/implementation";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { RedisClientService, RedisKeyValueStoreLayer } from "@reintersect/effect/services";
 import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
 import { Duration, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
-import { getPaidCacheExpiry, PaidMiddlewareImpl } from "@/middleware/paid/implementation";
+import { getPaidCacheExpiry, PaidMiddlewareImpl } from "#middleware/paid/implementation";
 
-vi.mock("@/services", () => ({
+vi.mock("#services/index", () => ({
   BetterAuth: class BetterAuth {},
 }));
 

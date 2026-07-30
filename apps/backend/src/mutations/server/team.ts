@@ -7,11 +7,11 @@ import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { teamClientMutators } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, Schema } from "effect";
 import emojiRegex from "emoji-regex";
-import { scheduleActivation } from "@/marketing/scheduling";
-import { scheduleCircleSync } from "@/meilisearchSync";
-import { invalidateMeilisearchTokens } from "@/meilisearchTokens";
-import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
-import { defineServerEffectMutator } from "@/zero/effect/server";
+import { scheduleActivation } from "#marketing/scheduling";
+import { scheduleCircleSync } from "#meilisearchSync";
+import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import { teamDeleteSideEffects } from "#mutations/server/team.utils";
+import { defineServerEffectMutator } from "#zero/effect/server";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]+$/.test(str);
 

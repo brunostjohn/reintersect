@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "@/__test__";
-import { builder } from "@/builder";
-import { commentReactions, myCommentSub } from "@/helpers";
+import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { builder } from "#builder";
+import { commentReactions, myCommentSub } from "#helpers/index";
 
 describe("commentReactions", () => {
   it.effect(

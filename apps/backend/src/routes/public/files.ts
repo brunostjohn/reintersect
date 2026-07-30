@@ -6,11 +6,11 @@ import { CurrentReintersectApiPrincipal } from "@reintersect/api/server";
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Match, Option, Schema } from "effect";
-import { internalError, reintersectApiErrorFields } from "@/public/errors";
-import { canAccessFile, fileNotFound } from "@/public/files/access";
-import { consumeFileBandwidth } from "@/public/files/bandwidth";
-import { withPendingFileUpload } from "@/public/files/uploadLifecycle";
-import { inspectFileSize, validateFileMimeType, validateFileName } from "@/public/files/validation";
+import { internalError, reintersectApiErrorFields } from "#public/errors";
+import { canAccessFile, fileNotFound } from "#public/files/access";
+import { consumeFileBandwidth } from "#public/files/bandwidth";
+import { withPendingFileUpload } from "#public/files/uploadLifecycle";
+import { inspectFileSize, validateFileMimeType, validateFileName } from "#public/files/validation";
 
 const DOWNLOAD_EXPIRY = Duration.minutes(5);
 

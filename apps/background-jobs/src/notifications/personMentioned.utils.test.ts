@@ -4,7 +4,7 @@ import {
   buildPersonMentionPrompt,
   renderRecipientMentionSource,
   summarizePersonMention,
-} from "@/notifications/personMentioned.utils";
+} from "#notifications/personMentioned.utils";
 
 const person = (id: string, firstName: string) => ({
   id,

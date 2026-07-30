@@ -13,9 +13,9 @@ import {
 } from "@reintersect/database";
 import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
 import { Effect } from "effect";
-import { createServerTestLayer, validParagraphContent } from "@/__test__";
-import { loadAccessibleReply, loadAccessibleTopLevelReply } from "@/public/access";
-import { loadReplyParent, replyMutationFailure, requireReplyOwnership } from "@/public/replies";
+import { createServerTestLayer, validParagraphContent } from "#__test__/index";
+import { loadAccessibleReply, loadAccessibleTopLevelReply } from "#public/access";
+import { loadReplyParent, replyMutationFailure, requireReplyOwnership } from "#public/replies";
 
 const brunoPrincipal = {
   access: "readWrite",

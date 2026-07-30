@@ -31,20 +31,20 @@ import {
   Schema,
 } from "effect";
 import { sign } from "jsonwebtoken";
-import { Api } from "@/api";
-import { BetterAuthError, DbError } from "@/errors";
-import { scheduleActivation } from "@/marketing/scheduling";
-import { scheduleUserMembersSync } from "@/meilisearchSync";
-import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "@/middleware";
-import { MemberRPC } from "@/rpc";
-import { selectUsableSubscription, TokenHashSchema } from "@/schema";
-import { BetterAuth } from "@/services";
+import { Api } from "#api";
+import { BetterAuthError, DbError } from "#errors/index";
+import { scheduleActivation } from "#marketing/scheduling";
+import { scheduleUserMembersSync } from "#meilisearchSync";
+import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
+import { MemberRPC } from "#rpc";
+import { selectUsableSubscription, TokenHashSchema } from "#schema/index";
+import { BetterAuth } from "#services/index";
 import {
   createFeaturebaseHash,
   createIntercomHash,
   generateMeilisearchToken,
   uploadUserImage,
-} from "@/utils";
+} from "#utils";
 
 const INVITATION_EXPIRATION = Duration.days(7);
 const MEILISEARCH_TOKEN_EXPIRATION = Duration.days(3);

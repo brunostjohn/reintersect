@@ -6,9 +6,9 @@ import {
   FABIA_USER_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "@/__test__";
-import { builder } from "@/builder";
-import { hasName, isUser } from "@/helpers";
+import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { builder } from "#builder";
+import { hasName, isUser } from "#helpers/index";
 
 describe("hasName", () => {
   it.effect(

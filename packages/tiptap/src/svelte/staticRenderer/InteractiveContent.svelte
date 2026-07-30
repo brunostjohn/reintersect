@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import type { PresetConfig, PresetType } from "@/svelte/editor/presets";
+  import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
   import { Render } from "@humanspeak/svelte-render";
   import { getAllContexts } from "svelte";
-  import { getPresetExtensions } from "@/svelte/editor/presets";
-  import { tiptapContentClass } from "@/svelte/tiptapContentClass";
+  import { getPresetExtensions } from "#svelte/editor/presets/index.ts";
+  import { tiptapContentClass } from "#svelte/tiptapContentClass.ts";
   import { renderToSvelteComponent } from "./svelteStaticRenderer";
 
   interface Props {

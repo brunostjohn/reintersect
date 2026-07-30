@@ -5,8 +5,8 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { logAndIgnoreFailure, runAndIgnoreFailure } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
 import { Cause, Duration, Effect } from "effect";
-import { ReintersectRuntime } from "@/effects";
-import { AUTO_TRIAL_DAYS, TRIAL_ENDING_SOON_DAYS } from "@/schema";
+import { ReintersectRuntime } from "#effects";
+import { AUTO_TRIAL_DAYS, TRIAL_ENDING_SOON_DAYS } from "#schema/index";
 
 /**
  * Schedules a marketing job and swallows+logs+reports any scheduling failure,

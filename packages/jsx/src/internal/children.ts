@@ -1,16 +1,16 @@
-import type { CompiledNode, CompileElement, ErrorPath, RenderState } from "@/internal/types";
-import type { ReintersectChild } from "@/types";
+import type { CompiledNode, CompileElement, ErrorPath, RenderState } from "#internal/types";
+import type { ReintersectChild } from "#types";
 import { Array, Effect, pipe } from "effect";
-import { inspectElement, isReintersectElement } from "@/ast";
-import { compileEmojiText } from "@/internal/emoji";
+import { inspectElement, isReintersectElement } from "#ast";
+import { compileEmojiText } from "#internal/emoji";
 import {
   errorFields,
   ReintersectDocumentCyclicChildrenError,
   ReintersectDocumentInvalidElementError,
   ReintersectDocumentNonFiniteNumberError,
   type ReintersectDocumentRenderError,
-} from "@/internal/errors";
-import { sameMarks, valueType } from "@/internal/validation";
+} from "#internal/errors";
+import { sameMarks, valueType } from "#internal/validation";
 
 const mergeTextPair = (left: CompiledNode, right: CompiledNode): ReadonlyArray<CompiledNode> =>
   left.node.type === "text" &&

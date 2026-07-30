@@ -1,5 +1,5 @@
-import type { LayersProvidedByMainLive } from "@/layers";
-import type { RetoolRPCFunctionSpec } from "@/retoolRpc/types";
+import type { LayersProvidedByMainLive } from "#layers";
+import type { RetoolRPCFunctionSpec } from "#retoolRpc/types";
 import { Config, Effect, JSONSchema, Layer, Redacted, Schema } from "effect";
 import { type RetoolContext, RetoolRPC } from "retoolrpc";
 import {
@@ -7,10 +7,10 @@ import {
   RetoolExecuteFunctionError,
   RetoolListenError,
   RetoolRegisterError,
-} from "@/exports/errors";
-import { log } from "@/log";
-import { processSchema } from "@/retoolRpc/jsonToRpcSchema";
-import { RuntimeService } from "@/runtime";
+} from "#exports/errors/index";
+import { log } from "#log";
+import { processSchema } from "#retoolRpc/jsonToRpcSchema";
+import { RuntimeService } from "#runtime";
 
 export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
   "@reintersect/worker/retoolRpc/RetoolRPCService",

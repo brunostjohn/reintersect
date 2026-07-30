@@ -2,7 +2,11 @@
 import type { JSONContent } from "@tiptap/core";
 import { generateJSON } from "@tiptap/html/server";
 import { describe, expect, it } from "vitest";
-import { getBaseExtensions, isReintersectClipboardHtml, TIPTAP_CONTENT_TYPES } from "@/isomorphic";
+import {
+  getBaseExtensions,
+  isReintersectClipboardHtml,
+  TIPTAP_CONTENT_TYPES,
+} from "#isomorphic/index.ts";
 import { contentToClipboardPayload } from "./contentToClipboardPayload";
 
 describe("contentToClipboardPayload", () => {

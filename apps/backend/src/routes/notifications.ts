@@ -2,8 +2,8 @@ import { NotificationSchema, type NotificationStreamEvent } from "@reintersect/e
 import { RedisClientService } from "@reintersect/effect/services";
 import { Effect, Mailbox, pipe, Schema, Stream } from "effect";
 import { parse } from "superjson";
-import { CurrentOrgAndMember } from "@/middleware";
-import { NotificationsRPC } from "@/rpc";
+import { CurrentOrgAndMember } from "#middleware/index";
+import { NotificationsRPC } from "#rpc";
 
 export const NotificationRPCLive = NotificationsRPC.toLayer(
   Effect.gen(function* () {

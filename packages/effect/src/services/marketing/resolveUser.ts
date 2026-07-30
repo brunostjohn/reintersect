@@ -1,5 +1,5 @@
 import type { PrismaService } from "@reintersect/database";
-import type { UserOrUserId } from "@/services/marketing/types";
+import type { UserOrUserId } from "#services/marketing/types";
 import { Effect } from "effect";
 
 /**

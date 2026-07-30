@@ -2,15 +2,15 @@ import type {
   ActiveApiKeyMember,
   ApiKeySessionScope,
   SanitizeAuthBeforeOptions,
-} from "@/auth/types";
+} from "#auth/types";
 import { PrismaService } from "@reintersect/database";
 import { getApiKeyMemberId } from "@reintersect/effect/schema";
 import { APIError } from "better-auth";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { Duration, Effect, Array as EffectArray, Match, Option, Schema } from "effect";
-import { normalizeApiKeyCreateMetadata } from "@/auth/apiKeyMetadata";
-import { ReintersectRuntime } from "@/effects";
-import { isUsableSubscription } from "@/schema";
+import { normalizeApiKeyCreateMetadata } from "#auth/apiKeyMetadata";
+import { ReintersectRuntime } from "#effects";
+import { isUsableSubscription } from "#schema/index";
 
 const ApiKeySessionSchema = Schema.Struct({
   session: Schema.Struct({

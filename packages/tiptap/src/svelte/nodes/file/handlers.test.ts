@@ -4,12 +4,12 @@ import { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { StarterKit } from "@tiptap/starter-kit";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { File as FileNode, FilePlaceholder, Image, ImagePlaceholder } from "@/isomorphic";
+import { File as FileNode, FilePlaceholder, Image, ImagePlaceholder } from "#isomorphic/index.ts";
 import { FileHandler } from "./fileHandler";
 import { HandleFilePaste } from "./handlers";
 
-vi.mock("@/svelte/nodes/image/utils", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/svelte/nodes/image/utils")>()),
+vi.mock("#svelte/nodes/image/utils.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#svelte/nodes/image/utils.ts")>()),
   blurhashImageFile: vi.fn().mockResolvedValue(undefined),
 }));
 

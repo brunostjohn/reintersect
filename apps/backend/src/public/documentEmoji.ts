@@ -3,7 +3,7 @@ import type {
   ReintersectJsonObject,
   ReintersectJsonValue,
 } from "@reintersect/api";
-import type { DocumentEmojiTextState, NormalizedDocumentEmojiMatch } from "@/public/types";
+import type { DocumentEmojiTextState, NormalizedDocumentEmojiMatch } from "#public/types";
 import { ReintersectEmojiCharacters } from "@reintersect/api/server";
 import { Array, HashMap, Option, pipe } from "effect";
 import emojiRegex from "emoji-regex";

@@ -1,4 +1,4 @@
-export type { ReintersectDocumentErrorPath } from "@/internal/errors";
+export type { ReintersectDocumentErrorPath } from "#internal/errors";
 export type {
   ReintersectCodeBlockLanguage,
   ReintersectEmojiName,
@@ -31,7 +31,7 @@ export {
   ReintersectDocumentRenderError,
   ReintersectDocumentStructureError,
   ReintersectDocumentUnsafeLinkError,
-} from "@/internal/errors";
+} from "#internal/errors";
 export * from "./components";
 export * from "./controlFlow";
 export {

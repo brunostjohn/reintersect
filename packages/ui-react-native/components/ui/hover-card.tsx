@@ -3,9 +3,9 @@ import * as React from "react";
 import { Platform, StyleSheet } from "react-native";
 import { FadeIn, FadeOut } from "react-native-reanimated";
 import { FullWindowOverlay as RNFullWindowOverlay } from "react-native-screens";
-import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-view";
-import { TextClassContext } from "@/components/ui/text";
-import { cn } from "@/lib/utils";
+import { NativeOnlyAnimatedView } from "#components/ui/native-only-animated-view.tsx";
+import { TextClassContext } from "#components/ui/text.tsx";
+import { cn } from "#lib/utils.ts";
 
 const { Root, Trigger } = HoverCardPrimitive;
 

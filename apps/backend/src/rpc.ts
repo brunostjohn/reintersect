@@ -22,9 +22,9 @@ import {
   InviteError,
   PushEndpointUnsupportedError,
   UnauthorizedError,
-} from "@/errors";
-import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "@/middleware/definitions";
-import { InviteSchema, SubscriptionSchema } from "@/schema";
+} from "#errors/index";
+import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "#middleware/definitions";
+import { InviteSchema, SubscriptionSchema } from "#schema/index";
 
 export class WorkspaceRPC extends RpcGroup.make(
   Rpc.make("WorkspaceCheckInvite", {

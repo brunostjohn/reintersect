@@ -1,9 +1,9 @@
-import type { InternalElement } from "@/ast";
-import type { CompileChildren, CompiledNode, ErrorPath, RenderState } from "@/internal/types";
+import type { InternalElement } from "#ast";
+import type { CompileChildren, CompiledNode, ErrorPath, RenderState } from "#internal/types";
 import { Array, Effect, pipe } from "effect";
-import { makeNode } from "@/internal/nodeStructure";
-import { inferParagraphs, makeEmptyParagraph } from "@/internal/paragraphs";
-import { readProperties, structureError } from "@/internal/validation";
+import { makeNode } from "#internal/nodeStructure";
+import { inferParagraphs, makeEmptyParagraph } from "#internal/paragraphs";
+import { readProperties, structureError } from "#internal/validation";
 
 const failLeadingParagraph = (path: ErrorPath, child?: string) =>
   Effect.fail(structureError("listItem", "list-item-leading-paragraph", path, child));

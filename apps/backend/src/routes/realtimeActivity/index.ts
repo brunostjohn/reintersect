@@ -2,9 +2,9 @@ import type { ActivityStreamEvent, TypingScope } from "@reintersect/effect/schem
 import type { ConnectionState } from "./connections";
 import { activityScopeKey } from "@reintersect/effect/schema";
 import { Duration, Effect, Mailbox, Option, Schedule } from "effect";
-import { CurrentOrgAndMember } from "@/middleware";
-import { RealtimeActivityRPC } from "@/rpc";
-import { RealtimeActivityService } from "@/services/realtimeActivity";
+import { CurrentOrgAndMember } from "#middleware/index";
+import { RealtimeActivityRPC } from "#rpc";
+import { RealtimeActivityService } from "#services/realtimeActivity";
 import { applyActivityState, authorizeTypingScope } from "./activityState";
 import { makeActivityBroker } from "./broker";
 import { actorFor, makeConnectionRegistry } from "./connections";

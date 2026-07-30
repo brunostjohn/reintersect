@@ -1,4 +1,4 @@
-import type { ReintersectComponent } from "@/runtime/types";
+import type { ReintersectComponent } from "#runtime/types";
 import type { ReintersectChildrenProps, ReintersectElement, RuntimeProps } from "./types";
 import { createFragmentElement, createIntrinsicElement, isReintersectElement } from "./ast";
 
@@ -42,4 +42,4 @@ export const Fragment = (props: ReintersectChildrenProps): ReintersectElement =>
   return createFragmentElement(children, properties);
 };
 
-export type { JSX, ReintersectComponent } from "@/runtime/types";
+export type { JSX, ReintersectComponent } from "#runtime/types";

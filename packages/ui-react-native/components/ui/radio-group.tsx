@@ -1,6 +1,6 @@
 import * as RadioGroupPrimitive from "@rn-primitives/radio-group";
 import { Platform } from "react-native";
-import { cn } from "@/lib/utils";
+import { cn } from "#lib/utils.ts";
 
 function Root({
   className,

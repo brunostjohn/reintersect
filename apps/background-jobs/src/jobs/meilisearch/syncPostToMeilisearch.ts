@@ -1,6 +1,6 @@
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { createJob } from "#lib/jobs/index";
 import { loadPostDocument } from "./postDocuments";
 
 export const syncPostToMeilisearch = Effect.fn("SyncPostToMeilisearchJob.run")(function* ({

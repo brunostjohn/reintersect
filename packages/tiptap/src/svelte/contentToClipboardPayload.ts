@@ -1,8 +1,8 @@
 import type { JSONContent } from "@tiptap/core";
-import type { TiptapContentType } from "@/isomorphic";
+import type { TiptapContentType } from "#isomorphic/index.ts";
 import type { ClipboardPayload } from "./clipboard";
 import { generateHTML, generateText } from "@tiptap/core";
-import { getBaseExtensions, REI_CLIPBOARD_ORIGIN_MARKER } from "@/isomorphic";
+import { getBaseExtensions, REI_CLIPBOARD_ORIGIN_MARKER } from "#isomorphic/index.ts";
 
 const BLOCK_SEPARATOR = "\n\n";
 

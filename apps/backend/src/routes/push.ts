@@ -1,9 +1,9 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect } from "effect";
-import { DbError, PushEndpointUnsupportedError } from "@/errors";
-import { CurrentSessionAndUser } from "@/middleware/auth/definition";
-import { PushRPC } from "@/rpc";
+import { DbError, PushEndpointUnsupportedError } from "#errors/index";
+import { CurrentSessionAndUser } from "#middleware/auth/definition";
+import { PushRPC } from "#rpc";
 
 // Only real browser push services may become delivery targets; an arbitrary
 // endpoint would let an authenticated user steer the delivery worker's

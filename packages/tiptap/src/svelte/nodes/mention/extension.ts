@@ -1,15 +1,15 @@
 import type { SuggestionProps } from "@tiptap/suggestion";
-import type { Contexts } from "@/lib/svelte";
+import type { Contexts } from "#lib/svelte/index.ts";
 import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
-import { Mention as MentionBase } from "@/isomorphic";
-import { createSvelteNode } from "@/lib/svelte";
-import { SvelteRenderer } from "@/lib/svelte/svelteRenderer.svelte";
+import { Mention as MentionBase } from "#isomorphic/index.ts";
+import { createSvelteNode } from "#lib/svelte/index.ts";
+import { SvelteRenderer } from "#lib/svelte/svelteRenderer.svelte.ts";
 import {
   fallbackClientRect,
   getSuggestionAppendTarget,
   updateFloatingPosition,
-} from "@/svelte/editor/suggestions/floatingPosition";
-import Suggestion from "@/svelte/nodes/mention/Suggestion.svelte";
+} from "#svelte/editor/suggestions/floatingPosition.ts";
+import Suggestion from "#svelte/nodes/mention/Suggestion.svelte";
 import MentionComponent from "./Component.svelte";
 
 export const Mention = createSvelteNode(MentionBase)({

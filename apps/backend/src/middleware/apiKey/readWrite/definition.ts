@@ -2,8 +2,8 @@ import { HttpApiMiddleware } from "@effect/platform";
 import { RpcMiddleware } from "@effect/rpc";
 import { GenericError } from "@reintersect/effect/errors";
 import { Schema } from "effect";
-import { UnauthorizedError } from "@/errors";
-import { CurrentApiKey } from "@/middleware/apiKey/shared";
+import { UnauthorizedError } from "#errors/index";
+import { CurrentApiKey } from "#middleware/apiKey/shared";
 
 const middlewareErrors = Schema.Union(GenericError, UnauthorizedError);
 

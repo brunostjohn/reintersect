@@ -1,7 +1,7 @@
 import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { CorsMiddleware, isPublicApiPath } from "@/cors";
+import { CorsMiddleware, isPublicApiPath } from "#cors";
 
 const TestRoutes = HttpLayerRouter.add("*", "*", Effect.succeed(HttpServerResponse.empty())).pipe(
   Layer.provide(CorsMiddleware),

@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { MarketingService } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
-import { createJob, withExternalServiceResilience } from "@/lib/jobs";
+import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 /**
  * Creates the Loops contact at signup (before onboarding completes) and emits

@@ -8,16 +8,12 @@ import { builder } from "@reintersect/zero";
 import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
 import { commentClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
-import { scheduleActivation } from "@/marketing/scheduling";
-import { scheduleCommentSync } from "@/meilisearchSync";
-import { notifyPeopleMentionedInComment } from "@/mentions";
-import { scheduleTopCommentersRecomputation } from "@/mutations/server/comment.utils";
-import { defineServerEffectMutator } from "@/zero/effect/server";
-import {
-  associateUploads,
-  deleteAssociatedUploads,
-  reassociateUploads,
-} from "@/zero/helpers/files";
+import { scheduleActivation } from "#marketing/scheduling";
+import { scheduleCommentSync } from "#meilisearchSync";
+import { notifyPeopleMentionedInComment } from "#mentions";
+import { scheduleTopCommentersRecomputation } from "#mutations/server/comment.utils";
+import { defineServerEffectMutator } from "#zero/effect/server";
+import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
 const TOP_COMMENTERS_LIMIT = 3;
 

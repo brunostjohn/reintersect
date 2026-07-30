@@ -5,7 +5,7 @@ import { RedisTestLayer } from "@reintersect/effect/test";
 import { captureException } from "@sentry/bun";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
-import { invalidateMeilisearchTokens } from "@/meilisearchTokens";
+import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 
 vi.mock("@sentry/bun", () => ({ captureException: vi.fn() }));
 

@@ -1,6 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { Effect, Schema } from "effect";
-import { makeRpc } from "@/retoolRpc/make";
+import { makeRpc } from "#retoolRpc/make";
 
 export const AcceptFromWaitlist = makeRpc({
   name: "AcceptFromWaitlist",

@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { Effect } from "effect";
-import { InvalidTiptapContentError } from "@/errors";
-import { getContentStatus } from "@/isomorphic";
+import { InvalidTiptapContentError } from "#errors/index.ts";
+import { getContentStatus } from "#isomorphic/index.ts";
 
 export const isValidTiptapContent = Effect.fn("isValidTiptapContent")(function* (
   content: JSONContent,

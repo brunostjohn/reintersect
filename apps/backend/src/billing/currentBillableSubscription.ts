@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
-import { DbError, UnpaidError } from "@/errors";
-import { BILLABLE_SUBSCRIPTION_STATUSES } from "@/schema";
+import { DbError, UnpaidError } from "#errors/index";
+import { BILLABLE_SUBSCRIPTION_STATUSES } from "#schema/index";
 
 const currentBillableSubscriptionWhere = (orgId: string, now = new Date()) => ({
   referenceId: orgId,

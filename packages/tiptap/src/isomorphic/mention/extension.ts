@@ -3,7 +3,7 @@ import { createInlineMarkdownSpec, mergeAttributes } from "@tiptap/core";
 import { isChangeOrigin } from "@tiptap/extension-collaboration";
 import { NodeSelection, PluginKey } from "@tiptap/pm/state";
 import { Suggestion } from "@tiptap/suggestion";
-import { createNodeBase } from "@/lib/node";
+import { createNodeBase } from "#lib/node.ts";
 
 const MENTION_TRIGGER = "@";
 

@@ -3,7 +3,7 @@
 import { Editor } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { expect, it, vi } from "vitest";
-import { EditorIdExtension } from "@/isomorphic";
+import { EditorIdExtension } from "#isomorphic/index.ts";
 import { ignoreEnter } from "./ignoreEnter";
 import { useSuggestionState } from "./suggestionState.svelte";
 

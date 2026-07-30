@@ -9,8 +9,8 @@ import {
   userModelWithPosts,
   userRoleModel,
   userWithRoleModel,
-} from "@/util/generators/__tests__/test-fixtures";
-import { generateMySqlSchema } from "@/util/generators/mysql";
+} from "#util/generators/__tests__/test-fixtures";
+import { generateMySqlSchema } from "#util/generators/mysql";
 
 describe("generateMySqlSchema", () => {
   describe("basic table generation", () => {

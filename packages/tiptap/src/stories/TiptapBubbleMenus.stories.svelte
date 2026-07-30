@@ -2,7 +2,7 @@
   import type { JSONContent } from "@tiptap/core";
   import { Tooltip } from "@reintersect/ui";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import Tiptap from "@/svelte/editor/Tiptap.svelte";
+  import Tiptap from "#svelte/editor/Tiptap.svelte";
 
   const sampleContent: JSONContent = {
     type: "doc",

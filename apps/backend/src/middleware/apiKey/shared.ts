@@ -1,8 +1,8 @@
 import type { ApiKeyAccess } from "@reintersect/effect/schema";
 import { ApiKeyAccessSchema } from "@reintersect/effect/schema";
 import { Context, Effect, Schema } from "effect";
-import { MemberSchema, OrgSchema, UserSchema } from "@/client";
-import { UnauthorizedError } from "@/errors";
+import { MemberSchema, OrgSchema, UserSchema } from "#client";
+import { UnauthorizedError } from "#errors/index";
 
 export const assertApiKeyAccess = Effect.fn("apiKey.assertAccess")(
   (access: ApiKeyAccess, required: ApiKeyAccess) =>

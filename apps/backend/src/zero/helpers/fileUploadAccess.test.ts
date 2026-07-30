@@ -8,8 +8,8 @@ import {
 } from "@reintersect/database";
 import { NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
 import { Effect, Equal, Exit } from "effect";
-import { createAllDbsLayer, createFileUpload, testPostId } from "@/__test__";
-import { hasAccessToFile } from "@/utils/fileUploadAccess";
+import { createAllDbsLayer, createFileUpload, testPostId } from "#__test__/index";
+import { hasAccessToFile } from "#utils/fileUploadAccess";
 
 describe("hasAccessToFile", () => {
   it.effect(

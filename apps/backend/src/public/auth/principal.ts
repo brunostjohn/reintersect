@@ -1,4 +1,4 @@
-import type { AuthenticateApiKeyOptions } from "@/public/types";
+import type { AuthenticateApiKeyOptions } from "#public/types";
 import {
   ReintersectApiInsufficientAccessError,
   ReintersectApiKeyMissingError,
@@ -7,8 +7,8 @@ import {
 } from "@reintersect/api/errors";
 import { ReintersectApiPrincipalSchema } from "@reintersect/api/server";
 import { Array, Effect, Option, Redacted, Schema } from "effect";
-import { reintersectApiErrorFields } from "@/public/errors";
-import { isUsableSubscription } from "@/schema";
+import { reintersectApiErrorFields } from "#public/errors";
+import { isUsableSubscription } from "#schema/index";
 import { decodeVerifiedApiKeyMetadata } from "./metadata";
 import { authenticationUnavailable, invalidApiKey, verificationError } from "./principalErrors";
 

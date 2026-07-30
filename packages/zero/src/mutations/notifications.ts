@@ -1,8 +1,8 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { NotificationKeySchema } from "@reintersect/effect/schema";
 import { Array, Effect, Option, pipe, Schema } from "effect";
-import { builder } from "@/builder";
-import { defineEffectMutator } from "@/effect/client";
+import { builder } from "#builder";
+import { defineEffectMutator } from "#effect/client";
 
 export const notificationsClientMutators = {
   changeReadStatus: defineEffectMutator(

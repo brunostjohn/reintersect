@@ -21,7 +21,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Layer, Schema } from "effect";
 import { parse } from "superjson";
 import { vi } from "vitest";
-import { NewDirectMessageNotification } from "@/notifications/newDirectMessage";
+import { NewDirectMessageNotification } from "#notifications/newDirectMessage";
 
 const SENDER_ID = "sender-1";
 const RECIPIENT_ID = "recipient-1";

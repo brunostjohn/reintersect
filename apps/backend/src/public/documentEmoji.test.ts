@@ -6,7 +6,7 @@ import type {
 import { ReintersectEmojiCharacters } from "@reintersect/api/server";
 import { Array, Option, pipe } from "effect";
 import { describe, expect, it } from "vitest";
-import { normalizeDocumentEmojis } from "@/public/documentEmoji";
+import { normalizeDocumentEmojis } from "#public/documentEmoji";
 
 const isJsonArray = (value: ReintersectJsonValue): value is ReadonlyArray<ReintersectJsonValue> =>
   globalThis.Array.isArray(value);

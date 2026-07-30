@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
-  import NodeViewWrapper from "@/lib/svelte/NodeViewWrapper.svelte";
+  import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import InteractiveFile from "./InteractiveFile.svelte";
 
   const { node, selected }: NodeViewProps = $props();

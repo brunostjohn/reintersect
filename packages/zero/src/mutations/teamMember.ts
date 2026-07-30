@@ -1,15 +1,15 @@
 import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option, Schema } from "effect";
-import { builder } from "@/builder";
-import { defineEffectMutator } from "@/effect/client";
+import { builder } from "#builder";
+import { defineEffectMutator } from "#effect/client";
 import {
   AlreadyExistsException,
   NoActionsOnYourselfException,
   NotAllowedException,
-} from "@/effect/errors";
-import { bySlug, isTeamAdminOrOwner } from "@/helpers";
-import { hasName } from "@/helpers/user";
+} from "#effect/errors";
+import { bySlug, isTeamAdminOrOwner } from "#helpers/index";
+import { hasName } from "#helpers/user";
 
 export const teamMemberClientMutators = {
   add: defineEffectMutator(

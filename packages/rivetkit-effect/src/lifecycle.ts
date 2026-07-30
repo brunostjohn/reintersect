@@ -20,7 +20,7 @@ import type {
   WebSocketContext,
 } from "rivetkit";
 import { Effect } from "effect";
-import { ActorContextTag } from "@/actor";
+import { ActorContextTag } from "#actor";
 
 // Pattern: Each namespace exports an `effect()` function that:
 // 1. Takes a generator function with the appropriate context

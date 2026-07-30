@@ -1,7 +1,7 @@
 import { and, eq, Member, sql } from "@reintersect/database/drizzle";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Effect } from "effect";
-import { drizzle } from "@/db";
+import { drizzle } from "#db";
 
 export const betterAuthOrganizationCacheKey = (userId: string, orgId: string) =>
   `reintersect::{better-auth}::organization::${userId}::${orgId}`;

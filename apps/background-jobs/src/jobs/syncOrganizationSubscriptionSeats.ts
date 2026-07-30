@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { Stripe } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { createJob } from "#lib/jobs/index";
 
 class MissingStripeSubscriptionItemError extends Schema.TaggedError<MissingStripeSubscriptionItemError>(
   "MissingStripeSubscriptionItemError",

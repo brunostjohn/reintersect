@@ -7,7 +7,7 @@ import {
   setVapidDetails,
   WebPushError as WebPushErrorBase,
 } from "web-push";
-import { WebPushSendError } from "@/errors";
+import { WebPushSendError } from "#errors/index";
 
 // web-push applies no socket timeout unless one is passed, so an
 // accept-then-hang endpoint would pin a delivery fiber forever.

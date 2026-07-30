@@ -1,7 +1,7 @@
 import type { CodeBlockLowlightOptions } from "@tiptap/extension-code-block-lowlight";
-import type { Contexts } from "@/lib/svelte";
+import type { Contexts } from "#lib/svelte/index.ts";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
-import { SvelteNodeViewRenderer } from "@/lib/svelte";
+import { SvelteNodeViewRenderer } from "#lib/svelte/index.ts";
 import CodeBlockView from "./CodeBlockView.svelte";
 import { lowlight } from "./lowlight";
 

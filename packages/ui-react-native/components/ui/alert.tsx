@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react-native";
 import * as React from "react";
 import { View, type ViewProps } from "react-native";
-import { Icon } from "@/components/ui/icon";
-import { Text, TextClassContext } from "@/components/ui/text";
-import { cn } from "@/lib/utils";
+import { Icon } from "#components/ui/icon.tsx";
+import { Text, TextClassContext } from "#components/ui/text.tsx";
+import { cn } from "#lib/utils.ts";
 
 interface AlertRootProps extends ViewProps, React.RefAttributes<View> {
   icon: LucideIcon;

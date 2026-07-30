@@ -7,8 +7,8 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createServerTestLayer, MockConfigProvider, runMutator } from "@/__test__";
-import { memberServerMutators } from "@/mutations/server/member";
+import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
+import { memberServerMutators } from "#mutations/server/member";
 
 describe("[zero.server] member.updateProfile", () => {
   it.effect(

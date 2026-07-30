@@ -1,8 +1,8 @@
-import type { RedisPubSub, RedisSchemaPubSub, RedisStringPubSub } from "@/services/redis";
+import type { RedisPubSub, RedisSchemaPubSub, RedisStringPubSub } from "#services/redis";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Exit, Queue, Schema, Stream } from "effect";
 import { expectTypeOf } from "vitest";
-import { RedisClientService } from "@/services/redis";
+import { RedisClientService } from "#services/redis";
 import { RedisTest } from "./redis";
 import { redisFixtureTest, runRedisConnectionCommand } from "./redis/testing";
 

@@ -1,15 +1,15 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Effect, Option, Schema } from "effect";
-import { builder } from "@/builder";
-import { defineEffectMutator } from "@/effect/client";
-import { NotAllowedException } from "@/effect/errors";
+import { builder } from "#builder";
+import { defineEffectMutator } from "#effect/client";
+import { NotAllowedException } from "#effect/errors";
 import {
   assertMessageOwnership,
   clearUnreadCount,
   decrementUnreadCount,
   incrementUnreadCount,
-} from "@/mutations/message.utils";
+} from "#mutations/message.utils";
 
 export const messageClientMutators = {
   create: defineEffectMutator(

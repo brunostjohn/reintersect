@@ -1,5 +1,9 @@
 {
   "name": "@reintersect/zero",
+  "imports": {
+    "#*": "./src/*.ts",
+    "#*.json": "./src/*.json"
+  },
   "version": "1.0.0",
   "description": "Zero schema, queries, client mutators, and Effect wrappers shared across apps",
   "private": true,

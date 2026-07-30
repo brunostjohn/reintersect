@@ -1,8 +1,8 @@
 import type { Job, WorkerOptions } from "bullmq";
 import type { Effect, Option, Runtime, Schema } from "effect";
-import type { Notifications } from "@/exports/services/notifications";
-import type { LayersProvidedByMainLive } from "@/layers";
-import type { SearchSyncScheduler } from "@/services/searchSync";
+import type { Notifications } from "#exports/services/notifications";
+import type { LayersProvidedByMainLive } from "#layers";
+import type { SearchSyncScheduler } from "#services/searchSync";
 
 export interface MakeOptions<
   Id extends string,

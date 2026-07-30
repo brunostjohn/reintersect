@@ -1,7 +1,7 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
-import { builder } from "@/builder";
-import { defineQuery } from "@/effect/query";
+import { builder } from "#builder";
+import { defineQuery } from "#effect/query";
 import {
   bySlug,
   hasName,
@@ -12,7 +12,7 @@ import {
   postReactions,
   topCommenters,
   WithPagination,
-} from "@/helpers";
+} from "#helpers/index";
 
 export const circleQueries = {
   byId: defineQuery(

@@ -7,7 +7,7 @@ import {
   PosthogError,
   PosthogGroupIdentifyCause,
   PosthogIdentifyCause,
-} from "@/errors";
+} from "#errors/index";
 
 export * from "./types";
 

@@ -1,5 +1,9 @@
 {
   "name": "@reintersect/api",
+  "imports": {
+    "#*": "./src/*.ts",
+    "#*.json": "./src/*.json"
+  },
   "version": "0.1.0",
   "description": "Private Reintersect public API contract.",
   "license": "ISC",

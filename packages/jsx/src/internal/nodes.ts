@@ -1,17 +1,17 @@
-import type { InternalElement } from "@/ast";
-import type { CompileChildren, ErrorPath, RenderState } from "@/internal/types";
+import type { InternalElement } from "#ast";
+import type { CompileChildren, ErrorPath, RenderState } from "#internal/types";
 import { Effect, Match } from "effect";
-import { compileAsset } from "@/internal/assets";
-import { errorFields, ReintersectDocumentInvalidElementError } from "@/internal/errors";
-import { compileListItem } from "@/internal/listItem";
-import { compileMention } from "@/internal/mention";
+import { compileAsset } from "#internal/assets";
+import { errorFields, ReintersectDocumentInvalidElementError } from "#internal/errors";
+import { compileListItem } from "#internal/listItem";
+import { compileMention } from "#internal/mention";
 import {
   compileCodeBlock,
   compileEmoji,
   compileHeading,
   compileOrderedList,
-} from "@/internal/nodeAttributes";
-import { compileContainer, compileLeafChildren, compilePlainLeaf } from "@/internal/nodeStructure";
+} from "#internal/nodeAttributes";
+import { compileContainer, compileLeafChildren, compilePlainLeaf } from "#internal/nodeStructure";
 
 export const compileNode = Effect.fn("@reintersect/jsx/compileNode")(function* (
   element: InternalElement,

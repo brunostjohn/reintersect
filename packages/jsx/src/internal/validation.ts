@@ -1,11 +1,11 @@
-import type { InternalElement } from "@/ast";
-import type { ErrorPath, ReintersectDocumentMark } from "@/internal/types";
+import type { InternalElement } from "#ast";
+import type { ErrorPath, ReintersectDocumentMark } from "#internal/types";
 import { Array, Effect, Option, Order, pipe } from "effect";
 import {
   errorFields,
   ReintersectDocumentInvalidAttributesError,
   ReintersectDocumentInvalidStructureError,
-} from "@/internal/errors";
+} from "#internal/errors";
 
 const MARK_ORDER = ["bold", "italic", "strike", "underline", "code", "link"] as const;
 

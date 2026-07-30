@@ -5,8 +5,8 @@ import { PrismaService } from "@reintersect/database";
 import { GenericError, RateLimitError } from "@reintersect/effect/errors";
 import { S3Service } from "@reintersect/effect/services";
 import { Duration, Effect, Layer } from "effect";
-import { Api } from "@/api";
-import { DbError } from "@/errors";
+import { Api } from "#api";
+import { DbError } from "#errors/index";
 import {
   AuthMiddlewareLive,
   CurrentOrgAndMember,
@@ -14,15 +14,15 @@ import {
   CurrentSessionAndUser,
   OrgMiddlewareLive,
   PaidMiddlewareLive,
-} from "@/middleware";
+} from "#middleware/index";
 import {
   createDownloadShareId,
   DOWNLOAD_URL_EXPIRY,
   resolveDownloadLink,
   storeDownloadLink,
-} from "@/utils/downloadLinks";
-import { FILE_BANDWIDTH_LIMIT, fileBandwidthKey } from "@/utils/fileBandwidth";
-import { prepareFileDownload } from "@/utils/fileDownload";
+} from "#utils/downloadLinks";
+import { FILE_BANDWIDTH_LIMIT, fileBandwidthKey } from "#utils/fileBandwidth";
+import { prepareFileDownload } from "#utils/fileDownload";
 
 export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
   handlers

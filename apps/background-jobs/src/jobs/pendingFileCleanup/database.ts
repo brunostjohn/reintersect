@@ -1,5 +1,5 @@
 import type { PrismaService } from "@reintersect/database";
-import type { ClaimPendingFileOptions, PendingFileCleanupDatabase } from "@/jobs/types";
+import type { ClaimPendingFileOptions, PendingFileCleanupDatabase } from "#jobs/types";
 import { GenericError } from "@reintersect/effect/errors";
 import { Effect, Match } from "effect";
 

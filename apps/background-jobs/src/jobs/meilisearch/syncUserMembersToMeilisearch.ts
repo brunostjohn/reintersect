@@ -1,8 +1,8 @@
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
-import { SearchSyncScheduler } from "@/services/searchSync";
+import { createJob } from "#lib/jobs/index";
+import { SearchSyncScheduler } from "#services/searchSync";
 import { filterExcludingIds } from "./filters";
 import { loadUserMemberDocuments } from "./memberDocuments";
 

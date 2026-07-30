@@ -1,12 +1,12 @@
 import type { Extensions } from "@tiptap/core";
-import type { Contexts } from "@/lib/svelte";
+import type { Contexts } from "#lib/svelte/index.ts";
 import { Emoji } from "@tiptap/extension-emoji";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
 import { StarterKit } from "@tiptap/starter-kit";
-import { EditorIdExtension, EditorNavExtension, ignoreCmdEnter } from "@/isomorphic";
-import { collapseSelectionOnEscape, ignoreEnter } from "@/svelte/editor/editorExtensions";
-import { emojiSuggestion } from "@/svelte/editor/suggestions/emoji";
+import { EditorIdExtension, EditorNavExtension, ignoreCmdEnter } from "#isomorphic/index.ts";
+import { collapseSelectionOnEscape, ignoreEnter } from "#svelte/editor/editorExtensions/index.ts";
+import { emojiSuggestion } from "#svelte/editor/suggestions/emoji/index.ts";
 
 export interface TitlePresetConfig {
   placeholder?: string;
