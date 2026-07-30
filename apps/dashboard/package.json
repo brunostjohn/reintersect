@@ -176,7 +176,6 @@
     "undici-types": "catalog:",
     "virtua": "0.48.6",
     "vite": "catalog:",
-    "vite-plugin-banner": "catalog:",
     "vite-plugin-devtools-json": "catalog:",
     "vite-plugin-pwa": "^1.3.0",
     "vite-plugin-qrcode": "^0.4.1",

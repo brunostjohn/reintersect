@@ -1,11 +1,15 @@
 import { partytownVite } from "@qwik.dev/partytown/utils";
 import { enhancedImages } from "@sveltejs/enhanced-img";
 import { sveltekit } from "@sveltejs/kit/vite";
-import bannerPlugin from "vite-plugin-banner";
 import { defineConfig } from "vitest/config";
 
 const isCI = !!process.env.GITHUB_ACTIONS;
 const banner = "Made with love in Dublin and SF by Reintersect.";
+const bannerPlugin = {
+  name: "reintersect-banner",
+  apply: "build" as const,
+  banner: `/*! ${banner} */`,
+};
 
 export default defineConfig({
   test: {
@@ -31,11 +35,11 @@ export default defineConfig({
   },
   build: {
     sourcemap: true,
-    rollupOptions: {
+    rolldownOptions: {
       external: ["bun", "bun:*"],
     },
   },
-  plugins: [enhancedImages(), sveltekit(), partytownVite(), bannerPlugin(banner)],
+  plugins: [enhancedImages(), sveltekit(), partytownVite(), bannerPlugin],
   optimizeDeps: {
     exclude: ["@reintersect/ui"],
   },

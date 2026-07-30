@@ -52,7 +52,6 @@
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vite-plugin-banner": "catalog:",
     "vitest": "catalog:",
     "wrangler": "catalog:"
   },

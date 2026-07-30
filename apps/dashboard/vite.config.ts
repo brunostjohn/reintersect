@@ -6,7 +6,6 @@ import { sentrySvelteKit } from "@sentry/sveltekit";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { svelteTesting } from "@testing-library/svelte/vite";
 import { SvelteKitPWA } from "@vite-pwa/sveltekit";
-import bannerPlugin from "vite-plugin-banner";
 import devtoolsJson from "vite-plugin-devtools-json";
 import { qrcode } from "vite-plugin-qrcode";
 import { defineConfig } from "vitest/config";
@@ -29,6 +28,11 @@ const initTasks = async () => {
 void initTasks();
 
 const banner = "Made with love in Dublin and SF by Reintersect.";
+const bannerPlugin = {
+  name: "reintersect-banner",
+  apply: "build" as const,
+  banner: `/*! ${banner} */`,
+};
 
 export default defineConfig({
   test: {
@@ -216,7 +220,7 @@ export default defineConfig({
         partytownVite({}),
         devtoolsJson(),
         qrcode(),
-        bannerPlugin(banner),
+        bannerPlugin,
       ],
   optimizeDeps: {
     exclude: [

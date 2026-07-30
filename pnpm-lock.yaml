@@ -777,9 +777,6 @@ catalogs:
     vite:
       specifier: 8.0.0
       version: 8.0.0
-    vite-plugin-banner:
-      specifier: 0.8.1
-      version: 0.8.1
     vite-plugin-devtools-json:
       specifier: ^0.1.0
       version: 0.1.1
@@ -2260,9 +2257,6 @@ importers:
       vite:
         specifier: 'catalog:'
         version: 8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)
-      vite-plugin-banner:
-        specifier: 'catalog:'
-        version: 0.8.1
       vite-plugin-devtools-json:
         specifier: 'catalog:'
         version: 0.1.1(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
@@ -2592,9 +2586,6 @@ importers:
       vite:
         specifier: 'catalog:'
         version: 8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)
-      vite-plugin-banner:
-        specifier: 'catalog:'
-        version: 0.8.1
       vitest:
         specifier: 'catalog:'
         version: 4.1.0(@opentelemetry/api@1.9.1)(@types/node@25.7.0)(@vitest/browser-playwright@4.1.0)(@vitest/ui@4.1.0)(happy-dom@20.10.6)(jsdom@27.3.0(supports-color@10.2.2))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
@@ -27952,9 +27943,6 @@ packages:
   vite-imagetools@9.0.3:
     resolution: {integrity: sha512-FwjApRNZyN+RucPW9Z9kf0dyzyi3r3zlDfrTnzHXNaYpmT3pZ5w//d6QkApy1iypbDm+3fq+Gwfv+PYA4j4uYw==}
     engines: {node: '>=20.0.0'}
-
-  vite-plugin-banner@0.8.1:
-    resolution: {integrity: sha512-0+gGguHk3MH0HvzMSOCJC6fGgH4+jtY9KlKVZh+hwwE+PBkGVzY8xe657JL74vEgbeUJD37XjVqTrmve8XvZBQ==}
 
   vite-plugin-commonjs@0.10.4:
     resolution: {integrity: sha512-eWQuvQKCcx0QYB5e5xfxBNjQKyrjEWZIR9UOkOV6JAgxVhtbZvCOF+FNC2ZijBJ3U3Px04ZMMyyMyFBVWIJ5+g==}
@@ -63875,8 +63863,6 @@ snapshots:
       sharp: 0.34.5
     transitivePeerDependencies:
       - rollup
-
-  vite-plugin-banner@0.8.1: {}
 
   vite-plugin-commonjs@0.10.4:
     dependencies:
