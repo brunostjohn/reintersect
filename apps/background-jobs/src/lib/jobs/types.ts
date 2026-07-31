@@ -26,6 +26,15 @@ export interface WorkerData<Fields extends Schema.Struct.Fields> {
   sentryBaggage: string;
   jobId: string;
   mutationId?: string;
+  cron?: CronJobMetadata;
+  cronCheckInId?: string;
+}
+
+export interface CronJobMetadata {
+  readonly monitorInLocalDevelopment?: boolean;
+  readonly pattern: string;
+  readonly schedulerId: string;
+  readonly tz: string;
 }
 
 export type QueuedJob<Fields extends Schema.Struct.Fields> = Job<WorkerData<Fields>>;
