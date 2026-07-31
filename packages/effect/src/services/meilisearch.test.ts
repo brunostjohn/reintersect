@@ -1,5 +1,7 @@
-import { ConfigProvider, Effect, Fiber } from "effect";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { ConfigProvider, Duration, Effect, Fiber } from "effect";
+import { afterEach, vi } from "vitest";
+import { MeilisearchTest, MeilisearchTestLayer } from "#testFixtures/meilisearch";
 import { MeilisearchService } from "./meilisearch";
 
 const TestConfigProvider = ConfigProvider.fromMap(
@@ -28,6 +30,20 @@ const taskResponse = (status: "enqueued" | "succeeded") =>
     headers: { "content-type": "application/json" },
     status: 200,
   });
+
+const documentsResponse = (documentIds: ReadonlyArray<string>, offset: number, total: number) =>
+  new Response(
+    JSON.stringify({
+      results: documentIds.map((id) => ({ id })),
+      offset,
+      limit: 1000,
+      total,
+    }),
+    {
+      headers: { "content-type": "application/json" },
+      status: 200,
+    },
+  );
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -81,4 +97,112 @@ describe("MeilisearchService.waitForTask", () => {
       Effect.runPromise,
     );
   });
+
+  it("honors a caller-owned task timeout", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof globalThis.fetch>().mockResolvedValue(taskResponse("enqueued")),
+    );
+
+    const exit = await Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchService;
+
+      yield* meilisearch.waitForTask(42, Duration.millis(1));
+    }).pipe(
+      Effect.exit,
+      Effect.provide(MeilisearchService.Default),
+      Effect.withConfigProvider(TestConfigProvider),
+      Effect.runPromise,
+    );
+
+    expect(exit).toMatchObject({
+      _tag: "Failure",
+      cause: {
+        _tag: "Fail",
+        error: {
+          _tag: "MeilisearchError",
+          cause: {
+            _tag: "MeilisearchWaitForTaskCause",
+            message: "Timed out waiting for Meilisearch task 42",
+          },
+        },
+      },
+    });
+  });
+});
+
+describe("MeilisearchService.listDocumentIdsPage", () => {
+  it.effect("loads one bounded document-ID page at the requested offset", () => {
+    const pageIds = ["post-1000", "post-1001"];
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(documentsResponse(pageIds, 1000, 1002));
+    vi.stubGlobal("fetch", fetch);
+
+    return Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchService;
+
+      const page = yield* meilisearch.posts.listDocumentIdsPage(1000);
+
+      expect(page).toEqual({ ids: pageIds, limit: 1000, offset: 1000, total: 1002 });
+      expect(fetch).toHaveBeenCalledOnce();
+
+      const url = new URL(String(fetch.mock.calls[0]?.[0]));
+      expect(url.searchParams.get("fields")).toBe("id");
+      expect(url.searchParams.get("limit")).toBe("1000");
+      expect(url.searchParams.get("offset")).toBe("1000");
+    }).pipe(
+      Effect.provide(MeilisearchService.Default),
+      Effect.withConfigProvider(TestConfigProvider),
+    );
+  });
+
+  it.effect("returns a typed operation error when a page cannot be loaded", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof globalThis.fetch>().mockRejectedValue(new Error("offline")),
+    );
+
+    return Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchService;
+
+      const exit = yield* meilisearch.posts.listDocumentIdsPage(0).pipe(Effect.exit);
+
+      expect(exit).toMatchObject({
+        _tag: "Failure",
+        cause: {
+          _tag: "Fail",
+          error: {
+            _tag: "MeilisearchError",
+            cause: {
+              _tag: "MeilisearchListDocumentIdsCause",
+              message: "Failed to list document IDs from index posts",
+              originalError: { _tag: "Some" },
+            },
+          },
+        },
+      });
+    }).pipe(
+      Effect.provide(MeilisearchService.Default),
+      Effect.withConfigProvider(TestConfigProvider),
+    );
+  });
+});
+
+describe("MeilisearchTestLayer.listDocumentIdsPage", () => {
+  it.effect("allows tests to page seeded IDs and tracks ID deletions", () =>
+    Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchService;
+      const test = yield* MeilisearchTest;
+
+      yield* test.setDocumentIds("posts", ["post-live", "post-orphan"]);
+      yield* meilisearch.posts.deleteDocuments(["post-orphan"]);
+
+      expect(yield* meilisearch.posts.listDocumentIdsPage(0)).toMatchObject({
+        ids: ["post-live"],
+        total: 1,
+      });
+      expect(yield* test.getDocumentIds("posts")).toEqual(["post-live"]);
+    }).pipe(Effect.provide(MeilisearchTestLayer), Effect.orDie),
+  );
 });

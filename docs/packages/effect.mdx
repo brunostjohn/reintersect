@@ -67,6 +67,10 @@ PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, WaitTokens, and Web Push.
 
 `src/types/meilisearch.ts` owns the four stored-document contracts, hydrated search-result contracts, and `MEILISEARCH_INDEX_DEFINITIONS`. Backend setup scripts consume this registry so foreign keys, index settings, and embedder templates have one source of truth.
 
+Each index capability supports individual and batch document writes and deletes. `listDocumentIdsPage` loads one bounded page of stored IDs without document bodies; full-reindex jobs scan those pages backward while removing orphaned search documents.
+
+`MeilisearchService.waitForTask` uses a one-minute default timeout for ordinary incremental writes and accepts a caller-owned timeout for larger bounded workflows.
+
 Services should expose Effect-returning methods and be provided through layers in apps.
 
 Use `Effect.gen` values for operations without arguments and named `Effect.fn` values for

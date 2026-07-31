@@ -1,38 +1,41 @@
-import type {
-  DocumentsDeletionQuery,
-  DocumentsIds,
-  EnqueuedTask,
-  Key,
-  KeysQuery,
-  KeysResults,
-} from "meilisearch";
-import type { MeilisearchIndexEffects } from "#services/meilisearch";
+import type { Key, KeysQuery, KeysResults } from "meilisearch";
 import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
-  MeiliIndexDocument,
   MeiliIndexName,
   MembersIndexDocument,
   PostsIndexDocument,
 } from "#types/index";
-import { Context, Effect, Layer } from "effect";
+import {
+  Context,
+  type Duration,
+  Effect,
+  Array as EffectArray,
+  HashMap,
+  HashSet,
+  Layer,
+  Option,
+  pipe,
+  Ref,
+  Tuple,
+} from "effect";
 import { MeilisearchService } from "#services/index";
-
-interface IndexDocuments<T extends MeiliIndexDocument> {
-  added: T[];
-  deleted: string[];
-  deletedByFilter: DocumentsDeletionQuery[];
-  updated: Partial<T>[];
-}
+import {
+  createMeilisearchTestIndexDocuments,
+  createMeilisearchTestIndexEffects,
+  type MeilisearchTestDocumentIdsState,
+  type MeilisearchTestIndexDocuments,
+} from "./meilisearchIndex";
 
 export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtures/meilisearch")<
   MeilisearchTest,
   {
-    getMembers: Effect.Effect<IndexDocuments<MembersIndexDocument>>;
-    getCircles: Effect.Effect<IndexDocuments<CirclesIndexDocument>>;
-    getPosts: Effect.Effect<IndexDocuments<PostsIndexDocument>>;
-    getComments: Effect.Effect<IndexDocuments<CommentsIndexDocument>>;
+    getMembers: Effect.Effect<MeilisearchTestIndexDocuments<MembersIndexDocument>>;
+    getCircles: Effect.Effect<MeilisearchTestIndexDocuments<CirclesIndexDocument>>;
+    getPosts: Effect.Effect<MeilisearchTestIndexDocuments<PostsIndexDocument>>;
+    getComments: Effect.Effect<MeilisearchTestIndexDocuments<CommentsIndexDocument>>;
     getWaitedTaskUids: Effect.Effect<number[]>;
+    getWaitedTaskTimeouts: Effect.Effect<Array<Duration.DurationInput | undefined>>;
     getDocumentIds: (indexName: MeiliIndexName) => Effect.Effect<ReadonlyArray<string>>;
     setDocumentIds: (
       indexName: MeiliIndexName,
@@ -41,136 +44,93 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
   }
 >() {}
 
-const fakeEnqueuedTask: EnqueuedTask = {
-  taskUid: 0,
-  indexUid: "test",
-  status: "enqueued",
-  type: "documentAdditionOrUpdate",
-  enqueuedAt: new Date().toISOString(),
-};
-
-interface CreateTestIndexEffectsOptions<T extends MeiliIndexDocument> {
-  readonly getDocs: Effect.Effect<IndexDocuments<T>>;
-  readonly indexName: MeiliIndexName;
-  readonly meilisearch: Context.Tag.Service<MeilisearchTest>;
+interface MeilisearchTestStateService extends MeilisearchTestDocumentIdsState {
+  readonly fixture: Context.Tag.Service<MeilisearchTest>;
 }
 
-const createTestIndexEffects = <T extends MeiliIndexDocument>({
-  getDocs,
-  indexName,
-  meilisearch,
-}: CreateTestIndexEffectsOptions<T>): MeilisearchIndexEffects<T> => {
-  const addDocumentIds = (documentIds: ReadonlyArray<string>) =>
-    Effect.gen(function* () {
-      const currentIds = yield* meilisearch.getDocumentIds(indexName);
-      yield* meilisearch.setDocumentIds(indexName, [...new Set([...currentIds, ...documentIds])]);
-    });
-  const removeDocumentIds = (documentIds: ReadonlyArray<string>) =>
-    Effect.gen(function* () {
-      const removedIds = new Set(documentIds);
-      const currentIds = yield* meilisearch.getDocumentIds(indexName);
-      yield* meilisearch.setDocumentIds(
-        indexName,
-        currentIds.filter((id) => !removedIds.has(id)),
+class MeilisearchTestState extends Context.Tag(
+  "@reintersect/effect/testFixtures/MeilisearchTestState",
+)<MeilisearchTestState, MeilisearchTestStateService>() {}
+
+const emptyDocumentIdsEntry = (indexName: MeiliIndexName) =>
+  Tuple.make(indexName, HashSet.empty<string>());
+
+const MeilisearchTestStateLive = Layer.effect(
+  MeilisearchTestState,
+  Effect.gen(function* () {
+    const members = createMeilisearchTestIndexDocuments<MembersIndexDocument>();
+    const circles = createMeilisearchTestIndexDocuments<CirclesIndexDocument>();
+    const posts = createMeilisearchTestIndexDocuments<PostsIndexDocument>();
+    const comments = createMeilisearchTestIndexDocuments<CommentsIndexDocument>();
+    const waitedTaskUids: number[] = [];
+    const waitedTaskTimeouts: Array<Duration.DurationInput | undefined> = [];
+    const documentIds = yield* Ref.make(
+      HashMap.make(
+        emptyDocumentIdsEntry("members"),
+        emptyDocumentIdsEntry("circles"),
+        emptyDocumentIdsEntry("posts"),
+        emptyDocumentIdsEntry("comments"),
+      ),
+    );
+
+    const getDocumentIds = Effect.fn("meilisearch.test.getDocumentIds")(function* (
+      indexName: MeiliIndexName,
+    ) {
+      const idsByIndex = yield* Ref.get(documentIds);
+
+      return pipe(
+        HashMap.get(idsByIndex, indexName),
+        Option.map(HashSet.toValues),
+        Option.getOrElse(() => EffectArray.empty<string>()),
       );
     });
+    const setDocumentIds = Effect.fn("meilisearch.test.setDocumentIds")(
+      (indexName: MeiliIndexName, ids: ReadonlyArray<string>) =>
+        Ref.update(documentIds, HashMap.set(indexName, HashSet.fromIterable(ids))),
+    );
+    const addDocumentIds = Effect.fn("meilisearch.test.addDocumentIds")(
+      (indexName: MeiliIndexName, ids: ReadonlyArray<string>) =>
+        Ref.update(documentIds, HashMap.modify(indexName, HashSet.union(ids))),
+    );
+    const removeDocumentIds = Effect.fn("meilisearch.test.removeDocumentIds")(
+      (indexName: MeiliIndexName, ids: ReadonlyArray<string>) =>
+        Ref.update(documentIds, HashMap.modify(indexName, HashSet.difference(ids))),
+    );
 
-  return {
-    addDocument: (document: T) =>
-      Effect.gen(function* () {
-        const docs = yield* getDocs;
-        docs.added.push(document);
-        yield* addDocumentIds([document.id]);
-        return fakeEnqueuedTask;
-      }),
-    addDocuments: (documents: T[]) =>
-      Effect.gen(function* () {
-        const docs = yield* getDocs;
-        docs.added.push(...documents);
-        yield* addDocumentIds(documents.map((document) => document.id));
-        return fakeEnqueuedTask;
-      }),
-    deleteDocument: (documentId: string) =>
-      Effect.gen(function* () {
-        const docs = yield* getDocs;
-        docs.deleted.push(documentId);
-        yield* removeDocumentIds([documentId]);
-        return fakeEnqueuedTask;
-      }),
-    deleteDocuments: (params: DocumentsDeletionQuery | DocumentsIds) =>
-      Effect.gen(function* () {
-        const docs = yield* getDocs;
-        if (Array.isArray(params)) {
-          const documentIds = params.map(String);
-          docs.deleted.push(...documentIds);
-          yield* removeDocumentIds(documentIds);
-        } else {
-          docs.deletedByFilter.push(params);
-        }
-        return fakeEnqueuedTask;
-      }),
-    listDocumentIdsPage: (offset: number) =>
-      meilisearch.getDocumentIds(indexName).pipe(
-        Effect.map((documentIds) => ({
-          ids: documentIds.slice(offset, offset + 1000),
-          limit: 1000,
-          offset,
-          total: documentIds.length,
-        })),
-      ),
-    updateDocument: (document: Partial<T>) =>
-      Effect.gen(function* () {
-        const docs = yield* getDocs;
-        docs.updated.push(document);
-        return fakeEnqueuedTask;
-      }),
-    updateDocuments: (documents: Partial<T>[]) =>
-      Effect.gen(function* () {
-        const docs = yield* getDocs;
-        docs.updated.push(...documents);
-        return fakeEnqueuedTask;
-      }),
-  };
-};
-
-const createIndexDocuments = <T extends MeiliIndexDocument>(): IndexDocuments<T> => ({
-  added: [],
-  deleted: [],
-  deletedByFilter: [],
-  updated: [],
-});
-
-const MeilisearchTestLive = Layer.effect(
-  MeilisearchTest,
-  Effect.sync(() => {
-    const members = createIndexDocuments<MembersIndexDocument>();
-    const circles = createIndexDocuments<CirclesIndexDocument>();
-    const posts = createIndexDocuments<PostsIndexDocument>();
-    const comments = createIndexDocuments<CommentsIndexDocument>();
-    const waitedTaskUids: number[] = [];
-    const documentIds = new Map<MeiliIndexName, ReadonlyArray<string>>();
-
-    return {
+    const fixture = {
       getMembers: Effect.succeed(members),
       getCircles: Effect.succeed(circles),
       getPosts: Effect.succeed(posts),
       getComments: Effect.succeed(comments),
       getWaitedTaskUids: Effect.succeed(waitedTaskUids),
-      getDocumentIds: (indexName: MeiliIndexName) =>
-        Effect.sync(() => documentIds.get(indexName) ?? []),
-      setDocumentIds: (indexName: MeiliIndexName, ids: ReadonlyArray<string>) =>
-        Effect.sync(() => {
-          documentIds.set(indexName, ids);
-        }),
-    };
+      getWaitedTaskTimeouts: Effect.succeed(waitedTaskTimeouts),
+      getDocumentIds,
+      setDocumentIds,
+    } satisfies Context.Tag.Service<MeilisearchTest>;
+
+    return {
+      fixture,
+      addDocumentIds,
+      getDocumentIds,
+      removeDocumentIds,
+    } satisfies MeilisearchTestStateService;
+  }),
+);
+
+const MeilisearchTestLive = Layer.effect(
+  MeilisearchTest,
+  Effect.gen(function* () {
+    const state = yield* MeilisearchTestState;
+
+    return state.fixture;
   }),
 );
 
 const MeilisearchTestService = Layer.effect(
   MeilisearchService,
   Effect.gen(function* () {
-    const meili = yield* MeilisearchTest;
-
+    const state = yield* MeilisearchTestState;
+    const meili = state.fixture;
     return {
       _tag: "@reintersect/backend/meilisearch/MeilisearchService" as const,
       getKeys: Effect.fn("meilisearch.getKeys.test")(function* (_params: KeysQuery) {
@@ -181,30 +141,35 @@ const MeilisearchTestService = Layer.effect(
           total: 0,
         } as KeysResults);
       }),
-      waitForTask: Effect.fn("meilisearch.waitForTask.test")(function* (taskUid: number) {
+      waitForTask: Effect.fn("meilisearch.waitForTask.test")(function* (
+        taskUid: number,
+        timeout?: Duration.DurationInput,
+      ) {
         const waitedTaskUids = yield* meili.getWaitedTaskUids;
+        const waitedTaskTimeouts = yield* meili.getWaitedTaskTimeouts;
         waitedTaskUids.push(taskUid);
+        waitedTaskTimeouts.push(timeout);
         return undefined;
       }),
-      members: createTestIndexEffects({
+      members: createMeilisearchTestIndexEffects({
         getDocs: meili.getMembers,
         indexName: "members",
-        meilisearch: meili,
+        state,
       }),
-      circles: createTestIndexEffects({
+      circles: createMeilisearchTestIndexEffects({
         getDocs: meili.getCircles,
         indexName: "circles",
-        meilisearch: meili,
+        state,
       }),
-      posts: createTestIndexEffects({
+      posts: createMeilisearchTestIndexEffects({
         getDocs: meili.getPosts,
         indexName: "posts",
-        meilisearch: meili,
+        state,
       }),
-      comments: createTestIndexEffects({
+      comments: createMeilisearchTestIndexEffects({
         getDocs: meili.getComments,
         indexName: "comments",
-        meilisearch: meili,
+        state,
       }),
     };
   }),
@@ -212,5 +177,5 @@ const MeilisearchTestService = Layer.effect(
 
 export const MeilisearchTestLayer = Layer.mergeAll(
   MeilisearchTestLive,
-  MeilisearchTestService.pipe(Layer.provide(MeilisearchTestLive)),
-);
+  MeilisearchTestService,
+).pipe(Layer.provide(MeilisearchTestStateLive));
