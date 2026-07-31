@@ -18,8 +18,8 @@
   "scripts": {
     "build": "svelte-package -i src -o dist && rm -rf dist/__test__ dist/*.test.*",
     "format": "biome format --write .",
-    "typecheck": "svelte-check --tsconfig ./tsconfig.json",
-    "typecheck:ci": "svelte-check --tsconfig ./tsconfig.json",
+    "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",
     "test": "vitest run --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests"
   },

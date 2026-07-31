@@ -89,7 +89,14 @@
   "json.validate.enable": true,
   "json.schemaDownload.enable": true,
   "svelte.enable-ts-plugin": false,
-  "svelte.language-server.ls-path": "./node_modules/svelte-language-server/bin/server.js",
+  // Fork: github.com/reintersect/svelte-language-tools — TypeScript features come from tsgo
+  // instead of the JavaScript compiler. Generated files live in node_modules/.cache/svelte-lsp
+  // per package. Remove the ls-path/tsgo lines to go back to upstream. Setting
+  // "svelte.language-server.rsvelte": true additionally transforms components through
+  // rsvelte's Rust svelte2tsx — experimental: template-level diagnostics get lost to its
+  // source-map bug, so it is off by default.
+  "svelte.language-server.ls-path": "./node_modules/@reintersect/svelte-language-server/bin/server.js",
+  "svelte.language-server.tsgo": true,
   "tailwindCSS.files.exclude": [
     "**/.git/**",
     "**/node_modules/**",

@@ -22,6 +22,7 @@
     "@infisical/cli": "catalog:",
     "@playwright/test": "catalog:",
     "@reintersect/effect-tsgo": "catalog:",
+    "@reintersect/svelte-language-server": "catalog:",
     "@sentry/cli": "^3.6.0",
     "@sveltejs/opencode": "^0.1.9",
     "@turbo/gen": "catalog:",

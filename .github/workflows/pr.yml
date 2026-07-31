@@ -664,6 +664,10 @@ jobs:
           failOnError: true
           filterChanges: false
           paths: ${{ steps.detect.outputs.svelte_paths }}
+          # TypeScript diagnostics from tsgo rather than the TypeScript JS API.
+          # Same diagnostics — diffed file by file against the classic engine —
+          # at roughly a quarter of the wall clock on the dashboard.
+          tsgo: true
       - name: Set up reviewdog 🐶
         uses: reviewdog/action-setup@v1
       - name: Typecheck TypeScript projects 📝

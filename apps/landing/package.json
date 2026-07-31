@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "DEV_NOVALIDATE_ENV=1 vite build",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+    "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --watch",
     "dev": "infisical run --env=dev -- vite dev",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
@@ -15,8 +15,8 @@
     "sync": "svelte-kit sync",
     "test": "vitest run --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests",
-    "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "typecheck:ci": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
+    "typecheck": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "typecheck:ci": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json"
   },
   "devDependencies": {
     "@effect/experimental": "catalog:",

@@ -6,6 +6,13 @@ packages:
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - '@reintersect/*'
+  # Pulled in by @reintersect/svelte-language-server. Both are first-party Svelte packages
+  # (sveltejs/language-tools) that svelte-check already depended on before this fork.
+  - 'svelte2tsx'
+  - '@sveltejs/load-config'
+  # Rust svelte2tsx used by the fork's tsgo engine (language server + svelte-check).
+  # Released near-daily, so it will regularly be younger than the cutoff.
+  - '@rsvelte/*'
 
 # Electron Forge 7 resolves @electron/node-gyp from Electron's GitHub tarball.
 # Remove this after upgrading to Forge 8, which uses a registry version instead.
@@ -256,7 +263,8 @@ catalog:
   superstruct: 2.0.2
   svelte: 5.55.5
   svelte-adapter-bun: 1.0.1
-  svelte-check: 4.7.3
+  svelte-check: npm:@reintersect/svelte-check@^4.8.1
+  "@reintersect/svelte-language-server": ^0.19.2
   svelte-medium-image-zoom: 0.2.6
   svelte-meta-tags: 4.7.0
   svelte-portal: 2.2.1

@@ -255,6 +255,9 @@ catalogs:
     '@reintersect/effect-tsgo':
       specifier: 0.27.3
       version: 0.27.3
+    '@reintersect/svelte-language-server':
+      specifier: ^0.19.2
+      version: 0.19.2
     '@remotion/animated-emoji':
       specifier: 4.0.460
       version: 4.0.460
@@ -703,8 +706,8 @@ catalogs:
       specifier: 1.0.1
       version: 1.0.1
     svelte-check:
-      specifier: 4.7.3
-      version: 4.7.3
+      specifier: npm:@reintersect/svelte-check@^4.8.1
+      version: 4.8.1
     svelte-medium-image-zoom:
       specifier: 0.2.6
       version: 0.2.6
@@ -1167,6 +1170,9 @@ importers:
       '@reintersect/effect-tsgo':
         specifier: 'catalog:'
         version: 0.27.3
+      '@reintersect/svelte-language-server':
+        specifier: 'catalog:'
+        version: 0.19.2(@typescript/typescript6@6.0.2)(picomatch@4.0.5)
       '@sentry/cli':
         specifier: ^3.6.0
         version: 3.6.0
@@ -2220,7 +2226,7 @@ importers:
         version: 1.0.1(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.1.2(svelte@5.55.5(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.55.5(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)
       svelte-check:
         specifier: 'catalog:'
-        version: 4.7.3(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
+        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))'
       svelte-keyboard-shortcuts:
         specifier: ^0.0.2
         version: 0.0.2(svelte@5.55.5(@typescript-eslint/types@8.64.0))
@@ -2573,7 +2579,7 @@ importers:
         version: 1.0.1(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.1.2(svelte@5.55.5(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.55.5(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)
       svelte-check:
         specifier: 'catalog:'
-        version: 4.7.3(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
+        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))'
       svelte-sonner:
         specifier: 'catalog:'
         version: 1.1.1(svelte@5.55.5(@typescript-eslint/types@8.64.0))
@@ -3684,7 +3690,7 @@ importers:
         version: 5.55.5(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: 4.7.3(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
+        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -3753,7 +3759,7 @@ importers:
         version: 5.55.5(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: 4.7.3(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
+        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -3887,7 +3893,7 @@ importers:
         version: 5.55.5(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: 4.7.3(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
+        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -4523,7 +4529,7 @@ importers:
         version: 5.55.5(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: 4.7.3(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
+        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))'
       tailwind-merge:
         specifier: 'catalog:'
         version: 2.6.0
@@ -4719,7 +4725,7 @@ importers:
         version: 5.55.5(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: 4.7.3(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
+        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))'
       svelte-easy-crop:
         specifier: ^5.0.1
         version: 5.0.1(svelte@5.55.5(@typescript-eslint/types@8.64.0))
@@ -5331,7 +5337,7 @@ importers:
         version: 5.55.5(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: 4.7.3(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
+        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -13684,6 +13690,21 @@ packages:
     resolution: {integrity: sha512-iv1y+BDT9IELR2qCDxHmIvoznkDR2fDaQEUJ48RSjjbfdz9jDrUsHfTFdOHJAir/RamjPSWhHL12K62tbJfjCQ==}
     hasBin: true
 
+  '@reintersect/svelte-check@4.8.1':
+    resolution: {integrity: sha512-uKKj9wNSqme/ANzvwtP9RPoSdAnjum0yFQriSmGiUmVBKpp4xN02CCDaLCcWMyYBWKvAhzYYQIxXLZZJDkCdbQ==}
+    engines: {node: '>= 18.0.0'}
+    hasBin: true
+    peerDependencies:
+      svelte: ^4.0.0 || ^5.0.0-next.0
+      typescript: ^5.0.0 || ^6.0.0
+
+  '@reintersect/svelte-language-server@0.19.2':
+    resolution: {integrity: sha512-vh1mnKvK4AsjHry/J0LKFTx9EqqQHhzV030YM+6dbDXpIFdN8H6hxMvY9uHFSLbmuuTMQ2W3NbnF/TcsgjUHEQ==}
+    engines: {node: '>= 18.0.0'}
+    hasBin: true
+    peerDependencies:
+      typescript: ^5.9.2 || ^6.0.2
+
   '@remotion/animated-emoji@4.0.460':
     resolution: {integrity: sha512-MMmFBZT3SL/2L1j9dTTeym6vleQjyu8ZkxVh5qbok2kOmJIkN9aIS34c15S1vTUSvobHnAxzD7EqmDOS7iHu1A==}
 
@@ -14993,6 +15014,12 @@ packages:
       webpack-hot-middleware:
         optional: true
 
+  '@rsvelte/compiler@0.10.0':
+    resolution: {integrity: sha512-p/OqWCOwO9yETZyiEoyfcPPhtkcPQx5yjiM7y0CfYsQ9+kW2KF7NHH/FZlKn2CtzWTrE1V+tSlZ1Tba4ovdj+A==}
+
+  '@rsvelte/svelte2tsx@0.2.7':
+    resolution: {integrity: sha512-zSHTfIdoz5KMKxNW2DuKR3LqykaX39tBryKmNO+507YrB8taoIxtlg7I5Shfb5clTfGAUrtzf5izEgapengKrw==}
+
   '@scarf/scarf@1.4.0':
     resolution: {integrity: sha512-xxeapPiUXdZAE3che6f3xogoJPeZgig6omHEy1rIY5WVsB3H2BHNnZH+gHG6x91SCWyQCzWGsuL2Hh3ClO5/qQ==}
 
@@ -16171,6 +16198,10 @@ packages:
 
   '@sveltejs/load-config@0.2.0':
     resolution: {integrity: sha512-1LgZ/qUqSoq+QorD83lk2hka79Px0wXNW2q5V1nZlxGhQgw1jrsIbVz5YiCeucVLo4XvFLjXukUaQjIiqowkcg==}
+    engines: {node: '>= 18.0.0'}
+
+  '@sveltejs/load-config@0.2.1':
+    resolution: {integrity: sha512-5m3B2cbqQ4TbwW6Xkh66Ntw6dD7gNc77cCxABTTesWcq9jxIzMgTk97pZx5vEtvQx8iokgi7GIphqZe+PGwcZA==}
     engines: {node: '>= 18.0.0'}
 
   '@sveltejs/opencode@0.1.9':
@@ -26825,14 +26856,6 @@ packages:
     peerDependencies:
       svelte: ^5.0.0
 
-  svelte-check@4.7.3:
-    resolution: {integrity: sha512-DHdTCGX62R0fCxBEaT+USdASAnoaRBaaNczkRJl0K7o3WyoCeVUbVxo6fKqpOll/B+WMWCsiFK0eFrJSNBKZIg==}
-    engines: {node: '>= 18.0.0'}
-    hasBin: true
-    peerDependencies:
-      svelte: ^4.0.0 || ^5.0.0-next.0
-      typescript: '>=5.0.0'
-
   svelte-easy-crop@5.0.1:
     resolution: {integrity: sha512-Dq2rgmPsSEo+K8k49TFGXZAJwJa537AR6hW1RqKEdYj7QKlc4Ya7l4VlSYWlOV8/uAiQ10VyGRdSVAUcZiMwjg==}
     peerDependencies:
@@ -26910,6 +26933,12 @@ packages:
 
   svelte2tsx@0.7.58:
     resolution: {integrity: sha512-NXzvlRQ2ZH8mhHOIQURyzGAu2RbbY+rcSNIXs39m2bBo6Fcw3T+EgDHnCKhncupRtzUqhWNaqQnAkfLCDjHrDg==}
+    peerDependencies:
+      svelte: ^3.55 || ^4.0.0-next.0 || ^4.0 || ^5.0.0-next.0
+      typescript: ^4.9.4 || ^5.0.0 || ^6.0.0
+
+  svelte2tsx@0.7.59:
+    resolution: {integrity: sha512-Itj7Wz9WIiGFl/uJa58+rf43ajezaljKK/KTOHq5abUjto56xe+o5SOzLwSoeJ5hma9NZEstpZiazFW2q1nZPQ==}
     peerDependencies:
       svelte: ^3.55 || ^4.0.0-next.0 || ^4.0 || ^5.0.0-next.0
       typescript: ^4.9.4 || ^5.0.0 || ^6.0.0
@@ -43071,6 +43100,47 @@ snapshots:
       '@reintersect/effect-tsgo-win32-arm64': 0.27.3
       '@reintersect/effect-tsgo-win32-x64': 0.27.3
 
+  '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))':
+    dependencies:
+      '@jridgewell/trace-mapping': 0.3.31
+      '@rsvelte/svelte2tsx': 0.2.7
+      '@sveltejs/load-config': 0.2.1
+      chokidar: 4.0.3
+      fdir: 6.5.0(picomatch@4.0.5)
+      picocolors: 1.1.1
+      sade: 1.8.1
+      svelte: 5.55.5(@typescript-eslint/types@8.64.0)
+      typescript: '@typescript/typescript6@6.0.2'
+    transitivePeerDependencies:
+      - picomatch
+
+  '@reintersect/svelte-language-server@0.19.2(@typescript/typescript6@6.0.2)(picomatch@4.0.5)':
+    dependencies:
+      '@jridgewell/sourcemap-codec': 1.5.5
+      '@jridgewell/trace-mapping': 0.3.31
+      '@rsvelte/svelte2tsx': 0.2.7
+      '@sveltejs/load-config': 0.2.1
+      '@vscode/emmet-helper': 2.8.4
+      chokidar: 4.0.3
+      defu: 6.1.7
+      estree-walker: 2.0.2
+      fdir: 6.5.0(picomatch@4.0.5)
+      globrex: 0.1.2
+      prettier: 3.3.3
+      prettier-plugin-svelte: 3.5.2(prettier@3.3.3)(svelte@4.2.20)
+      svelte: 4.2.20
+      svelte2tsx: 0.7.59(@typescript/typescript6@6.0.2)(svelte@4.2.20)
+      typescript: '@typescript/typescript6@6.0.2'
+      typescript-auto-import-cache: 0.3.6
+      vscode-css-languageservice: 6.3.10
+      vscode-html-languageservice: 5.4.0
+      vscode-languageserver: 9.0.1
+      vscode-languageserver-protocol: 3.17.5
+      vscode-languageserver-types: 3.17.5
+      vscode-uri: 3.1.0
+    transitivePeerDependencies:
+      - picomatch
+
   '@remotion/animated-emoji@4.0.460(react-dom@19.2.0(react@19.2.0))(react@19.2.0)':
     dependencies:
       remotion: 4.0.460(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
@@ -44866,6 +44936,12 @@ snapshots:
       html-entities: 2.6.0
       react-refresh: 0.18.0
 
+  '@rsvelte/compiler@0.10.0': {}
+
+  '@rsvelte/svelte2tsx@0.2.7':
+    dependencies:
+      '@rsvelte/compiler': 0.10.0
+
   '@scarf/scarf@1.4.0': {}
 
   '@sec-ant/readable-stream@0.4.1': {}
@@ -46599,7 +46675,7 @@ snapshots:
       magic-string: 0.30.21
       storybook: 10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       svelte: 5.55.5(@typescript-eslint/types@8.64.0)
-      svelte2tsx: 0.7.45(svelte@5.55.5(@typescript-eslint/types@8.64.0))(typescript@5.9.3)
+      svelte2tsx: 0.7.59(svelte@5.55.5(@typescript-eslint/types@8.64.0))(typescript@5.9.3)
       typescript: 5.9.3
       vite: 8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)
     transitivePeerDependencies:
@@ -46615,7 +46691,7 @@ snapshots:
       magic-string: 0.30.21
       storybook: 10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7)
       svelte: 5.55.5(@typescript-eslint/types@8.64.0)
-      svelte2tsx: 0.7.45(svelte@5.55.5(@typescript-eslint/types@8.64.0))(typescript@5.9.3)
+      svelte2tsx: 0.7.59(svelte@5.55.5(@typescript-eslint/types@8.64.0))(typescript@5.9.3)
       typescript: 5.9.3
       vite: 8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)
     transitivePeerDependencies:
@@ -46815,6 +46891,8 @@ snapshots:
     optional: true
 
   '@sveltejs/load-config@0.2.0': {}
+
+  '@sveltejs/load-config@0.2.1': {}
 
   '@sveltejs/opencode@0.1.9(@typescript/typescript6@6.0.2)':
     dependencies:
@@ -62518,19 +62596,6 @@ snapshots:
       svelte: 5.55.5(@typescript-eslint/types@8.64.0)
       zimmerframe: 1.1.2
 
-  svelte-check@4.7.3(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0)):
-    dependencies:
-      '@jridgewell/trace-mapping': 0.3.31
-      '@sveltejs/load-config': 0.2.0
-      chokidar: 4.0.3
-      fdir: 6.5.0(picomatch@4.0.5)
-      picocolors: 1.1.1
-      sade: 1.8.1
-      svelte: 5.55.5(@typescript-eslint/types@8.64.0)
-      typescript: '@typescript/typescript6@6.0.2'
-    transitivePeerDependencies:
-      - picomatch
-
   svelte-easy-crop@5.0.1(svelte@5.55.5(@typescript-eslint/types@8.64.0)):
     dependencies:
       svelte: 5.55.5(@typescript-eslint/types@8.64.0)
@@ -62624,19 +62689,26 @@ snapshots:
       svelte: 5.55.5(@typescript-eslint/types@8.64.0)
       typescript: '@typescript/typescript6@6.0.2'
 
-  svelte2tsx@0.7.45(svelte@5.55.5(@typescript-eslint/types@8.64.0))(typescript@5.9.3):
-    dependencies:
-      dedent-js: 1.0.1
-      scule: 1.3.0
-      svelte: 5.55.5(@typescript-eslint/types@8.64.0)
-      typescript: 5.9.3
-
   svelte2tsx@0.7.58(@typescript/typescript6@6.0.2)(svelte@4.2.20):
     dependencies:
       dedent-js: 1.0.1
       scule: 1.3.0
       svelte: 4.2.20
       typescript: '@typescript/typescript6@6.0.2'
+
+  svelte2tsx@0.7.59(@typescript/typescript6@6.0.2)(svelte@4.2.20):
+    dependencies:
+      dedent-js: 1.0.1
+      scule: 1.3.0
+      svelte: 4.2.20
+      typescript: '@typescript/typescript6@6.0.2'
+
+  svelte2tsx@0.7.59(svelte@5.55.5(@typescript-eslint/types@8.64.0))(typescript@5.9.3):
+    dependencies:
+      dedent-js: 1.0.1
+      scule: 1.3.0
+      svelte: 5.55.5(@typescript-eslint/types@8.64.0)
+      typescript: 5.9.3
 
   svelte@4.2.20:
     dependencies:

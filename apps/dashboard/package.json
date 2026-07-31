@@ -8,8 +8,8 @@
   "type": "module",
   "scripts": {
     "build": "NODE_ENV=production vite build",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+    "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --watch",
     "dev": "vite dev --host",
     "e2e": "infisical run --env=dev -- playwright test",
     "e2e:ci": "PLAYWRIGHT_JSON_OUTPUT_NAME=e2e-report.json infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test",
@@ -28,8 +28,8 @@
     "sync": "svelte-kit sync",
     "test": "vitest run --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests",
-    "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "typecheck:ci": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "typecheck": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "typecheck:ci": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
     "typecheck:e2e": "tsgo --noEmit -p e2e/tsconfig.json",
     "generate-pwa-assets": "pwa-assets-generator"
   },
