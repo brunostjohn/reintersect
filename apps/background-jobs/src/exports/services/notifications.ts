@@ -2,7 +2,6 @@ import type { NotificationIds, NotificationPayloads } from "#notificationsList";
 import type { NotificationQueueData } from "#services/notificationWorker";
 import { createId } from "@paralleldrive/cuid2";
 import { RedisClientService } from "@reintersect/effect/services";
-import { getTraceData } from "@sentry/bun";
 import { type JobsOptions, Queue } from "bullmq";
 import { Effect, Option, type Schema } from "effect";
 import { AddNotificationError, CreateQueueError } from "#exports/errors/index";
@@ -34,7 +33,6 @@ export class Notifications extends Effect.Service<Notifications>()(
         options: AddNotificationOptions<Id>,
       ) {
         const { actorId, idempotencyKey, payload, ...jobOptions } = options;
-        const { "sentry-trace": sentryTrace, baggage: sentryBaggage } = getTraceData();
 
         return yield* Effect.tryPromise({
           try: () =>
@@ -44,13 +42,15 @@ export class Notifications extends Effect.Service<Notifications>()(
                 payload,
                 notificationId: id,
                 timestamp: Date.now(),
-                sentryTrace,
-                sentryBaggage,
                 id: createId(),
                 jobId: id,
                 actorId,
               } satisfies NotificationQueueData,
-              { ...jobOptions, jobId: `${id}-${idempotencyKey}` },
+              {
+                ...jobOptions,
+                jobId: `${id}-${idempotencyKey}`,
+                telemetry: { omitContext: true },
+              },
             ),
           catch: (error) => new AddNotificationError({ originalError: Option.fromNullable(error) }),
         });

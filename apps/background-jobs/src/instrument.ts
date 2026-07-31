@@ -20,22 +20,22 @@ import { SentrySpanProcessor } from "@sentry/opentelemetry";
 import { Layer } from "effect";
 import { sentryIntegration } from "posthog-node";
 import { env } from "#env";
+import { IS_DEPLOYED_ENVIRONMENT, IS_TEST_ENVIRONMENT } from "#instrumentEnvironment";
 import { posthog } from "#posthog";
 
 declare const COMMIT_SHORT_SHA: string;
 
 OtelApi.context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
 
-if (!process.env.VITEST) register("@opentelemetry/instrumentation/hook.mjs");
+if (!IS_TEST_ENVIRONMENT) register("@opentelemetry/instrumentation/hook.mjs");
 
-const prismaInstrumentation =
-  process.env.VITEST || process.env.IN_PLAYWRIGHT
-    ? undefined
-    : new PrismaInstrumentation({
-        enabled: true,
-      });
+const prismaInstrumentation = IS_TEST_ENVIRONMENT
+  ? undefined
+  : new PrismaInstrumentation({
+      enabled: true,
+    });
 
-if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) {
+if (!IS_TEST_ENVIRONMENT) {
   registerInstrumentations({
     instrumentations: [
       new IORedisInstrumentation(),
@@ -45,74 +45,68 @@ if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) {
   });
 }
 
-const traceExporter =
-  process.env.VITEST || process.env.IN_PLAYWRIGHT
-    ? undefined
-    : new OTLPTraceExporter({
-        url: "https://api.axiom.co/v1/traces",
-        headers: {
-          Authorization: `Bearer ${env.AXIOM_TOKEN}`,
-          "X-Axiom-Dataset": env.AXIOM_DATASET,
-        },
-      });
+const traceExporter = IS_TEST_ENVIRONMENT
+  ? undefined
+  : new OTLPTraceExporter({
+      url: "https://api.axiom.co/v1/traces",
+      headers: {
+        Authorization: `Bearer ${env.AXIOM_TOKEN}`,
+        "X-Axiom-Dataset": env.AXIOM_DATASET,
+      },
+    });
 
-const sentryOptions: Sentry.NodeOptions =
-  process.env.VITEST || process.env.IN_PLAYWRIGHT
-    ? {}
-    : {
-        dsn: env.SENTRY_DSN,
-        skipOpenTelemetrySetup: true,
-        tracesSampleRate: 1.0,
-        integrations: [
-          bunServerIntegration(),
-          // nodeProfilingIntegration(),
-          Sentry.prismaIntegration({
-            prismaInstrumentation,
-          }),
-          Sentry.redisIntegration({
-            cachePrefixes: [
-              "reintersect::team",
-              "reintersect::bauth",
-              "reintersect::chat",
-              "reintersect::invite",
-              "reintersect::member",
-              "reintersect",
-            ],
-          }),
-          Sentry.extraErrorDataIntegration(),
-          sentryIntegration(posthog, {
-            organization: env.SENTRY_ORG,
-            projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
-          }),
-          vercelAIIntegration({
-            recordInputs: true,
-            recordOutputs: true,
-          }),
-          zodErrorsIntegration(),
-          postgresIntegration(),
-          effectIntegration,
-        ],
-        environment:
-          process.env.APP_ENV === "production" || process.env.APP_STAGE === "production"
-            ? "production"
-            : "development",
-        release: typeof COMMIT_SHORT_SHA !== "undefined" ? COMMIT_SHORT_SHA : "unspecified",
-        onFatalError: (error) => {
-          console.error(error, "A Sentry error occurred");
-        },
-        ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
-      };
+const sentryOptions: Sentry.NodeOptions = IS_TEST_ENVIRONMENT
+  ? {}
+  : {
+      dsn: env.SENTRY_DSN,
+      skipOpenTelemetrySetup: true,
+      tracesSampleRate: 1.0,
+      integrations: [
+        bunServerIntegration(),
+        // nodeProfilingIntegration(),
+        Sentry.prismaIntegration({
+          prismaInstrumentation,
+        }),
+        Sentry.redisIntegration({
+          cachePrefixes: [
+            "reintersect::team",
+            "reintersect::bauth",
+            "reintersect::chat",
+            "reintersect::invite",
+            "reintersect::member",
+            "reintersect",
+          ],
+        }),
+        Sentry.extraErrorDataIntegration(),
+        sentryIntegration(posthog, {
+          organization: env.SENTRY_ORG,
+          projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
+        }),
+        vercelAIIntegration({
+          recordInputs: true,
+          recordOutputs: true,
+        }),
+        zodErrorsIntegration(),
+        postgresIntegration(),
+        effectIntegration,
+      ],
+      environment:
+        process.env.APP_ENV === "production" || process.env.APP_STAGE === "production"
+          ? "production"
+          : "development",
+      release: typeof COMMIT_SHORT_SHA !== "undefined" ? COMMIT_SHORT_SHA : "unspecified",
+      onFatalError: (error) => {
+        console.error(error, "A Sentry error occurred");
+      },
+      ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
+    };
 
-const isTest = !!(process.env.VITEST || process.env.IN_PLAYWRIGHT);
-const isLocalDev = process.env.APP_STAGE === "local-dev";
-const isDeployed = !(isTest || isLocalDev);
-
-if (!isTest) Sentry.init(sentryOptions);
+if (!IS_TEST_ENVIRONMENT) Sentry.init(sentryOptions);
 
 const localExporter = new BatchSpanProcessor(new OTLPTraceExporter({}));
 
 const spanProcessors =
-  isTest || !traceExporter
+  IS_TEST_ENVIRONMENT || !traceExporter
     ? [localExporter]
     : [localExporter, new BatchSpanProcessor(traceExporter)];
 
@@ -120,9 +114,11 @@ export const effectOpenTelemetry = NodeSdk.layer(() => ({
   resource: {
     serviceName: "reintersect-background-jobs",
   },
-  spanProcessor: isDeployed ? [...spanProcessors, new SentrySpanProcessor()] : spanProcessors,
+  spanProcessor: IS_DEPLOYED_ENVIRONMENT
+    ? [...spanProcessors, new SentrySpanProcessor()]
+    : spanProcessors,
 }));
 
-export const SentryLayer = isTest ? Layer.empty : sentryEffectLayer(sentryOptions);
+export const SentryLayer = IS_TEST_ENVIRONMENT ? Layer.empty : sentryEffectLayer(sentryOptions);
 
-if (!isTest) Sentry.validateOpenTelemetrySetup();
+if (!IS_TEST_ENVIRONMENT) Sentry.validateOpenTelemetrySetup();

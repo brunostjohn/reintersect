@@ -5,6 +5,7 @@ import { Worker } from "bullmq";
 import { BullMQOtel } from "bullmq-otel";
 import { Cause, Effect, Option, Runtime } from "effect";
 import { CreateWorkerError } from "#exports/errors/index";
+import { runInRootTraceContext } from "./workerTraceContext";
 
 export interface NotificationQueueData {
   id: string;
@@ -13,8 +14,6 @@ export interface NotificationQueueData {
   notificationId: string;
   timestamp: number;
   actorId?: string;
-  sentryTrace?: string;
-  sentryBaggage?: string;
 }
 
 export type QueuedNotificationJob = Job<NotificationQueueData>;
@@ -25,35 +24,30 @@ export const createNotificationProcessor =
     processJob: (job: QueuedNotificationJob) => Effect.Effect<void, unknown, R>,
   ) =>
   async (job: QueuedNotificationJob) => {
-    await Sentry.continueTrace(
-      { sentryTrace: job.data.sentryTrace, baggage: job.data.sentryBaggage },
+    await Sentry.startSpan(
+      {
+        name: "background-jobs-consumer-run",
+        op: "queue.process",
+        attributes: {
+          "messaging.message.id": job.id,
+          "messaging.destination.name": "background-jobs::notifications",
+          "messaging.message.body.size": JSON.stringify(job.data.payload).length,
+          "messaging.message.receive.latency": job.data.timestamp
+            ? Date.now() - job.data.timestamp
+            : undefined,
+          "messaging.message.retry.count": job.attemptsMade,
+        },
+      },
       async () => {
-        await Sentry.startSpan(
-          {
-            name: "background-jobs-consumer-run",
-            op: "queue.process",
-            attributes: {
-              "messaging.message.id": job.id,
-              "messaging.destination.name": "background-jobs::notifications",
-              "messaging.message.body.size": JSON.stringify(job.data.payload).length,
-              "messaging.message.receive.latency": job.data.timestamp
-                ? Date.now() - job.data.timestamp
-                : undefined,
-              "messaging.message.retry.count": job.attemptsMade,
-            },
-          },
-          async () => {
-            await Runtime.runPromise(runtime)(
-              processJob(job).pipe(
-                Effect.catchAllCause((cause) =>
-                  Effect.gen(function* () {
-                    yield* reportNotificationJobFailure(job, cause);
-                    return yield* Effect.failCause(cause);
-                  }),
-                ),
-              ),
-            );
-          },
+        await Runtime.runPromise(runtime)(
+          processJob(job).pipe(
+            Effect.catchAllCause((cause) =>
+              Effect.gen(function* () {
+                yield* reportNotificationJobFailure(job, cause);
+                return yield* Effect.failCause(cause);
+              }),
+            ),
+          ),
         );
       },
     );
@@ -68,21 +62,24 @@ export const makeNotificationWorker = <R>(
 
     const worker = yield* Effect.try({
       try: () =>
-        new Worker<NotificationQueueData>(
-          "background-jobs#{notifications}",
-          createNotificationProcessor(runtime, processJob),
-          {
-            // @ts-expect-error - errors because our type union is different than theirs
-            connection: redis.getConnection,
-            removeOnComplete: {
-              count: 1000,
-            },
-            removeOnFail: {
-              count: 5000,
-            },
-            concurrency: 10,
-            telemetry: new BullMQOtel("background-jobs-notifications"),
-          },
+        runInRootTraceContext(
+          () =>
+            new Worker<NotificationQueueData>(
+              "background-jobs#{notifications}",
+              createNotificationProcessor(runtime, processJob),
+              {
+                // @ts-expect-error - errors because our type union is different than theirs
+                connection: redis.getConnection,
+                removeOnComplete: {
+                  count: 1000,
+                },
+                removeOnFail: {
+                  count: 5000,
+                },
+                concurrency: 10,
+                telemetry: new BullMQOtel("background-jobs-notifications"),
+              },
+            ),
         ),
       catch: (error) => new CreateWorkerError({ originalError: Option.fromNullable(error) }),
     });

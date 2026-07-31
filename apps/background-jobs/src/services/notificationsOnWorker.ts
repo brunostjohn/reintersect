@@ -1,7 +1,7 @@
 import type { NotificationQueueData } from "#services/notificationWorker";
 import { RedisClientService } from "@reintersect/effect/services";
 import { type JobsOptions, Queue } from "bullmq";
-import { Effect, Option, Schema } from "effect";
+import { Array, Effect, Option, Schema } from "effect";
 import { CreateQueueError } from "#exports/errors/index";
 import { createNotificationQueueOptions } from "#lib/notifications/jobOptions";
 
@@ -37,7 +37,13 @@ export class NotificationsOnWorker extends Effect.Service<NotificationsOnWorker>
           addBulkOptions: AddBulkJobOptions[],
         ) {
           return yield* Effect.tryPromise({
-            try: () => queue.addBulk(addBulkOptions),
+            try: () =>
+              queue.addBulk(
+                Array.map(addBulkOptions, (job) => ({
+                  ...job,
+                  opts: { ...job.opts, telemetry: { omitContext: true } },
+                })),
+              ),
             catch: (error) => new AddBulkError({ originalError: Option.fromNullable(error) }),
           });
         }),

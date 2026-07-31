@@ -47,6 +47,7 @@ const sentryMock = vi.hoisted(() => ({
     setTag: vi.fn(),
   },
   captureException: vi.fn(() => "event-id"),
+  continueTrace: vi.fn((_context: unknown, callback: () => Promise<void>) => callback()),
   withScope: vi.fn((callback: (scope: Pick<Scope, "setContext" | "setTag">) => void) => {
     callback(sentryMock.scope);
   }),
@@ -54,7 +55,7 @@ const sentryMock = vi.hoisted(() => ({
 
 vi.mock("@sentry/node", () => ({
   captureException: sentryMock.captureException,
-  continueTrace: async (_context: unknown, callback: () => Promise<void>) => await callback(),
+  continueTrace: sentryMock.continueTrace,
   startSpan: async (_options: unknown, callback: () => Promise<void>) => await callback(),
   withScope: sentryMock.withScope,
 }));
@@ -89,6 +90,7 @@ const createQueuedNotificationJob = (
 
 afterEach(() => {
   sentryMock.captureException.mockClear();
+  sentryMock.continueTrace.mockClear();
   sentryMock.scope.setContext.mockClear();
   sentryMock.scope.setTag.mockClear();
   sentryMock.withScope.mockClear();
@@ -292,6 +294,7 @@ describe("createNotificationProcessor", () => {
       undefined,
     );
     expect(sentryMock.captureException).not.toHaveBeenCalled();
+    expect(sentryMock.continueTrace).not.toHaveBeenCalled();
   });
 
   test("captures jobs without attempts on their first failure", async () => {

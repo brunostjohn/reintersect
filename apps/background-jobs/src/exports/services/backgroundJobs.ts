@@ -2,7 +2,6 @@ import type { JobsOptions, Queue } from "bullmq";
 import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { RedisClientService } from "@reintersect/effect/services";
-import { getTraceData } from "@sentry/node";
 import { Effect, Option, type Schema } from "effect";
 import { AddJobError, GetQueueError } from "#exports/errors/index";
 import { type JobIds, jobs } from "#jobsList";
@@ -46,21 +45,22 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
 
         const tx = yield* Effect.serviceOption(TransactionService);
 
-        const { "sentry-trace": sentryTrace, baggage: sentryBaggage } = getTraceData();
         return yield* Effect.tryPromise({
           try: () =>
             queue.add(
               `${jobId}-${idempotencyKey}`,
               {
                 payload,
-                sentryTrace,
-                sentryBaggage,
                 timestamp: Date.now(),
                 id: createId(),
                 jobId,
                 mutationId: tx._tag === "Some" ? tx.value.mutationID : undefined,
               },
-              { ...options, jobId: `${jobId}-${idempotencyKey}` },
+              {
+                ...options,
+                jobId: `${jobId}-${idempotencyKey}`,
+                telemetry: { omitContext: true },
+              },
             ),
           catch: (error) => new AddJobError({ jobId, originalError: Option.fromNullable(error) }),
         }).pipe(

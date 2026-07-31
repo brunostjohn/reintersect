@@ -12,9 +12,9 @@ export const NotificationsLive = Layer.scopedDiscard(
   Effect.gen(function* () {
     yield* makeNotificationWorker<LayersProvidedByMainLive | NotificationsOnWorker>(
       processQueuedNotificationJob,
-    );
+    ).pipe(Effect.withSpan("notifications.worker.acquire"));
     return yield* Effect.never;
-  }).pipe(Effect.withSpan("notifications.layer")),
+  }),
 );
 
 export const processQueuedNotificationJob = Effect.fn("notifications.processQueuedJob")(function* (
