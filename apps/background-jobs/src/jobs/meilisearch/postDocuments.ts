@@ -2,8 +2,9 @@ import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
-import { Effect, Option } from "effect";
+import { Array, Effect, Either, Option } from "effect";
 import removeMarkdown from "remove-markdown";
+import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
 const POST_SEARCH_INCLUDE = {
   author: {
@@ -56,4 +57,46 @@ export const loadPostDocument = Effect.fn("meilisearch.loadPostDocument")(functi
     onNone: () => Effect.succeed(Option.none()),
     onSome: (value) => buildPostDocument(value).pipe(Effect.map(Option.some)),
   });
+});
+
+export const loadPostDocumentsPage = Effect.fn("meilisearch.loadPostDocumentsPage")(function* (
+  cursor: Option.Option<string>,
+) {
+  const db = yield* PrismaService;
+
+  const posts = yield* db.teamMessageBoardPost.findMany({
+    include: POST_SEARCH_INCLUDE,
+    orderBy: { id: "asc" },
+    take: REINDEX_PAGE_SIZE,
+    where: getReindexWhere(cursor),
+  });
+  const results = yield* Effect.forEach(posts, (post) =>
+    buildPostDocument(post).pipe(
+      Effect.map((document) => Either.right(document)),
+      Effect.catchTags({
+        ConvertToTextError: ({ _tag }) =>
+          Effect.succeed(Either.left({ errorTag: _tag, id: post.id })),
+        MarkdownConvertError: ({ _tag }) =>
+          Effect.succeed(Either.left({ errorTag: _tag, id: post.id })),
+      }),
+    ),
+  );
+
+  return {
+    documents: Array.getRights(results),
+    nextCursor: getNextReindexCursor(posts),
+    skipped: Array.getLefts(results),
+  };
+});
+
+export const loadLivePostDocumentIds = Effect.fn("meilisearch.loadLivePostDocumentIds")(function* (
+  documentIds: ReadonlyArray<string>,
+) {
+  const db = yield* PrismaService;
+
+  const posts = yield* db.teamMessageBoardPost.findMany({
+    select: { id: true },
+    where: { id: { in: Array.fromIterable(documentIds) } },
+  });
+  return Array.map(posts, ({ id }) => id);
 });

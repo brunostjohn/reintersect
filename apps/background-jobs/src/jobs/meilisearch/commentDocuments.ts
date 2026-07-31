@@ -2,7 +2,8 @@ import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
-import { Effect, Option } from "effect";
+import { Array, Effect, Either, Option } from "effect";
+import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
 const COMMENT_SEARCH_INCLUDE = {
   post: { include: { team: { select: { id: true, orgId: true } } } },
@@ -46,3 +47,45 @@ export const loadCommentDocument = Effect.fn("meilisearch.loadCommentDocument")(
     onSome: (value) => buildCommentDocument(value).pipe(Effect.map(Option.some)),
   });
 });
+
+export const loadCommentDocumentsPage = Effect.fn("meilisearch.loadCommentDocumentsPage")(
+  function* (cursor: Option.Option<string>) {
+    const db = yield* PrismaService;
+
+    const comments = yield* db.teamMessageBoardPostComment.findMany({
+      include: COMMENT_SEARCH_INCLUDE,
+      orderBy: { id: "asc" },
+      take: REINDEX_PAGE_SIZE,
+      where: getReindexWhere(cursor),
+    });
+    const results = yield* Effect.forEach(comments, (comment) =>
+      buildCommentDocument(comment).pipe(
+        Effect.map((document) => Either.right(document)),
+        Effect.catchTags({
+          ConvertToTextError: ({ _tag }) =>
+            Effect.succeed(Either.left({ errorTag: _tag, id: comment.id })),
+          MarkdownConvertError: ({ _tag }) =>
+            Effect.succeed(Either.left({ errorTag: _tag, id: comment.id })),
+        }),
+      ),
+    );
+
+    return {
+      documents: Array.getRights(results),
+      nextCursor: getNextReindexCursor(comments),
+      skipped: Array.getLefts(results),
+    };
+  },
+);
+
+export const loadLiveCommentDocumentIds = Effect.fn("meilisearch.loadLiveCommentDocumentIds")(
+  function* (documentIds: ReadonlyArray<string>) {
+    const db = yield* PrismaService;
+
+    const comments = yield* db.teamMessageBoardPostComment.findMany({
+      select: { id: true },
+      where: { id: { in: Array.fromIterable(documentIds) } },
+    });
+    return Array.map(comments, ({ id }) => id);
+  },
+);
