@@ -104,7 +104,6 @@ const publishManifest = {
   bugs: sourceManifest.bugs,
   publishConfig: {
     access: sourceManifest.publishConfig.access,
-    provenance: sourceManifest.publishConfig.provenance,
   },
   peerDependencies: {
     ...sourceManifest.peerDependencies,

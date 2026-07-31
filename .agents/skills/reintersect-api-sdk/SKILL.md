@@ -5,8 +5,8 @@ description: Contract-first guidance for Reintersect's customer API, document JS
 
 # Reintersect API and SDK
 
-Keep the customer surface semantic, strict, Effect-first, and independent from storage or editor
-implementation details.
+Keep the customer surface semantic, strict on requests, forward-compatible on responses,
+Effect-first, and independent from storage or editor implementation details.
 
 ## Start here
 
@@ -21,8 +21,9 @@ implementation details.
 
 ## Non-negotiable rules
 
-- `@reintersect/api` owns the exact private HTTP contract, strict wire schemas, semantic errors,
-  middleware declarations, and generated client shape.
+- `@reintersect/api` owns the exact private HTTP contract, strict request schemas,
+  forward-compatible response schemas, semantic errors, middleware declarations, and generated
+  client shape.
 - `@reintersect/jsx` owns only the opaque authoring tree, JSX runtime, components, and renderer.
   It never imports the private API contract or exposes editor/storage terminology.
 - `@reintersect/sdk` owns consumer inputs, transport mapping, Effect services/layers, document and
@@ -38,7 +39,9 @@ implementation details.
   member/access metadata, and explicitly copy only display fields into UI models.
 - Public and SDK expected failures are direct semantic `Schema.TaggedError` leaves. Category unions
   group leaves; they do not wrap them in a generic error.
-- Wire schemas reject excess properties and validate decoded responses.
+- Request schemas reject excess properties. Successful response DTOs drop additive unknown object
+  properties recursively while continuing to reject missing fields, invalid known-field values,
+  and unknown closed literals.
 - Cursors are raw final-row database IDs. Resolve the anchor inside the same authorized collection
   and parent before applying the stable database ordering.
 - API-key access is exactly `"read" | "readWrite"`; member scope is derived server-side.

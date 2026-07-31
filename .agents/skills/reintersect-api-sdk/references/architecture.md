@@ -3,9 +3,10 @@
 ## Contract package
 
 `packages/api` is private but is the single source of truth for the customer HTTP contract. It
-exports the Effect `HttpApi`, strict request/response schemas, inferred wire types, semantic error
-classes and unions, and the narrow server middleware/principal contract. Endpoint changes start
-here.
+exports the Effect `HttpApi`, strict request schemas, forward-compatible response DTOs, inferred
+wire types, semantic error classes and unions, and the narrow server middleware/principal contract.
+Endpoint changes start here. Response DTOs drop additive unknown object properties recursively but
+still reject malformed known fields and unknown closed literals.
 
 Keep contract fields semantic and JSON-safe. Do not expose database models, stored document shapes,
 ORM vocabulary, arbitrary causes, bytes, validators, or editor-specific names. Use branded boundary

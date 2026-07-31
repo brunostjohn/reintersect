@@ -1,3 +1,5 @@
+import type { ReintersectApiUnknownError } from "./api";
+import type { ReintersectIdentityWhoamiError } from "./errorTypes";
 import type * as PublicSdkTypes from "./index";
 import type { ReintersectService } from "./service";
 import type { ReintersectAsyncClient } from "./types";
@@ -5,6 +7,7 @@ import type { ReintersectAsyncClient } from "./types";
 type PublicAsyncSdkValues = typeof import("./index");
 type PublicEffectSdkValues = typeof import("./effect");
 type AssertFalse<Value extends false> = Value;
+type AssertTrue<Value extends true> = Value;
 
 export type MakeReintersectLayerMustRemainPrivate = AssertFalse<
   "makeReintersectLayer" extends keyof PublicEffectSdkValues ? true : false
@@ -17,6 +20,15 @@ export type EffectClientMustNotLeakFromAsyncEntrypoint = AssertFalse<
 >;
 export type AsyncClientMustNotLeakFromEffectEntrypoint = AssertFalse<
   "createReintersectClient" extends keyof PublicEffectSdkValues ? true : false
+>;
+export type UnknownApiErrorMustBeAsyncPublic = AssertTrue<
+  "ReintersectApiUnknownError" extends keyof PublicAsyncSdkValues ? true : false
+>;
+export type UnknownApiErrorMustBeEffectPublic = AssertTrue<
+  "ReintersectApiUnknownError" extends keyof PublicEffectSdkValues ? true : false
+>;
+export type UnknownApiErrorMustBeEndpointFailure = AssertTrue<
+  ReintersectApiUnknownError extends ReintersectIdentityWhoamiError ? true : false
 >;
 // @ts-expect-error Asset orchestration types are implementation details.
 export type ReintersectPendingAssetMustRemainPrivate = PublicSdkTypes.ReintersectPendingAsset;

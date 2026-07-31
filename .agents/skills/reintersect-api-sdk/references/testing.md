@@ -16,9 +16,10 @@ pnpm --filter @reintersect/sdk build
 pnpm --filter @reintersect/sdk publint
 ```
 
-Verify strict excess-property rejection, direct error union membership, Effect/Promise result
-equivalence, Date decoding, cancellation, defect rejection, asset adapters, document conversion,
-and absence of private contract references in packed SDK artifacts.
+Verify strict request excess-property rejection, recursive removal of additive response properties,
+direct error union membership, Effect/Promise result equivalence, Date decoding, cancellation,
+defect rejection, asset adapters, document conversion, and absence of private contract references
+in packed SDK artifacts.
 
 ## Backend and settings
 

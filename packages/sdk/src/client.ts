@@ -24,7 +24,7 @@ export const makeReintersectLayer = (options: ReintersectResolvedClientOptions) 
   const httpClientLayer = FetchHttpClient.layer.pipe(
     Layer.provide(Layer.succeed(FetchHttpClient.Fetch, options.fetch)),
   );
-  return Layer.effect(Reintersect, makeReintersectService(options)).pipe(
+  return Layer.scoped(Reintersect, makeReintersectService(options)).pipe(
     Layer.provide(httpClientLayer),
   );
 };

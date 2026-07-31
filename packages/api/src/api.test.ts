@@ -4,6 +4,7 @@ import type {
   ReintersectApiCircleMentionUnavailableError,
   ReintersectApiConversationNotFoundError,
   ReintersectApiReplyNotOwnedError,
+  ReintersectApiUnknownError,
   ReintersectApiUnsafeLinkError,
 } from "./errors";
 import { Array, pipe } from "effect";
@@ -78,6 +79,38 @@ describe("ReintersectApi", () => {
     >().not.toEqualTypeOf<never>();
     expectTypeOf<
       Extract<UpdateError, ReintersectApiCircleMentionUnavailableError>
+    >().not.toEqualTypeOf<never>();
+    expectTypeOf<
+      Extract<Failure<Client["identity"]["whoami"]>, ReintersectApiUnknownError>
+    >().not.toEqualTypeOf<never>();
+    expectTypeOf<
+      Extract<Failure<Client["circles"]["list"]>, ReintersectApiUnknownError>
+    >().not.toEqualTypeOf<never>();
+    expectTypeOf<
+      Extract<Failure<Client["circles"]["get"]>, ReintersectApiUnknownError>
+    >().not.toEqualTypeOf<never>();
+    expectTypeOf<
+      Extract<Failure<Client["conversations"]["list"]>, ReintersectApiUnknownError>
+    >().not.toEqualTypeOf<never>();
+    expectTypeOf<
+      Extract<Failure<Client["conversations"]["get"]>, ReintersectApiUnknownError>
+    >().not.toEqualTypeOf<never>();
+    expectTypeOf<
+      Extract<Failure<Client["replies"]["list"]>, ReintersectApiUnknownError>
+    >().not.toEqualTypeOf<never>();
+    expectTypeOf<
+      Extract<Failure<Client["replies"]["listSubreplies"]>, ReintersectApiUnknownError>
+    >().not.toEqualTypeOf<never>();
+    expectTypeOf<
+      Extract<Failure<Client["replies"]["get"]>, ReintersectApiUnknownError>
+    >().not.toEqualTypeOf<never>();
+    expectTypeOf<Extract<CreateError, ReintersectApiUnknownError>>().not.toEqualTypeOf<never>();
+    expectTypeOf<Extract<UpdateError, ReintersectApiUnknownError>>().not.toEqualTypeOf<never>();
+    expectTypeOf<
+      Extract<Failure<Client["files"]["upload"]>, ReintersectApiUnknownError>
+    >().not.toEqualTypeOf<never>();
+    expectTypeOf<
+      Extract<Failure<Client["files"]["get"]>, ReintersectApiUnknownError>
     >().not.toEqualTypeOf<never>();
   });
 });

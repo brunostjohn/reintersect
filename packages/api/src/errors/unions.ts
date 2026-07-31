@@ -39,6 +39,7 @@ import {
 import {
   ReintersectApiInternalServerError,
   ReintersectApiServiceUnavailableError,
+  ReintersectApiUnknownError,
 } from "./service";
 
 export const authenticationError = Schema.Union(
@@ -81,6 +82,7 @@ export const assetError = Schema.Union(
 export const serviceError = Schema.Union(
   ReintersectApiInternalServerError,
   ReintersectApiServiceUnavailableError,
+  ReintersectApiUnknownError,
 );
 export const apiError = Schema.Union(
   authenticationError,

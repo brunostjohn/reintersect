@@ -1,5 +1,9 @@
 import { HttpApiError, HttpClientError } from "@effect/platform";
-import { Duration, Effect, Match, Option, ParseResult, pipe, Schema } from "effect";
+import {
+  REINTERSECT_API_UNKNOWN_ERROR_MESSAGE,
+  ReintersectApiUnknownError,
+} from "@reintersect/api";
+import { Data, Duration, Effect, Match, Option, ParseResult, pipe, Schema } from "effect";
 import {
   ReintersectSdkInvalidInputError,
   ReintersectSdkInvalidResponseError,
@@ -20,6 +24,13 @@ const sanitizeUrl = (value: string) =>
     Option.getOrElse(() => value.split(/[?#]/u, 1)[0] ?? value),
   );
 
+export const makeReintersectApiUnknownError = (status: number) =>
+  new ReintersectApiUnknownError({
+    message: REINTERSECT_API_UNKNOWN_ERROR_MESSAGE,
+    path: Data.tuple(),
+    status,
+  });
+
 const mapClientError = (error: HttpClientError.HttpClientError) =>
   Match.value(error).pipe(
     Match.tag("RequestError", (requestError) =>
@@ -34,19 +45,22 @@ const mapClientError = (error: HttpClientError.HttpClientError) =>
             reason: "request-encoding",
           }),
     ),
-    Match.tag(
-      "ResponseError",
-      (responseError) =>
-        new ReintersectSdkInvalidResponseError({
-          ...reintersectSdkErrorFields(
-            responseError.reason === "StatusCode"
-              ? `Reintersect returned the unexpected status ${responseError.response.status}.`
-              : "Reintersect returned an invalid response body.",
-          ),
-          reason: responseError.reason === "StatusCode" ? "unexpected-status" : "invalid-body",
-          status: responseError.response.status,
-        }),
-    ),
+    Match.tag("ResponseError", (responseError) => {
+      const { status } = responseError.response;
+      if (responseError.reason === "Decode" && (status < 200 || status >= 300)) {
+        return makeReintersectApiUnknownError(status);
+      }
+
+      return new ReintersectSdkInvalidResponseError({
+        ...reintersectSdkErrorFields(
+          responseError.reason === "StatusCode"
+            ? `Reintersect returned the unexpected status ${status}.`
+            : "Reintersect returned an invalid response body.",
+        ),
+        reason: responseError.reason === "StatusCode" ? "unexpected-status" : "invalid-body",
+        status,
+      });
+    }),
     Match.exhaustive,
   );
 

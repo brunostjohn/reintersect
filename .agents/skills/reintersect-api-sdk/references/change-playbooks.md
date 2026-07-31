@@ -2,7 +2,8 @@
 
 ## Add or change an endpoint
 
-1. Change the strict schema and semantic error leaves in `packages/api`.
+1. Change the strict request schema, forward-compatible response DTO, and semantic error leaves in
+   `packages/api`.
 2. Compose the endpoint into the existing contract group.
 3. Implement the matching backend domain operation.
 4. Wire it in the single resource handler file.
@@ -28,6 +29,8 @@ Preserve this flow:
 
 - Keep the Effect operation as the source of truth.
 - Map platform transport/decode failures into semantic SDK errors without catching defects.
+- Preserve known API errors. Sanitize unrecognized non-success responses as
+  `ReintersectApiUnknownError` without retaining their body, tag, or cause.
 - Add Promise conversion only through the managed runtime facade.
 - Apply bounded jittered retries only to reads. Do not accept or generate mutation idempotency keys.
 - Preserve fiber interruption and convert caller `AbortSignal` cancellation to `AbortError`.

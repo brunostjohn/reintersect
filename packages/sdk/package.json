@@ -1,6 +1,6 @@
 {
   "name": "@reintersect/sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The official Reintersect SDK for TypeScript applications.",
   "license": "ISC",
   "private": false,
@@ -65,8 +65,7 @@
   "publishConfig": {
     "access": "public",
     "directory": "dist",
-    "linkDirectory": false,
-    "provenance": true
+    "linkDirectory": false
   },
   "peerDependencies": {
     "@effect/platform": "catalog:",

@@ -73,6 +73,7 @@ export {
   ReintersectApiServiceError,
   ReintersectApiServiceUnavailableError,
   ReintersectApiSubscriptionRequiredError,
+  ReintersectApiUnknownError,
   ReintersectApiUnsafeLinkError,
   ReintersectApiUploadFailedError,
   ReintersectApiValidationIssueSchema,

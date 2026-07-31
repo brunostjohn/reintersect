@@ -85,14 +85,38 @@ Source-backed `Image` and `File` elements are uploaded before the reply request.
 canonical ID or an exact slug; the backend resolves slug references and responses contain the
 canonical ID.
 
+SDK request objects are strict and reject unknown keys before transport. Successful response DTOs
+drop additive unknown object properties recursively, including page items and nested authors, so a
+new server field does not break an older SDK. Missing fields, malformed known fields, unknown closed
+literals, and malformed JSON still fail as `ReintersectSdkInvalidResponseError`.
+
 ## Pagination and errors
 
 List operations accept `{ cursor, limit }` and return `{ items, nextCursor }`. A cursor is the final
 row's database ID and belongs to the exact authorized collection that produced it.
 
 All modeled failures are direct semantic tagged errors. Async users switch on `error._tag`; Effect
-users recover specific failures with `Effect.catchTag`. Reads may use bounded automatic retries.
-Create, update, and upload make one request attempt.
+users recover specific failures with `Effect.catchTag`. Unrecognized non-success responses become
+`ReintersectApiUnknownError` with only a generic message, empty path, and HTTP status. Reads may use
+bounded automatic retries. Create, update, and upload make one request attempt.
+
+## Releases
+
+Changing publish-relevant SDK, API, or JSX inputs requires a stable SDK version increase. Pull
+requests validate that increase against both their base commit and npm. Pushes publish only when
+the version increased: `dev` publishes `X.Y.Z-staging.<commit>` under the `staging` tag, while
+`main` publishes `X.Y.Z` under `latest`. A push with no qualifying SDK change is a successful
+no-op, as is an existing exact npm version. Creating either release branch is also a no-op because
+there is no prior ref to use as a release baseline. Before a new stable publish, the target must be
+greater than every stable version already present in the npm registry; prereleases do not count.
+
+The staging suffix is the first 12 commit characters. If those characters are all decimal digits
+and begin with zero, release detection fails closed because npm SemVer cannot represent that exact
+identifier; create a new commit before retrying.
+
+The npm package must trust GitHub organization `reintersect`, repository `reintersect`, workflow
+`push.yml`, with `npm publish` allowed. The publish job authenticates with OIDC and has no long-lived
+npm token. Because the repository is private, the package does not explicitly request provenance.
 
 ## Entrypoints
 

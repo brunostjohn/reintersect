@@ -25,6 +25,97 @@ jobs:
         with:
           graphite_token: ${{ secrets.GRAPHITE_CI_OPT_TOKEN }}
 
+  sdk-release-policy:
+    name: Detect SDK release 📦
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    outputs:
+      release_required: ${{ steps.release.outputs.release_required }}
+      source_version: ${{ steps.release.outputs.source_version }}
+      target_version: ${{ steps.release.outputs.target_version }}
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout full history 🔍
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        name: Install Node 🌍
+        with:
+          node-version: "24.18.0"
+          package-manager-cache: false
+      - name: Test SDK release policy 🧪
+        run: node --test .github/scripts/sdk-release-policy.test.mjs
+      - name: Detect SDK version increase 🔢
+        id: release
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          BRANCH: ${{ github.ref_name }}
+          HEAD_SHA: ${{ github.sha }}
+        run: node .github/scripts/sdk-release-policy.mjs check-push "$BEFORE_SHA" "$HEAD_SHA" "$BRANCH"
+
+  publish-sdk:
+    name: Publish SDK to npm 📦
+    needs: sdk-release-policy
+    if: needs.sdk-release-policy.outputs.release_required == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - uses: actions/setup-node@v6
+        name: Install Node 🌍
+        with:
+          node-version: "24.18.0"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Pin npm 📌
+        run: npm install --global npm@11.16.0
+      - name: Check npm registry 🔍
+        id: registry
+        env:
+          BRANCH: ${{ github.ref_name }}
+          TARGET_VERSION: ${{ needs.sdk-release-policy.outputs.target_version }}
+        run: node .github/scripts/sdk-release-policy.mjs check-registry "$TARGET_VERSION" "$BRANCH"
+      - name: Enable repository-pinned pnpm 🧳
+        if: steps.registry.outputs.should_publish == 'true'
+        run: corepack enable
+      - name: Install dependencies 📦
+        if: steps.registry.outputs.should_publish == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Validate SDK inputs 🧪
+        if: steps.registry.outputs.should_publish == 'true'
+        run: |
+          pnpm --filter @reintersect/api test
+          pnpm --filter @reintersect/api typecheck:ci
+          pnpm --filter @reintersect/jsx test
+          pnpm --filter @reintersect/jsx typecheck:ci
+          pnpm --filter @reintersect/sdk test:ci
+          pnpm --filter @reintersect/sdk typecheck:ci
+      - name: Build and validate SDK artifact 🔨
+        if: steps.registry.outputs.should_publish == 'true'
+        run: |
+          pnpm --filter @reintersect/sdk build
+          pnpm --filter @reintersect/sdk exec publint dist
+          node .agents/skills/reintersect-api-sdk/scripts/audit.mjs
+      - name: Prepare generated package version 🔢
+        if: steps.registry.outputs.should_publish == 'true'
+        env:
+          SOURCE_VERSION: ${{ needs.sdk-release-policy.outputs.source_version }}
+          TARGET_VERSION: ${{ needs.sdk-release-policy.outputs.target_version }}
+        run: node .github/scripts/sdk-release-policy.mjs prepare-dist "$SOURCE_VERSION" "$TARGET_VERSION"
+      - name: Inspect npm package 📋
+        if: steps.registry.outputs.should_publish == 'true'
+        run: npm pack ./packages/sdk/dist --dry-run --json
+      - name: Publish staging SDK 🚀
+        if: steps.registry.outputs.should_publish == 'true' && github.ref_name == 'dev'
+        run: npm publish ./packages/sdk/dist --access public --tag staging
+      - name: Publish production SDK 🚀
+        if: steps.registry.outputs.should_publish == 'true' && github.ref_name == 'main'
+        run: npm publish ./packages/sdk/dist --access public
+
   deploy-backend:
     name: Deploy backend 🚀
     needs: optimize_ci

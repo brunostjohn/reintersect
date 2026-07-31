@@ -11,11 +11,12 @@ import type {
 } from "./types";
 import { HttpApiClient, HttpClient, HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { ReintersectApi } from "@reintersect/api";
-import { Effect } from "effect";
+import { Effect, FiberRef, Option, ParseResult } from "effect";
 import { makeAssetFormData } from "./assets";
 import { prepareReplyDocument } from "./document";
 import {
   DEFAULT_ASSET_TIMEOUT_MILLISECONDS,
+  makeReintersectApiUnknownError,
   mapReintersectTransport,
   runReintersectRequest,
   withReintersectTimeout,
@@ -26,19 +27,42 @@ const pageParams = (input: ReintersectPageInput | undefined) => ({
   ...(input?.limit === undefined ? {} : { limit: input.limit }),
 });
 
+const mapResponseDecodeError = (status: Option.Option<number>, error: ParseResult.ParseError) =>
+  Option.match(status, {
+    onNone: () => error,
+    onSome: (value) =>
+      value >= 200 && value < 300 ? error : makeReintersectApiUnknownError(value),
+  });
+
 export const makeReintersectService = Effect.fn("ReintersectClient.makeService")(function* (
   options: ReintersectResolvedClientOptions,
 ) {
   const httpClient = yield* HttpClient.HttpClient;
+  const responseStatus = yield* FiberRef.make(Option.none<number>());
   const client = yield* HttpApiClient.make(ReintersectApi, {
     baseUrl: options.baseUrl,
-    transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(options.apiKey)),
+    transformClient: (baseClient) =>
+      baseClient.pipe(
+        HttpClient.mapRequest(HttpClientRequest.bearerToken(options.apiKey)),
+        HttpClient.tap((response) => FiberRef.set(responseStatus, Option.some(response.status))),
+      ),
+    transformResponse: (response) =>
+      response.pipe(
+        Effect.catchIf(ParseResult.isParseError, (error) =>
+          FiberRef.get(responseStatus).pipe(
+            Effect.flatMap((status) => Effect.fail(mapResponseDecodeError(status, error))),
+          ),
+        ),
+      ),
   });
   const uploadSemaphore = yield* Effect.makeSemaphore(4);
 
+  const resetResponseStatus = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.locally(effect, responseStatus, Option.none());
+
   const request = Effect.fn("ReintersectClient.request")(
     <A, E, R>(effect: Effect.Effect<A, E, R>, operation: string) =>
-      runReintersectRequest(effect, operation),
+      runReintersectRequest(effect, operation).pipe(resetResponseStatus),
   );
   const upload = Effect.fn("ReintersectClient.files.upload")(function* (
     asset: Parameters<typeof makeAssetFormData>[0],
@@ -49,7 +73,7 @@ export const makeReintersectService = Effect.fn("ReintersectClient.makeService")
         client.files.upload({ payload }),
         "files.upload",
         DEFAULT_ASSET_TIMEOUT_MILLISECONDS,
-      ),
+      ).pipe(resetResponseStatus),
     );
   });
   const listReplies = Effect.fn("ReintersectClient.replies.list")(function* (

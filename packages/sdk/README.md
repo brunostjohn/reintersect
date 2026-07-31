@@ -140,7 +140,11 @@ interruption, schedules, tracing, and error operators normally.
 
 ## Async and Effect clients
 
-Both clients expose the same resource namespaces and decode the same response schemas.
+Both clients expose the same resource namespaces and decode the same response schemas. Request
+objects are strict: unknown keys are rejected before the request is sent. Successful response DTOs
+are forward-compatible: additive unknown object properties are removed recursively, including from
+page items and nested authors. Missing fields, invalid known-field values, unknown closed literals,
+and malformed JSON remain invalid-response failures.
 
 | Concern | Async client | Effect client |
 | --- | --- | --- |
@@ -699,7 +703,9 @@ const reply = yield* reintersect.replies.create({ conversationId, content }).pip
 - `ReintersectSdk…Error` reports configuration, request encoding, network, timeout, response, and
   asset-preparation failures.
 - `ReintersectApi…Error` reports authentication, authorization, request, resource, document,
-  asset, rate-limit, and service failures returned by Reintersect.
+  asset, rate-limit, and service failures returned by Reintersect. An unrecognized non-success
+  response becomes `ReintersectApiUnknownError`, which exposes only a generic message, empty path,
+  and HTTP status.
 - Operation types such as `ReintersectRepliesCreateError` compose exactly the failures modeled by
   that method.
 
@@ -719,7 +725,7 @@ const reply = yield* reintersect.replies.create({ conversationId, content }).pip
 | API resources | `ReintersectApiCircleNotFoundError`, `ReintersectApiConversationNotFoundError`, `ReintersectApiReplyNotFoundError`, `ReintersectApiFileNotFoundError`, `ReintersectApiReplyNotOwnedError`, `ReintersectApiReplyNestingLimitError` |
 | API documents | `ReintersectApiInvalidDocumentError`, `ReintersectApiMentionUnavailableError`, `ReintersectApiCircleMentionUnavailableError`, `ReintersectApiInvalidEmojiNameError`, `ReintersectApiUnsafeLinkError`, `ReintersectApiInvalidAssetReferenceError` |
 | API assets | `ReintersectApiInvalidAssetNameError`, `ReintersectApiInvalidAssetMimeTypeError`, `ReintersectApiEmptyAssetError`, `ReintersectApiUploadFailedError` |
-| API services | `ReintersectApiInternalServerError`, `ReintersectApiServiceUnavailableError` |
+| API services | `ReintersectApiInternalServerError`, `ReintersectApiServiceUnavailableError`, `ReintersectApiUnknownError` |
 
 Runtime schema unions are exported for validation and matching:
 
@@ -731,8 +737,9 @@ Runtime schema unions are exported for validation and matching:
 
 ## Public response types and schemas
 
-Every response type has a matching Effect Schema value, so applications can reuse the exact SDK
-contract at their own boundaries.
+Every response type has a matching Effect Schema value, so applications can reuse the SDK contract
+at their own boundaries. These schemas remove additive unknown object properties recursively while
+continuing to validate every known field.
 
 | Values | Types | Schemas |
 | --- | --- | --- |

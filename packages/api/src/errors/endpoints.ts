@@ -25,12 +25,14 @@ import {
 import {
   ReintersectApiInternalServerError,
   ReintersectApiServiceUnavailableError,
+  ReintersectApiUnknownError,
 } from "./service";
 
 const base = Schema.Union(
   ReintersectApiInvalidRequestError,
   ReintersectApiInternalServerError,
   ReintersectApiServiceUnavailableError,
+  ReintersectApiUnknownError,
 );
 const page = Schema.Union(base, ReintersectApiInvalidCursorError);
 const document = Schema.Union(

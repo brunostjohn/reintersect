@@ -7,6 +7,7 @@ on:
       - reopened
       - synchronize
       - ready_for_review
+      - converted_to_draft
 
 concurrency:
   group: pr-${{ github.event.pull_request.number }}
@@ -24,6 +25,29 @@ jobs:
         uses: withgraphite/graphite-ci-action@main
         with:
           graphite_token: ${{ secrets.GRAPHITE_CI_OPT_TOKEN }}
+
+  sdk-release-policy:
+    name: Validate SDK release policy 📦
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout full history 🔍
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        name: Install Node 🌍
+        with:
+          node-version: "24.18.0"
+          package-manager-cache: false
+      - name: Test SDK release policy 🧪
+        run: node --test .github/scripts/sdk-release-policy.test.mjs
+      - name: Validate SDK version increase 🔢
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/sdk-release-policy.mjs check-pr "$BASE_SHA" "$HEAD_SHA"
 
   warn-prod:
     name: Warn prod 🔔
