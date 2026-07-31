@@ -91,7 +91,6 @@
         <MaybeStaticContent
           content={post.title as unknown as JSONContent}
           type="title"
-          editable={false}
           config={{
             autofocus: false,
             disableDefaultExtensions: true,
@@ -106,7 +105,6 @@
           <MaybeStaticContent
             content={post.content as unknown as JSONContent}
             type="posts"
-            editable={false}
             config={{
               autofocus: false,
             }}

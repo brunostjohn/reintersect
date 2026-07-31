@@ -95,7 +95,6 @@
     <MaybeStaticContent
       content={message?.content as JSONContent}
       type="messages"
-      editable={false}
       config={{ compactProse: true }}
     />
   {/if}

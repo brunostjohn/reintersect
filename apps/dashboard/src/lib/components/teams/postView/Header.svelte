@@ -32,7 +32,6 @@
             <MaybeStaticContent
               content={post.title as JSONContent}
               type="title"
-              editable={false}
               config={{
                 autofocus: false,
                 disableDefaultExtensions: true,

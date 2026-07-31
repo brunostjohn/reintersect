@@ -102,7 +102,6 @@
             {:else}
               <MaybeStaticContent
                 content={reply.content as JSONContent}
-                editable={false}
                 config={{
                   autofocus: false,
                 }}

@@ -106,7 +106,6 @@
             {...testIdProps("postTitle")}
             content={post.title as unknown as JSONContent}
             type="title"
-            editable={false}
             config={{
               autofocus: false,
               disableDefaultExtensions: true,
@@ -117,7 +116,6 @@
           <MaybeStaticContent
             {...testIdProps("postContent")}
             content={post.content as JSONContent}
-            editable={false}
             config={{
               autofocus: false,
             }}
