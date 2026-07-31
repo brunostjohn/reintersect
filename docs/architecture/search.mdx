@@ -50,8 +50,16 @@ Non-local dashboard post searches use the `posts-openai` embedder with a `0.5` s
 | `SyncCommentToMeilisearch` | Upserts the current comment projection or deletes the document when the row is gone. |
 | `SyncPostToMeilisearch` | Upserts one post, or removes the post and its comments after deletion. |
 | `SyncUserMembersToMeilisearch` | Reconciles the user's membership documents. |
+| `ReindexCirclesInMeilisearch` | Rebuilds the circles index and deletes orphaned documents. |
+| `ReindexCommentsInMeilisearch` | Rebuilds the comments index and deletes orphaned documents. |
+| `ReindexMembersInMeilisearch` | Rebuilds the members index and deletes orphaned documents. |
+| `ReindexPostsInMeilisearch` | Rebuilds the posts index and deletes orphaned documents. |
 
 The definitions and reusable database-to-document extraction functions live under `apps/background-jobs/src/jobs/meilisearch`. Producers call the helpers in `apps/backend/src/meilisearchSync.ts` after durable changes. The helpers debounce repeated work for the same entity for one second and give BullMQ three attempts with exponential backoff. Each entity queue runs one sync at a time. Queue publication is best effort and logs failures because the durable mutation cannot be rolled back after commit.
+
+Nightly full reindex jobs repair missed incremental syncs and remove documents whose database rows no longer exist. The four indices run independently at `21:00`, `21:15`, `21:30`, and `21:45` in `America/Los_Angeles`, so one failed index retries without rerunning the others. Each job upserts database rows in pages, then scans Meilisearch IDs backward in bounded pages and checks each page against the live database rows before deleting orphans. Reverse paging prevents deletions from shifting IDs that have not been scanned and avoids retaining the full database or index ID set in memory. Deterministic document-conversion failures are reported to Sentry and counted in the Axiom summary without failing the run; their database rows remain live so a skipped rebuild never deletes an existing document.
+
+Full reindex and incremental sync jobs use separate BullMQ queues and are not globally serialized. The quiet-window schedule reduces overlap, but a concurrent mutation can temporarily race a full-index write or orphan sweep. A later incremental sync or the next nightly reindex repairs that drift.
 
 Member documents combine user-global profile fields with workspace-specific member fields. Schedule `SyncUserMembersToMeilisearch` whenever a membership is created, reactivated, deactivated, or removed, or when the user's name/image/email or a member subtitle changes. Deactivated membership documents remain indexed as author join targets for historical posts, but direct people search and mention suggestions filter them out. The job upserts the current membership set, enqueues each authored post through the canonical post reconciliation queue so its search-only author name stays current without racing post edits or AI summaries, and then removes stale membership documents without creating a delete-before-add gap. It skips member additions until both names exist; onboarding and profile mutation paths schedule another sync after names are set.
 
