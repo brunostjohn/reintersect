@@ -19,3 +19,21 @@ export class CreateWorkerError extends Schema.TaggedError<CreateWorkerError>("Cr
     originalError: Schema.Option(Schema.Any),
   },
 ) {}
+
+export class PersistCronCheckInError extends Schema.TaggedError<PersistCronCheckInError>()(
+  "PersistCronCheckInError",
+  {
+    jobId: Schema.String,
+    originalError: Schema.Option(Schema.Any),
+  },
+) {}
+
+export class CronSchedulerError extends Schema.TaggedError<CronSchedulerError>()(
+  "CronSchedulerError",
+  {
+    jobId: Schema.String,
+    operation: Schema.Literal("list", "remove", "upsert"),
+    originalError: Schema.Option(Schema.Any),
+    schedulerId: Schema.Option(Schema.String),
+  },
+) {}

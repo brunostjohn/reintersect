@@ -15,6 +15,7 @@ import { MainLive } from "#layers";
 import { NotificationsLive as NotificationsLiveHandler } from "#notificationHandler";
 import { RetoolRPCService } from "#retoolRpc/index";
 import { AcceptFromWaitlist, AddToWaitlist, GetWaitlist } from "#rpcs/index";
+import { CronSchedulerLive } from "#services/cronScheduler";
 import { NotificationsOnWorker } from "#services/index";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
 
@@ -45,12 +46,15 @@ const Http = HttpLayerRouter.serve(AllRoutes).pipe(
 );
 
 const allJobs = jobs.map((job) => job.layer) as JobLayers[];
+const JobSchedulingLive = Layer.mergeAll(SearchSyncSchedulerLive, CronSchedulerLive).pipe(
+  Layer.provide(BackgroundJobs.Default),
+);
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(
     MainLive.pipe(
       Layer.merge(Notifications.Default),
       Layer.merge(NotificationsOnWorker.Default),
-      Layer.merge(SearchSyncSchedulerLive.pipe(Layer.provide(BackgroundJobs.Default))),
+      Layer.merge(JobSchedulingLive),
     ),
   ),
 );
