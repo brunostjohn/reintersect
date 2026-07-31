@@ -1,12 +1,15 @@
 <script lang="ts">
-  import type { JSONContent } from "@tiptap/core";
   import Paperclip from "@lucide/svelte/icons/paperclip";
-  import { getContentStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
+  import {
+    createTiptap,
+    getContentStatus,
+    Tiptap,
+    trimJsonContent,
+  } from "@reintersect/tiptap/svelte";
   import { Button, cn } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
-  import { untrack } from "svelte";
   import { useZero } from "$lib/components/zero";
   import { editDrafts } from "$lib/stores/editDrafts.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
@@ -22,25 +25,35 @@
 
   const z = useZero();
 
-  // svelte-ignore state_referenced_locally
-  let editTitle = $state<JSONContent | null>(editDrafts.get(titleEditKey) ?? null);
-  // svelte-ignore state_referenced_locally
-  let editContent = $state<JSONContent | null>(editDrafts.get(contentEditKey) ?? null);
-  let titleEditorRef: Tiptap | undefined = $state();
-  let contentEditorRef: Tiptap | undefined = $state();
+  // svelte-ignore state_referenced_locally -- these props select create-time editor content
+  const titleEditor = createTiptap({
+    type: "title",
+    content: editDrafts.get(titleEditKey) ?? null,
+    disableDefaultExtensions: true,
+    autofocus: "end",
+    placeholder: "Edit title...",
+    onContentChangeSync: () => debouncedTitleUpdate(),
+    onEscapeEnd: () => contentEditor.focus("start"),
+  });
+  // svelte-ignore state_referenced_locally -- these props select create-time editor content
+  const contentEditor = createTiptap({
+    type: "posts",
+    content: editDrafts.get(contentEditKey) ?? null,
+    placeholder: "Edit post...",
+    onContentChangeSync: () => debouncedContentUpdate(),
+    onEscapeStart: () => titleEditor.focus("end"),
+  });
 
   const handleAttachFile = () => {
-    contentEditorRef?.get()?.commands.attachFile();
+    contentEditor.editor.commands.attachFile();
   };
 
   const handleConfirm = async () => {
-    if (!(editTitle && editContent)) return;
+    const trimmedTitle = trimJsonContent(titleEditor.getJSON());
+    if (trimmedTitle.content?.length === 0) return;
 
-    const trimmedTitle = trimJsonContent($state.snapshot(editTitle));
-    if (!trimmedTitle || trimmedTitle.content?.length === 0) return;
-
-    const trimmedContent = trimJsonContent($state.snapshot(editContent));
-    if (!trimmedContent || trimmedContent.content?.length === 0) return;
+    const trimmedContent = trimJsonContent(contentEditor.getJSON());
+    if (trimmedContent.content?.length === 0) return;
 
     const { ready } = getContentStatus(trimmedContent);
     if (!ready) return;
@@ -66,27 +79,23 @@
     editDrafts.cancel(contentEditKey);
   };
 
-  const flushDraft = (key: string, content: JSONContent | null) => {
-    if (content) {
-      editDrafts.update(key, content);
-    }
-  };
+  const debouncedTitleUpdate = useDebounce(
+    () => editDrafts.update(titleEditKey, titleEditor.getJSON()),
+    500,
+  );
+  const debouncedContentUpdate = useDebounce(
+    () => editDrafts.update(contentEditKey, contentEditor.getJSON()),
+    500,
+  );
 
-  const debouncedTitleUpdate = useDebounce(() => flushDraft(titleEditKey, editTitle), 500);
-  const debouncedContentUpdate = useDebounce(() => flushDraft(contentEditKey, editContent), 500);
-
+  // Flush the live editor content into the drafts on key change or unmount. Editor state
+  // outlives editor.destroy(), so this is safe regardless of teardown ordering.
   $effect(() => {
     const tKey = titleEditKey;
     const cKey = contentEditKey;
     return () => {
-      const title = untrack(() => editTitle);
-      const content = untrack(() => editContent);
-      if (title) {
-        editDrafts.update(tKey, title);
-      }
-      if (content) {
-        editDrafts.update(cKey, content);
-      }
+      editDrafts.update(tKey, titleEditor.getJSON());
+      editDrafts.update(cKey, contentEditor.getJSON());
     };
   });
 
@@ -99,26 +108,11 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class={cn("flex w-full flex-col gap-6", className)} {@attach editHotkeys}>
   <Tiptap
-    bind:this={titleEditorRef}
-    bind:json={editTitle}
-    type="title"
-    disableDefaultExtensions
+    controller={titleEditor}
     fuckYourPadding
-    autofocus="end"
-    placeholder="Edit title..."
     class="text-2xl font-semibold tracking-tight sm:text-3xl"
-    onContentChange={debouncedTitleUpdate}
-    onEscapeEnd={() => contentEditorRef?.get()?.commands.focus("start")}
   />
-  <Tiptap
-    bind:this={contentEditorRef}
-    bind:json={editContent}
-    type="posts"
-    fuckYourPadding
-    placeholder="Edit post..."
-    onContentChange={debouncedContentUpdate}
-    onEscapeStart={() => titleEditorRef?.get()?.commands.focus("end")}
-  />
+  <Tiptap controller={contentEditor} fuckYourPadding />
   <div class="flex items-center gap-2 pt-1">
     <Button
       variant="ghost"

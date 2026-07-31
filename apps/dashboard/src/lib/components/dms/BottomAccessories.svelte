@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TiptapHandle } from "@reintersect/tiptap/svelte";
+  import type { TiptapController } from "@reintersect/tiptap/svelte";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
@@ -9,21 +9,18 @@
   import SendMessageButton from "$lib/components/dms/SendMessageButton.svelte";
 
   interface Props {
-    editorRef: TiptapHandle | null;
+    tiptap: TiptapController;
 
     readyToSend: boolean;
     onSendMessage: () => void;
   }
 
-  const { editorRef, readyToSend, onSendMessage }: Props = $props();
+  const { tiptap, readyToSend, onSendMessage }: Props = $props();
 
   let emojiPickerOpen = $state(false);
 
   const handleEmojiSelect = ({ skins: [{ native }] }: Emoji) => {
-    const editor = editorRef?.get();
-    if (!editor) return;
-
-    editor.chain().focus().insertContent(native).run();
+    tiptap.editor.chain().focus().insertContent(native).run();
     emojiPickerOpen = false;
   };
 </script>
@@ -32,7 +29,7 @@
   <div class="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     <div class="flex w-max items-center gap-1">
       <ActionTrigger
-        {editorRef}
+        {tiptap}
         action={(editor) => editor.commands.attachFile()}
         command={false}
         option

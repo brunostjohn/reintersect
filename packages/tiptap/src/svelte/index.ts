@@ -1,7 +1,8 @@
 export type * from "@tiptap/extension-link";
 export type * from "@tiptap/starter-kit";
 export type { Mentionable, MentionSuggestionItem } from "#isomorphic/index.ts";
-export type { TiptapHandle, TiptapProps } from "./editor/types";
+export type { EditorDerivedRef } from "./editor/editorDerived.svelte";
+export type { TiptapConfig, TiptapFocusPosition } from "./editor/types";
 export type { FileHandlerStorage } from "./nodes/file/fileHandler";
 export type { FileOptions, ReplaceFileOptions, SetFileOptions } from "./nodes/file/fileNode";
 export type { FilePlaceholderOptions } from "./nodes/file/filePlaceholderNode";
@@ -11,6 +12,8 @@ export { getContentStatus, trimJsonContent } from "#isomorphic/index.ts";
 export { type ClipboardPayload, writeClipboardPayload } from "./clipboard";
 export { contentToClipboardPayload } from "./contentToClipboardPayload";
 export { contentToPlainText } from "./contentToPlainText";
+export { createTiptap, TiptapController } from "./editor/createTiptap.svelte";
+export { getDocStatus } from "./editor/docStatus";
 export { getSvelteExtensions, type SvelteExtensionOptions } from "./editor/extensions";
 export { default as Tiptap } from "./editor/Tiptap.svelte";
 export { default as LinkEditBlock } from "./editor/ui/linkMenu/LinkEditBlock.svelte";

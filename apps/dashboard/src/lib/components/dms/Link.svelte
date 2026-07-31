@@ -1,50 +1,36 @@
 <script lang="ts">
   import Link from "@lucide/svelte/icons/link";
-  import { LinkEditBlock, type TiptapHandle } from "@reintersect/tiptap/svelte";
+  import { LinkEditBlock, type TiptapController } from "@reintersect/tiptap/svelte";
   import { mergeProps, Popover, Toggle, Tooltip } from "@reintersect/ui";
-  import { type Editor, getMarkRange } from "@tiptap/core";
+  import { getMarkRange } from "@tiptap/core";
   import { TextSelection } from "@tiptap/pm/state";
 
   interface LinkProps {
-    editorRef: TiptapHandle | null;
+    tiptap: TiptapController;
   }
 
-  const { editorRef }: LinkProps = $props();
+  const { tiptap }: LinkProps = $props();
 
-  let linkAttributes = $state<{ href: string; text: string }>({ href: "", text: "" });
-  let active = $state(false);
   let popoverOpen = $state(false);
-  const getActive = (editor: Editor) => {
+
+  // svelte-ignore state_referenced_locally -- the controller's identity is fixed for the
+  // consumer's lifetime; derived() must subscribe during init
+  const linkState = tiptap.derived((editor) => {
     const { from, to } = editor.state.selection;
     const { href } = editor.getAttributes("link");
-    const text = editor.state.doc.textBetween(from, to, " ");
-    linkAttributes = { href, text };
-    return href && editor.isEditable && editor.isActive("link");
-  };
 
-  $effect(() => {
-    const editor = editorRef?.get();
-    if (!editor) return;
-
-    const handleUpdateOrTransaction = () => {
-      active = getActive(editor) ?? false;
-    };
-
-    editor.on("update", handleUpdateOrTransaction);
-    editor.on("transaction", handleUpdateOrTransaction);
-
-    return () => {
-      editor.off("update", handleUpdateOrTransaction);
-      editor.off("transaction", handleUpdateOrTransaction);
+    return {
+      active: Boolean(href && editor.isEditable && editor.isActive("link")),
+      href: typeof href === "string" ? href : "",
+      text: editor.state.doc.textBetween(from, to, " "),
     };
   });
 
-  const isActive = $derived(active || popoverOpen);
+  const isActive = $derived(linkState.current.active || popoverOpen);
 
   const handleSave = (href: string, text?: string) => {
-    editorRef
-      ?.get()
-      ?.chain()
+    tiptap.editor
+      .chain()
       .focus()
       .extendMarkRange("link")
       .insertContent({
@@ -71,8 +57,7 @@
       return;
     }
 
-    const editor = editorRef?.get();
-    if (!editor) return;
+    const { editor } = tiptap;
     const { schema, doc, tr } = editor.state;
     const pos = editor.state.selection.from;
     const range = getMarkRange(doc.resolve(pos), schema.marks.link);
@@ -119,8 +104,8 @@
   </Popover.Trigger>
   <Popover.Content>
     <LinkEditBlock
-      defaultUrl={linkAttributes.href}
-      defaultText={linkAttributes.text}
+      defaultUrl={linkState.current.href}
+      defaultText={linkState.current.text}
       onSave={handleSave}
     />
   </Popover.Content>

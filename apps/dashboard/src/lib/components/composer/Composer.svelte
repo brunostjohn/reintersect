@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Emoji } from "@reintersect/ui/emojiPicker";
-  import type { JSONContent } from "@tiptap/core";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import Send from "@lucide/svelte/icons/send";
@@ -9,16 +8,17 @@
   import { createId } from "@paralleldrive/cuid2";
   import {
     contentToPlainText,
-    getContentStatus,
+    createTiptap,
+    getDocStatus,
     Tiptap,
-    type TiptapHandle,
+    trimJsonContent,
   } from "@reintersect/tiptap/svelte";
   import { Button, Dialog, IsPhone, Popover, ScrollArea } from "@reintersect/ui";
   import { EmojiPicker } from "@reintersect/ui/emojiPicker";
   import { mutators, queries } from "@reintersect/zero";
   import { createHotkey, createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import removeMarkdown from "remove-markdown";
-  import { PersistedState, useDebounce } from "runed";
+  import { PersistedState } from "runed";
   import slugify from "slugify";
   import { onMount, tick } from "svelte";
   import { toast } from "svelte-sonner";
@@ -41,14 +41,10 @@
     // waiting one tick for the dialog to be mounted
     await tick();
 
-    if (!(titleEditorRef && editorRef)) return;
-
-    await Promise.all([titleEditorRef.waitUntilReady(), editorRef.waitUntilReady()]);
-
     if (composerState.resetOnNextOpen) {
       composerState.resetOnNextOpen = false;
-      titleEditorRef?.clearContent();
-      editorRef?.clearContent();
+      titleEditor.clear();
+      contentEditor.clear();
       selectedTeam.current = null;
     }
 
@@ -57,13 +53,13 @@
       composerTeam.team = null;
     }
 
-    if (selectedCircle && !titleEditorRef?.isContentEmpty()) {
-      editorRef?.focusEditor();
+    if (selectedCircle && !titleEditor.isBlank) {
+      contentEditor.focus();
       return;
     }
 
-    if (selectedCircle && titleEditorRef?.isContentEmpty()) {
-      titleEditorRef?.focusEditor();
+    if (selectedCircle && titleEditor.isBlank) {
+      titleEditor.focus();
       return;
     }
 
@@ -74,12 +70,7 @@
   };
 
   const handleExitTasks = () => {
-    titleContent = titleEditorRef?.getContent() ?? null;
-    content = editorRef?.getContent() ?? null;
-
-    const titleEmpty = titleEditorRef?.isContentEmpty() ?? true;
-    const bodyEmpty = editorRef?.isEmpty() ?? true;
-    const interacted = !(titleEmpty && bodyEmpty);
+    const interacted = !(titleEditor.isBlank && contentEditor.isBlank);
     composerState.hasUserFuckedWithComposer = interacted;
 
     if (interacted && !(ignoreNextComposerClose || isPending)) {
@@ -157,12 +148,26 @@
     };
   });
 
-  let editorRef: TiptapHandle | null = $state(null);
-  let titleEditorRef: TiptapHandle | null = $state(null);
   let emojiPickerOpen = $state(false);
 
-  let titleContent = $state<JSONContent | null>(null);
-  let content = $state<JSONContent | null>(null);
+  const titleEditor = createTiptap({
+    type: "title",
+    placeholder: "What is this conversation about?",
+    disableDefaultExtensions: true,
+    saveKey: () => `${auth.orgId}::${auth.memberId}::composer::title`,
+    onIgnoredEnter: () => contentEditor.focus(),
+    onEscapeStart: () => teamSelectorRef?.focus(),
+    onEscapeEnd: () => contentEditor.focus("start"),
+  });
+  const contentEditor = createTiptap({
+    type: "posts",
+    placeholder: "/ for commands",
+    ignoreCmdEnter: true,
+    saveKey: () => `${auth.orgId}::${auth.memberId}::composer::content`,
+    scrollMargin: () => (isPhone.current ? keyboardInset + 120 : undefined),
+    scrollThreshold: () => (isPhone.current ? keyboardInset + 120 : undefined),
+    onEscapeStart: () => titleEditor.focus("end"),
+  });
 
   const selectedTeam = new PersistedState<string | null>(
     `drafts::${auth.orgId}::${auth.memberId}::composer::selectedTeamId`,
@@ -174,68 +179,47 @@
   let teamSelectorRef: ReturnType<typeof TeamSelector> | null = $state(null);
   const handleTeamSelect = (teamId: string) => {
     selectedTeam.current = teamId;
-    recalculateIsSubmittable();
     if (!isPhone.current) {
-      titleEditorRef?.focusEditor();
+      titleEditor.focus();
     }
   };
 
-  let isSubmittable = $state(false);
+  const titleHasContent = titleEditor.derived((editor) => !getDocStatus(editor.state.doc).isEmpty);
+  const contentReady = contentEditor.derived((editor) => getDocStatus(editor.state.doc).ready);
+  const isSubmittable = $derived(
+    titleHasContent.current && contentReady.current && Boolean(selectedCircle),
+  );
 
-  const canSubmit = () => {
-    if (titleEditorRef?.isContentEmpty()) {
-      return false;
-    }
-
-    if (editorRef?.isContentEmpty()) {
-      return false;
-    }
-
-    const { ready } = getContentStatus(editorRef?.getContent() as JSONContent);
-    if (!ready) {
-      return false;
-    }
-
-    if (!selectedCircle) {
-      return false;
-    }
-
-    return true;
-  };
-
-  const recalculateIsSubmittable = useDebounce(() => {
-    isSubmittable = canSubmit();
-  }, 50);
+  const canSubmit = () =>
+    !getDocStatus(titleEditor.editor.state.doc).isEmpty &&
+    getDocStatus(contentEditor.editor.state.doc).ready &&
+    Boolean(selectedCircle);
 
   const z = useZero();
   let isPending = $state(false);
 
   const handleSubmit = async () => {
     if (isPending) return;
-    if (!canSubmit()) return; // No racing the debounce
-    if (!(editorRef && titleEditorRef)) return;
+    if (!canSubmit()) return;
     const teamSlug = selectedCircle?.slug;
     if (!teamSlug) return;
 
     isPending = true;
     ignoreNextComposerClose = true;
 
-    const trimmedTitle = titleEditorRef.getTrimmedContent();
-    const trimmedContent = editorRef.getTrimmedContent();
-    if (!(trimmedTitle && trimmedContent)) {
+    const trimmedTitle = trimJsonContent(titleEditor.getJSON());
+    const trimmedContent = trimJsonContent(contentEditor.getJSON());
+    if (!(trimmedTitle.content?.length && trimmedContent.content?.length)) {
       isPending = false;
       ignoreNextComposerClose = false;
       return;
     }
 
-    const postTitle = slugify(
-      removeMarkdown(contentToPlainText(trimmedTitle as JSONContent, "title")),
-      {
-        lower: true,
-        strict: true,
-        trim: true,
-      },
-    );
+    const postTitle = slugify(removeMarkdown(contentToPlainText(trimmedTitle, "title")), {
+      lower: true,
+      strict: true,
+      trim: true,
+    });
     const id = `${postTitle}-${createId().slice(0, 8)}`;
 
     const { server } = z.mutate(
@@ -270,24 +254,20 @@
     composerState.hasUserFuckedWithComposer = false;
     composerState.resetOnNextOpen = true;
 
-    titleEditorRef.clearContent();
-    editorRef.clearContent();
+    titleEditor.clear();
+    contentEditor.clear();
     selectedTeam.current = null;
 
     await goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
   };
 
   const handleAttachFile = () => {
-    editorRef?.get()?.commands.attachFile();
+    contentEditor.editor.commands.attachFile();
   };
 
   const handleEmojiSelect = ({ skins: [{ native }] }: Emoji) => {
-    const editor = editorRef?.get();
-    if (!editor) return;
-
-    editor.chain().focus().insertContent(native).run();
+    contentEditor.editor.chain().focus().insertContent(native).run();
     emojiPickerOpen = false;
-    recalculateIsSubmittable();
   };
 
   const submitHotkey = createHotkeyAttachment("Mod+Enter", handleSubmit);
@@ -355,44 +335,18 @@
     <div>
       <Tiptap
         {...testIdProps("titleEditor")}
+        controller={titleEditor}
         class={mobile ? "mb-3 pl-3 text-xl font-semibold" : "mb-4 pl-2 text-xl font-semibold"}
-        placeholder="What is this conversation about?"
-        onContentChange={recalculateIsSubmittable}
-        json={titleContent}
-        bind:this={titleEditorRef}
-        type="title"
-        saveKey={`${auth.orgId}::${auth.memberId}::composer::title`}
-        disableDefaultExtensions
         fuckYourPadding
-        onIgnoredEnter={() => {
-          editorRef?.focusEditor();
-        }}
-        onEscapeStart={() => {
-          teamSelectorRef?.focus();
-        }}
-        onEscapeEnd={() => {
-          editorRef?.focusEditor("start");
-        }}
       />
     </div>
 
     {#if mobile}
       <Tiptap
         {...testIdProps("contentEditor")}
-        onContentChange={recalculateIsSubmittable}
-        json={content}
-        bind:this={editorRef}
-        ignoreCmdEnter
-        type="posts"
-        placeholder="/ for commands"
-        saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
+        controller={contentEditor}
         class="w-full min-w-0 flex-1 pl-3 pr-5 [flex-basis:max-content]"
-        scrollMargin={keyboardInset + 120}
-        scrollThreshold={keyboardInset + 120}
         fuckYourPadding
-        onEscapeStart={() => {
-          titleEditorRef?.focusEditor("end");
-        }}
       />
     {:else}
       <ScrollArea.Root class="max-h-[60vh] w-full" type="always">
@@ -400,18 +354,9 @@
           <div>
             <Tiptap
               {...testIdProps("contentEditor")}
-              onContentChange={recalculateIsSubmittable}
-              json={content}
-              bind:this={editorRef}
-              ignoreCmdEnter
-              type="posts"
-              placeholder="/ for commands"
-              saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
+              controller={contentEditor}
               class="w-full min-w-0 flex-1 pl-2 pr-5 [flex-basis:max-content]"
               fuckYourPadding
-              onEscapeStart={() => {
-                titleEditorRef?.focusEditor("end");
-              }}
             />
           </div>
         </div>

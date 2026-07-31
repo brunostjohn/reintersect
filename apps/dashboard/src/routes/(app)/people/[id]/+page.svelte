@@ -3,11 +3,10 @@
   import type { PageProps } from "./$types";
   import { createId } from "@paralleldrive/cuid2";
   import { NotificationKeys } from "@reintersect/effect/schema";
-  import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
+  import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
   import { cn, IsPhone } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
-  import { useDebounce } from "runed";
   import { onMount, tick } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import {
@@ -27,7 +26,6 @@
 
   const { data }: PageProps = $props();
 
-  let editorFocused = $state(false);
   const toMemberId = $derived(data.id);
 
   const auth = useAuthContext();
@@ -40,13 +38,11 @@
   $effect(() => realtimeActivity.registerViewingDm(toMemberId));
 
   const handleSendMessage = async () => {
-    if (editor?.isContentEmpty()) return;
-    const { ready } = getContentStatus(editor?.getContent() as JSONContent);
-    if (!ready) return;
+    if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
-    const trimmedContent = editor?.getTrimmedContent();
+    const trimmedContent = trimJsonContent(tiptap.getJSON());
 
-    if (!trimmedContent || trimmedContent.content?.length === 0) return;
+    if (trimmedContent.content?.length === 0) return;
 
     const message = z.mutate(
       mutators.message.create({
@@ -64,38 +60,32 @@
     message.server.catch(standardErrorHandlerFactory("Failed to send message"));
 
     typing.stopTyping();
-    editor?.clearContent();
+    tiptap.clear();
     display?.scrollToBottom();
-  };
-
-  let editor: ReturnType<typeof Tiptap> | null = $state(null);
-  let readyToSend = $state(false);
-
-  const updateReadyToSend = useDebounce(() => {
-    if (!editor) return;
-    const { ready } = getContentStatus(editor.getContent() as JSONContent);
-    readyToSend = ready;
-  }, 100);
-  const handleContentChange = () => {
-    updateReadyToSend();
-    if (!editorFocused) return;
-    if (!editor) return;
-
-    typing.startTyping();
-  };
-  const handleFocusChange = (focus: boolean) => {
-    editorFocused = focus;
   };
 
   const isPhone = new IsPhone();
   const shouldIgnoreEnter = () => !isPhone.current;
+
+  const tiptap = createTiptap({
+    type: "messages",
+    placeholder: "Type a message",
+    disableDefaultExtensions: true,
+    ignoreEnter: shouldIgnoreEnter,
+    saveKey: () => `${auth.orgId}::${auth.memberId}::dms::${toMemberId}`,
+    onContentChangeSync: () => {
+      if (tiptap.isFocused) typing.startTyping();
+    },
+  });
+  const readyToSend = tiptap.derived((editor) => getDocStatus(editor.state.doc).ready);
+
   const sendHotkey = createHotkeyAttachment("Enter", handleSendMessage, () => ({
     enabled: !isPhone.current,
     ignoreInputs: false,
   }));
 
   const handleEditLastMessage = (event: KeyboardEvent) => {
-    if (!editor?.isContentEmpty()) return;
+    if (!tiptap.isBlank) return;
 
     const lastOwn = display?.getLastOwnMessage();
     if (!lastOwn) return;
@@ -118,7 +108,7 @@
 
     if (!isPhone.current) {
       tick().then(() => {
-        editor?.focusEditor();
+        tiptap.focus();
       });
     }
 
@@ -183,28 +173,21 @@
           "flex w-full flex-col items-center justify-center border-t border-muted-foreground/10 shadow-lg shadow-black/20 sm:rounded-t-lg sm:border-l sm:border-r sm:border-muted-foreground/15",
           "bg-muted/30 backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
           {
-            "sm:border-muted-foreground/30": editorFocused,
+            "sm:border-muted-foreground/30": tiptap.isFocused,
           }
         )}
       >
         <div class="w-full px-0 pb-1 pt-0 sm:px-2 sm:pb-2 sm:pt-0">
-          <TopAccessories editorRef={editor} />
+          <TopAccessories {tiptap} />
           <div
             class="mx-1 rounded-xl bg-muted/35 backdrop-blur-md backdrop-brightness-105 dark:backdrop-brightness-75 sm:mx-0"
           >
-            <Tiptap
-              placeholder="Type a message"
-              disableDefaultExtensions
-              fuckYourPadding
-              ignoreEnter={shouldIgnoreEnter}
-              onFocusChange={handleFocusChange}
-              onContentChange={handleContentChange}
-              class="p-3"
-              type="messages"
-              saveKey={`${auth.orgId}::${auth.memberId}::dms::${toMemberId}`}
-              bind:this={editor}
+            <Tiptap controller={tiptap} fuckYourPadding class="p-3" />
+            <BottomAccessories
+              {tiptap}
+              readyToSend={readyToSend.current}
+              onSendMessage={handleSendMessage}
             />
-            <BottomAccessories editorRef={editor} {readyToSend} onSendMessage={handleSendMessage} />
           </div>
         </div>
       </div>

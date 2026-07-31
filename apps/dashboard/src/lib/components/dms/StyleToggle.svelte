@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TiptapHandle } from "@reintersect/tiptap/svelte";
+  import type { TiptapController } from "@reintersect/tiptap/svelte";
   import type { Editor } from "@tiptap/core";
   import type { Snippet } from "svelte";
   import { Toggle, Tooltip } from "@reintersect/ui";
@@ -13,7 +13,7 @@
     option?: boolean;
     command?: boolean;
     shift?: boolean;
-    editorRef: TiptapHandle | null;
+    tiptap: TiptapController;
     getActive?: (editor: Editor) => boolean | undefined;
     onEnable?: ({ editor }: { editor: Editor }) => void;
     onDisable?: ({ editor }: { editor: Editor }) => void;
@@ -31,27 +31,12 @@
     onEnable = () => {},
     onDisable = () => {},
     onToggle = () => {},
-    editorRef,
+    tiptap,
   }: Props = $props();
 
-  let active = $state(false);
-
-  $effect(() => {
-    const editor = editorRef?.get();
-    if (!editor) return;
-
-    const handleUpdateOrTransaction = () => {
-      active = getActive(editor) ?? false;
-    };
-
-    editor.on("update", handleUpdateOrTransaction);
-    editor.on("transaction", handleUpdateOrTransaction);
-
-    return () => {
-      editor.off("update", handleUpdateOrTransaction);
-      editor.off("transaction", handleUpdateOrTransaction);
-    };
-  });
+  // svelte-ignore state_referenced_locally -- the controller's identity is fixed for the
+  // consumer's lifetime; derived() must subscribe during init
+  const active = tiptap.derived((editor) => getActive(editor) ?? false);
 
   const commandKey = "⌘";
   const shiftKey = "⇧";
@@ -71,9 +56,7 @@
         {...props}
         class="hover:bg-opacity-50 data-[state=on]:bg-opacity-50"
         onPressedChange={(pressed: boolean) => {
-          if (!editorRef) return;
-          const editor = editorRef.get();
-          if (!editor) return;
+          const { editor } = tiptap;
           onToggle({ editor, pressed });
           if (pressed) {
             onEnable({ editor });
@@ -81,7 +64,7 @@
             onDisable({ editor });
           }
         }}
-        pressed={active}
+        pressed={active.current}
       >
         <Icon class="size-4" />
       </Toggle>

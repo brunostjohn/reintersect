@@ -1,0 +1,233 @@
+import type { JSONContent } from "@tiptap/core";
+import type { EditorDerivedRef } from "./editorDerived.svelte";
+import type { ExtensionType, TiptapConfig, TiptapFocusPosition } from "./types";
+import { Editor } from "@tiptap/core";
+import { PersistedState } from "runed";
+import { getAllContexts, onDestroy } from "svelte";
+import { isDocEmpty } from "./docStatus";
+import { editorDerived } from "./editorDerived.svelte";
+import { createEditorEventScheduler } from "./editorEventScheduler";
+import { getSvelteExtensions } from "./extensions";
+import {
+  bindReactiveEditorOptions,
+  DEFAULT_SCROLL_MARGIN,
+  DEFAULT_SCROLL_THRESHOLD,
+} from "./reactiveEditorOptions.svelte";
+
+const DEFAULT_PLACEHOLDER = "Start typing or press '/' for commands...";
+
+let editorSequence = 0;
+
+export class TiptapController {
+  #editor: Editor;
+  #type: ExtensionType;
+  #editable: boolean;
+  #hasDefaultExtensions: boolean;
+  #persistedContent: PersistedState<JSONContent | null> | null = null;
+  #onContentChangeSync: ((content: JSONContent) => void) | undefined;
+  #destroyed = false;
+  #revision = $state(0);
+  #attachedElement = $state.raw<HTMLElement | null>(null);
+  #scheduler = createEditorEventScheduler(() => {
+    this.#revision += 1;
+  });
+
+  constructor(config: TiptapConfig) {
+    const contexts = getAllContexts();
+    const saveKey = config.saveKey?.();
+    const scrollMargin = config.scrollMargin?.();
+    const scrollThreshold = config.scrollThreshold?.();
+
+    editorSequence += 1;
+
+    this.#type = config.type;
+    this.#editable = config.editable ?? true;
+    this.#hasDefaultExtensions = !config.disableDefaultExtensions;
+    // Captured once: callbacks close over live consumer state without making the controller's
+    // operations responsible for tracking that state.
+    this.#onContentChangeSync = config.onContentChangeSync;
+    this.#editor = new Editor({
+      element: null,
+      editorProps: {
+        scrollMargin: scrollMargin ?? DEFAULT_SCROLL_MARGIN,
+        scrollThreshold: scrollThreshold ?? DEFAULT_SCROLL_THRESHOLD,
+      },
+      extensions: [
+        ...getSvelteExtensions({
+          type: config.type,
+          contexts,
+          config: {
+            editable: this.#editable,
+            placeholder: config.placeholder ?? DEFAULT_PLACEHOLDER,
+            editorId: `tiptap-${editorSequence}`,
+            onIgnoredEnter: config.onIgnoredEnter,
+            onEscapeStart: config.onEscapeStart,
+            onEscapeEnd: config.onEscapeEnd,
+            disableDefaultExtensions: config.disableDefaultExtensions ?? false,
+            ignoreCmdEnter: config.ignoreCmdEnter ?? false,
+            ignoreEnter: config.ignoreEnter ?? false,
+            shiftEnterIsNewLine: config.shiftEnterIsNewLine ?? false,
+          },
+        }),
+      ],
+      autofocus: config.autofocus ?? false,
+      editable: this.#editable,
+      onUpdate: ({ editor }) => {
+        // Deliberately synchronous: onUpdate never fires from teardown blur, and composers rely
+        // on capture completing in the same call stack as the edit (submit -> clear -> close).
+        const content = editor.getJSON();
+        if (this.#persistedContent) {
+          this.#persistedContent.current = content;
+        }
+        this.#onContentChangeSync?.(content);
+      },
+      // Focus and blur can fire synchronously while Svelte reconciles removal of the editor's
+      // DOM, where rune writes throw state_unsafe_mutation. The scheduler defers the revision
+      // bump to a microtask; reads always come from the live editor, so nothing can go stale.
+      onFocus: () => this.#scheduler.schedule(),
+      onBlur: () => this.#scheduler.schedule(),
+      onTransaction: () => this.#scheduler.schedule(),
+    });
+
+    // Restores stay silent (no update event): initialization is not a content change, and an
+    // emitting restore would invoke onContentChangeSync synchronously inside createTiptap(),
+    // before the consumer's script finished initializing (TDZ crashes on later declarations).
+    if (saveKey) {
+      this.#persistedContent = new PersistedState(`drafts::${saveKey}`, null);
+    }
+    if (config.content) {
+      this.#editor.commands.setContent(config.content, { emitUpdate: false });
+    } else if (this.#persistedContent?.current) {
+      this.#editor.commands.setContent(this.#persistedContent.current, { emitUpdate: false });
+    }
+
+    bindReactiveEditorOptions({
+      editor: this.#editor,
+      saveKey: config.saveKey,
+      scrollMargin: config.scrollMargin,
+      scrollThreshold: config.scrollThreshold,
+      onSaveKeyChange: (nextSaveKey) => this.#loadPersistedContent(nextSaveKey),
+    });
+
+    onDestroy(() => {
+      this.#destroyed = true;
+      this.#scheduler.dispose();
+      this.#editor.destroy();
+    });
+  }
+
+  /** The live editor. Commands go in through here; reactive state comes out of the getters. */
+  get editor(): Editor {
+    return this.#editor;
+  }
+
+  get type(): ExtensionType {
+    return this.#type;
+  }
+
+  get editable(): boolean {
+    return this.#editable;
+  }
+
+  get hasDefaultExtensions(): boolean {
+    return this.#hasDefaultExtensions;
+  }
+
+  /** Reactive: true while the editor is mounted in the DOM via attach(). */
+  get isAttached(): boolean {
+    return this.#attachedElement !== null;
+  }
+
+  /** Reactive live read; also current when read imperatively in event handlers. */
+  get isFocused(): boolean {
+    this.#revision;
+    // Tiptap's focus flag can linger after the view unmounts, so gate on attachment.
+    return this.#attachedElement !== null && this.#editor.isFocused;
+  }
+
+  /**
+   * Reactive: true when the document is empty or whitespace-only. Named to avoid colliding with
+   * Tiptap's raw `editor.isEmpty`, which does not trim.
+   */
+  get isBlank(): boolean {
+    this.#revision;
+    return isDocEmpty(this.#editor.state.doc);
+  }
+
+  /**
+   * A reactive value computed from live editor state, recomputed once per coalesced burst of
+   * editor events and only republished when `equals` (shallow by default) reports a change.
+   * Call during component init (like createTiptap itself): the subscription is owned by an
+   * $effect, so calling from an event handler throws Svelte's effect_orphan error.
+   */
+  derived<T>(
+    selector: (editor: Editor) => T,
+    equals?: (previous: T, next: T) => boolean,
+  ): EditorDerivedRef<T> {
+    return editorDerived({ editor: () => this.#editor, selector, equals });
+  }
+
+  focus(position?: TiptapFocusPosition, options?: { scrollIntoView?: boolean }): void {
+    if (!this.#attachedElement || this.#destroyed) return;
+
+    this.#editor.commands.focus(position, options);
+  }
+
+  clear(): void {
+    this.#editor.commands.clearContent(true);
+  }
+
+  getJSON(): JSONContent {
+    return this.#editor.getJSON();
+  }
+
+  setContent(content: JSONContent | null): void {
+    this.#editor.commands.setContent(content);
+  }
+
+  #loadPersistedContent(saveKey: string | undefined): void {
+    this.#persistedContent = saveKey ? new PersistedState(`drafts::${saveKey}`, null) : null;
+    this.#editor.commands.setContent(this.#persistedContent?.current ?? null, {
+      emitUpdate: false,
+    });
+  }
+
+  attach(element: HTMLElement): void {
+    // Not editor.isDestroyed: Tiptap v3 reports a live-but-unmounted editor as destroyed.
+    if (this.#destroyed) return;
+    if (this.#attachedElement === element) return;
+    if (this.#attachedElement) {
+      this.#editor.unmount();
+      // Tiptap does not clear this when unmount destroys the old view. The replacement has not
+      // received focus, so carrying the old flag across would report a phantom focused editor.
+      this.#editor.isFocused = false;
+    }
+
+    this.#editor.mount(element);
+    this.#attachedElement = element;
+  }
+
+  detach(element: HTMLElement): void {
+    // Attachments clean up independently. An old mount point must not detach the editor after a
+    // newer attachment has already taken ownership.
+    if (this.#attachedElement !== element) return;
+
+    if (!this.#destroyed) {
+      this.#editor.unmount();
+      // The view is destroyed with its DOM listeners already removed, so no blur event fires to
+      // reset Tiptap's focus flag; clear it or a later attach() would report stale focus.
+      this.#editor.isFocused = false;
+    }
+
+    this.#attachedElement = null;
+  }
+}
+
+/**
+ * Creates the owning controller for one Tiptap editor. Call during component init; the editor is
+ * constructed synchronously (the dashboard never server-renders) and lives until the owning
+ * component is destroyed, surviving mount-point swaps and dialog closes. Render it with
+ * `<Tiptap controller={...} />`.
+ */
+export const createTiptap = (config: TiptapConfig): TiptapController =>
+  new TiptapController(config);

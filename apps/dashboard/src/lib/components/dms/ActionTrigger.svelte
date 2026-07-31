@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TiptapHandle } from "@reintersect/tiptap/svelte";
+  import type { TiptapController } from "@reintersect/tiptap/svelte";
   import type { Editor } from "@tiptap/core";
   import type { Component, Snippet } from "svelte";
   import { cn, Tooltip } from "@reintersect/ui";
@@ -12,7 +12,7 @@
     option?: boolean;
     command?: boolean;
     shift?: boolean;
-    editorRef: TiptapHandle | null;
+    tiptap: TiptapController;
     action?: (editor: Editor) => void;
   }
 
@@ -25,7 +25,7 @@
     command = true,
     shift = false,
     action = () => {},
-    editorRef,
+    tiptap,
   }: Props = $props();
 
   const commandKey = "⌘";
@@ -48,11 +48,7 @@
         class={cn(
           "inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         )}
-        onclick={() => {
-          const editor = editorRef?.get();
-          if (!editor) return;
-          action(editor);
-        }}
+        onclick={() => action(tiptap.editor)}
       >
         <Icon class="size-4" />
       </button>

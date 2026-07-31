@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TiptapHandle } from "@reintersect/tiptap/svelte";
+  import type { TiptapController } from "@reintersect/tiptap/svelte";
   import type { Editor } from "@tiptap/core";
   import Bold from "@lucide/svelte/icons/bold";
   import Code from "@lucide/svelte/icons/code";
@@ -13,10 +13,10 @@
   import StyleToggle from "$lib/components/dms/StyleToggle.svelte";
 
   interface Props {
-    editorRef: TiptapHandle | null;
+    tiptap: TiptapController;
   }
 
-  const { editorRef }: Props = $props();
+  const { tiptap }: Props = $props();
 </script>
 
 <div class="w-full overflow-hidden rounded-t-xl">
@@ -26,7 +26,7 @@
     <StyleToggle
       icon={Bold}
       key="B"
-      {editorRef}
+      {tiptap}
       getActive={(editor) => editor?.isActive("bold")}
       onEnable={({ editor }) => {
         editor.chain().focus().setBold().run();
@@ -40,7 +40,7 @@
     <StyleToggle
       icon={Italic}
       key="I"
-      {editorRef}
+      {tiptap}
       getActive={(editor) => editor?.isActive("italic")}
       onEnable={({ editor }) => {
         editor.chain().focus().setItalic().run();
@@ -55,7 +55,7 @@
       icon={Strikethrough}
       key="X"
       shift
-      {editorRef}
+      {tiptap}
       getActive={(editor) => editor?.isActive("strike")}
       onEnable={({ editor }) => {
         editor.chain().focus().setStrike().run();
@@ -66,13 +66,13 @@
     >
       Strikethrough
     </StyleToggle>
-    <Link {editorRef} />
+    <Link {tiptap} />
     <Separator orientation="vertical" class="my-2 shrink-0" />
     <StyleToggle
       icon={List}
       key="8"
       shift
-      {editorRef}
+      {tiptap}
       getActive={(editor) => editor?.isActive("bulletList")}
       onToggle={({ editor }) => {
         editor.chain().focus().toggleBulletList().run();
@@ -84,7 +84,7 @@
       command
       shift
       key="7"
-      {editorRef}
+      {tiptap}
       getActive={(editor) => editor?.isActive("orderedList")}
       onToggle={({ editor }) => {
         editor.chain().focus().toggleOrderedList().run();
@@ -97,7 +97,7 @@
       command
       shift
       key="C"
-      {editorRef}
+      {tiptap}
       getActive={(editor) => editor?.isActive("code")}
       onEnable={({ editor }) => {
         editor.chain().focus().setCode().run();
@@ -114,7 +114,7 @@
       option
       shift
       key="C"
-      {editorRef}
+      {tiptap}
       getActive={(editor) => editor?.isActive("codeBlock")}
       onToggle={({ editor }) => {
         editor.chain().focus().toggleCodeBlock().run();

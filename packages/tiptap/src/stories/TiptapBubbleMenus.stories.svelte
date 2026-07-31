@@ -47,6 +47,12 @@
   });
 </script>
 
+<script lang="ts">
+  import { createTiptap } from "#svelte/editor/createTiptap.svelte.ts";
+
+  const tiptap = createTiptap({ type: "posts", content: sampleContent });
+</script>
+
 <Story name="Playground">
   <Tooltip.Provider delayDuration={700}>
     <div class="min-h-screen bg-background p-8 text-foreground">
@@ -62,7 +68,7 @@
         </div>
 
         <div class="flex flex-1 rounded-lg border bg-background p-4">
-          <Tiptap type="posts" json={sampleContent} disableDragHandle class="min-h-full flex-1" />
+          <Tiptap controller={tiptap} disableDragHandle class="min-h-full flex-1" />
         </div>
       </div>
     </div>

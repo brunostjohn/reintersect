@@ -29,7 +29,23 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, edi
 
 ## Svelte exports
 
-`@reintersect/tiptap/svelte` exports `Tiptap`, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the upload provider contract, and editor/node option types.
+`@reintersect/tiptap/svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the upload provider contract, and editor/node option types.
+
+## Editor controller
+
+Consumers own the editor through `createTiptap(config)`, called during component init. The editor is constructed synchronously and headlessly (the dashboard is client-only), so `tiptap.editor` is non-null from the first line after creation; `<Tiptap controller={tiptap} />` is only the mount point and carries presentation props (`class`, `compactProse`, `fuckYourPadding`, bubble-menu toggles). The editor survives mount-point swaps and dialog closes — content and undo history persist while detached.
+
+State flows one way: commands go in through `tiptap.editor` (`tiptap.editor.chain().focus().run()`); reactive state comes out through `tiptap.isFocused`, `tiptap.isBlank` (whitespace-trimmed, unlike Tiptap's raw `editor.isEmpty`), and `tiptap.derived(selector, equals?)`, which returns `{ current }` recomputed once per coalesced burst of editor events. The default equality check is shallow for arrays and plain records. Other object values use identity, so provide `equals` when a `Set`, `Map`, `Date`, or class instance has domain-specific equality. Never subscribe to `editor.on(...)` and write Svelte state synchronously from the listener — the browser can emit blur while Svelte reconciles teardown, and rune writes there throw `state_unsafe_mutation`; the controller and `derived()` defer all reactive invalidation to a microtask while keeping reads live. Inside the package, node views and bubble-menu items use the internal `editorDerived` helper for the same guarantee.
+
+Presentation state gates UI; decision points recompute from the live editor: a submit handler checks `getDocStatus(tiptap.editor.state.doc).ready` at the moment of action rather than trusting a `derived` snapshot. `getDocStatus` traverses the live ProseMirror document without serializing it and shares its empty/placeholder classification with the JSON helpers. `config.onContentChangeSync` is the synchronous capture boundary for content (drafts, bound state): it fires in the same call stack as the edit so composers can submit, clear, and close in one turn. Config fields `saveKey`, `scrollMargin`, and `scrollThreshold` are reactive getters; `type`, `editable`, extensions, and `placeholder` are fixed at creation:
+
+```ts
+const tiptap = createTiptap({
+  type: "posts",
+  saveKey: () => `${organizationId}::${memberId}::draft`,
+  scrollMargin: () => (isPhone.current ? keyboardInset + 120 : undefined),
+});
+```
 
 Mention consumers provide one application adapter containing search and image URL resolution. Tiptap owns the editor mechanics, suggestion UI, visuals, hover cards, live Zero queries, target resolution, and navigation; the dashboard owns search credentials and CDN policy:
 
@@ -43,7 +59,7 @@ setMentionAdapter({
 });
 ```
 
-The adapter must be set above the editor so `Tiptap.svelte` can forward its Svelte context into suggestion popups and mention node views. Missing adapter context is an integration error; `useMentionAdapter()` does not return an optional fallback. `imageResolver` converts raw image keys returned by Zero into deploy-specific URLs without duplicating CDN rules inside the package; mention search results provide browser-loadable `imageUrl` values directly. Circle-style emojis are persisted on mention nodes so post and circle visuals survive reloads. Separate person, circle, and post mention components each own one live Zero query, their availability/error state, and navigation from the already-resolved target. Cards receive resolved data and never create parallel target queries. Every mounted post mention also preloads its initial reply page through Zero, so direct click navigation does not depend on the 700 ms hover-card delay. Click and keyboard activation navigate directly to the referenced item; access changes after resolution are handled by the destination’s unavailable state. Every valid mention node carries an explicit `itemType` discriminant, including person mentions (`itemType: "person"`). A missing or null type is malformed data and renders the unsupported error state; it is never silently treated as a person. Unknown non-null types use the same state for forward compatibility.
+The adapter must be set above `createTiptap` so the controller can forward its captured Svelte context into suggestion popups and mention node views. Missing adapter context is an integration error; `useMentionAdapter()` does not return an optional fallback. `imageResolver` converts raw image keys returned by Zero into deploy-specific URLs without duplicating CDN rules inside the package; mention search results provide browser-loadable `imageUrl` values directly. Circle-style emojis are persisted on mention nodes so post and circle visuals survive reloads. Separate person, circle, and post mention components each own one live Zero query, their availability/error state, and navigation from the already-resolved target. Cards receive resolved data and never create parallel target queries. Every mounted post mention also preloads its initial reply page through Zero, so direct click navigation does not depend on the 700 ms hover-card delay. Click and keyboard activation navigate directly to the referenced item; access changes after resolution are handled by the destination’s unavailable state. Every valid mention node carries an explicit `itemType` discriminant, including person mentions (`itemType: "person"`). A missing or null type is malformed data and renders the unsupported error state; it is never silently treated as a person. Unknown non-null types use the same state for forward compatibility.
 
 Server conversion helpers render every mention as `@Label` in Markdown and plain text. Mention types remain structured node attributes in TipTap JSON; they are not encoded into display strings.
 
@@ -101,7 +117,7 @@ Code paste handling is the built-in `codeBlockVSCodeHandler` plugin from `@tipta
 
 ## Clipboard round-trip
 
-Read-only content is rendered by different serializers than the live editor (`MaybeStaticContent` picks the editor, the interactive Svelte renderer, or `renderToHTMLString` per content), so copy/paste fidelity is handled explicitly on both sides:
+Read-only content is rendered by different serializers than the live editor (`MaybeStaticContent` picks the interactive Svelte renderer or `renderToHTMLString` per content), so copy/paste fidelity is handled explicitly on both sides:
 
 - **Copy** — `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses browser re-serialization and stamps HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts`). UI chrome opts out with `data-rei-copy-ignore`; file cards retain a hidden canonical `<file>` node whose title is preserved in plain text. A shared read-only `selectionchange` observer expands partial mention ranges and paints the complete chip. Live editors leave selection ownership to ProseMirror's atomic mention node and node-view selection state. Triple-click selects the surrounding block explicitly to bypass Chromium's inline-flex boundary. Copy repeats mention normalization defensively and replaces avatar/icon subtrees with minimal mention markup. Partially-copied ordered lists keep their `start` value, while selections reaching outside one content container fall through to native copy.
 - **Paste** — the `PasteCleanup` extension (`isomorphic/editorExtensions/pasteCleanup.ts`, registered in the `posts`/`comments`/`messages` presets) is **source-gated**: HTML carrying the Reintersect marker is passed through untouched, external transforms (Google Docs wrappers, Slack paragraph-break spans, heading inline `font-weight`, Word artifacts) run only when their clipboard signature is detected, and unmatched HTML passes through byte-identical. ProseMirror's `data-pm-slice` is deliberately *not* treated as in-app origin — third-party TipTap apps (e.g. Granola) stamp it too. Transforms are DOM-based, never regex-over-HTML, and never touch styled `<span>`s — stock Bold/Italic/Strike/Underline already parse `font-weight`/`font-style`/`text-decoration` inline styles, so styled spans are a formatting signal, not junk. Elements whose parse rules require `data-*` attributes (mentions, emoji, file/image placeholders) are protected from mutation.
@@ -120,7 +136,7 @@ Image elements intentionally keep the browser's native context menu. A displayed
 
 ## Application integration
 
-The Svelte entrypoint uses `@reintersect/zero` and `@reintersect/zero-svelte` for mention visuals, hover-card data, target availability, self-highlighting, and SvelteKit navigation. Interactive mention rendering must sit beneath a Zero provider. Other entrypoints remain free of Svelte and Zero frontend dependencies. Search credentials and image URL resolution stay in the application adapter. Application context—including the rich-content action registry—and Zero contexts reach node views because `Tiptap.svelte` captures ancestor contexts with `getAllContexts()` and `SvelteNodeViewRenderer` forwards them into mounted node views. Static interactive renderers inherit the same registry normally.
+The Svelte entrypoint uses `@reintersect/zero` and `@reintersect/zero-svelte` for mention visuals, hover-card data, target availability, self-highlighting, and SvelteKit navigation. Interactive mention rendering must sit beneath a Zero provider. Other entrypoints remain free of Svelte and Zero frontend dependencies. Search credentials and image URL resolution stay in the application adapter. Application context—including the rich-content action registry—and Zero contexts reach node views because `createTiptap` captures ancestor contexts when it constructs the controller and `SvelteNodeViewRenderer` forwards them into mounted node views. Static interactive renderers inherit the same registry normally.
 
 ## Bubble menu
 
@@ -181,26 +197,9 @@ export const onKeyDown = ({ event }: SuggestionKeyDownProps) => {
 };
 ```
 
-## Debouncing editor events
+## Reactive editor state
 
-`@/svelte/editor/debounce.ts` exports a minimal `debounce(callback, wait)` helper that returns a callable with a `.cancel()` method. Use it for `editor.on("selectionUpdate", ...)`, `editor.on("transaction", ...)`, and other Tiptap event listeners that fire frequently — for example, the bubble menu and heading/list dropdowns.
-
-The shared `useDebounce` from `runed` captures a Svelte `$state` rune locally and is not safe to register directly with Tiptap's event emitter; use this helper instead inside the editor package.
-
-```ts
-import { debounce } from "@/svelte/editor/debounce";
-
-const recomputeMenu = debounce(() => {
-  // read selection, reposition menu
-}, 80);
-
-editor.on("selectionUpdate", recomputeMenu);
-
-onDestroy(() => {
-  recomputeMenu.cancel();
-  editor.off("selectionUpdate", recomputeMenu);
-});
-```
+Use `tiptap.derived(selector, equals?)` in application code and the internal `editorDerived` helper inside the package. They subscribe to the relevant editor events, coalesce bursts into one microtask, dispose subscriptions with their Svelte owner, and avoid unsafe synchronous rune writes during teardown. Submit and keyboard handlers must still read `editor.state` directly because a queued presentation snapshot may not have flushed yet.
 
 ## Keyboard shortcuts
 
