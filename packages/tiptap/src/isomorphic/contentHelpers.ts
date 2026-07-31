@@ -1,11 +1,8 @@
 import type { JSONContent } from "@tiptap/core";
-
-const ACCEPTED_EMPTY_TYPES = ["paragraph", "text", "hardBreak"] as const;
+import { isPlaceholderContentNode, isPotentiallyEmptyContentNode } from "./contentSemantics.ts";
 
 const isEmptyBlock = (block: JSONContent) => {
-  if (!ACCEPTED_EMPTY_TYPES.includes(block.type as (typeof ACCEPTED_EMPTY_TYPES)[number])) {
-    return false;
-  }
+  if (!isPotentiallyEmptyContentNode(block.type)) return false;
 
   if (
     !block.content?.length ||
@@ -106,7 +103,6 @@ export const trimJsonContent = (content: JSONContent) => {
 };
 
 const INTERACTIVE_NODES = ["image", "codeBlock", "file", "mention"] as const;
-const PLACEHOLDER_NODES = ["filePlaceholder", "imagePlaceholder"] as const;
 
 export const hasNode = (
   content: JSONContent | null | undefined,
@@ -129,8 +125,10 @@ export const hasNode = (
 export const hasInteractiveNode = (content: JSONContent | null | undefined) =>
   hasNode(content, INTERACTIVE_NODES);
 
-export const hasPlaceholderNode = (content: JSONContent | null | undefined) =>
-  hasNode(content, PLACEHOLDER_NODES);
+export const hasPlaceholderNode = (content: JSONContent | null | undefined): boolean =>
+  content?.content?.some(
+    (node) => isPlaceholderContentNode(node.type) || hasPlaceholderNode(node),
+  ) ?? false;
 
 export const hasMarks = (
   content: JSONContent | null | undefined,
