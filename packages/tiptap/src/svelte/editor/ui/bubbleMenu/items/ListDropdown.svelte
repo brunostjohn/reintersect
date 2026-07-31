@@ -6,8 +6,7 @@
   import List from "@lucide/svelte/icons/list";
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
   import { cn, Dropdown, toggleVariants } from "@reintersect/ui";
-  import { watch } from "runed";
-  import { debounce } from "#svelte/editor/debounce.ts";
+  import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
 
   interface ListDropdownProps {
     editor: Editor | null;
@@ -30,40 +29,17 @@
 
   let open = $state(false);
   let selectedRange = $state<{ from: number; to: number } | null>(null);
-  let activeType = $state<ListType | null>(null);
-  const activeOption = $derived(options.find((option) => option.type === activeType));
 
-  watch(
-    () => editor,
-    () => {
-      if (!editor) return;
-
-      const updateActiveType = debounce(() => {
-        if (editor.isActive("bulletList")) {
-          activeType = "bulletList";
-          return;
-        }
-
-        if (editor.isActive("orderedList")) {
-          activeType = "orderedList";
-          return;
-        }
-
-        activeType = null;
-      }, 100);
-
-      updateActiveType();
-
-      editor.on("selectionUpdate", updateActiveType);
-      editor.on("transaction", updateActiveType);
-
-      return () => {
-        editor.off("selectionUpdate", updateActiveType);
-        editor.off("transaction", updateActiveType);
-        updateActiveType.cancel();
-      };
+  const activeTypeState = editorDerived({
+    editor: () => editor,
+    selector: (currentEditor): ListType | null => {
+      if (currentEditor.isActive("bulletList")) return "bulletList";
+      if (currentEditor.isActive("orderedList")) return "orderedList";
+      return null;
     },
-  );
+  });
+  const activeType = $derived(activeTypeState.current ?? null);
+  const activeOption = $derived(options.find((option) => option.type === activeType));
 
   const saveEditorSelection = () => {
     const selection = editor?.state.selection;

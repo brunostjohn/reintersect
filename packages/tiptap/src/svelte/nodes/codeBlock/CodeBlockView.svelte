@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
+  import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
   import CodeBlockShell from "./CodeBlockShell.svelte";
 
   const { editor, node, getPos, updateAttributes }: NodeViewProps = $props();
@@ -13,31 +14,15 @@
 
   const codeClass = $derived(language ? `language-${language}` : null);
 
-  let selectionInside = $state(false);
-
-  $effect(() => {
-    const updateSelectionInside = () => {
+  const selectionInside = editorDerived({
+    editor: () => editor,
+    selector: (currentEditor) => {
       const pos = getPos();
-      if (typeof pos !== "number") {
-        selectionInside = false;
-        return;
-      }
-      const { from, to } = editor.state.selection;
-      const contentStart = pos + 1;
-      const contentEnd = pos + node.nodeSize - 1;
-      selectionInside = editor.isFocused && from >= contentStart && to <= contentEnd;
-    };
+      if (typeof pos !== "number") return false;
 
-    updateSelectionInside();
-    editor.on("selectionUpdate", updateSelectionInside);
-    editor.on("focus", updateSelectionInside);
-    editor.on("blur", updateSelectionInside);
-
-    return () => {
-      editor.off("selectionUpdate", updateSelectionInside);
-      editor.off("focus", updateSelectionInside);
-      editor.off("blur", updateSelectionInside);
-    };
+      const { from, to } = currentEditor.state.selection;
+      return currentEditor.isFocused && from >= pos + 1 && to <= pos + node.nodeSize - 1;
+    },
   });
 
   const onLanguageChange = (newLanguage: string | null) => {
@@ -51,7 +36,7 @@
     {lineCount}
     copyText={() => node.textContent}
     onLanguageChange={editor.isEditable ? onLanguageChange : undefined}
-    forceExpand={selectionInside}
+    forceExpand={selectionInside.current}
   >
     <!-- This formatting is load-bearing for codeblock layout. -->
     <pre spellcheck="false"><code data-node-view-content class={codeClass}></code></pre>

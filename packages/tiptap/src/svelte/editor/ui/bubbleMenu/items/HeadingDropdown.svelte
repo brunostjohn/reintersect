@@ -3,8 +3,7 @@
   import Check from "@lucide/svelte/icons/check";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { cn, Dropdown, toggleVariants } from "@reintersect/ui";
-  import { watch } from "runed";
-  import { debounce } from "#svelte/editor/debounce.ts";
+  import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
 
   interface HeadingDropdownProps {
     editor: Editor | null;
@@ -27,46 +26,19 @@
 
   let open = $state(false);
   let selectedRange = $state<{ from: number; to: number } | null>(null);
-  let activeLevel = $state<0 | 1 | 2 | 3>(0);
+
+  const activeLevelState = editorDerived({
+    editor: () => editor,
+    selector: (currentEditor): 0 | 1 | 2 | 3 => {
+      if (currentEditor.isActive("heading", { level: 1 })) return 1;
+      if (currentEditor.isActive("heading", { level: 2 })) return 2;
+      if (currentEditor.isActive("heading", { level: 3 })) return 3;
+      return 0;
+    },
+  });
+  const activeLevel = $derived(activeLevelState.current ?? 0);
   const activeOption = $derived(
     options.find((option) => (option.level ?? 0) === activeLevel) ?? options[0],
-  );
-
-  watch(
-    () => editor,
-    () => {
-      if (!editor) return;
-
-      const updateActiveLevel = debounce(() => {
-        if (editor.isActive("heading", { level: 1 })) {
-          activeLevel = 1;
-          return;
-        }
-
-        if (editor.isActive("heading", { level: 2 })) {
-          activeLevel = 2;
-          return;
-        }
-
-        if (editor.isActive("heading", { level: 3 })) {
-          activeLevel = 3;
-          return;
-        }
-
-        activeLevel = 0;
-      }, 100);
-
-      updateActiveLevel();
-
-      editor.on("selectionUpdate", updateActiveLevel);
-      editor.on("transaction", updateActiveLevel);
-
-      return () => {
-        editor.off("selectionUpdate", updateActiveLevel);
-        editor.off("transaction", updateActiveLevel);
-        updateActiveLevel.cancel();
-      };
-    },
   );
 
   const applyTextStyle = (option: TextStyleOption) => {

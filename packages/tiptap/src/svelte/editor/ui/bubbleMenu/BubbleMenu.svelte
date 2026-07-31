@@ -2,8 +2,7 @@
   import type { Editor } from "@tiptap/core";
   import { Separator } from "@reintersect/ui";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
-  import { watch } from "runed";
-  import { debounce } from "#svelte/editor/debounce.ts";
+  import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
   import {
     Blockquote,
     Bold,
@@ -25,16 +24,6 @@
   const { editor }: Props = $props();
 
   let menuElement: HTMLDivElement | null = $state(null);
-  let activeMarks = $state({
-    blockquote: false,
-    bold: false,
-    code: false,
-    codeBlock: false,
-    italic: false,
-    strike: false,
-    underline: false,
-    link: false,
-  });
 
   const focusableSelector = [
     "button:not(:disabled)",
@@ -96,36 +85,19 @@
     return hasLink;
   };
 
-  watch(
-    () => editor,
-    () => {
-      if (!editor) return;
-
-      const updateActiveMarks = debounce(() => {
-        activeMarks = {
-          blockquote: editor.isActive("blockquote"),
-          bold: editor.isActive("bold"),
-          code: editor.isActive("code"),
-          codeBlock: editor.isActive("codeBlock"),
-          italic: editor.isActive("italic"),
-          strike: editor.isActive("strike"),
-          underline: editor.isActive("underline"),
-          link: selectionContainsLink(),
-        };
-      }, 100);
-
-      updateActiveMarks();
-
-      editor.on("selectionUpdate", updateActiveMarks);
-      editor.on("transaction", updateActiveMarks);
-
-      return () => {
-        editor.off("selectionUpdate", updateActiveMarks);
-        editor.off("transaction", updateActiveMarks);
-        updateActiveMarks.cancel();
-      };
-    },
-  );
+  const activeMarks = editorDerived({
+    editor: () => editor,
+    selector: (currentEditor) => ({
+      blockquote: currentEditor.isActive("blockquote"),
+      bold: currentEditor.isActive("bold"),
+      code: currentEditor.isActive("code"),
+      codeBlock: currentEditor.isActive("codeBlock"),
+      italic: currentEditor.isActive("italic"),
+      strike: currentEditor.isActive("strike"),
+      underline: currentEditor.isActive("underline"),
+      link: selectionContainsLink(),
+    }),
+  });
 </script>
 
 <div
@@ -138,14 +110,14 @@
   class="flex rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-2 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
 >
   <HeadingDropdown {editor} />
-  <Bold {editor} pressed={activeMarks.bold} />
-  <Italic {editor} pressed={activeMarks.italic} />
-  <Strike {editor} pressed={activeMarks.strike} />
-  <Underline {editor} pressed={activeMarks.underline} />
-  <Link {editor} pressed={activeMarks.link} />
-  <Blockquote {editor} pressed={activeMarks.blockquote} />
-  <InlineCode {editor} pressed={activeMarks.code} />
-  <CodeBlock {editor} pressed={activeMarks.codeBlock} />
+  <Bold {editor} pressed={activeMarks.current.bold} />
+  <Italic {editor} pressed={activeMarks.current.italic} />
+  <Strike {editor} pressed={activeMarks.current.strike} />
+  <Underline {editor} pressed={activeMarks.current.underline} />
+  <Link {editor} pressed={activeMarks.current.link} />
+  <Blockquote {editor} pressed={activeMarks.current.blockquote} />
+  <InlineCode {editor} pressed={activeMarks.current.code} />
+  <CodeBlock {editor} pressed={activeMarks.current.codeBlock} />
   <ListDropdown {editor} />
   <Separator orientation="vertical" class="mx-1 h-7" />
   <ClearFormatting {editor} />
