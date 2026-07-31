@@ -13,7 +13,9 @@ definitions, dependencies, retry policy, resource lifecycle, and tests Effect-na
 - `src/lib/jobs/createJob.ts` — job factory, worker stream, resource lifecycle, and defaults.
 - `src/lib/jobs/types.ts` — definition, payload, and scheduling types.
 - `src/lib/jobs/externalServiceResilience.ts` — shared external-service resilience policy.
+- `src/cronsList.ts` — declarative recurring-job registry.
 - `src/jobsList.ts` — complete registered job set.
+- `src/services/cronScheduler.ts` — startup preservation, upsert, and stale reconciliation.
 - `src/exports/services/backgroundJobs.ts` — backend scheduling capability.
 - `src/testFixtures/backgroundJobs.ts` — scheduling fixture and test layer.
 
@@ -121,6 +123,60 @@ yield* backgroundJobs("record-user-signup-in-marketing", {
 - Preserve causality: do not run dependent side effects concurrently merely because they are slow.
 - Use stable job IDs for queue deduplication only when the operation defines a stable logical key.
 - Do not claim queue deduplication makes the underlying side effect exactly once.
+- Keep each BullMQ delivery as an independent trace. Do not put Sentry parent context in job data,
+  and preserve `telemetry.omitContext` on every enqueue so requests, retries, and recurring runs do
+  not become one long trace. Construct autorun workers under OpenTelemetry's root context so their
+  asynchronous loops cannot retain the acquisition or layer span. A layer may trace bounded worker
+  acquisition, but never wrap its full lifetime or `Effect.never` in a span. Correlate across the
+  queue with job and mutation identifiers.
+
+## Schedule a job on a cron
+
+Register the job normally, then add a typed entry to `src/cronsList.ts`. Use a stable scheduler ID,
+the registry's declarative schedule helper, a minimal payload, and per-run retry options when the
+operation is idempotent. The helper must derive both the Effect `Cron` value and BullMQ's pattern
+from the same schedule inputs.
+
+`CronSchedulerLive` preserves schedulers whose schedule and template configuration are unchanged
+and upserts only absent or changed schedulers.
+Never blindly upsert an unchanged BullMQ scheduler: its overriding upsert can replace an overdue
+pending occurrence with the next future tick and defeat downtime catch-up. Reconciliation also
+removes scheduler IDs that are no longer declared for each queue. Never bypass that stale sweep:
+deleting, renaming, or moving a registry entry without reconciliation leaves the old Redis
+scheduler active.
+
+BullMQ owns timing and persists the next delayed run through worker restarts. The job retains
+ordinary at-least-once execution and retry semantics. Scheduled jobs must therefore be idempotent,
+and replicas must not add separate timer or deduplication coordination around
+`upsertJobScheduler`.
+
+Treat the registry as authoritative for the worker revision that reconciles it. A superseded
+revision must not restart after a newer revision has reconciled, or the two registry versions can
+remove and restore each other's schedules. Deployments that cannot guarantee that ordering need a
+single deploy-time reconciliation owner with revision fencing.
+
+Scheduled runs may create or update a Sentry Cron Monitor by sending inline configuration with the
+real in-progress check-in. Never provision one by emitting an artificial successful check-in: it
+records work that did not run and can change missed-run state. Use Sentry's authenticated Monitor
+API or infrastructure-as-code when coverage must exist before the first scheduled execution.
+
+One scheduled occurrence owns one Sentry check-in across its BullMQ retry budget. Persist the
+check-in ID with the queued job before running the first attempt, leave it in progress after a
+recoverable attempt failure, and finish it `ok` when any attempt succeeds or `error` only when the
+attempt budget is exhausted. Report each failed attempt through ordinary errors, logs, and its own
+trace; do not turn recoverable attempts into separate failed Cron occurrences.
+
+Check-in ID persistence is part of starting a monitored cron attempt, not best-effort telemetry.
+If that Redis update fails, close the check-in as an error and fail before running business logic so
+an untracked attempt cannot escape. Cron registry backoffs are limited to BullMQ's fixed and
+exponential strategies. An `UnrecoverableError` is terminal even when attempts remain; job
+definitions do not receive the BullMQ `Job`, so they must not call `discard()` or add a custom `-1`
+backoff path behind the registry's retry model.
+
+Keep local monitor exercises in the registry's local-development subset, give them a monitor slug
+that cannot collide with a deployed schedule, and mark only that cron metadata for local check-ins.
+Never enable every deployed cron monitor in local development: Sentry monitor slugs are shared
+project configuration and local check-ins would pollute production monitoring.
 
 ### Schedule conditionally after a Zero commit
 

@@ -11,7 +11,9 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | --- | --- |
 | `src/index.ts` | Entrypoint. Starts health server and worker layers. |
 | `src/instrument.ts` | Sentry and OpenTelemetry initialization. |
+| `src/cronsList.ts` | Declarative scheduled-job registry. |
 | `src/jobsList.ts` | Registered jobs. |
+| `src/services/cronScheduler.ts` | Startup reconciliation for BullMQ job schedulers. |
 | `src/notificationsList.ts` | Registered notification handlers. |
 | `src/lib/jobs/createJob.ts` | Job definition helper. |
 | `src/lib/notifications` | Notification creation helpers. |
@@ -26,6 +28,11 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 - `DeletedFileCleanup`
 - `OnboardUserInMarketing`
 - `PendingFileCleanup`
+- `QueuePushNotificationDismissals`
+- `ReindexCirclesInMeilisearch`
+- `ReindexCommentsInMeilisearch`
+- `ReindexMembersInMeilisearch`
+- `ReindexPostsInMeilisearch`
 - `RecomputeTopCommenters`
 - `RecordTrialStatusInMarketing`
 - `RecordUserAcceptedInviteInMarketing`
@@ -52,6 +59,35 @@ The indices use foreign-key hydration for member, circle, and post display data.
 Marketing/lifecycle jobs feed Loops to drive onboarding, activation, trial, and conversion emails. See `/architecture/marketing` for the full signal-to-campaign contract.
 
 External-service jobs should wrap outbound calls with `withExternalServiceResilience` from `src/lib/jobs`. The helper applies the shared exponential retry, 20 second timeout, and final failure logging used by marketing and Resend-backed email jobs.
+
+Every BullMQ delivery starts an independent worker trace. Producers do not copy Sentry parent context into job data, every single and bulk enqueue sets `telemetry.omitContext`, and autorun worker loops start under OpenTelemetry's root context. This prevents consumers from retaining producer, scheduler, worker-acquisition, or layer context. A bounded acquisition span ends after worker construction; no span wraps the worker layer's lifetime. This applies to registered jobs, notifications, cron occurrences, and retries. Use the job and mutation identifiers for cross-boundary correlation; do not turn an asynchronous queue lifecycle into one long parent trace.
+
+## Scheduled cron jobs
+
+`src/cronsList.ts` is the source of truth for recurring jobs. Each entry points to an ordinary registered job and declares a stable scheduler ID, a typed `dailyAt` schedule, a payload, and optional per-run BullMQ options. The helper constructs the Effect `Cron` value and the five-field pattern BullMQ requires from the same hour, minute, and IANA timezone.
+
+The nightly registry runs the four Meilisearch reindexes at 15-minute intervals from `21:00` through `21:45`, all in `America/Los_Angeles`.
+
+At startup, `CronSchedulerLive` inspects the schedulers already stored on every registered job queue. It preserves an unchanged scheduler—including an overdue pending occurrence—and upserts only absent or changed configuration. This distinction is required because BullMQ's overriding upsert can replace the pending occurrence with the next future tick. The reconciler also removes scheduler IDs that are no longer declared for that queue; otherwise Redis continues producing a deleted or renamed schedule indefinitely.
+
+Nightly reindexes get six total attempts with one-minute exponential backoff and jitter. The five retry delays span roughly 31 minutes, so a short dependency outage does not consume the entire retry budget in a few seconds.
+
+Each reindex batch waits up to ten minutes for its Meilisearch task. This keeps the workflow bounded while allowing queued OpenAI embedding work substantially longer than the one-minute incremental-write default.
+
+Local development replaces the deployed registry with the intentionally empty `localDevelopmentCrons` registry, so a local worker never registers production cron jobs. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
+
+BullMQ owns schedule timing. It materializes the next delayed job in Redis, so a pending run survives worker deploys and downtime and executes after a worker returns. Scheduling is at least once and does not backfill every missed interval.
+
+The registry is authoritative for the worker revision that reconciles it. During a rolling deploy, do not restart a superseded revision after the new revision has reconciled: different registry revisions can otherwise restore or remove each other's schedules. Platforms that cannot guarantee this ordering should run reconciliation from a single deploy-time owner with revision fencing.
+
+To add a scheduled job:
+
+1. Define and register the job through `src/jobsList.ts`.
+2. Add its schedule to `src/cronsList.ts` with a stable scheduler ID and `dailyAt` declaration.
+3. Keep the job idempotent and put retry options on the cron entry.
+4. Add registry and reconciliation tests, including stale-scheduler cleanup.
+
+The first attempt of an actual scheduled run sends an in-progress Sentry check-in with inline monitor configuration, creating or updating its Cron Monitor. Its check-in ID is persisted with the BullMQ job and reused across retries. That persistence must succeed before business logic starts; otherwise the check-in closes as an error and the attempt fails without doing partially monitored work. Recoverable attempt failures remain visible as errors and failed attempt traces while the Cron occurrence stays in progress; eventual success reports `ok`, and exhausted retries or an explicit BullMQ `UnrecoverableError` report `error`. Registry backoffs are limited to BullMQ's fixed and exponential strategies, and cron handlers cannot access `Job.discard()`, so terminality stays aligned with the monitor lifecycle. Do not bootstrap a monitor with an artificial successful check-in: that records work that never ran and can alter missed-run state. If a new schedule needs missed-run coverage before its first execution, provision the monitor separately through Sentry's authenticated Monitor API or infrastructure-as-code. Axiom receives scheduler reconciliation logs and job-specific structured summaries.
 
 ## Registered notifications
 

@@ -20,7 +20,7 @@ const makeLayer = <
   ...options
 }: MakeJobWorkerOptions<Id, Fields, Errors, Dependencies>) =>
   Layer.scopedDiscard(
-    makeJobWorker({ id, payload, run, ...options }).pipe(Effect.withSpan(`worker.${id}.makeLayer`)),
+    makeJobWorker({ id, payload, run, ...options }).pipe(Effect.withSpan(`worker.${id}.acquire`)),
   );
 
 const makeClient = Effect.fn("worker.makeClient")(function* <

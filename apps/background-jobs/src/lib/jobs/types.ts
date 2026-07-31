@@ -22,8 +22,6 @@ export interface WorkerData<Fields extends Schema.Struct.Fields> {
   payload: Schema.Schema.Type<Schema.Struct<Fields>>;
   id: string;
   timestamp: number;
-  sentryTrace: string;
-  sentryBaggage: string;
   jobId: string;
   mutationId?: string;
   cron?: CronJobMetadata;

@@ -7,6 +7,7 @@ import { Worker } from "bullmq";
 import { BullMQOtel } from "bullmq-otel";
 import { Effect, Option, type Schema } from "effect";
 import { CreateWorkerError } from "#exports/errors/index";
+import { runInRootTraceContext } from "#services/workerTraceContext";
 import { createJobProcessor, processQueuedJob } from "./processor";
 
 export const makeJobWorker = Effect.fn("worker.make")(function* <
@@ -27,15 +28,18 @@ export const makeJobWorker = Effect.fn("worker.make")(function* <
   return yield* Effect.acquireRelease(
     Effect.try({
       try: () =>
-        new Worker(`background-jobs#job-{${id}}`, processor, {
-          // @ts-expect-error - BullMQ and the shared Redis client expose different unions.
-          connection: redisClient.getConnection,
-          concurrency: 10,
-          removeOnComplete: { count: 1000 },
-          removeOnFail: { count: 5000 },
-          telemetry: new BullMQOtel(`background-jobs-${id}`),
-          ...options,
-        }),
+        runInRootTraceContext(
+          () =>
+            new Worker(`background-jobs#job-{${id}}`, processor, {
+              // @ts-expect-error - BullMQ and the shared Redis client expose different unions.
+              connection: redisClient.getConnection,
+              concurrency: 10,
+              removeOnComplete: { count: 1000 },
+              removeOnFail: { count: 5000 },
+              telemetry: new BullMQOtel(`background-jobs-${id}`),
+              ...options,
+            }),
+        ),
       catch: (error) => new CreateWorkerError({ originalError: Option.fromNullable(error) }),
     }),
     (worker) => Effect.promise(() => worker.close()),

@@ -62,6 +62,8 @@ Dashboard uses the backend Sentry tunnel to reduce ad blocker interference.
 
 Long-running realtime-activity fibers must not inherit the request span that created them. Each invalidation, broker flush, self-heal, and viewing refresh starts an independent root span, which is exported normally to both Sentry and Axiom and ends with that unit of work. This prevents completed background spans from accumulating beneath a long-lived WebSocket or broker parent.
 
+BullMQ deliveries follow the same lifecycle rule. Each registered job, notification, and retry attempt gets its own trace. Producers omit trace context from queue data, every single and bulk enqueue sets BullMQ's `telemetry.omitContext`, and autorun workers start under the root OpenTelemetry context so acquisition and layer spans cannot become multi-run parents. Job and mutation identifiers provide correlation across that boundary. A scheduled occurrence keeps one Sentry Cron check-in across its retry attempts: failed attempts emit ordinary error telemetry, while the monitor finishes green on eventual success and red only after terminal failure.
+
 ## MCP instrumentation
 
 `apps/mcp/src/lib/sentryMcpMiddleware.ts` wraps MCP tool/resource/prompt calls in spans and annotates method, tool, resource, prompt, session, request args, result error state, and result content counts.
