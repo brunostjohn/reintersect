@@ -1,168 +1,24 @@
 import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
-  MeiliIndexDocument,
-  MeiliIndexName,
   MembersIndexDocument,
   PostsIndexDocument,
 } from "#types/index";
-import { Config, Effect, Option, Redacted, Schedule } from "effect";
+import { Config, Duration, Effect, Option, Redacted, Schedule } from "effect";
+import { type KeysQuery, Meilisearch, type Task } from "meilisearch";
 import {
-  type DocumentsDeletionQuery,
-  type DocumentsIds,
-  type EnqueuedTask,
-  type Index,
-  type KeysQuery,
-  Meilisearch,
-  type Task,
-} from "meilisearch";
-import {
-  MeilisearchAddDocumentCause,
-  MeilisearchAddDocumentsCause,
-  MeilisearchDeleteDocumentCause,
   MeilisearchError,
   MeilisearchGetKeysCause,
-  MeilisearchUpdateDocumentCause,
-  MeilisearchUpdateDocumentsCause,
   MeilisearchWaitForTaskCause,
 } from "#errors/index";
+import { createMeilisearchIndexEffects } from "./meilisearchIndex";
 
-const MEILISEARCH_TASK_WAIT_TIMEOUT_MS = 60_000;
+export {
+  createMeilisearchIndexEffects,
+  type MeilisearchIndexEffects,
+} from "./meilisearchIndex";
 
-export interface MeilisearchIndexEffects<TIndexDocument extends MeiliIndexDocument> {
-  addDocument: (document: TIndexDocument) => Effect.Effect<EnqueuedTask, MeilisearchError>;
-  addDocuments: (documents: TIndexDocument[]) => Effect.Effect<EnqueuedTask, MeilisearchError>;
-  deleteDocument: (documentId: string) => Effect.Effect<EnqueuedTask, MeilisearchError>;
-  deleteDocuments: (
-    params: DocumentsDeletionQuery | DocumentsIds,
-  ) => Effect.Effect<EnqueuedTask, MeilisearchError>;
-  updateDocument: (
-    document: Partial<TIndexDocument>,
-  ) => Effect.Effect<EnqueuedTask, MeilisearchError>;
-  updateDocuments: (
-    documents: Partial<TIndexDocument>[],
-  ) => Effect.Effect<EnqueuedTask, MeilisearchError>;
-}
-
-export const createMeilisearchIndexEffects = <TIndexDocument extends MeiliIndexDocument>(
-  index: Index<TIndexDocument>,
-  indexName: MeiliIndexName,
-): MeilisearchIndexEffects<TIndexDocument> => ({
-  addDocument: (document: TIndexDocument) =>
-    Effect.tryPromise({
-      try: async () => await index.addDocuments([document], { primaryKey: "id" }),
-      catch: (error) =>
-        new MeilisearchError({
-          cause: new MeilisearchAddDocumentCause({
-            originalError: Option.some(error),
-            message: `Failed to add document ${document.id} to index ${indexName}`,
-          }),
-        }),
-    }).pipe(
-      Effect.withSpan("meilisearch.addDocument"),
-      Effect.tap(() =>
-        Effect.annotateCurrentSpan({
-          documentId: document.id,
-          indexUid: index.uid,
-          indexName: indexName,
-        }),
-      ),
-    ),
-  addDocuments: (documents: TIndexDocument[]) =>
-    Effect.tryPromise({
-      try: async () => await index.addDocuments(documents, { primaryKey: "id" }),
-      catch: (error) =>
-        new MeilisearchError({
-          cause: new MeilisearchAddDocumentsCause({
-            originalError: Option.some(error),
-            message: `Failed to add documents to index ${indexName}`,
-          }),
-        }),
-    }).pipe(
-      Effect.withSpan("meilisearch.addDocuments"),
-      Effect.tap(() =>
-        Effect.annotateCurrentSpan({
-          documentIds: documents.map((document) => document.id),
-          indexUid: index.uid,
-          indexName: indexName,
-        }),
-      ),
-    ),
-  deleteDocument: (documentId: string) =>
-    Effect.tryPromise({
-      try: async () => await index.deleteDocument(documentId),
-      catch: (error) =>
-        new MeilisearchError({
-          cause: new MeilisearchDeleteDocumentCause({
-            originalError: Option.some(error),
-            message: `Failed to delete document ${documentId} from index ${indexName}`,
-          }),
-        }),
-    }).pipe(
-      Effect.withSpan("meilisearch.deleteDocument"),
-      Effect.tap(() =>
-        Effect.annotateCurrentSpan({
-          documentId: documentId,
-          indexUid: index.uid,
-          indexName: indexName,
-        }),
-      ),
-    ),
-  deleteDocuments: (params) =>
-    Effect.tryPromise({
-      try: async () => await index.deleteDocuments(params),
-      catch: (error) =>
-        new MeilisearchError({
-          cause: new MeilisearchDeleteDocumentCause({
-            originalError: Option.some(error),
-            message: `Failed to delete documents from index ${indexName}`,
-          }),
-        }),
-    }).pipe(
-      Effect.withSpan("meilisearch.deleteDocuments"),
-      Effect.tap(() => Effect.annotateCurrentSpan({ indexUid: index.uid, indexName })),
-    ),
-  updateDocument: (document: Partial<TIndexDocument>) =>
-    Effect.tryPromise({
-      try: async () => await index.updateDocuments([document], { primaryKey: "id" }),
-      catch: (error) =>
-        new MeilisearchError({
-          cause: new MeilisearchUpdateDocumentCause({
-            originalError: Option.some(error),
-            message: `Failed to update document ${document.id} in index ${indexName}`,
-          }),
-        }),
-    }).pipe(
-      Effect.withSpan("meilisearch.updateDocument"),
-      Effect.tap(() =>
-        Effect.annotateCurrentSpan({
-          documentId: document.id,
-          indexUid: index.uid,
-          indexName: indexName,
-        }),
-      ),
-    ),
-  updateDocuments: (documents: Partial<TIndexDocument>[]) =>
-    Effect.tryPromise({
-      try: async () => await index.updateDocuments(documents, { primaryKey: "id" }),
-      catch: (error) =>
-        new MeilisearchError({
-          cause: new MeilisearchUpdateDocumentsCause({
-            originalError: Option.some(error),
-            message: `Failed to update documents in index ${indexName}`,
-          }),
-        }),
-    }).pipe(
-      Effect.withSpan("meilisearch.updateDocuments"),
-      Effect.tap(() =>
-        Effect.annotateCurrentSpan({
-          documentIds: documents.map((document) => document.id),
-          indexUid: index.uid,
-          indexName: indexName,
-        }),
-      ),
-    ),
-});
+const MEILISEARCH_TASK_WAIT_TIMEOUT = Duration.minutes(1);
 
 export class MeilisearchService extends Effect.Service<MeilisearchService>()(
   "@reintersect/backend/meilisearch/MeilisearchService",
@@ -201,7 +57,6 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         commentsIndex,
         "comments",
       );
-
       return {
         getKeys: Effect.fn("meilisearch.getKeys")(function* (params: KeysQuery) {
           return yield* Effect.tryPromise({
@@ -215,7 +70,10 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
               }),
           });
         }),
-        waitForTask: Effect.fn("meilisearch.waitForTask")(function* (taskUid: number) {
+        waitForTask: Effect.fn("meilisearch.waitForTask")(function* (
+          taskUid: number,
+          timeout: Duration.DurationInput = MEILISEARCH_TASK_WAIT_TIMEOUT,
+        ) {
           const getTask = Effect.tryPromise({
             try: (signal) => meilisearch.tasks.getTask(taskUid, { signal }),
             catch: (error) =>
@@ -236,7 +94,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
               until: (currentTask) =>
                 currentTask.status !== "enqueued" && currentTask.status !== "processing",
             }),
-            Effect.timeout(MEILISEARCH_TASK_WAIT_TIMEOUT_MS),
+            Effect.timeout(timeout),
             Effect.catchTag(
               "TimeoutException",
               (error) =>

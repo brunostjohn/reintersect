@@ -11,6 +11,7 @@ import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
   MeiliIndexDocument,
+  MeiliIndexName,
   MembersIndexDocument,
   PostsIndexDocument,
 } from "#types/index";
@@ -32,6 +33,11 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
     getPosts: Effect.Effect<IndexDocuments<PostsIndexDocument>>;
     getComments: Effect.Effect<IndexDocuments<CommentsIndexDocument>>;
     getWaitedTaskUids: Effect.Effect<number[]>;
+    getDocumentIds: (indexName: MeiliIndexName) => Effect.Effect<ReadonlyArray<string>>;
+    setDocumentIds: (
+      indexName: MeiliIndexName,
+      documentIds: ReadonlyArray<string>,
+    ) => Effect.Effect<void>;
   }
 >() {}
 
@@ -43,50 +49,89 @@ const fakeEnqueuedTask: EnqueuedTask = {
   enqueuedAt: new Date().toISOString(),
 };
 
-const createTestIndexEffects = <T extends MeiliIndexDocument>(
-  getDocs: Effect.Effect<IndexDocuments<T>>,
-): MeilisearchIndexEffects<T> => ({
-  addDocument: (document: T) =>
+interface CreateTestIndexEffectsOptions<T extends MeiliIndexDocument> {
+  readonly getDocs: Effect.Effect<IndexDocuments<T>>;
+  readonly indexName: MeiliIndexName;
+  readonly meilisearch: Context.Tag.Service<MeilisearchTest>;
+}
+
+const createTestIndexEffects = <T extends MeiliIndexDocument>({
+  getDocs,
+  indexName,
+  meilisearch,
+}: CreateTestIndexEffectsOptions<T>): MeilisearchIndexEffects<T> => {
+  const addDocumentIds = (documentIds: ReadonlyArray<string>) =>
     Effect.gen(function* () {
-      const docs = yield* getDocs;
-      docs.added.push(document);
-      return fakeEnqueuedTask;
-    }),
-  addDocuments: (documents: T[]) =>
+      const currentIds = yield* meilisearch.getDocumentIds(indexName);
+      yield* meilisearch.setDocumentIds(indexName, [...new Set([...currentIds, ...documentIds])]);
+    });
+  const removeDocumentIds = (documentIds: ReadonlyArray<string>) =>
     Effect.gen(function* () {
-      const docs = yield* getDocs;
-      docs.added.push(...documents);
-      return fakeEnqueuedTask;
-    }),
-  deleteDocument: (documentId: string) =>
-    Effect.gen(function* () {
-      const docs = yield* getDocs;
-      docs.deleted.push(documentId);
-      return fakeEnqueuedTask;
-    }),
-  deleteDocuments: (params: DocumentsDeletionQuery | DocumentsIds) =>
-    Effect.gen(function* () {
-      const docs = yield* getDocs;
-      if (Array.isArray(params)) {
-        docs.deleted.push(...params.map(String));
-      } else {
-        docs.deletedByFilter.push(params);
-      }
-      return fakeEnqueuedTask;
-    }),
-  updateDocument: (document: Partial<T>) =>
-    Effect.gen(function* () {
-      const docs = yield* getDocs;
-      docs.updated.push(document);
-      return fakeEnqueuedTask;
-    }),
-  updateDocuments: (documents: Partial<T>[]) =>
-    Effect.gen(function* () {
-      const docs = yield* getDocs;
-      docs.updated.push(...documents);
-      return fakeEnqueuedTask;
-    }),
-});
+      const removedIds = new Set(documentIds);
+      const currentIds = yield* meilisearch.getDocumentIds(indexName);
+      yield* meilisearch.setDocumentIds(
+        indexName,
+        currentIds.filter((id) => !removedIds.has(id)),
+      );
+    });
+
+  return {
+    addDocument: (document: T) =>
+      Effect.gen(function* () {
+        const docs = yield* getDocs;
+        docs.added.push(document);
+        yield* addDocumentIds([document.id]);
+        return fakeEnqueuedTask;
+      }),
+    addDocuments: (documents: T[]) =>
+      Effect.gen(function* () {
+        const docs = yield* getDocs;
+        docs.added.push(...documents);
+        yield* addDocumentIds(documents.map((document) => document.id));
+        return fakeEnqueuedTask;
+      }),
+    deleteDocument: (documentId: string) =>
+      Effect.gen(function* () {
+        const docs = yield* getDocs;
+        docs.deleted.push(documentId);
+        yield* removeDocumentIds([documentId]);
+        return fakeEnqueuedTask;
+      }),
+    deleteDocuments: (params: DocumentsDeletionQuery | DocumentsIds) =>
+      Effect.gen(function* () {
+        const docs = yield* getDocs;
+        if (Array.isArray(params)) {
+          const documentIds = params.map(String);
+          docs.deleted.push(...documentIds);
+          yield* removeDocumentIds(documentIds);
+        } else {
+          docs.deletedByFilter.push(params);
+        }
+        return fakeEnqueuedTask;
+      }),
+    listDocumentIdsPage: (offset: number) =>
+      meilisearch.getDocumentIds(indexName).pipe(
+        Effect.map((documentIds) => ({
+          ids: documentIds.slice(offset, offset + 1000),
+          limit: 1000,
+          offset,
+          total: documentIds.length,
+        })),
+      ),
+    updateDocument: (document: Partial<T>) =>
+      Effect.gen(function* () {
+        const docs = yield* getDocs;
+        docs.updated.push(document);
+        return fakeEnqueuedTask;
+      }),
+    updateDocuments: (documents: Partial<T>[]) =>
+      Effect.gen(function* () {
+        const docs = yield* getDocs;
+        docs.updated.push(...documents);
+        return fakeEnqueuedTask;
+      }),
+  };
+};
 
 const createIndexDocuments = <T extends MeiliIndexDocument>(): IndexDocuments<T> => ({
   added: [],
@@ -103,6 +148,7 @@ const MeilisearchTestLive = Layer.effect(
     const posts = createIndexDocuments<PostsIndexDocument>();
     const comments = createIndexDocuments<CommentsIndexDocument>();
     const waitedTaskUids: number[] = [];
+    const documentIds = new Map<MeiliIndexName, ReadonlyArray<string>>();
 
     return {
       getMembers: Effect.succeed(members),
@@ -110,6 +156,12 @@ const MeilisearchTestLive = Layer.effect(
       getPosts: Effect.succeed(posts),
       getComments: Effect.succeed(comments),
       getWaitedTaskUids: Effect.succeed(waitedTaskUids),
+      getDocumentIds: (indexName: MeiliIndexName) =>
+        Effect.sync(() => documentIds.get(indexName) ?? []),
+      setDocumentIds: (indexName: MeiliIndexName, ids: ReadonlyArray<string>) =>
+        Effect.sync(() => {
+          documentIds.set(indexName, ids);
+        }),
     };
   }),
 );
@@ -134,10 +186,26 @@ const MeilisearchTestService = Layer.effect(
         waitedTaskUids.push(taskUid);
         return undefined;
       }),
-      members: createTestIndexEffects(meili.getMembers),
-      circles: createTestIndexEffects(meili.getCircles),
-      posts: createTestIndexEffects(meili.getPosts),
-      comments: createTestIndexEffects(meili.getComments),
+      members: createTestIndexEffects({
+        getDocs: meili.getMembers,
+        indexName: "members",
+        meilisearch: meili,
+      }),
+      circles: createTestIndexEffects({
+        getDocs: meili.getCircles,
+        indexName: "circles",
+        meilisearch: meili,
+      }),
+      posts: createTestIndexEffects({
+        getDocs: meili.getPosts,
+        indexName: "posts",
+        meilisearch: meili,
+      }),
+      comments: createTestIndexEffects({
+        getDocs: meili.getComments,
+        indexName: "comments",
+        meilisearch: meili,
+      }),
     };
   }),
 );

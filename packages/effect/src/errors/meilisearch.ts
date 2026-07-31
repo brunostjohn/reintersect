@@ -28,6 +28,13 @@ export class MeilisearchDeleteDocumentCause extends Schema.TaggedError<Meilisear
   message: Schema.String,
 }) {}
 
+export class MeilisearchListDocumentIdsCause extends Schema.TaggedError<MeilisearchListDocumentIdsCause>(
+  "MeilisearchListDocumentIdsCause",
+)("MeilisearchListDocumentIdsCause", {
+  originalError: Schema.Option(Schema.Any),
+  message: Schema.String,
+}) {}
+
 export class MeilisearchUpdateDocumentCause extends Schema.TaggedError<MeilisearchUpdateDocumentCause>(
   "MeilisearchUpdateDocumentCause",
 )("MeilisearchUpdateDocumentCause", {
@@ -63,6 +70,7 @@ export type AnyMeilisearchCause =
   | MeilisearchAddDocumentCause
   | MeilisearchAddDocumentsCause
   | MeilisearchDeleteDocumentCause
+  | MeilisearchListDocumentIdsCause
   | MeilisearchUpdateDocumentCause
   | MeilisearchUpdateDocumentsCause
   | MeilisearchGetKeysCause
@@ -72,6 +80,7 @@ export const AnyMeilisearchCause = Schema.Union(
   MeilisearchAddDocumentCause,
   MeilisearchAddDocumentsCause,
   MeilisearchDeleteDocumentCause,
+  MeilisearchListDocumentIdsCause,
   MeilisearchUpdateDocumentCause,
   MeilisearchUpdateDocumentsCause,
   MeilisearchGetKeysCause,
