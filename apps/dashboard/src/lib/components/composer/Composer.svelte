@@ -27,11 +27,14 @@
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { composerState, composerTeam } from "$lib/components/composer/composerState.svelte";
+  import SimilarConversations from "$lib/components/composer/SimilarConversations.svelte";
+  import { createSimilarConversationsSearch } from "$lib/components/composer/similarConversationsSearch.svelte";
   import TeamSelector from "$lib/components/composer/TeamSelector.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { dev, testIdProps } from "$lib/utils";
 
   let open = $state(false);
+  let hasOpenedComposer = $state(false);
   let lastHandledOpen = false;
   let ignoreNextComposerClose = false;
   const isPhone = new IsPhone();
@@ -87,6 +90,7 @@
 
     lastHandledOpen = nextOpen;
     if (nextOpen) {
+      hasOpenedComposer = true;
       void handleInitTasks();
     } else {
       handleExitTasks();
@@ -184,6 +188,15 @@
     }
   };
 
+  // Do not search restored drafts until the desktop composer has been visible.
+  const similarConversations = createSimilarConversationsSearch({
+    title: titleEditor,
+    content: contentEditor,
+    teamId: () => selectedCircle?.id,
+    enabled: () => hasOpenedComposer && !isPhone.current,
+    auth,
+  });
+
   const titleHasContent = titleEditor.derived((editor) => !getDocStatus(editor.state.doc).isEmpty);
   const contentReady = contentEditor.derived((editor) => getDocStatus(editor.state.doc).ready);
   const isSubmittable = $derived(
@@ -265,6 +278,21 @@
     contentEditor.editor.commands.attachFile();
   };
 
+  const handleSimilarConversationOpen = (event: MouseEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+
+    ignoreNextComposerClose = true;
+    composerState.open = false;
+  };
+
   const handleEmojiSelect = ({ skins: [{ native }] }: Emoji) => {
     contentEditor.editor.chain().focus().insertContent(native).run();
     emojiPickerOpen = false;
@@ -310,7 +338,7 @@
   <Dialog.Root bind:open onOpenChange={handleOpenChange}>
     <Dialog.Content
       hideClose
-      class="top-[50%] w-[min(calc(100vw-2rem),48rem)] max-w-none gap-2 p-3 sm:rounded-xl"
+      class="top-[50%] max-h-[calc(100dvh-2rem)] w-[min(calc(100vw-2rem),48rem)] max-w-none gap-2 overflow-y-auto p-3 sm:rounded-xl"
     >
       <Dialog.Close
         class="absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -364,6 +392,12 @@
     {/if}
   </div>
   {#if !mobile}
+    <SimilarConversations
+      hits={similarConversations.hits}
+      refreshFailed={similarConversations.refreshFailed}
+      teamId={selectedCircle?.id}
+      onOpenConversation={handleSimilarConversationOpen}
+    />
     <div class="flex w-full flex-row items-center justify-between gap-2">
       <div class="flex items-center gap-1">
         <button

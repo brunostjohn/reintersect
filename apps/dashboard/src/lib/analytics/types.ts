@@ -88,6 +88,24 @@ export interface FrontendAnalyticsEventProperties {
     filter: SearchFilter;
     result_count: number;
   };
+  similar_conversations_shown: {
+    circle_id?: string;
+    result_count: number;
+    results: readonly {
+      post_id: string;
+      post_circle_id: string;
+      rank: number;
+      weighted_ranking_score?: number;
+    }[];
+  };
+  similar_conversation_opened: {
+    circle_id?: string;
+    post_id: string;
+    post_circle_id: string;
+    rank: number;
+    result_count: number;
+    weighted_ranking_score?: number;
+  };
   zero_closed_shown: {
     connection_state: "closed";
     reason?: string;
