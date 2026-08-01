@@ -6,7 +6,7 @@
     UPLOAD_PROVIDER_CONTEXT_KEY,
     type UploadProviderContext,
   } from "@reintersect/tiptap/svelte";
-  import { Effect, Fiber } from "effect";
+  import { Effect, Fiber, Runtime } from "effect";
   import { setContext } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { DASHBOARD_URL } from "$lib/constants";
@@ -30,12 +30,14 @@
     mutationKey: ["uploadFile"],
     mutationFn: Effect.fnUntraced(function* ({ file, abortSignal }: UploadPayload) {
       const client = yield* APIClient;
+      const runtime = yield* Effect.runtime();
+
       const payload = new FormData();
       payload.append("file", file, sanitizeFileName(file.name));
       const fiber = yield* Effect.fork(client.Files.upload({ payload }));
 
       abortSignal?.addEventListener("abort", () => {
-        Effect.runFork(Fiber.interrupt(fiber));
+        Runtime.runFork(runtime)(Fiber.interrupt(fiber));
       });
 
       return yield* Fiber.join(fiber);
