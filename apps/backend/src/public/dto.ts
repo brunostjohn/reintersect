@@ -68,6 +68,7 @@ export const toReintersectCircle = Effect.fn("reintersectApi.dto.circle")(functi
   return yield* validateResponse(ReintersectCircleSchema, {
     id: row.id,
     name: row.name,
+    description: row.description,
     emoji: row.emoji,
     slug: row.slug,
     imageUrl: imageUrl ?? null,

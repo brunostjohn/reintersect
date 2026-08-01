@@ -5,7 +5,7 @@ import { convertToText } from "@reintersect/tiptap/utils";
 import { Array, Effect, pipe } from "effect";
 import { object, widget } from "mcp-use/server";
 import { z } from "zod";
-import { createEffectTool } from "@/lib";
+import { activeCircleMembershipWhere, createEffectTool } from "@/lib";
 import { returnWidget } from "@/utils";
 
 const PAGE_SIZE = 20;
@@ -44,18 +44,12 @@ export const GetConversationReplies = createEffectTool(
     const circle = yield* db.team.findUniqueOrThrow({
       where: {
         id: circleId,
-        teamMembers: {
-          some: {
-            member: {
-              userId: userId,
-              organizationId: workspaceId,
-            },
-          },
-        },
+        ...activeCircleMembershipWhere({ userId, workspaceId }),
       },
       select: {
         id: true,
         name: true,
+        description: true,
         emoji: true,
         slug: true,
       },
@@ -68,14 +62,7 @@ export const GetConversationReplies = createEffectTool(
         id: conversationId,
         team: {
           id: circleId,
-          teamMembers: {
-            some: {
-              member: {
-                userId: userId,
-                organizationId: workspaceId,
-              },
-            },
-          },
+          ...activeCircleMembershipWhere({ userId, workspaceId }),
         },
       },
     });
@@ -88,14 +75,7 @@ export const GetConversationReplies = createEffectTool(
           post: {
             team: {
               id: circleId,
-              teamMembers: {
-                some: {
-                  member: {
-                    userId: userId,
-                    organizationId: workspaceId,
-                  },
-                },
-              },
+              ...activeCircleMembershipWhere({ userId, workspaceId }),
             },
           },
         },

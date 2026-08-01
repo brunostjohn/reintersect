@@ -64,6 +64,10 @@ export const ReintersectNonBlankStringSchema = Schema.String.pipe(
     message: () => "Expected a non-blank string",
   }),
 );
+/** Schema for a non-blank circle description. */
+export const ReintersectCircleDescriptionSchema = ReintersectNonBlankStringSchema.pipe(
+  Schema.maxLength(500),
+);
 export const ReintersectNonNegativeIntegerSchema = Schema.Number.pipe(
   Schema.int(),
   Schema.nonNegative(),

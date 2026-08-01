@@ -5,6 +5,7 @@ import { Array, Effect, Option } from "effect";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
 const CIRCLE_SEARCH_SELECT = {
+  description: true,
   emoji: true,
   id: true,
   image: true,
@@ -24,6 +25,7 @@ const buildCircleDocument = Effect.fn("meilisearch.buildCircleDocument")(functio
   return {
     id: circle.id,
     name: circle.name,
+    description: circle.description,
     emoji: circle.emoji,
     slug: circle.slug,
     image,

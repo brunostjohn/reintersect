@@ -36,6 +36,7 @@ const propSchema = z.object({
   circle: z.object({
     id: z.string(),
     name: z.string(),
+    description: z.string().nullable(),
     emoji: z.string(),
     slug: z.string(),
   }),

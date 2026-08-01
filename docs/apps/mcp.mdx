@@ -23,7 +23,7 @@ description: "Reference for apps/mcp: mcp-use server, tools, widgets, auth, runt
 | Tool | Arguments | Notes |
 | --- | --- | --- |
 | `get-workspaces` | `returnWidget` | Reads user workspaces, resolves logos, marks the Redis-backed last workspace, and can return a widget. |
-| `get-circles` | `workspaceId`, `returnWidget` | Lists circles for a workspace. |
+| `get-circles` | `workspaceId`, `returnWidget` | Lists circles and their nullable descriptions for a workspace. |
 | `get-conversations` | `workspaceId`, `circleId`, `cursor`, `returnWidget` | Lists conversations in pages of `20`. |
 | `get-conversation-contents` | `workspaceId`, `circleId`, `conversationId`, `returnWidget` | Returns one conversation body and reply count. |
 | `get-conversation-replies` | `workspaceId`, `circleId`, `conversationId`, `cursor`, `returnWidget` | Lists replies in pages of `20`. |

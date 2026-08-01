@@ -55,6 +55,7 @@ test("async client exercises the compact customer API", async ({
 
   const circle = resultData(await client.circles.get({ slug: publicApiGraph.circleSlug }));
   expect(circle).toMatchObject({
+    description: "SDK integration testing and examples",
     emoji: "🧪",
     id: publicApiGraph.circleId,
     slug: publicApiGraph.circleSlug,

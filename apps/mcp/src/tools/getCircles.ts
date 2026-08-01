@@ -2,7 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Effect } from "effect";
 import { object, widget } from "mcp-use/server";
 import z from "zod";
-import { createEffectTool } from "@/lib";
+import { activeCircleMembershipWhere, createEffectTool } from "@/lib";
 import { returnWidget } from "@/utils";
 
 export const GetCircles = createEffectTool(
@@ -26,18 +26,19 @@ export const GetCircles = createEffectTool(
 
     const circles = yield* db.team
       .findMany({
-        where: {
-          teamMembers: {
-            some: {
-              member: {
-                userId: userId,
-                organizationId: workspaceId,
-              },
-            },
-          },
-        },
+        where: activeCircleMembershipWhere({ userId, workspaceId }),
       })
-      .pipe(Effect.map(Array.map(({ id, name, emoji, slug }) => ({ id, name, emoji, slug }))));
+      .pipe(
+        Effect.map(
+          Array.map(({ id, name, description, emoji, slug }) => ({
+            id,
+            name,
+            description,
+            emoji,
+            slug,
+          })),
+        ),
+      );
 
     return yield* Effect.if(returnWidget, {
       onTrue: () =>

@@ -1,17 +1,16 @@
 <script lang="ts">
-  import Bell from "@lucide/svelte/icons/bell";
-  import BellOff from "@lucide/svelte/icons/bell-off";
+  import Copy from "@lucide/svelte/icons/copy";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Settings from "@lucide/svelte/icons/settings";
   import UserPlus from "@lucide/svelte/icons/user-plus";
-  import { Dropdown, Tooltip } from "@reintersect/ui";
-  import { mutators, queries } from "@reintersect/zero";
+  import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
-  import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { useZeroQuery } from "$lib/components/zero";
   import { useCirclePermissions } from "$lib/hooks";
-  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { standardErrorHandler } from "$lib/utils";
 
   interface Props {
     slug: string;
@@ -25,68 +24,44 @@
 
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
   const isPublic = $derived(thisCircleQuery.current?.visibility === "public");
-  const subscribed = $derived(circlePermissions.member?.subscribed);
+  const canAddMembers = $derived(canEdit && thisCircleQuery.current?.visibility === "private");
 
-  const z = useZero();
-
-  const handleSubscribeToggle = async (event: Event) => {
-    event.preventDefault();
-    event.stopPropagation();
-
-    const { client, server } = subscribed
-      ? z.mutate(mutators.teamMember.unsubscribe({ teamSlug: slug }))
-      : z.mutate(mutators.teamMember.subscribe({ teamSlug: slug }));
-
-    try {
-      await client;
-    } catch (e) {
-      standardErrorHandler("Failed to update subscription", e);
-    }
-
-    server.catch(standardErrorHandlerFactory("Failed to update subscription"));
+  const copyCircleLink = () => {
+    void copyTextToClipboard(page.url.href).catch((error) => {
+      standardErrorHandler("Failed to copy circle link", error);
+    });
   };
 </script>
 
-{#if canEdit && !isPublic}
-  <Dropdown.Item onSelect={() => openAddMembersDialog(slug)}>
+{#if canAddMembers}
+  <DropdownContextMenu.Item onSelect={() => openAddMembersDialog(slug)}>
     <UserPlus class="mr-2 size-4" />
-    <span>Add Members</span>
-  </Dropdown.Item>
+    <span>Add members</span>
+  </DropdownContextMenu.Item>
 {/if}
-
-<Dropdown.Item onSelect={handleSubscribeToggle}>
-  {#if subscribed}
-    <BellOff class="mr-2 size-4" />
-    <span>Unsubscribe</span>
-  {:else}
-    <Bell class="mr-2 size-4" />
-    <span>Subscribe</span>
-  {/if}
-</Dropdown.Item>
 
 {#if canEdit}
-  <Tooltip.Root>
-    <Tooltip.Trigger>
-      {#snippet child({ props: tooltipProps })}
-        <div {...tooltipProps}>
-          <Dropdown.Item
-            onSelect={() =>
-              goto(`/settings/circle/${slug}`, {
-                state: { settingsReturnMeToUrl: page.url.pathname },
-              })}
-          >
-            <Settings class="mr-2 size-4" />
-            <span>Settings</span>
-          </Dropdown.Item>
-        </div>
-      {/snippet}
-    </Tooltip.Trigger>
-  </Tooltip.Root>
+  <DropdownContextMenu.Item
+    onSelect={() => {
+      void goto(`/settings/circle/${slug}`, {
+        state: { settingsReturnMeToUrl: page.url.pathname },
+      });
+    }}
+  >
+    <Settings class="mr-2 size-4" />
+    <span>Edit circle</span>
+  </DropdownContextMenu.Item>
 {/if}
 
+<DropdownContextMenu.Item onSelect={copyCircleLink}>
+  <Copy class="mr-2 size-4" />
+  <span>Copy link</span>
+</DropdownContextMenu.Item>
+
 {#if !isPublic}
-  <Dropdown.Item class="text-destructive" onSelect={() => onLeaveRequest?.()}>
+  <DropdownContextMenu.Separator />
+  <DropdownContextMenu.Item destructive onSelect={() => onLeaveRequest?.()}>
     <LogOut class="mr-2 size-4" />
-    <span>Leave Circle</span>
-  </Dropdown.Item>
+    <span>Leave circle</span>
+  </DropdownContextMenu.Item>
 {/if}

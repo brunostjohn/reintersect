@@ -1,11 +1,10 @@
 <script lang="ts">
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { Button, Tooltip } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { standardErrorHandler, standardErrorHandlerFactory, testIdProps } from "$lib/utils";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
     teamSlug: string;
@@ -16,69 +15,50 @@
   const teamMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug }));
 
   const subscribed = $derived(teamMemberQuery.current?.subscribed);
-
-  const Icon = $derived(subscribed ? Bell : BellOff);
-  const ariaLabel = $derived(subscribed ? "Unsubscribe from circle" : "Subscribe to circle");
+  const actionLabel = $derived(
+    subscribed
+      ? "Turn off notifications for new posts in this circle"
+      : "Turn on notifications for new posts in this circle",
+  );
   const z = useZero();
   let isPending = $state(false);
-  const handleClick = async () => {
+
+  const toggleSubscription = async () => {
     const { client, server } = subscribed
-      ? z.mutate(
-          mutators.teamMember.unsubscribe({
-            teamSlug,
-          }),
-        )
-      : z.mutate(
-          mutators.teamMember.subscribe({
-            teamSlug,
-          }),
-        );
+      ? z.mutate(mutators.teamMember.unsubscribe({ teamSlug }))
+      : z.mutate(mutators.teamMember.subscribe({ teamSlug }));
 
     try {
       isPending = true;
       await client;
     } catch (error) {
-      standardErrorHandler("Failed to subscribe to team", error);
+      standardErrorHandler("Failed to update circle notifications", error);
     } finally {
       isPending = false;
     }
 
-    server.catch(standardErrorHandlerFactory("Failed to subscribe to team"));
+    server.catch(standardErrorHandlerFactory("Failed to update circle notifications"));
   };
 </script>
 
-<Tooltip.Root delayDuration={700}>
+<Tooltip.Root delayDuration={300}>
   <Tooltip.Trigger>
-    {#snippet child({ props })}
+    {#snippet child({ props: _triggerProps })}
       <Button
-        {...props}
-        variant="outline"
+        {..._triggerProps}
+        variant="ghost"
+        class="size-11 p-0 text-muted-foreground hover:text-foreground sm:size-8"
         disabled={!teamMemberQuery.current || isPending}
-        onclick={handleClick}
-        aria-label={ariaLabel}
+        aria-label={actionLabel}
+        onclick={toggleSubscription}
       >
-        {#if !teamMemberQuery.current || isPending}
-          <LoaderCircle class="animate-spin" />
+        {#if subscribed}
+          <Bell class="size-[15px]" />
         {:else}
-          <Icon />
+          <BellOff class="size-[15px]" />
         {/if}
       </Button>
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content class="max-w-48">
-    <p class="mb-1 text-sm font-semibold">
-      {#if subscribed}
-        You're subscribed to this circle.
-      {:else}
-        You're not subscribed to this circle.
-      {/if}
-    </p>
-    <p class="text-xs">
-      {#if subscribed}
-        You'll be notified when there's a new post here.
-      {:else}
-        You won't be notified when there's a new post here.
-      {/if}
-    </p>
-  </Tooltip.Content>
+  <Tooltip.Content><p>{actionLabel}</p></Tooltip.Content>
 </Tooltip.Root>

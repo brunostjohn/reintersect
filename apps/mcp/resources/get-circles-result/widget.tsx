@@ -8,6 +8,7 @@ const propSchema = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
+      description: z.string().nullable(),
       emoji: z.string(),
       slug: z.string(),
     }),
@@ -38,11 +39,12 @@ const CirclesSkeleton = () =>
 
 interface CircleProps {
   name: string;
+  description: string | null;
   emoji: string;
   slug: string;
 }
 
-const Circle: FC<CircleProps> = ({ name, emoji, slug }) => {
+const Circle: FC<CircleProps> = ({ name, description, emoji, slug }) => {
   const {
     openExternal,
     props: { orgId },
@@ -57,7 +59,10 @@ const Circle: FC<CircleProps> = ({ name, emoji, slug }) => {
       className="flex items-center justify-start gap-2"
     >
       <div className="w-6 h-6 bg-muted rounded-sm flex items-center justify-center">{emoji}</div>
-      <p className="text-sm font-medium">{name}</p>
+      <div className="min-w-0 text-left">
+        <p className="text-sm font-medium">{name}</p>
+        {description && <p className="text-xs text-muted-foreground line-clamp-2">{description}</p>}
+      </div>
     </button>
   );
 };
@@ -73,7 +78,13 @@ const GetCirclesResult: FC = () => {
             <CirclesSkeleton />
           ) : (
             props?.circles?.map((circle) => (
-              <Circle key={circle.id} name={circle.name} emoji={circle.emoji} slug={circle.slug} />
+              <Circle
+                key={circle.id}
+                name={circle.name}
+                description={circle.description}
+                emoji={circle.emoji}
+                slug={circle.slug}
+              />
             ))
           )}
         </div>

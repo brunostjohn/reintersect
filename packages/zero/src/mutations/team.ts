@@ -6,6 +6,12 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { AlreadyExistsException } from "#effect/errors";
 
+export const TEAM_DESCRIPTION_MAX_LENGTH = 500;
+
+export const CircleDescriptionSchema = Schema.NullOr(
+  Schema.Trim.pipe(Schema.maxLength(TEAM_DESCRIPTION_MAX_LENGTH)),
+);
+
 const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryone")(function* (
   teamId: string,
   orgId: string,
@@ -27,9 +33,9 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
 
   const toReactivate = pipe(
     activeOrgMembers,
-    Array.filterMap((m) =>
+    Array.filterMap((member) =>
       pipe(
-        HashMap.get(existingByMemberId, m.id),
+        HashMap.get(existingByMemberId, member.id),
         Option.filter(({ disabled }) => disabled),
         Option.map(({ id }) => ({
           id,
@@ -43,10 +49,10 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
 
   const toInsert = pipe(
     activeOrgMembers,
-    Array.filter((m) => !HashMap.has(existingByMemberId, m.id)),
-    Array.map((m) => ({
+    Array.filter((member) => !HashMap.has(existingByMemberId, member.id)),
+    Array.map((member) => ({
       id: createId(),
-      memberId: m.id,
+      memberId: member.id,
       teamId,
       disabled: false,
       role: "member" as const,
@@ -118,6 +124,37 @@ export const teamClientMutators = {
       yield* provisionTeamMembersForEveryone(teamId, orgId).pipe(
         Effect.when(() => visibility === "public"),
       );
+    }),
+  ),
+  updateDescription: defineEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+      description: CircleDescriptionSchema,
+    }),
+    Effect.fn("team.updateDescription.client")(function* ({
+      args: { id, description },
+      ctx: { memberId },
+    }) {
+      const tx = yield* TransactionService;
+
+      yield* tx
+        .run(
+          builder.team
+            .where("id", "=", id)
+            .whereExists("teamMembers", (q) =>
+              q
+                .where("memberId", "=", memberId)
+                .where("disabled", "=", false)
+                .where("role", "IN", ["owner", "admin"]),
+            )
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* tx.mutate.team.update({
+        id,
+        description: description || null,
+      });
     }),
   ),
   delete: defineEffectMutator(
@@ -207,7 +244,6 @@ export const teamClientMutators = {
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
-      const now = yield* Clock.currentTimeMillis;
 
       yield* tx
         .run(

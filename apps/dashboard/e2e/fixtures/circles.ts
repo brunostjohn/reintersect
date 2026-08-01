@@ -220,18 +220,16 @@ export const subscribeToCircle = async ({ page, slug }: SubscribeToCircleOptions
   await expect(page).toHaveURL(`/circles/${slug}`);
   await expect(page.locator("#team-wrapper")).toBeVisible({ timeout: 30_000 });
 
-  await page.locator("#team-wrapper").getByRole("button", { name: "More actions" }).click();
+  const subscribeButton = page.getByRole("button", {
+    name: "Turn on notifications for new posts in this circle",
+  });
+  const unsubscribeButton = page.getByRole("button", {
+    name: "Turn off notifications for new posts in this circle",
+  });
 
-  const subscribeMenuItem = page.getByRole("menuitem", { name: /^Subscribe$/ });
-  const unsubscribeMenuItem = page.getByRole("menuitem", { name: /^Unsubscribe$/ });
+  await expect(subscribeButton.or(unsubscribeButton)).toBeVisible({ timeout: 10_000 });
 
-  await expect(subscribeMenuItem.or(unsubscribeMenuItem)).toBeVisible({ timeout: 10_000 });
-
-  if (await subscribeMenuItem.isVisible()) {
-    await subscribeMenuItem.click();
-  } else {
-    await page.keyboard.press("Escape");
-  }
+  if (await subscribeButton.isVisible()) await subscribeButton.click();
 
   // Wait for Zero to sync
   await page.waitForTimeout(1000);
@@ -244,10 +242,16 @@ interface UnsubscribeFromCircleOptions {
 
 export const unsubscribeFromCircle = async ({ page, slug }: UnsubscribeFromCircleOptions) => {
   await expect(page).toHaveURL(`/circles/${slug}`);
-  const btn = page.getByRole("button", { name: "Unsubscribe from circle" });
-  await expect(btn).toBeVisible();
-  await btn.click();
-  await expect(page.getByRole("button", { name: "Subscribe to circle" })).toBeVisible();
+  const unsubscribeButton = page.getByRole("button", {
+    name: "Turn off notifications for new posts in this circle",
+  });
+  await expect(unsubscribeButton).toBeVisible();
+  await unsubscribeButton.click();
+  await expect(
+    page.getByRole("button", {
+      name: "Turn on notifications for new posts in this circle",
+    }),
+  ).toBeVisible();
 
   // Wait for Zero to sync
   await page.waitForTimeout(1000);
@@ -264,11 +268,11 @@ export const leaveCircle = async ({ page, slug }: LeaveCircleOptions) => {
 
   const team = page.locator("#team-wrapper");
   await expect(team).toBeVisible();
-  const moreActionsButton = team.getByRole("button", { name: "More actions" });
+  const moreActionsButton = team.getByRole("button", { name: "More circle actions" });
   await expect(moreActionsButton).toBeVisible();
   await moreActionsButton.click();
 
-  const leaveMenuItem = page.getByRole("menuitem", { name: "Leave Circle" });
+  const leaveMenuItem = page.getByRole("menuitem", { name: "Leave circle" });
   await expect(leaveMenuItem).toBeVisible();
   await leaveMenuItem.click();
 

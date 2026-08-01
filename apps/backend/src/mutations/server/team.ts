@@ -4,7 +4,7 @@ import { AnalyticsService } from "@reintersect/effect/services";
 import { assert, defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { teamClientMutators } from "@reintersect/zero/mutations";
+import { CircleDescriptionSchema, teamClientMutators } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, Schema } from "effect";
 import emojiRegex from "emoji-regex";
 import { scheduleActivation } from "#marketing/scheduling";
@@ -127,6 +127,16 @@ export const teamServerMutators = {
       );
 
       yield* invalidateMeilisearchTokens(Array.map(affectedMembers, ({ memberId }) => memberId));
+    }),
+  ),
+  updateDescription: defineServerEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+      description: CircleDescriptionSchema,
+    }),
+    Effect.fn("team.updateDescription.server")(function* ({ args: { id, description }, ctx }) {
+      yield* teamClientMutators.updateDescription.effect({ args: { id, description }, ctx });
+      yield* defer(scheduleCircleSync(id));
     }),
   ),
   delete: defineServerEffectMutator(

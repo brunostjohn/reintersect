@@ -35,8 +35,10 @@ test.describe("Circle roles", () => {
     const team = testUserPage.locator("#team-wrapper");
     await expect(team.getByText(name, { exact: true })).toBeVisible();
 
-    await expect(team.getByRole("button", { name: /Add members/i })).toHaveCount(0);
-    await expect(team.getByTestId("circleEditSettingsTrigger")).toHaveCount(0);
+    await expect(team.getByRole("button", { name: /Add member/i })).toHaveCount(0);
+    await team.getByRole("button", { name: "More circle actions" }).click();
+    await expect(testUserPage.getByRole("menuitem", { name: "Add members" })).toHaveCount(0);
+    await expect(testUserPage.getByRole("menuitem", { name: "Edit circle" })).toHaveCount(0);
 
     await testUserPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
     await expect(testUserPage).toHaveURL(`/circles/${slug}`);
@@ -74,7 +76,8 @@ test.describe("Circle roles", () => {
     const team = testUserPage.locator("#team-wrapper");
     await expect(team.getByText(name, { exact: true })).toBeVisible();
 
-    const editCircleButton = team.getByTestId("circleEditSettingsTrigger");
+    await team.getByRole("button", { name: "More circle actions" }).click();
+    const editCircleButton = testUserPage.getByRole("menuitem", { name: "Edit circle" });
     await expect(editCircleButton).toBeVisible();
     await editCircleButton.click();
     await expect(testUserPage).toHaveURL(`/settings/circle/${slug}`);
@@ -112,7 +115,7 @@ test.describe("Circle roles", () => {
     const team = testUserPage.locator("#team-wrapper");
     await expect(team.getByText(name, { exact: true })).toBeVisible();
 
-    const addMembersButton = team.getByRole("button", { name: /Add members/i });
+    const addMembersButton = team.getByRole("button", { name: /Add member/i });
     await expect(addMembersButton).toBeVisible();
     await addMembersButton.click();
 
@@ -162,8 +165,9 @@ test.describe("Circle roles", () => {
 
     const team = testUserPage.locator("#team-wrapper");
     await expect(team.getByText(name, { exact: true })).toBeVisible();
-    await expect(team.getByRole("button", { name: /Add members/i })).toHaveCount(0);
-    await expect(team.getByTestId("circleEditSettingsTrigger")).toHaveCount(0);
+    await expect(team.getByRole("button", { name: /Add member/i })).toHaveCount(0);
+    await team.getByRole("button", { name: "More circle actions" }).click();
+    await expect(testUserPage.getByRole("menuitem", { name: "Edit circle" })).toHaveCount(0);
 
     await deleteCircle();
   });
@@ -207,7 +211,8 @@ test.describe("Circle roles", () => {
     await testUserPage.reload({ waitUntil: "load" });
 
     const team = testUserPage.locator("#team-wrapper");
-    const editButton = team.getByTestId("circleEditSettingsTrigger");
+    await team.getByRole("button", { name: "More circle actions" }).click();
+    const editButton = testUserPage.getByRole("menuitem", { name: "Edit circle" });
     await expect(editButton).toBeVisible();
 
     // Clean up — new owner deletes the circle
@@ -241,7 +246,8 @@ test.describe("Circle roles", () => {
     await testUserPage.reload({ waitUntil: "load" });
 
     const team = testUserPage.locator("#team-wrapper");
-    const editButton = team.getByTestId("circleEditSettingsTrigger");
+    await team.getByRole("button", { name: "More circle actions" }).click();
+    const editButton = testUserPage.getByRole("menuitem", { name: "Edit circle" });
     await expect(editButton).toBeVisible();
 
     // Clean up — new owner deletes the circle

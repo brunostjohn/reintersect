@@ -50,6 +50,7 @@ const createGraph = Effect.gen(function* () {
       emoji: "🧪",
       id: circleId,
       name: `SDK E2E ${token}`,
+      description: "SDK integration testing and examples",
       orgId: REINTERSECT_ORG_ID,
       slug: circleSlug,
       teamMembers: {

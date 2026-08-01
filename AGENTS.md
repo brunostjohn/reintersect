@@ -106,8 +106,9 @@ Correct stale instructions in the same change when they materially affect future
   public boundary requires it; prefer restructuring the implementation over casts that force the
   desired type.
 - Keep production files near 200 lines. More than 250 lines is a decomposition gate unless the
-  file is generated, a test, or a backend route module that co-locates one static HTTP resource
-  group. Route files may be longer so handlers stay together, but handler orchestration must remain
+  file is generated, a test, a backend route module that co-locates one static HTTP resource group,
+  or a Zero mutator module that co-locates one static resource group. HTTP route and Zero mutator
+  resource files may be longer so their operations stay together, but orchestration must remain
   linear and compose smaller domain operations. A readable long query is acceptable; mixed domain
   logic, utilities, and deeply nested control flow are not. Split by cohesive responsibility, not
   arbitrary line ranges.

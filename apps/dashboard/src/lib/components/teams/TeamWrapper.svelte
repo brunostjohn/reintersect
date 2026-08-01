@@ -1,21 +1,18 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { Snippet } from "svelte";
-  import Pencil from "@lucide/svelte/icons/pencil";
+  import type { Attachment } from "svelte/attachments";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Sticker from "@lucide/svelte/icons/sticker";
-  import { Button, Separator, Tooltip } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
-  import { goto } from "$app/navigation";
-  import { page } from "$app/state";
-  import { useAuthContext } from "$lib/components/authGuard/context";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
-  import InviteTrigger from "$lib/components/teams/InviteTrigger.svelte";
+  import MobileCircleDescription from "$lib/components/teams/MobileCircleDescription.svelte";
   import TeamSidebar from "$lib/components/teams/TeamSidebar.svelte";
   import TeamSkeleton from "$lib/components/teams/TeamSkeleton.svelte";
   import TeamSubscribeToggle from "$lib/components/teams/TeamSubscribeToggle.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useCirclePermissions } from "$lib/hooks";
-  import { getRedirectUrl, testIdProps } from "$lib/utils";
+  import { getRedirectUrl } from "$lib/utils";
 
   interface Props {
     teamSlug: string;
@@ -24,8 +21,6 @@
   }
 
   const { teamSlug: slug, children, child }: Props = $props();
-
-  const auth = useAuthContext();
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
 
@@ -38,66 +33,120 @@
   );
 
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
+  let descriptionExpanded = $state(false);
+  let hasDescriptionOverflow = $state(false);
+  const collapsedDescriptionInteractionClass = $derived(
+    hasDescriptionOverflow ? "cursor-pointer hover:text-foreground/80" : "cursor-default",
+  );
 
-  const openCircleSettings = () => {
-    void goto(`/settings/circle/${slug}`, {
-      state: { settingsReturnMeToUrl: page.url.pathname },
-    });
+  const toggleDescription = () => {
+    if (hasDescriptionOverflow) descriptionExpanded = !descriptionExpanded;
   };
+
+  const observeDescriptionOverflow =
+    (content: string): Attachment<HTMLButtonElement> =>
+    (element) => {
+      if (!content) return;
+
+      const updateOverflow = () => {
+        if (descriptionExpanded) return;
+
+        const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
+        const isOverflowing = element.scrollHeight > lineHeight + 1;
+
+        hasDescriptionOverflow = isOverflowing;
+      };
+
+      const resizeObserver = new ResizeObserver(updateOverflow);
+      resizeObserver.observe(element);
+      updateOverflow();
+
+      return () => resizeObserver.disconnect();
+    };
 </script>
 
 {#if thisCircleQuery.current}
-  {@const { emoji, name, teamMembers, visibility } = thisCircleQuery.current}
+  {@const { description, emoji, name, teamMembers, visibility } = thisCircleQuery.current}
   <div
     class="relative mx-auto w-full max-w-screen-xl bg-background p-4 pb-4 sm:p-6 lg:p-8 lg:pb-4 desktop:pt-4"
     id="team-wrapper"
   >
     <div
-      class="relative aspect-[3_/_1] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:to-background after:content-[''] sm:aspect-[44_/_9]"
+      class="relative aspect-[3_/_1] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-45% after:to-background after:content-[''] sm:aspect-[44_/_9]"
     >
       <img src={bannerUrl} alt="{slug}'s banner" class="h-full w-full object-cover" loading="eager">
     </div>
 
-    <div class="relative -top-8 mx-2 sm:-top-12 sm:mx-6">
-      <p class="mb-2 text-5xl sm:text-6xl xl:text-7xl">{emoji}</p>
-      <div class="flex items-center gap-2">
-        <p class="mr-auto min-w-0 truncate text-2xl font-bold sm:text-3xl xl:text-4xl">{name}</p>
-        {#if canEdit}
-          {#if visibility === "private"}
-            <div class="hidden md:block">
-              <InviteTrigger {slug} />
-            </div>
+    <div class="relative z-10 -mt-[1.6667%] pt-0.5 sm:-mt-[1.0227%]">
+      <div class="flex min-h-11 items-start justify-between gap-3 sm:min-h-8 sm:gap-8">
+        <div
+          class="flex min-w-0 flex-1 items-baseline gap-x-2.5 pl-2 sm:min-h-8 sm:flex-wrap sm:gap-x-3 sm:gap-y-1 sm:pl-3"
+        >
+          <span
+            class="shrink-0 text-[26px] leading-none sm:order-1 sm:text-[28px]"
+            aria-hidden="true"
+          >
+            {emoji}
+          </span>
+          <h1
+            class="min-w-0 flex-1 break-words text-[21px] font-semibold leading-tight tracking-[-0.02em] text-foreground sm:order-1 sm:flex-none sm:shrink-0 sm:whitespace-nowrap sm:text-[22px] sm:leading-none"
+          >
+            {name}
+          </h1>
+          {#if description}
+            <span
+              class={descriptionExpanded
+                ? "order-2 hidden text-[13px] leading-[1.6] text-border"
+                : "order-2 hidden text-[13px] leading-[1.6] text-border sm:inline"}
+              aria-hidden="true"
+              >|</span
+            >
+            <button
+              type="button"
+              {@attach observeDescriptionOverflow(description)}
+              class={`hidden min-w-0 overflow-hidden whitespace-pre-wrap rounded-sm text-left text-[13px] leading-[1.6] [-webkit-box-orient:vertical] [text-wrap:pretty] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:[display:-webkit-box] ${descriptionExpanded ? "order-4 w-full max-w-full flex-[1_0_100%] cursor-pointer pt-0.5 text-foreground/80 [-webkit-line-clamp:6]" : `order-3 max-w-[520px] flex-1 text-muted-foreground [-webkit-line-clamp:1] ${collapsedDescriptionInteractionClass}`}`}
+              aria-expanded={hasDescriptionOverflow ? descriptionExpanded : undefined}
+              disabled={!hasDescriptionOverflow}
+              onclick={hasDescriptionOverflow ? toggleDescription : undefined}
+            >
+              {description}
+            </button>
+            {#if hasDescriptionOverflow}
+              <button
+                type="button"
+                class={`hidden size-[22px] shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex ${descriptionExpanded ? "order-3 self-center" : "order-4 self-end"}`}
+                aria-expanded={descriptionExpanded}
+                aria-label={descriptionExpanded
+                  ? "Collapse circle description"
+                  : "Expand circle description"}
+                onclick={toggleDescription}
+              >
+                <ChevronDown class={`size-3.5 ${descriptionExpanded ? "rotate-180" : ""}`} />
+              </button>
+            {/if}
           {/if}
-          <div class="hidden md:block">
-            <Tooltip.Root delayDuration={700}>
-              <Tooltip.Trigger>
-                {#snippet child({ props: tooltipProps })}
-                  <Button
-                    {...tooltipProps}
-                    {...testIdProps("circleEditSettingsTrigger")}
-                    variant="outline"
-                    onclick={openCircleSettings}
-                    aria-label={`${name} Settings`}
-                  >
-                    <Pencil />
-                  </Button>
-                {/snippet}
-              </Tooltip.Trigger>
-              <Tooltip.Content><p>{name} Settings</p></Tooltip.Content>
-            </Tooltip.Root>
-          </div>
-        {/if}
-
-        <CircleActionsTrigger {slug} />
+        </div>
+        <div class="flex shrink-0 -translate-y-2 items-center gap-1 pr-2 sm:translate-y-0 sm:pr-3">
+          <TeamSubscribeToggle teamSlug={slug} />
+          <CircleActionsTrigger {slug} />
+        </div>
       </div>
+
+      {#if description}
+        <MobileCircleDescription {description} />
+      {/if}
     </div>
-    <div class="relative -top-8 mt-4 flex w-full gap-4 sm:-top-12 sm:mt-6">
-      <div class="min-w-0 flex-1 xl:w-[70%] xl:flex-none">
+
+    <div class="pt-7 xl:grid xl:grid-cols-[minmax(0,1fr)_260px] xl:gap-11 xl:items-start">
+      <TeamSidebar
+        members={teamMembers}
+        {slug}
+        canAddMembers={canEdit && visibility === "private"}
+      />
+      <div class="min-w-0 xl:col-start-1 xl:row-start-1">
         {@render children?.()}
         {@render child?.(thisCircleQuery.current)}
       </div>
-      <Separator orientation="vertical" class="hidden xl:block" />
-      <TeamSidebar members={teamMembers} />
     </div>
   </div>
 {:else if thisCircleQuery.notFound}

@@ -10,7 +10,11 @@ import { orgClientMutators } from "#mutations/org";
 import { postClientMutators } from "#mutations/post";
 import { postReactionClientMutators } from "#mutations/postReaction";
 import { searchesClientMutators } from "#mutations/searches";
-import { teamClientMutators } from "#mutations/team";
+import {
+  CircleDescriptionSchema,
+  TEAM_DESCRIPTION_MAX_LENGTH,
+  teamClientMutators,
+} from "#mutations/team";
 import { teamMemberClientMutators } from "#mutations/teamMember";
 
 const __clientMutators = {
@@ -33,6 +37,7 @@ export type ClientMutatorsUntouched = typeof __clientMutators;
 export const clientMutators = defineMutators(__clientMutators);
 
 export {
+  CircleDescriptionSchema,
   commentClientMutators,
   commentReactionClientMutators,
   memberClientMutators,
@@ -43,6 +48,7 @@ export {
   postClientMutators,
   postReactionClientMutators,
   searchesClientMutators,
+  TEAM_DESCRIPTION_MAX_LENGTH,
   teamClientMutators,
   teamMemberClientMutators,
 };

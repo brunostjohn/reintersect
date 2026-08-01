@@ -118,9 +118,10 @@ const allCircles = await prisma.team.findMany();
 console.log(`Found ${allCircles.length} circles`);
 
 console.log("Adding circles to MeiliSearch");
-const circlesMapped = allCircles.map(({ id, name, emoji, image, orgId, slug }) => ({
+const circlesMapped = allCircles.map(({ id, name, description, emoji, image, orgId, slug }) => ({
   id,
   name,
+  description,
   emoji,
   slug,
   image: getFile({ key: image }),

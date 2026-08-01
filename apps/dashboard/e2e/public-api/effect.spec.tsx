@@ -39,6 +39,7 @@ test("Effect client exercises the compact customer API", async ({
 
     const circle = yield* reintersect.circles.get({ slug: publicApiGraph.circleSlug });
     expect(circle).toMatchObject({
+      description: "SDK integration testing and examples",
       emoji: "🧪",
       id: publicApiGraph.circleId,
       slug: publicApiGraph.circleSlug,

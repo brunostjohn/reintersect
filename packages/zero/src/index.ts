@@ -36,7 +36,10 @@ export type Schema = typeof schema;
 export type Mutators = typeof clientMutators;
 
 export type { ClientMutatorsUntouched } from "#mutations/index";
-export { clientMutators as mutators } from "#mutations/index";
+export {
+  clientMutators as mutators,
+  TEAM_DESCRIPTION_MAX_LENGTH,
+} from "#mutations/index";
 export {
   getInitialPostReplyPageQuery,
   getPostReplyPageQuery,

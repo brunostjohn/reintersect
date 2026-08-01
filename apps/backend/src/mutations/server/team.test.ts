@@ -7,6 +7,7 @@ import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
@@ -386,6 +387,39 @@ describe("[zero.server] team membership token invalidation", () => {
         });
 
         expect(yield* redis.get(fabiaTokenKey)).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] team.updateDescription", () => {
+  it.effect(
+    "persists a circle description and schedules search synchronization",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const backgroundJobs = yield* BackgroundJobsTest;
+
+        const result = yield* runMutator(teamServerMutators.updateDescription, {
+          args: { id: ALL_HANDS_TEAM_ID, description: "  Product decisions and context  " },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const team = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+        const jobs = yield* backgroundJobs.getScheduledJobs;
+        const circleSyncJobs = jobs.filter((job) => job.jobId === "sync-circle-to-meilisearch");
+
+        expect(team.description).toBe("Product decisions and context");
+        expect(circleSyncJobs).toHaveLength(1);
+        expect(circleSyncJobs[0]?.payload).toEqual({ teamId: ALL_HANDS_TEAM_ID });
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

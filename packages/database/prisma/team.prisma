@@ -9,6 +9,7 @@ model Team {
   name        String
   emoji       String
   slug        String
+  description String?
   image       String?
   visibility  TeamVisibility         @default(private)
   teamMembers TeamMember[]

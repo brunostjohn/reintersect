@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
+  ReintersectCircleSchema,
   ReintersectConversationPageSchema,
   ReintersectConversationSchema,
   ReintersectIdentitySchema,
@@ -40,6 +41,39 @@ describe("Reintersect DTO schemas", () => {
       workspaceId: "workspace-id",
       access: "read",
     });
+  });
+
+  it("decodes nullable circle descriptions up to 500 characters", () => {
+    const circle = Schema.decodeUnknownSync(ReintersectCircleSchema)({
+      id: "circle-id",
+      name: "Product",
+      description: "Product decisions and planning",
+      emoji: "🧭",
+      slug: "product",
+      imageUrl: null,
+    });
+
+    expect(circle.description).toBe("Product decisions and planning");
+    expect(
+      Schema.decodeUnknownSync(ReintersectCircleSchema)({
+        id: "circle-id",
+        name: "Product",
+        description: "x".repeat(500),
+        emoji: "🧭",
+        slug: "product",
+        imageUrl: null,
+      }).description,
+    ).toHaveLength(500);
+    expect(() =>
+      Schema.decodeUnknownSync(ReintersectCircleSchema)({
+        id: "circle-id",
+        name: "Product",
+        description: "x".repeat(501),
+        emoji: "🧭",
+        slug: "product",
+        imageUrl: null,
+      }),
+    ).toThrow();
   });
 
   it.each([

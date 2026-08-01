@@ -52,8 +52,7 @@ test.describe("Batch add members to circle", () => {
     // Open the add members dialog
     await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
     await expect(adminPage.locator("#team-wrapper")).toBeVisible();
-    await adminPage.locator("#team-wrapper").getByRole("button", { name: "More actions" }).click();
-    await adminPage.getByRole("menuitem", { name: "Add Member" }).click();
+    await adminPage.locator("#team-wrapper").getByRole("button", { name: "Add member" }).click();
 
     const dialog = adminPage.getByRole("dialog", { name: /Add people/i });
     await expect(dialog).toBeVisible();
@@ -88,8 +87,7 @@ test.describe("Batch add members to circle", () => {
     // Open the add members dialog
     await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
     await expect(adminPage.locator("#team-wrapper")).toBeVisible();
-    await adminPage.locator("#team-wrapper").getByRole("button", { name: "More actions" }).click();
-    await adminPage.getByRole("menuitem", { name: "Add Member" }).click();
+    await adminPage.locator("#team-wrapper").getByRole("button", { name: "Add member" }).click();
 
     const dialog = adminPage.getByRole("dialog", { name: /Add people/i });
     await expect(dialog).toBeVisible();

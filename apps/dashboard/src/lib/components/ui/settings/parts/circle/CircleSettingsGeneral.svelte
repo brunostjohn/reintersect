@@ -9,6 +9,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { APIClient, eq } from "$lib/effect";
   import { dev, getRedirectUrl } from "$lib/utils";
+  import CircleDescriptionForm from "./CircleDescriptionForm.svelte";
   import CircleSettingsPage from "./CircleSettingsPage.svelte";
 
   interface Props {
@@ -118,6 +119,11 @@
           </ImageCropper.Dialog>
         </ImageCropper.Root>
       {/key}
+
+      <CircleDescriptionForm
+        circleId={circleQuery.current.id}
+        description={circleQuery.current.description}
+      />
     </div>
   </CircleSettingsPage>
 {/if}

@@ -52,17 +52,11 @@ export const addMemberToCircle = async ({
   circleSlug,
   members = [FABIA],
 }: AddMemberToCircleOptions) => {
-  // Navigate to the circle page and open add members dialog via the "..." menu
+  // Navigate to the circle page and open the add-members dialog from the members list.
   await page.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
   await expect(page.locator("#team-wrapper")).toBeVisible();
 
-  const moreActionsButton = page
-    .locator("#team-wrapper")
-    .getByRole("button", { name: "More actions" });
-  await expect(moreActionsButton).toBeVisible();
-  await moreActionsButton.click();
-
-  await page.getByRole("menuitem", { name: "Add Member" }).click();
+  await page.locator("#team-wrapper").getByRole("button", { name: "Add member" }).click();
 
   const dialog = page.getByRole("dialog", { name: /Add people/i });
   await expect(dialog).toBeVisible();

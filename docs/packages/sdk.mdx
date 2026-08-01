@@ -80,6 +80,9 @@ semantic document. JSX supports inferred paragraphs by default; pass `{ strict: 
 second argument to require an explicit root and block structure. The async option lives beside
 `signal`; the Effect option contains only document controls.
 
+Circle list and get operations include a nullable, plain-text `description` of at most 500
+characters so integrations can understand the circle's purpose without loading its conversations.
+
 Source-backed `Image` and `File` elements are uploaded before the reply request. Existing
 `{ assetId }` elements are submitted without another upload. Circle mentions may use either a
 canonical ID or an exact slug; the backend resolves slug references and responses contain the
@@ -117,6 +120,9 @@ identifier; create a new commit before retrying.
 The npm package must trust GitHub organization `reintersect`, repository `reintersect`, workflow
 `push.yml`, with `npm publish` allowed. The publish job authenticates with OIDC and has no long-lived
 npm token. Because the repository is private, the package does not explicitly request provenance.
+
+Response decoding validates documented fields and strips unknown fields so additive API responses
+remain compatible with older SDK clients. Request inputs remain strict.
 
 ## Entrypoints
 

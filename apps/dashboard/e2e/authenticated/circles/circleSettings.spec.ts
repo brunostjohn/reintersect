@@ -8,7 +8,9 @@ test.describe("Circle settings routes", () => {
     const { name, slug, deleteCircle } = await makeCircle({ page: adminPage });
 
     await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
-    await adminPage.getByTestId("circleEditSettingsTrigger").click();
+    await adminPage.getByRole("button", { name: "More circle actions" }).click();
+    await expect(adminPage.getByRole("menuitem", { name: "Add members" })).toBeVisible();
+    await adminPage.getByRole("menuitem", { name: "Edit circle" }).click();
     await expect(adminPage).toHaveURL(`/settings/circle/${slug}`);
 
     const circleSettingsNavigation = adminPage.getByRole("navigation", {

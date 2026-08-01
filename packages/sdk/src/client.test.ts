@@ -16,6 +16,7 @@ describe("createReintersectClient", () => {
           JSON.stringify({
             access: "readWrite",
             memberId: "member-id",
+            serverAddedField: "ignored",
             userId: "user-id",
             workspaceId: "workspace-id",
           }),

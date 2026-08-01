@@ -199,6 +199,132 @@ describe("[zero.client] team.create (public)", () => {
   );
 });
 
+describe("[zero.client] team.updateDescription", () => {
+  it.effect(
+    "should trim and update a description when the member is an owner",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const result = yield* runMutator(teamClientMutators.updateDescription, {
+          args: { id: ALL_HANDS_TEAM_ID, description: "  Decisions and weekly planning  " },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const team = yield* db.team
+          .findUnique({ where: { id: ALL_HANDS_TEAM_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(team.description).toBe("Decisions and weekly planning");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should allow an admin to update a description",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const result = yield* runMutator(teamClientMutators.updateDescription, {
+          args: { id: ALL_HANDS_TEAM_ID, description: "Admin-maintained description" },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const team = yield* db.team
+          .findUnique({ where: { id: ALL_HANDS_TEAM_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(team.description).toBe("Admin-maintained description");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should clear an empty description to null",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.team.update({
+          where: { id: ALL_HANDS_TEAM_ID },
+          data: { description: "Existing description" },
+        });
+
+        const result = yield* runMutator(teamClientMutators.updateDescription, {
+          args: { id: ALL_HANDS_TEAM_ID, description: "   " },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const team = yield* db.team
+          .findUnique({ where: { id: ALL_HANDS_TEAM_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(team.description).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject descriptions longer than 500 characters",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(teamClientMutators.updateDescription, {
+          args: { id: ALL_HANDS_TEAM_ID, description: "x".repeat(501) },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(result)).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject updates from a non-admin member",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(teamClientMutators.updateDescription, {
+          args: { id: ALL_HANDS_TEAM_ID, description: "Not allowed" },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("[zero.client] team.transitionToPrivate", () => {
   it.effect(
     "should fail with invalid team id",

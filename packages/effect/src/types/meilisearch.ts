@@ -29,6 +29,7 @@ export interface MembersIndexDocument {
 export interface CirclesIndexDocument {
   id: string;
   name: string;
+  description: string | null;
   emoji: string;
   slug: string;
   image?: string;
@@ -134,16 +135,17 @@ export const MEILISEARCH_INDEX_DEFINITIONS = [
     name: "circles",
     settings: {
       filterableAttributes: ["id", "orgId", "slug"],
-      searchableAttributes: ["name", "emoji", "slug"],
+      searchableAttributes: ["name", "description", "emoji", "slug"],
       sortableAttributes: ["name"],
-      displayedAttributes: ["emoji", "id", "image", "name", "orgId", "slug"],
+      displayedAttributes: ["description", "emoji", "id", "image", "name", "orgId", "slug"],
     },
     embedder: {
       name: "circles-openai",
       settings: {
         model: "text-embedding-3-small",
         source: "openAi",
-        documentTemplate: "A workspace circle named {{doc.name}}",
+        documentTemplate:
+          "A workspace circle named {{doc.name}}{% if doc.description %}: {{doc.description}}{% endif %}",
       },
     },
   },

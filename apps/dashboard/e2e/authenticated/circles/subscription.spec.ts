@@ -36,7 +36,11 @@ test.describe
 
       await adminPage.reload({ waitUntil: "load" });
       await expect(adminPage).toHaveURL(`/circles/${circleSlug}`);
-      await expect(adminPage.getByRole("button", { name: "Subscribe to circle" })).toBeVisible();
+      await expect(
+        adminPage.getByRole("button", {
+          name: "Turn on notifications for new posts in this circle",
+        }),
+      ).toBeVisible();
     });
 
     test("member can re-subscribe after unsubscribing and it persists after reload", async ({
@@ -48,7 +52,9 @@ test.describe
       await adminPage.reload({ waitUntil: "load" });
       await expect(adminPage).toHaveURL(`/circles/${circleSlug}`);
       await expect(
-        adminPage.getByRole("button", { name: "Unsubscribe from circle" }),
+        adminPage.getByRole("button", {
+          name: "Turn off notifications for new posts in this circle",
+        }),
       ).toBeVisible();
     });
 
@@ -82,7 +88,11 @@ test.describe
     }) => {
       await addMemberToCircle({ page: adminPage, circleSlug: circleSlug });
       await userPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
-      await expect(userPage.getByRole("button", { name: "Subscribe to circle" })).toBeVisible();
+      await expect(
+        userPage.getByRole("button", {
+          name: "Turn on notifications for new posts in this circle",
+        }),
+      ).toBeVisible();
 
       // Badge starts at "1" from the "added to circle" notification
       await expect(getCircleSidebarBadge(userPage, circleName)).toHaveText("1", {
@@ -251,7 +261,9 @@ test.describe
       await adminPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
 
       await expect(
-        adminPage.getByRole("button", { name: "Unsubscribe from circle" }),
+        adminPage.getByRole("button", {
+          name: "Turn off notifications for new posts in this circle",
+        }),
       ).toBeVisible();
 
       const { deletePost } = await makePost({

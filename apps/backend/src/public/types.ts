@@ -26,6 +26,7 @@ export interface AuthorRow {
 }
 
 export interface CircleRow {
+  readonly description: string | null;
   readonly emoji: string;
   readonly id: string;
   readonly image: string | null;

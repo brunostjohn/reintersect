@@ -1,75 +1,56 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { Avatar } from "@reintersect/ui";
+  import Plus from "@lucide/svelte/icons/plus";
   import { queries } from "@reintersect/zero";
+  import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZeroQuery } from "$lib/components/zero";
 
   interface Props {
+    canAddMembers: boolean;
     members: NonNullable<QueryResultType<typeof queries.circles.thisCircle>>["teamMembers"];
+    slug: string;
   }
 
-  const { members }: Props = $props();
+  const { canAddMembers, members, slug }: Props = $props();
 
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
-
-  const memberCount = $derived(members?.length ?? 0);
-  const hasMoreMembers = $derived(memberCount > (members?.length ?? 0));
 </script>
 
-<div class="hidden w-[30%] xl:block">
-  <!-- <p class="text-muted-foreground mb-3 text-xs font-semibold uppercase">Pinned</p>
-  <ul class="mb-8 flex w-full flex-col gap-2">
-    <li class="align-center flex flex-row items-center gap-2">
-      <img
-        src="https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/Slack_icon_2019.svg/1024px-Slack_icon_2019.svg.png"
-        alt="Slack logo"
-        class="h-4 w-4"
-      />
-      <p class="text-sm">Slack Channel</p>
-      <ChevronRight class="text-muted-foreground ml-auto h-4 w-4" />
-    </li>
-    <li class="align-center flex flex-row items-center gap-2">
-      <Book class="h-4 w-4 text-pink-600 dark:text-pink-300" />
-      <p class="text-sm">Team Wiki</p>
-      <ChevronRight class="text-muted-foreground ml-auto h-4 w-4" />
-    </li>
-    <li class="align-center flex flex-row items-center gap-2">
-      <img src="https://cdn.worldvectorlogo.com/logos/jira-3.svg" alt="Jira logo" class="h-4 w-4" />
-      <p class="text-sm">Jira Board</p>
-      <ChevronRight class="text-muted-foreground ml-auto h-4 w-4" />
-    </li>
-  </ul> -->
-  <p class="mb-3 text-xs font-semibold uppercase text-muted-foreground">Members</p>
-  <ul class="mb-6 flex w-full flex-col gap-2" aria-label="Circle members">
-    <li class="align-center flex flex-row items-center gap-2">
-      <AvatarWrapper memberId={meMemberQuery.current?.id} class="h-4 w-4" />
-      <p class="text-sm">
-        {meMemberQuery.current?.user?.firstName}
-        {meMemberQuery.current?.user?.lastName}
-      </p>
-    </li>
-    {#each members ?? [] as member (member.id)}
-      <li class="align-center flex flex-row items-center gap-2">
-        <AvatarWrapper memberId={member.memberId} class="h-4 w-4" />
-        <p class="text-sm">{member.member!.user!.firstName} {member.member!.user!.lastName}</p>
-      </li>
-    {/each}
-    {#if hasMoreMembers}
-      <li class="align-center flex flex-row items-center gap-2">
-        <Avatar.Root class="h-4 w-4">
-          <Avatar.Fallback class="text-[5px]">
-            +{memberCount - (members?.length ?? 0)}
-          </Avatar.Fallback>
-        </Avatar.Root>
-        <p class="text-sm text-muted-foreground">
-          {memberCount - (members?.length ?? 0)}
-          more
-          {memberCount - (members?.length ?? 0) === 1
-            ? "member"
-            : "members"}
+<aside class="hidden xl:col-start-2 xl:row-start-1 xl:block">
+  <p class="mb-3 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+    Members
+  </p>
+  <ul class="flex w-full flex-col gap-1" aria-label="Circle members">
+    {#if meMemberQuery.current}
+      <li class="flex min-w-0 items-center gap-2.5 px-1 py-1">
+        <AvatarWrapper memberId={meMemberQuery.current.id} class="size-6" />
+        <p class="min-w-0 truncate text-sm">
+          {meMemberQuery.current.user?.firstName} {meMemberQuery.current.user?.lastName}
         </p>
       </li>
     {/if}
+    {#each members ?? [] as member (member.id)}
+      <li class="flex min-w-0 items-center gap-2.5 px-1 py-1">
+        <AvatarWrapper memberId={member.memberId} class="size-6" />
+        <p class="min-w-0 truncate text-sm">
+          {member.member?.user?.firstName} {member.member?.user?.lastName}
+        </p>
+      </li>
+    {/each}
+    {#if canAddMembers}
+      <li>
+        <button
+          type="button"
+          class="flex w-full items-center gap-2.5 rounded-md px-1 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted-foreground/25 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onclick={() => openAddMembersDialog(slug)}
+        >
+          <span class="flex size-6 shrink-0 items-center justify-center" aria-hidden="true">
+            <Plus class="size-3.5" />
+          </span>
+          <span>Add member</span>
+        </button>
+      </li>
+    {/if}
   </ul>
-</div>
+</aside>

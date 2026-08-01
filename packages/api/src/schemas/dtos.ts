@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { ReintersectDocumentSchema } from "./documents";
 import {
   ReintersectApiAccessSchema,
+  ReintersectCircleDescriptionSchema,
   ReintersectCircleIdSchema,
   ReintersectCircleSlugSchema,
   ReintersectConversationIdSchema,
@@ -37,6 +38,7 @@ export const ReintersectIdentitySchema = Schema.Struct({
 export const ReintersectCircleSchema = Schema.Struct({
   id: ReintersectCircleIdSchema,
   name: ReintersectNonBlankStringSchema,
+  description: Schema.NullOr(ReintersectCircleDescriptionSchema),
   emoji: Schema.String,
   slug: ReintersectCircleSlugSchema,
   imageUrl: Schema.NullOr(ReintersectHttpUrlSchema),
