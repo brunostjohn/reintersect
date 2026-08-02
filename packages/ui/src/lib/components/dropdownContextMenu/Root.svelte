@@ -1,3 +1,17 @@
+<script module lang="ts">
+  interface ActiveDropdown {
+    close: () => void;
+  }
+
+  interface DropdownOrContextMenuState {
+    triggerElement: HTMLButtonElement | null;
+  }
+
+  // The hybrid trigger stops propagation to protect ancestor links, so Bits cannot always observe
+  // the interaction that opens another root. Track the explicit exclusivity contract here.
+  const activeDropdowns = new WeakMap<Document, ActiveDropdown>();
+</script>
+
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { setContext } from "svelte";
@@ -31,7 +45,7 @@
     exclusive = true,
   }: Props = $props();
 
-  const dropdownOrContextMenu = $state({
+  const dropdownOrContextMenu = $state<DropdownOrContextMenuState>({
     triggerElement: null,
   });
 
@@ -40,18 +54,45 @@
   setContext(dropdownOrContextMenuContextKey, dropdownOrContextMenu);
   setContext(contextMenuInvocationContextKey, contextMenuInvocation);
 
-  const onInteractOutside = (e: MouseEvent) => {
-    e.preventDefault();
-
-    if (e.target instanceof HTMLButtonElement && e.target.dataset.dropdownButton) {
-      return;
-    }
+  const closeDropdown = () => {
+    if (!dropdownOpen) return;
 
     dropdownOpen = false;
     onDropdownOpenChange?.(false);
   };
 
+  const dropdownRegistration = { close: closeDropdown };
+
+  const onInteractOutside = (e: MouseEvent) => {
+    e.preventDefault();
+
+    if (e.target instanceof Node && dropdownOrContextMenu.triggerElement?.contains(e.target)) {
+      return;
+    }
+
+    closeDropdown();
+  };
+
   setContext(onInteractOutsideContextKey, onInteractOutside);
+
+  $effect(() => {
+    const { triggerElement } = dropdownOrContextMenu;
+    if (!(exclusive && dropdownOpen && triggerElement)) return;
+
+    const { ownerDocument } = triggerElement;
+    const activeDropdown = activeDropdowns.get(ownerDocument);
+    if (activeDropdown && activeDropdown !== dropdownRegistration) {
+      activeDropdown.close();
+    }
+
+    activeDropdowns.set(ownerDocument, dropdownRegistration);
+
+    return () => {
+      if (activeDropdowns.get(ownerDocument) === dropdownRegistration) {
+        activeDropdowns.delete(ownerDocument);
+      }
+    };
+  });
 
   $effect(() => {
     if (!contextMenuOpen) {

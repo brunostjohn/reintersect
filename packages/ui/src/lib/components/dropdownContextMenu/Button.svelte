@@ -7,14 +7,27 @@
   import { createNonPropagatingHandler } from "#lib/utils.js";
   import { dropdownOrContextMenuContextKey, triggerDropdownContextKey } from "./utils/contextKeys";
 
+  interface ButtonChildProps extends Record<string, unknown> {
+    id: string;
+  }
+
   interface Props {
-    child?: Snippet<[{ props: Record<string, unknown> }]>;
+    child?: Snippet<[{ props: ButtonChildProps }]>;
     children?: Snippet;
     ref?: HTMLButtonElement | null;
     class?: string;
+    id?: string;
   }
 
-  let { child: childMaybe, children, ref = $bindable(null), class: className }: Props = $props();
+  const generatedId = $props.id();
+
+  let {
+    child: childMaybe,
+    children,
+    ref = $bindable(null),
+    class: className,
+    id = generatedId,
+  }: Props = $props();
 
   const ctx = getContext<{ triggerElement: HTMLButtonElement | null }>(
     dropdownOrContextMenuContextKey,
@@ -29,6 +42,9 @@
   }
 
   const propsThing = {
+    get id() {
+      return id;
+    },
     onclick: createNonPropagatingHandler(() => {
       triggerDropdown?.();
     }),
@@ -40,7 +56,6 @@
       }
       ctx.triggerElement = node;
     },
-    ["data-dropdown-button"]: true,
   };
 </script>
 

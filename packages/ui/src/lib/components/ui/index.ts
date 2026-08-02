@@ -37,7 +37,6 @@ import * as Tooltip from "#lib/components/ui/tooltip/index.js";
 import { Typers } from "#lib/components/ui/typers/index.js";
 
 export type { CommandRef } from "#lib/components/ui/command/index.js";
-export { mergeProps } from "bits-ui";
 export { Badge, badgeVariants } from "#lib/components/ui/badge/index.js";
 export { BlurhashCanvas } from "#lib/components/ui/blurhash/index.js";
 export { Button, type ButtonProps, buttonVariants } from "#lib/components/ui/button/index.js";
@@ -57,7 +56,7 @@ export { Switch } from "#lib/components/ui/switch/index.js";
 export { Textarea } from "#lib/components/ui/textarea/index.js";
 export { Timestamp } from "#lib/components/ui/timestamp/index.js";
 export { Toggle, toggleVariants } from "#lib/components/ui/toggle/index.js";
-export { cn } from "#lib/utils.js";
+export { cn, mergeProps } from "#lib/utils.js";
 export {
   Accordion,
   Alert,

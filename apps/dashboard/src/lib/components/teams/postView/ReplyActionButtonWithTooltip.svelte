@@ -1,28 +1,23 @@
 <script lang="ts">
+  import type { Component } from "svelte";
   import { Button, mergeProps, Tooltip } from "@reintersect/ui";
 
   interface Props {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    icon: any;
+    icon: Component<{ class?: string }>;
     tooltip: string;
     onClick?: () => void;
-    reversePropsOrder?: boolean;
+    buttonProps?: Record<string, unknown>;
   }
 
-  const { icon: Icon, tooltip, onClick, reversePropsOrder, ...props }: Props = $props();
+  const { icon: Icon, tooltip, onClick, buttonProps = {} }: Props = $props();
+  const triggerId = $derived(typeof buttonProps.id === "string" ? buttonProps.id : undefined);
 </script>
 
 <Tooltip.Root delayDuration={700}>
-  <Tooltip.Trigger>
+  <Tooltip.Trigger id={triggerId}>
     {#snippet child({ props: tooltipProps })}
       <Button
-        {...mergeProps(
-          reversePropsOrder ? props : tooltipProps,
-          reversePropsOrder ? tooltipProps : props,
-          {
-            onclick: onClick,
-          }
-        )}
+        {...mergeProps(tooltipProps, buttonProps, { onclick: onClick })}
         variant="ghost"
         size="sm"
         class="size-8 p-1 text-muted-foreground hover:text-primary md:size-6"

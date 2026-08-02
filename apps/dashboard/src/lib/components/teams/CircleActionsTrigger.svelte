@@ -1,6 +1,6 @@
 <script lang="ts">
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
-  import { Button, DropdownContextMenu, Tooltip } from "@reintersect/ui";
+  import { Button, DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
 
@@ -18,13 +18,12 @@
 <DropdownContextMenu.Root exclusive>
   <DropdownContextMenu.Area>
     <DropdownContextMenu.Button>
-      {#snippet child({ props: _dropdownProps })}
+      {#snippet child({ props: dropdownProps })}
         <Tooltip.Root delayDuration={300}>
-          <Tooltip.Trigger>
-            {#snippet child({ props: _tooltipProps })}
+          <Tooltip.Trigger id={dropdownProps.id}>
+            {#snippet child({ props: tooltipProps })}
               <Button
-                {..._tooltipProps}
-                {..._dropdownProps}
+                {...mergeProps(tooltipProps, dropdownProps)}
                 variant="ghost"
                 class="size-11 p-0 text-muted-foreground hover:text-foreground sm:size-8"
                 aria-label="More circle actions"

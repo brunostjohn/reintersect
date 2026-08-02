@@ -6,7 +6,7 @@
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
-  import { cn, DropdownContextMenu, Popover } from "@reintersect/ui";
+  import { cn, DropdownContextMenu, mergeProps, Popover } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
@@ -84,7 +84,11 @@
     >
       <Popover.Trigger>
         {#snippet child({ props: popoverProps })}
-          <ReplyActionButtonWithTooltip icon={SmilePlus} tooltip="Add reaction" {...popoverProps} />
+          <ReplyActionButtonWithTooltip
+            icon={SmilePlus}
+            tooltip="Add reaction"
+            buttonProps={popoverProps}
+          />
         {/snippet}
       </Popover.Trigger>
     </ReactionPicker>
@@ -92,11 +96,9 @@
   <DropdownContextMenu.Button>
     {#snippet child({ props: dropdownProps })}
       <ReplyActionButtonWithTooltip
-        reversePropsOrder
         icon={Ellipsis}
         tooltip="More options"
-        {...testIdProps("replyMoreOptions")}
-        {...dropdownProps}
+        buttonProps={mergeProps(testIdProps("replyMoreOptions"), dropdownProps)}
       />
     {/snippet}
   </DropdownContextMenu.Button>
