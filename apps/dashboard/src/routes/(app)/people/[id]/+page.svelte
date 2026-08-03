@@ -65,24 +65,18 @@
   };
 
   const isPhone = new IsPhone();
-  const shouldIgnoreEnter = () => !isPhone.current;
 
   const tiptap = createTiptap({
     type: "messages",
     placeholder: "Type a message",
     disableDefaultExtensions: true,
-    ignoreEnter: shouldIgnoreEnter,
+    onSend: () => void handleSendMessage(),
     saveKey: () => `${auth.orgId}::${auth.memberId}::dms::${toMemberId}`,
     onContentChangeSync: () => {
       if (tiptap.isFocused) typing.startTyping();
     },
   });
   const readyToSend = tiptap.derived((editor) => getDocStatus(editor.state.doc).ready);
-
-  const sendHotkey = createHotkeyAttachment("Enter", handleSendMessage, () => ({
-    enabled: !isPhone.current,
-    ignoreInputs: false,
-  }));
 
   const handleEditLastMessage = (event: KeyboardEvent) => {
     if (!tiptap.isBlank) return;
@@ -161,7 +155,6 @@
       class={cn(
         "align-center relative z-10 mb-0 w-full shrink-0 overflow-x-hidden px-0 pb-0 sm:px-4 sm:pb-[env(safe-area-inset-bottom)]",
       )}
-      {@attach sendHotkey}
       {@attach editLastMessageHotkey}
     >
       <TypersWrapper

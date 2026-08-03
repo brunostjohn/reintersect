@@ -169,7 +169,6 @@
   const contentEditor = createTiptap({
     type: "posts",
     placeholder: "/ for commands",
-    ignoreCmdEnter: true,
     saveKey: () => `${auth.orgId}::${auth.memberId}::composer::content`,
     scrollMargin: () => (isPhone.current ? keyboardInset + 120 : undefined),
     scrollThreshold: () => (isPhone.current ? keyboardInset + 120 : undefined),

@@ -1,7 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "#isomorphic/index.ts";
 import type { Contexts } from "#lib/svelte/index.ts";
-import type { IgnoreEnterCondition } from "#svelte/editor/types.ts";
 import { getCommentsPreset } from "./comments";
 import { getMessagesPreset } from "./messages";
 import { getPostsPreset } from "./posts";
@@ -18,9 +17,6 @@ export interface PresetConfig {
   onEscapeEnd?: () => void;
   onSend?: () => void;
   disableDefaultExtensions?: boolean;
-  ignoreCmdEnter?: boolean;
-  ignoreEnter?: IgnoreEnterCondition;
-  shiftEnterIsNewLine?: boolean;
 }
 
 export type PresetType = TiptapContentType;

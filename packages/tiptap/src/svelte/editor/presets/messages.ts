@@ -1,21 +1,13 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
-import type { IgnoreEnterCondition } from "#svelte/editor/types.ts";
 import { Emoji } from "@tiptap/extension-emoji";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
 import { StarterKit } from "@tiptap/starter-kit";
 import { toast } from "svelte-sonner";
-import {
-  EditorIdExtension,
-  EditorNavExtension,
-  ignoreCmdEnter,
-  PasteCleanup,
-  shiftEnter,
-} from "#isomorphic/index.ts";
+import { EditorIdExtension, EditorNavExtension, PasteCleanup } from "#isomorphic/index.ts";
 import {
   collapseSelectionOnEscape,
-  ignoreEnter as IgnoreEnterExtension,
   linkWithKeyboardShortcut,
   sendBehavior,
 } from "#svelte/editor/editorExtensions/index.ts";
@@ -34,13 +26,9 @@ import { Mention } from "#svelte/nodes/mention/index.ts";
 export interface MessagesPresetConfig {
   placeholder?: string;
   editorId?: string;
-  onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
   onSend?: () => void;
-  ignoreCmdEnter?: boolean;
-  ignoreEnter?: IgnoreEnterCondition;
-  shiftEnterIsNewLine?: boolean;
   contexts: Contexts;
 }
 
@@ -48,17 +36,11 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
   const {
     placeholder = "Start typing or press '/' for commands...",
     editorId = "",
-    onIgnoredEnter,
     onEscapeStart,
     onEscapeEnd,
     onSend,
-    ignoreCmdEnter: shouldIgnoreCmdEnter = false,
-    ignoreEnter: ignoreEnterCondition = true,
-    shiftEnterIsNewLine = false,
     contexts,
   } = config;
-  const shouldIgnoreEnter =
-    typeof ignoreEnterCondition === "function" ? ignoreEnterCondition : () => ignoreEnterCondition;
 
   return [
     EditorIdExtension.configure({
@@ -104,11 +86,6 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     Emoji.configure({ suggestion: emojiSuggestion }),
     PasteCleanup,
     collapseSelectionOnEscape,
-    ...(shouldIgnoreCmdEnter ? [ignoreCmdEnter] : []),
-    ...(ignoreEnterCondition
-      ? [IgnoreEnterExtension.configure({ onIgnoredEnter, shouldIgnoreEnter })]
-      : []),
-    ...(shiftEnterIsNewLine ? [shiftEnter] : []),
     EditorNavExtension.configure({
       onEscapeStart,
       onEscapeEnd,

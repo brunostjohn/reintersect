@@ -9,6 +9,8 @@
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
   import { useZero } from "$lib/components/zero";
+  import { cmdOrCtrl } from "$lib/hooks";
+  import { useSendKeyPreferences } from "$lib/preferences";
   import { editDrafts } from "$lib/stores/editDrafts.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
 
@@ -20,6 +22,7 @@
   const { messageId, editKey }: Props = $props();
 
   const z = useZero();
+  const sendKeys = useSendKeyPreferences();
 
   // svelte-ignore state_referenced_locally -- this prop selects create-time editor content
   const tiptap = createTiptap({
@@ -28,6 +31,7 @@
     disableDefaultExtensions: true,
     autofocus: "end",
     placeholder: "Edit message...",
+    onSend: () => void handleConfirm(),
     onContentChangeSync: () => debouncedDraftUpdate(),
   });
 
@@ -66,10 +70,7 @@
     };
   });
 
-  const editHotkeys = createHotkeysAttachment([
-    { hotkey: "Escape", callback: handleCancel },
-    { hotkey: "Enter", callback: handleConfirm, options: { ignoreInputs: false } },
-  ]);
+  const editHotkeys = createHotkeysAttachment([{ hotkey: "Escape", callback: handleCancel }]);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -86,7 +87,8 @@
     </button>
     <span class="text-muted-foreground/50">·</span>
     <button type="button" onclick={() => handleConfirm()}>
-      Enter to
+      {sendKeys.messagesSendOnEnter ? "Enter" : `${cmdOrCtrl} Enter`}
+      to
       <span class="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
         >Save</span
       >

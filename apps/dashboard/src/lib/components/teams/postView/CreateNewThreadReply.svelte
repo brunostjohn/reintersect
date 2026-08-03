@@ -7,11 +7,11 @@
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
   import { cn } from "@reintersect/ui/utils";
   import { mutators } from "@reintersect/zero";
-  import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import CreateNewThreadReplyActions from "$lib/components/teams/postView/CreateNewThreadReplyActions.svelte";
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
   import { useZero } from "$lib/components/zero";
+  import { useSendKeyPreferences } from "$lib/preferences";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     reply: NonNullable<QueryResultType<typeof queries.replies.replies>>[number];
@@ -23,12 +23,14 @@
 
   const auth = useAuthContext();
   const z = useZero();
+  const sendKeys = useSendKeyPreferences();
 
   const tiptap = createTiptap({
     type: "comments",
     placeholder: "Leave a reply...",
     autofocus: true,
     saveKey: () => `${auth.orgId}::${auth.memberId}::threadReply::${reply.id}`,
+    onSend: () => handleSend(),
     onContentChangeSync: () => {
       if (tiptap.isFocused) typing.startTyping();
     },
@@ -59,8 +61,6 @@
     tiptap.clear();
   };
 
-  const sendHotkey = createHotkeyAttachment("Mod+Enter", handleSend, { ignoreInputs: false });
-
   const attachFile = () => {
     tiptap.editor.commands.attachFile();
   };
@@ -80,7 +80,6 @@
   <div class="flex items-center gap-1">
     <UserAvatar class="mb-auto mr-1 size-6" placeholderClass="text-[0.6rem]" />
     <div
-      {@attach sendHotkey}
       class="flex w-[calc(100%-2rem)] items-end justify-end gap-2 [-webkit-box-pack:end] [flex-flow:wrap]"
     >
       <Tiptap
@@ -93,6 +92,7 @@
         onAttachFile={attachFile}
         onInsertEmoji={insertEmoji}
         readyToSend={readyToSend.current}
+        sendsOnEnter={sendKeys.repliesSendOnEnter}
       />
     </div>
   </div>

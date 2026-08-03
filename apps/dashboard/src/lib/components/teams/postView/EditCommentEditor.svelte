@@ -30,6 +30,7 @@
     content: editDrafts.get(editKey) ?? null,
     autofocus: "end",
     placeholder: "Edit comment...",
+    onSend: () => void handleConfirm(),
     onContentChangeSync: () => debouncedDraftUpdate(),
   });
 
@@ -72,10 +73,7 @@
     };
   });
 
-  const editHotkeys = createHotkeysAttachment([
-    { hotkey: "Escape", callback: handleCancel },
-    { hotkey: "Mod+Enter", callback: handleConfirm },
-  ]);
+  const editHotkeys = createHotkeysAttachment([{ hotkey: "Escape", callback: handleCancel }]);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->

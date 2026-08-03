@@ -13,10 +13,18 @@
     onAttachFile?: () => void;
     onInsertEmoji?: (emoji: string) => void;
     readyToSend: boolean;
+    sendsOnEnter?: boolean;
     class?: string;
   }
 
-  const { onSend, onAttachFile, onInsertEmoji, readyToSend, class: className }: Props = $props();
+  const {
+    onSend,
+    onAttachFile,
+    onInsertEmoji,
+    readyToSend,
+    sendsOnEnter = false,
+    class: className,
+  }: Props = $props();
 
   let emojiPickerOpen = $state(false);
 
@@ -86,7 +94,7 @@
     </Tooltip.Trigger>
     <Tooltip.Content class="flex gap-2">
       <p>Send</p>
-      <Shortcut meta enter />
+      <Shortcut meta={!sendsOnEnter} enter />
     </Tooltip.Content>
   </Tooltip.Root>
 </div>

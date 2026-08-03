@@ -2,7 +2,6 @@ import type { JSONContent } from "@tiptap/core";
 import type { TiptapContentType } from "#isomorphic/index.ts";
 
 export type ExtensionType = TiptapContentType;
-export type IgnoreEnterCondition = boolean | (() => boolean);
 export type TiptapFocusPosition = "start" | "end" | "all" | number | boolean;
 
 export interface TiptapConfig {
@@ -24,9 +23,6 @@ export interface TiptapConfig {
   scrollThreshold?: () => number | undefined;
   /** Create-time only. */
   disableDefaultExtensions?: boolean;
-  ignoreCmdEnter?: boolean;
-  ignoreEnter?: IgnoreEnterCondition;
-  shiftEnterIsNewLine?: boolean;
   /**
    * Synchronous capture boundary for content: fires in the same call stack as the editor update
    * so composers can clear and close in one turn without losing state. Reactive presentation
