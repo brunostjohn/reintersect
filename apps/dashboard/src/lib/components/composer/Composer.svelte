@@ -340,7 +340,7 @@
   <Dialog.Root bind:open onOpenChange={handleOpenChange}>
     <Dialog.Content
       hideClose
-      class="top-[50%] max-h-[calc(100dvh-2rem)] w-[min(calc(100vw-2rem),48rem)] max-w-none gap-2 overflow-y-auto p-3 sm:rounded-xl"
+      class="top-[50%] max-h-[calc(100dvh-2rem)] w-[min(calc(100vw-2rem),48rem)] max-w-none overflow-visible p-3 sm:rounded-xl"
     >
       <Dialog.Close
         class="absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -348,7 +348,9 @@
       >
         <X class="size-4" />
       </Dialog.Close>
-      {@render composerContent(false)}
+      <div class="grid max-h-[calc(100dvh-3.5rem)] min-h-0 gap-2 overflow-y-auto">
+        {@render composerContent(false)}
+      </div>
     </Dialog.Content>
   </Dialog.Root>
 {/if}
@@ -361,7 +363,12 @@
   {/if}
 
   <!-- eslint-disable-next-line svelte/valid-compile, svelte/valid-compile -->
-  <div class="mb-4 flex w-full min-w-0 flex-col overflow-x-hidden" {@attach submitHotkey}>
+  <div
+    class="flex w-full min-w-0 flex-col overflow-x-hidden"
+    class:mb-4={mobile}
+    class:mb-2={!mobile}
+    {@attach submitHotkey}
+  >
     <div>
       <Tiptap
         {...testIdProps("titleEditor")}

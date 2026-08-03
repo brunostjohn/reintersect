@@ -211,6 +211,48 @@ test.describe("Composer TipTap menus", () => {
     await expect(adminPage).toHaveURL(`/people/${FABIA_MEMBER_ID}`);
   });
 
+  test("mention suggestions can escape the desktop dialog without clipping", async ({
+    adminPage,
+  }) => {
+    await adminPage.setViewportSize({ width: 960, height: 512 });
+    await mockMentionMembers(
+      adminPage,
+      Array.from({ length: 14 }, (_, index) => ({
+        id: `visible-member-${index}`,
+        name: `Visible Person ${String(index).padStart(2, "0")}`,
+      })),
+    );
+    await adminPage.getByTestId("circleComposerButton").click();
+
+    const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
+    await textbox.click();
+    await textbox.pressSequentially("@visible");
+
+    const suggestions = adminPage.getByLabel("Mention suggestions");
+    await expect(suggestions.getByText("Visible Person 00", { exact: true })).toBeVisible();
+    await expect
+      .poll(() =>
+        suggestions.evaluate((element) => {
+          const dialogElement = element.closest('[role="dialog"]');
+          if (!dialogElement) return { escapes: false, visibleOutsideDialog: false };
+
+          const dialogRect = dialogElement.getBoundingClientRect();
+          const menuRect = element.getBoundingClientRect();
+          const escapesAbove = menuRect.top < dialogRect.top;
+          const y = escapesAbove
+            ? (menuRect.top + dialogRect.top) / 2
+            : (menuRect.bottom + dialogRect.bottom) / 2;
+          const hit = document.elementFromPoint(menuRect.left + menuRect.width / 2, y);
+
+          return {
+            escapes: escapesAbove || menuRect.bottom > dialogRect.bottom,
+            visibleOutsideDialog: hit !== null && element.contains(hit),
+          };
+        }),
+      )
+      .toEqual({ escapes: true, visibleOutsideDialog: true });
+  });
+
   test("mention keyboard navigation scrolls and Tab cycles filters", async ({ adminPage }) => {
     await mockMentionMembers(
       adminPage,
