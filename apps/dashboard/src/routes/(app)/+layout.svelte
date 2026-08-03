@@ -28,6 +28,7 @@
   import { PushNotificationsProvider } from "$lib/pushNotifications";
   import AppShortcutLaunchHandler from "$lib/pwa/AppShortcutLaunchHandler.svelte";
   import { setRealtimeActivityContext } from "$lib/realtimeActivity";
+  import { setActiveCircleContext } from "$lib/stores/activeCircle.svelte";
   import { setAppShellContext } from "$lib/stores/appShell.svelte";
   import { dev } from "$lib/utils";
   import ErrorBoundary from "./ErrorBoundary.svelte";
@@ -38,9 +39,13 @@
 
   const { children }: Props = $props();
   const queryClient = useQueryClient();
+  const activeCircle = setActiveCircleContext();
 
   createHotkey("Shift+N", () => {
-    composerState.openFrom({ entrypoint: "keyboard_shortcut" });
+    composerState.openFrom({
+      circleId: activeCircle.circleId ?? undefined,
+      entrypoint: "keyboard_shortcut",
+    });
   });
 
   const isDesktop = useIsDesktop();

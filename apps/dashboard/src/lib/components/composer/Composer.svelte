@@ -26,11 +26,12 @@
   import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
-  import { composerState, composerTeam } from "$lib/components/composer/composerState.svelte";
+  import { composerState } from "$lib/components/composer/composerState.svelte";
   import SimilarConversations from "$lib/components/composer/SimilarConversations.svelte";
   import { createSimilarConversationsSearch } from "$lib/components/composer/similarConversationsSearch.svelte";
   import TeamSelector from "$lib/components/composer/TeamSelector.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
   import { dev, testIdProps } from "$lib/utils";
 
   let open = $state(false);
@@ -39,6 +40,7 @@
   let ignoreNextComposerClose = false;
   const isPhone = new IsPhone();
   const auth = useAuthContext();
+  const activeCircle = useActiveCircle();
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
   const handleInitTasks = async () => {
     // waiting one tick for the dialog to be mounted
@@ -48,12 +50,13 @@
       composerState.resetOnNextOpen = false;
       titleEditor.clear();
       contentEditor.clear();
-      selectedTeam.current = null;
+      selectedCircleId.current = null;
     }
 
-    if (composerTeam.team) {
-      selectedTeam.current = composerTeam.team;
-      composerTeam.team = null;
+    const intentCircleId = composerState.takePendingCircleId();
+    const composerIsBlank = titleEditor.isBlank && contentEditor.isBlank;
+    if (intentCircleId && composerIsBlank && selectedCircleId.current !== intentCircleId) {
+      selectedCircleId.current = intentCircleId;
     }
 
     if (selectedCircle && !titleEditor.isBlank) {
@@ -74,7 +77,6 @@
 
   const handleExitTasks = () => {
     const interacted = !(titleEditor.isBlank && contentEditor.isBlank);
-    composerState.hasUserFuckedWithComposer = interacted;
 
     if (interacted && !(ignoreNextComposerClose || isPending)) {
       analytics.capture("composer_abandoned", {
@@ -109,7 +111,7 @@
     const nextOpen = !open;
     if (nextOpen) {
       composerState.openFrom({
-        circleId: selectedCircle?.id,
+        circleId: activeCircle.circleId ?? undefined,
         entrypoint: "keyboard_shortcut",
       });
     } else {
@@ -173,16 +175,17 @@
     onEscapeStart: () => titleEditor.focus("end"),
   });
 
-  const selectedTeam = new PersistedState<string | null>(
-    `drafts::${auth.orgId}::${auth.memberId}::composer::selectedTeamId`,
+  const selectedCircleId = new PersistedState<string | null>(
+    `drafts::${auth.orgId}::${auth.memberId}::composer::selectedCircleId`,
     null,
   );
   const selectedCircle = $derived(
-    circlesQuery.current?.find(({ team }) => team?.id === selectedTeam.current)?.team,
+    circlesQuery.current?.find(({ team }) => team?.id === selectedCircleId.current)?.team,
   );
+
   let teamSelectorRef: ReturnType<typeof TeamSelector> | null = $state(null);
-  const handleTeamSelect = (teamId: string) => {
-    selectedTeam.current = teamId;
+  const handleCircleSelect = (circleId: string) => {
+    selectedCircleId.current = circleId;
     if (!isPhone.current) {
       titleEditor.focus();
     }
@@ -264,12 +267,11 @@
     }
 
     composerState.open = false;
-    composerState.hasUserFuckedWithComposer = false;
     composerState.resetOnNextOpen = true;
 
     titleEditor.clear();
     contentEditor.clear();
-    selectedTeam.current = null;
+    selectedCircleId.current = null;
 
     await goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
   };
@@ -442,10 +444,10 @@
 {#snippet teamSelector(compact: boolean)}
   <TeamSelector
     circles={circlesQuery.current ?? []}
-    selectedCircleId={selectedTeam.current}
+    selectedCircleId={selectedCircleId.current}
     {compact}
     bind:this={teamSelectorRef}
-    onSelect={handleTeamSelect}
+    onSelect={handleCircleSelect}
   />
 {/snippet}
 

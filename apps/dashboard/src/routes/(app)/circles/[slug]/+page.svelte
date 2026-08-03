@@ -14,20 +14,20 @@
 
   const { data }: PageProps = $props();
 
-  const teamQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
+  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
 
   useNotificationRead(() =>
-    teamQuery.current?.id ? NotificationKeys.team(teamQuery.current.id) : undefined,
+    circleQuery.current?.id ? NotificationKeys.team(circleQuery.current.id) : undefined,
   );
 
   useTitle((titleStore) => {
-    if (teamQuery.current?.emoji && teamQuery.current?.name) {
-      titleStore.title = `${teamQuery.current?.emoji}${teamQuery.current?.name} | Reintersect`;
+    if (circleQuery.current?.emoji && circleQuery.current?.name) {
+      titleStore.title = `${circleQuery.current?.emoji}${circleQuery.current?.name} | Reintersect`;
     }
   });
 </script>
 
-<NewPost teamName={teamQuery.current?.name} teamId={teamQuery.current?.id} />
+<NewPost circleName={circleQuery.current?.name} circleId={circleQuery.current?.id} />
 
 <div class="flex flex-col md:mt-6">
   <ZeroVirtualizer

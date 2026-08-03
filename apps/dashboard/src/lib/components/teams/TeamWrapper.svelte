@@ -12,6 +12,7 @@
   import TeamSubscribeToggle from "$lib/components/teams/TeamSubscribeToggle.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useCirclePermissions } from "$lib/hooks";
+  import { registerActiveCircle } from "$lib/stores/activeCircle.svelte";
   import { getRedirectUrl } from "$lib/utils";
 
   interface Props {
@@ -23,6 +24,7 @@
   const { teamSlug: slug, children, child }: Props = $props();
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
+  registerActiveCircle(() => thisCircleQuery.current?.id);
 
   const circlePermissions = useCirclePermissions(() => ({ slug }));
 

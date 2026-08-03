@@ -18,7 +18,7 @@
   import OrgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.svelte";
   import NewOrgDialog from "$lib/components/ui/sidebar/NewOrgDialog.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { optionOrAlt } from "$lib/hooks/isMac.svelte";
+  import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
   import { dev, wrapApollo } from "$lib/utils";
 
   const thisOrg = useZeroQuery(() => queries.orgs.current());
@@ -61,6 +61,7 @@
 
   const sidebar = Sidebar.useSidebar();
   const isTabletOrBelow = new IsTabletOrBelow();
+  const activeCircle = useActiveCircle();
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
@@ -68,7 +69,10 @@
 
   const openComposer = () => {
     closeMobileSidebar();
-    composerState.openFrom({ entrypoint: "sidebar" });
+    composerState.openFrom({
+      circleId: activeCircle.circleId ?? undefined,
+      entrypoint: "sidebar",
+    });
   };
 </script>
 

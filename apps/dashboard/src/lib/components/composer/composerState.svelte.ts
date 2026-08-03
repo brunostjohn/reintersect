@@ -1,4 +1,5 @@
 import type { ComposerEntrypoint } from "$lib/analytics";
+import { SvelteSet } from "svelte/reactivity";
 import { analytics } from "$lib/analytics";
 
 interface OpenComposerOptions {
@@ -8,9 +9,9 @@ interface OpenComposerOptions {
 
 const createComposerState = () => {
   let open = $state(false);
-  let subscribers = $state<((open: boolean) => void)[]>([]);
-  let hasUserFuckedWithComposer = $state(false);
   let resetOnNextOpen = $state(false);
+  let pendingCircleId = $state<string | null>(null);
+  const subscribers = new SvelteSet<(open: boolean) => void>();
   const setOpen = (value: boolean) => {
     open = value;
     subscribers.forEach((callback) => void callback(open));
@@ -26,6 +27,7 @@ const createComposerState = () => {
     openFrom({ circleId, entrypoint }: OpenComposerOptions) {
       if (open) return;
 
+      pendingCircleId = circleId ?? null;
       const openedFromShortcut =
         entrypoint === "app_shortcut" || entrypoint === "keyboard_shortcut";
 
@@ -36,17 +38,16 @@ const createComposerState = () => {
       });
       setOpen(true);
     },
-    get hasUserFuckedWithComposer() {
-      return hasUserFuckedWithComposer;
-    },
-    set hasUserFuckedWithComposer(value: boolean) {
-      hasUserFuckedWithComposer = value;
+    takePendingCircleId() {
+      const circleId = pendingCircleId;
+      pendingCircleId = null;
+      return circleId;
     },
     subscribe(callback: (open: boolean) => void) {
-      subscribers.push(callback);
+      subscribers.add(callback);
     },
     unsubscribe(callback: (open: boolean) => void) {
-      subscribers = subscribers.filter((cb) => cb !== callback);
+      subscribers.delete(callback);
     },
     get resetOnNextOpen() {
       return resetOnNextOpen;
@@ -58,19 +59,3 @@ const createComposerState = () => {
 };
 
 export const composerState = createComposerState();
-
-const createComposerTeam = () => {
-  let team = $state<string | null>(null);
-
-  return {
-    set team(value: string | null) {
-      team = value;
-    },
-
-    get team() {
-      return team;
-    },
-  };
-};
-
-export const composerTeam = createComposerTeam();

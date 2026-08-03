@@ -2,10 +2,16 @@
   import PenLine from "@lucide/svelte/icons/pen-line";
   import { Button } from "@reintersect/ui";
   import { composerState } from "$lib/components/composer/composerState.svelte";
+  import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
   import { testIdProps } from "$lib/utils";
 
+  const activeCircle = useActiveCircle();
+
   const handleOpenComposer = () => {
-    composerState.openFrom({ entrypoint: "circle_topbar" });
+    composerState.openFrom({
+      circleId: activeCircle.circleId ?? undefined,
+      entrypoint: "circle_topbar",
+    });
   };
 </script>
 
