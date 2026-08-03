@@ -1136,7 +1136,7 @@ patchedDependencies:
   '@rocicorp/zero@1.8.0': 5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741
   ai: 27f1ad49f314357e69878142215e1118e2fe78b889d46e67ec4c59f85cd11fb2
   better-auth: c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816
-  bits-ui: 7dd8a39cd665347cd623640989f14c493d1642edebb8a9e14dd51011937dfcad
+  bits-ui: 68e2bab5c643906230a3cf4f5ebfaf5a07bd57283832c535081646d67c789edf
   rivetkit: b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8
 
 importers:
@@ -4018,7 +4018,7 @@ importers:
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       bits-ui:
         specifier: 'catalog:'
-        version: 1.8.0(patch_hash=7dd8a39cd665347cd623640989f14c493d1642edebb8a9e14dd51011937dfcad)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
+        version: 1.8.0(patch_hash=68e2bab5c643906230a3cf4f5ebfaf5a07bd57283832c535081646d67c789edf)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
       blurhash:
         specifier: ^2.0.5
         version: 2.0.5
@@ -4671,7 +4671,7 @@ importers:
         version: 10.4.22(postcss@8.5.13)
       bits-ui:
         specifier: 'catalog:'
-        version: 1.8.0(patch_hash=7dd8a39cd665347cd623640989f14c493d1642edebb8a9e14dd51011937dfcad)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
+        version: 1.8.0(patch_hash=68e2bab5c643906230a3cf4f5ebfaf5a07bd57283832c535081646d67c789edf)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
       class-validator:
         specifier: 'catalog:'
         version: 0.14.3
@@ -19315,6 +19315,7 @@ packages:
   cron-parser@4.9.0:
     resolution: {integrity: sha512-p0SaNjrHOnQeR8/VnfGbmg9te2kfyYSQ7Sc/j/6DtPL3JQvKxmjO9TSjNFpujqV3vEYYBvNNvXSxzyksBWAx1Q==}
     engines: {node: '>=12.0.0'}
+    deprecated: v4 is no longer maintained, upgrade to v5
 
   cross-dirname@0.1.0:
     resolution: {integrity: sha512-+R08/oI0nl3vfPcqftZRpytksBXDzOUveBq/NBVx0sUp1axwzPQrKinNx5yd5sxPu8j1wIy8AfnVQ+5eFdha6Q==}
@@ -50006,7 +50007,7 @@ snapshots:
 
   birpc@4.0.0: {}
 
-  bits-ui@1.8.0(patch_hash=7dd8a39cd665347cd623640989f14c493d1642edebb8a9e14dd51011937dfcad)(svelte@5.55.5(@typescript-eslint/types@8.64.0)):
+  bits-ui@1.8.0(patch_hash=68e2bab5c643906230a3cf4f5ebfaf5a07bd57283832c535081646d67c789edf)(svelte@5.55.5(@typescript-eslint/types@8.64.0)):
     dependencies:
       '@floating-ui/core': 1.7.5
       '@floating-ui/dom': 1.7.6

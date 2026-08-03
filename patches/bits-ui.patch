@@ -1,5 +1,38 @@
+diff --git a/dist/bits/tooltip/tooltip.svelte.js b/dist/bits/tooltip/tooltip.svelte.js
+index 7c1e9dde325b14cb3a34aa468d6df425e5e37b92..0c8d4a14bf0eac28f7a01390967b773de8aac553 100644
+--- a/dist/bits/tooltip/tooltip.svelte.js
++++ b/dist/bits/tooltip/tooltip.svelte.js
+@@ -92,6 +92,11 @@ class TooltipRootState {
+                 this.provider.onClose(this);
+             }
+         });
++        watch(() => this.disabled, (isDisabled) => {
++            if (isDisabled) {
++                this.handleClose();
++            }
++        });
+     }
+     handleOpen = () => {
+         this.#timerFn.stop();
+diff --git a/dist/internal/use-grace-area.svelte.js b/dist/internal/use-grace-area.svelte.js
+index 0a23201390ed015afad460a71ce41bff62ac7ca5..7666ca95ef1c79e011208a2fb15a532350778e28 100644
+--- a/dist/internal/use-grace-area.svelte.js
++++ b/dist/internal/use-grace-area.svelte.js
+@@ -6,9 +6,9 @@ import { isElement, isHTMLElement } from "./is.js";
+ export function useGraceArea(opts) {
+     const enabled = $derived(opts.enabled());
+     const isPointerInTransit = boxAutoReset(false, opts.transitTimeout ?? 300, (value) => {
+-        if (enabled) {
+-            opts.setIsPointerInTransit?.(value);
+-        }
++        if (value && !enabled)
++            return;
++        opts.setIsPointerInTransit?.(value);
+     });
+     let pointerGraceArea = $state(null);
+     function handleRemoveGraceArea() {
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index 1ab5682e7e3aa9b24ce926a89af908eda4422dfa..cbfbce6bc7965d83ce2a278ae9f5fa8e6ca00a2a 100644
+index 1ab5682e7e3aa9b24ce926a89af908eda4422dfa..3f643b875f9c2272b13adbd81e2aff91ec1217ab 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
 @@ -38,3 +38,4 @@ export type * from "./bits/toggle-group/types.js";

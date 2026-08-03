@@ -1,6 +1,6 @@
 <script lang="ts">
   import SendHorizonal from "@lucide/svelte/icons/send-horizonal";
-  import { Button, IsPhone, Tooltip } from "@reintersect/ui";
+  import { Button, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -22,12 +22,13 @@
   <Tooltip.Trigger>
     {#snippet child({ props })}
       <Button
-        {...props}
+        {...mergeProps(props, {
+          onclick: onSendMessage,
+          onpointerdown: preserveMobileEditorFocus,
+        })}
         {...testIdProps("sendMessageButton")}
         class="ml-auto h-8 w-8 rounded-full bg-brand-500/70 text-white transition-all hover:bg-brand-500"
         disabled={!readyToSend}
-        onclick={onSendMessage}
-        onpointerdown={preserveMobileEditorFocus}
       >
         <SendHorizonal />
       </Button>
