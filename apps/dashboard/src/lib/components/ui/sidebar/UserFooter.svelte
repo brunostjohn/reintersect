@@ -3,14 +3,10 @@
   import BadgePlus from "@lucide/svelte/icons/badge-plus";
   import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
   import LogOut from "@lucide/svelte/icons/log-out";
-  import Monitor from "@lucide/svelte/icons/monitor";
-  import Moon from "@lucide/svelte/icons/moon";
   import SquareKanban from "@lucide/svelte/icons/square-kanban";
-  import Sun from "@lucide/svelte/icons/sun";
   import { Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { openChangelogPopup } from "featurebase-js";
-  import { userPrefersMode } from "mode-watcher";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
@@ -29,12 +25,6 @@
   });
 
   let accountMenuOpen = $state(false);
-
-  const THEME_OPTIONS = [
-    { value: "light", label: "Light", icon: Sun },
-    { value: "dark", label: "Dark", icon: Moon },
-    { value: "system", label: "System", icon: Monitor },
-  ] as const;
 
   const handleChangelog = () => {
     openChangelogPopup();
@@ -138,20 +128,6 @@
           </Dropdown.Item>
         </Dropdown.Group>
         <Dropdown.Separator /> -->
-      <Dropdown.Group>
-        <Dropdown.GroupHeading class="text-xs font-normal text-muted-foreground">
-          Theme
-        </Dropdown.GroupHeading>
-        <Dropdown.RadioGroup bind:value={userPrefersMode.current}>
-          {#each THEME_OPTIONS as option (option.value)}
-            <Dropdown.RadioItem value={option.value} closeOnSelect={false}>
-              <option.icon />
-              {option.label}
-            </Dropdown.RadioItem>
-          {/each}
-        </Dropdown.RadioGroup>
-      </Dropdown.Group>
-      <Dropdown.Separator />
       <Dropdown.Item onSelect={intercomToggle}>
         <HeartHandshake />
         Support

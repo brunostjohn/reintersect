@@ -51,15 +51,9 @@
 
   const isDesktop = useIsDesktop();
 
-  createHotkey(
-    "Mod+,",
-    () => {
-      void goto(resolve("/settings"));
-    },
-    () => ({
-      enabled: isDesktop.current,
-    }),
-  );
+  createHotkey("Mod+,", () => {
+    void goto(resolve("/settings"));
+  });
 
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
 

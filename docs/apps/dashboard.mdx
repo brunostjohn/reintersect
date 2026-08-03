@@ -97,7 +97,7 @@ only the Portless dashboard origin.
 - `/circles/[slug]/conversation/[id]` post conversation.
 - `/people/[id]` member/person view.
 - `/search` search UI.
-- `/settings/**` settings shell. On phones and tablets, `/settings` renders a mobile settings index and `/settings/profile` is a dedicated route.
+- `/settings/**` settings shell. On phones and tablets, `/settings` renders a mobile settings index and `/settings/profile` is a dedicated route. `/settings/preferences` holds per-user, per-browser UI preferences, grouped into a Keyboard section (send keys; hidden on phones) and an Appearance section (theme). `Mod+,` navigates to `/settings` everywhere, browser and desktop app alike.
 - `/auth/**` auth flows.
 - `/onboarding/**` onboarding flows.
 
@@ -227,6 +227,62 @@ Pages can opt out of that padding (for example, full-bleed conversation views wi
 If a route needs the topbar to react to a nested scroll container instead of `#main-content`, dispatch a `reintersect:mobile-scroll-source` `CustomEvent` with that element as its detail. The layout listens for the event and rebinds its scroll handler.
 
 For responsive branches inside components, instantiate `IsPhone` or `IsTabletOrBelow` from `@reintersect/ui` and read `.current`. See `/packages/ui` for details.
+
+## User preferences
+
+`/settings/preferences` has two sections rendered by `parts/user/Preferences.svelte`. Each setting
+is a `PreferenceRow` — label and description on the left, a compact select on the right — styled
+after the circle settings rows (`CircleSettingsAccess` + `VisibilitySelect`), with the popup using
+`COMPACT_MENU_CONTENT_CLASS` so it matches the refreshed context/dropdown menus:
+
+- **Keyboard** — which key sends on each surface. Hidden on phones, where `Enter` is always a
+  line break and sending happens through the send button.
+- **Appearance** — the theme picker (light / dark / system), bound to mode-watcher's
+  `userPrefersMode`. This is the only theme UI; the user-menu picker in `UserFooter` was removed
+  in favor of it, so the section must stay reachable on phones.
+
+`src/lib/preferences` stores which key submits a composer, per user and per browser, in
+`localStorage` under `reintersect::preferences::send-key::<userId>`. Direct messages default to
+`Enter`; replies default to `Mod+Enter`. Both defaults reproduce the behavior that shipped before
+the setting existed. New conversations are not configurable and always post on `Mod+Enter`, so
+`Enter` stays available for paragraphs in the long-form composer.
+
+The two keys are flipped, never overlapped: the chosen key sends, and the other one performs
+Enter's normal editing behavior (splitting list items, `newlineInCode` inside code blocks, a
+paragraph split otherwise). `Shift+Enter` is always a line break (StarterKit's hard break). Phones
+always keep `Enter` as a line break regardless of what is stored. Code blocks are exited with
+`ArrowDown` in either mode.
+
+Send handling lives in the `sendBehavior` tiptap extension, never in DOM-level hotkeys
+(`@tanstack/hotkeys` does not check `event.defaultPrevented`, so a DOM binding would fire even
+when the slash, emoji, or mention menu already consumed the key). Sendable editors pass only
+`onSend` to `createTiptap`; the extension reads the preference per keypress from
+`SendBehaviorContext`, which `setSendKeyPreferencesContext` provides under
+`SEND_BEHAVIOR_CONTEXT_KEY` alongside the dashboard store. Because the DOM hotkeys are gone,
+keyboard send requires the editor to be focused.
+
+`SendKeyPreferencesProvider` must stay a single instance, mounted in `(app)/+layout.svelte` inside
+`AuthGuard`. runed's `PersistedState` only synchronizes through the `storage` event, which never
+fires in the tab that wrote it, so a second instance of the same key would silently drift.
+
+An `onSend` callback must decide whether to send from live content, not from a debounced
+`readyToSend` flag. The extension consumes the keypress whether or not the callback does anything,
+so a handler that bails on a stale flag swallows the keystroke entirely — it neither sends nor
+inserts a line break.
+
+## Zero mutation results
+
+`z.mutate(...)` returns `{ client, server }` promises that **resolve** with a
+`MutatorResultDetails` discriminant (`{ type: "success" }` or `{ type: "error", error }`) rather
+than rejecting — Zero's `MutatorProxy` normalizes every rejection through
+`promise.then(successResult, wrapError)`. Error handling must branch on `result.type`; a bare
+`.catch()` is only a backstop and will not see mutation failures. When Zero is disconnected the
+mutator is never invoked at all and both promises resolve immediately with an error result, so
+awaiting `client` does **not** guarantee an optimistic row exists.
+
+`apps/dashboard/src/lib/hooks/usePostSubscription.svelte.ts` is the reference implementation:
+branch on `type`, attach `.catch` as well, and dedupe the report so one mutation produces one toast
+across both legs.
 
 ## Gotchas
 

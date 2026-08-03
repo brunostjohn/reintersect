@@ -5,6 +5,7 @@ import CreditCard from "@lucide/svelte/icons/credit-card";
 import Key from "@lucide/svelte/icons/key";
 import Mail from "@lucide/svelte/icons/mail";
 import Settings from "@lucide/svelte/icons/settings";
+import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
 import User from "@lucide/svelte/icons/user";
 import Users from "@lucide/svelte/icons/users";
 import { goto } from "$app/navigation";
@@ -81,6 +82,12 @@ export const getSettingsNavigation = ({
               href: "/settings/notifications",
             },
           ]),
+      {
+        id: "preferences",
+        name: "Preferences",
+        icon: SlidersHorizontal,
+        href: "/settings/preferences",
+      },
     ],
   },
   {

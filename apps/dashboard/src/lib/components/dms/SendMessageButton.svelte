@@ -1,6 +1,8 @@
 <script lang="ts">
   import SendHorizonal from "@lucide/svelte/icons/send-horizonal";
   import { Button, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
+  import { Shortcut } from "$lib/components";
+  import { useSendKeyPreferences } from "$lib/preferences";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -10,6 +12,7 @@
 
   const { readyToSend, onSendMessage }: Props = $props();
   const isPhone = new IsPhone();
+  const sendKeys = useSendKeyPreferences();
 
   const preserveMobileEditorFocus = (event: PointerEvent) => {
     if (!isPhone.current) return;
@@ -34,8 +37,10 @@
       </Button>
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content class="flex flex-col justify-center gap-1 text-center">
+  <Tooltip.Content class="flex flex-col items-center justify-center gap-1 text-center">
     <p>Send message</p>
-    <span class="rounded-md bg-muted px-2 py-1 text-xs"> ↵ </span>
+    {#if !isPhone.current}
+      <Shortcut meta={!sendKeys.messagesSendOnEnter} enter />
+    {/if}
   </Tooltip.Content>
 </Tooltip.Root>
