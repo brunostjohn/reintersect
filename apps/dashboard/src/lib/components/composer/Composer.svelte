@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { MutatorResultDetails } from "@reintersect/database/zero";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Paperclip from "@lucide/svelte/icons/paperclip";
@@ -214,11 +215,23 @@
   const z = useZero();
   let isPending = $state(false);
 
+  const reportCreateFailure = (circleId: string | undefined, error: unknown) => {
+    analytics.capture("post_create_failed", {
+      circle_id: circleId,
+    });
+
+    if (dev) console.error(error);
+    toast.error("Something went wrong while creating the conversation.", {
+      description: "Please try again.",
+    });
+  };
+
   const handleSubmit = async () => {
     if (isPending) return;
     if (!canSubmit()) return;
     const teamSlug = selectedCircle?.slug;
     if (!teamSlug) return;
+    const circleId = selectedCircle?.id;
 
     isPending = true;
     ignoreNextComposerClose = true;
@@ -238,7 +251,7 @@
     });
     const id = `${postTitle}-${createId().slice(0, 8)}`;
 
-    const { server } = z.mutate(
+    const { client, server } = z.mutate(
       mutators.post.create({
         title: trimmedTitle,
         content: trimmedContent,
@@ -247,24 +260,35 @@
       }),
     );
 
-    const result = await server.catch((error) => {
-      isPending = false;
-      return { type: "error" as const, error };
-    });
+    let hasReportedFailure = false;
+    const reportOnce = (error: unknown) => {
+      if (hasReportedFailure) return;
+
+      hasReportedFailure = true;
+      reportCreateFailure(circleId, error);
+    };
+
+    const serverOutcome = server.catch(
+      (error: unknown) => ({ type: "error", error }) as MutatorResultDetails,
+    );
+
+    const clientOutcome = await client.catch(
+      (error: unknown) => ({ type: "error", error }) as MutatorResultDetails,
+    );
     isPending = false;
 
-    if (result.type === "error") {
-      analytics.capture("post_create_failed", {
-        circle_id: selectedCircle?.id,
+    if (clientOutcome.type === "error") {
+      reportOnce(clientOutcome.error);
+      ignoreNextComposerClose = false;
+      void serverOutcome.then((outcome) => {
+        if (outcome.type === "error") reportOnce(outcome.error);
       });
-
-      if (dev) console.error(result.error);
-      toast.error("Something went wrong while creating the conversation.", {
-        description: "Please try again.",
-      });
-      await goto(resolve(`/circles/${teamSlug}`));
       return;
     }
+
+    void serverOutcome.then((outcome) => {
+      if (outcome.type === "error") reportOnce(outcome.error);
+    });
 
     composerState.open = false;
     composerState.resetOnNextOpen = true;
