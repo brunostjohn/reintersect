@@ -1,0 +1,192 @@
+import { type Browser, expect, type Page } from "@playwright/test";
+import {
+  deleteCircle,
+  fillEditor,
+  makeCircle,
+  makePost,
+  navigateToPerson,
+  shortId,
+  test,
+  waitForCircleSidebar,
+} from "$e2e/fixtures";
+
+const MOD_ENTER_LABEL = /(?:⌘|Ctrl) Enter/;
+
+type SendKeyControl = "Send messages with" | "Send replies with";
+
+const openPreferences = async (page: Page) => {
+  await page.goto("/settings/preferences", { waitUntil: "load" });
+  await expect(page.getByRole("heading", { name: "Preferences" })).toBeVisible();
+};
+
+const setSendKey = async (page: Page, control: SendKeyControl, option: string | RegExp) => {
+  await openPreferences(page);
+  await page.getByRole("button", { name: control }).click();
+  await page.getByRole("option", { name: option, exact: typeof option === "string" }).click();
+  await expect(page.getByRole("button", { name: control })).toContainText(
+    typeof option === "string" ? option : MOD_ENTER_LABEL,
+  );
+};
+
+test.describe("Preferences settings page", () => {
+  test("shows the keyboard and appearance sections", async ({ adminPage }) => {
+    await openPreferences(adminPage);
+
+    await expect(adminPage.getByRole("heading", { name: "Keyboard" })).toBeVisible();
+    await expect(adminPage.getByRole("heading", { name: "Appearance" })).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: "Send messages with" })).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: "Send replies with" })).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: "Interface theme" })).toBeVisible();
+  });
+
+  test("persists a send key choice across reloads", async ({ adminPage }) => {
+    await setSendKey(adminPage, "Send messages with", MOD_ENTER_LABEL);
+
+    await adminPage.reload({ waitUntil: "load" });
+
+    await expect(adminPage.getByRole("button", { name: "Send messages with" })).toContainText(
+      MOD_ENTER_LABEL,
+    );
+  });
+
+  test("switches the interface theme", async ({ adminPage }) => {
+    await openPreferences(adminPage);
+    const themeTrigger = adminPage.getByRole("button", { name: "Interface theme" });
+
+    await themeTrigger.click();
+    await adminPage.getByRole("option", { name: "Dark" }).click();
+    await expect(adminPage.locator("html")).toHaveClass(/dark/);
+
+    await themeTrigger.click();
+    await adminPage.getByRole("option", { name: "Light" }).click();
+    await expect(adminPage.locator("html")).not.toHaveClass(/dark/);
+
+    await adminPage.reload({ waitUntil: "load" });
+    await expect(adminPage.locator("html")).not.toHaveClass(/dark/);
+  });
+
+  test("mod+comma opens settings from the app", async ({ adminPage }) => {
+    await adminPage.keyboard.press("ControlOrMeta+Comma");
+
+    await expect(adminPage).toHaveURL("/settings");
+  });
+});
+
+test.describe("Send key behavior", () => {
+  test("messages: switching to mod+enter makes Enter insert a new line", async ({ adminPage }) => {
+    await setSendKey(adminPage, "Send messages with", MOD_ENTER_LABEL);
+    await navigateToPerson({ page: adminPage, personName: "Fabia" });
+
+    const content = `Mod enter mode ${shortId()}`;
+    const editor = adminPage.getByRole("textbox");
+    await editor.fill(content);
+
+    await editor.press("Enter");
+    await expect(editor.locator("p")).toHaveCount(2);
+    await expect(editor).toContainText(content);
+
+    await editor.press("ControlOrMeta+Enter");
+    await expect(editor).toHaveText("");
+    await expect(adminPage.getByText(content)).toBeVisible();
+  });
+
+  test("messages: in Enter mode Mod+Enter inserts a new line instead of sending", async ({
+    adminPage,
+  }) => {
+    await navigateToPerson({ page: adminPage, personName: "Fabia" });
+
+    const content = `Enter mode flip ${shortId()}`;
+    const editor = adminPage.getByRole("textbox");
+    await editor.fill(content);
+
+    await editor.press("ControlOrMeta+Enter");
+    await expect(editor.locator("p")).toHaveCount(2);
+    await expect(editor).toContainText(content);
+
+    await editor.press("Enter");
+    await expect(editor).toHaveText("");
+    await expect(adminPage.getByText(content)).toBeVisible();
+  });
+
+  test("replies: switching to Enter sends, while an open slash menu keeps Enter", async ({
+    adminPage,
+  }) => {
+    await setSendKey(adminPage, "Send replies with", "Enter");
+
+    await adminPage.goto("/", { waitUntil: "load" });
+    await waitForCircleSidebar(adminPage);
+
+    const { slug, name } = await makeCircle({ page: adminPage });
+
+    try {
+      const { deletePost } = await makePost({
+        page: adminPage,
+        circle: slug,
+        postTitle: "Send key post",
+        postContent: "Post for send key behavior",
+      });
+
+      try {
+        const composer = adminPage.locator("svelte=CreateNewPostReply");
+        const editor = composer.getByRole("textbox");
+
+        await editor.click();
+        await editor.pressSequentially("/code");
+        const slashMenu = adminPage.getByRole("menu", { name: "Block commands" });
+        await expect(slashMenu).toBeVisible();
+        await editor.press("Enter");
+        await expect(slashMenu).not.toBeVisible();
+        await expect(composer.locator("pre")).toBeVisible();
+        await expect(adminPage.locator('[id^="reply-"]')).toHaveCount(0);
+
+        await editor.press("ControlOrMeta+a");
+        await editor.press("Backspace");
+
+        const content = `Enter sends reply ${shortId()}`;
+        await fillEditor({ locator: composer, text: content });
+
+        await editor.press("ControlOrMeta+Enter");
+        await expect(editor.locator("p")).toHaveCount(2);
+        await expect(adminPage.locator('[id^="reply-"]')).toHaveCount(0);
+
+        await editor.press("Enter");
+
+        const reply = adminPage.locator('[id^="reply-"]').filter({ hasText: content });
+        await expect(reply).toBeVisible();
+        await expect(editor).toHaveText("");
+      } finally {
+        await deletePost();
+      }
+    } finally {
+      await deleteCircle({ page: adminPage, name, slug });
+    }
+  });
+});
+
+const withPhonePreferencesPage = async (browser: Browser, run: (page: Page) => Promise<void>) => {
+  const context = await browser.newContext({
+    baseURL: "http://localhost:5177",
+    hasTouch: true,
+    isMobile: true,
+    storageState: "e2e/.auth/admin.json",
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto("/settings/preferences", { waitUntil: "load" });
+    await run(page);
+  } finally {
+    await context.close();
+  }
+};
+
+test.describe("Preferences on phones", () => {
+  test("hides the keyboard section but keeps appearance", async ({ browser }) => {
+    await withPhonePreferencesPage(browser, async (page) => {
+      await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Interface theme" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Keyboard" })).not.toBeVisible();
+    });
+  });
+});
