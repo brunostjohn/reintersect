@@ -5,6 +5,7 @@ export const ignoreCmdEnter = Extension.create({
   addKeyboardShortcuts() {
     return {
       "Meta-Enter": () => true,
+      "Ctrl-Enter": () => true,
     };
   },
 });

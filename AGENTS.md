@@ -78,6 +78,16 @@ Correct stale instructions in the same change when they materially affect future
 
 ## Engineering rules
 
+### Comments
+
+- NEVER add code comments. Adding any comment requires the user's explicit approval first,
+  every time — there is no standing permission.
+- Code must be self-explanatory: so elegant and clear through naming, types, and structure
+  that it does not need comments. If code seems to need a comment, restructure the code.
+- Non-obvious constraints belong in `docs/` or the relevant skill, never in inline comments.
+- Machine-read directives (`biome-ignore`, `svelte-ignore`, `@ts-expect-error`,
+  `@vitest-environment`) are not prose comments and remain allowed where required.
+
 ### TypeScript and structure
 
 - Use strict TypeScript, named exports, and `node:` imports for Node built-ins.

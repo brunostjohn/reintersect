@@ -3,6 +3,7 @@ import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
 import { type Editor, Extension, type Range } from "@tiptap/core";
 import Suggestion, { exitSuggestion } from "@tiptap/suggestion";
 import Fuse from "fuse.js";
+import { useSuggestionState } from "#svelte/editor/editorExtensions/index.ts";
 import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
 import {
   fallbackClientRect,
@@ -42,6 +43,8 @@ export const SlashCommandExtension = Extension.create({
                 .map(({ item }) => item),
         render: () => {
           const { editor } = this;
+          const suggestionState = useSuggestionState();
+          const suggestionId = `${editor.commands.getEditorId()}-slashmenu`;
           let renderer: SvelteRenderer<typeof SlashMenu, ComponentProps<typeof SlashMenu>> | null =
             null;
           let container: HTMLElement | null = null;
@@ -58,6 +61,7 @@ export const SlashCommandExtension = Extension.create({
             if (container) {
               container.style.display = "none";
             }
+            suggestionState.setIsOpen(suggestionId, false);
             exitSuggestion(editor.view);
           };
 
@@ -91,6 +95,7 @@ export const SlashCommandExtension = Extension.create({
 
               syncItems(props.items);
               syncRange(props.range);
+              suggestionState.attachSuggestion(suggestionId, true);
 
               if (!props.clientRect) {
                 return;
@@ -116,6 +121,7 @@ export const SlashCommandExtension = Extension.create({
 
               syncItems(props.items);
               syncRange(props.range);
+              suggestionState.setIsOpen(suggestionId, true);
 
               currentClientRect = props.clientRect;
               if (container) {
@@ -128,6 +134,7 @@ export const SlashCommandExtension = Extension.create({
               cleanupAutoUpdate?.();
               renderer?.destroy();
               container?.remove();
+              suggestionState.detachSuggestion(suggestionId);
             },
           };
         },

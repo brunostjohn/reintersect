@@ -75,8 +75,9 @@ Reusable extensions live in `@/svelte/editor/editorExtensions` and are re-export
 
 | Extension | Behavior |
 | --- | --- |
-| `ignoreEnter` | Suppresses the default `Enter` handler so the caller can wire submit-on-enter. Its optional `onIgnoredEnter` callback runs only when the extension consumes the key and no suggestion UI is open, so a surface can move focus without inserting a paragraph. |
-| `ignoreCmdEnter` | Suppresses `Cmd/Ctrl+Enter` so the form layer can own the shortcut. |
+| `ignoreEnter` | Suppresses the default `Enter` handler so the caller can wire submit-on-enter. Its optional `onIgnoredEnter` callback runs only when the extension consumes the key and no suggestion UI is open, so a surface can move focus without inserting a paragraph. Every suggestion UI must register with `useSuggestionState()` (`attachSuggestion`/`setIsOpen`/`detachSuggestion`, keyed `<editorId>-<name>`) or `ignoreEnter` will steal `Enter` from it: extension keymaps are built in reverse declaration order, so `ignoreEnter` — appended last in the presets — runs ahead of every Suggestion plugin. The mention, emoji, and slash menus all register. |
+| `ignoreCmdEnter` | Suppresses `Cmd+Enter` and `Ctrl+Enter` so the form layer can own the shortcut. Both spellings are bound because StarterKit's hard break claims Tiptap's `Mod-Enter`, which resolves to `Ctrl-Enter` off macOS. |
+| `sendBehavior` | Owns the send keys on sendable surfaces (`messages` and `comments` presets install it last, so its keymap runs first). Configured with `{ contexts, surface, onSend }`; inert without `onSend`. Reads `SendBehaviorContext` from the captured Svelte contexts under `SEND_BEHAVIOR_CONTEXT_KEY` per keypress, so the preference flips live without rebuilding the editor; a missing context means `Mod+Enter` sends. Whichever of `Enter`/`Mod+Enter` is not the send key performs Enter's normal editing chain (`splitListItem` → `newlineInCode` → `createParagraphNear` → `liftEmptyBlock` → `splitBlock`), returning the chain result so an all-fail falls through to stock handling. While a suggestion menu is open, `Enter` is left to the menu and `Mod+Enter` is consumed without sending. `Ctrl-Enter` is bound alongside `Mod-Enter` so macOS `Ctrl+Enter` cannot fall through to the hard break. |
 | `collapseSelectionOnEscape` | When `Escape` is pressed with a non-empty selection, collapses the selection to its end instead of bubbling up. Useful for dismissing the bubble menu without leaving the editor. |
 | `linkWithKeyboardShortcut` | Extends `@tiptap/extension-link` with a `createLinkFromSelection` command and binds it to `Mod-K`. If the selection already contains a link, it reuses the existing `href`; if the selected text starts with `http`, it pre-fills the URL. |
 
@@ -100,6 +101,15 @@ const extensions = [
 ```
 
 The `posts`, `comments`, `messages`, and `title` presets enable `collapseSelectionOnEscape`. `posts`, `comments`, and `messages` also enable `linkWithKeyboardShortcut`.
+
+Extensions are fixed when `createTiptap` builds the editor, and Tiptap's `setOptions` never
+rebuilds the extension manager. A surface whose `Enter` behavior changes at runtime must therefore
+pass `ignoreEnter` a **predicate** rather than a boolean: the predicate is installed permanently and
+re-evaluated on every keypress, so the meaning of `Enter` can flip without recreating the controller
+and losing focus, selection, undo history, and the persisted draft. A literal `false` omits the
+extension for the editor's whole lifetime. The `title`, `messages`, and `comments` presets accept
+`ignoreEnter`/`onIgnoredEnter`; `posts` does not, because a long-form composer always keeps `Enter`
+for paragraphs.
 
 ## Code blocks
 

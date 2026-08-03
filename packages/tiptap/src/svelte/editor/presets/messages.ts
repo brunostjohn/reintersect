@@ -17,6 +17,7 @@ import {
   collapseSelectionOnEscape,
   ignoreEnter as IgnoreEnterExtension,
   linkWithKeyboardShortcut,
+  sendBehavior,
 } from "#svelte/editor/editorExtensions/index.ts";
 import { emojiSuggestion } from "#svelte/editor/suggestions/emoji/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
@@ -36,6 +37,7 @@ export interface MessagesPresetConfig {
   onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
+  onSend?: () => void;
   ignoreCmdEnter?: boolean;
   ignoreEnter?: IgnoreEnterCondition;
   shiftEnterIsNewLine?: boolean;
@@ -49,6 +51,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     onIgnoredEnter,
     onEscapeStart,
     onEscapeEnd,
+    onSend,
     ignoreCmdEnter: shouldIgnoreCmdEnter = false,
     ignoreEnter: ignoreEnterCondition = true,
     shiftEnterIsNewLine = false,
@@ -110,5 +113,6 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
       onEscapeStart,
       onEscapeEnd,
     }),
+    sendBehavior.configure({ contexts, surface: "messages", onSend }),
   ];
 };

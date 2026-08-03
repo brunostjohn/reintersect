@@ -16,6 +16,7 @@ export interface PresetConfig {
   onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
+  onSend?: () => void;
   disableDefaultExtensions?: boolean;
   ignoreCmdEnter?: boolean;
   ignoreEnter?: IgnoreEnterCondition;

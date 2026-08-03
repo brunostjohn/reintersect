@@ -36,4 +36,5 @@ export interface TiptapConfig {
   onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
+  onSend?: () => void;
 }

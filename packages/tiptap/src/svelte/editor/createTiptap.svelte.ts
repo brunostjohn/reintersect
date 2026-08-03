@@ -63,6 +63,7 @@ export class TiptapController {
             onIgnoredEnter: config.onIgnoredEnter,
             onEscapeStart: config.onEscapeStart,
             onEscapeEnd: config.onEscapeEnd,
+            onSend: config.onSend,
             disableDefaultExtensions: config.disableDefaultExtensions ?? false,
             ignoreCmdEnter: config.ignoreCmdEnter ?? false,
             ignoreEnter: config.ignoreEnter ?? false,

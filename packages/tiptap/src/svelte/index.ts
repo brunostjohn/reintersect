@@ -13,6 +13,11 @@ export { type ClipboardPayload, writeClipboardPayload } from "./clipboard";
 export { contentToClipboardPayload } from "./contentToClipboardPayload";
 export { contentToPlainText } from "./contentToPlainText";
 export { createTiptap, TiptapController } from "./editor/createTiptap.svelte";
+export {
+  SEND_BEHAVIOR_CONTEXT_KEY,
+  type SendBehaviorContext,
+  type SendSurface,
+} from "./editor/editorExtensions/sendBehaviorContext";
 export { getDocStatus } from "./editor/docStatus";
 export { getSvelteExtensions, type SvelteExtensionOptions } from "./editor/extensions";
 export { default as Tiptap } from "./editor/Tiptap.svelte";
