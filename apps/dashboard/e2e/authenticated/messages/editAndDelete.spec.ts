@@ -109,14 +109,15 @@ test.describe("Deleting messages", () => {
     await sendMessage({ page: testUserPage, content });
 
     await navigateToPerson({ page: adminPage, personName: testUser.firstName });
-    await expect(adminPage.getByText(content)).toBeVisible();
+    const adminMessage = adminPage.getByTestId("messageGroup").getByText(content);
+    await expect(adminMessage).toBeVisible();
 
     await testUserPage.getByText(content).hover();
     await testUserPage.getByRole("button", { name: "Delete message" }).click();
     await testUserPage.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
 
     await expect(testUserPage.getByText(content)).not.toBeVisible();
-    await expect(adminPage.getByText(content)).not.toBeVisible();
+    await expect(adminMessage).not.toBeVisible();
   });
 });
 
@@ -177,7 +178,7 @@ test.describe("Message reactions", () => {
     await makeMessageReaction({ page: testUserPage, messageContent: content });
 
     await navigateToPerson({ page: adminPage, personName: testUser.firstName });
-    await expect(adminPage.getByText(content)).toBeVisible();
+    await expect(adminPage.getByTestId("messageGroup").getByText(content)).toBeVisible();
 
     const adminBadge = adminPage.getByRole("button", { name: /😂/ });
     await expect(adminBadge).toContainText("1");
@@ -197,7 +198,7 @@ test.describe("Message reactions", () => {
     await makeMessageReaction({ page: testUserPage, messageContent: content, emoji: "😂" });
 
     await navigateToPerson({ page: adminPage, personName: testUser.firstName });
-    await expect(adminPage.getByText(content)).toBeVisible();
+    await expect(adminPage.getByTestId("messageGroup").getByText(content)).toBeVisible();
     await makeMessageReaction({ page: adminPage, messageContent: content, emoji: "👍" });
 
     await expect(adminPage.getByRole("button", { name: /😂/ })).toBeVisible();
@@ -212,7 +213,7 @@ test.describe("Message reactions", () => {
     await makeMessageReaction({ page: testUserPage, messageContent: content });
 
     await navigateToPerson({ page: adminPage, personName: testUser.firstName });
-    await expect(adminPage.getByText(content)).toBeVisible();
+    await expect(adminPage.getByTestId("messageGroup").getByText(content)).toBeVisible();
     await expect(adminPage.getByRole("button", { name: /😂/ })).toBeVisible();
   });
 
@@ -227,11 +228,11 @@ test.describe("Message reactions", () => {
     await makeMessageReaction({ page: testUserPage, messageContent: content });
 
     const badge = testUserPage.getByRole("button", { name: /😂/ });
-    await badge.focus();
-    await expect(
-      testUserPage.getByTestId("reactionTooltip").getByText(testUser.firstName),
-    ).toBeVisible({
-      timeout: 5000,
-    });
+    const reactorName = testUserPage.getByTestId("reactionTooltip").getByText(testUser.firstName);
+    await expect(async () => {
+      await testUserPage.mouse.move(0, 0);
+      await badge.hover();
+      await expect(reactorName).toBeVisible({ timeout: 1500 });
+    }).toPass({ timeout: 15_000 });
   });
 });

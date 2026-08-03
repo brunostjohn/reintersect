@@ -53,7 +53,7 @@ export const makeMessageReaction = async ({
 }: MakeMessageReactionOptions) => {
   await expect(page).toHaveURL(/\/people\/.+/);
 
-  await page.getByText(messageContent).hover();
+  await page.getByTestId("messageGroup").getByText(messageContent).hover();
   await page.getByRole("button", { name: "Add reaction" }).click();
   await clickEmojiPickerButton(page, emoji);
 

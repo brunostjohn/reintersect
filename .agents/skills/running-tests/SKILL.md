@@ -44,9 +44,15 @@ or the focused checks pass.
 Use the dashboard's current scripts and exact project names:
 
 ```sh
-pnpm --filter @reintersect/dashboard e2e -- e2e/authenticated/feature.spec.ts \
+pnpm --filter @reintersect/dashboard e2e e2e/authenticated/feature.spec.ts \
   --project="authenticated chromium"
 ```
+
+Append Playwright args directly after the script name with no `--` separator. pnpm forwards a
+literal `--` into the script's command line, and Playwright then parses every flag after it as
+a positional file filter — silently running the whole file across all projects with no
+repeat/grep/reporter applied. `pnpm exec infisical run ... -- playwright` also fails: the
+pinned infisical cannot exec binaries resolved from a relative PATH entry.
 
 Auth setup and local development both sign in to seeded accounts with OTP `111111`. See
 `docs/reference/test-accounts.mdx` for the seeded emails; it is the source of truth. These are
@@ -108,6 +114,15 @@ manager and pinned dependency when a rebuild is actually required.
 - The dashboard service worker can obscure raw request observation. Prefer the established fixture
   helpers or visible state when the network event is not a stable assertion boundary.
 - Avoid clipboard-content assertions in headless browsers; assert resulting UI or durable state.
+- Open tooltips by re-hovering the trigger inside `expect(async () => {...}).toPass()`, with a
+  `mouse.move(0, 0)` first so every attempt is a real movement. Playwright emits exactly one
+  pointermove per hover, and bits-ui drops trigger pointermoves inside the ~300ms
+  pointer-in-transit window after another tooltip closes, so a single `hover()` can be
+  swallowed. A bare `focus()` does not work either: the shared provider's
+  `ignoreNonKeyboardFocus` requires `:focus-visible`, which programmatic focus after mouse
+  input does not get (press a key first to set keyboard modality if focus is unavoidable).
+  If a re-hover loop never converges, suspect the patched bits-ui `isPointerInTransit`
+  clear-propagation fix regressed (see `patches/bits-ui.patch`).
 - Keep selectors in the repository priority order: test ID, Svelte locator, ARIA role,
   label/placeholder, then CSS.
 - When production behavior is registered through an RPC group or layer, acquire and invoke that
