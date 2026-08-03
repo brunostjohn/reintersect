@@ -220,6 +220,17 @@ gt submit --no-interactive
 
 After submitting, use `gh pr edit` to set proper titles and descriptions.
 
+PR automation such as Cubic commonly overwrites descriptions shortly after creation. For a new PR:
+
+1. Submit the PR and mark it ready when appropriate.
+2. Wait until the repository's PR automation has initialized and any generated template or
+   description update has appeared.
+3. Set the final description with `gh pr edit`.
+4. Read the live body back with `gh pr view --json body` and verify the intended description stuck.
+
+Do not assume a successful `gh pr edit` means the description remained in place. If automation
+overwrites it, reapply the final description and verify it again.
+
 **IMPORTANT:** Never use Bash heredocs for PR descriptions - shell escaping breaks markdown tables, code blocks, etc. Instead:
 
 1. Use the `Write` tool to create `/tmp/pr-body.md` with the full markdown content

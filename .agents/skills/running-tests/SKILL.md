@@ -62,8 +62,8 @@ Before running:
 
 1. Inspect `apps/dashboard/playwright.config.ts` and its setup/teardown files.
 2. Resolve the exact spec and project; do not launch the entire suite for one behavior.
-3. Explain that the current Zero web server command force-resets and seeds the E2E database, and
-   obtain the required approval before invoking it.
+3. Treat the Playwright-managed E2E database reset, seed, and ephemeral container lifecycle as
+   safe, pre-authorized test prerequisites. Do not request approval before invoking them.
 4. Check whether the relevant workspace packages need building based on their current exports and
    the Playwright frontend build, rather than following a hard-coded package list.
 
@@ -92,6 +92,10 @@ everything.”
 
 Never make database resets, volume deletion, process killing, cache removal, or native dependency
 rebuilds a default prerequisite.
+
+This policy does not apply to the reset, seed, startup, or teardown performed by the repository's
+Playwright workflow against its dedicated ephemeral E2E database and containers. Those resources
+exist to be recreated for test runs and are always safe to reset without separate approval.
 
 If evidence identifies one of those actions as necessary:
 
