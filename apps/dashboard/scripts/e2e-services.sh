@@ -96,9 +96,9 @@ run pnpm exec wait-on tcp:localhost:5437 tcp:localhost:6377 tcp:localhost:7707
 
 run_in ../../packages/database pnpm prisma db push --accept-data-loss --force-reset
 run_in ../../packages/database pnpm prisma db seed
-run_in ../../packages/database bun ../../apps/backend/scripts/meiliSetupE2e.ts
 
 start_compose zero-cache-compose up --no-deps zero-cache
+run_in ../../packages/database bun ../../apps/backend/scripts/meiliSetupE2e.ts
 run pnpm exec wait-on http-get://localhost:4747/keepalive
 
 run env VITE_PLAYWRIGHT=true pnpm vite build
