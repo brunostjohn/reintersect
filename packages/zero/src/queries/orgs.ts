@@ -14,7 +14,11 @@ export const orgQueries = {
         q.whereExists("user", isUser(ctx), { scalar: true }).where("deactivated", "=", false),
       )
       .related("members", (q) =>
-        q.where("deactivated", "=", false).where("id", "=", ctx.memberId).one(),
+        q
+          .where("deactivated", "=", false)
+          .where("userId", "=", ctx.userId)
+          .orderBy("createdAt", "desc")
+          .one(),
       ),
   ),
   orgMembers: defineQuery(

@@ -20,6 +20,42 @@ interface OrgMembersContext {
 const queryOrgMembers = (ctx: OrgMembersContext) =>
   runZQL(orgQueries.orgMembers.fn({ args: {}, ctx }));
 
+const queryMyOrgs = (ctx: OrgMembersContext) =>
+  runZQL(orgQueries.myOrgs.fn({ args: undefined, ctx }));
+
+describe("orgs.myOrgs", () => {
+  it.effect(
+    "includes the requesting user's active membership for every workspace",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const joinedAt = new Date("2026-01-15T00:00:00.000Z");
+        const organization = yield* db.organization.create({
+          data: { name: "Another workspace" },
+        });
+        const member = yield* db.member.create({
+          data: {
+            organizationId: organization.id,
+            userId: FABIA_USER_ID,
+            role: "member",
+            createdAt: joinedAt,
+          },
+        });
+
+        const organizations = yield* queryMyOrgs({
+          memberId: FABIA_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: FABIA_USER_ID,
+        });
+        const result = organizations.find(({ id }) => id === organization.id);
+
+        expect(result?.members?.id).toBe(member.id);
+        expect(result?.members?.createdAt).toBe(joinedAt.getTime());
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
 describe("orgs.orgMembers", () => {
   it.effect(
     "allows active workspace members and rejects invalid requester contexts",
