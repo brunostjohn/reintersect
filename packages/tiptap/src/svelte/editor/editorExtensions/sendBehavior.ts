@@ -37,9 +37,8 @@ export const sendBehavior = Extension.create<SendBehaviorOptions>({
   },
   addKeyboardShortcuts() {
     const sendsOnEnter = () => {
-      const context: SendBehaviorContext | undefined = this.options.contexts.get(
-        SEND_BEHAVIOR_CONTEXT_KEY,
-      );
+      const context: SendBehaviorContext | undefined =
+        this.options.contexts.get(SEND_BEHAVIOR_CONTEXT_KEY);
 
       return context?.sendsOnEnter(this.options.surface) ?? false;
     };

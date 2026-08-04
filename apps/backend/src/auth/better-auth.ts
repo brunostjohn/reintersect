@@ -31,7 +31,7 @@ import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { customSession, emailOTP, mcp, organization } from "better-auth/plugins";
-import { Duration, Effect } from "effect";
+import { Cause, Duration, Effect } from "effect";
 import { parse, stringify } from "superjson";
 import { ac, adminRole, memberRole, ownerRole } from "#auth/acl/index";
 import { ReintersectAuthBeforeHook } from "#auth/apiKeyHooks";
@@ -528,7 +528,7 @@ export const auth = betterAuth({
 
         await Effect.gen(function* () {
           if (dev) {
-            yield* Effect.log("Skipping sending verification OTP to dev user", { type });
+            yield* Effect.log("Skipping verification OTP delivery in development", { type });
             return;
           }
 
@@ -543,20 +543,12 @@ export const auth = betterAuth({
             },
           });
         }).pipe(
-          Effect.onError((error) =>
+          Effect.catchAllCause((cause) =>
             Effect.gen(function* () {
-              yield* Effect.logError("Failed to send verification OTP", {
-                cause: error,
+              yield* Effect.logError("Failed to schedule verification OTP delivery", {
+                type,
               });
-              yield* Effect.sync(() => captureException(error));
-            }),
-          ),
-          Effect.catchAll((e) =>
-            Effect.gen(function* () {
-              yield* Effect.logError("Failed to send verification OTP", {
-                cause: e,
-              });
-              yield* Effect.sync(() => captureException(e));
+              yield* Effect.sync(() => captureException(Cause.squash(cause)));
             }),
           ),
           ReintersectRuntime.runPromise,
