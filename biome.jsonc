@@ -206,6 +206,48 @@
       ]
     },
     {
+      // These copied upstream Svelte examples use component imports only from markup.
+      // Biome's import organizer can misclassify and remove them, breaking svelte-check.
+      "includes": [
+        "packages/ui/src/lib/components/ai-elements/**",
+        "packages/ui/src/lib/components/code-preview/**",
+        "packages/ui/src/lib/components/icons/**",
+        "packages/ui/src/lib/components/prompt-kit/**",
+        "packages/ui/src/lib/components/prompt-kit-blocks/**",
+        "packages/ui/src/lib/components/prompt-kit-primitives/**",
+        "packages/ui/src/lib/components/ui/animated-shiny-text/**",
+        "packages/ui/src/lib/components/ui/button-group/**",
+        "packages/ui/src/lib/components/ui/code/**",
+        "packages/ui/src/lib/components/ui/copy-button/**",
+        "packages/ui/src/lib/components/ui/copy-markdown/**",
+        "packages/ui/src/lib/components/ui/frame/**",
+        "packages/ui/src/lib/components/ui/full-width-divider/**",
+        "packages/ui/src/lib/components/ui/grid-filler/**",
+        "packages/ui/src/lib/components/ui/input-group/**",
+        "packages/ui/src/lib/components/ui/item/**",
+        "packages/ui/src/lib/components/ui/light-switch/**",
+        "packages/ui/src/lib/components/ui/navigation-menu/**",
+        "packages/ui/src/lib/components/ui/pm-command/**",
+        "packages/ui/src/lib/components/ui/preview-component/**"
+      ],
+      "assist": {
+        "actions": {
+          "source": {
+            "organizeImports": {
+              "level": "off"
+            }
+          }
+        }
+      },
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedImports": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["**/*.svelte", "**/*.svelte.ts"],
       "plugins": [
         "./lints/no-svelte-hooks-in-derived.grit",

@@ -6,5 +6,8 @@ export type {
   ContextMenuSelectionSnapshot,
 } from "./dropdownContextMenu";
 export type { ResponsiveSurface, SurfaceSnippets } from "./responsiveDialog";
+export * from "./ai-elements";
+export * as CodePreview from "./code-preview";
+export * from "./prompt-kit";
 export * from "./ui";
 export { DropdownContextMenu, ResponsiveDialog, ResponsiveDialog as ResponsiveDrawer };

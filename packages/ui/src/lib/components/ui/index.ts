@@ -1,27 +1,41 @@
 import * as Accordion from "#lib/components/ui/accordion/index.js";
 import * as Alert from "#lib/components/ui/alert/index.js";
 import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
+import * as AnimatedShinyText from "#lib/components/ui/animated-shiny-text/index.js";
 import { AspectRatio } from "#lib/components/ui/aspect-ratio/index.js";
 import { AsyncActionButton } from "#lib/components/ui/asyncActionButton/index.js";
 import * as Avatar from "#lib/components/ui/avatar/index.js";
 import * as Breadcrumb from "#lib/components/ui/breadcrumb/index.js";
+import * as ButtonGroup from "#lib/components/ui/button-group/index.js";
 import * as Calendar from "#lib/components/ui/calendar/index.js";
 import * as Card from "#lib/components/ui/card/index.js";
 import * as Carousel from "#lib/components/ui/carousel/index.js";
+import * as Code from "#lib/components/ui/code/index.js";
 import * as Collapsible from "#lib/components/ui/collapsible/index.js";
 import * as Command from "#lib/components/ui/command/index.js";
 import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
+import * as CopyButton from "#lib/components/ui/copy-button/index.js";
+import * as CopyMarkdown from "#lib/components/ui/copy-markdown/index.js";
 import * as DataTable from "#lib/components/ui/data-table/index.js";
 import * as Dialog from "#lib/components/ui/dialog/index.js";
 import * as Drawer from "#lib/components/ui/drawer/index.js";
 import * as Dropdown from "#lib/components/ui/dropdown-menu/index.js";
 import * as Form from "#lib/components/ui/form/index.js";
+import * as Frame from "#lib/components/ui/frame/index.js";
+import * as FullWidthDivider from "#lib/components/ui/full-width-divider/index.js";
+import * as GridFiller from "#lib/components/ui/grid-filler/index.js";
 import * as HoverCard from "#lib/components/ui/hover-card/index.js";
 import * as ImageCropper from "#lib/components/ui/image-cropper/index.js";
+import * as InputGroup from "#lib/components/ui/input-group/index.js";
 import * as InputOTP from "#lib/components/ui/input-otp/index.js";
+import * as Item from "#lib/components/ui/item/index.js";
+import * as LightSwitch from "#lib/components/ui/light-switch/index.js";
 import * as Menubar from "#lib/components/ui/menubar/index.js";
+import * as NavigationMenu from "#lib/components/ui/navigation-menu/index.js";
 import * as Pagination from "#lib/components/ui/pagination/index.js";
+import * as PmCommand from "#lib/components/ui/pm-command/index.js";
 import * as Popover from "#lib/components/ui/popover/index.js";
+import * as PreviewComponent from "#lib/components/ui/preview-component/index.js";
 import { ProgressiveBlur } from "#lib/components/ui/progressive-blur/index.js";
 import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
 import * as RangeCalendar from "#lib/components/ui/range-calendar/index.js";
@@ -62,27 +76,41 @@ export {
   Accordion,
   Alert,
   AlertDialog,
+  AnimatedShinyText,
   AspectRatio,
   AsyncActionButton,
   Avatar,
   Breadcrumb,
+  ButtonGroup,
   Calendar,
   Card,
   Carousel,
+  Code,
   Collapsible,
   Command,
   ContextMenu,
+  CopyButton,
+  CopyMarkdown,
   DataTable,
   Dialog,
   Drawer,
   Dropdown,
   Form,
+  Frame,
+  FullWidthDivider,
+  GridFiller,
   HoverCard,
   ImageCropper,
+  InputGroup,
   InputOTP,
+  Item,
+  LightSwitch,
   Menubar,
+  NavigationMenu,
   Pagination,
+  PmCommand,
   Popover,
+  PreviewComponent,
   ProgressiveBlur,
   RadioGroup,
   RangeCalendar,

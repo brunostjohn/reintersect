@@ -7,6 +7,13 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export type {
+  WithChildren,
+  WithElementRef,
+  WithoutChildren,
+  WithoutChildrenOrChild,
+} from "bits-ui";
+
 // bits-ui's mergeProps (svelte-toolbelt 0.7) iterates string keys only, silently dropping
 // symbol-keyed props — including `createAttachmentKey()` attachments — from every argument
 // after the first. Reapply them so merged trigger props keep their attachments.
