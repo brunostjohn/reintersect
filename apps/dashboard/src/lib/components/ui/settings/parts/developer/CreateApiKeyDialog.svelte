@@ -8,13 +8,11 @@
 
   const isPhone = new IsPhone();
   let open = $state(false);
-  let formVersion = $state(0);
   let secret = $state<string | null>(null);
   let copied = $state(false);
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (open && !nextOpen) {
-      formVersion += 1;
+    if (nextOpen) {
       secret = null;
       copied = false;
     }
@@ -105,9 +103,7 @@
       </div>
     </div>
   {:else}
-    {#key formVersion}
-      <CreateApiKeyForm onCancel={() => handleOpenChange(false)} onCreated={handleCreated} />
-    {/key}
+    <CreateApiKeyForm onCancel={() => handleOpenChange(false)} onCreated={handleCreated} />
   {/if}
 {/snippet}
 

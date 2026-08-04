@@ -60,6 +60,7 @@
   const requestRevoke = (row: ApiKeyTableRow) => {
     revokeKey = row;
     revokeFailed = false;
+    revoking = false;
     revokeDialogOpen = true;
   };
 
@@ -72,11 +73,9 @@
     try {
       await onRevoke(revokeKey.id);
       revokeDialogOpen = false;
-      revokeKey = null;
     } catch {
-      revokeFailed = true;
-    } finally {
       revoking = false;
+      revokeFailed = true;
     }
   };
 

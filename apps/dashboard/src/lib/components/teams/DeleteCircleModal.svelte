@@ -49,7 +49,6 @@
     } catch (error) {
       standardErrorHandler("Failed to delete circle", error);
     }
-    isPending = false;
 
     open = false;
     onSuccess?.();
@@ -57,9 +56,10 @@
   };
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen) {
-      confirmationName = "";
-    }
+    if (!nextOpen) return;
+
+    confirmationName = "";
+    isPending = false;
   };
 </script>
 

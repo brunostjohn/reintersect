@@ -36,15 +36,15 @@
       open = false;
       await goto(resolve("/"));
     } catch (e) {
-      standardErrorHandler("Failed to leave circle", e);
-    } finally {
       isPending = false;
+      standardErrorHandler("Failed to leave circle", e);
     }
   };
 </script>
 
 <Dialog.Root bind:open>
   <Dialog.Content
+    onClosed={() => (isPending = false)}
     escapeKeydownBehavior={isPending ? "ignore" : "close"}
     interactOutsideBehavior={isPending ? "ignore" : "close"}
   >
@@ -59,11 +59,7 @@
       {/if}
     </Dialog.Description>
     <Dialog.Footer class="mt-4 flex flex-col gap-2 md:flex-row">
-      {#if !isPending}
-        <Button variant="outline" onclick={() => (open = false)} disabled={isPending}>
-          Cancel
-        </Button>
-      {/if}
+      <Button variant="outline" onclick={() => (open = false)} disabled={isPending}>Cancel</Button>
       <Button variant="destructive" onclick={handleLeave} disabled={isPending}>
         {#if isPending}
           <LoaderCircle class="size-4 animate-spin" />

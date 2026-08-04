@@ -102,7 +102,9 @@
     handleOpenChange(false);
   };
 
-  const resetState = () => {
+  const handleClosed = () => {
+    if (addMembersDialogState.open) return;
+
     search = "";
     selectedMembers.clear();
     isPending = false;
@@ -110,7 +112,6 @@
 
   const handleOpenChange = (value: boolean) => {
     if (!value) {
-      resetState();
       addMembersDialogState.open = false;
     }
   };
@@ -118,7 +119,7 @@
 
 {#if isPhone.current}
   <Drawer.Root open={!!slug && open} onOpenChange={handleOpenChange} fixed repositionInputs={false}>
-    <Drawer.Content class="max-h-[90dvh] overflow-hidden">
+    <Drawer.Content class="max-h-[90dvh] overflow-hidden" onClosed={handleClosed}>
       <Drawer.Header class="text-left">
         <Drawer.Title class="pb-3 text-2xl font-bold"
           >Add people to {circleDisplayName}.</Drawer.Title
@@ -133,7 +134,7 @@
   </Drawer.Root>
 {:else}
   <Dialog.Root open={!!slug && open} onOpenChange={handleOpenChange}>
-    <Dialog.Content class="sm:max-w-lg">
+    <Dialog.Content class="sm:max-w-lg" onClosed={handleClosed}>
       <Dialog.Header>
         <Dialog.Title class="pb-3 text-2xl font-bold"
           >Add people to {circleDisplayName}.</Dialog.Title

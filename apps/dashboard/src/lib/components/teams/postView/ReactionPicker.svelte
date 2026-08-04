@@ -40,7 +40,7 @@
     </Drawer.Root>
   {:else}
     <Popover.Content
-      class="w-fit p-0 data-[state=closed]:hidden"
+      class="w-fit p-0"
       onOpenAutoFocus={(e) => {
         e.preventDefault();
       }}

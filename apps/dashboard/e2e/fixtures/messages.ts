@@ -57,12 +57,12 @@ export const makeMessageReaction = async ({
   await page.getByRole("button", { name: "Add reaction" }).click();
   await clickEmojiPickerButton(page, emoji);
 
-  const reactionBadge = page.getByRole("button", { name: new RegExp(emoji) });
+  const reactionBadge = page.getByRole("button", { name: new RegExp(`${emoji} reaction`) });
   await expect(reactionBadge).toBeVisible();
 
   return {
     deleteReaction: async () => {
-      const badge = page.getByRole("button", { name: new RegExp(emoji) });
+      const badge = page.getByRole("button", { name: new RegExp(`${emoji} reaction`) });
       await badge.click();
       await expect(badge).not.toBeVisible();
     },

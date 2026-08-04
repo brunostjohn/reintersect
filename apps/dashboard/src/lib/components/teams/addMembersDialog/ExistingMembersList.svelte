@@ -53,9 +53,13 @@
     } catch (error) {
       standardErrorHandler("Failed to remove member", error);
     } finally {
-      isRemoving = false;
       pendingRemoveMemberId = null;
     }
+  };
+
+  const requestRemoval = (memberId: string) => {
+    isRemoving = false;
+    pendingRemoveMemberId = memberId;
   };
 </script>
 
@@ -127,7 +131,7 @@
                 aria-label="Remove member"
                 disabled={teamMember.role === "owner"}
                 class="rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-                onclick={() => (pendingRemoveMemberId = teamMember.memberId)}
+                onclick={() => requestRemoval(teamMember.memberId)}
               >
                 <X class="size-3.5" />
               </button>

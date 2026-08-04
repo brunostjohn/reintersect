@@ -136,26 +136,25 @@
           mouseInContent = false;
         }}
       >
-        {#if showActions}
-          <div
-            class="absolute right-2 top-0 z-10 -translate-y-1/2 rounded-md border bg-popover p-1 shadow-sm"
-            onmouseenter={() => {
-              mouseInActions = true;
-            }}
-            onmouseleave={() => {
-              mouseInActions = false;
-            }}
-          >
-            <MessageGroupActions
-              messageId={message?.id}
-              bind:open={emojiPickerOpen}
-              {createReaction}
-              {isOwnMessage}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-            />
-          </div>
-        {/if}
+        <div
+          class="absolute right-2 top-0 z-10 -translate-y-1/2 rounded-md border bg-popover p-1 shadow-sm"
+          class:invisible={!showActions}
+          onmouseenter={() => {
+            mouseInActions = true;
+          }}
+          onmouseleave={() => {
+            mouseInActions = false;
+          }}
+        >
+          <MessageGroupActions
+            messageId={message?.id}
+            bind:open={emojiPickerOpen}
+            {createReaction}
+            {isOwnMessage}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+          />
+        </div>
         {#if isFullMessage}
           <AvatarWrapper memberId={message?.fromMemberId} />
           <div class="max-w-full overflow-x-clip">

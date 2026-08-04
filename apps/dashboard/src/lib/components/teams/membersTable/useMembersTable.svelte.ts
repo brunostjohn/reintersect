@@ -47,7 +47,7 @@ class MembersTableController {
   #selectedMember = $derived(
     this.#members.find((member) => member.member?.id === this.#selectedMemberId),
   );
-  #selectedMemberDetails = $derived.by(() => {
+  #liveMemberDetails = $derived.by(() => {
     const teamMember = this.#selectedMember;
     const member = teamMember?.member;
     const user = member?.user;
@@ -63,6 +63,8 @@ class MembersTableController {
     } satisfies MemberDrawerDetails;
   });
 
+  #latchedMemberDetails = $state.raw<MemberDrawerDetails | undefined>();
+
   constructor(options: () => MembersTableOptions) {
     this.#slug = $derived(options().slug);
     this.#debouncedSearchValue = new Debounced(() => this.#searchValue, SEARCH_DEBOUNCE_MS);
@@ -74,6 +76,13 @@ class MembersTableController {
         searchValue: this.#debouncedSearchValue.current.trim() || undefined,
       }),
     );
+
+    $effect(() => {
+      const live = this.#liveMemberDetails;
+      if (!live) return;
+
+      this.#latchedMemberDetails = live;
+    });
 
     $effect(() => {
       if (!(this.#selectedMemberId && this.#membersQuery.complete) || this.#selectedMember) return;
@@ -153,7 +162,7 @@ class MembersTableController {
   }
 
   get selectedMemberDetails() {
-    return this.#selectedMemberDetails;
+    return this.#liveMemberDetails ?? this.#latchedMemberDetails;
   }
 
   get slug() {

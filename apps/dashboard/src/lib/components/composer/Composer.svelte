@@ -88,11 +88,22 @@
     ignoreNextComposerClose = false;
   };
 
+  const handleClosed = () => {
+    if (!composerState.resetOnNextOpen) return;
+
+    composerState.resetOnNextOpen = false;
+    titleEditor.clear();
+    contentEditor.clear();
+    selectedCircleId.current = null;
+    isPending = false;
+  };
+
   const handleOpenTransition = (nextOpen: boolean) => {
     if (lastHandledOpen === nextOpen) return;
 
     lastHandledOpen = nextOpen;
     if (nextOpen) {
+      isPending = false;
       hasOpenedComposer = true;
       void handleInitTasks();
     } else {
@@ -274,9 +285,9 @@
     const clientOutcome = await client.catch(
       (error: unknown) => ({ type: "error", error }) as MutatorResultDetails,
     );
-    isPending = false;
 
     if (clientOutcome.type === "error") {
+      isPending = false;
       reportOnce(clientOutcome.error);
       ignoreNextComposerClose = false;
       void serverOutcome.then((outcome) => {
@@ -289,12 +300,8 @@
       if (outcome.type === "error") reportOnce(outcome.error);
     });
 
-    composerState.open = false;
     composerState.resetOnNextOpen = true;
-
-    titleEditor.clear();
-    contentEditor.clear();
-    selectedCircleId.current = null;
+    composerState.open = false;
 
     await goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
   };
@@ -330,6 +337,7 @@
   <Dialog.Root bind:open onOpenChange={handleOpenChange}>
     <Dialog.Content
       hideClose
+      onClosed={handleClosed}
       class="left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none border-0 p-0 data-[state=closed]:animate-none data-[state=open]:animate-none data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 data-[state=closed]:slide-out-to-bottom-0 data-[state=open]:slide-in-from-bottom-0"
     >
       <div
@@ -363,6 +371,7 @@
   <Dialog.Root bind:open onOpenChange={handleOpenChange}>
     <Dialog.Content
       hideClose
+      onClosed={handleClosed}
       class="top-[50%] max-h-[calc(100dvh-2rem)] w-[min(calc(100vw-2rem),48rem)] max-w-none overflow-visible p-3 sm:rounded-xl"
     >
       <Dialog.Close
@@ -454,7 +463,7 @@
             {/snippet}
           </Popover.Trigger>
           <Popover.Content
-            class="w-fit p-0 data-[state=closed]:hidden"
+            class="w-fit p-0"
             onOpenAutoFocus={(e) => {
               e.preventDefault();
             }}

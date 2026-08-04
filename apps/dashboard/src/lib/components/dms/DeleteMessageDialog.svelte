@@ -34,14 +34,15 @@
       server.catch(standardErrorHandlerFactory("Failed to delete message"));
 
       open = false;
-    } finally {
+    } catch (error) {
       isPending = false;
+      throw error;
     }
   };
 </script>
 
 <AlertDialog.Root bind:open>
-  <AlertDialog.Content>
+  <AlertDialog.Content onClosed={() => (isPending = false)}>
     <AlertDialog.Header>
       <AlertDialog.Title>Delete message</AlertDialog.Title>
       <AlertDialog.Description>
