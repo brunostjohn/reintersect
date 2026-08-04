@@ -663,7 +663,7 @@ jobs:
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm --filter @reintersect/database --fail-if-no-match exec prisma migrate deploy
-          pnpm --filter @reintersect/backend --fail-if-no-match exec infisical run --env=staging -- bun run scripts/meiliConfigure.ts
+          pnpm --filter @reintersect/backend --fail-if-no-match exec infisical run --env=staging --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- bun run scripts/meiliConfigure.ts
           pnpm run deploy:dev
       - name: Deploy to production 🚀
         if: ${{ github.ref_name == 'main' }}
@@ -687,7 +687,7 @@ jobs:
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm --filter @reintersect/database --fail-if-no-match exec prisma migrate deploy
-          pnpm --filter @reintersect/backend --fail-if-no-match exec infisical run --env=prod -- bun run scripts/meiliConfigure.ts
+          pnpm --filter @reintersect/backend --fail-if-no-match exec infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- bun run scripts/meiliConfigure.ts
           pnpm run deploy:prod
       - name: Get short git commit SHA 🔍
         id: vars
