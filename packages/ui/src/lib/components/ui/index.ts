@@ -30,6 +30,7 @@ import * as ScrollArea from "#lib/components/ui/scroll-area/index.js";
 import * as Select from "#lib/components/ui/select/index.js";
 import * as Sheet from "#lib/components/ui/sheet/index.js";
 import * as Sidebar from "#lib/components/ui/sidebar/index.js";
+import * as Stepper from "#lib/components/ui/stepper/index.js";
 import * as Table from "#lib/components/ui/table/index.js";
 import * as Tabs from "#lib/components/ui/tabs/index.js";
 import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
@@ -90,6 +91,7 @@ export {
   Select,
   Sheet,
   Sidebar,
+  Stepper,
   Table,
   Tabs,
   ToggleGroup,

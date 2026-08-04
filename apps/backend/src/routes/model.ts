@@ -1,9 +1,9 @@
 import { GenericError } from "@reintersect/effect/errors";
 import { UserModelCredentials } from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
-import { CurrentPaid } from "@/client";
-import { PaidRpcMiddlewareLive } from "@/middleware";
-import { ModelRPC } from "@/rpc";
+import { CurrentPaid } from "#client";
+import { PaidRpcMiddlewareLive } from "#middleware/index";
+import { ModelRPC } from "#rpc";
 
 export const ModelRPCLive = ModelRPC.toLayer(
   Effect.gen(function* () {

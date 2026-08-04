@@ -1,5 +1,6 @@
 import type {} from "@reintersect/effect";
 import { defineMutators } from "@reintersect/database/zero";
+import { aiClientMutators } from "#mutations/ai";
 import { commentClientMutators } from "#mutations/comment";
 import { commentReactionClientMutators } from "#mutations/commentReaction";
 import { memberClientMutators } from "#mutations/member";
@@ -18,6 +19,7 @@ import {
 import { teamMemberClientMutators } from "#mutations/teamMember";
 
 const __clientMutators = {
+  ai: aiClientMutators,
   comment: commentClientMutators,
   commentReaction: commentReactionClientMutators,
   member: memberClientMutators,

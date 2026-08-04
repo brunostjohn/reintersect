@@ -1,4 +1,5 @@
 import { defineQueries } from "@reintersect/database/zero";
+import { aiQueries } from "#queries/ai";
 import { circleQueries } from "#queries/circles";
 import { developerQueries } from "#queries/developer";
 import { mySearches } from "#queries/mySearches";
@@ -9,6 +10,7 @@ import { postQueries } from "#queries/posts";
 import { repliesQueries } from "#queries/replies";
 
 export const queries = defineQueries({
+  ai: aiQueries,
   circles: circleQueries,
   orgs: orgQueries,
   people: personQueries,
