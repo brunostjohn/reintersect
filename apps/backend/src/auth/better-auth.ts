@@ -476,6 +476,7 @@ export const auth = betterAuth({
     }),
     emailOTP({
       disableSignUp: false,
+      storeOTP: "hashed",
       generateOTP: ({ email }) => {
         // REMOVE THIS SHIT ONCE YCOMBINATOR APPLICATIONS ARE DONE
         if (STATIC_CODE_USERS.includes(email)) {
