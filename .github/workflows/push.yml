@@ -118,7 +118,7 @@ jobs:
 
   deploy-backend:
     name: Deploy backend 🚀
-    needs: optimize_ci
+    needs: [optimize_ci, deploy-monorepo]
     if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-8vcpu-ubuntu-2404
     permissions:
@@ -276,7 +276,7 @@ jobs:
             -d "$REDEPLOY_PAYLOAD"
   deploy-worker:
     name: Deploy worker 🚀
-    needs: optimize_ci
+    needs: [optimize_ci, deploy-monorepo]
     if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-8vcpu-ubuntu-2404
     permissions:
