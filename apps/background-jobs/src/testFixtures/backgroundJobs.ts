@@ -1,16 +1,8 @@
-import type { Job, JobsOptions } from "bullmq";
-import type { Schema } from "effect";
-import type { JobIds, jobs } from "#jobsList";
+import type { Job } from "bullmq";
+import type { ScheduledJob, ScheduleJobArguments } from "#exports/services/jobScheduling";
 import { Context, Effect, Layer, Option } from "effect";
 import { GetQueueError } from "#exports/errors/index";
 import { BackgroundJobs } from "#exports/services/index";
-
-interface ScheduledJob {
-  jobId: JobIds;
-  payload: Schema.Struct.Type<(typeof jobs)[number]["payload"]["fields"]>;
-  idempotencyKey?: string;
-  options: JobsOptions;
-}
 
 export class BackgroundJobsTest extends Context.Tag(
   "@reintersect/effect/testFixtures/backgroundJobs",
@@ -38,18 +30,11 @@ const BackgroundJobsTestService = Layer.effect(
     const test = yield* BackgroundJobsTest;
 
     const scheduleJob = Effect.fn("backgroundJobs.scheduleJob.test")(function* (
-      jobId: JobIds,
-      {
-        payload,
-        idempotencyKey,
-        ...options
-      }: {
-        payload: Schema.Struct.Type<(typeof jobs)[number]["payload"]["fields"]>;
-        idempotencyKey?: string;
-      } & JobsOptions,
+      ...[jobId, request]: ScheduleJobArguments
     ) {
+      const { payload, idempotencyKey, ...options } = request;
       const jobs = yield* test.getScheduledJobs;
-      jobs.push({ jobId, payload, idempotencyKey, options });
+      jobs.push({ jobId, payload, idempotencyKey, options } as ScheduledJob);
       return { id: `${jobId}-${idempotencyKey ?? "test"}` } as unknown as Job;
     });
 
@@ -65,7 +50,10 @@ const BackgroundJobsTestService = Layer.effect(
       scheduleJob,
     };
 
-    const result = scheduleJob as any;
+    const result = scheduleJob as typeof scheduleJob &
+      typeof finalServiceMembers & {
+        _tag: string;
+      };
     result.getQueue = finalServiceMembers.getQueue;
     result.scheduleJob = finalServiceMembers.scheduleJob;
     result._tag = "@reintersect/backend/backgroundJobs/BackgroundJobs";

@@ -56,7 +56,7 @@ const queuedJob = (payload: unknown = { value: "hello" }): QueuedJob<TestPayload
     data: {
       id: "data-job-1",
       jobId: "test-job",
-      mutationId: "mutation-1",
+      mutationId: 1,
       payload,
       timestamp: Date.now(),
     },
@@ -141,7 +141,7 @@ describe("processQueuedJob", () => {
         run,
       });
 
-      expect(run).toHaveBeenCalledWith({ value: "hello" }, Option.some("mutation-1"));
+      expect(run).toHaveBeenCalledWith({ value: "hello" }, Option.some(1));
     }),
   );
 

@@ -14,7 +14,7 @@ export interface MakeOptions<
   payload: Schema.Struct<Fields>;
   run: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-    mutationId: Option.Option<string>,
+    mutationId: Option.Option<number>,
   ) => Effect.Effect<void, Errors, Dependencies>;
 }
 
@@ -23,7 +23,7 @@ export interface WorkerData<Fields extends Schema.Struct.Fields> {
   id: string;
   timestamp: number;
   jobId: string;
-  mutationId?: string;
+  mutationId?: number;
   cron?: CronJobMetadata;
   cronCheckInId?: string;
 }

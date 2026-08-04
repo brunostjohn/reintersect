@@ -2,7 +2,7 @@ import { WaitTokens } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
 
 export const awaitMutation = Effect.fn("awaitMutation")(function* (
-  mutationId: Option.Option<string>,
+  mutationId: Option.Option<number>,
 ) {
   const waitTokens = yield* WaitTokens;
 

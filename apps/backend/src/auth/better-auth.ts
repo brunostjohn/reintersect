@@ -355,9 +355,7 @@ export const auth = betterAuth({
           yield* schedule("send-org-invite-email", {
             payload: {
               email,
-              organization,
               id,
-              url: `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`,
               inviterName: `${firstName} ${lastName}`,
               organizationName: organization.name,
             },

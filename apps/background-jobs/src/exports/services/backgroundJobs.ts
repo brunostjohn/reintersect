@@ -1,10 +1,12 @@
-import type { JobsOptions, Queue } from "bullmq";
+import type { Queue } from "bullmq";
+import type { ScheduleJobArguments } from "#exports/services/jobScheduling";
 import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Clock, Effect, Option, type Schema } from "effect";
+import { Clock, Effect, Option } from "effect";
 import { AddJobError, GetQueueError } from "#exports/errors/index";
-import { type JobIds, jobs } from "#jobsList";
+import { encodeJobPayload } from "#jobRegistry";
+import { jobs } from "#jobsList";
 
 export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
   "@reintersect/backend/backgroundJobs/BackgroundJobs",
@@ -16,17 +18,10 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
         jobsMap.set(job.id, queueClient);
       }
 
-      const scheduleJob = Effect.fn("backgroundJobs.scheduleJob")(function* (
-        jobId: JobIds,
-        {
-          payload,
-          idempotencyKey = createId(),
-          ...options
-        }: {
-          payload: Schema.Struct.Type<(typeof jobs)[number]["payload"]["fields"]>;
-          idempotencyKey?: string;
-        } & JobsOptions,
+      const scheduleJobImplementation = Effect.fn("backgroundJobs.scheduleJob")(function* (
+        ...[jobId, request]: ScheduleJobArguments
       ) {
+        const { payload, idempotencyKey = createId(), ...options } = request;
         const queue = yield* Effect.try({
           try: () => jobsMap.get(jobId),
           catch: (error) => new GetQueueError({ jobId, originalError: Option.fromNullable(error) }),
@@ -34,6 +29,12 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
           Effect.andThen(Option.fromNullable),
           Effect.mapError(
             (error) => new GetQueueError({ jobId, originalError: Option.fromNullable(error) }),
+          ),
+        );
+
+        const encodedPayload = yield* encodeJobPayload(jobId, payload).pipe(
+          Effect.mapError(
+            (error) => new AddJobError({ jobId, originalError: Option.fromNullable(error) }),
           ),
         );
 
@@ -51,7 +52,7 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
             queue.add(
               `${jobId}-${idempotencyKey}`,
               {
-                payload,
+                payload: encodedPayload,
                 timestamp,
                 id: createId(),
                 jobId,
@@ -70,6 +71,9 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
           ),
         );
       });
+      const scheduleJob = scheduleJobImplementation as (
+        ...args: ScheduleJobArguments
+      ) => ReturnType<typeof scheduleJobImplementation>;
 
       const finalServiceMembers = {
         getQueue: Effect.fn("backgroundJobs.getQueue")(function* (jobId: string) {

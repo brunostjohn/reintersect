@@ -118,6 +118,9 @@ yield* backgroundJobs("record-user-signup-in-marketing", {
 });
 ```
 
+The job ID selects both the compile-time payload type and the runtime payload encoder. Keep that
+correlation intact so schema transformations are applied before BullMQ persists the job data.
+
 - Schedule after the required durable state exists, or use the established Zero mutation bridge
   when visibility depends on the current transaction.
 - Preserve causality: do not run dependent side effects concurrently merely because they are slow.
