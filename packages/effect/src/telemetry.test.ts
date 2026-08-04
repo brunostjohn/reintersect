@@ -2,9 +2,18 @@ import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-tr
 import * as Sentry from "@sentry/node";
 import { Effect, Runtime } from "effect";
 import { describe, expect, test } from "vitest";
-import { makeGlobalNodeTelemetryLayer } from "./telemetry";
+import { isTelemetryExporterRequest, makeGlobalNodeTelemetryLayer } from "./telemetry";
 
 describe("makeGlobalNodeTelemetryLayer", () => {
+  test("identifies telemetry exporter requests", () => {
+    expect(isTelemetryExporterRequest({ hostname: "api.axiom.co" })).toBe(true);
+    expect(isTelemetryExporterRequest({ host: "api.axiom.co:443" })).toBe(true);
+    expect(isTelemetryExporterRequest({ hostname: "o123.ingest.us.sentry.io" })).toBe(true);
+    expect(isTelemetryExporterRequest({ host: "o123.ingest.us.sentry.io:443" })).toBe(true);
+    expect(isTelemetryExporterRequest({ hostname: null })).toBe(false);
+    expect(isTelemetryExporterRequest({ hostname: "api.example.com" })).toBe(false);
+  });
+
   test("exports Effect and Sentry spans through one provider", async () => {
     const exporter = new InMemorySpanExporter();
     const telemetry = makeGlobalNodeTelemetryLayer({

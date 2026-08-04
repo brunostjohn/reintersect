@@ -10,7 +10,10 @@ import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
-import { makeGlobalNodeTelemetryLayer } from "@reintersect/effect/telemetry";
+import {
+  isTelemetryExporterRequest,
+  makeGlobalNodeTelemetryLayer,
+} from "@reintersect/effect/telemetry";
 import { effectIntegration } from "@reintersect/effect/utils";
 import { bunServerIntegration } from "@sentry/bun";
 import { effectLayer as sentryEffectLayer } from "@sentry/effect";
@@ -43,7 +46,11 @@ if (!IS_TEST_ENVIRONMENT) {
   registerInstrumentations({
     instrumentations: [
       new IORedisInstrumentation(),
-      getNodeAutoInstrumentations(),
+      getNodeAutoInstrumentations({
+        "@opentelemetry/instrumentation-http": {
+          ignoreOutgoingRequestHook: isTelemetryExporterRequest,
+        },
+      }),
       prismaInstrumentation!,
     ],
   });

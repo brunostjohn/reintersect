@@ -1,3 +1,4 @@
+import type { RequestOptions } from "node:http";
 import { Resource, Tracer } from "@effect/opentelemetry";
 import * as OtelApi from "@opentelemetry/api";
 import { resources } from "@opentelemetry/sdk-node";
@@ -13,6 +14,16 @@ interface GlobalNodeTelemetryOptions {
   readonly serviceName: string;
   readonly spanProcessors: ReadonlyArray<SpanProcessor>;
 }
+
+const isTelemetryExporterHost = (value: string | null | undefined) => {
+  const hostname = value?.replace(/:\d+$/, "");
+  return (
+    hostname === "api.axiom.co" || hostname === "sentry.io" || hostname?.endsWith(".sentry.io")
+  );
+};
+
+export const isTelemetryExporterRequest = ({ hostname, host }: RequestOptions) =>
+  Boolean(isTelemetryExporterHost(hostname) || isTelemetryExporterHost(host));
 
 export const makeGlobalNodeTelemetryLayer = ({
   sampler,
