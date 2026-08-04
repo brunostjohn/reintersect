@@ -1,5 +1,9 @@
 import type { ModelProvider } from "@reintersect/database";
-import type { UserModelCredentialsAdapterError, UserModelCredentialsProviderError } from "#errors/index";
+import type {
+  UserModelCredentialsAdapterError,
+  UserModelCredentialsProviderError,
+} from "#errors/index";
+import type { ModelDetails } from "#schema/index";
 import type {
   AllModelAuthTypes,
   AllPossibleModelAuthTypesWithIgnoredDBAKeys,
@@ -11,6 +15,7 @@ import type {
   OauthReturn,
   OnlyOauthModelProvider,
   PollDeviceAuthOptions,
+  SpecificsWithoutDBAKeys,
 } from "#types/modelAuth";
 import { Context, type Effect, type Option } from "effect";
 
@@ -42,6 +47,14 @@ export class UserModelCredentialsProvider extends Context.Tag("UserModelCredenti
       options: PollDeviceAuthOptions<MP>,
     ) => Effect.Effect<
       DeviceAuthProgress,
+      UserModelCredentialsProviderError | UserModelCredentialsAdapterError,
+      never
+    >;
+    listModels: <MP extends ModelProvider>(
+      provider: MP,
+      specifics: SpecificsWithoutDBAKeys<MP>,
+    ) => Effect.Effect<
+      readonly ModelDetails[],
       UserModelCredentialsProviderError | UserModelCredentialsAdapterError,
       never
     >;

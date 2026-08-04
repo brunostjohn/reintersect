@@ -22,3 +22,32 @@ export const ClaudeCodeTokenResponseSchema = Schema.Struct({
 });
 
 export type ClaudeCodeTokenResponse = Schema.Schema.Type<typeof ClaudeCodeTokenResponseSchema>;
+
+const CapabilitySupport = Schema.Struct({ supported: Schema.optional(Schema.Boolean) });
+
+export const AnthropicModelInfoSchema = Schema.Struct({
+  id: Schema.String,
+  display_name: Schema.String,
+  created_at: Schema.optional(Schema.String),
+  max_input_tokens: Schema.optional(Schema.Number),
+  max_tokens: Schema.optional(Schema.Number),
+  capabilities: Schema.optional(
+    Schema.Struct({
+      image_input: Schema.optional(CapabilitySupport),
+      pdf_input: Schema.optional(CapabilitySupport),
+      effort: Schema.optional(
+        Schema.Struct({
+          low: Schema.optional(CapabilitySupport),
+          medium: Schema.optional(CapabilitySupport),
+          high: Schema.optional(CapabilitySupport),
+          max: Schema.optional(CapabilitySupport),
+          xhigh: Schema.optional(CapabilitySupport),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const AnthropicModelsResponseSchema = Schema.Struct({
+  data: Schema.Array(AnthropicModelInfoSchema),
+});

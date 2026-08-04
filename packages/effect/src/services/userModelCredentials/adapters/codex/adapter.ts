@@ -3,15 +3,18 @@ import type { PKCE } from "#schema/pkce";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/adapterInterface";
 import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { HttpClient, HttpClientRequest, HttpClientResponse, UrlParams } from "@effect/platform";
-import { Effect, Option } from "effect";
+import { Array, Effect, Option, Order, pipe, Schema } from "effect";
 import {
   UserModelCredentialsAdapterError,
   UserModelCredentialsAdapterFailedToBuildAuthorizeUrlCause,
 } from "#errors/index";
-import { OpenAITokenResponseSchema } from "#schema/codex";
+import { InputModality, type ModelDetails, ReasoningEffort } from "#schema/index";
+import { CodexModelsResponseSchema, OpenAITokenResponseSchema } from "#schema/codex";
 import { readCodexIdentity } from "#services/userModelCredentials/adapters/codex/claims";
 import {
   CLIENT_ID,
+  CODEX_CLIENT_VERSION,
+  CODEX_MODELS_ENDPOINT,
   DEVICE_REDIRECT_URI,
   ISSUER,
   ORIGINATOR,
@@ -175,5 +178,62 @@ export const CodexAdapter = {
         expiresAt: newExpiresIn ? new Date(Date.now() + newExpiresIn * 1000) : null,
       },
     };
+  }),
+  listModels: Effect.fn("CodexAdapter.listModels")(function* ({
+    accessToken,
+    accountId,
+  }: SpecificsWithoutDBAKeys<"OpenAICodex">) {
+    const client = yield* HttpClient.HttpClient;
+
+    const request = HttpClientRequest.get(
+      `${CODEX_MODELS_ENDPOINT}?client_version=${CODEX_CLIENT_VERSION}`,
+    ).pipe(
+      HttpClientRequest.setHeaders({
+        Authorization: `Bearer ${accessToken}`,
+        "chatgpt-account-id": accountId ?? "",
+        "OpenAI-Beta": "responses=experimental",
+        originator: "codex_cli_rs",
+        accept: "application/json",
+      }),
+    );
+
+    const { models } = yield* client
+      .execute(request)
+      .pipe(
+        Effect.andThen(HttpClientResponse.schemaBodyJson(CodexModelsResponseSchema)),
+        wrapRequestEffectErrors,
+      );
+
+    return pipe(
+      models,
+      Array.filter((model) => model.supported_in_api === true && model.visibility === "list"),
+      Array.map(({ priority, ...rest }) => ({ ...rest, priority: priority ?? 0 })),
+      Array.sort(Order.struct({ priority: Order.number })),
+      Array.map(
+        (model): ModelDetails => ({
+          provider: "OpenAICodex",
+          id: model.slug,
+          displayName: model.display_name ?? model.slug,
+          description: model.description,
+          contextWindow: model.context_window,
+          inputModalities: pipe(
+            model.input_modalities ?? [],
+            Array.filter(Schema.is(InputModality)),
+          ),
+          reasoningEfforts: pipe(
+            model.supported_reasoning_levels,
+            Option.fromNullable,
+            Option.map((levels) =>
+              pipe(
+                levels,
+                Array.map((level) => level.effort),
+                Array.filter(Schema.is(ReasoningEffort)),
+              ),
+            ),
+            Option.getOrUndefined,
+          ),
+        }),
+      ),
+    );
   }),
 } satisfies UserModelCredentialsAdapter<"OpenAICodex">;

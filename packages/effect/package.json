@@ -43,6 +43,10 @@
     "./test": {
       "types": "./src/testFixtures/index.ts",
       "default": "./src/testFixtures/index.ts"
+    },
+    "./ai": {
+      "types": "./src/ai/index.ts",
+      "default": "./src/ai/index.ts"
     }
   },
   "scripts": {

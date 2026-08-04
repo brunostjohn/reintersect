@@ -6,16 +6,19 @@ import type {
   OnlyOauthModelProvider,
   PollDeviceAuthOptions,
   Specifics,
+  SpecificsWithoutDBAKeys,
 } from "#types/modelAuth";
 import { HttpClient } from "@effect/platform";
 import { type ModelProvider, PrismaService } from "@reintersect/database";
 import { Effect, Layer, Option } from "effect";
 import {
+  UserModelCredentialsAdapterError,
+  UserModelCredentialsAdapterNotFoundCause,
   UserModelCredentialsProviderDBConnectionCause,
   UserModelCredentialsProviderError,
 } from "#errors/index";
 import { RedisClientService } from "#services/redis";
-import { resolveAdapter } from "#services/userModelCredentials/adapters/index";
+import { getAdapter, resolveAdapter } from "#services/userModelCredentials/adapters/index";
 import { startFlow } from "#services/userModelCredentials/beginFlow";
 import { completePasteFlow, pollDeviceFlow } from "#services/userModelCredentials/completeFlow";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
@@ -158,6 +161,26 @@ export const Live = Layer.effect(
           type: credentials.provider as MP,
           id: credentials.id,
         });
+      }),
+      listModels: Effect.fn("UserModelCredentials.Live.listModels")(function* <
+        MP extends ModelProvider,
+      >(provider: MP, specifics: SpecificsWithoutDBAKeys<MP>) {
+        const adapter = yield* getAdapter<MP>(provider).pipe(
+          Effect.catchTags({
+            NoSuchElementException: (e) =>
+              Effect.fail(
+                new UserModelCredentialsAdapterError({
+                  cause: new UserModelCredentialsAdapterNotFoundCause({
+                    originalError: Option.some(e),
+                  }),
+                }),
+              ),
+          }),
+        );
+
+        return yield* adapter
+          .listModels(specifics)
+          .pipe(Effect.provideService(HttpClient.HttpClient, client));
       }),
     };
   }),

@@ -4,8 +4,10 @@ import type { UserModelCredentialsAdapter } from "#services/userModelCredentials
 import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { randomBytes } from "node:crypto";
 import { HttpClient, HttpClientRequest, HttpClientResponse, UrlParams } from "@effect/platform";
-import { Effect } from "effect";
-import { ClaudeCodeTokenResponseSchema } from "#schema/claudeCode";
+import { Array, Effect, Option, pipe, Schema } from "effect";
+import { DEFAULT_CLI_VERSION, OAUTH_BETA } from "#ai/adapters/claudeCode/constants";
+import { InputModality, type ModelDetails, ReasoningEffort } from "#schema/index";
+import { AnthropicModelsResponseSchema, ClaudeCodeTokenResponseSchema } from "#schema/claudeCode";
 import {
   AUTH_URL,
   CLIENT_ID,
@@ -142,5 +144,61 @@ export const ClaudeCodeAdapter = {
         expiresAt: newExpiresAt,
       },
     };
+  }),
+  listModels: Effect.fn("ClaudeCodeAdapter.listModels")(function* ({
+    accessToken,
+  }: SpecificsWithoutDBAKeys<"AnthropicClaudeCode">) {
+    const client = yield* HttpClient.HttpClient;
+
+    const request = HttpClientRequest.get("https://api.anthropic.com/v1/models?limit=1000").pipe(
+      HttpClientRequest.setHeaders({
+        Authorization: `Bearer ${accessToken}`,
+        "anthropic-version": "2023-06-01",
+        "anthropic-beta": OAUTH_BETA,
+        "User-Agent": `claude-cli/${DEFAULT_CLI_VERSION} (external, cli)`,
+      }),
+    );
+
+    const { data } = yield* client
+      .execute(request)
+      .pipe(
+        Effect.andThen(HttpClientResponse.schemaBodyJson(AnthropicModelsResponseSchema)),
+        wrapRequestEffectErrors,
+      );
+
+    return pipe(
+      data,
+      Array.filter((model) => model.id.startsWith("claude-")),
+      Array.map(
+        (model): ModelDetails => ({
+          provider: "AnthropicClaudeCode",
+          id: model.id,
+          displayName: model.display_name,
+          createdAt: model.created_at,
+          contextWindow: model.max_input_tokens,
+          maxOutputTokens: model.max_tokens,
+          inputModalities: pipe(
+            [
+              "text",
+              model.capabilities?.image_input?.supported ? "image" : undefined,
+              model.capabilities?.pdf_input?.supported ? "pdf" : undefined,
+            ],
+            Array.filter(Schema.is(InputModality)),
+          ),
+          reasoningEfforts: pipe(
+            model.capabilities?.effort,
+            Option.fromNullable,
+            Option.map((effort) =>
+              pipe(
+                ["low", "medium", "high", "max", "xhigh"] as const,
+                Array.filter((level) => effort?.[level]?.supported ?? false),
+                Array.filter(Schema.is(ReasoningEffort)),
+              ),
+            ),
+            Option.getOrUndefined,
+          ),
+        }),
+      ),
+    );
   }),
 } satisfies UserModelCredentialsAdapter<"AnthropicClaudeCode">;

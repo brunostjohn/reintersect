@@ -10,4 +10,5 @@ export * from "./isBunRuntime";
 export * from "./logAndIgnoreFailure";
 export * from "./objectIf";
 export * from "./pkce";
+export * from "./streamTransforms";
 export * from "./validatedEnv";

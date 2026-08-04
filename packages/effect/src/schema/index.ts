@@ -3,6 +3,7 @@ export * from "./authorizationGrant";
 export * from "./claudeCode";
 export * from "./codex";
 export * from "./marketing";
+export * from "./modelDetails";
 export * from "./modelProvider";
 export * from "./modelSetupFlow";
 export * from "./notification";
