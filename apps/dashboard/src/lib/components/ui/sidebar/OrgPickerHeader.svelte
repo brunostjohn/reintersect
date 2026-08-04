@@ -124,7 +124,7 @@
           onCloseAutoFocus={(e) => e.preventDefault()}
         >
           {#each (myOrgsQuery.current ?? []).toSorted((a, b) => (b?.members?.createdAt ?? 0) - (a?.members?.createdAt ?? 0)) as org (org.id)}
-            <Dropdown.Item onSelect={() => onPick(org.id)}>
+            <Dropdown.Item class="gap-2" onSelect={() => onPick(org.id)}>
               <OrgAvatarWrapper
                 src={wrapApollo(org.logo)}
                 name={org.name}

@@ -44,7 +44,7 @@
 {/if}
 
 {#snippet trigger(props: Record<string, unknown>)}
-  <Dropdown.Item {...props} closeOnSelect={false}>
+  <Dropdown.Item {...props} class="gap-2" closeOnSelect={false}>
     <PlusCircle class="m-1 size-6" />
     <p>Create new workspace</p>
   </Dropdown.Item>

@@ -128,7 +128,7 @@
           </Dropdown.Item>
         </Dropdown.Group>
         <Dropdown.Separator /> -->
-      <Dropdown.Item onSelect={intercomToggle}>
+      <Dropdown.Item class="gap-2" onSelect={intercomToggle}>
         <HeartHandshake />
         Support
 
@@ -140,7 +140,7 @@
           </div>
         {/if}
       </Dropdown.Item>
-      <Dropdown.Item>
+      <Dropdown.Item class="gap-2">
         <a
           class="contents"
           data-featurebase-link
@@ -152,11 +152,15 @@
           Roadmap
         </a>
       </Dropdown.Item>
-      <Dropdown.Item onSelect={handleChangelog}>
+      <Dropdown.Item class="gap-2" onSelect={handleChangelog}>
         <BadgePlus />
         Changelog
       </Dropdown.Item>
-      <Dropdown.Item disabled={logoutMutation.isPending} onSelect={() => logoutMutation.mutate()}>
+      <Dropdown.Item
+        class="gap-2"
+        disabled={logoutMutation.isPending}
+        onSelect={() => logoutMutation.mutate()}
+      >
         <LogOut />
         {#if logoutMutation.isPending}
           Signing out…
