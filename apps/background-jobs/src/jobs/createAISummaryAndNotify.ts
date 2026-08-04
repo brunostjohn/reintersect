@@ -38,14 +38,14 @@ export const CreateAISummaryAndNotify = createJob({
       },
     });
 
-    yield* Effect.annotateCurrentSpan({ post });
-
     const { content, title } = post;
     const contentMarkdown = yield* convertToMarkdown("posts", content as JSONContent);
     const titleMarkdown = yield* convertToMarkdown("title", title as JSONContent);
 
-    yield* Effect.annotateCurrentSpan({ contentMarkdown, titleMarkdown });
-    yield* Effect.logTrace({ contentMarkdown, titleMarkdown }, "Generated markdown");
+    yield* Effect.annotateCurrentSpan({
+      contentLength: contentMarkdown.length,
+      titleLength: titleMarkdown.length,
+    });
 
     const { contentSummary, betterTitle } = yield* summarizePost({
       orgId,
@@ -61,8 +61,11 @@ export const CreateAISummaryAndNotify = createJob({
       data: { aiGeneratedSummary: contentSummary, aiGeneratedTitle: betterTitle },
     });
 
-    yield* Effect.annotateCurrentSpan({ summary });
-    yield* Effect.logTrace({ summary }, "Updated post with AI summary");
+    yield* Effect.annotateCurrentSpan({
+      generatedSummaryLength: summary.aiGeneratedSummary?.length ?? 0,
+      generatedTitleLength: summary.aiGeneratedTitle?.length ?? 0,
+      summaryPostId: summary.id,
+    });
 
     yield* searchSync.schedulePostSync(postId);
 

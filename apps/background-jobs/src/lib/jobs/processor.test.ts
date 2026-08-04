@@ -1,29 +1,15 @@
 import type { Scope } from "@sentry/node";
 import type { QueuedJob } from "./types";
+import { NodeSdk } from "@effect/opentelemetry";
 import { describe, expect, it } from "@effect/vitest";
+import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { UnrecoverableError } from "bullmq";
 import { Effect, Equal, Exit, Option, Ref, Schema } from "effect";
 import { afterEach, test, vi } from "vitest";
 import { createJobProcessor, processQueuedJob } from "./processor";
 
-interface TestSpan {
-  readonly end: () => unknown;
-  readonly recordException: (error: unknown) => unknown;
-  readonly setStatus: (status: unknown) => unknown;
-}
-
 const instrumentation = vi.hoisted(() => {
-  const span = {
-    end: vi.fn(),
-    recordException: vi.fn(),
-    setStatus: vi.fn(),
-  };
   const continueTrace = vi.fn((_context: unknown, callback: () => Promise<void>) => callback());
-  const startActiveSpan = vi.fn(
-    (_name: string, _options: unknown, callback: (span: TestSpan) => Promise<void>) =>
-      callback(span),
-  );
-  const startSpan = vi.fn((_options: unknown, callback: () => Promise<void>) => callback());
   const captureCheckIn = vi.fn(() => "check-in-1");
   const captureException = vi.fn();
   const scope = {
@@ -39,25 +25,14 @@ const instrumentation = vi.hoisted(() => {
     captureException,
     continueTrace,
     scope,
-    span,
-    startActiveSpan,
-    startSpan,
     withScope,
   };
 });
-
-vi.mock("@opentelemetry/api", () => ({
-  SpanStatusCode: { ERROR: 2 },
-  trace: {
-    getTracer: () => ({ startActiveSpan: instrumentation.startActiveSpan }),
-  },
-}));
 
 vi.mock("@sentry/node", () => ({
   captureCheckIn: instrumentation.captureCheckIn,
   captureException: instrumentation.captureException,
   continueTrace: instrumentation.continueTrace,
-  startSpan: instrumentation.startSpan,
   withScope: instrumentation.withScope,
 }));
 
@@ -272,7 +247,7 @@ describe("processQueuedJob", () => {
 });
 
 describe("createJobProcessor", () => {
-  test("rejects failed jobs and finalizes both Effect and tracing scopes", async () => {
+  test("rejects failed jobs and finalizes the Effect program", async () => {
     const failure = new Error("retry me");
     const finalizeEffect = vi.fn();
     const runtime = Effect.runSync(Effect.runtime<never>());
@@ -285,28 +260,58 @@ describe("createJobProcessor", () => {
     await expect(processor(queuedJob())).rejects.toThrow("retry me");
 
     expect(finalizeEffect).toHaveBeenCalledOnce();
-    expect(instrumentation.span.recordException).toHaveBeenCalledOnce();
-    expect(instrumentation.span.setStatus).toHaveBeenCalledWith({ code: 2 });
-    expect(instrumentation.span.end).toHaveBeenCalledOnce();
   });
 
-  test("runs successful jobs in a new trace instead of continuing producer context", async () => {
-    const runtime = Effect.runSync(Effect.runtime<never>());
-    const processor = createJobProcessor({
-      definitionId: "test-job",
-      processJob: () => Effect.void,
-      runtime,
-    });
+  test("exports one complete root tree to both Axiom and Sentry processors", async () => {
+    const axiomExporter = new InMemorySpanExporter();
+    const sentryExporter = new InMemorySpanExporter();
 
-    await expect(processor(queuedJob())).resolves.toBeUndefined();
+    await Effect.gen(function* () {
+      const runtime = yield* Effect.runtime<never>();
+      const processor = createJobProcessor({
+        definitionId: "test-job",
+        processJob: () => Effect.void,
+        runtime,
+      });
 
-    expect(instrumentation.span.recordException).not.toHaveBeenCalled();
-    expect(instrumentation.span.setStatus).not.toHaveBeenCalled();
-    expect(instrumentation.span.end).toHaveBeenCalledOnce();
-    expect(instrumentation.continueTrace).not.toHaveBeenCalled();
-    expect(instrumentation.startSpan).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "background-jobs-consumer-run", op: "queue.process" }),
-      expect.any(Function),
+      yield* Effect.promise(() => processor(queuedJob()));
+    }).pipe(
+      Effect.provide(
+        NodeSdk.layer(() => ({
+          resource: { serviceName: "background-jobs-test" },
+          spanProcessor: [
+            new SimpleSpanProcessor(axiomExporter),
+            new SimpleSpanProcessor(sentryExporter),
+          ],
+        })),
+      ),
+      Effect.scoped,
+      Effect.runPromise,
     );
+
+    const axiomSpans = axiomExporter.getFinishedSpans();
+    const sentrySpans = sentryExporter.getFinishedSpans();
+    const root = axiomSpans.find(({ name }) => name === "worker.test-job.process");
+    const run = axiomSpans.find(({ name }) => name === "worker.test-job.run");
+
+    expect(root?.parentSpanContext).toBeUndefined();
+    expect(run?.parentSpanContext?.spanId).toBe(root?.spanContext().spanId);
+    expect(run?.spanContext().traceId).toBe(root?.spanContext().traceId);
+    expect(
+      sentrySpans.map(({ name, parentSpanContext, spanContext }) => ({
+        name,
+        parentSpanId: parentSpanContext?.spanId,
+        spanId: spanContext().spanId,
+        traceId: spanContext().traceId,
+      })),
+    ).toEqual(
+      axiomSpans.map(({ name, parentSpanContext, spanContext }) => ({
+        name,
+        parentSpanId: parentSpanContext?.spanId,
+        spanId: spanContext().spanId,
+        traceId: spanContext().traceId,
+      })),
+    );
+    expect(instrumentation.continueTrace).not.toHaveBeenCalled();
   });
 });

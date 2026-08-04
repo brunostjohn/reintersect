@@ -77,15 +77,15 @@ export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
                 arguments: processed,
                 implementation: async (args, ctx) => {
                   const runnable = Effect.gen(function* () {
-                    yield* Effect.log(
-                      `Running function Retool RPC ${name} with arguments: ${JSON.stringify(args, null, 2)}`,
-                    );
+                    yield* Effect.log("Running Retool RPC function", {
+                      argumentNames: Object.keys(args).sort(),
+                      functionName: name,
+                    });
 
                     const parsed = yield* Schema.decodeUnknown<S["Type"], S["Type"], never>(
                       payload as S["Encoded"],
                     )(args).pipe(
                       Effect.withSpan(`retoolRpc.function.${name}.decode`),
-                      Effect.tap(() => Effect.annotateCurrentSpan("args", args)),
                       Effect.onError((e) =>
                         Effect.logError(`Error decoding arguments for function ${name}`, {
                           cause: e,

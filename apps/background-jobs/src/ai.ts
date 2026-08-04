@@ -14,17 +14,31 @@ import { posthog } from "#posthog";
 
 type SupportedAIProvider = "openai" | "azure" | "openrouter";
 
+const serverAttributes = (input: unknown) => {
+  const value = input instanceof Request ? input.url : String(input);
+
+  if (!URL.canParse(value)) return {};
+
+  const { hostname, port } = new URL(value);
+
+  return {
+    "server.address": hostname,
+    ...(port ? { "server.port": Number(port) } : {}),
+  };
+};
+
 const resolveAIProvider = (provider: SupportedAIProvider) => {
   switch (provider) {
     case "openai":
       return createOpenAI({
         // @ts-expect-error - bun fetch type has this tweaking ig
         fetch: async (url, fetchOptions) =>
-          startSpan({ op: "http.client", name: `${fetchOptions?.method} ${url}` }, async (span) => {
-            span.setAttribute("http.request.method", fetchOptions?.method);
-            span.setAttribute("server.address", url.toString());
-            span.setAttribute("server.port", url.toString());
-            span.setAttribute("external.service", "openai");
+          await startSpan({ op: "http.client", name: "POST openai" }, async (span) => {
+            span.setAttributes({
+              "external.service": "openai",
+              "http.request.method": fetchOptions?.method ?? "POST",
+              ...serverAttributes(url),
+            });
 
             const response = await fetch(url, fetchOptions);
 
@@ -43,11 +57,12 @@ const resolveAIProvider = (provider: SupportedAIProvider) => {
         apiKey: env.AI_KEY,
         // @ts-expect-error - bun fetch type has this tweaking ig
         fetch: async (url, fetchOptions) =>
-          startSpan({ op: "http.client", name: `${fetchOptions?.method} ${url}` }, async (span) => {
-            span.setAttribute("http.request.method", fetchOptions?.method);
-            span.setAttribute("server.address", url.toString());
-            span.setAttribute("server.port", url.toString());
-            span.setAttribute("external.service", "azure");
+          await startSpan({ op: "http.client", name: "POST azure" }, async (span) => {
+            span.setAttributes({
+              "external.service": "azure",
+              "http.request.method": fetchOptions?.method ?? "POST",
+              ...serverAttributes(url),
+            });
 
             const response = await fetch(url, fetchOptions);
 
@@ -65,11 +80,12 @@ const resolveAIProvider = (provider: SupportedAIProvider) => {
         apiKey: env.AI_KEY,
         // @ts-expect-error - bun fetch type has this tweaking ig
         fetch: async (url, fetchOptions) =>
-          startSpan({ op: "http.client", name: `${fetchOptions?.method} ${url}` }, async (span) => {
-            span.setAttribute("http.request.method", fetchOptions?.method);
-            span.setAttribute("server.address", url.toString());
-            span.setAttribute("server.port", url.toString());
-            span.setAttribute("external.service", "openrouter");
+          await startSpan({ op: "http.client", name: "POST openrouter" }, async (span) => {
+            span.setAttributes({
+              "external.service": "openrouter",
+              "http.request.method": fetchOptions?.method ?? "POST",
+              ...serverAttributes(url),
+            });
 
             const response = await fetch(url, fetchOptions);
 

@@ -2,15 +2,12 @@ import type { Notifications } from "#exports/services/notifications";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { SearchSyncScheduler } from "#services/searchSync";
 import type { CreateJobProcessorOptions, ProcessQueuedJobOptions, QueuedJob } from "./types";
-import * as OtelApi from "@opentelemetry/api";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import * as Sentry from "@sentry/node";
 import { UnrecoverableError } from "bullmq";
-import { Cause, Effect, Option, Runtime, Schema } from "effect";
+import { Cause, Clock, Effect, Option, Runtime, Schema } from "effect";
 import { PersistCronCheckInError } from "#exports/errors/index";
 import { withCronCheckIn } from "./cronCheckIn";
-
-const tracer = OtelApi.trace.getTracer("reintersect-background-jobs");
 
 const queuedJobId = <Fields extends Schema.Struct.Fields>(job: QueuedJob<Fields>) =>
   job.id ?? job.data.id;
@@ -118,43 +115,30 @@ export const createJobProcessor =
     runtime,
   }: CreateJobProcessorOptions<Fields, Requirements>) =>
   async (job: QueuedJob<Fields>) => {
-    await tracer.startActiveSpan(
-      `worker.${definitionId}.process`,
-      {
-        attributes: {
+    await Runtime.runPromise(runtime)(
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis;
+
+        yield* Effect.annotateCurrentSpan({
+          "messaging.destination.name": `background-jobs::job-{${definitionId}}`,
+          "messaging.message.body.size": JSON.stringify(job.data.payload).length,
+          "messaging.message.id": job.id,
+          "messaging.message.receive.latency": now - job.timestamp,
+          "messaging.message.retry.count": job.attemptsMade,
+          "messaging.system": "bullmq",
           "job.attempts": job.attemptsMade,
           "job.id": queuedJobId(job),
           "job.name": job.name,
           "job.queue": `background-jobs::job-{${definitionId}}`,
-        },
-      },
-      async (span) => {
-        try {
-          await Sentry.startSpan(
-            {
-              attributes: {
-                "messaging.destination.name": `background-jobs::job-{${definitionId}}`,
-                "messaging.message.body.size": JSON.stringify(job.data.payload).length,
-                "messaging.message.id": job.id,
-                "messaging.message.receive.latency": Date.now() - job.timestamp,
-                "messaging.message.retry.count": job.attemptsMade,
-              },
-              name: "background-jobs-consumer-run",
-              op: "queue.process",
-            },
-            async () => {
-              await Runtime.runPromise(runtime)(
-                processJob(job).pipe(Effect.withSpan(`worker.${definitionId}.run`)),
-              );
-            },
-          );
-        } catch (error) {
-          if (error instanceof Error) span.recordException(error);
-          span.setStatus({ code: OtelApi.SpanStatusCode.ERROR });
-          throw error;
-        } finally {
-          span.end();
-        }
-      },
+        });
+
+        yield* processJob(job).pipe(Effect.withSpan(`worker.${definitionId}.run`));
+      }).pipe(
+        Effect.withSpan(`worker.${definitionId}.process`, {
+          attributes: { "sentry.op": "queue.process" },
+          kind: "consumer",
+          root: true,
+        }),
+      ),
     );
   };

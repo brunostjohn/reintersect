@@ -13,8 +13,6 @@ export const AddToWaitlist = makeRpc({
   run: Effect.fn("addToWaitlist")(function* ({ email: rawEmail }) {
     const email = rawEmail.toLowerCase();
     const db = yield* PrismaService;
-    yield* Effect.annotateCurrentSpan({ email });
-
     const existingUser = yield* db.user.findUnique({
       where: { email },
     });
@@ -47,7 +45,7 @@ export const AddToWaitlist = makeRpc({
       },
     });
 
-    yield* Effect.log(`Added ${email} to waitlist`, { waitlist });
+    yield* Effect.log("Added entry to waitlist", { waitlistId: waitlist.id });
 
     return {
       success: true,

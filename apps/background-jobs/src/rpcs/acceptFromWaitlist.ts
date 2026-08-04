@@ -13,8 +13,6 @@ export const AcceptFromWaitlist = makeRpc({
   run: Effect.fn("acceptFromWaitlist")(function* ({ email: rawEmail }) {
     const email = rawEmail.toLowerCase();
     const db = yield* PrismaService;
-    yield* Effect.annotateCurrentSpan({ email });
-
     const existingWaitlist = yield* db.waitlist.findFirst({
       where: { email },
     });
@@ -49,7 +47,6 @@ export const AcceptFromWaitlist = makeRpc({
     yield* Effect.annotateCurrentSpan({
       action: "accepted",
       waitlistId: updatedWaitlist.id,
-      email,
     });
 
     return {

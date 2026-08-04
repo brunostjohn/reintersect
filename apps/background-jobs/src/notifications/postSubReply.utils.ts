@@ -50,8 +50,8 @@ export const summarizeSubReplies = Effect.fn("summarizeSubReplies")(function* ({
     experimental_telemetry: {
       isEnabled: true,
       functionId: "post-subreply.summary",
-      recordInputs: true,
-      recordOutputs: true,
+      recordInputs: false,
+      recordOutputs: false,
     },
   });
 

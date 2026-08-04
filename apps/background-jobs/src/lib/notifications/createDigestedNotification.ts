@@ -160,7 +160,7 @@ export const createDigestedNotification = <
       }: Schema.Schema.Type<typeof DigestPayloadSchema>) {
         const scope = makeDigestScope(id, groupId);
 
-        yield* Effect.log({ memberId, payload, scope }, "Digested notification");
+        yield* Effect.log({ memberId, scope }, "Digested notification");
 
         const eventIdx = yield* readDigestEventIds(scope, memberId);
         yield* Effect.log({ eventIdx }, "Digested notification events");

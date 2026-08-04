@@ -40,7 +40,7 @@ export const summarizePost = Effect.fn("summarizePost")(function* ({
     properties: { action: "create_ai_summary" },
   });
 
-  yield* Effect.annotateCurrentSpan({ model });
+  yield* Effect.annotateCurrentSpan({ summaryModel });
 
   const { text: contentSummary } = yield* generateText({
     model,
@@ -51,13 +51,12 @@ export const summarizePost = Effect.fn("summarizePost")(function* ({
     experimental_telemetry: {
       isEnabled: true,
       functionId: "create-ai-summary-and-notify.content-summary",
-      recordInputs: true,
-      recordOutputs: true,
+      recordInputs: false,
+      recordOutputs: false,
     },
   });
 
-  yield* Effect.annotateCurrentSpan({ contentSummary });
-  yield* Effect.logTrace({ contentSummary }, "Generated content summary");
+  yield* Effect.annotateCurrentSpan({ contentSummaryLength: contentSummary.length });
 
   const { text: betterTitle } = yield* generateText({
     model,
@@ -65,13 +64,12 @@ export const summarizePost = Effect.fn("summarizePost")(function* ({
     experimental_telemetry: {
       isEnabled: true,
       functionId: "create-ai-summary-and-notify.better-title",
-      recordInputs: true,
-      recordOutputs: true,
+      recordInputs: false,
+      recordOutputs: false,
     },
   });
 
-  yield* Effect.annotateCurrentSpan({ betterTitle });
-  yield* Effect.logTrace({ betterTitle }, "Generated better title");
+  yield* Effect.annotateCurrentSpan({ betterTitleLength: betterTitle.length });
 
   return { contentSummary, betterTitle };
 });

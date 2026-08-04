@@ -13,9 +13,7 @@ export const SendVerificationOTP = createJob({
   run: Effect.fn("SendVerificationOTPJob.run")(function* ({ email, otp }) {
     const resend = yield* Resend;
 
-    yield* Effect.annotateCurrentSpan({ email, otp });
-
-    yield* Effect.log(`Sending verification OTP to ${email}`, { email, otp });
+    yield* Effect.log("Sending verification OTP");
 
     if (dev) return;
 
@@ -28,7 +26,7 @@ export const SendVerificationOTP = createJob({
       })
       .pipe(
         withExternalServiceResilience("Failed to send verification OTP", {}),
-        Effect.tap(() => Effect.log(`Verification OTP sent to ${email}`, { email, otp })),
+        Effect.tap(() => Effect.log("Verification OTP sent")),
       );
   }),
 });

@@ -12,9 +12,7 @@ export const SendMagicLinkEmail = createJob({
   run: Effect.fn("SendMagicLinkEmailJob.run")(function* ({ email, url }) {
     const resend = yield* Resend;
 
-    yield* Effect.annotateCurrentSpan({ email, url });
-
-    yield* Effect.log(`Sending magic link to ${email}`, { email, url });
+    yield* Effect.log("Sending magic link email");
 
     yield* resend.emails
       .send({
@@ -25,7 +23,7 @@ export const SendMagicLinkEmail = createJob({
       })
       .pipe(
         withExternalServiceResilience("Failed to send magic link", {}),
-        Effect.tap(() => Effect.log(`Magic link sent to ${email}`, { email, url })),
+        Effect.tap(() => Effect.log("Magic link email sent")),
       );
   }),
 });

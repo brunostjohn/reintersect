@@ -199,7 +199,7 @@ export const PostReplyNotification = createNotification({
       },
     });
 
-    yield* Effect.logDebug({ allReplies }, "Found all replies");
+    yield* Effect.logDebug({ replyCount: allReplies.length }, "Found all replies");
 
     const repliesCleanedUp = yield* pipe(
       allReplies,
@@ -218,7 +218,7 @@ export const PostReplyNotification = createNotification({
       Effect.all,
     );
 
-    yield* Effect.logDebug({ repliesCleanedUp }, "Replies cleaned up");
+    yield* Effect.logDebug({ replyCount: repliesCleanedUp.length }, "Replies cleaned up");
 
     const summary = yield* summarizeReplies({
       post,

@@ -48,8 +48,8 @@ export const summarizeReplies = Effect.fn("summarizeReplies")(function* ({
     experimental_telemetry: {
       isEnabled: true,
       functionId: "post-reply.summary",
-      recordInputs: true,
-      recordOutputs: true,
+      recordInputs: false,
+      recordOutputs: false,
     },
   });
 

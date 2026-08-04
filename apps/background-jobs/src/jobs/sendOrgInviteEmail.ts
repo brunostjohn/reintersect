@@ -21,7 +21,9 @@ export const SendOrgInviteEmail = createJob({
     const inviteLink = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`;
 
     if (dev) {
-      yield* Effect.logDebug({ email, inviteLink, inviterName, organizationName });
+      yield* Effect.logDebug("Skipping org invite email delivery in local development", {
+        invitationId: id,
+      });
       return;
     }
 
@@ -40,14 +42,7 @@ export const SendOrgInviteEmail = createJob({
       })
       .pipe(
         withExternalServiceResilience("Failed to send org invite email", { invitationId: id }),
-        Effect.tap(() =>
-          Effect.log(`Org invite email sent to ${email}`, {
-            email,
-            inviteLink,
-            inviterName,
-            organizationName,
-          }),
-        ),
+        Effect.tap(() => Effect.log("Org invite email sent", { invitationId: id })),
       );
   }),
 });

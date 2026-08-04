@@ -2,7 +2,7 @@ import type { JobsOptions, Queue } from "bullmq";
 import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Effect, Option, type Schema } from "effect";
+import { Clock, Effect, Option, type Schema } from "effect";
 import { AddJobError, GetQueueError } from "#exports/errors/index";
 import { type JobIds, jobs } from "#jobsList";
 
@@ -38,12 +38,13 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
         );
 
         yield* Effect.logDebug(`Adding job ${jobId} to queue ${queue.name}`, {
-          payload,
           idempotencyKey,
-          options,
+          attempts: options.attempts ?? 1,
+          delay: options.delay ?? 0,
         });
 
         const tx = yield* Effect.serviceOption(TransactionService);
+        const timestamp = yield* Clock.currentTimeMillis;
 
         return yield* Effect.tryPromise({
           try: () =>
@@ -51,7 +52,7 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
               `${jobId}-${idempotencyKey}`,
               {
                 payload,
-                timestamp: Date.now(),
+                timestamp,
                 id: createId(),
                 jobId,
                 mutationId: tx._tag === "Some" ? tx.value.mutationID : undefined,
