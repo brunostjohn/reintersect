@@ -3682,9 +3682,12 @@ importers:
       '@prisma/extension-accelerate':
         specifier: 'catalog:'
         version: 1.3.0(@prisma/client@7.3.0(@typescript/typescript6@6.0.2)(prisma@7.3.0(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0)))
+      ai:
+        specifier: catalog:ai
+        version: 7.0.16(zod@4.4.3)
       drizzle-orm:
         specifier: 'catalog:'
-        version: 1.0.0-beta.15-859cf75(b1579823e8f5983e7cc781ec6839f2ec)
+        version: 1.0.0-beta.15-859cf75(f264142c3c96aeaaa02feab203c44a25)
       effect:
         specifier: 3.19.18
         version: 3.19.18
@@ -3703,7 +3706,7 @@ importers:
         version: link:../../config/typescript-config
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(drizzle-orm@1.0.0-beta.15-859cf75(b1579823e8f5983e7cc781ec6839f2ec))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0))(kysely@0.28.17)(pg@8.18.0)(react@19.2.0)(supports-color@10.2.2)
+        version: 1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(drizzle-orm@1.0.0-beta.15-859cf75(f264142c3c96aeaaa02feab203c44a25))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0))(kysely@0.28.17)(pg@8.18.0)(react@19.2.0)(supports-color@10.2.2)
       '@types/bun':
         specifier: latest
         version: 1.3.14
@@ -3722,6 +3725,9 @@ importers:
       prisma:
         specifier: 'catalog:'
         version: 7.3.0(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0)
+      prisma-json-types-generator:
+        specifier: ^5.1.0
+        version: 5.1.1(@prisma/client@7.3.0(@typescript/typescript6@6.0.2)(prisma@7.3.0(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0)))(prisma@7.3.0(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0))
       prisma-zero:
         specifier: 'catalog:'
         version: 0.1.3
@@ -26480,6 +26486,14 @@ packages:
     resolution: {integrity: sha512-gjVS5hOP+M3wMm5nmNOucbIrqudzs9v/57bWRHQWLYklXqoXKrVfYW2W9+glfGsqtPgpiz5WwyEEB+ksXIx3gQ==}
     engines: {node: '>=18'}
 
+  prisma-json-types-generator@5.1.1:
+    resolution: {integrity: sha512-vtj68YkCla7bEnblC54xzKU3w+H/1uoKxtLU3F2eC9LL8j1Dz8GadVagKhQqQd03KGfHmO7o83Tf3yXxCKQwzQ==}
+    engines: {node: '>=14.0'}
+    hasBin: true
+    peerDependencies:
+      '@prisma/client': ^7.8.0
+      prisma: ^7.8.0
+
   prisma-zero@0.1.3:
     resolution: {integrity: sha512-Dj8s74blnLop8DldnHChEjwG+p2xTfLdeVPhUgb4oWwq1JNrQSkzT0Q+gJWRzP6whWY0c36jaL1G+1yMCvseQw==}
     hasBin: true
@@ -28836,6 +28850,9 @@ packages:
 
   trough@2.2.0:
     resolution: {integrity: sha512-tmMpK00BjZiUyVyvrBK7knerNgmgvcV/KLVyuma/SC+TQN167GrMRciANTz09+k3zW8L8t60jWO1GpfkZdjTaw==}
+
+  try@1.0.3:
+    resolution: {integrity: sha512-AHA8khVCII6zKyRkyPo6pRwoR9v5jb7QFw6e5avtaVSkxVfaEucYIo06xnwB+pJaEarfYNbs7W3Vq+LZLZiWyA==}
 
   ts-algebra@2.0.0:
     resolution: {integrity: sha512-FPAhNPFMrkwz76P7cdjdmiShwMynZYN6SgOujD1urY4oNm80Ou9oMdmbR45LotcKOXoy7wSmHkRFE6Mxbrhefw==}
@@ -46836,7 +46853,7 @@ snapshots:
       bindings: 1.5.0
       prebuild-install: 7.1.3
 
-  '@rocicorp/zero@1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(drizzle-orm@1.0.0-beta.15-859cf75(b1579823e8f5983e7cc781ec6839f2ec))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0))(kysely@0.28.17)(pg@8.18.0)(react@19.2.0)(supports-color@10.2.2)':
+  '@rocicorp/zero@1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(drizzle-orm@1.0.0-beta.15-859cf75(f264142c3c96aeaaa02feab203c44a25))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0))(kysely@0.28.17)(pg@8.18.0)(react@19.2.0)(supports-color@10.2.2)':
     dependencies:
       '@badrap/valita': 0.3.11
       '@databases/escape-identifier': 1.0.3
@@ -46888,7 +46905,7 @@ snapshots:
       urlpattern-polyfill: 10.1.0
       ws: 8.21.1
     optionalDependencies:
-      drizzle-orm: 1.0.0-beta.15-859cf75(b1579823e8f5983e7cc781ec6839f2ec)
+      drizzle-orm: 1.0.0-beta.15-859cf75(f264142c3c96aeaaa02feab203c44a25)
       expo-sqlite: 55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0)
       kysely: 0.28.17
       pg: 8.18.0
@@ -54546,7 +54563,7 @@ snapshots:
       '@dprint/linux-x64-musl': 0.45.1
       '@dprint/win32-x64': 0.45.1
 
-  drizzle-orm@1.0.0-beta.15-859cf75(b1579823e8f5983e7cc781ec6839f2ec):
+  drizzle-orm@1.0.0-beta.15-859cf75(f264142c3c96aeaaa02feab203c44a25):
     dependencies:
       '@types/mssql': 9.1.9(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2)
       mssql: 11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2)
@@ -54573,7 +54590,7 @@ snapshots:
       sql.js: 1.14.0
       typebox: 1.1.6
       valibot: 1.3.1(@typescript/typescript6@6.0.2)
-      zod: 3.23.8
+      zod: 4.4.3
 
   ds-store@0.1.6:
     dependencies:
@@ -62990,6 +63007,16 @@ snapshots:
     dependencies:
       parse-ms: 4.0.0
 
+  prisma-json-types-generator@5.1.1(@prisma/client@7.3.0(@typescript/typescript6@6.0.2)(prisma@7.3.0(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0)))(prisma@7.3.0(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0)):
+    dependencies:
+      '@prisma/client': 7.3.0(@typescript/typescript6@6.0.2)(prisma@7.3.0(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0))
+      '@prisma/generator-helper': 7.8.0
+      prisma: 7.3.0(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0)
+      semver: 7.8.5
+      try: 1.0.3
+      tslib: 2.8.1
+      typescript: 6.0.3
+
   prisma-zero@0.1.3:
     dependencies:
       '@prisma/generator-helper': 7.8.0
@@ -66743,6 +66770,8 @@ snapshots:
       escape-string-regexp: 1.0.5
 
   trough@2.2.0: {}
+
+  try@1.0.3: {}
 
   ts-algebra@2.0.0: {}
 

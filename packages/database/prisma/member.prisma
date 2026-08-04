@@ -31,15 +31,17 @@ model MemberChatMessageReaction {
 }
 
 model MemberFavourite {
-  id        String   @id @default(cuid())
-  owner     Member   @relation(fields: [ownerId], references: [id], name: "owner")
-  ownerId   String
-  person    Member?  @relation(fields: [personId], references: [id], name: "person")
-  personId  String?
-  team      Team?    @relation(fields: [teamId], references: [id], name: "team")
-  teamId    String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                        String                   @id @default(cuid())
+  owner                     Member                   @relation(fields: [ownerId], references: [id], name: "owner")
+  ownerId                   String
+  person                    Member?                  @relation(fields: [personId], references: [id], name: "person")
+  personId                  String?
+  team                      Team?                    @relation(fields: [teamId], references: [id], name: "team")
+  teamId                    String?
+  createdAt                 DateTime                 @default(now())
+  updatedAt                 DateTime                 @updatedAt
+  memberAgentConversation   MemberAgentConversation? @relation(fields: [memberAgentConversationId], references: [id])
+  memberAgentConversationId String?
 
   @@index([ownerId])
   @@index([personId])

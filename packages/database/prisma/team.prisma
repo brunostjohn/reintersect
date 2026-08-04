@@ -5,20 +5,21 @@ enum TeamVisibility {
 }
 
 model Team {
-  id          String                 @id @default(cuid())
-  name        String
-  emoji       String
-  slug        String
-  description String?
-  image       String?
-  visibility  TeamVisibility         @default(private)
-  teamMembers TeamMember[]
-  orgId       String
-  org         Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  pinned      TeamPin[]
-  posts       TeamMessageBoardPost[]
-  isFavourite MemberFavourite[]      @relation(name: "team")
-  searchedFor SearchQuery[]
+  id                       String                                 @id @default(cuid())
+  name                     String
+  emoji                    String
+  slug                     String
+  description              String?
+  image                    String?
+  visibility               TeamVisibility                         @default(private)
+  teamMembers              TeamMember[]
+  orgId                    String
+  org                      Organization                           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  pinned                   TeamPin[]
+  posts                    TeamMessageBoardPost[]
+  isFavourite              MemberFavourite[]                      @relation(name: "team")
+  searchedFor              SearchQuery[]
+  sharedAgentConversations SharedCircleToMemberAgentConversation[]
 
   @@index([slug, orgId])
   @@index([orgId, visibility])
@@ -41,11 +42,12 @@ model TeamMessageBoardPost {
   resolution         TeamMessageBoardPostResolution? @relation(fields: [resolutionId], references: [id])
   commentCount       Int                             @default(0)
 
-  comments      TeamMessageBoardPostComment[]
-  subscribers   TeamMessageBoardPostSubscriber[]
-  reactions     TeamMessageBoardPostReaction[]
-  topCommenters TeamMessageBoardPostTopCommenter[]
-  searchedFor   SearchQuery[]
+  comments                 TeamMessageBoardPostComment[]
+  subscribers              TeamMessageBoardPostSubscriber[]
+  reactions                TeamMessageBoardPostReaction[]
+  topCommenters            TeamMessageBoardPostTopCommenter[]
+  searchedFor              SearchQuery[]
+  memberAgentConversations MemberAgentConversation[]
 
   @@index([teamId, createdAt(sort: Desc)])
   @@index([authorId, createdAt(sort: Desc)])

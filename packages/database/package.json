@@ -95,7 +95,8 @@
     "prisma-zero": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "wait-on": "^9.0.1"
+    "wait-on": "^9.0.1",
+    "prisma-json-types-generator": "^5.1.0"
   },
   "peerDependencies": {
     "@effect/experimental": "catalog:",
@@ -111,6 +112,7 @@
   },
   "dependencies": {
     "@prisma/adapter-pg": "catalog:",
-    "@prisma/extension-accelerate": "catalog:"
+    "@prisma/extension-accelerate": "catalog:",
+    "ai": "catalog:ai"
   }
 }

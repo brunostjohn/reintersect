@@ -6,6 +6,11 @@ export type {
   FileUploadStatus,
   Invitation,
   Member,
+  MemberAgentConversation,
+  MemberAgentConversationArtifact,
+  MemberAgentConversationMessage,
+  MemberAgentConversationSummary,
+  MemberAgentConversationSystemCoreMemory,
   MemberChatMessage,
   MemberFavourite,
   Notification,
@@ -13,6 +18,8 @@ export type {
   Organization,
   Passkey,
   Prisma,
+  SharedCircleToMemberAgentConversation,
+  SharedMemberToMemberAgentConversation,
   SsoProvider,
   Subscription,
   Team,
@@ -28,4 +35,9 @@ export type {
   Verification,
   Waitlist,
 } from "../generatedClient/client";
-export { ModelProvider, TeamRole } from "../generatedClient/enums";
+export {
+  ConversationType,
+  ModelProvider,
+  ReasoningEffort,
+  TeamRole,
+} from "../generatedClient/enums";

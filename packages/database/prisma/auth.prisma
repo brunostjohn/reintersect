@@ -1,31 +1,31 @@
 model User {
-  id                   String                @id @default(cuid())
-  name                 String
-  email                String
-  emailVerified        Boolean
-  image                String?
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
-  stripeCustomerId     String?
-  role                 String?
-  banned               Boolean?
-  banReason            String?
-  banExpires           DateTime?
-  twoFactorEnabled     Boolean?
-  normalizedEmail      String?
-  firstName            String?
-  lastName             String?
-  accounts             Account[]
-  members              Member[]
-  invitations          Invitation[]
-  twofactors           TwoFactor[]
-  passkeys             Passkey[]
-  ssoproviders         SsoProvider[]
-  apikeys              Apikey[]
-  oauthApplications    OAuthApplication[]
-  oauthAccessTokens    OAuthAccessToken[]
-  oauthConsents        OAuthConsent[]
-  thirdPartyModelAuths ThirdPartyModelAuth[]
+  id                       String                    @id @default(cuid())
+  name                     String
+  email                    String
+  emailVerified            Boolean
+  image                    String?
+  createdAt                DateTime                  @default(now())
+  updatedAt                DateTime                  @updatedAt
+  stripeCustomerId         String?
+  role                     String?
+  banned                   Boolean?
+  banReason                String?
+  banExpires               DateTime?
+  twoFactorEnabled         Boolean?
+  normalizedEmail          String?
+  firstName                String?
+  lastName                 String?
+  accounts                 Account[]
+  members                  Member[]
+  invitations              Invitation[]
+  twofactors               TwoFactor[]
+  passkeys                 Passkey[]
+  ssoproviders             SsoProvider[]
+  apikeys                  Apikey[]
+  oauthApplications        OAuthApplication[]
+  oauthAccessTokens        OAuthAccessToken[]
+  oauthConsents            OAuthConsent[]
+  thirdPartyModelAuths     ThirdPartyModelAuth[]
   userWebPushSubscriptions UserWebPushSubscription[]
 
   @@unique([email])
@@ -96,35 +96,38 @@ model Organization {
 }
 
 model Member {
-  id                                     String                                  @id @default(cuid())
-  organizationId                         String
-  organization                           Organization                            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  userId                                 String
-  user                                   User                                    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role                                   String
-  subtitle                               String?
-  teamId                                 String?
-  slug                                   String?
-  deactivated                            Boolean                                 @default(false)
-  createdAt                              DateTime                                @default(now())
-  updatedAt                              DateTime                                @updatedAt
-  teamMessageBoardPost                   TeamMessageBoardPost[]
-  teamMessageBoardPostComment            TeamMessageBoardPostComment[]
-  teamMember                             TeamMember[]
-  fromChatMessages                       MemberChatMessage[]                     @relation("fromMember")
-  toChatMessages                         MemberChatMessage[]                     @relation("toMember")
-  fromConversations                      MemberChatConversation[]                @relation("fromMember")
-  toConversations                        MemberChatConversation[]                @relation("toMember")
-  isFavourite                            MemberFavourite[]                       @relation(name: "person")
-  favourites                             MemberFavourite[]                       @relation(name: "owner")
-  messageReactions                       MemberChatMessageReaction[]
-  notifications                          Notification[]
-  searches                               SearchQuery[]
-  searchedFor                            SearchQuery[]                           @relation("searches")
-  teamMessageBoardPostResolutions        TeamMessageBoardPostResolution[]
-  teamMessageBoardPostCommentResolutions TeamMessageBoardPostCommentResolution[]
-  topCommenterEntries                    TeamMessageBoardPostTopCommenter[]
-  fileUploads                            FileUpload[]
+  id                                      String                                   @id @default(cuid())
+  organizationId                          String
+  organization                            Organization                             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId                                  String
+  user                                    User                                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role                                    String
+  subtitle                                String?
+  teamId                                  String?
+  slug                                    String?
+  deactivated                             Boolean                                  @default(false)
+  createdAt                               DateTime                                 @default(now())
+  updatedAt                               DateTime                                 @updatedAt
+  teamMessageBoardPost                    TeamMessageBoardPost[]
+  teamMessageBoardPostComment             TeamMessageBoardPostComment[]
+  teamMember                              TeamMember[]
+  fromChatMessages                        MemberChatMessage[]                      @relation("fromMember")
+  toChatMessages                          MemberChatMessage[]                      @relation("toMember")
+  fromConversations                       MemberChatConversation[]                 @relation("fromMember")
+  toConversations                         MemberChatConversation[]                 @relation("toMember")
+  isFavourite                             MemberFavourite[]                        @relation(name: "person")
+  favourites                              MemberFavourite[]                        @relation(name: "owner")
+  messageReactions                        MemberChatMessageReaction[]
+  notifications                           Notification[]
+  searches                                SearchQuery[]
+  searchedFor                             SearchQuery[]                            @relation("searches")
+  teamMessageBoardPostResolutions         TeamMessageBoardPostResolution[]
+  teamMessageBoardPostCommentResolutions  TeamMessageBoardPostCommentResolution[]
+  topCommenterEntries                     TeamMessageBoardPostTopCommenter[]
+  fileUploads                             FileUpload[]
+  memberAgentConversations                MemberAgentConversation[]
+  memberAgentConversationSystemCoreMemory MemberAgentConversationSystemCoreMemory?
+  sharedMemberToMemberAgentConversations  SharedMemberToMemberAgentConversation[]
 
   @@index([organizationId, deactivated, createdAt(sort: Desc)])
   @@index([userId, deactivated])
