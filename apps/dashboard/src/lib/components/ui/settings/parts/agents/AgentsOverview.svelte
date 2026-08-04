@@ -1,0 +1,50 @@
+<script lang="ts">
+  import BotIcon from "@lucide/svelte/icons/bot";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import Workflow from "@lucide/svelte/icons/workflow";
+  import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
+  import CurrentConnections from "./CurrentConnections.svelte";
+</script>
+
+<section class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11">
+  <header class="mb-8">
+    <div class="flex items-start justify-between gap-4">
+      <div class="min-w-0 space-y-1">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <BotIcon class="size-6 shrink-0 text-muted-foreground" />
+          <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">Agents</h1>
+        </div>
+        <p class="text-[13px] text-muted-foreground sm:text-[13.5px]">
+          Manage providers, connections, and more.
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <CurrentConnections />
+
+  <!-- <nav
+    aria-label="Agents settings"
+    class="overflow-hidden rounded-xl border border-muted-foreground/20"
+  >
+    <a
+      href={`/settings/agents/connections`}
+      onclick={(event) => navigateWithinSettings(event, `/settings/agents/connections`)}
+      class="group flex items-center gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
+    >
+      <Workflow
+        class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
+        strokeWidth={1.75}
+      />
+      <span class="min-w-0 flex-1">
+        <span class="block text-sm font-medium">Connections</span>
+        <span class="mt-px block truncate text-[13px] text-muted-foreground">
+          Manage what agents can access.
+        </span>
+      </span>
+      <ChevronRight
+        class="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
+      />
+    </a>
+  </nav> -->
+</section>

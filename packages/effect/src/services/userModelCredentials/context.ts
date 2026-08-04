@@ -4,10 +4,13 @@ import type {
   AllModelAuthTypes,
   AllPossibleModelAuthTypesWithIgnoredDBAKeys,
   BeginOauthOptions,
+  CompletedOauth,
   CompleteOauthOptions,
+  DeviceAuthProgress,
   GetCredentialsOptions,
   OauthReturn,
   OnlyOauthModelProvider,
+  PollDeviceAuthOptions,
 } from "#types/modelAuth";
 import { Context, type Effect, type Option } from "effect";
 
@@ -31,7 +34,14 @@ export class UserModelCredentialsProvider extends Context.Tag("UserModelCredenti
     completeOauth: <MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>>(
       options: CompleteOauthOptions<MP>,
     ) => Effect.Effect<
-      void,
+      CompletedOauth,
+      UserModelCredentialsProviderError | UserModelCredentialsAdapterError,
+      never
+    >;
+    pollDeviceAuth: <MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>>(
+      options: PollDeviceAuthOptions<MP>,
+    ) => Effect.Effect<
+      DeviceAuthProgress,
       UserModelCredentialsProviderError | UserModelCredentialsAdapterError,
       never
     >;

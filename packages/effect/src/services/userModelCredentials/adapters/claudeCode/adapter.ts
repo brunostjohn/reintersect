@@ -1,21 +1,11 @@
+import type { AuthorizationGrant } from "#schema/authorizationGrant";
 import type { PKCE } from "#schema/pkce";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/adapterInterface";
 import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { randomBytes } from "node:crypto";
-import {
-  HttpClient,
-  HttpClientRequest,
-  HttpClientResponse,
-  Url,
-  UrlParams,
-} from "@effect/platform";
-import { Effect, Option, pipe } from "effect";
-import {
-  UserModelCredentialsAdapterError,
-  UserModelCredentialsAdapterFailedToBuildAuthorizeUrlCause,
-  UserModelCredentialsAdapterFailedToParseCallbackUrlCause,
-} from "#errors/index";
-import { ClaudeCodeParamsSchema, ClaudeCodeTokenResponseSchema } from "#schema/claudeCode";
+import { HttpClient, HttpClientRequest, HttpClientResponse, UrlParams } from "@effect/platform";
+import { Effect } from "effect";
+import { ClaudeCodeTokenResponseSchema } from "#schema/claudeCode";
 import {
   AUTH_URL,
   CLIENT_ID,
@@ -25,19 +15,17 @@ import {
   TOKEN_URL,
 } from "#services/userModelCredentials/adapters/claudeCode/constants";
 import {
-  validateCallbackResponse,
+  validateAuthorizationGrant,
   wrapRequestEffectErrors,
 } from "#services/userModelCredentials/adapters/utils";
 
 export const ClaudeCodeAdapter = {
+  pasteCallback: "ProviderPage",
   buildAuthorizeUrl: Effect.fn("ClaudeCodeAdapter.buildAuthorizeUrl")(function* (
     pkce: PKCE,
     state: string,
   ) {
-    const scopeEncoded = SCOPE.split(" ")
-      .map((s) => encodeURIComponent(s).replace(/%3A/gi, ":"))
-      .join("+");
-
+    // Use UrlParams for standard params
     const params = UrlParams.fromInput({
       code: "true",
       client_id: CLIENT_ID,
@@ -46,42 +34,28 @@ export const ClaudeCodeAdapter = {
       code_challenge: pkce.challenge,
       code_challenge_method: "S256",
       state,
-      scope: scopeEncoded,
     });
 
-    return yield* UrlParams.makeUrl(`${AUTH_URL}`, params, Option.none()).pipe(
-      Effect.mapError(
-        (e) =>
-          new UserModelCredentialsAdapterError({
-            cause: new UserModelCredentialsAdapterFailedToBuildAuthorizeUrlCause({
-              originalError: Option.some(e),
-            }),
-          }),
-      ),
+    const paramsString = UrlParams.toString(params);
+
+    // but handle scope separately
+    // because Anthropic's OAuth server expects unencoded colons in scope values
+    const scopeEncoded = SCOPE.split(" ")
+      .map((s) => encodeURIComponent(s).replace(/%3A/gi, ":"))
+      .join("+");
+
+    return yield* Effect.sync(
+      () => ({ toString: () => `${AUTH_URL}?${paramsString}&scope=${scopeEncoded}` }) as URL,
     );
   }),
   completeCallback: Effect.fn("ClaudeCodeAdapter.completeCallback")(function* (
-    callbackUrl: URL,
-    pkce: PKCE,
+    grant: AuthorizationGrant,
+    verifier: string,
     storedState: string,
   ) {
     const client = yield* HttpClient.HttpClient;
 
-    const { code, state } = yield* pipe(
-      callbackUrl,
-      Url.urlParams,
-      UrlParams.schemaStruct(ClaudeCodeParamsSchema),
-      Effect.mapError(
-        (e) =>
-          new UserModelCredentialsAdapterError({
-            cause: new UserModelCredentialsAdapterFailedToParseCallbackUrlCause({
-              originalError: Option.some(e),
-            }),
-          }),
-      ),
-    );
-
-    yield* validateCallbackResponse({ state, storedState, code });
+    const code = yield* validateAuthorizationGrant({ grant, storedState });
 
     const request = yield* HttpClientRequest.post(TOKEN_URL).pipe(
       HttpClientRequest.setHeaders({
@@ -92,7 +66,7 @@ export const ClaudeCodeAdapter = {
         grant_type: "authorization_code",
         client_id: CLIENT_ID,
         redirect_uri: REDIRECT_URI,
-        code_verifier: pkce.verifier,
+        code_verifier: verifier,
         state: storedState,
       }),
       wrapRequestEffectErrors,

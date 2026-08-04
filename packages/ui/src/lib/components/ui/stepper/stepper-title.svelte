@@ -4,11 +4,10 @@
 
   let { class: className, children, ...rest }: HTMLAttributes<HTMLDivElement> = $props();
 </script>
-
 <div
   data-slot="stepper-title"
   class={cn(
-		'text-lg font-medium',
+		'text-sm font-medium',
 		'group-data-[orientation=vertical]/stepper-nav:text-left',
 		'group-data-[orientation=horizontal]/stepper-nav:text-center',
 		className

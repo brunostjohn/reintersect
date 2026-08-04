@@ -11,7 +11,7 @@
     navigateWithinSettings,
   } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useIsDesktop, useManagedCircles, useOrgPermissions } from "$lib/hooks";
+  import { useFeatureFlag, useIsDesktop, useManagedCircles, useOrgPermissions } from "$lib/hooks";
 
   const isDesktop = useIsDesktop();
   const orgPermissions = useOrgPermissions();
@@ -24,12 +24,21 @@
 
   const pendingInvitesCount = $derived(pendingInvitationsQuery.current?.length ?? 0);
 
+  const agentsFeatureFlag = useFeatureFlag(
+    () => "agents",
+    () => ({
+      inDevValue: true,
+      fallbackValue: false,
+    }),
+  );
+
   const settingsGroups = $derived(
     getSettingsNavigation({
       isAdminOrOwner,
       isDesktop: isDesktop.current,
       managedCircles: managedCircles.current,
       pendingInvitesCount,
+      hasAgentsFeatureFlag: agentsFeatureFlag.flagValue,
     }),
   );
 

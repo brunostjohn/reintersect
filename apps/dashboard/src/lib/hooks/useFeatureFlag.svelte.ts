@@ -5,23 +5,31 @@ import { dev } from "$app/environment";
 import { posthog } from "$lib/posthog";
 
 type FeatureFlagOptions<F extends FeatureFlagNames> = {
-  inDevValue: FeatureFlagsAndTypes[F]["type"];
+  inDevValue?: FeatureFlagsAndTypes[F]["type"];
+  fallbackValue?: FeatureFlagsAndTypes[F]["type"];
 };
 
-class FeatureFlagStore<F extends FeatureFlagNames> {
-  #flag: F;
-  #flagValue: FeatureFlagsAndTypes[F]["type"] | undefined;
-  #flagPayload: FeatureFlagsAndTypes[F]["payload"] | undefined;
-  #options: FeatureFlagOptions<F> | undefined;
+type ReturnsWithFallback<
+  F extends FeatureFlagNames,
+  Options extends FeatureFlagOptions<F>,
+> = Options["fallbackValue"] extends undefined
+  ? FeatureFlagsAndTypes[F]["type"] | undefined
+  : FeatureFlagsAndTypes[F]["type"] | Options["fallbackValue"];
 
-  constructor(flagName: () => F, options?: () => FeatureFlagOptions<F>) {
+class FeatureFlagStore<F extends FeatureFlagNames, Options extends FeatureFlagOptions<F>> {
+  #flag: F;
+  #flagPayload: FeatureFlagsAndTypes[F]["payload"] | undefined;
+  #flagValue: ReturnsWithFallback<F, Options> | undefined;
+  #options: Options | undefined;
+
+  constructor(flagName: () => F, options?: () => Options) {
     this.#flag = $derived(flagName());
     this.#options = $derived(options?.());
 
     const handleNewFlags = () => {
       const flagValue = posthog.featureFlags.getFeatureFlag(flagName());
       if (flagValue) {
-        this.#flagValue = flagValue as FeatureFlagsAndTypes[F]["type"];
+        this.#flagValue = flagValue as ReturnsWithFallback<F, Options>;
       }
 
       const payloads = posthog.featureFlags.getFlagPayloads();
@@ -39,10 +47,10 @@ class FeatureFlagStore<F extends FeatureFlagNames> {
     return this.#flag;
   }
 
-  get flagValue(): FeatureFlagsAndTypes[F]["type"] | undefined {
-    if (dev && this.#options?.inDevValue) return this.#options.inDevValue;
+  get flagValue(): ReturnsWithFallback<F, Options> {
+    if (dev && this.#options?.inDevValue !== undefined) return this.#options.inDevValue;
 
-    return this.#flagValue;
+    return this.#options?.fallbackValue ?? this.#flagValue;
   }
 
   get flagPayload(): FeatureFlagsAndTypes[F]["payload"] | undefined {
@@ -50,7 +58,7 @@ class FeatureFlagStore<F extends FeatureFlagNames> {
   }
 }
 
-export const useFeatureFlag = <F extends FeatureFlagNames>(
+export const useFeatureFlag = <F extends FeatureFlagNames, Options extends FeatureFlagOptions<F>>(
   flagName: () => F,
-  options?: () => FeatureFlagOptions<F>,
-) => new FeatureFlagStore<F>(flagName, options);
+  options?: () => Options,
+) => new FeatureFlagStore<F, Options>(flagName, options);

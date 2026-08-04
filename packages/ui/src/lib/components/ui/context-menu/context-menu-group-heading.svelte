@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ContextMenu as ContextMenuPrimitive } from "bits-ui";
+  import { COMPACT_MENU_GROUP_HEADING_CLASS } from "#lib/components/ui/menuAppearance.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -14,6 +15,6 @@
 
 <ContextMenuPrimitive.GroupHeading
   bind:ref
-  class={cn("px-2 py-1.5 text-sm font-semibold text-foreground", inset && "pl-8", className)}
+  class={cn(COMPACT_MENU_GROUP_HEADING_CLASS, inset && "pl-8", className)}
   {...restProps}
 />

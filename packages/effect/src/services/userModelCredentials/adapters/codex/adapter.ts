@@ -1,32 +1,81 @@
+import type { AuthorizationGrant } from "#schema/authorizationGrant";
 import type { PKCE } from "#schema/pkce";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/adapterInterface";
 import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
-import {
-  HttpClient,
-  HttpClientRequest,
-  HttpClientResponse,
-  Url,
-  UrlParams,
-} from "@effect/platform";
-import { Effect, Option, pipe } from "effect";
+import { HttpClient, HttpClientRequest, HttpClientResponse, UrlParams } from "@effect/platform";
+import { Effect, Option } from "effect";
 import {
   UserModelCredentialsAdapterError,
   UserModelCredentialsAdapterFailedToBuildAuthorizeUrlCause,
-  UserModelCredentialsAdapterFailedToParseCallbackUrlCause,
 } from "#errors/index";
-import { OpenAIParamsSchema, OpenAITokenResponseSchema } from "#schema/codex";
+import { OpenAITokenResponseSchema } from "#schema/codex";
+import { readCodexIdentity } from "#services/userModelCredentials/adapters/codex/claims";
 import {
   CLIENT_ID,
+  DEVICE_REDIRECT_URI,
   ISSUER,
+  ORIGINATOR,
   REDIRECT_URI,
   REFRESH_MARGIN_MS,
 } from "#services/userModelCredentials/adapters/codex/constants";
 import {
-  validateCallbackResponse,
+  pollUserCode,
+  requestUserCode,
+} from "#services/userModelCredentials/adapters/codex/deviceAuth";
+import {
+  validateAuthorizationGrant,
   wrapRequestEffectErrors,
 } from "#services/userModelCredentials/adapters/utils";
 
+interface ExchangeOptions {
+  readonly code: string;
+  readonly codeVerifier: string;
+  readonly redirectUri: string;
+}
+
+const exchangeAuthorizationCode = Effect.fn("CodexAdapter.exchangeAuthorizationCode")(function* ({
+  code,
+  codeVerifier,
+  redirectUri,
+}: ExchangeOptions) {
+  const client = yield* HttpClient.HttpClient;
+
+  const request = HttpClientRequest.post(`${ISSUER}/oauth/token`).pipe(
+    HttpClientRequest.setHeaders({
+      "Content-Type": "application/x-www-form-urlencoded",
+    }),
+    HttpClientRequest.bodyUrlParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: redirectUri,
+      client_id: CLIENT_ID,
+      code_verifier: codeVerifier,
+    }),
+  );
+
+  const { accessToken, refreshToken, expiresAt, idToken } = yield* client
+    .execute(request)
+    .pipe(
+      Effect.andThen(HttpClientResponse.schemaBodyJson(OpenAITokenResponseSchema)),
+      wrapRequestEffectErrors,
+    );
+
+  const { email, accountId } = readCodexIdentity(idToken);
+
+  return {
+    accessToken,
+    refreshToken,
+    idToken,
+    expiresAt: expiresAt ? new Date(Date.now() + expiresAt * 1000) : null,
+    email,
+    accountId,
+    scope: null,
+    tokenType: null,
+  };
+});
+
 export const CodexAdapter = {
+  pasteCallback: "DeadLoopback",
   buildAuthorizeUrl: Effect.fn("CodexAdapter.buildAuthorizeUrl")(function* (
     pkce: PKCE,
     state: string,
@@ -41,7 +90,7 @@ export const CodexAdapter = {
       id_token_add_organizations: "true",
       codex_cli_simplified_flow: "true",
       state,
-      originator: "reintersect",
+      originator: ORIGINATOR,
     });
 
     return yield* UrlParams.makeUrl(`${ISSUER}/oauth/authorize`, params, Option.none()).pipe(
@@ -56,64 +105,32 @@ export const CodexAdapter = {
     );
   }),
   completeCallback: Effect.fn("CodexAdapter.completeCallback")(function* (
-    callbackUrl: URL,
-    pkce: PKCE,
+    grant: AuthorizationGrant,
+    verifier: string,
     storedState: string,
   ) {
-    const client = yield* HttpClient.HttpClient;
+    const code = yield* validateAuthorizationGrant({ grant, storedState });
 
-    const {
+    return yield* exchangeAuthorizationCode({
       code,
-      state,
-      error,
-      errorDescription: _,
-    } = yield* pipe(
-      callbackUrl,
-      Url.urlParams,
-      UrlParams.schemaStruct(OpenAIParamsSchema),
-      Effect.mapError(
-        (e) =>
-          new UserModelCredentialsAdapterError({
-            cause: new UserModelCredentialsAdapterFailedToParseCallbackUrlCause({
-              originalError: Option.some(e),
-            }),
-          }),
-      ),
-    );
-
-    yield* validateCallbackResponse({ state, storedState, code, error });
-
-    const request = HttpClientRequest.post(`${ISSUER}/oauth/token`).pipe(
-      HttpClientRequest.setHeaders({
-        "Content-Type": "application/x-www-form-urlencoded",
-      }),
-      HttpClientRequest.bodyUrlParams({
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: REDIRECT_URI,
-        client_id: CLIENT_ID,
-        code_verifier: pkce.verifier,
-      }),
-    );
-
-    const { accessToken, refreshToken, expiresAt, idToken } = yield* client
-      .execute(request)
-      .pipe(
-        Effect.andThen(HttpClientResponse.schemaBodyJson(OpenAITokenResponseSchema)),
-        wrapRequestEffectErrors,
-      );
-
-    return {
-      accessToken,
-      refreshToken,
-      idToken,
-      expiresAt: expiresAt ? new Date(Date.now() + (expiresAt ?? 3600) * 1000) : null,
-      email: null,
-      scope: null,
-      tokenType: null,
-      accountId: null,
-    };
+      codeVerifier: verifier,
+      redirectUri: REDIRECT_URI,
+    });
   }),
+  deviceAuth: {
+    requestUserCode,
+    pollUserCode,
+    completeAuthorization: Effect.fn("CodexAdapter.deviceAuth.completeAuthorization")(function* (
+      authorizationCode: string,
+      codeVerifier: string,
+    ) {
+      return yield* exchangeAuthorizationCode({
+        code: authorizationCode,
+        codeVerifier,
+        redirectUri: DEVICE_REDIRECT_URI,
+      });
+    }),
+  },
   refreshTokenIfExpired: Effect.fn("CodexAdapter.refreshTokenIfExpired")(function* ({
     accessToken,
     refreshToken,

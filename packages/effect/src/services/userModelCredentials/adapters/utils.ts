@@ -1,6 +1,7 @@
 import type { HttpBodyError } from "@effect/platform/HttpBody";
 import type { RequestError, ResponseError } from "@effect/platform/HttpClientError";
 import type { ParseError } from "effect/ParseResult";
+import type { AuthorizationGrant } from "#schema/authorizationGrant";
 import { Effect, Option } from "effect";
 import {
   UserModelCredentialsAdapterError,
@@ -53,17 +54,25 @@ export const wrapRequestEffectErrors = <A, E>(
     }),
   );
 
-export interface ValidateCallbackResponseOptions {
-  state?: string;
-  storedState: string;
-  code?: string;
-  error?: string;
+export interface ValidateAuthorizationGrantOptions {
+  readonly grant: AuthorizationGrant;
+  readonly storedState: string;
 }
 
-export const validateCallbackResponse = Effect.fn(
-  "userModelCredentials.adapters.utils.validateCallbackResponse",
-)(function* ({ state, storedState, code, error }: ValidateCallbackResponseOptions) {
-  if (state !== storedState) {
+export const validateAuthorizationGrant = Effect.fn(
+  "userModelCredentials.adapters.utils.validateAuthorizationGrant",
+)(function* ({ grant, storedState }: ValidateAuthorizationGrantOptions) {
+  if (Option.isSome(grant.error)) {
+    return yield* Effect.fail(
+      new UserModelCredentialsAdapterError({
+        cause: new UserModelCredentialsAdapterSetupFailedCause({
+          originalError: Option.some(new Error(grant.error.value)),
+        }),
+      }),
+    );
+  }
+
+  if (!Option.exists(grant.state, (state) => state === storedState)) {
     return yield* Effect.fail(
       new UserModelCredentialsAdapterError({
         cause: new UserModelCredentialsAdapterStateMismatchCause({
@@ -73,23 +82,15 @@ export const validateCallbackResponse = Effect.fn(
     );
   }
 
-  if (!code) {
-    return yield* Effect.fail(
-      new UserModelCredentialsAdapterError({
-        cause: new UserModelCredentialsAdapterMissingCodeCause({
-          originalError: Option.none(),
+  return yield* Option.match(grant.code, {
+    onNone: () =>
+      Effect.fail(
+        new UserModelCredentialsAdapterError({
+          cause: new UserModelCredentialsAdapterMissingCodeCause({
+            originalError: Option.none(),
+          }),
         }),
-      }),
-    );
-  }
-
-  if (error) {
-    return yield* Effect.fail(
-      new UserModelCredentialsAdapterError({
-        cause: new UserModelCredentialsAdapterSetupFailedCause({
-          originalError: Option.some(new Error(error)),
-        }),
-      }),
-    );
-  }
+      ),
+    onSome: Effect.succeed,
+  });
 });

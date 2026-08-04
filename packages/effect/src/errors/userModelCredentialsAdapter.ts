@@ -66,6 +66,18 @@ export class UserModelCredentialsAdapterNotFoundCause extends Schema.TaggedError
   originalError: Schema.Option(Schema.Unknown),
 }) {}
 
+export class UserModelCredentialsAdapterDeviceAuthUnavailableCause extends Schema.TaggedError<UserModelCredentialsAdapterDeviceAuthUnavailableCause>(
+  "UserModelCredentialsAdapterDeviceAuthUnavailableCause",
+)("UserModelCredentialsAdapterDeviceAuthUnavailableCause", {
+  originalError: Schema.Option(Schema.Unknown),
+}) {}
+
+export class UserModelCredentialsAdapterDeviceCodeExpiredCause extends Schema.TaggedError<UserModelCredentialsAdapterDeviceCodeExpiredCause>(
+  "UserModelCredentialsAdapterDeviceCodeExpiredCause",
+)("UserModelCredentialsAdapterDeviceCodeExpiredCause", {
+  originalError: Schema.Option(Schema.Unknown),
+}) {}
+
 export const UserModelCredentialsAdapterErrorCause = Schema.Union(
   UserModelCredentialsAdapterFailedToBuildAuthorizeUrlCause,
   UserModelCredentialsAdapterStateMismatchCause,
@@ -78,6 +90,8 @@ export const UserModelCredentialsAdapterErrorCause = Schema.Union(
   UserModelCredentialsAdapterFailedToResponseCause,
   UserModelCredentialsAdapterFailedToCreateBodyCause,
   UserModelCredentialsAdapterNotFoundCause,
+  UserModelCredentialsAdapterDeviceAuthUnavailableCause,
+  UserModelCredentialsAdapterDeviceCodeExpiredCause,
 );
 export type UserModelCredentialsAdapterErrorCause = Schema.Schema.Type<
   typeof UserModelCredentialsAdapterErrorCause

@@ -9,14 +9,10 @@
 
   const stepperItemState = useStepperItem({ id });
 </script>
-
 <div
   data-slot="stepper-item"
   class={cn(
-		'group/stepper-item relative flex',
-		{
-			'flex-1': !stepperItemState.isLast
-		},
+		'group/stepper-item relative flex flex-1',
 		className
 	)}
   {...stepperItemState.props}

@@ -1,32 +1,33 @@
 import type {
   AllModelAuthTypes,
-  AllPossibleModelAuthTypesWithIgnoredDBAKeys,
   BeginOauthOptions,
   CompleteOauthOptions,
   GetCredentialsOptions,
   OnlyOauthModelProvider,
+  PollDeviceAuthOptions,
   Specifics,
 } from "#types/modelAuth";
 import { HttpClient } from "@effect/platform";
 import { type ModelProvider, PrismaService } from "@reintersect/database";
-import { Duration, Effect, Layer, Option } from "effect";
+import { Effect, Layer, Option } from "effect";
 import {
-  UserModelCredentialsAdapterError,
-  UserModelCredentialsAdapterNotFoundCause,
-  UserModelCredentialsFailedToGeneratePKCECause,
   UserModelCredentialsProviderDBConnectionCause,
   UserModelCredentialsProviderError,
-  UserModelCredentialsProviderStateNotFoundCause,
-  UserModelCredentialsRedisCause,
 } from "#errors/index";
 import { RedisClientService } from "#services/redis";
-import { getAdapter } from "#services/userModelCredentials/adapters/index";
+import { resolveAdapter } from "#services/userModelCredentials/adapters/index";
+import { startFlow } from "#services/userModelCredentials/beginFlow";
+import { completePasteFlow, pollDeviceFlow } from "#services/userModelCredentials/completeFlow";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
+import {
+  connectionHealthOf,
+  recordRefreshFailure,
+} from "#services/userModelCredentials/persistCredentials";
 import {
   modelProviderToInclude,
   modelProviderToSpecificsKey,
 } from "#services/userModelCredentials/utils";
-import { generatePkce, generateState } from "#utils/pkce";
+import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
 export const Live = Layer.effect(
   UserModelCredentialsProvider,
@@ -35,174 +36,54 @@ export const Live = Layer.effect(
     const redis = yield* RedisClientService;
     const client = yield* HttpClient.HttpClient;
 
+    const services = Layer.mergeAll(
+      Layer.succeed(HttpClient.HttpClient, client),
+      Layer.succeed(PrismaService, db),
+      Layer.succeed(RedisClientService, redis),
+    );
+
     return {
       beginOauth: Effect.fn("UserModelCredentials.Live.beginOauth")(function* <
         MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>,
-      >({ userId, credentialsType }: BeginOauthOptions<MP>) {
-        const adapter = yield* getAdapter<MP>(credentialsType).pipe(
-          Effect.catchTags({
-            NoSuchElementException: (e) =>
-              Effect.fail(
-                new UserModelCredentialsAdapterError({
-                  cause: new UserModelCredentialsAdapterNotFoundCause({
-                    originalError: Option.some(e),
-                  }),
-                }),
-              ),
-          }),
-        );
+      >({ userId, credentialsType, preferredFlow }: BeginOauthOptions<MP>) {
+        const adapter = yield* resolveAdapter<MP>(credentialsType);
 
-        const pkce = yield* generatePkce.pipe(
-          Effect.mapError(
-            (e) =>
-              new UserModelCredentialsProviderError({
-                cause: new UserModelCredentialsFailedToGeneratePKCECause({
-                  originalError: Option.some(e),
-                }),
-              }),
-          ),
-        );
-        const state = generateState();
+        const flow = yield* startFlow({
+          provider: credentialsType,
+          userId,
+          adapter,
+          preferredFlow,
+        }).pipe(Effect.provide(services));
 
-        const authoriseUrl = yield* adapter.buildAuthorizeUrl(pkce, state);
-
-        yield* redis
-          .set(`reintersect::model::${credentialsType}::setup::{${userId}}`, state, {
-            expire: Duration.days(1),
-          })
-          .pipe(
-            Effect.mapError(
-              (e) =>
-                new UserModelCredentialsProviderError({
-                  cause: new UserModelCredentialsRedisCause({
-                    originalError: Option.some(e),
-                  }),
-                }),
-            ),
-          );
-
-        return {
-          authoriseUrl,
-          pkce,
-          state,
-        };
+        return { flow };
       }),
       completeOauth: Effect.fn("UserModelCredentials.Live.completeOauth")(function* <
         MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>,
-      >({ userId, pkce, callbackUrl, credentialsType }: CompleteOauthOptions<MP>) {
-        const adapter = yield* getAdapter<MP>(credentialsType).pipe(
-          Effect.catchTags({
-            NoSuchElementException: (e) =>
-              Effect.fail(
-                new UserModelCredentialsAdapterError({
-                  cause: new UserModelCredentialsAdapterNotFoundCause({
-                    originalError: Option.some(e),
-                  }),
-                }),
-              ),
-          }),
-        );
+      >({ userId, grant, credentialsType }: CompleteOauthOptions<MP>) {
+        const adapter = yield* resolveAdapter<MP>(credentialsType);
 
-        const state = yield* redis
-          .get(`reintersect::model::${credentialsType}::setup::{${userId}}`)
-          .pipe(
-            Effect.mapError(
-              (e) =>
-                new UserModelCredentialsProviderError({
-                  cause: new UserModelCredentialsRedisCause({
-                    originalError: Option.some(e),
-                  }),
-                }),
-            ),
-            Effect.andThen(Option.fromNullable),
-            Effect.mapError(
-              (e) =>
-                new UserModelCredentialsProviderError({
-                  cause: new UserModelCredentialsProviderStateNotFoundCause({
-                    originalError: Option.some(e),
-                  }),
-                }),
-            ),
-          );
+        return yield* completePasteFlow({
+          provider: credentialsType,
+          userId,
+          adapter,
+          grant,
+        }).pipe(Effect.provide(services));
+      }),
+      pollDeviceAuth: Effect.fn("UserModelCredentials.Live.pollDeviceAuth")(function* <
+        MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>,
+      >({ userId, credentialsType }: PollDeviceAuthOptions<MP>) {
+        const adapter = yield* resolveAdapter<MP>(credentialsType);
 
-        const specifics = yield* adapter
-          .completeCallback(callbackUrl, pkce, state)
-          .pipe(Effect.provide(Layer.succeed(HttpClient.HttpClient, client)));
-
-        const specificsKey = modelProviderToSpecificsKey<MP>(credentialsType);
-
-        const { id } = yield* db.thirdPartyModelAuth
-          .findFirst({
-            where: {
-              userId,
-              provider: credentialsType,
-            },
-          })
-          .pipe(
-            Effect.mapError(
-              (e) =>
-                new UserModelCredentialsProviderError({
-                  cause: new UserModelCredentialsProviderDBConnectionCause({
-                    originalError: Option.some(e),
-                  }),
-                }),
-            ),
-            Effect.andThen((v) => v ?? { id: undefined }),
-          );
-
-        yield* db.thirdPartyModelAuth
-          .upsert({
-            where: {
-              id,
-              userId,
-              provider: credentialsType,
-            },
-            update: {
-              [specificsKey]: specifics,
-            },
-            create: {
-              userId,
-              provider: credentialsType,
-              [specificsKey]: specifics,
-            },
-          })
-          .pipe(
-            Effect.mapError(
-              (e) =>
-                new UserModelCredentialsProviderError({
-                  cause: new UserModelCredentialsProviderDBConnectionCause({
-                    originalError: Option.some(e),
-                  }),
-                }),
-            ),
-          );
-
-        yield* redis.delete(`reintersect::model::${credentialsType}::setup::{${userId}}`).pipe(
-          Effect.mapError(
-            (e) =>
-              new UserModelCredentialsProviderError({
-                cause: new UserModelCredentialsRedisCause({
-                  originalError: Option.some(e),
-                }),
-              }),
-          ),
-        );
+        return yield* pollDeviceFlow({
+          provider: credentialsType,
+          userId,
+          adapter,
+        }).pipe(Effect.provide(services));
       }),
       getCredentials: Effect.fn("UserModelCredentials.Live.getCredentials")(function* <
         MP extends ModelProvider,
       >({ userId, credentialsType }: GetCredentialsOptions<MP>) {
-        const adapter = yield* getAdapter<MP>(credentialsType).pipe(
-          Effect.catchTags({
-            NoSuchElementException: (e) =>
-              Effect.fail(
-                new UserModelCredentialsAdapterError({
-                  cause: new UserModelCredentialsAdapterNotFoundCause({
-                    originalError: Option.some(e),
-                  }),
-                }),
-              ),
-          }),
-        );
+        const adapter = yield* resolveAdapter<MP>(credentialsType);
 
         const credentialsMaybe = yield* db.thirdPartyModelAuth
           .findFirst({
@@ -226,9 +107,7 @@ export const Live = Layer.effect(
             }),
           );
 
-        if (Option.isNone(credentialsMaybe)) {
-          return Option.none<AllPossibleModelAuthTypesWithIgnoredDBAKeys<MP>>();
-        }
+        if (Option.isNone(credentialsMaybe)) return Option.none();
 
         const credentials = credentialsMaybe.value;
 
@@ -238,7 +117,15 @@ export const Live = Layer.effect(
 
         const { refreshed, specifics } = yield* adapter
           .refreshTokenIfExpired(modelProviderSpecifics)
-          .pipe(Effect.provide(Layer.succeed(HttpClient.HttpClient, client)));
+          .pipe(
+            Effect.provide(services),
+            Effect.tapError(() =>
+              recordRefreshFailure({ userId, provider: credentialsType }).pipe(
+                Effect.provide(services),
+                logAndIgnoreFailure({ label: "userModelCredentials.recordRefreshFailure" }),
+              ),
+            ),
+          );
 
         if (refreshed) {
           yield* db.thirdPartyModelAuth
@@ -250,6 +137,8 @@ export const Live = Layer.effect(
               },
               data: {
                 [modelProviderSpecificsKey]: specifics,
+                ...connectionHealthOf(specifics),
+                refreshFailedAt: null,
               },
             })
             .pipe(

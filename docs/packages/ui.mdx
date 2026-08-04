@@ -87,6 +87,83 @@ adapts its red foreground and highlight colors for light and dark flyouts.
 The root package exports `COMPACT_MENU_CONTENT_CLASS` so non-menu flyout surfaces, including TipTap
 suggestions, can share the same appearance without exposing adapter-specific item variants.
 
+### Menu appearance
+
+`src/lib/components/ui/menuAppearance.ts` is the single source of the menu look, and
+`Dropdown`, `ContextMenu`, and `DropdownContextMenu` all ship it **by default** — a call site gets
+the compact rounded-xl surface, `text-xs` rows, and blurred background without opting in.
+
+It exports `COMPACT_MENU_CONTENT_CLASS`, `COMPACT_MENU_ITEM_CLASS`,
+`COMPACT_MENU_DESTRUCTIVE_ITEM_CLASS`, `COMPACT_MENU_INDICATOR_ITEM_CLASS`,
+`COMPACT_MENU_SUB_TRIGGER_CLASS`, `COMPACT_MENU_SEPARATOR_CLASS`,
+`COMPACT_MENU_GROUP_HEADING_CLASS`, and `COMPACT_MENU_SHORTCUT_CLASS`.
+
+These constants previously lived inside `DropdownContextMenu`, which re-applied them over the
+shadcn defaults on every render path. That meant the look depended on whether a call site reached
+for the wrapper or the primitive. Restyle a menu by changing this file, not by passing classes at
+call sites.
+
+### Responsive dialogs
+
+`ResponsiveDialog` (also exported as `ResponsiveDrawer` — the same namespace under two names)
+renders a `Drawer` on phones and a `Dialog` above the `md` breakpoint. Parts: `Root`, `Trigger`,
+`Content`, `Header`, `Title`, `Description`, `Footer`, `Close`.
+
+`Root` owns the single `IsPhone` instance and publishes the surface through context, so every part
+agrees and each dialog registers one media-query listener rather than one per part. Using a part
+outside a `Root` throws with a message naming the fix.
+
+Every part accepts three snippets. `children` renders on **both** surfaces and is what you want
+almost always; `mobile` and `desktop` override it when the two surfaces genuinely need different
+markup.
+
+```svelte
+<ResponsiveDialog.Root bind:open>
+  <ResponsiveDialog.Content class="sm:max-w-md" drawerClass="max-h-[92dvh] overflow-y-auto">
+    <ResponsiveDialog.Header>
+      <ResponsiveDialog.Title>Connect Claude Code</ResponsiveDialog.Title>
+    </ResponsiveDialog.Header>
+
+    <ResponsiveDialog.Footer>
+      {#snippet mobile()}<StackedActions />{/snippet}
+      {#snippet desktop()}<InlineActions />{/snippet}
+    </ResponsiveDialog.Footer>
+  </ResponsiveDialog.Content>
+</ResponsiveDialog.Root>
+```
+
+Shared props (`open`, `onOpenChange`, `class`) apply to both surfaces. Surface-specific props use
+the same prefix convention as `DropdownContextMenu.Content`: `drawerFixed`,
+`drawerRepositionInputs`, `drawerShouldScaleBackground`, `drawerDirection`, `drawerSnapPoints`,
+`dialogHideClose`, `dialogOnCloseAutoFocus`, plus `drawerClass` / `dialogClass`.
+
+Two things to know. `IsPhone` falls back to `false` during SSR, so the first paint is always the
+dialog surface and hydration swaps in the drawer on a phone — the same behaviour as the
+hand-rolled versions this replaces. And `Root` accepts a `surface` override for tests and stories,
+read **once** at creation: passing it skips constructing the media query entirely, so toggling it
+later has no effect.
+
+#### Where per-open state belongs
+
+**Content is unmounted only after the exit animation finishes** — 200 ms on the dialog surface, 500 ms
+on the drawer. Both go through the same bits-ui presence layer (vaul's `Drawer.Content` *is*
+`DialogPrimitive.Content`), which holds the node in `unmountSuspended` until `animationend`.
+
+So a reset driven by `open` is visible. `$effect(() => { if (!open) reset(); })` rewinds the body
+while the user is still watching it fade, which reads as the dialog falling apart on close. Put
+per-open state in a **child component inside `Content`** instead: it is constructed on open and
+destroyed out of sight, and reopening builds it fresh with no reset code at all. See
+`settings/parts/agents/connect/ConnectSteps.svelte`.
+
+The same trap catches anything that unmounts the dialog from outside — a `{#if}` around it, or a
+parent (a dropdown's content, a list row) that disappears first. Those cut the exit short, so mount
+dialogs above whatever might vanish. Neither bits-ui 1.x nor vaul gives a usable
+close-complete callback here: bits-ui has no `onOpenChangeComplete` until 2.x, and vaul's
+`onAnimationEnd` never fires when a parent assigns `open = false` directly.
+
+Not every dialog in the app follows this yet — `CreateApiKeyDialog` and `CircleAddMembersDialog`
+still reset on close.
+
 ### Hooks
 
 `src/lib/hooks/index.ts` exports `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useFnWithDelayedExecution`, `useInterval`, `useSkeleton`, `useTimeout`, `useTimestamp`, and `createReactiveContext` types.

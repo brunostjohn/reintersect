@@ -1,4 +1,4 @@
-import { GenericError } from "@reintersect/effect/errors";
+import { parseAuthorizationGrant } from "@reintersect/effect/schema";
 import { UserModelCredentials } from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
 import { CurrentPaid } from "#client";
@@ -10,30 +10,30 @@ export const ModelRPCLive = ModelRPC.toLayer(
     const umc = yield* UserModelCredentials.UserModelCredentialsProvider;
 
     return {
-      BeginOauth: Effect.fn("ModelRPCLive.BeginOauth")(function* ({ provider }) {
+      BeginOauth: Effect.fn("ModelRPCLive.BeginOauth")(function* ({ provider, preferredFlow }) {
         const { user } = yield* CurrentPaid;
 
-        const { authoriseUrl, pkce } = yield* umc
-          .beginOauth({ credentialsType: provider, userId: user.id })
-          .pipe(Effect.mapError(() => new GenericError({ message: "Failed to begin OAuth" })));
-
-        return { pkce, authoriseUrl: authoriseUrl.toString() };
+        return yield* umc
+          .beginOauth({ credentialsType: provider, userId: user.id, preferredFlow })
+          .pipe(UserModelCredentials.refineModelOauthFailure);
       }),
-      CompleteOauth: Effect.fn("ModelRPCLive.CompleteOauth")(function* ({
-        provider,
-        callbackUrl: callbackUrlString,
-        pkce,
-      }) {
+      PollDeviceAuth: Effect.fn("ModelRPCLive.PollDeviceAuth")(function* ({ provider }) {
         const { user } = yield* CurrentPaid;
 
-        yield* umc
+        return yield* umc
+          .pollDeviceAuth({ credentialsType: provider, userId: user.id })
+          .pipe(UserModelCredentials.refineModelOauthFailure);
+      }),
+      CompleteOauth: Effect.fn("ModelRPCLive.CompleteOauth")(function* ({ provider, grant }) {
+        const { user } = yield* CurrentPaid;
+
+        return yield* umc
           .completeOauth({
             credentialsType: provider,
             userId: user.id,
-            pkce,
-            callbackUrl: new URL(callbackUrlString),
+            grant: parseAuthorizationGrant(grant),
           })
-          .pipe(Effect.mapError(() => new GenericError({ message: "Failed to complete OAuth" })));
+          .pipe(UserModelCredentials.refineModelOauthFailure);
       }),
     };
   }),

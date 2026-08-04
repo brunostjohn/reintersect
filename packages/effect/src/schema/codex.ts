@@ -7,11 +7,17 @@ export const OpenAITokenResponseSchema = Schema.Struct({
   expiresAt: Schema.optional(Schema.Number).pipe(Schema.fromKey("expires_in")),
 });
 
-export const OpenAIParamsSchema = Schema.Struct({
-  code: Schema.optional(Schema.String),
-  state: Schema.optional(Schema.String),
-  error: Schema.optional(Schema.String),
-  errorDescription: Schema.optional(Schema.String),
+export const DeviceUserCodeResponseSchema = Schema.Struct({
+  deviceAuthId: Schema.optional(Schema.String).pipe(Schema.fromKey("device_auth_id")),
+  userCode: Schema.optional(Schema.String).pipe(Schema.fromKey("user_code")),
+  usercode: Schema.optional(Schema.String),
+  interval: Schema.optional(Schema.Union(Schema.Number, Schema.String)),
+});
+
+export const DeviceTokenResponseSchema = Schema.Struct({
+  authorizationCode: Schema.optional(Schema.String).pipe(Schema.fromKey("authorization_code")),
+  codeVerifier: Schema.optional(Schema.String).pipe(Schema.fromKey("code_verifier")),
+  codeChallenge: Schema.optional(Schema.String).pipe(Schema.fromKey("code_challenge")),
 });
 
 export const CodexModelSchema = Schema.Struct({

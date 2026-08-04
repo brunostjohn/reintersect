@@ -144,6 +144,59 @@ Use `PosthogService` as the low-level transport only. `AnalyticsService` owns pr
 
 Event names and properties are typed by `BackendAnalyticsEventProperties` in `src/services/analytics/types.ts`. Add a new entry there before capturing a new event so the type checker enforces the payload shape. Current backend events include `workspace_created`, `workspace_image_updated`, `user_onboarded`, `circle_created`, and the post and reaction lifecycle events. The onboarding route emits `user_onboarded` (with `has_profile_image` and a `$set_once.first_onboarded_at` person property) once a user completes onboarding.
 
+### Model provider credentials
+
+`src/services/userModelCredentials` connects a user's own Claude or ChatGPT subscription. Both
+adapters reuse the vendors' public CLI OAuth clients, which pins two things we cannot change: the
+client ids, and therefore the registered redirect URIs. There is no Reintersect-hosted callback,
+so a browser redirect can never land back on us.
+
+Two flow shapes fall out of that, and `beginOauth` picks one, returning a discriminated
+`SetupFlow` rather than a bare URL:
+
+- **`Device`** — preferred wherever the provider offers it. `requestUserCode` gets a short code the
+  user types on the provider's verification page; the caller then drives `pollDeviceAuth` on the
+  returned interval. OpenAI mints **its own** PKCE pair for this flow, so the verifier comes back
+  from the poll and ours is unused on that path.
+- **`Paste`** — the user copies the code the provider displays and hands it back. Anthropic renders
+  a `code#state` blob on `console.anthropic.com`; the OpenAI fallback redirects to the Codex CLI's
+  loopback port, which nothing listens on, so the browser shows a connection error and the grant
+  exists only in the address bar. `parseAuthorizationGrant` (in `src/schema/authorizationGrant.ts`,
+  browser-safe so the dashboard validates without a round-trip) normalises a URL, a query string, a
+  bare pair, a `code#state` blob, or a lone code into one `AuthorizationGrant`.
+
+  Which of those two the user will land on travels **on the flow**, as
+  `callback: "ProviderPage" | "DeadLoopback"`, sourced from each adapter's `pasteCallback` beside
+  the `REDIRECT_URI` it follows from. The dashboard needs it to warn before the user commits, and it
+  must not restate a provider fact it does not own — Claude Code has already moved from one shape to
+  the other once. The field is required: an optional one would silently default back to whichever
+  provider was assumed when the copy was written.
+
+`pollDeviceAuth` advances by exactly one poll and never loops. Cadence belongs to the caller, so
+nothing holds a request open for a code's fifteen-minute lifetime and a deploy mid-flow is
+survivable.
+
+The PKCE **verifier never reaches the browser**. `setupSession.ts` keeps `{state, verifier}` in
+Redis beside the device session, both scoped per user and provider; `persistCredentials.ts` is
+shared by both completion paths so the two cannot drift on how a connection is recorded.
+
+**Connection health** lives on `ThirdPartyModelAuth` (`accountEmail`, `tokenExpiresAt`,
+`refreshFailedAt`), denormalised from the provider tables for the same reason: the dashboard needs
+to label and check a connection, and those tables can never become syncable.
+`persistCredentials` writes all three and clears `refreshFailedAt` — reconnecting is the recovery
+path, so success has to retire the warning — while `getCredentials` stamps it when a refresh is
+rejected and clears it when one succeeds.
+
+Note that `refreshFailedAt` is the *only* "needs reconnection" signal. Access tokens last about an
+hour and are refreshed lazily, so a healthy connection sits expired most of the time; treating
+expiry as ill health would flag every provider almost permanently.
+
+`failures.ts` narrows the service's internal causes to the closed `ModelOauthError` union —
+`InvalidGrant`, `GrantRejected`, `SessionExpired`, `DeviceUnavailable`, `ProviderUnreachable` — via
+`refineModelOauthFailure`. Anything unrecognised (a database or Redis outage, a missing adapter)
+stays a **defect** rather than being dressed up as an expected result, which is what lets the
+dashboard decide between "fix your paste" and "start over".
+
 ## Client services
 
 `src/clientServices/zeroTxn.ts` defines `TransactionService`, which wraps Zero transaction CRUD operations in Effect APIs and spans. Client and server mutators use this service.

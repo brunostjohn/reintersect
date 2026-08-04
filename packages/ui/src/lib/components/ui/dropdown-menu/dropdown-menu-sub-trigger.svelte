@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { DropdownMenu as DropdownMenuPrimitive } from "bits-ui";
+  import { COMPACT_MENU_SUB_TRIGGER_CLASS } from "#lib/components/ui/menuAppearance.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -17,7 +18,7 @@
 <DropdownMenuPrimitive.SubTrigger
   bind:ref
   class={cn(
-    "flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[state=open]:bg-accent max-md:min-h-10 max-md:px-3 max-md:py-2.5 max-md:text-base [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 max-md:[&_svg]:size-5",
+    COMPACT_MENU_SUB_TRIGGER_CLASS,
     inset && "pl-8",
     className
   )}

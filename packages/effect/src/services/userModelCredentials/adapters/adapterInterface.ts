@@ -3,7 +3,24 @@ import type { ModelProvider } from "@reintersect/database";
 import type { Effect } from "effect";
 import type { UserModelCredentialsAdapterError } from "#errors/index";
 import type { PKCE } from "#schema/index";
+import type { AuthorizationGrant } from "#schema/authorizationGrant";
+import type { PasteCallback } from "#schema/modelSetupFlow";
+import type {
+  DevicePollResult,
+  DeviceUserCode,
+} from "#services/userModelCredentials/adapters/codex/deviceAuth";
 import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
+
+type AdapterEffect<A> = Effect.Effect<A, UserModelCredentialsAdapterError, HttpClient.HttpClient>;
+
+export interface DeviceAuthCapability<MP extends ModelProvider> {
+  requestUserCode: () => AdapterEffect<DeviceUserCode>;
+  pollUserCode: (deviceAuthId: string, userCode: string) => AdapterEffect<DevicePollResult>;
+  completeAuthorization: (
+    authorizationCode: string,
+    codeVerifier: string,
+  ) => AdapterEffect<SpecificsWithoutDBAKeys<MP>>;
+}
 
 export interface UserModelCredentialsAdapter<MP extends ModelProvider> {
   buildAuthorizeUrl: (
@@ -11,19 +28,13 @@ export interface UserModelCredentialsAdapter<MP extends ModelProvider> {
     state: string,
   ) => Effect.Effect<URL, UserModelCredentialsAdapterError>;
   completeCallback: (
-    callbackUrl: URL,
-    pkce: PKCE,
+    grant: AuthorizationGrant,
+    verifier: string,
     state: string,
-  ) => Effect.Effect<
-    SpecificsWithoutDBAKeys<MP>,
-    UserModelCredentialsAdapterError,
-    HttpClient.HttpClient
-  >;
+  ) => AdapterEffect<SpecificsWithoutDBAKeys<MP>>;
   refreshTokenIfExpired: (
     specifics: SpecificsWithoutDBAKeys<MP>,
-  ) => Effect.Effect<
-    { refreshed: boolean; specifics: SpecificsWithoutDBAKeys<MP> },
-    UserModelCredentialsAdapterError,
-    HttpClient.HttpClient
-  >;
+  ) => AdapterEffect<{ refreshed: boolean; specifics: SpecificsWithoutDBAKeys<MP> }>;
+  readonly pasteCallback: PasteCallback;
+  readonly deviceAuth?: DeviceAuthCapability<MP>;
 }

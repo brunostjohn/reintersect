@@ -5,6 +5,15 @@ model ThirdPartyModelAuth {
   provider                             ModelProvider            @default(OpenAICodex)
   codexProviderSpecifics               OpenAICodexAuth?
   anthropicClaudeCodeProviderSpecifics AnthropicClaudeCodeAuth?
+  /// Denormalised from the provider-specific rows purely so the dashboard can show and check a
+  /// connection without those rows being syncable — they hold access and refresh tokens, and Zero
+  /// has no column projection, so relating them would put secrets in the browser.
+  accountEmail                         String?
+  tokenExpiresAt                       DateTime?
+  /// Stamped when a token refresh is rejected, cleared on any success. This is the only reliable
+  /// "the user must reconnect" signal: access tokens expire hourly by design, so expiry alone says
+  /// nothing about whether the connection still works.
+  refreshFailedAt                      DateTime?
   createdAt                            DateTime                 @default(now())
   updatedAt                            DateTime                 @updatedAt
   metadata                             Json?

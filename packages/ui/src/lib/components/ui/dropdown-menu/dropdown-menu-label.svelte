@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { WithElementRef } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
+  import { COMPACT_MENU_GROUP_HEADING_CLASS } from "#lib/components/ui/menuAppearance.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -16,7 +17,7 @@
 
 <div
   bind:this={ref}
-  class={cn("px-2 py-1.5 text-sm font-semibold", inset && "pl-8", className)}
+  class={cn(COMPACT_MENU_GROUP_HEADING_CLASS, inset && "pl-8", className)}
   {...restProps}
 >
   {@render children?.()}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
   import { DropdownMenu as DropdownMenuPrimitive, type WithoutChild } from "bits-ui";
+  import { COMPACT_MENU_INDICATOR_ITEM_CLASS } from "#lib/components/ui/menuAppearance.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -14,7 +15,7 @@
 <DropdownMenuPrimitive.RadioItem
   bind:ref
   class={cn(
-    "relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+    COMPACT_MENU_INDICATOR_ITEM_CLASS,
     className
   )}
   {...restProps}

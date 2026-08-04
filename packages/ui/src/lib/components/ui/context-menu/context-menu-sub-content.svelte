@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ContextMenu as ContextMenuPrimitive } from "bits-ui";
+  import { COMPACT_MENU_CONTENT_CLASS } from "#lib/components/ui/menuAppearance.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -12,7 +13,7 @@
 <ContextMenuPrimitive.SubContent
   bind:ref
   class={cn(
-    "z-50 min-w-[8rem] overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md focus:outline-none",
+    COMPACT_MENU_CONTENT_CLASS,
     className
   )}
   {...restProps}

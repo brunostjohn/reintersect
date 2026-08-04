@@ -1,0 +1,176 @@
+<script lang="ts">
+  import type { ModelProvider } from "@reintersect/database";
+  import type { PasteSetupFlow } from "@reintersect/effect/schema";
+  import type { ConnectFailure } from "./connectFlow.svelte";
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import Check from "@lucide/svelte/icons/check";
+  import ClipboardPaste from "@lucide/svelte/icons/clipboard-paste";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { parseAuthorizationGrant } from "@reintersect/effect/schema";
+  import { Button, Input, Label } from "@reintersect/ui";
+  import { createMutation } from "@tanstack/svelte-query";
+  import { Effect, Option } from "effect";
+  import { eq, ModelRPCClient } from "$lib/effect";
+  import { failureMessage } from "./connectFlow.svelte";
+
+  interface Props {
+    provider: ModelProvider;
+    flow: PasteSetupFlow;
+    failure: ConnectFailure | null;
+    onConnected: () => void;
+    onFailure: (error: unknown) => void;
+    onBack: () => void;
+  }
+
+  const { provider, flow, failure, onConnected, onFailure, onBack }: Props = $props();
+
+  let value = $state("");
+  let touched = $state(false);
+  let clipboardBlocked = $state(false);
+
+  const fromDeadPage = $derived(flow.callback === "DeadLoopback");
+
+  const grant = $derived(parseAuthorizationGrant(value));
+  const providerError = $derived(Option.getOrNull(grant.error));
+  const looksComplete = $derived(
+    Option.isSome(grant.code) && Option.isSome(grant.state) && !providerError,
+  );
+  const isEmpty = $derived(value.trim().length === 0);
+
+  const localProblem = $derived.by(() => {
+    if (isEmpty || looksComplete) return null;
+    if (providerError) return `The authorization page reported: ${providerError}.`;
+
+    return fromDeadPage
+      ? "That doesn't look like the full address. Copy it again from the tab, start to finish."
+      : "That doesn't look like a complete code. Copy everything the authorization page gave you.";
+  });
+
+  const shownProblem = $derived.by(() => {
+    if (failure) return failureMessage(failure);
+
+    return touched ? localProblem : null;
+  });
+
+  const completeMutation = createMutation(() =>
+    eq.mutationOptions({
+      mutationKey: ["model-provider", "complete-oauth", provider],
+      mutationFn: Effect.fnUntraced(function* (raw: string) {
+        const client = yield* ModelRPCClient;
+
+        return yield* client.CompleteOauth({ provider, grant: raw });
+      }),
+    }),
+  );
+
+  const pasteFromClipboard = async () => {
+    try {
+      value = await navigator.clipboard.readText();
+      touched = true;
+    } catch {
+      clipboardBlocked = true;
+    }
+  };
+
+  const submit = () =>
+    completeMutation.mutate(value, {
+      onSuccess: () => onConnected(),
+      onError: (error) => onFailure(error),
+    });
+</script>
+<div class="space-y-4">
+  <div class="space-y-2">
+    <div class="flex items-center justify-between gap-2">
+      <Label for="authorization-grant">
+        {fromDeadPage ? "Page address" : "Authorization code"}
+      </Label>
+      {#if looksComplete}
+        <span class="flex items-center gap-1 text-[13px] font-medium text-brand-600">
+          <Check class="size-3.5" />
+          Looks right
+        </span>
+      {/if}
+    </div>
+    <div class="flex gap-2">
+      <Input
+        id="authorization-grant"
+        type="text"
+        bind:value
+        onblur={() => (touched = true)}
+        disabled={completeMutation.isPending}
+        spellcheck={false}
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        class="font-mono text-sm"
+        aria-invalid={shownProblem ? "true" : undefined}
+        aria-describedby={shownProblem ? "authorization-grant-problem" : undefined}
+      />
+      <Button
+        variant="outline"
+        onclick={pasteFromClipboard}
+        disabled={completeMutation.isPending}
+        aria-label="Paste from clipboard"
+      >
+        <ClipboardPaste class="size-4" />
+      </Button>
+    </div>
+
+    {#if shownProblem}
+      <p id="authorization-grant-problem" role="alert" class="text-[13px] text-destructive">
+        {shownProblem}
+      </p>
+    {:else if clipboardBlocked}
+      <p class="text-[13px] text-muted-foreground">
+        Your browser wouldn't share the clipboard — paste with
+        {navigator.platform.includes("Mac")
+          ? "⌘V"
+          : "Ctrl+V"}
+        instead.
+      </p>
+    {:else if fromDeadPage}
+      <p class="text-[13px] text-muted-foreground">
+        Copy the whole address from that tab, error page and all — the code is in there.
+      </p>
+    {:else}
+      <p class="text-[13px] text-muted-foreground">
+        Paste the code shown on the authorization page. The whole thing, including anything after
+        the <code class="font-mono">#</code>.
+      </p>
+    {/if}
+  </div>
+  <div class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex items-center gap-1">
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={onBack}
+        disabled={completeMutation.isPending}
+        class="text-muted-foreground"
+      >
+        <ArrowLeft class="size-3.5" />
+        Back
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        class="text-muted-foreground"
+        onclick={() => window.open(flow.authoriseUrl, "_blank", "noopener,noreferrer")}
+      >
+        Reopen page
+      </Button>
+    </div>
+    <Button
+      class="bg-brand-600 text-white shadow-sm hover:bg-brand-700"
+      disabled={!looksComplete || completeMutation.isPending}
+      onclick={submit}
+    >
+      {#if completeMutation.isPending}
+        <LoaderCircle class="size-4 animate-spin" />
+        Connecting…
+      {:else}
+        Connect
+      {/if}
+    </Button>
+  </div>
+</div>

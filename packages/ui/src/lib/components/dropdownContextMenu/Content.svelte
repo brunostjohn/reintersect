@@ -237,7 +237,7 @@
     sideOffset={dropdownSideOffset}
     align={dropdownAlign}
     arrowPadding={dropdownArrowPadding ?? arrowPadding}
-    class={cn(COMPACT_MENU_CONTENT_CLASS, dropdownClassName ?? className)}
+    class={dropdownClassName ?? className}
     avoidCollisions={dropdownAvoidCollisions ?? avoidCollisions}
     collisionBoundary={dropdownCollisionBoundary ?? collisionBoundary}
     collisionPadding={dropdownCollisionPadding ?? collisionPadding}
@@ -275,7 +275,7 @@
     bind:ref={contextMenuRef}
     alignOffset={contextMenuAlignOffset ?? alignOffset}
     arrowPadding={contextMenuArrowPadding ?? arrowPadding}
-    class={cn(COMPACT_MENU_CONTENT_CLASS, contextMenuClassName ?? className)}
+    class={contextMenuClassName ?? className}
     avoidCollisions={contextMenuAvoidCollisions ?? avoidCollisions}
     collisionBoundary={contextMenuCollisionBoundary ?? collisionBoundary}
     collisionPadding={contextMenuCollisionPadding ?? collisionPadding}

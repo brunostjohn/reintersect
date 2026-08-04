@@ -2,6 +2,7 @@ import { Rpc, RpcGroup, RpcSerialization, RpcServer } from "@effect/rpc";
 import {
   GenericError,
   MeilisearchError,
+  ModelOauthError,
   PosthogError,
   RedisError,
   ResendError,
@@ -11,9 +12,12 @@ import {
 import {
   ActivityStateSchema,
   ActivityStreamEventSchema,
+  CompletedOauthSchema,
+  DeviceAuthProgressSchema,
   ModelProviderSchema,
   NotificationStreamEventSchema,
-  PKCESchema,
+  SetupFlowKindSchema,
+  SetupFlowSchema,
   TypingScopeSchema,
 } from "@reintersect/effect/schema";
 import { Layer, Schema } from "effect";
@@ -287,22 +291,27 @@ export class ModelRPC extends RpcGroup.make(
   Rpc.make("BeginOauth", {
     payload: {
       provider: ModelProviderSchema,
+      preferredFlow: Schema.optional(SetupFlowKindSchema),
     },
     success: Schema.Struct({
-      authoriseUrl: Schema.String,
-      pkce: PKCESchema,
+      flow: SetupFlowSchema,
     }),
-    error: Schema.Union(GenericError),
+    error: ModelOauthError,
+  }),
+  Rpc.make("PollDeviceAuth", {
+    payload: {
+      provider: ModelProviderSchema,
+    },
+    success: DeviceAuthProgressSchema,
+    error: ModelOauthError,
   }),
   Rpc.make("CompleteOauth", {
     payload: {
       provider: ModelProviderSchema,
-      pkce: PKCESchema,
-      callbackUrl: Schema.String,
-      state: Schema.String,
+      grant: Schema.String,
     },
-    success: Schema.Void,
-    error: Schema.Union(GenericError),
+    success: CompletedOauthSchema,
+    error: ModelOauthError,
   }),
 ).middleware(PaidRpcMiddleware) {}
 

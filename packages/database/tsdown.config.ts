@@ -77,6 +77,7 @@ export default defineConfig([
       },
     },
     tsconfig: "./tsconfig.json",
+    name: "database/zero",
   },
   {
     format: "esm",
@@ -99,5 +100,17 @@ export default defineConfig([
       codeSplitting: false,
     }),
     tsconfig: "./tsconfig.json",
+    name: "database/zero-internals",
+  },
+  {
+    format: "esm",
+    shims: false,
+    clean: false,
+    platform: "browser",
+    entry: ["src/browser.ts"],
+    sourcemap: true,
+    dts: { enabled: true, resolver: "tsc", sourcemap: false },
+    tsconfig: "./tsconfig.json",
+    name: "database/browser",
   },
 ]);

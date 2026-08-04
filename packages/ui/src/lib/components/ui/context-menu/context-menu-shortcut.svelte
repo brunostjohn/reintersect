@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { WithElementRef } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
+  import { COMPACT_MENU_SHORTCUT_CLASS } from "#lib/components/ui/menuAppearance.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -11,10 +12,6 @@
   }: WithElementRef<HTMLAttributes<HTMLSpanElement>> = $props();
 </script>
 
-<span
-  bind:this={ref}
-  class={cn("ml-auto text-xs tracking-widest text-muted-foreground", className)}
-  {...restProps}
->
+<span bind:this={ref} class={cn(COMPACT_MENU_SHORTCUT_CLASS, className)} {...restProps}>
   {@render children?.()}
 </span>

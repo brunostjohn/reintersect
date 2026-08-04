@@ -4,6 +4,8 @@ import type {
   OpenAICodexAuth,
 } from "@reintersect/database";
 import type { PKCE } from "#schema/index";
+import type { AuthorizationGrant } from "#schema/authorizationGrant";
+import type { SetupFlow, SetupFlowKind } from "#schema/modelSetupFlow";
 
 export type AllModelAuthTypes = {
   [ModelProvider.OpenAICodex]: {
@@ -75,20 +77,32 @@ export type OnlyOauthModelProvider<MP extends ModelProvider> =
 export type OnlyApiKeyModelProvider<MP extends ModelProvider> =
   AllModelAuthTypes[MP]["tokenType"] extends "apiKey" ? MP : never;
 
+export type {
+  CompletedOauth,
+  DeviceAuthProgress,
+  DeviceSetupFlow,
+  PasteSetupFlow,
+  SetupFlow,
+  SetupFlowKind,
+} from "#schema/modelSetupFlow";
+
 export interface OauthReturn {
-  authoriseUrl: URL;
-  pkce: PKCE;
-  state: string;
+  readonly flow: SetupFlow;
 }
 
 export interface CompleteOauthOptions<MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>> {
   credentialsType: MP;
   userId: string;
-  pkce: PKCE;
-  callbackUrl: URL;
+  grant: AuthorizationGrant;
 }
 
 export interface BeginOauthOptions<MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>> {
+  credentialsType: MP;
+  userId: string;
+  preferredFlow?: SetupFlowKind;
+}
+
+export interface PollDeviceAuthOptions<MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>> {
   credentialsType: MP;
   userId: string;
 }

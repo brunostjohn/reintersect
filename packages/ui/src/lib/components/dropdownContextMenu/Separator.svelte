@@ -1,9 +1,6 @@
 <script lang="ts">
   import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
   import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
-  import { cn } from "#lib/utils.js";
-
-  const COMPACT_SEPARATOR_CLASS = "mx-1 my-0 h-px bg-card-foreground/10";
 
   const contextOrDropdown = whichOne();
 
@@ -17,7 +14,7 @@
 </script>
 
 {#if contextOrDropdown === "contextMenu"}
-  <ContextMenu.Separator class={cn(COMPACT_SEPARATOR_CLASS, contextMenuClass ?? className)} />
+  <ContextMenu.Separator class={contextMenuClass ?? className} />
 {:else}
-  <Dropdown.Separator class={cn(COMPACT_SEPARATOR_CLASS, dropdownClass ?? className)} />
+  <Dropdown.Separator class={dropdownClass ?? className} />
 {/if}

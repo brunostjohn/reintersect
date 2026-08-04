@@ -1,6 +1,7 @@
 import type { TeamVisibility } from "@reintersect/database/zero";
 import type { Component } from "svelte";
 import Bell from "@lucide/svelte/icons/bell";
+import Bot from "@lucide/svelte/icons/bot";
 import CreditCard from "@lucide/svelte/icons/credit-card";
 import Key from "@lucide/svelte/icons/key";
 import Mail from "@lucide/svelte/icons/mail";
@@ -35,6 +36,7 @@ interface GetSettingsNavigationOptions {
   isDesktop: boolean;
   managedCircles?: ManagedCircleNavigationItem[];
   pendingInvitesCount: number;
+  hasAgentsFeatureFlag: boolean;
 }
 
 export interface ManagedCircleNavigationItem {
@@ -57,6 +59,7 @@ export const getSettingsNavigation = ({
   isDesktop,
   managedCircles = [],
   pendingInvitesCount,
+  hasAgentsFeatureFlag = false,
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
   {
     id: "personal",
@@ -88,6 +91,17 @@ export const getSettingsNavigation = ({
         icon: SlidersHorizontal,
         href: "/settings/preferences",
       },
+      ...(hasAgentsFeatureFlag
+        ? [
+            {
+              id: "agents",
+              name: "Agents",
+              icon: Bot,
+              href: "/settings/agents",
+              mustExactMatch: true,
+            },
+          ]
+        : []),
     ],
   },
   {

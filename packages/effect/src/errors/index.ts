@@ -4,6 +4,7 @@ export * from "./expo";
 export * from "./generic";
 export * from "./loops";
 export * from "./meilisearch";
+export * from "./modelOauth";
 export * from "./posthog";
 export * from "./redis";
 export * from "./resend";
