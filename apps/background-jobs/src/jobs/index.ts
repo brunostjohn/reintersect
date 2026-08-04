@@ -1,5 +1,6 @@
 export * from "./addWaitlistContactToAttioAndLoops";
 export * from "./createAISummaryAndNotify";
+export * from "./createCommentNotifications";
 export * from "./deletedFileCleanup";
 export * from "./meilisearch";
 export * from "./onboardUserInMarketing";

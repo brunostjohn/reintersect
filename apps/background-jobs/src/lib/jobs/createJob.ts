@@ -66,4 +66,5 @@ export const createJob = <
     layer: makeLayer({ id: id as Id, payload, run, ...options }),
     client: makeClient({ id: id as Id, payload, run, ...options }),
     payload,
+    run,
   }) as const;

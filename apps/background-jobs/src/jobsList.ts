@@ -1,6 +1,7 @@
 import {
   AddWaitlistContactToAttioAndLoops,
   CreateAISummaryAndNotify,
+  CreateCommentNotifications,
   DeletedFileCleanup,
   OnboardUserInMarketing,
   PendingFileCleanup,
@@ -32,6 +33,7 @@ import {
 export const jobs = [
   AddWaitlistContactToAttioAndLoops,
   CreateAISummaryAndNotify,
+  CreateCommentNotifications,
   DeletedFileCleanup,
   OnboardUserInMarketing,
   PendingFileCleanup,

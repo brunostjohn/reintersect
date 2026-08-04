@@ -3,6 +3,7 @@ import { convertToMarkdown } from "@reintersect/tiptap/utils";
 import { Effect, Schema } from "effect";
 import { Notifications } from "#exports/services/notifications";
 import { summarizePost } from "#jobs/createAISummaryAndNotify.utils";
+import { schedulePostMentionNotifications } from "#jobs/mentionNotificationScheduling";
 import { createJob } from "#lib/jobs/index";
 import { SearchSyncScheduler } from "#services/searchSync";
 
@@ -13,8 +14,15 @@ export const CreateAISummaryAndNotify = createJob({
     postId: Schema.String,
     userId: Schema.String,
     orgId: Schema.String,
+    mentionedMemberIds: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
   }),
-  run: Effect.fn("CreateAISummaryAndNotifyJob.run")(function* ({ teamId, postId, userId, orgId }) {
+  run: Effect.fn("CreateAISummaryAndNotifyJob.run")(function* ({
+    mentionedMemberIds,
+    orgId,
+    postId,
+    teamId,
+    userId,
+  }) {
     const db = yield* PrismaService;
     const notify = yield* Notifications;
     const searchSync = yield* SearchSyncScheduler;
@@ -35,6 +43,12 @@ export const CreateAISummaryAndNotify = createJob({
         },
         team: true,
       },
+    });
+
+    const excludedMemberIds = yield* schedulePostMentionNotifications({
+      actorId: post.author.id,
+      mentionedMemberIds,
+      postId,
     });
 
     const { content, title } = post;
@@ -70,6 +84,7 @@ export const CreateAISummaryAndNotify = createJob({
 
     yield* notify("new-circle-post", {
       payload: {
+        excludedMemberIds,
         postId,
       },
       actorId: post.author.id,

@@ -144,10 +144,11 @@ messages do not use a second mention-specific notification definition.
 
 ## Person mentions
 
-Creation mutators extract unique person mention IDs from TipTap JSON and enqueue one
-source-specific mention job per recipient for posts and replies. Mentions introduced by edits do not
-enqueue notifications. Each source has its own registered notification and payload Schema exported by
-`@reintersect/background-jobs`; backend scheduling consumes those canonical contracts.
+Creation mutators extract unique person mention IDs from TipTap JSON and enqueue one retryable
+source-notification job for posts and replies. Mentions introduced by edits do not enqueue
+notifications. The worker schedules one source-specific mention notification per recipient before
+it schedules the generic notification for that source. Stable child job IDs suppress another
+enqueue while BullMQ still represents that child; notification delivery remains at-least-once.
 Scheduling deduplicates recipients, caps each source at 20 recipients, and uses bounded concurrency.
 The worker filters out the actor, inactive members, and anyone who cannot currently access the
 source.
@@ -157,6 +158,22 @@ mentioned and what information or action applies to them. Post and reply subject
 conversation and circle.
 
 Post and reply mention notifications use their existing team, post, and reply keys.
+For each recipient, a person mention supersedes the generic new-post, reply, or sub-reply
+notification for that same source event. Generic notification payloads call this creation-time set
+`excludedMemberIds` so recipient selection knows only that a higher-priority route owns those
+members, not why. It never infers exclusions by re-reading editable source content.
+Payload decoding temporarily treats a missing `excludedMemberIds` or `mentionedMemberIds` as an
+empty set so jobs enqueued before those fields shipped can drain. Those legacy producers scheduled
+mention jobs independently, so deployment crossover can retain the old double-notification
+behavior for their already-enqueued events. Notifications maintainers own this compatibility path;
+remove the defaults after every production producer and worker runs the new contract and the queues
+have remained free of legacy payloads for longer than their retry windows.
+
+Reply and sub-reply digests store their unique event authors in `data.replyAuthor`. Notification
+feed and in-app toast surfaces render that array as an avatar group. Browser notifications use the
+first author's top-level avatar because the platform accepts one icon. Since each digest event
+excludes its actor from its own recipients, the recipient cannot appear in the digest's author
+array.
 
 ## Digest concurrency
 

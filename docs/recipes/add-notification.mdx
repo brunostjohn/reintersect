@@ -62,6 +62,18 @@ return {
 
 Do not copy every `deleteKey` into `readKeys`. `deleteKeys` are cascade semantics; `readKeys` are destination semantics. A post notification may be deleted when its circle is deleted, but it is read only when the post conversation opens.
 
+## Prioritized source notifications
+
+When one product event can produce a specific notification such as a person mention and a generic
+notification such as a new reply, enqueue one retryable source-orchestration job with the immutable
+recipient IDs captured at creation time. The worker schedules the specific child notifications
+first, then supplies that same set as `excludedMemberIds` to the generic notification. Do not infer
+the exclusions later from editable content, and do not rewrite an already-created notification.
+
+Give child jobs stable source-and-recipient IDs to suppress duplicate queued children while BullMQ
+still retains them, but keep handlers safe for at-least-once delivery. Additive payload fields must
+decode jobs enqueued by the previous producer version during rolling deployments.
+
 ## Checklist
 
 - Notification type is named consistently.
@@ -74,3 +86,4 @@ Do not copy every `deleteKey` into `readKeys`. `deleteKeys` are cascade semantic
 - UI can render the notification state.
 - Foreground toast and workflow-icon rendering recognize the new workflow.
 - Tests cover at least one non-recipient.
+- Retryable source orchestration has scheduling and enqueue-failure coverage.
