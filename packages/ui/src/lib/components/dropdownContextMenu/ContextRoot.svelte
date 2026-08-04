@@ -17,12 +17,6 @@
 
   const contextMenuInvocation = createContextMenuInvocationState();
   setContext(contextMenuInvocationContextKey, contextMenuInvocation);
-
-  $effect(() => {
-    if (!open) {
-      contextMenuInvocation.clear();
-    }
-  });
 </script>
 
 <ContextMenu.Root bind:open {dir} {onOpenChange}>

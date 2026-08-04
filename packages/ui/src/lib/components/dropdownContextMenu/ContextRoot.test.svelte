@@ -1,6 +1,7 @@
 <script lang="ts">
   import * as DropdownContextMenu from "./";
   import InvocationItem from "./InvocationItem.test.svelte";
+  import InvocationProbe from "./InvocationProbe.test.svelte";
 
   interface Props {
     shouldOpen?: (event: MouseEvent) => boolean;
@@ -16,4 +17,6 @@
   </DropdownContextMenu.Area>
 
   <DropdownContextMenu.Content> <InvocationItem /> </DropdownContextMenu.Content>
+
+  <InvocationProbe />
 </DropdownContextMenu.ContextRoot>

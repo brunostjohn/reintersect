@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Drawer as DrawerPrimitive } from "vaul-svelte";
   import DrawerOverlay from "#lib/components/ui/drawer/drawer-overlay.svelte";
+  import OverlayClosed from "#lib/components/ui/overlayClosed.svelte";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -9,10 +10,12 @@
     portalProps,
     children,
     hideHandle = false,
+    onClosed,
     ...restProps
   }: DrawerPrimitive.ContentProps & {
     portalProps?: DrawerPrimitive.PortalProps;
     hideHandle?: boolean;
+    onClosed?: () => void;
   } = $props();
 </script>
 
@@ -30,5 +33,8 @@
       <div class="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted"></div>
     {/if}
     {@render children?.()}
+    {#if onClosed}
+      <OverlayClosed {onClosed} />
+    {/if}
   </DrawerPrimitive.Content>
 </DrawerPrimitive.Portal>

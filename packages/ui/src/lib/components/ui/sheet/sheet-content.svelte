@@ -24,6 +24,7 @@
   import type { Snippet } from "svelte";
   import X from "@lucide/svelte/icons/x";
   import { Dialog as SheetPrimitive, type WithoutChildrenOrChild } from "bits-ui";
+  import OverlayClosed from "#lib/components/ui/overlayClosed.svelte";
   import SheetOverlay from "#lib/components/ui/sheet/sheet-overlay.svelte";
   import { cn } from "#lib/utils.js";
 
@@ -33,10 +34,12 @@
     side = "right",
     portalProps,
     children,
+    onClosed,
     ...restProps
   }: WithoutChildrenOrChild<SheetPrimitive.ContentProps> & {
     portalProps?: SheetPrimitive.PortalProps;
     side?: Side;
+    onClosed?: () => void;
     children: Snippet;
   } = $props();
 </script>
@@ -45,6 +48,9 @@
   <SheetOverlay />
   <SheetPrimitive.Content bind:ref class={cn(sheetVariants({ side }), className)} {...restProps}>
     {@render children?.()}
+    {#if onClosed}
+      <OverlayClosed {onClosed} />
+    {/if}
     <SheetPrimitive.Close
       class="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary"
     >

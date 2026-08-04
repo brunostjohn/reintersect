@@ -14,6 +14,25 @@ index 7c1e9dde325b14cb3a34aa468d6df425e5e37b92..0c8d4a14bf0eac28f7a01390967b773d
      }
      handleOpen = () => {
          this.#timerFn.stop();
+diff --git a/dist/internal/floating-svelte/use-floating.svelte.js b/dist/internal/floating-svelte/use-floating.svelte.js
+index 3024d0c57ac55c845518496bc37b1b60bf484057..c186e7c54d8e04119c7c21e036fa97dc9d49dde8 100644
+--- a/dist/internal/floating-svelte/use-floating.svelte.js
++++ b/dist/internal/floating-svelte/use-floating.svelte.js
+@@ -78,14 +78,8 @@ export function useFloating(options) {
+             return;
+         whileElementsMountedCleanup = whileElementsMountedOption(reference.current, floating.current, update);
+     }
+-    function reset() {
+-        if (!openOption) {
+-            isPositioned = false;
+-        }
+-    }
+     $effect(update);
+     $effect(attach);
+-    $effect(reset);
+     $effect(() => cleanup);
+     return {
+         floating,
 diff --git a/dist/internal/use-grace-area.svelte.js b/dist/internal/use-grace-area.svelte.js
 index 0a23201390ed015afad460a71ce41bff62ac7ca5..7666ca95ef1c79e011208a2fb15a532350778e28 100644
 --- a/dist/internal/use-grace-area.svelte.js

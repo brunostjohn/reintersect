@@ -93,12 +93,6 @@
       }
     };
   });
-
-  $effect(() => {
-    if (!contextMenuOpen) {
-      contextMenuInvocation.clear();
-    }
-  });
 </script>
 
 <Dropdown.Root

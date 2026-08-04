@@ -11,13 +11,14 @@
   const { editor, appendTo }: Props = $props();
 
   let menuRange = $state<{ from: number; to: number } | null>(null);
+  let menuLinkUrl = $state("");
 
-  const linkUrl = $derived.by(() => {
-    menuRange;
+  const captureMenuRange = (from: number, to: number) => {
+    menuRange = { from, to };
 
     const { href } = editor.getAttributes("link");
-    return typeof href === "string" ? href : "";
-  });
+    menuLinkUrl = typeof href === "string" ? href : "";
+  };
 
   const selectionIsEntirelyLink = () => {
     const { from, to, empty } = editor.state.selection;
@@ -50,7 +51,7 @@
     if (from === to) return false;
 
     if (selectionIsEntirelyLink() && currentEditor.isEditable) {
-      menuRange = { from, to };
+      captureMenuRange(from, to);
       return true;
     }
 
@@ -60,7 +61,7 @@
   const editorChangeHandler = () => {
     if (selectionIsEntirelyLink()) {
       const { from, to } = editor.state.selection;
-      menuRange = { from, to };
+      captureMenuRange(from, to);
       return;
     }
 
@@ -121,5 +122,5 @@
 </script>
 
 <BubbleMenuWrapper {editor} {shouldShow} {appendTo} pluginKey="linkBubbleMenu">
-  <LinkPopoverBlock {onClose} onClear={onUnsetLink} url={linkUrl} onSave={onSetLink} />
+  <LinkPopoverBlock {onClose} onClear={onUnsetLink} url={menuLinkUrl} onSave={onSetLink} />
 </BubbleMenuWrapper>

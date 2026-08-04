@@ -5,9 +5,11 @@
     dropdownOrContextMenuContextKey,
     onInteractOutsideContextKey,
   } from "#lib/components/dropdownContextMenu/utils/contextKeys.js";
+  import { getContextMenuInvocationState } from "#lib/components/dropdownContextMenu/utils/contextMenuInvocation.js";
   import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
   import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
   import { COMPACT_MENU_CONTENT_CLASS } from "#lib/components/ui/menuAppearance.js";
+  import OverlayClosed from "#lib/components/ui/overlayClosed.svelte";
   import { cn } from "#lib/utils.js";
 
   type Side = "top" | "bottom" | "left" | "right";
@@ -216,6 +218,7 @@
   }: Props = $props();
 
   const contextOrDropdown = whichOne();
+  const contextMenuInvocation = getContextMenuInvocationState();
 
   const ctx = getContext<{ triggerElement: HTMLDivElement | null }>(
     dropdownOrContextMenuContextKey,
@@ -298,5 +301,6 @@
     {child}
   >
     {@render children?.()}
+    <OverlayClosed onClosed={contextMenuInvocation.clear} />
   </ContextMenu.Content>
 {/if}

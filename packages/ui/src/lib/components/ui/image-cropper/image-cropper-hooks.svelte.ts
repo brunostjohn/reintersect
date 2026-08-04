@@ -29,15 +29,15 @@ class ImageCropperRootState {
   }
 
   onUpload(file: File) {
+    this.#revokeCreatedUrls();
     this.tempUrl = URL.createObjectURL(file);
     this.#createdUrls.push(this.tempUrl);
+    this.pixelCrop = undefined;
     this.open = true;
   }
 
   onCancel() {
-    this.tempUrl = undefined;
     this.open = false;
-    this.pixelCrop = undefined;
   }
 
   async onCrop() {
@@ -58,10 +58,16 @@ class ImageCropperRootState {
     return this.opts.id.current;
   }
 
-  dispose() {
+  #revokeCreatedUrls() {
     for (const url of this.#createdUrls) {
       URL.revokeObjectURL(url);
     }
+
+    this.#createdUrls = [];
+  }
+
+  dispose() {
+    this.#revokeCreatedUrls();
   }
 }
 

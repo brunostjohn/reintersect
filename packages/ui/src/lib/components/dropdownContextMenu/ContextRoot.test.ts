@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ContextRootTest from "./ContextRoot.test.svelte";
 
@@ -65,6 +65,25 @@ describe("DropdownContextMenu.ContextRoot", () => {
     expect(shouldOpen).toHaveBeenCalledOnce();
     expect(onOpenChange).toHaveBeenCalledWith(true);
     expect(await screen.findByText("Custom action")).toBeInstanceOf(HTMLElement);
+  });
+
+  it("keeps the invocation until the menu content unmounts, then clears it", async () => {
+    const invocationState = () => screen.getByTestId("invocation-state").textContent;
+    render(ContextRootTest, { shouldOpen: () => true });
+
+    expect(invocationState()).toBe("cleared");
+
+    await fireEvent.contextMenu(screen.getByTestId("context-target"), {
+      clientX: 10,
+      clientY: 20,
+    });
+    expect(await screen.findByText("Custom action")).toBeInstanceOf(HTMLElement);
+    expect(invocationState()).toBe("captured");
+
+    await fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByText("Custom action")).toBeNull());
+    expect(invocationState()).toBe("cleared");
   });
 
   it("leaves a rejected pen long-press to the native menu", async () => {

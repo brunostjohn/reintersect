@@ -1,15 +1,21 @@
 <script lang="ts">
-  import { AlertDialog as AlertDialogPrimitive, type WithoutChild } from "bits-ui";
+  import type { Snippet } from "svelte";
+  import { AlertDialog as AlertDialogPrimitive, type WithoutChildrenOrChild } from "bits-ui";
   import AlertDialogOverlay from "#lib/components/ui/alert-dialog/alert-dialog-overlay.svelte";
+  import OverlayClosed from "#lib/components/ui/overlayClosed.svelte";
   import { cn } from "#lib/utils.js";
 
   let {
     ref = $bindable(null),
     class: className,
     portalProps,
+    children,
+    onClosed,
     ...restProps
-  }: WithoutChild<AlertDialogPrimitive.ContentProps> & {
+  }: WithoutChildrenOrChild<AlertDialogPrimitive.ContentProps> & {
     portalProps?: AlertDialogPrimitive.PortalProps;
+    onClosed?: () => void;
+    children: Snippet;
   } = $props();
 </script>
 
@@ -22,5 +28,10 @@
       className
     )}
     {...restProps}
-  />
+  >
+    {@render children?.()}
+    {#if onClosed}
+      <OverlayClosed {onClosed} />
+    {/if}
+  </AlertDialogPrimitive.Content>
 </AlertDialogPrimitive.Portal>
