@@ -27,9 +27,11 @@ model Team {
 
 model TeamMessageBoardPost {
   id                 String                          @id @default(cuid())
+  /// [TiptapDocument]
   title              Json
   aiGeneratedTitle   String?
   aiGeneratedSummary String?
+  /// [TiptapDocument]
   content            Json
   teamId             String
   team               Team                            @relation(fields: [teamId], references: [id], onDelete: Cascade)
@@ -97,6 +99,7 @@ model TeamMessageBoardPostTopCommenter {
 
 model TeamMessageBoardPostComment {
   id           String                                 @id @default(cuid())
+  /// [TiptapDocument]
   content      Json
   postId       String
   post         TeamMessageBoardPost                   @relation(fields: [postId], references: [id], onDelete: Cascade)

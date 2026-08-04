@@ -1,5 +1,6 @@
 model MemberChatMessage {
   id                      String                      @id @default(cuid())
+  /// [TiptapDocument]
   content                 Json
   createdAt               DateTime                    @default(now())
   updatedAt               DateTime                    @updatedAt

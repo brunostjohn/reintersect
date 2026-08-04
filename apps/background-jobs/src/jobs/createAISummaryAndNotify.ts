@@ -1,4 +1,3 @@
-import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { convertToMarkdown } from "@reintersect/tiptap/utils";
 import { Effect, Schema } from "effect";
@@ -39,8 +38,8 @@ export const CreateAISummaryAndNotify = createJob({
     });
 
     const { content, title } = post;
-    const contentMarkdown = yield* convertToMarkdown("posts", content as JSONContent);
-    const titleMarkdown = yield* convertToMarkdown("title", title as JSONContent);
+    const contentMarkdown = yield* convertToMarkdown("posts", content);
+    const titleMarkdown = yield* convertToMarkdown("title", title);
 
     yield* Effect.annotateCurrentSpan({
       contentLength: contentMarkdown.length,
