@@ -1,8 +1,10 @@
+import type { HttpBodyError } from "@effect/platform/HttpBody";
 import type { RequestError, ResponseError } from "@effect/platform/HttpClientError";
 import type { ParseError } from "effect/ParseResult";
 import { Effect, Option } from "effect";
 import {
   UserModelCredentialsAdapterError,
+  UserModelCredentialsAdapterFailedToCreateBodyCause,
   UserModelCredentialsAdapterFailedToExecuteRequestCause,
   UserModelCredentialsAdapterFailedToParseTokenResponseCause,
   UserModelCredentialsAdapterFailedToResponseCause,
@@ -12,7 +14,7 @@ import {
 } from "#errors/index";
 
 export const wrapRequestEffectErrors = <A, E>(
-  effect: Effect.Effect<A, ParseError | RequestError | ResponseError, E>,
+  effect: Effect.Effect<A, ParseError | RequestError | ResponseError | HttpBodyError, E>,
 ) =>
   effect.pipe(
     Effect.catchTags({
@@ -36,6 +38,14 @@ export const wrapRequestEffectErrors = <A, E>(
         Effect.fail(
           new UserModelCredentialsAdapterError({
             cause: new UserModelCredentialsAdapterFailedToResponseCause({
+              originalError: Option.some(e),
+            }),
+          }),
+        ),
+      HttpBodyError: (e) =>
+        Effect.fail(
+          new UserModelCredentialsAdapterError({
+            cause: new UserModelCredentialsAdapterFailedToCreateBodyCause({
               originalError: Option.some(e),
             }),
           }),
