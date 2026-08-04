@@ -116,6 +116,7 @@
   "dependencies": {
     "@axiomhq/js": "catalog:",
     "@axiomhq/logging": "catalog:",
+    "@posthog/ai": "catalog:",
     "@reintersect/database": "workspace:*",
     "@sentry/core": "catalog:",
     "@tiptap/core": "catalog:",

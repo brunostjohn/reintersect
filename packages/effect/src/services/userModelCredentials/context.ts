@@ -1,0 +1,39 @@
+import type { ModelProvider } from "@reintersect/database";
+import type { UserModelCredentialsAdapterError, UserModelCredentialsProviderError } from "#errors/index";
+import type {
+  AllModelAuthTypes,
+  AllPossibleModelAuthTypesWithIgnoredDBAKeys,
+  BeginOauthOptions,
+  CompleteOauthOptions,
+  GetCredentialsOptions,
+  OauthReturn,
+  OnlyOauthModelProvider,
+} from "#types/modelAuth";
+import { Context, type Effect, type Option } from "effect";
+
+export class UserModelCredentialsProvider extends Context.Tag("UserModelCredentialsProvider")<
+  UserModelCredentialsProvider,
+  {
+    getCredentials: <MP extends ModelProvider>(
+      options: GetCredentialsOptions<MP>,
+    ) => Effect.Effect<
+      Option.Option<AllPossibleModelAuthTypesWithIgnoredDBAKeys<MP>>,
+      UserModelCredentialsProviderError | UserModelCredentialsAdapterError,
+      never
+    >;
+    beginOauth: <MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>>(
+      options: BeginOauthOptions<MP>,
+    ) => Effect.Effect<
+      OauthReturn,
+      UserModelCredentialsProviderError | UserModelCredentialsAdapterError,
+      never
+    >;
+    completeOauth: <MP extends OnlyOauthModelProvider<keyof AllModelAuthTypes>>(
+      options: CompleteOauthOptions<MP>,
+    ) => Effect.Effect<
+      void,
+      UserModelCredentialsProviderError | UserModelCredentialsAdapterError,
+      never
+    >;
+  }
+>() {}

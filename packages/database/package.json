@@ -64,7 +64,7 @@
     "codegen": "pnpm run db:generate",
     "db:connect:dev": "basti connect database-dev",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
-    "db:format": "prisma format",
+    "db:format": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma format",
     "db:generate": "cross-env DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma generate",
     "db:migrate": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma migrate dev",
     "db:migrate:check": "prisma migrate diff --exit-code --from-migrations ./prisma/migrations --to-schema-datamodel ./prisma/schema.prisma --shadow-database-url $DATABASE_URL",

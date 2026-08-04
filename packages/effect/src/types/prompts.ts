@@ -1,0 +1,84 @@
+export type PromptsAndArgs = {
+  "reintersect-agent": {
+    userId: string;
+    workspaceId: string;
+    userFirstName: string;
+    userLastName: string;
+    userEmail: string;
+    circlesAndIds: string;
+    workspaceName: string;
+  };
+  "title-generator": undefined;
+  "sherlock-general": {
+    workspaceName: string;
+    userFirstName: string;
+    userLastName: string;
+    userEmail: string;
+    userId: string;
+    participants: string;
+    workspaceId: string;
+    circlesAndIds: string;
+    currentDateTime: string;
+    userTimezone: string;
+    agentLoopSection: string;
+    memorySection: string;
+  };
+  "sherlock-code": {
+    workspaceName: string;
+    userFirstName: string;
+    userLastName: string;
+    userEmail: string;
+    userId: string;
+    participants: string;
+    workspaceId: string;
+    circlesAndIds: string;
+    currentDateTime: string;
+    userTimezone: string;
+    memorySection: string;
+  };
+  "sherlock-execute-general": {
+    workspaceName: string;
+    userFirstName: string;
+    userLastName: string;
+    userEmail: string;
+    userId: string;
+    workspaceId: string;
+    circlesAndIds: string;
+    currentDateTime: string;
+    userTimezone: string;
+    agentLoopSection: string;
+    participants: string;
+  };
+  "sherlock-execute-code": {
+    workspaceName: string;
+    userFirstName: string;
+    userLastName: string;
+    userEmail: string;
+    userId: string;
+    workspaceId: string;
+    circlesAndIds: string;
+    currentDateTime: string;
+    userTimezone: string;
+    participants: string;
+  };
+  "sherlock-subagent-general": {
+    workspaceName: string;
+    userFirstName: string;
+    userLastName: string;
+    userEmail: string;
+    userId: string;
+    workspaceId: string;
+    circlesAndIds: string;
+    currentDateTime: string;
+    userTimezone: string;
+    agentLoopSection: string;
+  };
+  "memory-enabled": {
+    userFirstName: string;
+    persistentFacts: string;
+    systemCoreMemory: string;
+  };
+  "memory-disabled": undefined;
+  "agent-loop-gpt": undefined;
+  "agent-loop-claude": undefined;
+};

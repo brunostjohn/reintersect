@@ -1,0 +1,54 @@
+model ThirdPartyModelAuth {
+  id                                   String                   @id @unique @default(cuid())
+  userId                               String
+  user                                 User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider                             ModelProvider            @default(OpenAICodex)
+  codexProviderSpecifics               OpenAICodexAuth?
+  anthropicClaudeCodeProviderSpecifics AnthropicClaudeCodeAuth?
+  createdAt                            DateTime                 @default(now())
+  updatedAt                            DateTime                 @updatedAt
+  metadata                             Json?
+
+  @@unique([userId, provider])
+}
+
+enum ModelProvider {
+  OpenAICodex
+  AnthropicClaudeCode
+}
+
+model OpenAICodexAuth {
+  id           String              @id @unique @default(cuid())
+  auth         ThirdPartyModelAuth @relation(fields: [authId], references: [id], onDelete: Cascade)
+  authId       String              @unique
+  accessToken  String
+  refreshToken String
+  idToken      String?
+  expiresAt    DateTime?
+  accountId    String?
+  email        String?
+  scope        String?
+  tokenType    String?             @default("Bearer")
+  revokedAt    DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  metadata     Json?
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+model AnthropicClaudeCodeAuth {
+  id           String              @id @unique @default(cuid())
+  auth         ThirdPartyModelAuth @relation(fields: [authId], references: [id], onDelete: Cascade)
+  authId       String              @unique
+  accessToken  String
+  refreshToken String
+  expiresAt    DateTime?
+  accountId    String?
+  email        String?
+  deviceId     String
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  metadata     Json?
+}

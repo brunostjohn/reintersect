@@ -1,13 +1,26 @@
-import type { GroupIdentifyMessage, IdentifyMessage } from "./types";
+import type { PromptsAndArgs } from "#types/index";
+import type {
+  GetPromptOptions,
+  GroupIdentifyMessage,
+  IdentifyMessage,
+  PosthogPrompts,
+  PromptArgs,
+} from "./types";
+import { Prompts } from "@posthog/ai";
 import { startSpan } from "@sentry/node";
 import { Config, Effect, Option, Redacted } from "effect";
-import { type EventMessage, PostHog } from "posthog-node";
+import { type AllFlagsOptions, type EventMessage, PostHog } from "posthog-node";
 import {
   PosthogCaptureCause,
+  PosthogCompilePromptsCause,
   PosthogError,
+  PosthogEvaluateFlagsCause,
+  PosthogFlushCause,
+  PosthogGetPromptsCause,
   PosthogGroupIdentifyCause,
   PosthogIdentifyCause,
 } from "#errors/index";
+import { FeatureFlagEvaluations } from "#services/posthog/flagEvaluations";
 
 export * from "./types";
 
@@ -16,30 +29,104 @@ export class PosthogService extends Effect.Service<PosthogService>()(
   {
     effect: Effect.gen(function* () {
       const posthogToken = yield* Config.redacted("POSTHOG_API_TOKEN");
+      const posthogPersonal = yield* Config.redacted("POSTHOG_PERSONAL_API_KEY");
 
-      const posthog = new PostHog(Redacted.value(posthogToken), {
+      const posthog = yield* Effect.acquireRelease(
+        Effect.sync(
+          () =>
+            new PostHog(Redacted.value(posthogToken), {
+              host: "https://eu.i.posthog.com",
+              fetch: async (url, fetchOptions) =>
+                startSpan(
+                  { op: "http.client", name: `${fetchOptions.method} posthog` },
+                  async (span) => {
+                    const parsedURL = new URL(url);
+                    span.setAttribute("external.service", "posthog");
+                    span.setAttribute("http.request.method", fetchOptions.method);
+                    span.setAttribute("server.address", parsedURL.hostname);
+                    span.setAttribute("server.port", parsedURL.port || undefined);
+
+                    const response = await fetch(url, fetchOptions);
+
+                    span.setAttribute("http.response.status_code", response.status);
+                    span.setAttribute(
+                      "http.response_content_length",
+                      Number(response.headers.get("content-length")),
+                    );
+
+                    return response;
+                  },
+                ),
+            }),
+        ),
+        (posthog: PostHog) => Effect.promise(() => posthog.flush()),
+      );
+
+      const prompts = new Prompts({
+        personalApiKey: Redacted.value(posthogPersonal),
+        projectApiKey: Redacted.value(posthogToken),
         host: "https://eu.i.posthog.com",
-        fetch: async (url, fetchOptions) =>
-          startSpan({ op: "http.client", name: `${fetchOptions.method} posthog` }, async (span) => {
-            const parsedURL = new URL(url);
-            span.setAttribute("external.service", "posthog");
-            span.setAttribute("http.request.method", fetchOptions.method);
-            span.setAttribute("server.address", parsedURL.hostname);
-            span.setAttribute("server.port", parsedURL.port || undefined);
-
-            const response = await fetch(url, fetchOptions);
-
-            span.setAttribute("http.response.status_code", response.status);
-            span.setAttribute(
-              "http.response_content_length",
-              Number(response.headers.get("content-length")),
-            );
-
-            return response;
-          }),
       });
 
+      const promptsPrivate = {
+        get: (name: PosthogPrompts, options?: GetPromptOptions) =>
+          Effect.tryPromise({
+            try: () => prompts.get(name, { ...options, withMetadata: true }),
+            catch: (error) =>
+              new PosthogError({
+                cause: new PosthogGetPromptsCause({
+                  originalError: Option.fromNullable(error),
+                  message: "Failed to get prompt",
+                }),
+              }),
+          }).pipe(Effect.withSpan("posthog.prompts.get")),
+        compile: <T extends keyof PromptsAndArgs>(prompt: string, ...args: PromptArgs<T>) =>
+          Effect.try({
+            try: () => prompts.compile(prompt, args[0] ?? {}),
+            catch: (error) =>
+              new PosthogError({
+                cause: new PosthogCompilePromptsCause({
+                  originalError: Option.fromNullable(error),
+                  message: "Failed to compile prompt",
+                }),
+              }),
+          }).pipe(Effect.withSpan("posthog.prompts.compile")),
+        clearCache: Effect.sync(() => prompts.clearCache()).pipe(
+          Effect.withSpan("posthog.prompts.clearCache"),
+        ),
+      };
+
       return {
+        flush: Effect.tryPromise({
+          try: () => posthog.flush(),
+          catch: (error) =>
+            new PosthogError({
+              cause: new PosthogFlushCause({
+                originalError: Option.fromNullable(error),
+                message: "Failed to flush",
+              }),
+            }),
+        }).pipe(Effect.withSpan("posthog.flush")),
+        evaluateFlags: Effect.fn("posthog.evaluateFlags")(function* (
+          distinctId: string,
+          options?: AllFlagsOptions,
+        ) {
+          return yield* Effect.tryPromise({
+            try: () => posthog.evaluateFlags(distinctId, options),
+            catch: (error) =>
+              new PosthogError({
+                cause: new PosthogEvaluateFlagsCause({
+                  originalError: Option.fromNullable(error),
+                  message: "Failed to evaluate flags",
+                }),
+              }),
+          }).pipe(
+            Effect.andThen(
+              (featureFlagEvaluations) => new FeatureFlagEvaluations(featureFlagEvaluations),
+            ),
+            Effect.withSpan("posthog.evaluateFlags"),
+          );
+        }),
         capture: Effect.fn("posthog.capture")(function* (props: EventMessage) {
           return yield* Effect.try(() => posthog.capture(props)).pipe(
             Effect.mapError(
@@ -79,6 +166,19 @@ export class PosthogService extends Effect.Service<PosthogService>()(
             ),
           );
         }),
+        prompts: {
+          get: Effect.fn("posthog.prompts.getAndCompile")(function* <
+            T extends keyof PromptsAndArgs,
+          >(name: T, ...args: PromptArgs<T>) {
+            const prompt = yield* promptsPrivate.get(name);
+            const compiledPrompt = yield* promptsPrivate.compile<T>(prompt.prompt, ...args);
+
+            return {
+              prompt,
+              compiledPrompt,
+            };
+          }),
+        },
       };
     }),
   },

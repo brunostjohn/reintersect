@@ -424,6 +424,7 @@ engineStrict: true
 
 allowBuilds:
   '@biomejs/biome': true
+  '@google/genai': false
   '@infisical/cli': true
   '@modelcontextprotocol/ext-apps': true
   '@parcel/watcher': true

@@ -168,6 +168,18 @@ const PosthogTestService = Layer.effect(
 
         posthog.pushIdentify(props);
       }),
+      flush: Effect.void,
+      // Feature-flag evaluation and prompt compilation both read from PostHog's own registries,
+      // which this fixture does not model. Dying tells a test that reaches them to model what it
+      // needs, rather than passing against an invented answer.
+      evaluateFlags: Effect.fn("posthog.evaluateFlags.test")(() =>
+        Effect.die(new Error("PostHog feature flags are not modelled by the test fixture.")),
+      ),
+      prompts: {
+        get: Effect.fn("posthog.prompts.get.test")(() =>
+          Effect.die(new Error("PostHog prompts are not modelled by the test fixture.")),
+        ),
+      },
     };
   }),
 );

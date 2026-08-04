@@ -14,5 +14,6 @@ export * from "./redisKeyValueStore";
 export * from "./resend";
 export * from "./s3";
 export * from "./stripe";
+export * from "./userModelCredentials";
 export * from "./waitTokens";
 export * from "./webPush";
