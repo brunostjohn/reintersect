@@ -65,7 +65,7 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 `src/services/index.ts` exports services for Analytics, Drizzle, Expo, logging, Meilisearch,
 PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, WaitTokens, and Web Push.
 
-`src/types/meilisearch.ts` owns the four stored-document contracts, hydrated search-result contracts, and `MEILISEARCH_INDEX_DEFINITIONS`. Backend setup scripts consume this registry so foreign keys, index settings, and embedder templates have one source of truth.
+`src/types/meilisearch.ts` owns the four stored-document contracts, hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. Backend setup scripts consume the validated registry so foreign keys, index settings, and embedder templates have one source of truth.
 
 Each index capability supports individual and batch document writes and deletes. `listDocumentIdsPage` loads one bounded page of stored IDs without document bodies; full-reindex jobs scan those pages backward while removing orphaned search documents.
 

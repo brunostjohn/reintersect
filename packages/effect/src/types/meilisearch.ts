@@ -1,16 +1,14 @@
 import type { JsonValue } from "@reintersect/database";
-import type { OpenAiEmbedder, Settings } from "meilisearch";
+import { Schema } from "effect";
+import indexDefinitions from "./meilisearch-index-definitions.json" with { type: "json" };
+import {
+  type MeiliIndexNameSchema,
+  MeilisearchIndexDefinitionsSchema,
+} from "./meilisearchManifest";
 
-interface MeilisearchIndexDefinition {
-  readonly name: MeiliIndexName;
-  readonly settings: Settings;
-  readonly embedder: {
-    readonly name: string;
-    readonly settings: Omit<OpenAiEmbedder, "apiKey">;
-  };
-}
+const STRICT_PARSE_OPTIONS = { onExcessProperty: "error" } as const;
 
-export type MeiliIndexName = keyof MeiliIndexByName;
+export type MeiliIndexName = Schema.Schema.Type<typeof MeiliIndexNameSchema>;
 
 export interface MembersIndexDocument {
   id: string;
@@ -101,131 +99,7 @@ export type MeiliIndexByName = {
   comments: CommentsIndexDocument;
 };
 
-export const MEILISEARCH_INDEX_DEFINITIONS = [
-  {
-    name: "members",
-    settings: {
-      filterableAttributes: ["deactivated", "id", "orgId", "userId"],
-      searchableAttributes: ["name", "firstName", "lastName", "subtitle"],
-      sortableAttributes: ["createdAt", "name", "firstName", "lastName"],
-      displayedAttributes: [
-        "avatar",
-        "createdAt",
-        "deactivated",
-        "firstName",
-        "id",
-        "lastName",
-        "name",
-        "orgId",
-        "subtitle",
-        "userId",
-      ],
-    },
-    embedder: {
-      name: "members-openai",
-      settings: {
-        model: "text-embedding-3-small",
-        source: "openAi",
-        documentTemplate:
-          "A workspace member named {{doc.name}}{% if doc.subtitle %}. Profile: {{doc.subtitle}}{% endif %}",
-      },
-    },
-  },
-  {
-    name: "circles",
-    settings: {
-      filterableAttributes: ["id", "orgId", "slug"],
-      searchableAttributes: ["name", "description", "emoji", "slug"],
-      sortableAttributes: ["name"],
-      displayedAttributes: ["description", "emoji", "id", "image", "name", "orgId", "slug"],
-    },
-    embedder: {
-      name: "circles-openai",
-      settings: {
-        model: "text-embedding-3-small",
-        source: "openAi",
-        documentTemplate:
-          "A workspace circle named {{doc.name}}{% if doc.description %}: {{doc.description}}{% endif %}",
-      },
-    },
-  },
-  {
-    name: "posts",
-    settings: {
-      foreignKeys: [
-        { fieldName: "author", foreignIndexUid: "members" },
-        { fieldName: "circle", foreignIndexUid: "circles" },
-      ],
-      filterableAttributes: ["id", "orgId", "createdAt", "teamId"],
-      searchableAttributes: [
-        "titleWithoutMarkdown",
-        "contentWithoutMarkdown",
-        "authorName",
-        "betterTitle",
-        "summaryWithoutMarkdown",
-      ],
-      sortableAttributes: ["createdAt"],
-      displayedAttributes: [
-        "author",
-        "betterTitle",
-        "content",
-        "contentMarkdown",
-        "contentWithoutMarkdown",
-        "circle",
-        "createdAt",
-        "id",
-        "orgId",
-        "summary",
-        "summaryWithoutMarkdown",
-        "teamId",
-        "title",
-        "titleMarkdown",
-        "titleWithoutMarkdown",
-      ],
-    },
-    embedder: {
-      name: "posts-openai",
-      settings: {
-        model: "text-embedding-3-small",
-        source: "openAi",
-        documentTemplate:
-          "A conversation titled {{doc.titleWithoutMarkdown}}.{% if doc.summaryWithoutMarkdown %} Summary: {{doc.summaryWithoutMarkdown}}.{% endif %} Content: {{doc.contentWithoutMarkdown | truncatewords: 200}}",
-      },
-    },
-  },
-  {
-    name: "comments",
-    settings: {
-      foreignKeys: [
-        { fieldName: "author", foreignIndexUid: "members" },
-        { fieldName: "circle", foreignIndexUid: "circles" },
-        { fieldName: "post", foreignIndexUid: "posts" },
-      ],
-      filterableAttributes: ["id", "orgId", "teamId", "postId", "createdAt"],
-      searchableAttributes: ["contentWithoutMarkdown"],
-      sortableAttributes: ["createdAt"],
-      displayedAttributes: [
-        "author",
-        "circle",
-        "content",
-        "contentMarkdown",
-        "contentWithoutMarkdown",
-        "createdAt",
-        "id",
-        "orgId",
-        "post",
-        "postId",
-        "teamId",
-      ],
-    },
-    embedder: {
-      name: "comments-openai",
-      settings: {
-        model: "text-embedding-3-small",
-        source: "openAi",
-        documentTemplate:
-          "A conversation reply: {{doc.contentWithoutMarkdown | truncatewords: 100}}",
-      },
-    },
-  },
-] as const satisfies ReadonlyArray<MeilisearchIndexDefinition>;
+export const MEILISEARCH_INDEX_DEFINITIONS = Schema.decodeUnknownSync(
+  MeilisearchIndexDefinitionsSchema,
+  STRICT_PARSE_OPTIONS,
+)(indexDefinitions);

@@ -47,7 +47,8 @@ test.describe("File uploads in posts", () => {
 
     await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
 
-    const uploadedImage = adminPage.getByRole("img", { name: "gooseProfile.png" });
+    const postView = adminPage.locator("svelte=PostView");
+    const uploadedImage = postView.getByRole("img", { name: "gooseProfile.png" });
     await expect(uploadedImage).toBeVisible();
     await expect
       .poll(() => uploadedImage.evaluate((image: HTMLImageElement) => image.naturalWidth))
@@ -77,9 +78,10 @@ test.describe("File uploads in posts", () => {
 
     await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
 
+    const postView = adminPage.locator("svelte=PostView");
     // The sanitized filename replaces U+202F with a regular space
     await expect(
-      adminPage.getByRole("img", { name: /Screenshot 2026-05-01 at 3\.07\.57\s*PM\.png/ }),
+      postView.getByRole("img", { name: /Screenshot 2026-05-01 at 3\.07\.57\s*PM\.png/ }),
     ).toBeVisible();
   });
 
@@ -105,8 +107,9 @@ test.describe("File uploads in posts", () => {
 
     await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
 
-    await expect(adminPage.getByText("test-file.txt")).toBeVisible();
-    await expect(adminPage.getByText("41 B")).toBeVisible();
+    const postView = adminPage.locator("svelte=PostView");
+    await expect(postView.getByText("test-file.txt")).toBeVisible();
+    await expect(postView.getByText("41 B")).toBeVisible();
   });
 
   test("file in a post is visible to another circle member", async ({ adminPage, userPage }) => {
@@ -134,6 +137,7 @@ test.describe("File uploads in posts", () => {
     const postUrl = adminPage.url();
     await userPage.goto(postUrl, { waitUntil: "load" });
 
-    await expect(userPage.getByRole("img", { name: "gooseProfile.png" })).toBeVisible();
+    const postView = userPage.locator("svelte=PostView");
+    await expect(postView.getByRole("img", { name: "gooseProfile.png" })).toBeVisible();
   });
 });

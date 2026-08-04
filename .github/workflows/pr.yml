@@ -90,6 +90,57 @@ jobs:
               - 'packages/database/prisma/**/*.prisma'
               - 'packages/database/prisma/migrations/**'
 
+  meilisearch-impact:
+    name: Warn about Meilisearch impact 🔎
+    needs: optimize_ci
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout full history 🔍
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        name: Install Node 🌍
+        with:
+          node-version: "24.18.0"
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        name: Install Bun 🍯
+        with:
+          bun-version: "1.3.12"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Install workspace dependencies 📦
+        run: pnpm install --frozen-lockfile
+      - name: Test Meilisearch impact analysis 🧪
+        run: |
+          bun test --cwd .github/scripts meilisearch-impact.test.mjs
+          bun test packages/effect/src/types/meilisearch.manifest.test.ts
+      - name: Analyze Meilisearch impact 🔎
+        id: impact
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bun .github/scripts/meilisearch-impact.mjs check-pr "$BASE_SHA" "$HEAD_SHA"
+      - name: Warn about Meilisearch deployment impact 🔔
+        if: steps.impact.outputs.changed == 'true'
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          comment-tag: meilisearch-impact
+          message: ${{ steps.impact.outputs.comment }}
+      - name: Remove stale Meilisearch warning 🧹
+        if: steps.impact.outputs.changed != 'true'
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          comment-tag: meilisearch-impact
+          mode: delete
+
   check-migrations:
     name: Check if migrations have been generated 📝
     needs: [optimize_ci, migration-changes]

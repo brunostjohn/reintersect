@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Schema } from "effect";
+import { MEILISEARCH_INDEX_DEFINITIONS } from "./meilisearch";
+import { MeilisearchIndexDefinitionsSchema } from "./meilisearchManifest";
+
+const STRICT_PARSE_OPTIONS = { onExcessProperty: "error" } as const;
+
+test("the checked-in Meilisearch manifest passes Effect validation", () => {
+  assert.deepEqual(
+    MEILISEARCH_INDEX_DEFINITIONS.map(({ name }) => name),
+    ["members", "circles", "posts", "comments"],
+  );
+});
+
+test("the manifest rejects duplicate and missing index definitions", () => {
+  const invalidDefinitions = structuredClone(MEILISEARCH_INDEX_DEFINITIONS) as Array<unknown>;
+  invalidDefinitions[1] = invalidDefinitions[0];
+
+  assert.throws(() =>
+    Schema.decodeUnknownSync(
+      MeilisearchIndexDefinitionsSchema,
+      STRICT_PARSE_OPTIONS,
+    )(invalidDefinitions),
+  );
+});
+
+test("the manifest rejects unexpected settings", () => {
+  const invalidDefinitions = structuredClone(MEILISEARCH_INDEX_DEFINITIONS) as Array<unknown>;
+  invalidDefinitions[0] = {
+    ...MEILISEARCH_INDEX_DEFINITIONS[0],
+    unsupportedSetting: true,
+  };
+
+  assert.throws(() =>
+    Schema.decodeUnknownSync(
+      MeilisearchIndexDefinitionsSchema,
+      STRICT_PARSE_OPTIONS,
+    )(invalidDefinitions),
+  );
+});

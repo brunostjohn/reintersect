@@ -20,10 +20,11 @@ Reintersect uses Meilisearch for application search surfaces. Local development 
 | `MEILISEARCH_MASTER_KEY` | Server-side administrative key. |
 | `MEILISEARCH_URL` | Runtime Meilisearch URL. Local dev uses `http://localhost:7700`. |
 | `OPENAI_API_KEY` | Used by the Meilisearch embedder setup script. |
+| `MEILISEARCH_FORCE_EMBEDDER_UPDATE` | Set to `true` only for an OpenAI embedder API-key rotation. |
 
 ## Indices and setup
 
-`packages/effect/src/types/meilisearch.ts` is the canonical registry for index names, settings, displayed/filterable/searchable attributes, and embedder templates:
+`packages/effect/src/types/meilisearch-index-definitions.json` is the canonical registry for index names, settings, displayed/filterable/searchable attributes, and embedder templates. `packages/effect/src/types/meilisearch.ts` validates it with an Effect schema before backend setup scripts consume it:
 
 | Index | Search surface |
 | --- | --- |
@@ -35,6 +36,10 @@ Reintersect uses Meilisearch for application search surfaces. Local development 
 Run `pnpm --filter @reintersect/backend meili:setup` for local development. The package command loads Infisical's `dev` environment, then forces `APP_STAGE=local-dev` so setup enables the experimental foreign-key feature before applying index settings. For a managed environment, supply its variables directly and run `pnpm --filter @reintersect/backend exec bun run scripts/meiliSetup.ts` with an `APP_STAGE` other than `local-dev`; managed staging and production instances must have foreign keys provisioned outside the script because they do not accept the experimental-features API call. The setup scripts live in `apps/backend/scripts/meiliCreateAndConfigureIndices.ts` and `apps/backend/scripts/meiliCreateEmbedders.ts`; both consume the shared registry instead of declaring settings independently. The local and test containers use Meilisearch 1.45 because foreign-key hydration requires Meilisearch 1.39 or newer.
 
 Meilisearch data directories are version-specific. Before moving a persisted instance from 1.16 to 1.45, create/import a dump or start with an empty Meilisearch volume and run `meili:setup`; do not mount the old 1.16 database directly into the new container.
+
+The managed deploy workflow reconciles index settings and embedders immediately after database migrations, before its normal Turbo deployment work and before the backend, worker, or MCP service deploys. This reconciliation does not run a database-to-document migration: Meilisearch re-embeds its existing documents when an embedder's semantic configuration changes, while unchanged configurations are skipped. The API does not return the stored embedder API key, so rotate that key with one deploy where `MEILISEARCH_FORCE_EMBEDDER_UPDATE=true`.
+
+Changing a document builder can leave already indexed documents stale even when the document's TypeScript shape is unchanged. PR CI warns for those four builders. The nightly reindex jobs repair them; schedule a targeted reindex after deployment when the release needs immediate consistency. Use expand-contract rollout for removals or semantic changes that live application code cannot safely tolerate during the gap.
 
 Posts store member and circle IDs in `author` and `circle`; comments additionally store a post ID in `post`. Meilisearch hydrates those fields from the `members`, `circles`, and `posts` indices in search responses. Posts also store a search-only `authorName` because foreign-key hydration does not make related member fields full-text searchable. The corresponding stored-document and hydrated-result contracts are separate so indexing code cannot accidentally send nested related documents.
 
