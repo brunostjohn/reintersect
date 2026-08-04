@@ -11,6 +11,7 @@ import type {
 } from "@reintersect/effect/errors";
 import { DevTools, Reactivity } from "@effect/experimental";
 import { BunFileSystem } from "@effect/platform-bun";
+import * as OtelApi from "@opentelemetry/api";
 import { PrismaService } from "@reintersect/database";
 import {
   AttioService,
@@ -34,11 +35,15 @@ import {
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { dev } from "@reintersect/effect/utils";
-import { type ConfigError, Layer, Logger, type Scope } from "effect";
+import { type ConfigError, Layer, type Scope } from "effect";
 import { env } from "#env";
 import { effectOpenTelemetry, SentryLayer } from "#instrument";
 
-const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN);
+const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN, () => {
+  const spanContext = OtelApi.trace.getActiveSpan()?.spanContext();
+
+  return spanContext ? { span_id: spanContext.spanId, trace_id: spanContext.traceId } : {};
+});
 const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
 const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
 const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
@@ -76,7 +81,7 @@ export const MainLive: Layer.Layer<
   dev && !process.env.IN_PLAYWRIGHT
     ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
     : Layer.empty,
-  dev ? Logger.pretty : getLoggerLayer(log),
+  getLoggerLayer(log),
   PrismaLayer,
   MeilisearchService.Default,
   PosthogService.Default,

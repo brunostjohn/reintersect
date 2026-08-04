@@ -163,7 +163,7 @@ const LayersLive = Layer.mergeAll(
   dev && !process.env.IN_PLAYWRIGHT
     ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
     : Layer.empty,
-  dev ? Logger.pretty : LoggerLayer,
+  LoggerLayer,
   PrismaLayer,
   ServerZero.Default.pipe(Layer.provide(LivePrismaLayer)),
   MeilisearchService.Default,

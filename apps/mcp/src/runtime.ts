@@ -32,7 +32,7 @@ import {
 } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
-import { type ConfigError, Layer, Logger, ManagedRuntime, type Scope } from "effect";
+import { type ConfigError, Layer, ManagedRuntime, type Scope } from "effect";
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
 import { NodeInspectSymbol } from "effect/Inspectable";
 import { LoggerLayer } from "@/log";
@@ -68,7 +68,7 @@ export const MainLive: Layer.Layer<
   dev && !process.env.IN_PLAYWRIGHT
     ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
     : Layer.empty,
-  dev ? Logger.pretty : LoggerLayer,
+  LoggerLayer,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
   MeilisearchService.Default,
   PosthogService.Default,

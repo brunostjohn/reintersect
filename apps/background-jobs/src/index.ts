@@ -6,7 +6,6 @@ import { BunHttpServer, BunRuntime } from "@effect/platform-bun";
 import { PrismaClientService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { LivePrismaLayer, RedisClientService } from "@reintersect/effect/services";
-import { dev } from "@reintersect/effect/utils";
 import { Effect, Layer, Logger, LogLevel } from "effect";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { Notifications } from "#exports/services/notifications";
@@ -81,7 +80,6 @@ const AllLive = Layer.mergeAll(
 AllLive.pipe(
   Layer.launch,
   Logger.withMinimumLogLevel(LogLevel.Trace),
-  Effect.provide(dev ? Logger.pretty : Layer.empty),
   Effect.provide(Reactivity.layer),
   Effect.scoped,
   BunRuntime.runMain,

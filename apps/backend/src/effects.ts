@@ -23,7 +23,7 @@ import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { dev } from "@reintersect/effect/utils";
 import { ServerZero } from "@reintersect/zero/server";
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
-import { Cause, Channel, type Effect, Layer, Logger, ManagedRuntime, Sink, Stream } from "effect";
+import { Cause, Channel, type Effect, Layer, ManagedRuntime, Sink, Stream } from "effect";
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
 import { NodeInspectSymbol } from "effect/Inspectable";
 import { LoggerLayer } from "#log";
@@ -41,7 +41,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   dev && !process.env.IN_PLAYWRIGHT
     ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
     : Layer.empty,
-  dev ? Logger.pretty : LoggerLayer,
+  LoggerLayer,
   PrismaLayer,
   ServerZero.Default.pipe(Layer.provide(LivePrismaLayer)),
   MeilisearchService.Default,

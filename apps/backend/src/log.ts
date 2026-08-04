@@ -1,22 +1,23 @@
 import { Axiom } from "@axiomhq/js";
 import { AxiomJSTransport, Logger as AxiomLogger, ConsoleTransport } from "@axiomhq/logging";
-import { dev } from "@reintersect/effect/utils";
+import * as OtelApi from "@opentelemetry/api";
+import { makeAxiomEffectLogger, makeSafeStructuredLogger } from "@reintersect/effect/utils";
 import { Logger } from "effect";
 import { env } from "#env";
 
-const axiom = dev
-  ? undefined
-  : new Axiom({
-      token: env.AXIOM_TOKEN,
-    });
+const isLocalTelemetry = !!(
+  process.env.VITEST ||
+  process.env.IN_PLAYWRIGHT ||
+  process.env.APP_STAGE === "local-dev"
+);
 
-export const log = new AxiomLogger({
-  transports: dev
+const axiomLog = new AxiomLogger({
+  transports: isLocalTelemetry
     ? [new ConsoleTransport({ prettyPrint: true })]
     : [
         new AxiomJSTransport({
           dataset: env.AXIOM_DATASET,
-          axiom: axiom!,
+          axiom: new Axiom({ token: env.AXIOM_TOKEN }),
         }),
         new ConsoleTransport({
           prettyPrint: true,
@@ -24,54 +25,10 @@ export const log = new AxiomLogger({
       ],
 });
 
-const effectLog = Logger.make(
-  ({ logLevel, message, context, cause, fiberId, annotations, date, spans }) => {
-    switch (logLevel.label) {
-      case "ALL": {
-        log.debug(message as string, { context, cause, fiberId, annotations, date, spans });
-        break;
-      }
-      case "TRACE": {
-        log.debug(message as string, { context, cause, fiberId, annotations, date, spans });
-        break;
-      }
-      case "DEBUG": {
-        log.debug(message as string, { context, cause, fiberId, annotations, date, spans });
-        break;
-      }
-      case "INFO": {
-        log.info(message as string, { context, cause, fiberId, annotations, date, spans });
-        break;
-      }
-      case "WARN": {
-        log.warn(message as string, { context, cause, fiberId, annotations, date, spans });
-        break;
-      }
-      case "ERROR": {
-        log.error(message as string, { context, cause, fiberId, annotations, date, spans });
-        break;
-      }
-      case "FATAL": {
-        log.error(message as string, {
-          context,
-          cause,
-          fiberId,
-          annotations,
-          date,
-          spans,
-          fatal: true,
-        });
-        break;
-      }
-      case "OFF": {
-        break;
-      }
-      default: {
-        log.info(message as string, { context, cause, fiberId, annotations, date, spans });
-        break;
-      }
-    }
-  },
-);
+export const log = makeSafeStructuredLogger(axiomLog, () => {
+  const spanContext = OtelApi.trace.getActiveSpan()?.spanContext();
 
-export const LoggerLayer = Logger.replace(Logger.defaultLogger, effectLog);
+  return spanContext ? { span_id: spanContext.spanId, trace_id: spanContext.traceId } : {};
+});
+
+export const LoggerLayer = Logger.replace(Logger.defaultLogger, makeAxiomEffectLogger(log));
