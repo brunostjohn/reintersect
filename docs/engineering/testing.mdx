@@ -36,7 +36,7 @@ Playwright launches one foreground service supervisor. It starts:
 2. Prisma reset and seed plus E2E Meilisearch setup while Zero is running.
 3. The backend on `3007`, background worker on `3008`, and dashboard preview on `5177`.
 
-All services stay attached to the supervisor. When Playwright stops it, the supervisor terminates every child process and removes the Compose project. E2E does not retain database, search, cache, or Zero replica state between runs.
+All services stay attached to the supervisor. When Playwright stops it, the supervisor terminates every child process and removes the Compose project. If a managed service exits first, the supervisor prints its label, PID, and exit status before stopping the rest; use that message as the primary failure signal rather than later connection-refused test errors. E2E does not retain database, search, cache, or Zero replica state between runs.
 
 Auth setup logs in admin and user accounts with OTP `111111` and stores auth state under `apps/dashboard/e2e/.auth`.
 

@@ -54,7 +54,7 @@ export const GetConversations = createEffectTool(
       },
     });
 
-    yield* Effect.annotateCurrentSpan({ circle });
+    yield* Effect.annotateCurrentSpan({ circleId: circle.id });
 
     const conversations = yield* db.teamMessageBoardPost
       .findMany({
@@ -112,7 +112,10 @@ export const GetConversations = createEffectTool(
         Effect.andThen(Effect.all),
       );
 
-    yield* Effect.logDebug({ conversations }, "Conversations fetched");
+    yield* Effect.logDebug("Conversations fetched", {
+      conversationCount: conversations.length,
+      hasMore: conversations.length > PAGE_SIZE,
+    });
 
     return yield* Effect.if(returnWidget, {
       onTrue: () =>

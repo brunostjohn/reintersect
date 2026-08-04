@@ -25,8 +25,8 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
           const json = yield* request.json;
 
           yield* Effect.annotateCurrentSpan({
-            json,
-            urlParams,
+            "zero.app_id": urlParams.appID,
+            "zero.schema": urlParams.schema,
           });
 
           return yield* zero
@@ -39,7 +39,7 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
               Effect.onError((error) =>
                 Effect.gen(function* () {
                   yield* Effect.logError("Failed to handle mutate request", { cause: error });
-                  yield* Effect.annotateCurrentSpan({ error: error, failed: true });
+                  yield* Effect.annotateCurrentSpan({ failed: true });
                 }),
               ),
             );
@@ -58,11 +58,8 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
 
           const json = yield* request.json;
 
-          yield* Effect.annotateCurrentSpan({
-            json,
-          });
-
           const jsonHash = yield* Effect.sync(() => fjsh.hash(json, "sha256"));
+          yield* Effect.annotateCurrentSpan({ "zero.request_hash": jsonHash });
 
           const queriesCached = yield* redis
             .get(`reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}::${jsonHash}`)
@@ -85,7 +82,7 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
               Effect.onError((error) =>
                 Effect.gen(function* () {
                   yield* Effect.logError("Failed to handle query request", { cause: error });
-                  yield* Effect.annotateCurrentSpan({ error: error, failed: true });
+                  yield* Effect.annotateCurrentSpan({ failed: true });
                 }),
               ),
             );

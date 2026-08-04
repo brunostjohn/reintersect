@@ -210,9 +210,8 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
             );
 
             yield* Effect.logDebug("Scheduling org invite email", {
-              email,
-              orgName: org.name,
-              userFirstName: user.firstName,
+              invitationId: newInviteCode,
+              organizationId: org.id,
             });
 
             yield* schedule("send-org-invite-email", {

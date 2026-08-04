@@ -1,5 +1,8 @@
-import type { Span } from "@sentry/node";
-import { captureException, startSpan } from "@sentry/node";
+import { Tracer } from "@effect/opentelemetry";
+import { SpanStatusCode } from "@opentelemetry/api";
+import { captureException } from "@sentry/node";
+import { Cause, Effect, Exit, Option, Schema } from "effect";
+import { ReintersectRuntime } from "@/runtime";
 import { server } from "@/server";
 
 const SERVER_ATTRS = {
@@ -7,14 +10,11 @@ const SERVER_ATTRS = {
   "mcp.server.version": "1.0.0",
   "mcp.transport": "http",
   "network.transport": "tcp",
+  "sentry.op": "mcp.server",
 } as const;
 
-const captureMcpError = (error: unknown, errorType: string, span?: Span) => {
+const captureMcpError = (error: unknown, errorType: string) => {
   try {
-    if (span?.isRecording()) {
-      span.setStatus({ code: 2 /* SPAN_STATUS_ERROR */, message: "internal_error" });
-    }
-
     captureException(error, {
       mechanism: {
         type: "mcp_server",
@@ -25,108 +25,130 @@ const captureMcpError = (error: unknown, errorType: string, span?: Span) => {
   } catch {}
 };
 
-const sessionAttrs = (sessionId?: string) => (sessionId ? { "mcp.session.id": sessionId } : {});
-
 const argumentAttrs = (args?: Record<string, unknown>) => {
   if (!args) return {};
-  return Object.fromEntries(
-    Object.entries(args).map(([k, v]) => [`mcp.request.argument.${k}`, String(v)]),
-  );
+  const names = Object.keys(args).sort();
+
+  return {
+    "mcp.request.argument_count": names.length,
+    "mcp.request.argument_names": names.join(","),
+  };
 };
 
-const setToolResultAttrs = (span: Span, result: unknown) => {
-  try {
-    if (!result || typeof result !== "object") return;
-    const r = result as Record<string, unknown>;
+const annotateToolResult = (result: unknown) => {
+  if (!result || typeof result !== "object") return Effect.void;
+  const record = result as Record<string, unknown>;
 
-    if (typeof r.isError === "boolean") {
-      span.setAttribute("mcp.tool.result.is_error", r.isError);
-      if (r.isError) {
-        span.setStatus({ code: 2 /* SPAN_STATUS_ERROR */, message: "internal_error" });
-      }
-    }
+  return Effect.gen(function* () {
+    yield* Effect.annotateCurrentSpan({
+      ...(typeof record.isError === "boolean"
+        ? { "mcp.tool.result.is_error": record.isError }
+        : {}),
+      ...(Array.isArray(record.content)
+        ? { "mcp.tool.result.content_count": record.content.length }
+        : {}),
+    });
 
-    if (Array.isArray(r.content)) {
-      span.setAttribute("mcp.tool.result.content_count", r.content.length);
+    if (record.isError === true) {
+      yield* Tracer.currentOtelSpan.pipe(
+        Effect.flatMap((span) =>
+          Effect.sync(() =>
+            span.setStatus({ code: SpanStatusCode.ERROR, message: "mcp_error_result" }),
+          ),
+        ),
+        Effect.catchAll(() => Effect.void),
+      );
     }
-  } catch {}
+  });
+};
+
+interface McpOperationOptions<A> {
+  readonly attributes: Readonly<Record<string, unknown>>;
+  readonly errorType: string;
+  readonly name: string;
+  readonly next: () => Promise<A>;
+  readonly onSuccess?: (result: A) => Effect.Effect<void>;
+}
+
+class McpOperationError extends Schema.TaggedError<McpOperationError>()("McpOperationError", {
+  cause: Schema.Unknown,
+}) {}
+
+const runMcpOperation = async <A>({
+  attributes,
+  errorType,
+  name,
+  next,
+  onSuccess,
+}: McpOperationOptions<A>) => {
+  const exit = await Effect.tryPromise({
+    try: next,
+    catch: (cause) => new McpOperationError({ cause }),
+  }).pipe(
+    Effect.tap((result) => (onSuccess ? onSuccess(result) : Effect.void)),
+    Effect.tapError(({ cause }) => Effect.sync(() => captureMcpError(cause, errorType))),
+    Effect.withSpan(name, {
+      attributes,
+      kind: "server",
+      root: true,
+    }),
+    Effect.exit,
+    ReintersectRuntime.runPromise,
+  );
+
+  if (Exit.isSuccess(exit)) return exit.value;
+
+  const originalError = Cause.failureOption(exit.cause).pipe(
+    Option.filter((error): error is McpOperationError => error._tag === "McpOperationError"),
+    Option.map((error) => error.cause),
+  );
+
+  throw Option.getOrElse(originalError, () => Cause.squash(exit.cause));
 };
 
 server.use("mcp:tools/call", async (ctx, next) => {
   const { name: toolName } = ctx.params;
 
-  return await startSpan(
-    {
-      op: "mcp.server",
-      name: `tools/call ${toolName}`,
-      attributes: {
-        "mcp.method.name": "tools/call",
-        "mcp.tool.name": toolName,
-        ...SERVER_ATTRS,
-        ...argumentAttrs(ctx.params.arguments),
-        ...sessionAttrs(ctx.session?.sessionId),
-      },
+  return await runMcpOperation({
+    attributes: {
+      "mcp.method.name": "tools/call",
+      "mcp.tool.name": toolName,
+      ...SERVER_ATTRS,
+      ...argumentAttrs(ctx.params.arguments),
     },
-    async (span) => {
-      try {
-        const result = await next();
-        setToolResultAttrs(span, result);
-        return result;
-      } catch (error) {
-        captureMcpError(error, "tool_execution", span);
-        throw error;
-      }
-    },
-  );
+    errorType: "tool_execution",
+    name: `mcp.tools.call ${toolName}`,
+    next,
+    onSuccess: annotateToolResult,
+  });
 });
 
-server.use("mcp:resources/read", async (ctx, next) => {
-  const { uri } = ctx.params;
-
-  return await startSpan(
-    {
-      op: "mcp.server",
-      name: `resources/read ${uri}`,
+server.use(
+  "mcp:resources/read",
+  async (_ctx, next) =>
+    await runMcpOperation({
       attributes: {
         "mcp.method.name": "resources/read",
-        "mcp.resource.uri": uri,
         ...SERVER_ATTRS,
-        ...sessionAttrs(ctx.session?.sessionId),
       },
-    },
-    async (span) => {
-      try {
-        return await next();
-      } catch (error) {
-        captureMcpError(error, "resource_operation", span);
-        throw error;
-      }
-    },
-  );
-});
+      errorType: "resource_operation",
+      name: "mcp.resources.read",
+      next,
+    }),
+);
 
 server.use("mcp:prompts/get", async (ctx, next) => {
   const { name: promptName } = ctx.params;
 
-  return await startSpan(
-    {
-      op: "mcp.server",
-      name: `prompts/get ${promptName}`,
-      attributes: {
-        "mcp.method.name": "prompts/get",
-        "mcp.prompt.name": promptName,
-        ...SERVER_ATTRS,
-        ...argumentAttrs(ctx.params.arguments),
-        ...sessionAttrs(ctx.session?.sessionId),
-      },
+  return await runMcpOperation({
+    attributes: {
+      "mcp.method.name": "prompts/get",
+      "mcp.prompt.name": promptName,
+      ...SERVER_ATTRS,
+      ...argumentAttrs(ctx.params.arguments),
     },
-    async (span) => {
-      try {
-        return await next();
-      } catch (error) {
-        captureMcpError(error, "prompt_execution", span);
-        throw error;
-      }
-    },
-  );
+    errorType: "prompt_execution",
+    name: `mcp.prompts.get ${promptName}`,
+    next,
+  });
 });

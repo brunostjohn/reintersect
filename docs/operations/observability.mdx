@@ -3,18 +3,36 @@ title: "Observability"
 description: "Sentry, Axiom, OpenTelemetry, PostHog, logging, and proxy behavior across Reintersect."
 ---
 
-Reintersect uses Sentry for errors/performance/replays/source maps, Axiom for OTel traces and Pino logs, and PostHog for product analytics.
+Reintersect uses Sentry for errors/performance/replays/source maps, Axiom for OTel traces and structured logs, and PostHog for product analytics.
 
 ## Axiom datasets
 
 | Dataset | Kind | Service name |
 | --- | --- | --- |
-| `dev-reintersect-backend` / `production-reintersect-backend` | OTel traces | `reintersect-backend` |
-| `dev-reintersect-worker` / `production-reintersect-worker` | OTel traces | `reintersect-background-jobs` |
-| `dev-reintersect-mcp` | OTel traces | `reintersect-mcp` |
-| `production-reintersect-mcp` | events | Pino logs only |
+| `dev-reintersect-backend` / `production-reintersect-backend` | OTel traces and structured logs | `reintersect-backend` |
+| `dev-reintersect-worker` / `production-reintersect-worker` | OTel traces and structured logs | `reintersect-background-jobs` |
+| `dev-reintersect-mcp` / `production-reintersect-mcp` | OTel traces and structured logs | `reintersect-mcp` |
 
-Backend, worker, and MCP export traces to `https://api.axiom.co/v1/traces` with `AXIOM_TOKEN` and `AXIOM_DATASET`. Pino logs use `@axiomhq/pino` transports.
+Backend, worker, and MCP export traces to `https://api.axiom.co/v1/traces` with `AXIOM_TOKEN` and `AXIOM_DATASET`. Structured application logs use `@axiomhq/logging` transports and carry the active `trace_id` and `span_id` when one is available.
+
+## Export routing
+
+| Runtime | Trace destinations | Remote error events |
+| --- | --- | --- |
+| Tests and Playwright | No network exporter | Disabled |
+| `APP_STAGE=local-dev` | Local OTLP HTTP collector only | Sentry |
+| Deployed development/staging | Axiom and Sentry | Sentry |
+| Production | Axiom and Sentry | Sentry |
+
+The local OTLP exporter uses the OpenTelemetry default `http://localhost:4318/v1/traces`; `compose.yml` exposes Jaeger there and its UI at `http://localhost:16686`. Local development sends traces only to Jaeger and keeps logs local, while still reporting Sentry error events through the configured `SENTRY_DSN`.
+
+Each server process registers one global OpenTelemetry provider. Effect, automatic instrumentation, and Sentry-created spans use that provider, so deployed spans are exported with identical trace and span IDs to Axiom and Sentry. In deployed environments, the provider uses Sentry's sampler, context manager, propagator, span processor, and event-context hook so Sentry errors retain their active trace link. Local development uses the standard async context manager and Jaeger exporter instead. Do not create a second tracer provider in an application entrypoint.
+
+## Telemetry privacy
+
+The server loggers sanitize structured values before they reach Axiom or local console output: credential-like fields, emails, OTPs, URLs, document and prompt payloads, and nested arbitrary data are redacted or bounded. Use stable IDs, counts, lengths, and safe status fields in logs and span annotations.
+
+AI telemetry must keep `recordInputs` and `recordOutputs` set to `false`. Do not put AI prompts, generated text, HTTP request bodies, signed URLs, or complete MCP results in spans or logs.
 
 ## Sentry projects
 
@@ -66,4 +84,4 @@ BullMQ deliveries follow the same lifecycle rule. Each registered job, notificat
 
 ## MCP instrumentation
 
-`apps/mcp/src/lib/sentryMcpMiddleware.ts` wraps MCP tool/resource/prompt calls in spans and annotates method, tool, resource, prompt, session, request args, result error state, and result content counts.
+`apps/mcp/src/lib/sentryMcpMiddleware.ts` wraps MCP tool/resource/prompt calls in Effect-owned root spans. It records stable method and operation names, argument names/counts, result error state, and result content counts. It does not record session IDs, argument values, resource URIs, or result content. MCP error responses explicitly close their root span with error status even though the protocol returns a successful transport response.

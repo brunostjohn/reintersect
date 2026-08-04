@@ -18,7 +18,7 @@ const hasAccessToMessage = Effect.fn("files.hasAccessToMessage")(function* ({
       },
     })
     .pipe(
-      Effect.tapError((e) => Effect.annotateCurrentSpan({ prismaError: e })),
+      Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
       Effect.mapError(() => new GenericError({ message: "Internal server error" })),
       Effect.filterOrFail(
         (message) => !!message,
@@ -43,7 +43,7 @@ const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({
       include: { team: true },
     })
     .pipe(
-      Effect.tapError((e) => Effect.annotateCurrentSpan({ prismaError: e })),
+      Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
       Effect.mapError(() => new GenericError({ message: "Internal server error" })),
       Effect.filterOrFail(
         (p) => !!p,
@@ -60,7 +60,7 @@ const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({
       },
     })
     .pipe(
-      Effect.tapError((e) => Effect.annotateCurrentSpan({ prismaError: e })),
+      Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
       Effect.mapError(() => new GenericError({ message: "Internal server error" })),
       Effect.filterOrFail(
         (teamMember) => !!teamMember,
@@ -84,7 +84,7 @@ const hasAccessToComment = Effect.fn("files.hasAccessToComment")(function* ({
       where: { id: id },
     })
     .pipe(
-      Effect.tapError((e) => Effect.annotateCurrentSpan({ prismaError: e })),
+      Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
       Effect.mapError(() => new GenericError({ message: "Internal server error" })),
       Effect.filterOrFail(
         (c) => !!c,
@@ -114,7 +114,7 @@ export const hasAccessToFile = Effect.fn("files.hasAccessToFile")(function* ({
       where: { id: fileId },
     })
     .pipe(
-      Effect.tapError((e) => Effect.annotateCurrentSpan({ prismaError: e })),
+      Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
       Effect.mapError(() => new GenericError({ message: "Internal server error" })),
       Effect.filterOrFail(
         (f) => !!f,
@@ -122,7 +122,11 @@ export const hasAccessToFile = Effect.fn("files.hasAccessToFile")(function* ({
       ),
     );
 
-  yield* Effect.annotateCurrentSpan({ file });
+  yield* Effect.annotateCurrentSpan({
+    "file.id": file.id,
+    "file.status": file.status,
+    "file.upload_location": file.uploadLocation ?? "unassociated",
+  });
 
   if (file.status !== "Uploaded") {
     return yield* Effect.fail(new NotFoundError({ message: "File not found" }));

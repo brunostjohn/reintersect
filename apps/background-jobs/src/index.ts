@@ -70,6 +70,8 @@ const RetoolRpcLive = Layer.mergeAll(
   AcceptFromWaitlist.layer,
 );
 
+const minimumLogLevel = process.env.IN_PLAYWRIGHT ? LogLevel.Warning : LogLevel.Trace;
+
 const AllLive = Layer.mergeAll(
   JobsLive,
   NotificationsLive,
@@ -79,7 +81,7 @@ const AllLive = Layer.mergeAll(
 
 AllLive.pipe(
   Layer.launch,
-  Logger.withMinimumLogLevel(LogLevel.Trace),
+  Logger.withMinimumLogLevel(minimumLogLevel),
   Effect.provide(Reactivity.layer),
   Effect.scoped,
   BunRuntime.runMain,

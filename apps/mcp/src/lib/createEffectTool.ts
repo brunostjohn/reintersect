@@ -1,5 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: any is valid in some generics */
 
+import type { Effect } from "effect";
 import type { CallToolResult } from "mcp-use";
 import type {
   EnhancedToolContext,
@@ -9,10 +10,9 @@ import type {
   TypedCallToolResult,
 } from "mcp-use/server";
 import type { HasOAuth } from "@/lib/types";
-import { captureException } from "@sentry/node";
-import { Effect } from "effect";
+import { extractError } from "@reintersect/effect/utils";
 import { error } from "mcp-use/server";
-import { log } from "@/log";
+import { withEffectMcpTelemetry } from "@/lib/effectMcpTelemetry";
 import { type LayersProvidedByRuntimeLive, ReintersectRuntime } from "@/runtime";
 import { server } from "@/server";
 
@@ -49,38 +49,26 @@ export const createEffectTool = <
     callback
       ? async (params, ctx) => {
           try {
-            let defect: unknown;
             const result = await callback(params, ctx).pipe(
-              Effect.catchAllDefect((d) =>
-                Effect.gen(function* () {
-                  yield* Effect.logError(d);
-                  defect = d;
-                }),
-              ),
+              withEffectMcpTelemetry({
+                errorType: "tool_execution",
+                operationName: toolDefinition.name,
+                spanName: `mcp.tool ${toolDefinition.name}`,
+                spanOp: "mcp.tool",
+              }),
               ReintersectRuntime.runPromise,
             );
-            if (defect) {
-              throw defect;
-            }
             if (!result) {
               throw new Error("No result from tool");
             }
             return result;
           } catch (eUntyped) {
-            const e = eUntyped as Errors;
+            const e = extractError(eUntyped) as Errors;
             const userMessage =
               e && typeof e === "object" && "userMessage" in e && typeof e.userMessage === "string"
                 ? e.userMessage
                 : "Unknown error";
 
-            log.error(`Error in Effect tool ${toolDefinition.name}`, { error: e });
-            captureException(eUntyped, {
-              mechanism: {
-                type: "mcp_server",
-                handled: true,
-                data: { error_type: "tool_execution", tool_name: toolDefinition.name },
-              },
-            });
             return error(userMessage ?? "Unknown error");
           }
         }

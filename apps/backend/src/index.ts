@@ -191,9 +191,14 @@ const LayersLive = Layer.mergeAll(
 
 const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(Layer.provide(LayersLive));
 
+const minimumLogLevel = () => {
+  if (process.env.IN_PLAYWRIGHT) return LogLevel.Warning;
+  return dev ? LogLevel.Trace : LogLevel.Info;
+};
+
 MainRunnable.pipe(
   Layer.launch,
-  dev ? Logger.withMinimumLogLevel(LogLevel.Trace) : Effect.map((n) => n),
+  Logger.withMinimumLogLevel(minimumLogLevel()),
   Effect.scoped,
   Effect.onError((e) => Effect.sync(() => captureException(e))),
   BunRuntime.runMain,

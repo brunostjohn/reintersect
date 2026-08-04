@@ -136,7 +136,7 @@ export class FetchHttpClient implements HttpClientInterface {
     timeout: number,
   ): Promise<Stripe.HttpClientResponse> {
     // @ts-expect-error - some weird shit but it works so whatever
-    return await startSpan({ op: "http.client", name: `${method} ${path}` }, async (span) => {
+    return await startSpan({ op: "http.client", name: `${method} stripe` }, async (span) => {
       const isInsecureConnection = protocol === "http";
 
       const url = new URL(path, `${isInsecureConnection ? "http" : "https"}://${host}`);

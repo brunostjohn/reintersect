@@ -28,7 +28,6 @@ export const waitlistPlugin = () =>
           await startSpan({ op: "auth.waitlist.add", name: "addToWaitlist" }, async (span) => {
             const normalizedEmail = ctx.body.email.toLowerCase();
 
-            span.setAttribute("email", normalizedEmail);
             span.setAttribute("waitlist.disabled", env.DISABLE_WAITLIST);
 
             try {
@@ -103,7 +102,7 @@ export const waitlistPlugin = () =>
               };
             } catch (error) {
               span.setAttribute("error", true);
-              log.error("Failed to add email to waitlist", { error, email: normalizedEmail });
+              log.error("Failed to add email to waitlist");
               captureException(error);
 
               throw new APIError("INTERNAL_SERVER_ERROR", {

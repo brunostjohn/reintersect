@@ -16,14 +16,19 @@ const MAX_STRING_LENGTH = 512;
 const SENSITIVE_KEY =
   /authorization|cookie|secret|password|api.?key|access.?token|refresh.?token|document|prompt|payload|content|body|input|output|email|otp|url|link|(^|[._-])user([._-]|$)/i;
 
-const redactString = (value: string) => {
-  const redacted = value
-    .replace(/Bearer\s+\S+/gi, "Bearer [Redacted]")
-    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[Redacted email]")
-    .replace(/https?:\/\/\S+/gi, "[Redacted URL]")
-    .replace(/\b\d{6}\b/g, "[Redacted code]");
+const redactString = (value: unknown) => {
+  try {
+    const text = typeof value === "string" ? value : String(value);
+    const redacted = text
+      .replace(/Bearer\s+\S+/gi, "Bearer [Redacted]")
+      .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[Redacted email]")
+      .replace(/https?:\/\/\S+/gi, "[Redacted URL]")
+      .replace(/\b\d{6}\b/g, "[Redacted code]");
 
-  return redacted.slice(0, MAX_STRING_LENGTH) + (redacted.length > MAX_STRING_LENGTH ? "…" : "");
+    return redacted.slice(0, MAX_STRING_LENGTH) + (redacted.length > MAX_STRING_LENGTH ? "…" : "");
+  } catch {
+    return "[Unserializable]";
+  }
 };
 
 export const sanitizeTelemetryValue = (value: unknown, key = "", depth = 0): unknown => {

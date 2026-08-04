@@ -55,7 +55,7 @@ export const GetConversationReplies = createEffectTool(
       },
     });
 
-    yield* Effect.annotateCurrentSpan({ circle });
+    yield* Effect.annotateCurrentSpan({ circleId: circle.id });
 
     const conversation = yield* db.teamMessageBoardPost.findUniqueOrThrow({
       where: {

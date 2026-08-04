@@ -218,7 +218,7 @@ export const auth = betterAuth({
         };
       } catch (error) {
         captureException(error);
-        log.error("Failed to get member in customSession", { error, orgId, userId: user.id });
+        log.error("Failed to get member in customSession", { orgId, userId: user.id });
 
         const firstName =
           "firstName" in user && typeof user.firstName === "string" ? user.firstName : null;
@@ -242,9 +242,7 @@ export const auth = betterAuth({
         afterCreateOrganization: async ({ organization, member, user }) =>
           startSpan({ op: "auth.hooks.organisation", name: "afterCreate" }, async (span) => {
             span.setAttribute("organization.id", organization.id);
-            span.setAttribute("organization.name", organization.name);
             span.setAttribute("user.id", user.id);
-            span.setAttribute("user.email", user.email);
             span.setAttribute("member.id", member.id);
             span.setAttribute("member.role", member.role);
             span.setAttribute("member.organizationId", member.organizationId);
@@ -285,8 +283,6 @@ export const auth = betterAuth({
             });
 
             span.setAttribute("stripe.customer.id", customer.id);
-            if (customer.email) span.setAttribute("stripe.customer.email", customer.email);
-            if (customer.name) span.setAttribute("stripe.customer.name", customer.name);
             span.setAttribute("subscription.trial_start", trialStart.toISOString());
             span.setAttribute("subscription.trial_end", trialEnd.toISOString());
 
@@ -348,10 +344,8 @@ export const auth = betterAuth({
         Effect.gen(function* () {
           if (dev) {
             yield* Effect.log("Skipping sending org invite email to dev user", {
-              email,
-              organization,
-              id,
-              link: `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`,
+              invitationId: id,
+              organizationId: organization.id,
             });
             return;
           }
@@ -438,7 +432,11 @@ export const auth = betterAuth({
             });
 
             if (!org) {
-              log.warn("User not found in organization", { user, referenceId, action });
+              log.warn("User not found in organization", {
+                action,
+                referenceId,
+                userId: user.id,
+              });
               return false;
             }
 
@@ -495,7 +493,7 @@ export const auth = betterAuth({
       sendVerificationOTP: async ({ email, otp, type }) => {
         addBreadcrumb({
           message: "Sending verification OTP",
-          data: { email, otp, type },
+          data: { type },
         });
 
         const existingUser = await drizzle.query.User.findFirst({
@@ -504,7 +502,7 @@ export const auth = betterAuth({
 
         if (!existingUser) {
           if (env.DISABLE_WAITLIST) {
-            log.debug("Allowing new user because waitlist is disabled", { email, type });
+            log.debug("Allowing new user because waitlist is disabled", { type });
           } else {
             const [waitlist] = await drizzle
               .select()
@@ -521,11 +519,7 @@ export const auth = betterAuth({
             if (!(waitlist?.accepted || invite)) {
               log.debug(
                 "Rejecting user who doesn't already exist, and is not accepted or invited",
-                {
-                  email,
-                  otp,
-                  type,
-                },
+                { type },
               );
               throw new APIError("FORBIDDEN", {
                 message: "You are not allowed to sign in",
@@ -536,11 +530,7 @@ export const auth = betterAuth({
 
         await Effect.gen(function* () {
           if (dev) {
-            yield* Effect.log("Skipping sending verification OTP to dev user", {
-              email,
-              otp,
-              type,
-            });
+            yield* Effect.log("Skipping sending verification OTP to dev user", { type });
             return;
           }
 
@@ -557,7 +547,7 @@ export const auth = betterAuth({
         }).pipe(
           Effect.onError((error) =>
             Effect.gen(function* () {
-              yield* Effect.logError(`Failed to send verification OTP to ${email}`, {
+              yield* Effect.logError("Failed to send verification OTP", {
                 cause: error,
               });
               yield* Effect.sync(() => captureException(error));
@@ -565,7 +555,7 @@ export const auth = betterAuth({
           ),
           Effect.catchAll((e) =>
             Effect.gen(function* () {
-              yield* Effect.logError(`Failed to send verification OTP to ${email}`, {
+              yield* Effect.logError("Failed to send verification OTP", {
                 cause: e,
               });
               yield* Effect.sync(() => captureException(e));
@@ -622,9 +612,9 @@ export const auth = betterAuth({
     },
   },
   onAPIError: {
-    onError: (error, ctx) => {
+    onError: (error, _ctx) => {
       captureException(error);
-      log.error("An auth error occurred", { error });
+      log.error("An auth error occurred");
     },
   },
   logger: {
@@ -645,7 +635,6 @@ export const auth = betterAuth({
         after: async (user) =>
           startSpan({ op: "auth.hooks.user", name: "create" }, async (span) => {
             span.setAttribute("user.id", user.id);
-            span.setAttribute("user.email", user.email);
 
             await scheduleSignupMarketing(user);
           }),
@@ -729,8 +718,7 @@ export const auth = betterAuth({
           } catch (error) {
             captureException(error);
             log.error("Failed to set last organization in middleware hook", {
-              error,
-              body: ctx.body,
+              path: ctx.path,
             });
             return ctx.context.returned;
           }
@@ -760,7 +748,7 @@ export const auth = betterAuth({
           }
         } catch (error) {
           captureException(error);
-          log.error("Failed to get user image in provideImage hook", { error });
+          log.error("Failed to get user image in provideImage hook");
           throw error;
         }
 

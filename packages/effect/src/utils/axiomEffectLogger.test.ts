@@ -57,6 +57,28 @@ describe("makeAxiomEffectLogger", () => {
     );
   });
 
+  test("handles errors with non-string messages", () => {
+    const error = new Error();
+    Object.defineProperty(error, "message", { value: { reason: "unexpected" } });
+
+    expect(sanitizeTelemetryValue(error)).toEqual({
+      error_message: "[object Object]",
+      error_name: "Error",
+    });
+  });
+
+  test("does not throw when an error message cannot be stringified", () => {
+    const error = new Error();
+    Object.defineProperty(error, "message", {
+      value: { toString: () => ({}) },
+    });
+
+    expect(sanitizeTelemetryValue(error)).toEqual({
+      error_message: "[Unserializable]",
+      error_name: "Error",
+    });
+  });
+
   test("does not let unserializable telemetry values break logging", () => {
     const value = Object.defineProperty({}, "unsafe", {
       enumerable: true,

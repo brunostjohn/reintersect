@@ -36,7 +36,8 @@ export const getFile = async <K extends string | undefined | null>({
         },
       );
 
-      span.setAttribute("s3.signed_url", signedUrl);
+      span.setAttribute("cdn.name", cdn);
+      span.setAttribute("url.expires_in_seconds", expireIn);
 
       return signedUrl as K extends string ? string : undefined;
     },

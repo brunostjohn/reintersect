@@ -47,7 +47,7 @@ export const GetConversationContents = createEffectTool(
       },
     });
 
-    yield* Effect.annotateCurrentSpan({ circle });
+    yield* Effect.annotateCurrentSpan({ circleId: circle.id });
 
     const { author, title, content, createdAt, commentCount } = yield* db.teamMessageBoardPost
       .findUniqueOrThrow({

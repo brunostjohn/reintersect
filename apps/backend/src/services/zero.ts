@@ -93,7 +93,12 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
           return result;
         }).pipe(
           Effect.withSpan("zero.handleMutateRequest"),
-          Effect.tap(() => Effect.annotateCurrentSpan({ recordParams: query })),
+          Effect.tap(() =>
+            Effect.annotateCurrentSpan({
+              "zero.app_id": query.appID,
+              "zero.schema": query.schema,
+            }),
+          ),
         ),
       handleQueryRequest: (json: unknown, ctx: DefaultContext) =>
         Effect.tryPromise({

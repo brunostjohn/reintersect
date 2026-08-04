@@ -5,16 +5,22 @@ import { env } from "#env";
 
 export const intercom = new IntercomClient({
   token: env.INTERCOM_API_SECRET,
-  fetcher: async <R = unknown>(args: Fetcher.Args) =>
-    startSpan({ op: "http.client", name: `${args.method} ${args.url}` }, async (span) => {
+  fetcher: async <R = unknown>(args: Fetcher.Args) => {
+    const url = new URL(args.url);
+
+    return await startSpan({ op: "http.client", name: `${args.method} intercom` }, async (span) => {
       span.setAttribute("http.request.method", args.method);
-      span.setAttribute("server.address", args.url);
-      span.setAttribute("external.service", "intercom");
+      span.setAttributes({
+        "external.service": "intercom",
+        "server.address": url.hostname,
+        ...(url.port ? { "server.port": Number(url.port) } : {}),
+      });
 
       const resp = await fetcherImpl<R>(args);
 
       span.setAttribute("http.response.status_code", resp.ok ? 200 : 500);
 
       return resp;
-    }),
+    });
+  },
 });

@@ -2,7 +2,7 @@ import type { ReadResourceResult } from "@modelcontextprotocol/sdk/types";
 import type { Effect } from "effect";
 import type { CallToolResult } from "mcp-use";
 import type { HasOAuth } from "@/lib/types";
-import { captureException } from "@sentry/node";
+import { extractError } from "@reintersect/effect/utils";
 import {
   type EnhancedResourceContext,
   error,
@@ -13,7 +13,7 @@ import {
   type ResourceTemplateDefinitionWithoutCallback,
   type TypedCallToolResult,
 } from "mcp-use/server";
-import { log } from "@/log";
+import { withEffectMcpTelemetry } from "@/lib/effectMcpTelemetry";
 import { type LayersProvidedByRuntimeLive, ReintersectRuntime } from "@/runtime";
 import { server } from "@/server";
 
@@ -70,22 +70,22 @@ export const createEffectResourceTemplate = <
     callback
       ? async (uri, params, ctx) => {
           try {
-            const result = await callback(uri, params, ctx).pipe(ReintersectRuntime.runPromise);
+            const result = await callback(uri, params, ctx).pipe(
+              withEffectMcpTelemetry({
+                errorType: "resource_operation",
+                operationName: templateDefinition.name,
+                spanName: `mcp.resource ${templateDefinition.name}`,
+                spanOp: "mcp.resource",
+              }),
+              ReintersectRuntime.runPromise,
+            );
             return result;
           } catch (eUntyped) {
-            const e = eUntyped as Errors;
+            const e = extractError(eUntyped) as Errors;
             const userMessage =
               e && typeof e === "object" && "userMessage" in e && typeof e.userMessage === "string"
                 ? e.userMessage
                 : "Unknown error";
-            log.error(`Error in Effect resource template ${templateDefinition.name}`, { error: e });
-            captureException(eUntyped, {
-              mechanism: {
-                type: "mcp_server",
-                handled: true,
-                data: { error_type: "resource_operation", resource_name: templateDefinition.name },
-              },
-            });
             return error(userMessage ?? "Unknown error");
           }
         }
