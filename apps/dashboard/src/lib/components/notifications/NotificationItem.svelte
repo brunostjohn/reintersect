@@ -22,6 +22,7 @@
   import { getNotificationDayKey } from "$lib/components/notifications/dateGrouping";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
   import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
+  import ReplyAuthorAvatars from "$lib/components/notifications/ReplyAuthorAvatars.svelte";
   import { useNotificationTargetPrefetch } from "$lib/components/notifications/useNotificationTargetPrefetch.svelte";
   import { useZero } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
@@ -113,43 +114,10 @@
         >
           <div class="relative">
             {#if notificationVisual.replyAuthors.length > 1}
-              <div
-                class="relative grid aspect-square h-10 min-h-10 w-10 min-w-10 grid-cols-2 grid-rows-2 xl:h-12 xl:min-h-12 xl:w-12 xl:min-w-12"
-              >
-                {#each notificationVisual.replyAuthors.slice(0, 3) as author, index (author.id)}
-                  <FacehashAvatar
-                    id={author.id}
-                    name={author.name}
-                    imageUrl={author.avatar}
-                    class={cn("col-span-1 row-span-1 size-full rounded-none", {
-                      "rounded-tl-md": index === 0,
-                      "rounded-bl-md": index === 2,
-                      "rounded-tr-md": index === 1,
-                    })}
-                  />
-                {/each}
-                {#if notificationVisual.replyAuthors.length === 3 || notificationVisual.replyAuthors.length === 2}
-                  <div
-                    class="row-span-1 flex items-center justify-center bg-muted text-center"
-                    class:col-span-2={notificationVisual.replyAuthors.length === 2}
-                    class:col-span-1={notificationVisual.replyAuthors.length === 3}
-                    class:aspect-square={notificationVisual.replyAuthors.length === 3}
-                    class:rounded-br-md={notificationVisual.replyAuthors.length === 3}
-                    class:rounded-b-md={notificationVisual.replyAuthors.length === 2}
-                  >
-                    <p class="mt-[0px] text-[0.5rem]"><MessageCircleReply class="size-3" /></p>
-                  </div>
-                {/if}
-                {#if notificationVisual.replyAuthors.length > 3}
-                  <div
-                    class="col-span-1 row-span-1 flex aspect-square items-center justify-center rounded-br-md bg-muted text-center"
-                  >
-                    <p class="mt-[1px] text-[0.5rem]">
-                      +{notificationVisual.replyAuthors.length - 3}
-                    </p>
-                  </div>
-                {/if}
-              </div>
+              <ReplyAuthorAvatars
+                authors={notificationVisual.replyAuthors}
+                class="h-10 min-h-10 w-10 min-w-10 xl:h-12 xl:min-h-12 xl:w-12 xl:min-w-12"
+              />
             {:else if notificationVisual.notificationAvatar || primaryReplyAuthor}
               {#if primaryReplyAuthor}
                 <FacehashAvatar
@@ -159,7 +127,6 @@
                   class="size-10 min-h-10 min-w-10 xl:size-12 xl:min-h-12 xl:min-w-12"
                 />
               {:else if notificationVisual.notificationAvatar}
-                <!-- svelte-ignore a11y_missing_attribute -->
                 <img
                   alt="Profile"
                   src={notificationVisual.notificationAvatar}

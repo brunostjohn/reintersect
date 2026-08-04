@@ -1,0 +1,33 @@
+import { describe, expect, it } from "@effect/vitest";
+import { S3TestLayer } from "@reintersect/effect/test";
+import { Effect } from "effect";
+import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
+
+describe("resolveReplyNotificationAuthors", () => {
+  it.effect("deduplicates non-consecutive authors and orders them by reply count", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* resolveReplyNotificationAuthors([
+          { firstName: "Ada", id: "member-1", image: "ada.png" },
+          { firstName: "Grace", id: "member-2", image: null },
+          { firstName: "Ada", id: "member-1", image: "ada.png" },
+          { firstName: "Linus", id: "member-3", image: "linus.png" },
+          { firstName: "Grace", id: "member-2", image: null },
+          { firstName: "Ada", id: "member-1", image: "ada.png" },
+        ]),
+      ).toEqual([
+        {
+          firstName: "Ada",
+          avatar: "https://apollo.cdn.reintersect.com/ada.png",
+          id: "member-1",
+        },
+        { firstName: "Grace", avatar: undefined, id: "member-2" },
+        {
+          firstName: "Linus",
+          avatar: "https://apollo.cdn.reintersect.com/linus.png",
+          id: "member-3",
+        },
+      ]);
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+});

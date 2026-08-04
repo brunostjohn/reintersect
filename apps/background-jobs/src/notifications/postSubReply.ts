@@ -8,6 +8,7 @@ import { Array, Duration, Effect, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
 import { generateHeading } from "#notifications/postReply.utils";
 import { summarizeSubReplies } from "#notifications/postSubReply.utils";
+import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
 import { NotificationKeys } from "#notifications/utils";
 
 export const PostSubReplyNotification = createNotification({
@@ -164,7 +165,6 @@ export const PostSubReplyNotification = createNotification({
     eventIdx,
   ) {
     const db = yield* PrismaService;
-    const { getFileIfKey } = yield* S3Service;
 
     yield* Effect.logDebug({ repliesToId, eventIdx }, "Creating digested post reply notification");
 
@@ -250,10 +250,17 @@ export const PostSubReplyNotification = createNotification({
     });
 
     const heading = generateHeading(repliesCleanedUp.map(({ author }) => author));
+    const replyAuthors = yield* resolveReplyNotificationAuthors(
+      pipe(
+        repliesCleanedUp,
+        Array.map(({ author }) => author),
+      ),
+    );
 
     return {
       subject: `${heading} replied to your comment.`,
       body: summary,
+      avatar: replyAuthors[0]?.avatar,
       tags: ["circles", "posts"],
       redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
       // Can't directly delete by sub-reply here because it's a digested notification,
@@ -269,25 +276,7 @@ export const PostSubReplyNotification = createNotification({
         workflowVariant: "multiple",
         tags: ["circles", "posts"],
         postId: post.id,
-        replyAuthor: yield* pipe(
-          repliesCleanedUp,
-          Array.map(
-            Effect.fn(function* ({ author }) {
-              return {
-                firstName: author.firstName ?? "",
-                avatar: yield* getFileIfKey({ key: author.image }),
-                id: author.id,
-              };
-            }),
-          ),
-          Effect.all,
-          Effect.andThen((self) =>
-            Array.filter(
-              self,
-              (author, index) => self.findIndex((t) => t.id === author.id) === index,
-            ),
-          ),
-        ),
+        replyAuthor: replyAuthors,
       },
     };
   }),
