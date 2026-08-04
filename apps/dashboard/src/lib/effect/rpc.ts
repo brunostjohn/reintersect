@@ -3,6 +3,7 @@ import { RpcClient, RpcSerialization } from "@effect/rpc";
 import {
   InviteRPC,
   MemberRPC,
+  ModelRPC,
   NotificationsRPC,
   OrganisationRPC,
   PushRPC,
@@ -55,6 +56,14 @@ export class OrganisationRPCClient extends Effect.Service<OrganisationRPCClient>
   },
 ) {}
 
+export class ModelRPCClient extends Effect.Service<ModelRPCClient>()(
+  "@reintersect/backend/client/ModelRPCClient",
+  {
+    scoped: RpcClient.make(ModelRPC),
+    dependencies: [httpProtocol("/rpc/model")],
+  },
+) {}
+
 export class NotificationsRPCClient extends AtomRpc.Tag<NotificationsRPCClient>()(
   "@reintersect/dashboard/effect/rpc/NotificationsRPCClient",
   {
@@ -85,4 +94,5 @@ export const RPCClient = Layer.mergeAll(
   MemberRPCClient.Default,
   OrganisationRPCClient.Default,
   PushRPCClient.Default,
+  ModelRPCClient.Default,
 );

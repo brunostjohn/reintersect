@@ -21,6 +21,7 @@ import {
   Resend,
   S3Service,
   Stripe,
+  UserModelCredentials,
   WaitTokens,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
@@ -51,6 +52,7 @@ import {
   InviteRPCLive,
   MemberApiLive,
   MemberRPCLive,
+  ModelRPCLive,
   NotificationRPCLive,
   OAuthAuthorizationServer,
   OAuthProtectedResource,
@@ -90,6 +92,7 @@ const RPCLayer = AllRPCs.pipe(
       NotificationRPCLive,
       RealtimeActivityRPCLive,
       PushRPCLive,
+      ModelRPCLive,
       AuthRpcMiddlewareLive,
       OrgRpcMiddlewareLive,
       PaidRpcMiddlewareLive,
@@ -187,6 +190,9 @@ const LayersLive = Layer.mergeAll(
   LoopsLayer,
   AttioService.Default,
   MarketingLayer,
+  UserModelCredentials.Live.pipe(
+    Layer.provide(Layer.mergeAll(RedisClientService.Default, PrismaLayer, FetchHttpClient.layer)),
+  ),
 );
 
 const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(Layer.provide(LayersLive));

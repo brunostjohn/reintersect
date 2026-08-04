@@ -11,7 +11,9 @@ import {
 import {
   ActivityStateSchema,
   ActivityStreamEventSchema,
+  ModelProviderSchema,
   NotificationStreamEventSchema,
+  PKCESchema,
   TypingScopeSchema,
 } from "@reintersect/effect/schema";
 import { Layer, Schema } from "effect";
@@ -281,12 +283,28 @@ export class PushRPC extends RpcGroup.make(
     error: DbError,
   }),
 ).middleware(AuthRpcMiddleware) {}
-
-const PushHttpProtocol = RpcServer.layerHttpRouter({
-  path: "/rpc/push",
-  group: PushRPC,
-  protocol: "http",
-}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+export class ModelRPC extends RpcGroup.make(
+  Rpc.make("BeginOauth", {
+    payload: {
+      provider: ModelProviderSchema,
+    },
+    success: Schema.Struct({
+      authoriseUrl: Schema.String,
+      pkce: PKCESchema,
+    }),
+    error: Schema.Union(GenericError),
+  }),
+  Rpc.make("CompleteOauth", {
+    payload: {
+      provider: ModelProviderSchema,
+      pkce: PKCESchema,
+      callbackUrl: Schema.String,
+      state: Schema.String,
+    },
+    success: Schema.Void,
+    error: Schema.Union(GenericError),
+  }),
+).middleware(PaidRpcMiddleware) {}
 
 const WorkspaceHttpProtocol = RpcServer.layerHttpRouter({
   path: "/rpc/workspace",
@@ -328,6 +346,18 @@ const RealtimeActivityHttpProtocol = RpcServer.layerHttpRouter({
   disableFatalDefects: true,
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
+const ModelHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/model",
+  group: ModelRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const PushHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/push",
+  group: PushRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
 export const AllRPCs = Layer.mergeAll(
   WorkspaceHttpProtocol,
   InviteHttpProtocol,
@@ -336,4 +366,5 @@ export const AllRPCs = Layer.mergeAll(
   NotificationsHttpProtocol,
   RealtimeActivityHttpProtocol,
   PushHttpProtocol,
+  ModelHttpProtocol,
 );

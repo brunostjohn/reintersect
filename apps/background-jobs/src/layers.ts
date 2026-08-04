@@ -10,6 +10,7 @@ import type {
   StripeError,
 } from "@reintersect/effect/errors";
 import { DevTools, Reactivity } from "@effect/experimental";
+import { FetchHttpClient } from "@effect/platform";
 import { BunFileSystem } from "@effect/platform-bun";
 import * as OtelApi from "@opentelemetry/api";
 import { PrismaService } from "@reintersect/database";
@@ -30,6 +31,7 @@ import {
   Resend,
   S3Service,
   Stripe,
+  UserModelCredentials,
   WaitTokens,
   WebPush,
 } from "@reintersect/effect/services";
@@ -66,7 +68,8 @@ export const MainLive: Layer.Layer<
   | Loops
   | AttioService
   | MarketingService
-  | WebPush,
+  | WebPush
+  | UserModelCredentials.UserModelCredentialsProvider,
   | ConfigError.ConfigError
   | StripeError
   | ResendError
@@ -98,6 +101,9 @@ export const MainLive: Layer.Layer<
   LoopsLayer,
   AttioService.Default,
   WebPush.Default,
+  UserModelCredentials.Live.pipe(
+    Layer.provide(Layer.mergeAll(RedisClientService.Default, PrismaLayer, FetchHttpClient.layer)),
+  ),
 );
 
 export type LayersProvidedByMainLive = Layer.Layer.Success<typeof MainLive>;

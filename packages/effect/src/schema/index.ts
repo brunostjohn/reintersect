@@ -2,6 +2,7 @@ export * from "./apiKey";
 export * from "./claudeCode";
 export * from "./codex";
 export * from "./marketing";
+export * from "./modelProvider";
 export * from "./notification";
 export * from "./notificationKeys";
 export * from "./pkce";

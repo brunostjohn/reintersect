@@ -1,4 +1,5 @@
 import { DevTools, RateLimiter, Reactivity } from "@effect/experimental";
+import { FetchHttpClient } from "@effect/platform";
 import { BunFileSystem } from "@effect/platform-bun";
 import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
@@ -17,6 +18,7 @@ import {
   Resend,
   S3Service,
   Stripe,
+  UserModelCredentials,
   WaitTokens,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
@@ -59,6 +61,9 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   LoopsLayer,
   AttioService.Default,
   MarketingLayer,
+  UserModelCredentials.Live.pipe(
+    Layer.provide(Layer.mergeAll(RedisClientService.Default, PrismaLayer, FetchHttpClient.layer)),
+  ),
 );
 
 const RuntimeLive = MainLiveUnmemoized.pipe(

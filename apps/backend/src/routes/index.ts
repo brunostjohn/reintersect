@@ -3,6 +3,7 @@ export * from "./asset";
 export * from "./files";
 export * from "./invite";
 export * from "./member";
+export * from "./model";
 export * from "./notifications";
 export * from "./onboarding";
 export * from "./organisations";
