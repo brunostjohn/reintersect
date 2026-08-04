@@ -37,16 +37,6 @@
       "outputs": [".svelte-kit/**", "dist/**", "dist-extensions/**"],
       "env": ["DATABASE_URL", "SENTRY_AUTH_TOKEN", "APP_DEPLOYMENT_ENV"]
     },
-    "db:generate:prod": {
-      "outputs": ["generatedClient/**", "generatedZero/**"],
-      "dependsOn": ["^codegen"],
-      "env": ["DATABASE_URL"]
-    },
-    "db:migrate:prod": {
-      "cache": false,
-      "dependsOn": ["@reintersect/database#db:generate:prod"],
-      "env": ["DATABASE_URL"]
-    },
     "db:migrate:check": {
       "cache": false,
       "env": ["DATABASE_URL"]
@@ -86,11 +76,7 @@
       "passThroughEnv": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "deploy:prod": {
-      "dependsOn": [
-        "@reintersect/database#db:migrate:deploy:prod",
-        "^codegen",
-        "@reintersect/backend#build"
-      ],
+      "dependsOn": ["^codegen", "@reintersect/backend#build"],
       "env": [
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_ACCOUNT_ID",
@@ -111,11 +97,7 @@
       ]
     },
     "deploy:dev": {
-      "dependsOn": [
-        "@reintersect/database#db:migrate:deploy:prod",
-        "^codegen",
-        "@reintersect/backend#build"
-      ],
+      "dependsOn": ["^codegen", "@reintersect/backend#build"],
       "env": [
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_ACCOUNT_ID",

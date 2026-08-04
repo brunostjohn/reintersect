@@ -19,7 +19,6 @@ export {
   type SendBehaviorContext,
   type SendSurface,
 } from "./editor/editorExtensions/sendBehaviorContext";
-export { getDocStatus } from "./editor/docStatus";
 export { getSvelteExtensions, type SvelteExtensionOptions } from "./editor/extensions";
 export { default as Tiptap } from "./editor/Tiptap.svelte";
 export { default as LinkEditBlock } from "./editor/ui/linkMenu/LinkEditBlock.svelte";

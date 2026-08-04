@@ -13,32 +13,6 @@
         "generatedEffect/**"
       ]
     },
-    "db:generate:prod": {
-      "inputs": ["prisma/*.prisma", "prisma/sql/**/*", "prisma.config.ts"],
-      "outputs": [
-        "generatedClient/**",
-        "generatedZero/**",
-        "generatedDrizzle/**",
-        "generatedEffect/**"
-      ],
-      "dependsOn": ["^codegen"],
-      "env": ["DATABASE_URL"]
-    },
-    "db:migrate:deploy:prod": {
-      "outputs": [
-        "generatedClient/**",
-        "generatedZero/**",
-        "generatedDrizzle/**",
-        "generatedEffect/**"
-      ],
-      "cache": false,
-      "dependsOn": ["^codegen"],
-      "env": ["DATABASE_URL"]
-    },
-    "db:migrate:prod": {
-      "cache": false,
-      "dependsOn": ["^codegen"]
-    },
     "db:migrate:check": {
       "cache": false,
       "env": ["DATABASE_URL"]

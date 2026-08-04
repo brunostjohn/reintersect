@@ -41,14 +41,14 @@ Use `/agents/workflow` when coordinating larger changes with opencode, subagents
 
 ## Deploy tasks
 
-Root deploy tasks are environment-specific Turbo tasks:
+Root deploy tasks are environment-specific Turbo substeps used by CI after database migration:
 
 | Task | Branch/context | Notes |
 | --- | --- | --- |
-| `pnpm run deploy:dev` | `dev` branch deploys | Uses `APP_DEPLOYMENT_ENV=dev` and dev provider/database variables in CI. |
-| `pnpm run deploy:prod` | `main` branch deploys | Uses `APP_DEPLOYMENT_ENV=production` and production provider/database variables in CI. |
+| `pnpm run deploy:dev` | `dev` branch deploys | Uses `APP_DEPLOYMENT_ENV=dev` and dev provider variables in CI. Does not migrate the database. |
+| `pnpm run deploy:prod` | `main` branch deploys | Uses `APP_DEPLOYMENT_ENV=production` and production provider variables in CI. Does not migrate the database. |
 
-`.github/workflows/push.yml` deploys backend, worker, MCP, monorepo resources, and desktop publishing on pushes to `main` and `dev`.
+`.github/workflows/push.yml` is the complete deployment entrypoint on pushes to `main` and `dev`. Its `deploy-monorepo` job selects the environment-specific database URL, applies Prisma migrations, and then invokes the matching root deploy task. Backend, worker, and MCP deployments depend on that job.
 
 ## Package export changes
 
