@@ -50,6 +50,7 @@
     "@opentelemetry/instrumentation": "catalog:",
     "@opentelemetry/instrumentation-ioredis": "catalog:",
     "@opentelemetry/sdk-trace-node": "catalog:",
+    "@opentelemetry/sdk-node": "catalog:",
     "@prisma/instrumentation": "catalog:",
     "@redis/bloom": "^5.11.0",
     "@redis/client": "^5.11.0",

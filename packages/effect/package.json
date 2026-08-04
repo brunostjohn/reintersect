@@ -32,6 +32,10 @@
       "types": "./src/utils/index.ts",
       "default": "./src/utils/index.ts"
     },
+    "./telemetry": {
+      "types": "./src/telemetry.ts",
+      "default": "./src/telemetry.ts"
+    },
     "./schema": {
       "types": "./src/schema/index.ts",
       "default": "./src/schema/index.ts"
@@ -58,8 +62,12 @@
     "@effect/ai-openai": "catalog:",
     "@effect/ai-openrouter": "catalog:",
     "@effect/platform": "catalog:",
+    "@effect/opentelemetry": "catalog:",
     "@effect/vitest": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
+    "@opentelemetry/api": "catalog:",
+    "@opentelemetry/sdk-node": "catalog:",
+    "@opentelemetry/sdk-trace-node": "catalog:",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/node": "catalog:",
@@ -88,9 +96,13 @@
     "@axiomhq/logging": "catalog:",
     "@effect/experimental": "catalog:",
     "@effect/platform": "catalog:",
+    "@effect/opentelemetry": "catalog:",
     "@effect/sql": "catalog:",
     "@effect/sql-pg": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
+    "@opentelemetry/api": "catalog:",
+    "@opentelemetry/sdk-node": "catalog:",
+    "@opentelemetry/sdk-trace-node": "catalog:",
     "@prisma/adapter-pg": "catalog:",
     "@sentry/node": "catalog:",
     "@tiptap/core": "catalog:",

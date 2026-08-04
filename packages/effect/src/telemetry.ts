@@ -1,0 +1,46 @@
+import { Resource, Tracer } from "@effect/opentelemetry";
+import * as OtelApi from "@opentelemetry/api";
+import { resources } from "@opentelemetry/sdk-node";
+import {
+  NodeTracerProvider,
+  type Sampler,
+  type SpanProcessor,
+} from "@opentelemetry/sdk-trace-node";
+import { Effect, Layer } from "effect";
+
+interface GlobalNodeTelemetryOptions {
+  readonly sampler?: Sampler;
+  readonly serviceName: string;
+  readonly spanProcessors: ReadonlyArray<SpanProcessor>;
+}
+
+export const makeGlobalNodeTelemetryLayer = ({
+  sampler,
+  serviceName,
+  spanProcessors,
+}: GlobalNodeTelemetryOptions) => {
+  const provider = new NodeTracerProvider({
+    resource: resources.resourceFromAttributes(Resource.configToAttributes({ serviceName })),
+    ...(sampler ? { sampler } : {}),
+    spanProcessors: [...spanProcessors],
+  });
+
+  if (!OtelApi.trace.setGlobalTracerProvider(provider)) {
+    throw new Error(`OpenTelemetry tracer provider was already registered for ${serviceName}`);
+  }
+
+  const tracer = Tracer.layerGlobal.pipe(Layer.provideMerge(Resource.layer({ serviceName })));
+  const lifecycle = Layer.scopedDiscard(
+    Effect.addFinalizer(() =>
+      Effect.promise(async () => {
+        try {
+          await provider.forceFlush();
+        } finally {
+          await provider.shutdown();
+        }
+      }).pipe(Effect.ignoreLogged, Effect.interruptible, Effect.timeoutOption(3000)),
+    ),
+  );
+
+  return Layer.merge(tracer, lifecycle);
+};

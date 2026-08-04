@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 
 import type { NodeOptions } from "@sentry/node";
-import { NodeSdk } from "@effect/opentelemetry";
 import * as OtelApi from "@opentelemetry/api";
 import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
@@ -10,19 +9,28 @@ import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
+import { makeGlobalNodeTelemetryLayer } from "@reintersect/effect/telemetry";
 import { effectIntegration } from "@reintersect/effect/utils";
 import { effectLayer as sentryEffectLayer } from "@sentry/effect";
 import {
   extraErrorDataIntegration,
+  getClient,
   init,
   postgresIntegration,
   prismaIntegration,
   redisIntegration,
+  SentryContextManager,
   validateOpenTelemetrySetup,
   vercelAIIntegration,
   zodErrorsIntegration,
 } from "@sentry/node";
-import { SentrySpanProcessor } from "@sentry/opentelemetry";
+import {
+  SentryPropagator,
+  SentrySampler,
+  SentrySpanProcessor,
+  setOpenTelemetryContextAsyncContextStrategy,
+  setupEventContextTrace,
+} from "@sentry/opentelemetry";
 import { Layer } from "effect";
 import { sentryIntegration } from "posthog-node";
 import { env } from "@/env";
@@ -34,8 +42,6 @@ if (!process.versions.bun) {
 }
 
 declare const COMMIT_SHORT_SHA: string;
-
-OtelApi.context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
 
 const prismaInstrumentation =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
@@ -54,16 +60,9 @@ if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) {
   });
 }
 
-const traceExporter =
-  process.env.VITEST || process.env.IN_PLAYWRIGHT
-    ? undefined
-    : new OTLPTraceExporter({
-        url: "https://api.axiom.co/v1/traces",
-        headers: {
-          Authorization: `Bearer ${env.AXIOM_TOKEN}`,
-          "X-Axiom-Dataset": env.AXIOM_DATASET,
-        },
-      });
+const isTest = !!(process.env.VITEST || process.env.IN_PLAYWRIGHT);
+const isLocalDev = process.env.APP_STAGE === "local-dev";
+const isDeployed = !(isTest || isLocalDev);
 
 const sentryOptions: NodeOptions =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
@@ -92,8 +91,8 @@ const sentryOptions: NodeOptions =
             projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
           }),
           vercelAIIntegration({
-            recordInputs: true,
-            recordOutputs: true,
+            recordInputs: false,
+            recordOutputs: false,
           }),
           zodErrorsIntegration(),
           postgresIntegration(),
@@ -110,26 +109,43 @@ const sentryOptions: NodeOptions =
         ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
       };
 
-const isTest = !!(process.env.VITEST || process.env.IN_PLAYWRIGHT);
-const isLocalDev = process.env.APP_STAGE === "local-dev";
-const isDeployed = !(isTest || isLocalDev);
-
 if (!isTest) init(sentryOptions);
 
-const localExporter = new BatchSpanProcessor(new OTLPTraceExporter({}));
+const sentryClient = isDeployed ? getClient() : undefined;
 
-const spanProcessors =
-  isTest || !traceExporter
-    ? [localExporter]
-    : [localExporter, new BatchSpanProcessor(traceExporter)];
+if (sentryClient) {
+  setupEventContextTrace(sentryClient);
+  setOpenTelemetryContextAsyncContextStrategy();
+  OtelApi.propagation.setGlobalPropagator(new SentryPropagator());
+  OtelApi.context.setGlobalContextManager(new SentryContextManager());
+} else {
+  OtelApi.context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+}
 
-export const effectOpenTelemetry = NodeSdk.layer(() => ({
-  resource: {
-    serviceName: "reintersect-mcp",
-  },
-  spanProcessor: isDeployed ? [...spanProcessors, new SentrySpanProcessor()] : spanProcessors,
-}));
+const makeSpanProcessors = () => {
+  if (isTest) return [];
+  if (isLocalDev) return [new BatchSpanProcessor(new OTLPTraceExporter({}))];
+
+  return [
+    new BatchSpanProcessor(
+      new OTLPTraceExporter({
+        url: "https://api.axiom.co/v1/traces",
+        headers: {
+          Authorization: `Bearer ${env.AXIOM_TOKEN}`,
+          "X-Axiom-Dataset": env.AXIOM_DATASET,
+        },
+      }),
+    ),
+    new SentrySpanProcessor(),
+  ];
+};
+
+export const effectOpenTelemetry = makeGlobalNodeTelemetryLayer({
+  sampler: sentryClient ? new SentrySampler(sentryClient) : undefined,
+  serviceName: "reintersect-mcp",
+  spanProcessors: makeSpanProcessors(),
+});
 
 export const SentryLayer = isTest ? Layer.empty : sentryEffectLayer(sentryOptions);
 
-if (!isTest) validateOpenTelemetrySetup();
+if (isDeployed) validateOpenTelemetrySetup();

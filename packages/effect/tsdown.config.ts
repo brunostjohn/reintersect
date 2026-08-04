@@ -9,6 +9,7 @@ export default defineConfig([
     entry: [
       "src/index.ts",
       "src/services/index.ts",
+      "src/telemetry.ts",
       "src/utils/index.ts",
       "src/testFixtures/index.ts",
     ],

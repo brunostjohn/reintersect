@@ -2,7 +2,6 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: there's a lot of nulling happening for tests and such. you can manually see that the logic is sound. */
 
 import { register } from "node:module";
-import { NodeSdk } from "@effect/opentelemetry";
 import * as OtelApi from "@opentelemetry/api";
 import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
@@ -11,12 +10,19 @@ import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
+import { makeGlobalNodeTelemetryLayer } from "@reintersect/effect/telemetry";
 import { effectIntegration } from "@reintersect/effect/utils";
 import { bunServerIntegration } from "@sentry/bun";
 import { effectLayer as sentryEffectLayer } from "@sentry/effect";
 import * as Sentry from "@sentry/node";
 import { postgresIntegration, vercelAIIntegration, zodErrorsIntegration } from "@sentry/node";
-import { SentrySpanProcessor } from "@sentry/opentelemetry";
+import {
+  SentryPropagator,
+  SentrySampler,
+  SentrySpanProcessor,
+  setOpenTelemetryContextAsyncContextStrategy,
+  setupEventContextTrace,
+} from "@sentry/opentelemetry";
 import { Layer } from "effect";
 import { sentryIntegration } from "posthog-node";
 import { env } from "#env";
@@ -24,8 +30,6 @@ import { IS_DEPLOYED_ENVIRONMENT, IS_TEST_ENVIRONMENT } from "#instrumentEnviron
 import { posthog } from "#posthog";
 
 declare const COMMIT_SHORT_SHA: string;
-
-OtelApi.context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
 
 if (!IS_TEST_ENVIRONMENT) register("@opentelemetry/instrumentation/hook.mjs");
 
@@ -44,16 +48,6 @@ if (!IS_TEST_ENVIRONMENT) {
     ],
   });
 }
-
-const traceExporter = IS_TEST_ENVIRONMENT
-  ? undefined
-  : new OTLPTraceExporter({
-      url: "https://api.axiom.co/v1/traces",
-      headers: {
-        Authorization: `Bearer ${env.AXIOM_TOKEN}`,
-        "X-Axiom-Dataset": env.AXIOM_DATASET,
-      },
-    });
 
 const sentryOptions: Sentry.NodeOptions = IS_TEST_ENVIRONMENT
   ? {}
@@ -83,8 +77,8 @@ const sentryOptions: Sentry.NodeOptions = IS_TEST_ENVIRONMENT
           projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
         }),
         vercelAIIntegration({
-          recordInputs: true,
-          recordOutputs: true,
+          recordInputs: false,
+          recordOutputs: false,
         }),
         zodErrorsIntegration(),
         postgresIntegration(),
@@ -103,22 +97,43 @@ const sentryOptions: Sentry.NodeOptions = IS_TEST_ENVIRONMENT
 
 if (!IS_TEST_ENVIRONMENT) Sentry.init(sentryOptions);
 
-const localExporter = new BatchSpanProcessor(new OTLPTraceExporter({}));
+const sentryClient = IS_DEPLOYED_ENVIRONMENT ? Sentry.getClient() : undefined;
 
-const spanProcessors =
-  IS_TEST_ENVIRONMENT || !traceExporter
-    ? [localExporter]
-    : [localExporter, new BatchSpanProcessor(traceExporter)];
+if (sentryClient) {
+  setupEventContextTrace(sentryClient);
+  setOpenTelemetryContextAsyncContextStrategy();
+  OtelApi.propagation.setGlobalPropagator(new SentryPropagator());
+  OtelApi.context.setGlobalContextManager(new Sentry.SentryContextManager());
+} else {
+  OtelApi.context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+}
 
-export const effectOpenTelemetry = NodeSdk.layer(() => ({
-  resource: {
-    serviceName: "reintersect-background-jobs",
-  },
-  spanProcessor: IS_DEPLOYED_ENVIRONMENT
-    ? [...spanProcessors, new SentrySpanProcessor()]
-    : spanProcessors,
-}));
+const makeSpanProcessors = () => {
+  if (IS_TEST_ENVIRONMENT) return [];
+  if (!IS_DEPLOYED_ENVIRONMENT) {
+    return [new BatchSpanProcessor(new OTLPTraceExporter({}))];
+  }
+
+  return [
+    new BatchSpanProcessor(
+      new OTLPTraceExporter({
+        url: "https://api.axiom.co/v1/traces",
+        headers: {
+          Authorization: `Bearer ${env.AXIOM_TOKEN}`,
+          "X-Axiom-Dataset": env.AXIOM_DATASET,
+        },
+      }),
+    ),
+    new SentrySpanProcessor(),
+  ];
+};
+
+export const effectOpenTelemetry = makeGlobalNodeTelemetryLayer({
+  sampler: sentryClient ? new SentrySampler(sentryClient) : undefined,
+  serviceName: "reintersect-background-jobs",
+  spanProcessors: makeSpanProcessors(),
+});
 
 export const SentryLayer = IS_TEST_ENVIRONMENT ? Layer.empty : sentryEffectLayer(sentryOptions);
 
-if (!IS_TEST_ENVIRONMENT) Sentry.validateOpenTelemetrySetup();
+if (IS_DEPLOYED_ENVIRONMENT) Sentry.validateOpenTelemetrySetup();
