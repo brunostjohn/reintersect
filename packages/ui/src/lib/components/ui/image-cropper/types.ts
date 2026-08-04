@@ -6,7 +6,7 @@ export type ImageCropperRootProps = HTMLInputAttributes &
   WithChildren<{
     id?: string;
     src?: string;
-    onCropped?: (url: string) => void;
+    onCropped?: (blob: Blob) => void;
   }>;
 
 export type ImageCropperDialogProps = DialogContentProps;

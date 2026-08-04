@@ -23,14 +23,12 @@
     class?: string;
     firstName?: string;
     lastName?: string;
-    profile?: string;
   }
 
   let {
     class: className,
     firstName = $bindable(""),
     lastName = $bindable(""),
-    profile = $bindable(undefined),
     ...props
   }: Props = $props();
 
@@ -136,11 +134,8 @@
     }),
   );
 
-  const handleCropped = async (url: string) => {
-    profile = url;
-    const blob = await fetch(url).then((r) => r.blob());
-    const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.image = file;
+  const handleCropped = (blob: Blob) => {
+    $formData.image = new File([blob], "profile.png", { type: blob.type });
   };
 
   useTitle((titleStore) => {

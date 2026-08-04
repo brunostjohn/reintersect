@@ -9,11 +9,12 @@ export type ImageCropperRootProps = WritableBoxedValues<{
   ReadableBoxedValues<{
     id: string;
   }> & {
-    onCropped: (url: string) => void;
+    onCropped: (blob: Blob) => void;
   };
 
 class ImageCropperRootState {
   #createdUrls = $state<string[]>([]);
+  #croppedUrl: string | undefined;
 
   open = $state(false);
 
@@ -43,11 +44,15 @@ class ImageCropperRootState {
   async onCrop() {
     if (!(this.pixelCrop && this.tempUrl)) return;
 
-    this.opts.src.current = await getCroppedImg(this.tempUrl, this.pixelCrop);
+    const blob = await getCroppedImg(this.tempUrl, this.pixelCrop);
+
+    this.#revokeCroppedUrl();
+    this.#croppedUrl = URL.createObjectURL(blob);
+    this.opts.src.current = this.#croppedUrl;
 
     this.open = false;
 
-    this.opts.onCropped(this.opts.src.current);
+    this.opts.onCropped(blob);
   }
 
   get src() {
@@ -66,8 +71,16 @@ class ImageCropperRootState {
     this.#createdUrls = [];
   }
 
+  #revokeCroppedUrl() {
+    if (!this.#croppedUrl) return;
+
+    URL.revokeObjectURL(this.#croppedUrl);
+    this.#croppedUrl = undefined;
+  }
+
   dispose() {
     this.#revokeCreatedUrls();
+    this.#revokeCroppedUrl();
   }
 }
 

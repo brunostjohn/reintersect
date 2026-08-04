@@ -94,10 +94,8 @@
 
   const { form: formData, enhance, delayed } = form;
 
-  const handleCropped = async (url: string) => {
-    const blob = await fetch(url).then((r) => r.blob());
-    const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.logo = file;
+  const handleCropped = (blob: Blob) => {
+    $formData.logo = new File([blob], "profile.png", { type: blob.type });
   };
 
   useTitle((titleStore) => {

@@ -37,7 +37,7 @@ export const getCroppedImg = async (
   imageSrc: string,
   pixelCrop: CropArea,
   rotation = 0,
-): Promise<string> => {
+): Promise<Blob> => {
   const image = await createImage(imageSrc);
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
@@ -74,9 +74,14 @@ export const getCroppedImg = async (
     Math.round(0 - safeArea / 2 + image.height * 0.5 - pixelCrop.y),
   );
 
-  return new Promise((resolve) => {
-    canvas.toBlob((file) => {
-      resolve(URL.createObjectURL(file!));
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error("Failed to encode the cropped image."));
+        return;
+      }
+
+      resolve(blob);
     }, "image/png");
   });
 };

@@ -70,11 +70,8 @@
     }),
   );
 
-  const handleCropped = async (url: string) => {
-    const blob = await fetch(url).then((r) => r.blob());
-    const file = new File([blob], "profile.png", { type: "image/png" });
-
-    await imageMutation.mutateAsync(file);
+  const handleCropped = async (blob: Blob) => {
+    await imageMutation.mutateAsync(new File([blob], "profile.png", { type: blob.type }));
   };
 
   const debouncedInput = useDebounce(() => form.submit(), 100);

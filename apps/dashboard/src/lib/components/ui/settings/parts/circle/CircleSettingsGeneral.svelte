@@ -50,11 +50,8 @@
     }),
   );
 
-  const onCropped = async (url: string) => {
-    const blob = await fetch(url).then((response) => response.blob());
-    const file = new File([blob], "banner.png", { type: "image/png" });
-
-    teamMutation.mutate(file);
+  const onCropped = (blob: Blob) => {
+    teamMutation.mutate(new File([blob], "banner.png", { type: blob.type }));
   };
 </script>
 
