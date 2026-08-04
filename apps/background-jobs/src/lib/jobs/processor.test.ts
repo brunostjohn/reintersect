@@ -1,6 +1,7 @@
 import type { Scope } from "@sentry/node";
 import type { QueuedJob } from "./types";
 import { NodeSdk } from "@effect/opentelemetry";
+import * as OtelTracer from "@effect/opentelemetry/Tracer";
 import { describe, expect, it } from "@effect/vitest";
 import * as OtelApi from "@opentelemetry/api";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
@@ -44,6 +45,12 @@ vi.mock("@/instrumentEnvironment", () => ({
 
 const TEST_PAYLOAD_FIELDS = { value: Schema.String };
 const TEST_PAYLOAD_SCHEMA = Schema.Struct(TEST_PAYLOAD_FIELDS);
+const WORKER_MAKE_SPAN_CONTEXT = {
+  isRemote: false,
+  spanId: "1111111111111111",
+  traceFlags: OtelApi.TraceFlags.SAMPLED,
+  traceId: "11111111111111111111111111111111",
+};
 
 type TestPayloadFields = typeof TEST_PAYLOAD_FIELDS;
 
@@ -268,7 +275,10 @@ describe("createJobProcessor", () => {
     const sentryExporter = new InMemorySpanExporter();
 
     await Effect.gen(function* () {
-      const runtime = yield* Effect.runtime<never>();
+      const runtime = yield* OtelTracer.withSpanContext(
+        Effect.runtime<never>(),
+        WORKER_MAKE_SPAN_CONTEXT,
+      );
       const processor = createJobProcessor({
         definitionId: "test-job",
         processJob: () => Effect.void,
@@ -310,6 +320,7 @@ describe("createJobProcessor", () => {
 
     expect(root?.parentSpanContext?.spanId).toBe(bullmqProcess?.spanContext().spanId);
     expect(root?.spanContext().traceId).toBe(bullmqProcess?.spanContext().traceId);
+    expect(root?.spanContext().traceId).not.toBe(WORKER_MAKE_SPAN_CONTEXT.traceId);
     expect(run?.parentSpanContext?.spanId).toBe(root?.spanContext().spanId);
     expect(run?.spanContext().traceId).toBe(root?.spanContext().traceId);
     expect(

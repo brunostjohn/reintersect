@@ -5,6 +5,7 @@ import { Worker } from "bullmq";
 import { BullMQOtel } from "bullmq-otel";
 import { Cause, Clock, Effect, Option, Runtime } from "effect";
 import { CreateWorkerError } from "#exports/errors/index";
+import { withActiveOtelSpanContext } from "#lib/telemetry/withActiveOtelSpanContext";
 import { runInRootTraceContext } from "./workerTraceContext";
 
 export interface NotificationQueueData {
@@ -25,34 +26,36 @@ export const createNotificationProcessor =
   ) =>
   async (job: QueuedNotificationJob) => {
     await Runtime.runPromise(runtime)(
-      Effect.gen(function* () {
-        const now = yield* Clock.currentTimeMillis;
+      withActiveOtelSpanContext(
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
 
-        yield* Effect.annotateCurrentSpan({
-          "messaging.message.id": job.id,
-          "messaging.destination.name": "background-jobs::notifications",
-          "messaging.message.body.size": JSON.stringify(job.data.payload).length,
-          "messaging.message.retry.count": job.attemptsMade,
-          "messaging.system": "bullmq",
-          "notification.id": job.data.notificationId,
-          ...(typeof job.data.timestamp === "number"
-            ? { "messaging.message.receive.latency": now - job.data.timestamp }
-            : {}),
-        });
+          yield* Effect.annotateCurrentSpan({
+            "messaging.message.id": job.id,
+            "messaging.destination.name": "background-jobs::notifications",
+            "messaging.message.body.size": JSON.stringify(job.data.payload).length,
+            "messaging.message.retry.count": job.attemptsMade,
+            "messaging.system": "bullmq",
+            "notification.id": job.data.notificationId,
+            ...(typeof job.data.timestamp === "number"
+              ? { "messaging.message.receive.latency": now - job.data.timestamp }
+              : {}),
+          });
 
-        yield* processJob(job).pipe(
-          Effect.catchAllCause((cause) =>
-            Effect.gen(function* () {
-              yield* reportNotificationJobFailure(job, cause);
-              return yield* Effect.failCause(cause);
-            }),
-          ),
-        );
-      }).pipe(
-        Effect.withSpan("worker.notification.process", {
-          attributes: { "sentry.op": "queue.process" },
-          kind: "consumer",
-        }),
+          yield* processJob(job).pipe(
+            Effect.catchAllCause((cause) =>
+              Effect.gen(function* () {
+                yield* reportNotificationJobFailure(job, cause);
+                return yield* Effect.failCause(cause);
+              }),
+            ),
+          );
+        }).pipe(
+          Effect.withSpan("worker.notification.process", {
+            attributes: { "sentry.op": "queue.process" },
+            kind: "consumer",
+          }),
+        ),
       ),
     );
   };

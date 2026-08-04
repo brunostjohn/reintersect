@@ -7,6 +7,7 @@ import * as Sentry from "@sentry/node";
 import { UnrecoverableError } from "bullmq";
 import { Cause, Clock, Effect, Option, Runtime, Schema } from "effect";
 import { PersistCronCheckInError } from "#exports/errors/index";
+import { withActiveOtelSpanContext } from "#lib/telemetry/withActiveOtelSpanContext";
 import { withCronCheckIn } from "./cronCheckIn";
 
 const queuedJobId = <Fields extends Schema.Struct.Fields>(job: QueuedJob<Fields>) =>
@@ -116,28 +117,30 @@ export const createJobProcessor =
   }: CreateJobProcessorOptions<Fields, Requirements>) =>
   async (job: QueuedJob<Fields>) => {
     await Runtime.runPromise(runtime)(
-      Effect.gen(function* () {
-        const now = yield* Clock.currentTimeMillis;
+      withActiveOtelSpanContext(
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
 
-        yield* Effect.annotateCurrentSpan({
-          "messaging.destination.name": `background-jobs::job-{${definitionId}}`,
-          "messaging.message.body.size": JSON.stringify(job.data.payload).length,
-          "messaging.message.id": job.id,
-          "messaging.message.receive.latency": now - job.timestamp,
-          "messaging.message.retry.count": job.attemptsMade,
-          "messaging.system": "bullmq",
-          "job.attempts": job.attemptsMade,
-          "job.id": queuedJobId(job),
-          "job.name": job.name,
-          "job.queue": `background-jobs::job-{${definitionId}}`,
-        });
+          yield* Effect.annotateCurrentSpan({
+            "messaging.destination.name": `background-jobs::job-{${definitionId}}`,
+            "messaging.message.body.size": JSON.stringify(job.data.payload).length,
+            "messaging.message.id": job.id,
+            "messaging.message.receive.latency": now - job.timestamp,
+            "messaging.message.retry.count": job.attemptsMade,
+            "messaging.system": "bullmq",
+            "job.attempts": job.attemptsMade,
+            "job.id": queuedJobId(job),
+            "job.name": job.name,
+            "job.queue": `background-jobs::job-{${definitionId}}`,
+          });
 
-        yield* processJob(job).pipe(Effect.withSpan(`worker.${definitionId}.run`));
-      }).pipe(
-        Effect.withSpan(`worker.${definitionId}.process`, {
-          attributes: { "sentry.op": "queue.process" },
-          kind: "consumer",
-        }),
+          yield* processJob(job).pipe(Effect.withSpan(`worker.${definitionId}.run`));
+        }).pipe(
+          Effect.withSpan(`worker.${definitionId}.process`, {
+            attributes: { "sentry.op": "queue.process" },
+            kind: "consumer",
+          }),
+        ),
       ),
     );
   };
