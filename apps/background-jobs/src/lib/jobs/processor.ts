@@ -137,7 +137,6 @@ export const createJobProcessor =
         Effect.withSpan(`worker.${definitionId}.process`, {
           attributes: { "sentry.op": "queue.process" },
           kind: "consumer",
-          root: true,
         }),
       ),
     );

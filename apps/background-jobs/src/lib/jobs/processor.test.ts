@@ -2,6 +2,7 @@ import type { Scope } from "@sentry/node";
 import type { QueuedJob } from "./types";
 import { NodeSdk } from "@effect/opentelemetry";
 import { describe, expect, it } from "@effect/vitest";
+import * as OtelApi from "@opentelemetry/api";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { UnrecoverableError } from "bullmq";
 import { Effect, Equal, Exit, Option, Ref, Schema } from "effect";
@@ -262,7 +263,7 @@ describe("createJobProcessor", () => {
     expect(finalizeEffect).toHaveBeenCalledOnce();
   });
 
-  test("exports one complete root tree to both Axiom and Sentry processors", async () => {
+  test("nests the job tree under BullMQ's active process span", async () => {
     const axiomExporter = new InMemorySpanExporter();
     const sentryExporter = new InMemorySpanExporter();
 
@@ -274,7 +275,17 @@ describe("createJobProcessor", () => {
         runtime,
       });
 
-      yield* Effect.promise(() => processor(queuedJob()));
+      const bullmqProcessSpan = yield* Effect.sync(() =>
+        OtelApi.trace.getTracer("bullmq-otel").startSpan("process background-jobs#job-{test-job}"),
+      );
+
+      yield* Effect.promise(() =>
+        OtelApi.context.with(
+          OtelApi.trace.setSpan(OtelApi.context.active(), bullmqProcessSpan),
+          () => processor(queuedJob()),
+        ),
+      );
+      yield* Effect.sync(() => bullmqProcessSpan.end());
     }).pipe(
       Effect.provide(
         NodeSdk.layer(() => ({
@@ -291,10 +302,14 @@ describe("createJobProcessor", () => {
 
     const axiomSpans = axiomExporter.getFinishedSpans();
     const sentrySpans = sentryExporter.getFinishedSpans();
+    const bullmqProcess = axiomSpans.find(
+      ({ name }) => name === "process background-jobs#job-{test-job}",
+    );
     const root = axiomSpans.find(({ name }) => name === "worker.test-job.process");
     const run = axiomSpans.find(({ name }) => name === "worker.test-job.run");
 
-    expect(root?.parentSpanContext).toBeUndefined();
+    expect(root?.parentSpanContext?.spanId).toBe(bullmqProcess?.spanContext().spanId);
+    expect(root?.spanContext().traceId).toBe(bullmqProcess?.spanContext().traceId);
     expect(run?.parentSpanContext?.spanId).toBe(root?.spanContext().spanId);
     expect(run?.spanContext().traceId).toBe(root?.spanContext().traceId);
     expect(

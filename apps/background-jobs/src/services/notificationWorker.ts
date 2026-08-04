@@ -52,7 +52,6 @@ export const createNotificationProcessor =
         Effect.withSpan("worker.notification.process", {
           attributes: { "sentry.op": "queue.process" },
           kind: "consumer",
-          root: true,
         }),
       ),
     );
