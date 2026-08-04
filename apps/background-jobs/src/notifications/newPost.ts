@@ -1,43 +1,18 @@
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
-import { appUrl, assert, objectIf } from "@reintersect/effect/utils";
+import { appUrl, assert } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
+import { resolveNewPostRecipients } from "#notifications/postNotificationRecipients";
 import { NotificationKeys } from "#notifications/utils";
 
 export const NewPostNotification = createNotification({
   id: "new-circle-post",
   payload: Schema.Struct({
+    excludedMemberIds: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
     postId: Schema.String,
   }),
-  membersToNotify: Effect.fn("NewPostNotification.membersToNotify")(function* (
-    { postId },
-    { actorId },
-  ) {
-    const db = yield* PrismaService;
-
-    const members = yield* db.teamMember.findMany({
-      where: {
-        memberId: objectIf(!!actorId, {
-          not: actorId,
-        }),
-        subscribed: true,
-        disabled: false,
-        member: {
-          deactivated: false,
-        },
-        team: {
-          posts: {
-            some: {
-              id: postId,
-            },
-          },
-        },
-      },
-    });
-
-    return members.map(({ memberId }) => memberId);
-  }),
+  membersToNotify: (payload, { actorId }) => resolveNewPostRecipients({ ...payload, actorId }),
 
   create: Effect.fn("NewPostNotification.create")(function* ({ postId }) {
     const db = yield* PrismaService;

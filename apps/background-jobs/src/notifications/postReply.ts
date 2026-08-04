@@ -2,10 +2,11 @@ import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
-import { appUrl, objectIf } from "@reintersect/effect/utils";
+import { appUrl } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
 import { Array, Duration, Effect, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
+import { resolvePostReplyRecipients } from "#notifications/postNotificationRecipients";
 import { generateHeading, summarizeReplies } from "#notifications/postReply.utils";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
 import { NotificationKeys } from "#notifications/utils";
@@ -13,44 +14,11 @@ import { NotificationKeys } from "#notifications/utils";
 export const PostReplyNotification = createNotification({
   id: "new-post-reply",
   payload: Schema.Struct({
+    excludedMemberIds: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
     replyId: Schema.String,
   }),
   digest: Duration.minutes(5),
-  membersToNotify: Effect.fn("PostReplyNotification.membersToNotify")(function* (
-    { replyId },
-    { actorId },
-  ) {
-    const db = yield* PrismaService;
-
-    const subscribers = yield* db.teamMessageBoardPostSubscriber.findMany({
-      where: {
-        post: {
-          comments: {
-            some: {
-              id: replyId,
-            },
-          },
-        },
-        receiveNotifications: true,
-        teamMember: {
-          member: {
-            deactivated: false,
-          },
-          disabled: false,
-          ...objectIf(!!actorId, {
-            memberId: {
-              not: actorId,
-            },
-          }),
-        },
-      },
-      include: {
-        teamMember: true,
-      },
-    });
-
-    return subscribers.map(({ teamMember: { memberId } }) => memberId);
-  }),
+  membersToNotify: (payload, { actorId }) => resolvePostReplyRecipients({ ...payload, actorId }),
   extractId: Effect.fn("PostReplyNotification.extractId")(function* ({ replyId }) {
     return yield* Effect.succeed(replyId);
   }),

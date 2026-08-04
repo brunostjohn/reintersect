@@ -8,7 +8,7 @@ import { AddNotificationError, CreateQueueError } from "#exports/errors/index";
 import { createNotificationQueueOptions } from "#lib/notifications/jobOptions";
 
 export interface AddNotificationOptions<Id extends NotificationIds> extends JobsOptions {
-  payload: Schema.Schema.Type<NotificationPayloads[Id]>;
+  payload: Schema.Schema.Encoded<NotificationPayloads[Id]>;
   idempotencyKey: string;
   actorId?: string;
 }

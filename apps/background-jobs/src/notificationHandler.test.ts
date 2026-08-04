@@ -163,8 +163,14 @@ describe("registered notification jobs", () => {
     expect(notification.isJob("new-circle-post-post-1")).toBe(true);
 
     await expect(
+      Effect.runPromise(
+        notification.parsePayload({ excludedMemberIds: ["member-1"], postId: "post-1" }),
+      ),
+    ).resolves.toEqual({ excludedMemberIds: ["member-1"], postId: "post-1" });
+    // Jobs enqueued before excludedMemberIds shipped decode with the empty default.
+    await expect(
       Effect.runPromise(notification.parsePayload({ postId: "post-1" })),
-    ).resolves.toEqual({ postId: "post-1" });
+    ).resolves.toEqual({ excludedMemberIds: [], postId: "post-1" });
   });
 
   test("parses new-direct-message jobs", async () => {
@@ -197,20 +203,26 @@ describe("registered notification jobs", () => {
     expect(notification.digested.isJob("new-post-reply-digested-member-1")).toBe(true);
 
     await expect(
+      Effect.runPromise(
+        notification.first.parsePayload({ excludedMemberIds: [], replyId: "reply-1" }),
+      ),
+    ).resolves.toEqual({ excludedMemberIds: [], replyId: "reply-1" });
+    // Jobs enqueued before excludedMemberIds shipped decode with the empty default.
+    await expect(
       Effect.runPromise(notification.first.parsePayload({ replyId: "reply-1" })),
-    ).resolves.toEqual({ replyId: "reply-1" });
+    ).resolves.toEqual({ excludedMemberIds: [], replyId: "reply-1" });
     await expect(
       Effect.runPromise(
         notification.digested.parsePayload({
           groupId: "post-1",
           memberId: "member-1",
-          payload: { replyId: "reply-1" },
+          payload: { excludedMemberIds: [], replyId: "reply-1" },
         }),
       ),
     ).resolves.toEqual({
       groupId: "post-1",
       memberId: "member-1",
-      payload: { replyId: "reply-1" },
+      payload: { excludedMemberIds: [], replyId: "reply-1" },
     });
   });
 
@@ -223,23 +235,46 @@ describe("registered notification jobs", () => {
     await expect(
       Effect.runPromise(
         notification.first.parsePayload({
+          excludedMemberIds: [],
           repliesToId: "parent-reply-1",
           replyId: "reply-1",
         }),
       ),
-    ).resolves.toEqual({ repliesToId: "parent-reply-1", replyId: "reply-1" });
+    ).resolves.toEqual({
+      excludedMemberIds: [],
+      repliesToId: "parent-reply-1",
+      replyId: "reply-1",
+    });
+    // Jobs enqueued before excludedMemberIds shipped decode with the empty default.
+    await expect(
+      Effect.runPromise(
+        notification.first.parsePayload({ repliesToId: "parent-reply-1", replyId: "reply-1" }),
+      ),
+    ).resolves.toEqual({
+      excludedMemberIds: [],
+      repliesToId: "parent-reply-1",
+      replyId: "reply-1",
+    });
     await expect(
       Effect.runPromise(
         notification.digested.parsePayload({
           groupId: "post-1-parent-reply-1",
           memberId: "member-1",
-          payload: { repliesToId: "parent-reply-1", replyId: "reply-1" },
+          payload: {
+            excludedMemberIds: [],
+            repliesToId: "parent-reply-1",
+            replyId: "reply-1",
+          },
         }),
       ),
     ).resolves.toEqual({
       groupId: "post-1-parent-reply-1",
       memberId: "member-1",
-      payload: { repliesToId: "parent-reply-1", replyId: "reply-1" },
+      payload: {
+        excludedMemberIds: [],
+        repliesToId: "parent-reply-1",
+        replyId: "reply-1",
+      },
     });
   });
 

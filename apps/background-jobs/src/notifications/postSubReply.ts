@@ -2,10 +2,14 @@ import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
-import { appUrl, assert, objectIf } from "@reintersect/effect/utils";
+import { appUrl, assert } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
 import { Array, Duration, Effect, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
+import {
+  isActivePostSubReplyDigestRecipient,
+  resolvePostSubReplyRecipients,
+} from "#notifications/postNotificationRecipients";
 import { generateHeading } from "#notifications/postReply.utils";
 import { summarizeSubReplies } from "#notifications/postSubReply.utils";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
@@ -14,42 +18,12 @@ import { NotificationKeys } from "#notifications/utils";
 export const PostSubReplyNotification = createNotification({
   id: "new-post-subreply",
   payload: Schema.Struct({
+    excludedMemberIds: Schema.optionalWith(Schema.Array(Schema.String), { default: () => [] }),
     replyId: Schema.String,
     repliesToId: Schema.String,
   }),
   digest: Duration.minutes(5),
-  membersToNotify: Effect.fn("PostSubReplyNotification.membersToNotify")(function* (
-    { replyId, repliesToId },
-    { actorId },
-  ) {
-    const db = yield* PrismaService;
-    yield* Effect.logDebug(
-      { replyId, actorId },
-      "Finding subscribers for post sub reply notification",
-    );
-    const subscribers = yield* db.teamMessageBoardPostCommentThreadSubscriber.findMany({
-      where: {
-        commentId: repliesToId,
-        receiveNotifications: true,
-        teamMember: {
-          member: {
-            deactivated: false,
-          },
-          disabled: false,
-          ...objectIf(!!actorId, {
-            memberId: {
-              not: actorId,
-            },
-          }),
-        },
-      },
-      include: {
-        teamMember: true,
-      },
-    });
-
-    return subscribers.map(({ teamMember: { memberId } }) => memberId);
-  }),
+  membersToNotify: (payload, { actorId }) => resolvePostSubReplyRecipients({ ...payload, actorId }),
   extractId: Effect.fn("PostSubReplyNotification.extractId")(function* ({ replyId }) {
     return yield* Effect.succeed(replyId);
   }),
@@ -74,26 +48,7 @@ export const PostSubReplyNotification = createNotification({
     memberId,
     { repliesToId },
   ) {
-    const db = yield* PrismaService;
-    const member = yield* db.member.findUnique({
-      where: { id: memberId, deactivated: false },
-    });
-    if (!member) return false;
-
-    const comment = yield* db.teamMessageBoardPostComment.findUnique({
-      where: { id: repliesToId },
-      select: { post: { select: { teamId: true } } },
-    });
-    if (!comment) return false;
-
-    const teamMember = yield* db.teamMember.findFirst({
-      where: {
-        teamId: comment.post.teamId,
-        memberId,
-        disabled: false,
-      },
-    });
-    return !!teamMember;
+    return yield* isActivePostSubReplyDigestRecipient(memberId, repliesToId);
   }),
   createFirst: Effect.fn("PostSubReplyNotification.createFirst")(function* ({ replyId }) {
     const db = yield* PrismaService;
