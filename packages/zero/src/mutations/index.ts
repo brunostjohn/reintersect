@@ -39,6 +39,7 @@ export type ClientMutatorsUntouched = typeof __clientMutators;
 export const clientMutators = defineMutators(__clientMutators);
 
 export {
+  aiClientMutators,
   CircleDescriptionSchema,
   commentClientMutators,
   commentReactionClientMutators,
