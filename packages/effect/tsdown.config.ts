@@ -12,6 +12,7 @@ export default defineConfig([
       "src/telemetry.ts",
       "src/utils/index.ts",
       "src/testFixtures/index.ts",
+      "src/ai/index.ts",
     ],
     // Safe to clean now that codegen no longer aliases build: tsdown runs once
     // against this dist, and consumers resolve source rather than reading it.

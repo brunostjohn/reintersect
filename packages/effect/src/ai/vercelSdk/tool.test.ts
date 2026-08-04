@@ -1,0 +1,115 @@
+import { TypeValidationError } from "@ai-sdk/provider";
+import { describe, expect, it } from "@effect/vitest";
+import { asSchema } from "ai";
+import { Context, Effect, Layer, ManagedRuntime, Schema } from "effect";
+import { tool } from "./tool";
+
+const runtime = ManagedRuntime.make(Layer.empty);
+
+const makeTool = (inputSchema: Schema.Schema<any, any, never>) =>
+  tool({
+    description: "test tool",
+    inputSchema,
+    runtime,
+  });
+
+describe("tool inputSchema conversion", () => {
+  it("produces a JSON schema the AI SDK can resolve", () => {
+    const t = makeTool(
+      Schema.Struct({ circleId: Schema.String, limit: Schema.optional(Schema.Number) }),
+    );
+
+    // regression: accessing .jsonSchema used to throw because effect's
+    // standardSchemaV1 lacks the Standard JSON Schema extension
+    const { jsonSchema } = asSchema(t.inputSchema);
+
+    expect(jsonSchema).toMatchObject({
+      type: "object",
+      required: ["circleId"],
+      properties: {
+        circleId: { type: "string" },
+        limit: { type: "number" },
+      },
+      additionalProperties: false,
+    });
+  });
+
+  it("maps empty structs to an empty object schema", () => {
+    const t = makeTool(Schema.Struct({}));
+
+    expect(asSchema(t.inputSchema).jsonSchema).toStrictEqual({
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    });
+  });
+
+  it("decodes valid input", async () => {
+    const t = makeTool(Schema.Struct({ circleId: Schema.String }));
+
+    const result = await asSchema(t.inputSchema).validate?.({ circleId: "abc" });
+
+    expect(result).toStrictEqual({ success: true, value: { circleId: "abc" } });
+  });
+
+  it("rejects invalid input with a TypeValidationError", async () => {
+    const t = makeTool(Schema.Struct({ circleId: Schema.String }));
+
+    const result = await asSchema(t.inputSchema).validate?.({ circleId: 42 });
+
+    expect(result?.success).toBe(false);
+    if (result?.success === false) {
+      expect(result.error).toBeInstanceOf(TypeValidationError);
+    }
+  });
+});
+
+describe("tool execute", () => {
+  class TestService extends Context.Tag("TestService")<TestService, { readonly value: number }>() {}
+
+  it("runs the effect through the managed runtime, resolving services and spans", async () => {
+    // regression: execute used to call Runtime.runPromise(managedRuntime, ...), which
+    // throws `undefined is not an object (evaluating 'self.locals')` as soon as the
+    // effect accesses a service or span
+    const serviceRuntime = ManagedRuntime.make(Layer.succeed(TestService, { value: 42 }));
+
+    const t = tool({
+      description: "test tool",
+      inputSchema: Schema.Struct({}),
+      runtime: serviceRuntime,
+      execute: Effect.fn("test.execute")(function* () {
+        const { value } = yield* TestService;
+        return { value };
+      }),
+    });
+
+    const result = await t.execute?.({}, { toolCallId: "call_1", messages: [], context: {} });
+
+    expect(result).toStrictEqual({ value: 42 });
+  });
+
+  it("serializes non-JSON values in the result to JSONValues", async () => {
+    // regression: tool outputs are validated against the AI SDK's JSONValue schema
+    // when they are fed back to the model — raw Dates (e.g. from Prisma rows) made
+    // standardizePrompt throw a ZodError on the next generation step
+    const t = tool({
+      description: "test tool",
+      inputSchema: Schema.Struct({}),
+      runtime,
+      execute: () =>
+        Effect.succeed({
+          createdAt: new Date(0),
+          count: 42n,
+          nested: [{ at: new Date(0), skipped: undefined }],
+        }),
+    });
+
+    const result = await t.execute?.({}, { toolCallId: "call_1", messages: [], context: {} });
+
+    expect(result).toStrictEqual({
+      createdAt: "1970-01-01T00:00:00.000Z",
+      count: "42",
+      nested: [{ at: "1970-01-01T00:00:00.000Z" }],
+    });
+  });
+});

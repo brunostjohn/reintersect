@@ -1,10 +1,23 @@
+import { OpenRouterClient } from "@effect/ai-openrouter";
+import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect } from "effect";
+import { ConfigProvider, Effect, Layer, Redacted } from "effect";
 import {
   buildPersonMentionPrompt,
   renderRecipientMentionSource,
   summarizePersonMention,
 } from "#notifications/personMentioned.utils";
+
+/**
+ * Both summary tests take a fallback branch before any model call, so the
+ * client only has to satisfy the context. It is built with a literal key
+ * instead of `OpenRouterLive` on purpose: the config-unavailable test runs on
+ * an empty `ConfigProvider`, and reading `AI_KEY` would fail layer
+ * construction rather than the `Config.string` call the test is asserting on.
+ */
+const OpenRouterStub = OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
+  Layer.provide(FetchHttpClient.layer),
+);
 
 const person = (id: string, firstName: string) => ({
   id,
@@ -78,6 +91,7 @@ describe("summarizePersonMention", () => {
           expect(summary).toBe("Please review the rollout sequence.");
         }),
       ),
+      Effect.provide(OpenRouterStub),
     ),
   );
 
@@ -100,6 +114,7 @@ describe("summarizePersonMention", () => {
           expect(summary.endsWith("…")).toBe(true);
         }),
       ),
+      Effect.provide(OpenRouterStub),
     ),
   );
 });

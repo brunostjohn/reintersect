@@ -1,157 +1,26 @@
-/// <reference types="@ai-sdk/provider" />
+import { LanguageModel } from "@effect/ai";
+import { OpenRouterClient, OpenRouterLanguageModel } from "@effect/ai-openrouter";
+import { FetchHttpClient } from "@effect/platform";
+import { Config, Effect, Layer, Schema } from "effect";
 
-import type { Organization, Team, User } from "@reintersect/database";
-import { createAzure } from "@ai-sdk/azure";
-import { createOpenAI } from "@ai-sdk/openai";
-import { createOpenRouter, type LanguageModelV3 } from "@openrouter/ai-sdk-provider";
-import { withTracing } from "@posthog/ai";
-import { startSpan } from "@sentry/node";
-// biome-ignore lint/correctness/noUnusedImports: fixing an annoying ts error
-import { generateText as generateTextAi, type Output } from "ai";
-import { Effect, Schema } from "effect";
-import { env } from "#env";
-import { posthog } from "#posthog";
+/**
+ * Summaries and notification copy run through OpenRouter's Effect client. Only
+ * the frontend needs the Vercel AI SDK's streaming wire format; pinning it on
+ * the worker as well forced this path onto an `@ai-sdk/provider` generation
+ * that `@posthog/ai` cannot wrap, so the worker talks to the model directly.
+ *
+ * That drops PostHog LLM analytics for these calls. Latency and failures are
+ * still covered by the OpenTelemetry spans `Effect.fn` opens below.
+ */
+export const OpenRouterLive = OpenRouterClient.layerConfig({
+  apiKey: Config.redacted("AI_KEY"),
+}).pipe(Layer.provide(FetchHttpClient.layer));
 
-type SupportedAIProvider = "openai" | "azure" | "openrouter";
-
-const serverAttributes = (input: unknown) => {
-  const value = input instanceof Request ? input.url : String(input);
-
-  if (!URL.canParse(value)) return {};
-
-  const { hostname, port } = new URL(value);
-
-  return {
-    "server.address": hostname,
-    ...(port ? { "server.port": Number(port) } : {}),
-  };
-};
-
-const resolveAIProvider = (provider: SupportedAIProvider) => {
-  switch (provider) {
-    case "openai":
-      return createOpenAI({
-        // @ts-expect-error - bun fetch type has this tweaking ig
-        fetch: async (url, fetchOptions) =>
-          await startSpan({ op: "http.client", name: "POST openai" }, async (span) => {
-            span.setAttributes({
-              "external.service": "openai",
-              "http.request.method": fetchOptions?.method ?? "POST",
-              ...serverAttributes(url),
-            });
-
-            const response = await fetch(url, fetchOptions);
-
-            span.setAttribute("http.response.status_code", response.status);
-            span.setAttribute(
-              "http.response_content_length",
-              Number(response.headers.get("content-length")),
-            );
-
-            return response;
-          }),
-        apiKey: env.AI_KEY,
-      });
-    case "azure":
-      return createAzure({
-        apiKey: env.AI_KEY,
-        // @ts-expect-error - bun fetch type has this tweaking ig
-        fetch: async (url, fetchOptions) =>
-          await startSpan({ op: "http.client", name: "POST azure" }, async (span) => {
-            span.setAttributes({
-              "external.service": "azure",
-              "http.request.method": fetchOptions?.method ?? "POST",
-              ...serverAttributes(url),
-            });
-
-            const response = await fetch(url, fetchOptions);
-
-            span.setAttribute("http.response.status_code", response.status);
-            span.setAttribute(
-              "http.response_content_length",
-              Number(response.headers.get("content-length")),
-            );
-
-            return response;
-          }),
-      });
-    case "openrouter":
-      return createOpenRouter({
-        apiKey: env.AI_KEY,
-        // @ts-expect-error - bun fetch type has this tweaking ig
-        fetch: async (url, fetchOptions) =>
-          await startSpan({ op: "http.client", name: "POST openrouter" }, async (span) => {
-            span.setAttributes({
-              "external.service": "openrouter",
-              "http.request.method": fetchOptions?.method ?? "POST",
-              ...serverAttributes(url),
-            });
-
-            const response = await fetch(url, fetchOptions);
-
-            span.setAttribute("http.response.status_code", response.status);
-            span.setAttribute(
-              "http.response_content_length",
-              Number(response.headers.get("content-length")),
-            );
-
-            return response;
-          }),
-      });
-  }
-};
-
-interface GetModelOptions {
-  org?: Organization;
-  orgId?: string;
-  user?: User;
-  userId?: string;
-  team?: Team;
-  teamId?: string;
-  properties?: Record<string, unknown>;
-  traceId?: string;
-}
-
-const appendObjectIf = <T>(condition: boolean, object: T) => {
-  if (condition) {
-    return object;
-  }
-  return {};
-};
-
-export const getModel = (
-  model: string,
-  { org, user, orgId, userId, team, teamId, properties, traceId }: GetModelOptions = {},
-): LanguageModelV3 =>
-  withTracing(resolveAIProvider(env.AI_PROVIDER as SupportedAIProvider)(model), posthog, {
-    ...appendObjectIf(!!traceId, {
-      posthogTraceId: traceId,
-    }),
-    ...appendObjectIf(!!user?.id, {
-      posthogDistinctId: user?.id,
-    }),
-    ...appendObjectIf(!!userId, {
-      posthogDistinctId: userId,
-    }),
-    posthogGroups: {
-      ...appendObjectIf(!!org?.id, {
-        company: org?.id,
-      }),
-      ...appendObjectIf(!!team?.id, {
-        team: team?.id,
-      }),
-      ...appendObjectIf(!!orgId, {
-        company: orgId,
-      }),
-      ...appendObjectIf(!!teamId, {
-        team: teamId,
-      }),
-    },
-    posthogProperties: {
-      ...appendObjectIf(!!properties, properties),
-    },
-  });
-
+/**
+ * `AiError` is a closed union of transport and decoding failures, and every
+ * caller here reacts the same way (log, fall back to un-summarised copy), so
+ * the service boundary exposes one operation error carrying the cause.
+ */
 export class GenerateTextError extends Schema.TaggedError<GenerateTextError>("GenerateTextError")(
   "GenerateTextError",
   {
@@ -159,11 +28,17 @@ export class GenerateTextError extends Schema.TaggedError<GenerateTextError>("Ge
   },
 ) {}
 
-export const generateText = Effect.fn("generateText")(function* (
-  opts: Parameters<typeof generateTextAi>[0],
-) {
-  return yield* Effect.tryPromise({
-    try: () => generateTextAi(opts),
-    catch: (error) => new GenerateTextError({ originalError: error }),
-  });
+interface GenerateTextOptions {
+  model: string;
+  prompt: string;
+}
+
+export const generateText = Effect.fn("generateText")(function* ({
+  model,
+  prompt,
+}: GenerateTextOptions) {
+  return yield* LanguageModel.generateText({ prompt }).pipe(
+    Effect.provide(OpenRouterLanguageModel.model(model)),
+    Effect.mapError((error) => new GenerateTextError({ originalError: error })),
+  );
 });

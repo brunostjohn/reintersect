@@ -1,11 +1,14 @@
+import type { OpenRouterClient } from "@effect/ai-openrouter";
 import type { Resource } from "@effect/opentelemetry";
 import type { FileSystem, KeyValueStore } from "@effect/platform";
 import type { SqlError } from "@effect/sql";
 import type {
   AttioError,
+  ComposioError,
   LoopsError,
   RedisError,
   ResendError,
+  ResumableStreamsError,
   S3Error,
   StripeError,
 } from "@reintersect/effect/errors";
@@ -16,6 +19,7 @@ import * as OtelApi from "@opentelemetry/api";
 import { PrismaService } from "@reintersect/database";
 import {
   AttioService,
+  Composio,
   log as createLog,
   type Drizzle,
   DrizzleClientLive,
@@ -29,6 +33,7 @@ import {
   RedisClientService,
   RedisKeyValueStoreLayer,
   Resend,
+  ResumableStreams,
   S3Service,
   Stripe,
   UserModelCredentials,
@@ -38,6 +43,7 @@ import {
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { dev } from "@reintersect/effect/utils";
 import { type ConfigError, Layer, type Scope } from "effect";
+import { OpenRouterLive } from "#ai";
 import { env } from "#env";
 import { effectOpenTelemetry, SentryLayer } from "#instrument";
 
@@ -69,7 +75,10 @@ export const MainLive: Layer.Layer<
   | AttioService
   | MarketingService
   | WebPush
-  | UserModelCredentials.UserModelCredentialsProvider,
+  | UserModelCredentials.UserModelCredentialsProvider
+  | ResumableStreams
+  | Composio
+  | OpenRouterClient.OpenRouterClient,
   | ConfigError.ConfigError
   | StripeError
   | ResendError
@@ -77,7 +86,9 @@ export const MainLive: Layer.Layer<
   | LoopsError
   | AttioError
   | RedisError
-  | S3Error,
+  | S3Error
+  | ResumableStreamsError
+  | ComposioError,
   Scope.Scope
 > = Layer.mergeAll(
   effectOpenTelemetry,
@@ -104,6 +115,9 @@ export const MainLive: Layer.Layer<
   UserModelCredentials.Live.pipe(
     Layer.provide(Layer.mergeAll(RedisClientService.Default, PrismaLayer, FetchHttpClient.layer)),
   ),
+  ResumableStreams.Default,
+  Composio.Default,
+  OpenRouterLive,
 );
 
 export type LayersProvidedByMainLive = Layer.Layer.Success<typeof MainLive>;

@@ -1,6 +1,6 @@
 import type { Prisma } from "@reintersect/database";
 import { Config, Effect } from "effect";
-import { generateText, getModel } from "#ai";
+import { generateText } from "#ai";
 import { createPostSubReplySummaryPrompt } from "#notifications/postSubReply.prompt";
 
 interface SummarizeSubRepliesContext {
@@ -27,13 +27,7 @@ export const summarizeSubReplies = Effect.fn("summarizeSubReplies")(function* ({
     return replies.map(({ author, content }) => `${author.firstName}: ${content}`).join("; ");
   }
 
-  const summaryModel = yield* Config.string("AI_SUMMARY_MODEL");
-  const model = getModel(summaryModel, {
-    orgId: post.team.orgId,
-    teamId: post.team.id,
-    userId: post.author.id,
-    properties: { action: "create_post_reply_summary" },
-  });
+  const model = yield* Config.string("AI_SUMMARY_MODEL");
 
   const { text } = yield* generateText({
     model,
@@ -47,12 +41,6 @@ export const summarizeSubReplies = Effect.fn("summarizeSubReplies")(function* ({
         content,
       })),
     }),
-    experimental_telemetry: {
-      isEnabled: true,
-      functionId: "post-subreply.summary",
-      recordInputs: false,
-      recordOutputs: false,
-    },
   });
 
   return text;

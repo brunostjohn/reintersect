@@ -2,7 +2,7 @@ import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import { convertToText } from "@reintersect/tiptap/utils";
 import { Config, Effect, Option } from "effect";
-import { generateText, getModel } from "#ai";
+import { generateText } from "#ai";
 
 type MentionSourceType = "post" | "comment" | "message";
 
@@ -127,13 +127,7 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
   if (inPlaywright) return fallback;
 
   const generated = yield* Effect.gen(function* () {
-    const summaryModel = yield* Config.string("AI_SUMMARY_MODEL");
-    const model = getModel(summaryModel, {
-      orgId: actor.organizationId,
-      userId: actor.userId,
-      teamId: team?.id,
-      properties: { action: "summarize_person_mention" },
-    });
+    const model = yield* Config.string("AI_SUMMARY_MODEL");
     const location = [postTitle ? `conversation: ${postTitle}` : undefined, team?.name]
       .filter(Boolean)
       .join(" in ");
@@ -147,16 +141,7 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
       location,
     });
 
-    return yield* generateText({
-      model,
-      prompt,
-      experimental_telemetry: {
-        isEnabled: true,
-        functionId: "person-mentioned.summary",
-        recordInputs: false,
-        recordOutputs: false,
-      },
-    });
+    return yield* generateText({ model, prompt });
   }).pipe(
     Effect.timeoutOption("15 seconds"),
     Effect.catchTags({

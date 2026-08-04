@@ -8,11 +8,10 @@ export const env = createValidatedEnv(
     SENTRY_DSN: Schema.String,
     SENTRY_ORG: Schema.String,
     SENTRY_PROJECT_ID: Schema.String,
-    AI_PROVIDER: Schema.Union(
-      Schema.Literal("openai"),
-      Schema.Literal("azure"),
-      Schema.Literal("openrouter"),
-    ),
+    // The worker reaches models through `@effect/ai-openrouter` only. Kept as a
+    // literal rather than dropped so a stale `openai`/`azure` value fails at
+    // boot instead of silently sending an unrelated key to OpenRouter.
+    AI_PROVIDER: Schema.Literal("openrouter"),
     AI_KEY: Schema.String,
     AI_SUMMARY_MODEL: Schema.String,
     RAILWAY_GIT_COMMIT_SHA: Schema.String.pipe(

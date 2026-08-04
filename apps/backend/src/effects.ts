@@ -6,6 +6,7 @@ import { PrismaService } from "@reintersect/database";
 import {
   AnalyticsService,
   AttioService,
+  Composio,
   DrizzleClientLive,
   DrizzleLive,
   LivePrismaLayer,
@@ -16,6 +17,7 @@ import {
   RedisClientService,
   RedisKeyValueStoreLayer,
   Resend,
+  ResumableStreams,
   S3Service,
   Stripe,
   UserModelCredentials,
@@ -64,6 +66,8 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   UserModelCredentials.Live.pipe(
     Layer.provide(Layer.mergeAll(RedisClientService.Default, PrismaLayer, FetchHttpClient.layer)),
   ),
+  ResumableStreams.Default,
+  Composio.Default,
 );
 
 const RuntimeLive = MainLiveUnmemoized.pipe(

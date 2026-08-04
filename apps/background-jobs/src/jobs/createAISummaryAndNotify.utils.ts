@@ -1,6 +1,6 @@
 import type { Prisma } from "@reintersect/database";
 import { Config, Effect } from "effect";
-import { generateText, getModel } from "#ai";
+import { generateText } from "#ai";
 import {
   createAISummaryPrompt,
   createAISummaryTitlePrompt,
@@ -32,15 +32,9 @@ export const summarizePost = Effect.fn("summarizePost")(function* ({
     return { contentSummary: contentMarkdown, betterTitle: titleMarkdown };
   }
 
-  const summaryModel = yield* Config.string("AI_SUMMARY_MODEL");
-  const model = getModel(summaryModel, {
-    orgId,
-    userId,
-    teamId,
-    properties: { action: "create_ai_summary" },
-  });
+  const model = yield* Config.string("AI_SUMMARY_MODEL");
 
-  yield* Effect.annotateCurrentSpan({ summaryModel });
+  yield* Effect.annotateCurrentSpan({ model, orgId, userId, teamId });
 
   const { text: contentSummary } = yield* generateText({
     model,
@@ -48,12 +42,6 @@ export const summarizePost = Effect.fn("summarizePost")(function* ({
       userName: post.author.user.name,
       teamName: post.team.name,
     }),
-    experimental_telemetry: {
-      isEnabled: true,
-      functionId: "create-ai-summary-and-notify.content-summary",
-      recordInputs: false,
-      recordOutputs: false,
-    },
   });
 
   yield* Effect.annotateCurrentSpan({ contentSummaryLength: contentSummary.length });
@@ -61,12 +49,6 @@ export const summarizePost = Effect.fn("summarizePost")(function* ({
   const { text: betterTitle } = yield* generateText({
     model,
     prompt: createAISummaryTitlePrompt(titleMarkdown, contentSummary),
-    experimental_telemetry: {
-      isEnabled: true,
-      functionId: "create-ai-summary-and-notify.better-title",
-      recordInputs: false,
-      recordOutputs: false,
-    },
   });
 
   yield* Effect.annotateCurrentSpan({ betterTitleLength: betterTitle.length });

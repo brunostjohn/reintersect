@@ -1,6 +1,7 @@
 export * from "../errors";
 export * from "./analytics";
 export * from "./attio";
+export * from "./composio";
 export * from "./drizzle";
 export * from "./expo";
 export * from "./log";
@@ -12,6 +13,7 @@ export * from "./prisma";
 export * from "./redis";
 export * from "./redisKeyValueStore";
 export * from "./resend";
+export * from "./resumableStreams";
 export * from "./s3";
 export * from "./stripe";
 export * from "./userModelCredentials";

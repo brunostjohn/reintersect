@@ -10,5 +10,6 @@ export * from "./notificationKeys";
 export * from "./pkce";
 export * from "./realtimeActivity";
 export * from "./replyPermalink";
+export * from "./uiMessage";
 export * from "./validators";
 export * from "./webPushPayload";
