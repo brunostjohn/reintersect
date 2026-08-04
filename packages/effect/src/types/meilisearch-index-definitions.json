@@ -21,7 +21,7 @@
     "embedder": {
       "name": "members-openai",
       "settings": {
-        "model": "text-embedding-3-small",
+        "model": "text-embedding-3-large",
         "source": "openAi",
         "documentTemplate": "A workspace member named {{doc.name}}{% if doc.subtitle %}. Profile: {{doc.subtitle}}{% endif %}"
       }
@@ -38,7 +38,7 @@
     "embedder": {
       "name": "circles-openai",
       "settings": {
-        "model": "text-embedding-3-small",
+        "model": "text-embedding-3-large",
         "source": "openAi",
         "documentTemplate": "A workspace circle named {{doc.name}}{% if doc.description %}: {{doc.description}}{% endif %}"
       }
@@ -81,7 +81,7 @@
     "embedder": {
       "name": "posts-openai",
       "settings": {
-        "model": "text-embedding-3-small",
+        "model": "text-embedding-3-large",
         "source": "openAi",
         "documentTemplate": "A conversation titled {{doc.titleWithoutMarkdown}}.{% if doc.summaryWithoutMarkdown %} Summary: {{doc.summaryWithoutMarkdown}}.{% endif %} Content: {{doc.contentWithoutMarkdown | truncatewords: 200}}"
       }
@@ -115,7 +115,7 @@
     "embedder": {
       "name": "comments-openai",
       "settings": {
-        "model": "text-embedding-3-small",
+        "model": "text-embedding-3-large",
         "source": "openAi",
         "documentTemplate": "A conversation reply: {{doc.contentWithoutMarkdown | truncatewords: 100}}"
       }
