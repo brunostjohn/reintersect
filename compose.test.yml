@@ -25,6 +25,7 @@ services:
     tmpfs:
       - /meili_data
     environment:
+      MEILI_LOG_LEVEL: WARN
       MEILI_NO_ANALYTICS: true
       MEILI_MASTER_KEY: masterKey
 
