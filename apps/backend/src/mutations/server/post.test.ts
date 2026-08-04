@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
+  AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FRENS_TEAM_ID,
@@ -13,6 +14,7 @@ import { PosthogTest } from "@reintersect/effect/test";
 import { Effect, Exit } from "effect";
 import {
   createContentWithFile,
+  createContentWithPersonMention,
   createFileUpload,
   createServerTestLayer,
   emptyContent,
@@ -348,6 +350,44 @@ describe("[zero.server] post.create", () => {
           milestone: "posted",
         });
         expect(activationJobs[0]?.idempotencyKey).toBe(`activation-posted-${BRUNO_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should pass creation-time mention recipients to the AI summary job",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(postServerMutators.create, {
+          args: {
+            id: TEST_POST_ID,
+            title: validTitleContent,
+            content: createContentWithPersonMention(AUSTIN_MEMBER_ID),
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const summaryJobs = jobs.filter((job) => job.jobId === "create-ai-summary-and-notify");
+
+        expect(summaryJobs).toHaveLength(1);
+        expect(summaryJobs[0]?.payload).toEqual({
+          teamId: FRENS_TEAM_ID,
+          postId: TEST_POST_ID,
+          userId: BRUNO_USER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          mentionedMemberIds: [AUSTIN_MEMBER_ID],
+        });
+        expect(summaryJobs[0]?.idempotencyKey).toBe(TEST_POST_ID);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

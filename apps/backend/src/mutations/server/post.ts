@@ -19,7 +19,7 @@ import { postClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { schedulePostSync } from "#meilisearchSync";
-import { notifyPeopleMentionedInPost } from "#mentions";
+import { getMentionNotificationRecipientIds } from "#mentions";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
@@ -93,9 +93,9 @@ export const postServerMutators = {
       yield* associateUploads(memberId, "Post", id, content);
 
       const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: team.id });
+      const mentionedMemberIds = getMentionNotificationRecipientIds(content);
 
       yield* defer(
-        notifyPeopleMentionedInPost(id, memberId, content),
         session.capture("message_board_post_created", {
           post_id: id,
           $set_once: { first_post_at: new Date() },
@@ -105,7 +105,13 @@ export const postServerMutators = {
       yield* defer(
         schedulePostSync(id),
         schedule("create-ai-summary-and-notify", {
-          payload: { teamId: team.id, postId: id, userId: userId, orgId: orgId },
+          payload: {
+            teamId: team.id,
+            postId: id,
+            userId,
+            orgId,
+            mentionedMemberIds,
+          },
           idempotencyKey: id,
           attempts: 3,
           backoff: { type: "exponential", delay: 1000, jitter: 0.2 },

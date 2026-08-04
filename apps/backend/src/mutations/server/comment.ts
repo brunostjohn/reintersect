@@ -1,4 +1,4 @@
-import { BackgroundJobs, CreateReplyDeleteKey, Notifications } from "@reintersect/background-jobs";
+import { BackgroundJobs, CreateReplyDeleteKey } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -10,7 +10,7 @@ import { commentClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCommentSync } from "#meilisearchSync";
-import { notifyPeopleMentionedInComment } from "#mentions";
+import { getMentionNotificationRecipientIds } from "#mentions";
 import { scheduleTopCommentersRecomputation } from "#mutations/server/comment.utils";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
@@ -79,7 +79,7 @@ export const commentServerMutators = {
     }) {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
-      const notify = yield* Notifications;
+      const schedule = yield* BackgroundJobs;
 
       yield* commentClientMutators.create.effect({
         args: { id, postId, content, repliesToId },
@@ -110,43 +110,31 @@ export const commentServerMutators = {
         { memberId, userId, orgId },
         { circleId: post.teamId },
       );
+      const mentionedMemberIds = getMentionNotificationRecipientIds(content);
+      const activationEvent = repliesToId ? "subreply" : "reply";
 
       yield* defer(
-        notifyPeopleMentionedInComment(id, memberId, content),
+        schedule("create-comment-notifications", {
+          payload: {
+            actorId: memberId,
+            commentId: id,
+            mentionedMemberIds,
+            repliesToId,
+          },
+          idempotencyKey: id,
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+        }),
         session.capture("message_board_post_comment_created", {
           comment_id: id,
           post_id: postId,
           $set_once: { first_comment_at: new Date() },
         }),
+        scheduleActivation(activationEvent, userId),
       );
       yield* scheduleCommentSync(id).pipe(defer);
 
       yield* associateUploads(memberId, "Comment", id, content);
-
-      if (repliesToId) {
-        yield* defer(
-          notify("new-post-subreply", {
-            payload: {
-              replyId: id,
-              repliesToId: repliesToId,
-            },
-            actorId: memberId,
-            idempotencyKey: id,
-          }),
-          scheduleActivation("subreply", userId),
-        );
-      } else {
-        yield* defer(
-          notify("new-post-reply", {
-            payload: {
-              replyId: id,
-            },
-            actorId: memberId,
-            idempotencyKey: id,
-          }),
-          scheduleActivation("reply", userId),
-        );
-      }
     }),
   ),
 

@@ -32,6 +32,19 @@ export const imagePlaceholderContent = {
   ],
 };
 
+export const createContentWithPersonMention = (memberId: string) => ({
+  type: "doc" as const,
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "Hello " },
+        { type: "mention", attrs: { id: memberId, itemType: "person", text: memberId } },
+      ],
+    },
+  ],
+});
+
 export const createContentWithFile = (fileId: string) => ({
   type: "doc" as const,
   content: [

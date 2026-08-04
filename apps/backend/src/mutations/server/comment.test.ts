@@ -12,6 +12,7 @@ import {
 } from "@reintersect/database";
 import { Effect, Exit } from "effect";
 import {
+  createContentWithPersonMention,
   createFileUpload,
   createServerTestLayer,
   emptyContent,
@@ -90,6 +91,47 @@ describe("[zero.server] comment.create", () => {
         }).pipe(Effect.exit);
 
         expectParseError(result, "Content has placeholder nodes");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should schedule the retryable comment notification job with creation-time mentions",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+        const id = createId();
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            id,
+            postId: testPostId(0),
+            content: createContentWithPersonMention(AUSTIN_MEMBER_ID),
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const notificationJobs = jobs.filter((job) => job.jobId === "create-comment-notifications");
+
+        expect(notificationJobs).toHaveLength(1);
+        expect(notificationJobs[0]?.payload).toEqual({
+          actorId: BRUNO_MEMBER_ID,
+          commentId: id,
+          mentionedMemberIds: [AUSTIN_MEMBER_ID],
+          repliesToId: undefined,
+        });
+        expect(notificationJobs[0]?.idempotencyKey).toBe(id);
+        expect(notificationJobs[0]?.options).toEqual({
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+        });
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
