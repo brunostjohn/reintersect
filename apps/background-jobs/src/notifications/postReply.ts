@@ -195,13 +195,13 @@ export const PostReplyNotification = createNotification({
       contentMarkdown: postContentMarkdown,
     });
 
-    const heading = generateHeading(repliesCleanedUp.map(({ author }) => author));
     const replyAuthors = yield* resolveReplyNotificationAuthors(
       pipe(
         repliesCleanedUp,
         Array.map(({ author }) => author),
       ),
     );
+    const heading = generateHeading(replyAuthors);
 
     return {
       subject: `${heading} replied to "${postTitleUnmarked}".`,

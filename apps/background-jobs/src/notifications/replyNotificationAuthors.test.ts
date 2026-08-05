@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect } from "effect";
+import { generateHeading } from "#notifications/postReply.utils";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
 
 describe("resolveReplyNotificationAuthors", () => {
@@ -28,6 +29,21 @@ describe("resolveReplyNotificationAuthors", () => {
           id: "member-3",
         },
       ]);
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("uses the reply-count order for the digest heading", () =>
+    Effect.gen(function* () {
+      const authors = yield* resolveReplyNotificationAuthors([
+        { firstName: "Grace", id: "member-2", image: null },
+        { firstName: "Ada", id: "member-1", image: "ada.png" },
+        { firstName: "Ada", id: "member-1", image: "ada.png" },
+        { firstName: "Linus", id: "member-3", image: "linus.png" },
+        { firstName: "Ada", id: "member-1", image: "ada.png" },
+        { firstName: "Linus", id: "member-3", image: "linus.png" },
+      ]);
+
+      expect(generateHeading(authors)).toBe("Ada, Linus, and Grace");
     }).pipe(Effect.provide(S3TestLayer)),
   );
 });
