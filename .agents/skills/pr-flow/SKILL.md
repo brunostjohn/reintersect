@@ -68,8 +68,8 @@ none of them is a failure:
     top-of-stack run covers it transitively, and `gt merge` re-validates in the queue
     (which never skips). Before landing a stack, require the TOP PR's full CI green; do
     not read skipped mid-stack jobs as either green or red.
-- **pr.yml has `paths-ignore: docs/**`** — a PR touching only `docs/**` triggers no pr.yml
-  checks at all. Absent checks on a docs-only PR are expected, not pending.
+- **pr.yml has no `paths-ignore`** — #635 removed it so docs-only PRs in a stack still run
+  CI. Every PR gets the full check list; only `push.yml` still ignores `docs/**`.
 - **Draft PRs skip the heavy jobs** (build, unit tests, e2e are gated on
   `!github.event.pull_request.draft`) — mark a PR ready for review to get full CI.
 

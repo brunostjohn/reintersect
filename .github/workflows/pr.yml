@@ -766,9 +766,13 @@ jobs:
           mkdir -p .tsgo-logs
 
           # Each project is an independent program, so they compile
-          # concurrently - this step is the long pole across ~30 tsconfigs.
+          # concurrently across the ~20 tsconfigs in ts-projects.txt.
           # reviewdog stays serial on purpose: concurrent reporters race each
           # other posting review comments to the same pull request.
+          #
+          # tsgo's exit code is the gate. reviewdog only annotates lines the
+          # PR added, so it exits 0 on errors the PR caused elsewhere in the
+          # program and cannot be the pass/fail signal on its own.
           pids=()
           projects=()
           while IFS= read -r project; do
@@ -805,7 +809,7 @@ jobs:
 
             echo "tsgo exited with ${tsgo_statuses[$index]}; reviewdog exited with $reviewdog_status"
 
-            if [ "$reviewdog_status" -ne 0 ]; then
+            if [ "${tsgo_statuses[$index]}" -ne 0 ] || [ "$reviewdog_status" -ne 0 ]; then
               failed=1
             fi
 
