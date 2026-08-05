@@ -10,7 +10,7 @@ import { dev } from "$app/environment";
 import { RealtimeActivityConnection } from "$lib/realtimeActivity/connection";
 
 const TYPING_REFRESH = Duration.seconds(2);
-const TYPING_IDLE = Duration.seconds(3);
+const TYPING_IDLE = Duration.seconds(5);
 const IDLE_CLOSE = Duration.seconds(10);
 const MIN_TYPING_DISPLAY = Duration.seconds(1);
 const USER_IDLE_TIMEOUT = Duration.minutes(1);
@@ -325,7 +325,6 @@ export class RealtimeActivityStore {
     this.#scheduleMinDisplayClear(key);
   }
 
-  /** Keep a just-emptied typing indicator visible briefly to avoid flicker. */
   #scheduleMinDisplayClear(key: string) {
     const firstSeenAt = this.#typingFirstSeenAt.get(key) ?? Date.now();
     const remaining = Duration.toMillis(MIN_TYPING_DISPLAY) - (Date.now() - firstSeenAt);

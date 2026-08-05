@@ -165,7 +165,7 @@ The `/people/[id]` route is the sole owner of DM-viewing presence. It resolves t
 `useRealtimeActivity()` context and registers that conversation directly for the lifetime of the
 route; the store reports it only while the document is visible and the dashboard has focus.
 
-Typing UI is split into a query adapter and a presentational component. `TypersWrapper.svelte` queries member rows for the typing member ids and normalizes them. `TypingIndicator.svelte` owns rendering, copy, avatars, and animation.
+Typing UI is split into a query adapter and a presentational component. `TypersWrapper.svelte` queries member rows for the typing member ids and normalizes them. `TypingIndicator.svelte` owns rendering, copy, avatars, and animation. The realtime store waits for five seconds of local inactivity before stopping a typing signal and displays each received signal for at least one second. Explicit stops such as sending a message clear established indicators immediately; only signals visible for less than a second remain for the balance of that minimum display.
 
 ## FeatureBase integration
 

@@ -115,7 +115,7 @@ describe("RealtimeActivityStore typing pulses", () => {
     const { cleanup, store } = makeStore();
 
     store.pulseTyping(postScope, "member-1");
-    vi.advanceTimersByTime(3000);
+    vi.advanceTimersByTime(5000);
     const callsAfterIdle = connectionMock.runRpc.mock.calls.length;
 
     connectionMock.runRpc.mockReturnValue(true);
@@ -123,6 +123,78 @@ describe("RealtimeActivityStore typing pulses", () => {
 
     expect(connectionMock.runRpc).toHaveBeenCalledTimes(callsAfterIdle);
 
+    store.dispose();
+    cleanup();
+  });
+
+  it("keeps a pending pulse active through a brief typing pause", () => {
+    const { cleanup, store } = makeStore();
+
+    store.pulseTyping(postScope, "member-1");
+    vi.advanceTimersByTime(3000);
+
+    connectionMock.runRpc.mockReturnValue(true);
+    connectionMock.options?.onListenerReady();
+
+    expect(connectionMock.runRpc).toHaveBeenCalledTimes(2);
+    const sendPulse = connectionMock.runRpc.mock.calls[1]?.[0] as (
+      client: MockActivityClient,
+    ) => Effect.Effect<void>;
+    const client = vi.fn<MockActivityClient>(() => Effect.void);
+    Effect.runSync(sendPulse(client));
+    expect(client).toHaveBeenCalledExactlyOnceWith("PulseTyping", { scope: postScope });
+
+    store.dispose();
+    cleanup();
+  });
+});
+
+describe("RealtimeActivityStore typing snapshots", () => {
+  it("clears typers immediately after the minimum display has elapsed", () => {
+    const { cleanup, store } = makeStore();
+    const unregister = store.registerTypingScope(postScope, "member-1");
+
+    connectionMock.options?.onSnapshot({
+      kind: "typingSnapshot",
+      scope: postScope,
+      memberIds: ["member-2"],
+    });
+    vi.advanceTimersByTime(1500);
+    connectionMock.options?.onSnapshot({
+      kind: "typingSnapshot",
+      scope: postScope,
+      memberIds: [],
+    });
+
+    expect(store.getTypers(postScope, "member-1")).toStrictEqual([]);
+
+    unregister();
+    store.dispose();
+    cleanup();
+  });
+
+  it("keeps a short typing snapshot visible for the minimum display", () => {
+    const { cleanup, store } = makeStore();
+    const unregister = store.registerTypingScope(postScope, "member-1");
+
+    connectionMock.options?.onSnapshot({
+      kind: "typingSnapshot",
+      scope: postScope,
+      memberIds: ["member-2"],
+    });
+    connectionMock.options?.onSnapshot({
+      kind: "typingSnapshot",
+      scope: postScope,
+      memberIds: [],
+    });
+
+    expect(store.getTypers(postScope, "member-1")).toStrictEqual(["member-2"]);
+    vi.advanceTimersByTime(999);
+    expect(store.getTypers(postScope, "member-1")).toStrictEqual(["member-2"]);
+    vi.advanceTimersByTime(1);
+    expect(store.getTypers(postScope, "member-1")).toStrictEqual([]);
+
+    unregister();
     store.dispose();
     cleanup();
   });
