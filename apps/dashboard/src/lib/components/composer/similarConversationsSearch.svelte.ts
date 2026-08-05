@@ -125,8 +125,32 @@ export const createSimilarConversationsSearch = (options: SimilarConversationsSe
         request.teamId === teamId(),
     );
   });
+  const outcome = $derived.by(() => {
+    if (!(enabled() && queryText)) return { outcome: "not_run", resultCount: 0 } as const;
+
+    const { current } = search;
+    const currentMatchesRequest =
+      current?.accessScope === auth.meilisearchToken &&
+      current.orgId === auth.orgId &&
+      current.query === queryText &&
+      current.teamId === teamId();
+
+    if (currentMatchesRequest) {
+      return {
+        outcome: current.hits.length > 0 ? "results" : "no_results",
+        resultCount: current.hits.length,
+      } as const;
+    }
+
+    if (refreshFailed) return { outcome: "failed", resultCount: 0 } as const;
+
+    return { outcome: "pending", resultCount: 0 } as const;
+  });
 
   return {
+    get outcome() {
+      return outcome;
+    },
     get refreshFailed() {
       return refreshFailed;
     },

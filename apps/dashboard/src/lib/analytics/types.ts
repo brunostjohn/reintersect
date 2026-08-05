@@ -98,6 +98,12 @@ export interface FrontendAnalyticsEventProperties {
       weighted_ranking_score?: number;
     }[];
   };
+  similar_conversations_search_outcome: {
+    circle_id?: string;
+    outcome: "failed" | "no_results" | "not_run" | "pending" | "results";
+    post_id: string;
+    result_count: number;
+  };
   similar_conversation_opened: {
     circle_id?: string;
     post_id: string;

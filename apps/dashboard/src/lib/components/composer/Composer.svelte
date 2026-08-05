@@ -260,6 +260,7 @@
       trim: true,
     });
     const id = `${postTitle}-${createId().slice(0, 8)}`;
+    const similarConversationsSearchOutcome = similarConversations.outcome;
 
     const { client, server } = z.mutate(
       mutators.post.create({
@@ -297,7 +298,17 @@
     }
 
     void serverOutcome.then((outcome) => {
-      if (outcome.type === "error") reportOnce(outcome.error);
+      if (outcome.type === "error") {
+        reportOnce(outcome.error);
+        return;
+      }
+
+      analytics.capture("similar_conversations_search_outcome", {
+        circle_id: circleId,
+        outcome: similarConversationsSearchOutcome.outcome,
+        post_id: id,
+        result_count: similarConversationsSearchOutcome.resultCount,
+      });
     });
 
     composerState.resetOnNextOpen = true;
