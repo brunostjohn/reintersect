@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Snippet, setContext } from "svelte";
+  import { type Snippet, setContext, untrack } from "svelte";
   import { useSkeletonManager } from "#lib/hooks/useSkeleton.svelte.js";
 
   interface SkeletonContextProps {
@@ -8,13 +8,16 @@
     children: Snippet;
   }
 
-  const { group, timeToShowMs, children }: SkeletonContextProps = $props();
+  let { group, timeToShowMs, children }: SkeletonContextProps = $props();
 
-  setContext("skeletonGroup", group);
+  const initialGroup = untrack(() => group);
+  const initialTimeToShowMs = untrack(() => timeToShowMs);
+
+  setContext("skeletonGroup", initialGroup);
 
   const skeletonManager = useSkeletonManager();
 
-  skeletonManager.setSkeleton(group, timeToShowMs);
+  skeletonManager.setSkeleton(initialGroup, initialTimeToShowMs);
 </script>
 
 {@render children?.()}

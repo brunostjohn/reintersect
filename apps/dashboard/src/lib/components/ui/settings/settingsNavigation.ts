@@ -36,7 +36,7 @@ interface GetSettingsNavigationOptions {
   isDesktop: boolean;
   managedCircles?: ManagedCircleNavigationItem[];
   pendingInvitesCount: number;
-  hasAgentsFeatureFlag: boolean;
+  hasAgentsFeatureFlag?: boolean;
 }
 
 export interface ManagedCircleNavigationItem {

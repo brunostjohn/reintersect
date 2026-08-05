@@ -1,7 +1,7 @@
 <script lang="ts">
   import type * as Atom from "@effect-atom/atom/Atom";
   import { Registry } from "@effect-atom/atom";
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, type Snippet, untrack } from "svelte";
   import { registryContext } from "#lib/registry/context.js";
   import { scheduleTask as scheduleTaskDefault } from "#lib/registry/scheduleTask.js";
 
@@ -26,12 +26,12 @@
 
   const context = {
     registry:
-      registry ??
+      untrack(() => registry) ??
       Registry.make({
-        scheduleTask: scheduleTask ?? scheduleTaskDefault,
-        initialValues: initialValues,
-        timeoutResolution: timeoutResolution,
-        defaultIdleTTL: defaultIdleTTL ?? 400,
+        scheduleTask: untrack(() => scheduleTask) ?? scheduleTaskDefault,
+        initialValues: untrack(() => initialValues),
+        timeoutResolution: untrack(() => timeoutResolution),
+        defaultIdleTTL: untrack(() => defaultIdleTTL) ?? 400,
       }),
     timeout: undefined as ReturnType<typeof setTimeout> | undefined,
   };

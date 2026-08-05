@@ -14,7 +14,7 @@
     group?: string;
   } = $props();
 
-  const _group = $derived(group ?? (getContext("skeletonGroup") as string) ?? "default");
+  const _group = $derived(group ?? getContext<string | undefined>("skeletonGroup") ?? "default");
   const skeleton = useSkeleton(() => ({ group: _group }));
 </script>
 

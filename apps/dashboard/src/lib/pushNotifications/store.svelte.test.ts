@@ -36,10 +36,7 @@ vi.mock("$lib/effect", async () => {
   return {
     PushRPCClient: Effect.sync(() => ({
       UnregisterWebPushSubscription: ({ endpoint }: { endpoint: string }) =>
-        Effect.tryPromise({
-          try: () => mocks.unregisterWebPushSubscription(endpoint),
-          catch: (error) => error,
-        }),
+        Effect.tryPromise(() => mocks.unregisterWebPushSubscription(endpoint)),
     })),
     ReintersectClientRuntime: {
       runPromise: Effect.runPromise,

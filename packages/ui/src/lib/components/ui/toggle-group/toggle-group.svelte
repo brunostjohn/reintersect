@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { ToggleVariants } from "#lib/components/ui/toggle/index.js";
-  import { getContext, setContext } from "svelte";
+  import { getContext, setContext, untrack } from "svelte";
   export function setToggleGroupCtx(props: ToggleVariants) {
     setContext("toggleGroup", props);
   }
@@ -23,9 +23,16 @@
     ...restProps
   }: ToggleGroupPrimitive.RootProps & ToggleVariants = $props();
 
-  setToggleGroupCtx({
-    variant,
-    size,
+  const context = $state<ToggleVariants>({
+    variant: untrack(() => variant),
+    size: untrack(() => size),
+  });
+
+  setToggleGroupCtx(context);
+
+  $effect(() => {
+    context.variant = variant;
+    context.size = size;
   });
 </script>
 

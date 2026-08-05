@@ -19,7 +19,7 @@
       () => src,
       (v) => (src = v),
     ),
-    onCropped,
+    onCropped: (blob) => onCropped(blob),
   });
 
   onDestroy(() => rootState.dispose());
