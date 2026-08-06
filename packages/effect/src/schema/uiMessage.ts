@@ -27,7 +27,7 @@ export const ValidUIMessage = <UI_MESSAGE extends UIMessage>({
               tools,
             }),
           catch: (_error) => new GenericError({ message: "Invalid UI message" }),
-        }).pipe(Effect.catchAll(() => Effect.succeed([null])));
+        }).pipe(Effect.orElseSucceed(() => [null]));
 
         if (validatedInput === null) {
           return ParseResult.fail(new ParseResult.Type(ast, input));
@@ -46,7 +46,7 @@ export const ValidUIMessage = <UI_MESSAGE extends UIMessage>({
               tools,
             }),
           catch: (_error) => new GenericError({ message: "Invalid UI message" }),
-        }).pipe(Effect.catchAll(() => Effect.succeed([null])));
+        }).pipe(Effect.orElseSucceed(() => [null]));
 
         if (validatedInput === null) {
           return ParseResult.fail(new ParseResult.Type(ast, input));
