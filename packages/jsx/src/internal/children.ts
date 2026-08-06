@@ -72,11 +72,9 @@ const compileArray: (
       Array.some((container) => container === child),
     )
   ) {
-    return yield* Effect.fail(
-      new ReintersectDocumentCyclicChildrenError({
-        ...errorFields("Document child arrays cannot contain cycles.", path),
-      }),
-    );
+    return yield* new ReintersectDocumentCyclicChildrenError({
+      ...errorFields("Document child arrays cannot contain cycles.", path),
+    });
   }
 
   return yield* compileChildren(

@@ -23,13 +23,11 @@ const isInternalElement = (element: InternalElement) =>
 export const compileElement: CompileElement = Effect.fn("@reintersect/jsx/compileElement")(
   function* (element, state, path) {
     if (!isInternalElement(element)) {
-      return yield* Effect.fail(
-        new ReintersectDocumentInvalidElementError({
-          ...errorFields("The document contains a malformed element.", path),
-          reason: "unsupported-element",
-          receivedType: valueType(element),
-        }),
-      );
+      return yield* new ReintersectDocumentInvalidElementError({
+        ...errorFields("The document contains a malformed element.", path),
+        reason: "unsupported-element",
+        receivedType: valueType(element),
+      });
     }
     if (
       pipe(
@@ -37,11 +35,9 @@ export const compileElement: CompileElement = Effect.fn("@reintersect/jsx/compil
         Array.some((container) => container === element),
       )
     ) {
-      return yield* Effect.fail(
-        new ReintersectDocumentCyclicChildrenError({
-          ...errorFields("Document elements cannot contain cycles.", path),
-        }),
-      );
+      return yield* new ReintersectDocumentCyclicChildrenError({
+        ...errorFields("Document elements cannot contain cycles.", path),
+      });
     }
 
     const nestedState = { ...state, activeContainers: [...state.activeContainers, element] };

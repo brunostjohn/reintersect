@@ -37,14 +37,12 @@ export const readProperties = Effect.fn("@reintersect/jsx/readProperties")(funct
 ) {
   const { properties } = element;
   if (!isRecord(properties)) {
-    return yield* Effect.fail(
-      new ReintersectDocumentInvalidAttributesError({
-        ...errorFields(`${element.name} attributes must be an object.`, [...path, "properties"]),
-        element: element.name,
-        reason: "not-object",
-        receivedType: valueType(properties),
-      }),
-    );
+    return yield* new ReintersectDocumentInvalidAttributesError({
+      ...errorFields(`${element.name} attributes must be an object.`, [...path, "properties"]),
+      element: element.name,
+      reason: "not-object",
+      receivedType: valueType(properties),
+    });
   }
 
   const unknown = pipe(
