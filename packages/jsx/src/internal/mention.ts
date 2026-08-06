@@ -24,13 +24,11 @@ const validateMentionType = Effect.fn("@reintersect/jsx/validateMentionType")(fu
   path: ErrorPath,
 ) {
   if (isMentionType(value)) return value;
-  return yield* Effect.fail(
-    new ReintersectDocumentInvalidMentionError({
-      ...errorFields("Mention type is invalid.", [...path, "properties", "type"]),
-      ...(typeof value === "string" ? { mentionType: value } : {}),
-      reason: "invalid-type",
-    }),
-  );
+  return yield* new ReintersectDocumentInvalidMentionError({
+    ...errorFields("Mention type is invalid.", [...path, "properties", "type"]),
+    ...(typeof value === "string" ? { mentionType: value } : {}),
+    reason: "invalid-type",
+  });
 });
 
 interface CompileMentionOptions {
@@ -53,34 +51,28 @@ export const compileMention = Effect.fn("@reintersect/jsx/compileMention")(funct
   const hasId = Object.hasOwn(properties, "id");
   const hasSlug = Object.hasOwn(properties, "slug");
   if (!(hasId || hasSlug)) {
-    return yield* Effect.fail(
-      new ReintersectDocumentInvalidMentionError({
-        ...errorFields("Mention requires an id or circle slug.", [...path, "properties"]),
-        mentionType,
-        reason: "missing-reference",
-      }),
-    );
+    return yield* new ReintersectDocumentInvalidMentionError({
+      ...errorFields("Mention requires an id or circle slug.", [...path, "properties"]),
+      mentionType,
+      reason: "missing-reference",
+    });
   }
   if (hasId && hasSlug) {
-    return yield* Effect.fail(
-      new ReintersectDocumentInvalidMentionError({
-        ...errorFields("Mention cannot use both an id and slug.", [...path, "properties"]),
-        ...(typeof properties.id === "string" ? { id: properties.id } : {}),
-        mentionType,
-        reason: "conflicting-reference",
-        ...(typeof properties.slug === "string" ? { slug: properties.slug } : {}),
-      }),
-    );
+    return yield* new ReintersectDocumentInvalidMentionError({
+      ...errorFields("Mention cannot use both an id and slug.", [...path, "properties"]),
+      ...(typeof properties.id === "string" ? { id: properties.id } : {}),
+      mentionType,
+      reason: "conflicting-reference",
+      ...(typeof properties.slug === "string" ? { slug: properties.slug } : {}),
+    });
   }
   if (hasSlug && mentionType !== "circle") {
-    return yield* Effect.fail(
-      new ReintersectDocumentInvalidMentionError({
-        ...errorFields("Only circle mentions may use a slug.", [...path, "properties", "slug"]),
-        mentionType,
-        reason: "slug-not-allowed",
-        ...(typeof properties.slug === "string" ? { slug: properties.slug } : {}),
-      }),
-    );
+    return yield* new ReintersectDocumentInvalidMentionError({
+      ...errorFields("Only circle mentions may use a slug.", [...path, "properties", "slug"]),
+      mentionType,
+      reason: "slug-not-allowed",
+      ...(typeof properties.slug === "string" ? { slug: properties.slug } : {}),
+    });
   }
 
   const reference = yield* Effect.if(hasId, {
