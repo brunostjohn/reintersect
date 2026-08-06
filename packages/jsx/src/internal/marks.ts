@@ -28,38 +28,32 @@ const compileLink = Effect.fn("@reintersect/jsx/compileLink")(function* (
 ) {
   const properties = yield* readProperties(element, ["href", "title"], path);
   if (typeof properties.href !== "string" || properties.href.trim().length === 0) {
-    return yield* Effect.fail(
-      new ReintersectDocumentInvalidAttributesError({
-        ...errorFields("Link href must not be blank.", [...path, "properties", "href"]),
-        attribute: "href",
-        element: "link",
-        reason: typeof properties.href === "string" ? "blank" : "wrong-type",
-        receivedType: valueType(properties.href),
-      }),
-    );
+    return yield* new ReintersectDocumentInvalidAttributesError({
+      ...errorFields("Link href must not be blank.", [...path, "properties", "href"]),
+      attribute: "href",
+      element: "link",
+      reason: typeof properties.href === "string" ? "blank" : "wrong-type",
+      receivedType: valueType(properties.href),
+    });
   }
 
   const href = properties.href.trim();
   const unsafeReason = unsafeHrefReason(properties.href);
   if (unsafeReason !== undefined) {
-    return yield* Effect.fail(
-      new ReintersectDocumentUnsafeLinkError({
-        ...errorFields("Link href is unsafe.", [...path, "properties", "href"]),
-        href,
-        reason: unsafeReason,
-      }),
-    );
+    return yield* new ReintersectDocumentUnsafeLinkError({
+      ...errorFields("Link href is unsafe.", [...path, "properties", "href"]),
+      href,
+      reason: unsafeReason,
+    });
   }
   if (properties.title !== undefined && typeof properties.title !== "string") {
-    return yield* Effect.fail(
-      new ReintersectDocumentInvalidAttributesError({
-        ...errorFields("Link title must be a string.", [...path, "properties", "title"]),
-        attribute: "title",
-        element: "link",
-        reason: "wrong-type",
-        receivedType: valueType(properties.title),
-      }),
-    );
+    return yield* new ReintersectDocumentInvalidAttributesError({
+      ...errorFields("Link title must be a string.", [...path, "properties", "title"]),
+      attribute: "title",
+      element: "link",
+      reason: "wrong-type",
+      receivedType: valueType(properties.title),
+    });
   }
 
   return {
@@ -86,9 +80,7 @@ const compileMarkAttributes = Effect.fn("@reintersect/jsx/compileMarkAttributes"
     element.name !== "underline" &&
     element.name !== "code"
   ) {
-    return yield* Effect.fail(
-      structureError(element.name, "incompatible-marks", path, element.name),
-    );
+    return yield* structureError(element.name, "incompatible-marks", path, element.name);
   }
 
   yield* readProperties(element, [], path);
@@ -129,17 +121,18 @@ export const compileMark = Effect.fn("@reintersect/jsx/compileMark")(function* (
   const mark = yield* compileMarkAttributes(element, path);
   const children = yield* compileChildren(element.children, state, [...path, "children"]);
   if (children.length === 0) {
-    return yield* Effect.fail(
-      structureError(element.name, "requires-child", [...path, "children"]),
-    );
+    return yield* structureError(element.name, "requires-child", [...path, "children"]);
   }
   const invalid = pipe(
     children,
     Array.findFirst(({ category }) => category !== "inline"),
   );
   if (invalid._tag === "Some") {
-    return yield* Effect.fail(
-      structureError(element.name, "inline-only", invalid.value.path, invalid.value.name),
+    return yield* structureError(
+      element.name,
+      "inline-only",
+      invalid.value.path,
+      invalid.value.name,
     );
   }
 
