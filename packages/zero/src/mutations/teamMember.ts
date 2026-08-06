@@ -36,9 +36,7 @@ export const teamMemberClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       if (team.visibility === "public") {
-        return yield* Effect.fail(
-          new NotAllowedException({ message: "Cannot add a member to a public team" }),
-        );
+        return yield* new NotAllowedException({ message: "Cannot add a member to a public team" });
       }
 
       const existingMember = yield* tx
@@ -63,12 +61,10 @@ export const teamMemberClientMutators = {
           return;
         }
         // Member exists and is not disabled
-        return yield* Effect.fail(
-          new AlreadyExistsException({
-            message: "Member already in team",
-            entityName: "teamMember",
-          }),
-        );
+        return yield* new AlreadyExistsException({
+          message: "Member already in team",
+          entityName: "teamMember",
+        });
       }
 
       yield* tx.mutate.teamMember.insert({
@@ -111,9 +107,7 @@ export const teamMemberClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       if (team.visibility === "public") {
-        return yield* Effect.fail(
-          new NotAllowedException({ message: "Cannot add members to a public team" }),
-        );
+        return yield* new NotAllowedException({ message: "Cannot add members to a public team" });
       }
 
       const existingMembers = yield* tx.run(builder.teamMember.where("teamId", "=", team.id));
@@ -158,9 +152,9 @@ export const teamMemberClientMutators = {
       const tx = yield* TransactionService;
 
       if (removedMemberId === memberId) {
-        return yield* Effect.fail(
-          new NoActionsOnYourselfException({ message: "Cannot remove yourself from team" }),
-        );
+        return yield* new NoActionsOnYourselfException({
+          message: "Cannot remove yourself from team",
+        });
       }
 
       const team = yield* tx
@@ -175,9 +169,9 @@ export const teamMemberClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       if (team.visibility === "public") {
-        return yield* Effect.fail(
-          new NotAllowedException({ message: "Cannot remove a member from a public team" }),
-        );
+        return yield* new NotAllowedException({
+          message: "Cannot remove a member from a public team",
+        });
       }
 
       const teamMember = yield* tx
@@ -190,9 +184,7 @@ export const teamMemberClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       if (teamMember.role === "owner") {
-        return yield* Effect.fail(
-          new NotAllowedException({ message: "Cannot remove the team owner" }),
-        );
+        return yield* new NotAllowedException({ message: "Cannot remove the team owner" });
       }
 
       yield* tx.mutate.teamMember.update({
@@ -215,9 +207,7 @@ export const teamMemberClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       if (team.visibility === "public") {
-        return yield* Effect.fail(
-          new NotAllowedException({ message: "Cannot leave a public team" }),
-        );
+        return yield* new NotAllowedException({ message: "Cannot leave a public team" });
       }
 
       const teamMember = yield* tx
@@ -297,9 +287,7 @@ export const teamMemberClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       if (teamMember.memberId === memberId) {
-        return yield* Effect.fail(
-          new NoActionsOnYourselfException({ message: "Cannot change your own role" }),
-        );
+        return yield* new NoActionsOnYourselfException({ message: "Cannot change your own role" });
       }
 
       if (role === "owner") {
