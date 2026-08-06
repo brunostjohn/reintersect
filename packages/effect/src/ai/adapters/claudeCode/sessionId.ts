@@ -3,6 +3,7 @@ import { KeyValueStore } from "@effect/platform";
 import { Duration, Effect, Option, Schema } from "effect";
 import { randomTTL } from "#ai/adapters/claudeCode/utils";
 import { RedisClientService } from "#services/index";
+import { makeRedisKeyValueStoreKey } from "#services/redisKeyValueStore";
 
 // export function getSessionID(apiKeyHash: string): string {
 //     const now = Date.now();
@@ -27,21 +28,19 @@ const RedisSessionSchema = Schema.Struct({
 });
 
 export const getSessionId = Effect.fn("claudeCode.getSessionId")(function* (apiKeyHash: string) {
+  const key = `{claude-code}:session-id:${apiKeyHash}`;
   const kv = yield* KeyValueStore.KeyValueStore;
   const fs = kv.forSchema(RedisSessionSchema);
   const redis = yield* RedisClientService;
 
-  const session = yield* fs.get(`{claude-code}:session-id:${apiKeyHash}`);
+  const session = yield* fs.get(key);
 
   if (Option.isSome(session)) {
-    yield* fs.set(`{claude-code}:session-id:${apiKeyHash}`, {
-      id: session.value.id,
-      lastUsed: Date.now(),
-      ttl: session.value.ttl,
-    });
-    yield* redis.expire(
-      `{claude-code}:session-id:${apiKeyHash}`,
-      Duration.seconds(session.value.ttl),
+    const ttl = Duration.seconds(session.value.ttl);
+    yield* redis.set(
+      makeRedisKeyValueStoreKey(key),
+      { id: session.value.id, lastUsed: Date.now(), ttl: session.value.ttl },
+      { expire: ttl },
     );
 
     return session.value.id;
@@ -51,13 +50,11 @@ export const getSessionId = Effect.fn("claudeCode.getSessionId")(function* (apiK
 
   const ttl = Duration.seconds(Math.round(randomTTL()));
 
-  yield* fs.set(`{claude-code}:session-id:${apiKeyHash}`, {
-    id,
-    lastUsed: Date.now(),
-    ttl: ttl.pipe(Duration.toSeconds),
-  });
-
-  yield* redis.expire(`{claude-code}:session-id:${apiKeyHash}`, ttl);
+  yield* redis.set(
+    makeRedisKeyValueStoreKey(key),
+    { id, lastUsed: Date.now(), ttl: ttl.pipe(Duration.toSeconds) },
+    { expire: ttl },
+  );
 
   return id;
 });
