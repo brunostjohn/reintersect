@@ -1,42 +1,47 @@
 import { HttpApiSchema } from "@effect/platform";
 import { Schema } from "effect";
 
-export class PosthogCaptureCause extends Schema.TaggedError<PosthogCaptureCause>(
+export class PosthogCaptureCause extends Schema.TaggedError<PosthogCaptureCause>()(
   "PosthogCaptureCause",
-)("PosthogCaptureCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class PosthogIdentifyCause extends Schema.TaggedError<PosthogIdentifyCause>(
+export class PosthogIdentifyCause extends Schema.TaggedError<PosthogIdentifyCause>()(
   "PosthogIdentifyCause",
-)("PosthogIdentifyCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class PosthogGroupIdentifyCause extends Schema.TaggedError<PosthogGroupIdentifyCause>(
+export class PosthogGroupIdentifyCause extends Schema.TaggedError<PosthogGroupIdentifyCause>()(
   "PosthogGroupIdentifyCause",
-)("PosthogGroupIdentifyCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class PosthogGetPromptsCause extends Schema.TaggedError<PosthogGetPromptsCause>(
+export class PosthogGetPromptsCause extends Schema.TaggedError<PosthogGetPromptsCause>()(
   "PosthogGetPromptsCause",
-)("PosthogGetPromptsCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class PosthogCompilePromptsCause extends Schema.TaggedError<PosthogCompilePromptsCause>(
+export class PosthogCompilePromptsCause extends Schema.TaggedError<PosthogCompilePromptsCause>()(
   "PosthogCompilePromptsCause",
-)("PosthogCompilePromptsCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class PosthogFlushCause extends Schema.TaggedError<PosthogFlushCause>("PosthogFlushCause")(
+export class PosthogFlushCause extends Schema.TaggedError<PosthogFlushCause>()(
   "PosthogFlushCause",
   {
     originalError: Schema.Option(Schema.Unknown),
@@ -44,12 +49,13 @@ export class PosthogFlushCause extends Schema.TaggedError<PosthogFlushCause>("Po
   },
 ) {}
 
-export class PosthogEvaluateFlagsCause extends Schema.TaggedError<PosthogEvaluateFlagsCause>(
+export class PosthogEvaluateFlagsCause extends Schema.TaggedError<PosthogEvaluateFlagsCause>()(
   "PosthogEvaluateFlagsCause",
-)("PosthogEvaluateFlagsCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
 export type PosthogCause =
   | PosthogCaptureCause
@@ -69,7 +75,7 @@ export const PosthogCause = Schema.Union(
   PosthogEvaluateFlagsCause,
 );
 
-export class PosthogError extends Schema.TaggedError<PosthogError>("PosthogError")(
+export class PosthogError extends Schema.TaggedError<PosthogError>()(
   "PosthogError",
   {
     cause: PosthogCause,
