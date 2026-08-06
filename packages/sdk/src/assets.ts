@@ -32,7 +32,7 @@ export const makeAssetFormData = Effect.fn("ReintersectAsset.formData")(function
   asset: ReintersectPendingAsset,
 ) {
   if (typeof FormData !== "function") {
-    return yield* Effect.fail(assetError(asset, "multipart-unavailable"));
+    return yield* assetError(asset, "multipart-unavailable");
   }
 
   const blob = yield* makeBlob(asset);

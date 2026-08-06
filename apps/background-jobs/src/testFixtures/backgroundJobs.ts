@@ -40,12 +40,10 @@ const BackgroundJobsTestService = Layer.effect(
 
     const finalServiceMembers = {
       getQueue: Effect.fn("backgroundJobs.getQueue.test")(function* (_jobId: string) {
-        return yield* Effect.fail(
-          new GetQueueError({
-            jobId: _jobId,
-            originalError: Option.some("Test fixture does not support getQueue"),
-          }),
-        );
+        return yield* new GetQueueError({
+          jobId: _jobId,
+          originalError: Option.some("Test fixture does not support getQueue"),
+        });
       }),
       scheduleJob,
     };

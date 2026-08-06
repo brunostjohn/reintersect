@@ -84,16 +84,12 @@ const claimDigestRecipients = Effect.fn("notifications.claimDigestRecipients")(f
   const results = yield* tryPipeline(async () => await pipeline.exec(), pipeline);
 
   if (!results || results.length !== memberIds.length) {
-    return yield* Effect.fail(
-      redisPipelineResultError("Redis returned an invalid digest claim result"),
-    );
+    return yield* redisPipelineResultError("Redis returned an invalid digest claim result");
   }
 
   const failedResult = Array.findFirst(results, ([error]) => error !== null);
   if (Option.isSome(failedResult)) {
-    return yield* Effect.fail(
-      redisPipelineResultError("Failed to claim digest key", failedResult.value[0]),
-    );
+    return yield* redisPipelineResultError("Failed to claim digest key", failedResult.value[0]);
   }
 
   const recipients: DigestRecipients = {
@@ -126,16 +122,12 @@ const releaseDigestClaims = Effect.fn("notifications.releaseDigestClaims")(funct
 
   const results = yield* tryPipeline(async () => await pipeline.exec(), pipeline);
   if (!results || results.length !== memberIds.length) {
-    return yield* Effect.fail(
-      redisPipelineResultError("Redis returned an invalid digest release result"),
-    );
+    return yield* redisPipelineResultError("Redis returned an invalid digest release result");
   }
 
   const failedResult = Array.findFirst(results, ([error]) => error !== null);
   if (Option.isSome(failedResult)) {
-    return yield* Effect.fail(
-      redisPipelineResultError("Failed to release digest key", failedResult.value[0]),
-    );
+    return yield* redisPipelineResultError("Failed to release digest key", failedResult.value[0]);
   }
 });
 
@@ -232,7 +224,7 @@ const executeDigestPipeline = Effect.fn("notifications.executeDigestPipeline")(f
 ) {
   const results = yield* tryPipeline(async () => await pipeline.exec(), pipeline);
   if (!results) {
-    return yield* Effect.fail(redisPipelineResultError("Redis returned no digest pipeline result"));
+    return yield* redisPipelineResultError("Redis returned no digest pipeline result");
   }
 
   for (const [error] of results) {

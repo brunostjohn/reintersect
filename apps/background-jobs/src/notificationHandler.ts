@@ -121,5 +121,5 @@ const runResolvedJob = Effect.fn("runResolvedJob")(function* ({
     return yield* digested.run(payload as any);
   }
 
-  return yield* Effect.fail(new FailedToFindNotificationForJobError({ jobId: name }));
+  return yield* new FailedToFindNotificationForJobError({ jobId: name });
 });

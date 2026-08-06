@@ -61,13 +61,11 @@ const syncOrganizationSubscriptionSeats = Effect.fn(
   } = yield* stripe.subscriptions.retrieve(subscription.stripeSubscriptionId);
 
   if (!subItem) {
-    return yield* Effect.fail(
-      new MissingStripeSubscriptionItemError({
-        orgId,
-        subscriptionId: subscription.id,
-        stripeSubscriptionId: subscription.stripeSubscriptionId,
-      }),
-    );
+    return yield* new MissingStripeSubscriptionItemError({
+      orgId,
+      subscriptionId: subscription.id,
+      stripeSubscriptionId: subscription.stripeSubscriptionId,
+    });
   }
 
   yield* stripe.subscriptionItems.update(subItem.id, { quantity: membersCount });

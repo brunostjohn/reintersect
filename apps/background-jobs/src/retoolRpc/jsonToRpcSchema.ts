@@ -100,9 +100,7 @@ export const processSchema = Effect.fn("processSchema")(function* (
   schema: JSONSchema.JsonSchema7Object,
 ) {
   if (!schema.type || schema.type !== "object") {
-    return yield* Effect.fail(
-      new RetoolRegisterError({ originalError: new Error("Schema must be an object") }),
-    );
+    return yield* new RetoolRegisterError({ originalError: new Error("Schema must be an object") });
   }
 
   const { requiredFields, optionalFields } = yield* extractRequiredAndOptionalFields(schema);

@@ -8,7 +8,7 @@ const FILE_CLEANUP_BATCH_SIZE = 100;
 const databaseError = (message: string) => new GenericError({ message });
 
 const failDatabase = Effect.fn("PendingFileCleanupJob.failDatabase")(function* (message: string) {
-  return yield* Effect.fail(databaseError(message));
+  return yield* databaseError(message);
 });
 
 export const makePendingFileCleanupDatabase = (db: PrismaService): PendingFileCleanupDatabase => {

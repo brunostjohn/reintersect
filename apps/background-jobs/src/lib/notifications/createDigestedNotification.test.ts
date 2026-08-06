@@ -89,9 +89,7 @@ describe("createDigestedNotification", () => {
           attempts += 1;
           seenEventIds.push([...eventIds]);
           if (attempts === 1) {
-            return yield* Effect.fail(
-              new CreateDigestTestError({ message: "transient digest failure" }),
-            );
+            return yield* new CreateDigestTestError({ message: "transient digest failure" });
           }
           return notification;
         }),

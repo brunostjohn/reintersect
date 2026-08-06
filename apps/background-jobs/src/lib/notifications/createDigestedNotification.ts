@@ -28,16 +28,16 @@ const readDigestEventIds = Effect.fn("notifications.readDigestEventIds")(functio
 
   const results = yield* tryPipeline(async () => await pipeline.exec(), pipeline);
   if (!results || results.length !== 1) {
-    return yield* Effect.fail(digestRedisError("Redis returned an invalid digest events result"));
+    return yield* digestRedisError("Redis returned an invalid digest events result");
   }
 
   const [commandError, eventIds] = results[0] ?? [];
   if (commandError) {
     captureException(commandError);
-    return yield* Effect.fail(digestRedisError("Failed to read digest events", commandError));
+    return yield* digestRedisError("Failed to read digest events", commandError);
   }
   if (!(Array.isArray(eventIds) && eventIds.every((eventId) => typeof eventId === "string"))) {
-    return yield* Effect.fail(digestRedisError("Redis returned invalid digest event IDs"));
+    return yield* digestRedisError("Redis returned invalid digest event IDs");
   }
 
   return eventIds;
@@ -54,14 +54,14 @@ const deleteDigestState = Effect.fn("notifications.deleteDigestState")(function*
 
   const results = yield* tryPipeline(async () => await pipeline.exec(), pipeline);
   if (!results || results.length !== 2) {
-    return yield* Effect.fail(digestRedisError("Redis returned an invalid digest cleanup result"));
+    return yield* digestRedisError("Redis returned an invalid digest cleanup result");
   }
 
   const failedResult = results.find(([commandError]) => commandError !== null);
   if (failedResult) {
     const [commandError] = failedResult;
     captureException(commandError);
-    return yield* Effect.fail(digestRedisError("Failed to delete digest state", commandError));
+    return yield* digestRedisError("Failed to delete digest state", commandError);
   }
 });
 
