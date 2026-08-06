@@ -61,19 +61,15 @@ export const ensureChildren = Effect.fn("@reintersect/jsx/ensureChildren")(funct
   );
 
   if (invalid._tag === "Some") {
-    return yield* Effect.fail(
-      structureError(
-        element.name,
-        childConstraint(allowed),
-        invalid.value.path,
-        invalid.value.name,
-      ),
+    return yield* structureError(
+      element.name,
+      childConstraint(allowed),
+      invalid.value.path,
+      invalid.value.name,
     );
   }
   if (requireChildren && children.length === 0) {
-    return yield* Effect.fail(
-      structureError(element.name, "requires-child", [...path, "children"]),
-    );
+    return yield* structureError(element.name, "requires-child", [...path, "children"]);
   }
   return children;
 });
@@ -107,8 +103,11 @@ export const compileLeafChildren = Effect.fn("@reintersect/jsx/compileLeafChildr
 ) {
   const children = yield* compileChildren(element.children, state, [...path, "children"]);
   if (children.length > 0) {
-    return yield* Effect.fail(
-      structureError(element.name, "no-children", [...path, "children"], children[0]?.name),
+    return yield* structureError(
+      element.name,
+      "no-children",
+      [...path, "children"],
+      children[0]?.name,
     );
   }
 });
