@@ -297,91 +297,103 @@ export class AILoadSettingErrorCause extends Schema.TaggedError<AILoadSettingErr
   },
 ) {}
 
-export class AIMessageConversionErrorCause extends Schema.TaggedError<AIMessageConversionErrorCause>(
+export class AIMessageConversionErrorCause extends Schema.TaggedError<AIMessageConversionErrorCause>()(
   "AIMessageConversionErrorCause",
-)("AIMessageConversionErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AINoSpeechGeneratedErrorCause extends Schema.TaggedError<AINoSpeechGeneratedErrorCause>(
+export class AINoSpeechGeneratedErrorCause extends Schema.TaggedError<AINoSpeechGeneratedErrorCause>()(
   "AINoSpeechGeneratedErrorCause",
-)("AINoSpeechGeneratedErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AINoContentGeneratedErrorCause extends Schema.TaggedError<AINoContentGeneratedErrorCause>(
+export class AINoContentGeneratedErrorCause extends Schema.TaggedError<AINoContentGeneratedErrorCause>()(
   "AINoContentGeneratedErrorCause",
-)("AINoContentGeneratedErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AINoImageGeneratedErrorCause extends Schema.TaggedError<AINoImageGeneratedErrorCause>(
+export class AINoImageGeneratedErrorCause extends Schema.TaggedError<AINoImageGeneratedErrorCause>()(
   "AINoImageGeneratedErrorCause",
-)("AINoImageGeneratedErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AINoTranscriptGeneratedErrorCause extends Schema.TaggedError<AINoTranscriptGeneratedErrorCause>(
+export class AINoTranscriptGeneratedErrorCause extends Schema.TaggedError<AINoTranscriptGeneratedErrorCause>()(
   "AINoTranscriptGeneratedErrorCause",
-)("AINoTranscriptGeneratedErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AINoVideoGeneratedErrorCause extends Schema.TaggedError<AINoVideoGeneratedErrorCause>(
+export class AINoVideoGeneratedErrorCause extends Schema.TaggedError<AINoVideoGeneratedErrorCause>()(
   "AINoVideoGeneratedErrorCause",
-)("AINoVideoGeneratedErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AINoObjectGeneratedErrorCause extends Schema.TaggedError<AINoObjectGeneratedErrorCause>(
+export class AINoObjectGeneratedErrorCause extends Schema.TaggedError<AINoObjectGeneratedErrorCause>()(
   "AINoObjectGeneratedErrorCause",
-)("AINoObjectGeneratedErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AINoOutputGeneratedErrorCause extends Schema.TaggedError<AINoOutputGeneratedErrorCause>(
+export class AINoOutputGeneratedErrorCause extends Schema.TaggedError<AINoOutputGeneratedErrorCause>()(
   "AINoOutputGeneratedErrorCause",
-)("AINoOutputGeneratedErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AINoSuchModelErrorCause extends Schema.TaggedError<AINoSuchModelErrorCause>(
+export class AINoSuchModelErrorCause extends Schema.TaggedError<AINoSuchModelErrorCause>()(
   "AINoSuchModelErrorCause",
-)("AINoSuchModelErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AINoSuchProviderErrorCause extends Schema.TaggedError<AINoSuchProviderErrorCause>(
+export class AINoSuchProviderErrorCause extends Schema.TaggedError<AINoSuchProviderErrorCause>()(
   "AINoSuchProviderErrorCause",
-)("AINoSuchProviderErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AINoSuchProviderReferenceErrorCause extends Schema.TaggedError<AINoSuchProviderReferenceErrorCause>(
+export class AINoSuchProviderReferenceErrorCause extends Schema.TaggedError<AINoSuchProviderReferenceErrorCause>()(
   "AINoSuchProviderReferenceErrorCause",
-)("AINoSuchProviderReferenceErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AINoSuchToolErrorCause extends Schema.TaggedError<AINoSuchToolErrorCause>(
+export class AINoSuchToolErrorCause extends Schema.TaggedError<AINoSuchToolErrorCause>()(
   "AINoSuchToolErrorCause",
-)("AINoSuchToolErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIRetryErrorCause extends Schema.TaggedError<AIRetryErrorCause>("AIRetryErrorCause")(
+export class AIRetryErrorCause extends Schema.TaggedError<AIRetryErrorCause>()(
   "AIRetryErrorCause",
   {
     originalError: Schema.Option(Schema.Unknown),
@@ -389,166 +401,189 @@ export class AIRetryErrorCause extends Schema.TaggedError<AIRetryErrorCause>("AI
   },
 ) {}
 
-export class AITooManyEmbeddingValuesForCallErrorCause extends Schema.TaggedError<AITooManyEmbeddingValuesForCallErrorCause>(
+export class AITooManyEmbeddingValuesForCallErrorCause extends Schema.TaggedError<AITooManyEmbeddingValuesForCallErrorCause>()(
   "AITooManyEmbeddingValuesForCallErrorCause",
-)("AITooManyEmbeddingValuesForCallErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AITypeValidationErrorCause extends Schema.TaggedError<AITypeValidationErrorCause>(
+export class AITypeValidationErrorCause extends Schema.TaggedError<AITypeValidationErrorCause>()(
   "AITypeValidationErrorCause",
-)("AITypeValidationErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIUIMessageStreamErrorCause extends Schema.TaggedError<AIUIMessageStreamErrorCause>(
+export class AIUIMessageStreamErrorCause extends Schema.TaggedError<AIUIMessageStreamErrorCause>()(
   "AIUIMessageStreamErrorCause",
-)("AIUIMessageStreamErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIUnsupportedFunctionalityErrorCause extends Schema.TaggedError<AIUnsupportedFunctionalityErrorCause>(
+export class AIUnsupportedFunctionalityErrorCause extends Schema.TaggedError<AIUnsupportedFunctionalityErrorCause>()(
   "AIUnsupportedFunctionalityErrorCause",
-)("AIUnsupportedFunctionalityErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIToolCallNotFoundForApprovalErrorCause extends Schema.TaggedError<AIToolCallNotFoundForApprovalErrorCause>(
+export class AIToolCallNotFoundForApprovalErrorCause extends Schema.TaggedError<AIToolCallNotFoundForApprovalErrorCause>()(
   "AIToolCallNotFoundForApprovalErrorCause",
-)("AIToolCallNotFoundForApprovalErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIToolCallRepairErrorCause extends Schema.TaggedError<AIToolCallRepairErrorCause>(
+export class AIToolCallRepairErrorCause extends Schema.TaggedError<AIToolCallRepairErrorCause>()(
   "AIToolCallRepairErrorCause",
-)("AIToolCallRepairErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AILoadAPIKeyErrorCause extends Schema.TaggedError<AILoadAPIKeyErrorCause>(
+export class AILoadAPIKeyErrorCause extends Schema.TaggedError<AILoadAPIKeyErrorCause>()(
   "AILoadAPIKeyErrorCause",
-)("AILoadAPIKeyErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIInvalidToolInputErrorCause extends Schema.TaggedError<AIInvalidToolInputErrorCause>(
+export class AIInvalidToolInputErrorCause extends Schema.TaggedError<AIInvalidToolInputErrorCause>()(
   "AIInvalidToolInputErrorCause",
-)("AIInvalidToolInputErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentCreateSessionErrorCause extends Schema.TaggedError<AIHarnessAgentCreateSessionErrorCause>(
+export class AIHarnessAgentCreateSessionErrorCause extends Schema.TaggedError<AIHarnessAgentCreateSessionErrorCause>()(
   "AIHarnessAgentCreateSessionErrorCause",
-)("AIHarnessAgentCreateSessionErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentGenerateErrorCause extends Schema.TaggedError<AIHarnessAgentGenerateErrorCause>(
+export class AIHarnessAgentGenerateErrorCause extends Schema.TaggedError<AIHarnessAgentGenerateErrorCause>()(
   "AIHarnessAgentGenerateErrorCause",
-)("AIHarnessAgentGenerateErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentStreamErrorCause extends Schema.TaggedError<AIHarnessAgentStreamErrorCause>(
+export class AIHarnessAgentStreamErrorCause extends Schema.TaggedError<AIHarnessAgentStreamErrorCause>()(
   "AIHarnessAgentStreamErrorCause",
-)("AIHarnessAgentStreamErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentContinueGenerateErrorCause extends Schema.TaggedError<AIHarnessAgentContinueGenerateErrorCause>(
+export class AIHarnessAgentContinueGenerateErrorCause extends Schema.TaggedError<AIHarnessAgentContinueGenerateErrorCause>()(
   "AIHarnessAgentContinueGenerateErrorCause",
-)("AIHarnessAgentContinueGenerateErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentContinueStreamErrorCause extends Schema.TaggedError<AIHarnessAgentContinueStreamErrorCause>(
+export class AIHarnessAgentContinueStreamErrorCause extends Schema.TaggedError<AIHarnessAgentContinueStreamErrorCause>()(
   "AIHarnessAgentContinueStreamErrorCause",
-)("AIHarnessAgentContinueStreamErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentSessionCompactErrorCause extends Schema.TaggedError<AIHarnessAgentSessionCompactErrorCause>(
+export class AIHarnessAgentSessionCompactErrorCause extends Schema.TaggedError<AIHarnessAgentSessionCompactErrorCause>()(
   "AIHarnessAgentSessionCompactErrorCause",
-)("AIHarnessAgentSessionCompactErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentSessionDetachErrorCause extends Schema.TaggedError<AIHarnessAgentSessionDetachErrorCause>(
+export class AIHarnessAgentSessionDetachErrorCause extends Schema.TaggedError<AIHarnessAgentSessionDetachErrorCause>()(
   "AIHarnessAgentSessionDetachErrorCause",
-)("AIHarnessAgentSessionDetachErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentSessionStopErrorCause extends Schema.TaggedError<AIHarnessAgentSessionStopErrorCause>(
+export class AIHarnessAgentSessionStopErrorCause extends Schema.TaggedError<AIHarnessAgentSessionStopErrorCause>()(
   "AIHarnessAgentSessionStopErrorCause",
-)("AIHarnessAgentSessionStopErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentSessionDestroyErrorCause extends Schema.TaggedError<AIHarnessAgentSessionDestroyErrorCause>(
+export class AIHarnessAgentSessionDestroyErrorCause extends Schema.TaggedError<AIHarnessAgentSessionDestroyErrorCause>()(
   "AIHarnessAgentSessionDestroyErrorCause",
-)("AIHarnessAgentSessionDestroyErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentSessionSuspendTurnErrorCause extends Schema.TaggedError<AIHarnessAgentSessionSuspendTurnErrorCause>(
+export class AIHarnessAgentSessionSuspendTurnErrorCause extends Schema.TaggedError<AIHarnessAgentSessionSuspendTurnErrorCause>()(
   "AIHarnessAgentSessionSuspendTurnErrorCause",
-)("AIHarnessAgentSessionSuspendTurnErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentSessionPromptTurnErrorCause extends Schema.TaggedError<AIHarnessAgentSessionPromptTurnErrorCause>(
+export class AIHarnessAgentSessionPromptTurnErrorCause extends Schema.TaggedError<AIHarnessAgentSessionPromptTurnErrorCause>()(
   "AIHarnessAgentSessionPromptTurnErrorCause",
-)("AIHarnessAgentSessionPromptTurnErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentSessionContinueTurnErrorCause extends Schema.TaggedError<AIHarnessAgentSessionContinueTurnErrorCause>(
+export class AIHarnessAgentSessionContinueTurnErrorCause extends Schema.TaggedError<AIHarnessAgentSessionContinueTurnErrorCause>()(
   "AIHarnessAgentSessionContinueTurnErrorCause",
-)("AIHarnessAgentSessionContinueTurnErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentSessionPromptTurnWaitDoneErrorCause extends Schema.TaggedError<AIHarnessAgentSessionPromptTurnWaitDoneErrorCause>(
+export class AIHarnessAgentSessionPromptTurnWaitDoneErrorCause extends Schema.TaggedError<AIHarnessAgentSessionPromptTurnWaitDoneErrorCause>()(
   "AIHarnessAgentSessionPromptTurnWaitDoneErrorCause",
-)("AIHarnessAgentSessionPromptTurnWaitDoneErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIHarnessAgentSessionContinueTurnWaitDoneErrorCause extends Schema.TaggedError<AIHarnessAgentSessionContinueTurnWaitDoneErrorCause>(
+export class AIHarnessAgentSessionContinueTurnWaitDoneErrorCause extends Schema.TaggedError<AIHarnessAgentSessionContinueTurnWaitDoneErrorCause>()(
   "AIHarnessAgentSessionContinueTurnWaitDoneErrorCause",
-)("AIHarnessAgentSessionContinueTurnWaitDoneErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
-export class AIValidationErrorCause extends Schema.TaggedError<AIValidationErrorCause>(
+export class AIValidationErrorCause extends Schema.TaggedError<AIValidationErrorCause>()(
   "AIValidationErrorCause",
-)("AIValidationErrorCause", {
-  originalError: Schema.Option(Schema.Unknown),
-  message: Schema.String,
-}) {}
+  {
+    originalError: Schema.Option(Schema.Unknown),
+    message: Schema.String,
+  },
+) {}
 
 export const AiGenerationCause = Schema.Union(
   AiGenerateTextCause,
@@ -628,7 +663,7 @@ export const AiGenerationCause = Schema.Union(
 export type AiGenerationCause = Schema.Schema.Type<typeof AiGenerationCause>;
 
 // Named AiGenerationError (not AiError) to avoid colliding with @effect/ai's AiError export.
-export class AiGenerationError extends Schema.TaggedError<AiGenerationError>("AiGenerationError")(
+export class AiGenerationError extends Schema.TaggedError<AiGenerationError>()(
   "AiGenerationError",
   {
     cause: AiGenerationCause,
