@@ -32,7 +32,7 @@ export const validateModelSelection = Effect.fn(
     );
 
   if (Option.isNone(credentials)) {
-    return yield* Effect.fail(new GenericError({ message: "No credentials found" }));
+    return yield* new GenericError({ message: "No credentials found" });
   }
 
   const { reasoningEfforts } = yield* umc.listModels(modelProvider, credentials.value).pipe(
@@ -46,17 +46,15 @@ export const validateModelSelection = Effect.fn(
   );
 
   if (reasoningEffort && !reasoningEfforts) {
-    return yield* Effect.fail(
-      new GenericError({ message: "Model does not support reasoning efforts" }),
-    );
+    return yield* new GenericError({ message: "Model does not support reasoning efforts" });
   }
 
   if (!reasoningEffort && reasoningEfforts) {
-    return yield* Effect.fail(new GenericError({ message: "Reasoning effort is required" }));
+    return yield* new GenericError({ message: "Reasoning effort is required" });
   }
 
   if (reasoningEffort && reasoningEfforts && !reasoningEfforts.includes(reasoningEffort)) {
-    return yield* Effect.fail(new GenericError({ message: "Invalid reasoning effort" }));
+    return yield* new GenericError({ message: "Invalid reasoning effort" });
   }
 
   return { reasoningEffortToUse: reasoningEffort === "max" ? "xhigh" : reasoningEffort } as const;

@@ -69,8 +69,8 @@ export const requestUserCode = Effect.fn("CodexAdapter.deviceAuth.requestUserCod
   const response = yield* client.execute(request).pipe(wrapRequestEffectErrors);
 
   if (response.status === 404) {
-    return yield* Effect.fail(
-      deviceAuthUnavailable("OpenAI does not have device login enabled for this client."),
+    return yield* deviceAuthUnavailable(
+      "OpenAI does not have device login enabled for this client.",
     );
   }
 
@@ -81,8 +81,8 @@ export const requestUserCode = Effect.fn("CodexAdapter.deviceAuth.requestUserCod
   const resolvedUserCode = userCode ?? usercode;
 
   if (!(deviceAuthId && resolvedUserCode)) {
-    return yield* Effect.fail(
-      deviceAuthUnavailable("OpenAI's device code response was missing required fields."),
+    return yield* deviceAuthUnavailable(
+      "OpenAI's device code response was missing required fields.",
     );
   }
 

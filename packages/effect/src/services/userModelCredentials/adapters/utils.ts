@@ -63,23 +63,19 @@ export const validateAuthorizationGrant = Effect.fn(
   "userModelCredentials.adapters.utils.validateAuthorizationGrant",
 )(function* ({ grant, storedState }: ValidateAuthorizationGrantOptions) {
   if (Option.isSome(grant.error)) {
-    return yield* Effect.fail(
-      new UserModelCredentialsAdapterError({
-        cause: new UserModelCredentialsAdapterSetupFailedCause({
-          originalError: Option.some(new Error(grant.error.value)),
-        }),
+    return yield* new UserModelCredentialsAdapterError({
+      cause: new UserModelCredentialsAdapterSetupFailedCause({
+        originalError: Option.some(new Error(grant.error.value)),
       }),
-    );
+    });
   }
 
   if (!Option.exists(grant.state, (state) => state === storedState)) {
-    return yield* Effect.fail(
-      new UserModelCredentialsAdapterError({
-        cause: new UserModelCredentialsAdapterStateMismatchCause({
-          originalError: Option.none(),
-        }),
+    return yield* new UserModelCredentialsAdapterError({
+      cause: new UserModelCredentialsAdapterStateMismatchCause({
+        originalError: Option.none(),
       }),
-    );
+    });
   }
 
   return yield* Option.match(grant.code, {
