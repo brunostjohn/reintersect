@@ -24,147 +24,159 @@ const receivedType = Schema.Literal(
 
 const common = { message: Schema.String, path: ReintersectDocumentErrorPathSchema };
 /** The rendered value was not a Reintersect `Document` element. */
-export class ReintersectDocumentInvalidRootError extends Schema.TaggedError<ReintersectDocumentInvalidRootError>(
+export class ReintersectDocumentInvalidRootError extends Schema.TaggedError<ReintersectDocumentInvalidRootError>()(
   "ReintersectDocumentInvalidRootError",
-)("ReintersectDocumentInvalidRootError", {
-  ...common,
-  reason: Schema.Literal("not-element", "not-document"),
-  receivedType,
-}) {}
+  {
+    ...common,
+    reason: Schema.Literal("not-element", "not-document"),
+    receivedType,
+  },
+) {}
 
 /** The document contains no meaningful content. */
-export class ReintersectDocumentEmptyError extends Schema.TaggedError<ReintersectDocumentEmptyError>(
+export class ReintersectDocumentEmptyError extends Schema.TaggedError<ReintersectDocumentEmptyError>()(
   "ReintersectDocumentEmptyError",
-)("ReintersectDocumentEmptyError", common) {}
+  common,
+) {}
 
 /** A child or intrinsic element is unsupported by the document authoring runtime. */
-export class ReintersectDocumentInvalidElementError extends Schema.TaggedError<ReintersectDocumentInvalidElementError>(
+export class ReintersectDocumentInvalidElementError extends Schema.TaggedError<ReintersectDocumentInvalidElementError>()(
   "ReintersectDocumentInvalidElementError",
-)("ReintersectDocumentInvalidElementError", {
-  ...common,
-  element: Schema.optional(Schema.String),
-  reason: Schema.Literal("unsupported-child", "unsupported-element", "unsupported-intrinsic"),
-  receivedType,
-}) {}
+  {
+    ...common,
+    element: Schema.optional(Schema.String),
+    reason: Schema.Literal("unsupported-child", "unsupported-element", "unsupported-intrinsic"),
+    receivedType,
+  },
+) {}
 
 /** An otherwise valid element appears in an invalid structural position. */
-export class ReintersectDocumentInvalidStructureError extends Schema.TaggedError<ReintersectDocumentInvalidStructureError>(
+export class ReintersectDocumentInvalidStructureError extends Schema.TaggedError<ReintersectDocumentInvalidStructureError>()(
   "ReintersectDocumentInvalidStructureError",
-)("ReintersectDocumentInvalidStructureError", {
-  ...common,
-  child: Schema.optional(Schema.String),
-  constraint: Schema.Literal(
-    "blocks-only",
-    "incompatible-marks",
-    "inline-only",
-    "list-item-leading-paragraph",
-    "list-items-only",
-    "no-children",
-    "requires-child",
-    "text-only",
-  ),
-  parent: Schema.String,
-}) {}
+  {
+    ...common,
+    child: Schema.optional(Schema.String),
+    constraint: Schema.Literal(
+      "blocks-only",
+      "incompatible-marks",
+      "inline-only",
+      "list-item-leading-paragraph",
+      "list-items-only",
+      "no-children",
+      "requires-child",
+      "text-only",
+    ),
+    parent: Schema.String,
+  },
+) {}
 
 /** An element contains missing, unknown, conflicting, or wrongly typed attributes. */
-export class ReintersectDocumentInvalidAttributesError extends Schema.TaggedError<ReintersectDocumentInvalidAttributesError>(
+export class ReintersectDocumentInvalidAttributesError extends Schema.TaggedError<ReintersectDocumentInvalidAttributesError>()(
   "ReintersectDocumentInvalidAttributesError",
-)("ReintersectDocumentInvalidAttributesError", {
-  ...common,
-  attribute: Schema.optional(Schema.String),
-  element: Schema.String,
-  reason: Schema.Literal(
-    "blank",
-    "conflicting",
-    "missing",
-    "not-object",
-    "out-of-range",
-    "unknown",
-    "wrong-type",
-  ),
-  receivedType,
-}) {}
+  {
+    ...common,
+    attribute: Schema.optional(Schema.String),
+    element: Schema.String,
+    reason: Schema.Literal(
+      "blank",
+      "conflicting",
+      "missing",
+      "not-object",
+      "out-of-range",
+      "unknown",
+      "wrong-type",
+    ),
+    receivedType,
+  },
+) {}
 
 /** A code block uses a value outside {@link ReintersectCodeBlockLanguages}. */
-export class ReintersectDocumentInvalidCodeBlockLanguageError extends Schema.TaggedError<ReintersectDocumentInvalidCodeBlockLanguageError>(
+export class ReintersectDocumentInvalidCodeBlockLanguageError extends Schema.TaggedError<ReintersectDocumentInvalidCodeBlockLanguageError>()(
   "ReintersectDocumentInvalidCodeBlockLanguageError",
-)("ReintersectDocumentInvalidCodeBlockLanguageError", {
-  ...common,
-  language: Schema.optional(Schema.String),
-  reason: Schema.Literal("unsupported-value", "wrong-type"),
-}) {}
+  {
+    ...common,
+    language: Schema.optional(Schema.String),
+    reason: Schema.Literal("unsupported-value", "wrong-type"),
+  },
+) {}
 
 /** An emoji uses a value outside {@link ReintersectEmojiNames}. */
-export class ReintersectDocumentInvalidEmojiNameError extends Schema.TaggedError<ReintersectDocumentInvalidEmojiNameError>(
+export class ReintersectDocumentInvalidEmojiNameError extends Schema.TaggedError<ReintersectDocumentInvalidEmojiNameError>()(
   "ReintersectDocumentInvalidEmojiNameError",
-)("ReintersectDocumentInvalidEmojiNameError", {
-  ...common,
-  name: Schema.optional(Schema.String),
-  reason: Schema.Literal("unsupported-value", "wrong-type"),
-}) {}
+  {
+    ...common,
+    name: Schema.optional(Schema.String),
+    reason: Schema.Literal("unsupported-value", "wrong-type"),
+  },
+) {}
 
 /** A mention has an invalid type, identifier, slug, or reference combination. */
-export class ReintersectDocumentInvalidMentionError extends Schema.TaggedError<ReintersectDocumentInvalidMentionError>(
+export class ReintersectDocumentInvalidMentionError extends Schema.TaggedError<ReintersectDocumentInvalidMentionError>()(
   "ReintersectDocumentInvalidMentionError",
-)("ReintersectDocumentInvalidMentionError", {
-  ...common,
-  id: Schema.optional(Schema.String),
-  mentionType: Schema.optional(Schema.String),
-  reason: Schema.Literal(
-    "conflicting-reference",
-    "invalid-id",
-    "invalid-slug",
-    "invalid-type",
-    "missing-reference",
-    "slug-not-allowed",
-  ),
-  slug: Schema.optional(Schema.String),
-}) {}
+  {
+    ...common,
+    id: Schema.optional(Schema.String),
+    mentionType: Schema.optional(Schema.String),
+    reason: Schema.Literal(
+      "conflicting-reference",
+      "invalid-id",
+      "invalid-slug",
+      "invalid-type",
+      "missing-reference",
+      "slug-not-allowed",
+    ),
+    slug: Schema.optional(Schema.String),
+  },
+) {}
 
 /** A link destination uses an unsafe or unsupported URL form. */
-export class ReintersectDocumentUnsafeLinkError extends Schema.TaggedError<ReintersectDocumentUnsafeLinkError>(
+export class ReintersectDocumentUnsafeLinkError extends Schema.TaggedError<ReintersectDocumentUnsafeLinkError>()(
   "ReintersectDocumentUnsafeLinkError",
-)("ReintersectDocumentUnsafeLinkError", {
-  ...common,
-  href: Schema.String,
-  reason: Schema.Literal(
-    "backslash",
-    "control-character",
-    "protocol-relative",
-    "unsupported-protocol",
-  ),
-}) {}
+  {
+    ...common,
+    href: Schema.String,
+    reason: Schema.Literal(
+      "backslash",
+      "control-character",
+      "protocol-relative",
+      "unsupported-protocol",
+    ),
+  },
+) {}
 
 /** An image or file has an invalid source, identifier, filename, MIME type, or alternative text. */
-export class ReintersectDocumentInvalidAssetError extends Schema.TaggedError<ReintersectDocumentInvalidAssetError>(
+export class ReintersectDocumentInvalidAssetError extends Schema.TaggedError<ReintersectDocumentInvalidAssetError>()(
   "ReintersectDocumentInvalidAssetError",
-)("ReintersectDocumentInvalidAssetError", {
-  ...common,
-  assetId: Schema.optional(Schema.String),
-  element: Schema.Literal("file", "image"),
-  mimeType: Schema.optional(Schema.String),
-  name: Schema.optional(Schema.String),
-  reason: Schema.Literal(
-    "conflicting-branch",
-    "conflicting-mime",
-    "empty-source",
-    "invalid-alt",
-    "invalid-id",
-    "invalid-mime",
-    "invalid-name",
-    "invalid-source",
-  ),
-}) {}
+  {
+    ...common,
+    assetId: Schema.optional(Schema.String),
+    element: Schema.Literal("file", "image"),
+    mimeType: Schema.optional(Schema.String),
+    name: Schema.optional(Schema.String),
+    reason: Schema.Literal(
+      "conflicting-branch",
+      "conflicting-mime",
+      "empty-source",
+      "invalid-alt",
+      "invalid-id",
+      "invalid-mime",
+      "invalid-name",
+      "invalid-source",
+    ),
+  },
+) {}
 
 /** A numeric child is `NaN`, positive infinity, or negative infinity. */
-export class ReintersectDocumentNonFiniteNumberError extends Schema.TaggedError<ReintersectDocumentNonFiniteNumberError>(
+export class ReintersectDocumentNonFiniteNumberError extends Schema.TaggedError<ReintersectDocumentNonFiniteNumberError>()(
   "ReintersectDocumentNonFiniteNumberError",
-)("ReintersectDocumentNonFiniteNumberError", common) {}
+  common,
+) {}
 
 /** A recursive child array contains a cycle. */
-export class ReintersectDocumentCyclicChildrenError extends Schema.TaggedError<ReintersectDocumentCyclicChildrenError>(
+export class ReintersectDocumentCyclicChildrenError extends Schema.TaggedError<ReintersectDocumentCyclicChildrenError>()(
   "ReintersectDocumentCyclicChildrenError",
-)("ReintersectDocumentCyclicChildrenError", common) {}
+  common,
+) {}
 
 /** Runtime schema and union of document root, child, and hierarchy failures. */
 export const ReintersectDocumentStructureError = Schema.Union(
