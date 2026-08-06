@@ -111,13 +111,7 @@ export const makeConnectionRegistry = Effect.fn("realtimeActivity.makeConnection
     const finalizeCleanup = Effect.fn("realtimeActivity.finalizeConnectionCleanup")(function* (
       state: ConnectionState,
     ) {
-      yield* access
-        .clearConnectionAccess(state)
-        .pipe(
-          Effect.catchAll((cause) =>
-            Effect.logError("Failed to clear realtime activity access cache", { cause }),
-          ),
-        );
+      yield* access.clearConnectionAccess(state);
     });
 
     const removeEphemeralState = Effect.fn("realtimeActivity.removeEphemeralState")(function* (
@@ -129,13 +123,7 @@ export const makeConnectionRegistry = Effect.fn("realtimeActivity.makeConnection
       state.focused = false;
       state.viewingDmMemberId = null;
 
-      yield* broker
-        .detach(state)
-        .pipe(
-          Effect.catchAll((cause) =>
-            Effect.logError("Failed to detach realtime activity broker connection", { cause }),
-          ),
-        );
+      yield* broker.detach(state);
       yield* stopActiveTyping(state).pipe(
         Effect.catchAll((cause) =>
           Effect.logError("Failed to stop realtime activity typing during cleanup", { cause }),
