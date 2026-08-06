@@ -1,7 +1,7 @@
 import { HttpApiSchema } from "@effect/platform";
 import { Schema } from "effect";
 
-export class GenericError extends Schema.TaggedError<GenericError>("GenericError")(
+export class GenericError extends Schema.TaggedError<GenericError>()(
   "GenericError",
   {
     message: Schema.String,
@@ -10,7 +10,7 @@ export class GenericError extends Schema.TaggedError<GenericError>("GenericError
   HttpApiSchema.annotations({ status: 500 }),
 ) {}
 
-export class NotAllowedError extends Schema.TaggedError<NotAllowedError>("NotAllowedError")(
+export class NotAllowedError extends Schema.TaggedError<NotAllowedError>()(
   "NotAllowedError",
   {
     message: Schema.String,
@@ -18,7 +18,7 @@ export class NotAllowedError extends Schema.TaggedError<NotAllowedError>("NotAll
   HttpApiSchema.annotations({ status: 403 }),
 ) {}
 
-export class NotFoundError extends Schema.TaggedError<NotFoundError>("NotFoundError")(
+export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
   "NotFoundError",
   {
     message: Schema.String,
@@ -26,7 +26,7 @@ export class NotFoundError extends Schema.TaggedError<NotFoundError>("NotFoundEr
   HttpApiSchema.annotations({ status: 404 }),
 ) {}
 
-export class BadRequestError extends Schema.TaggedError<BadRequestError>("BadRequestError")(
+export class BadRequestError extends Schema.TaggedError<BadRequestError>()(
   "BadRequestError",
   {
     message: Schema.String,
@@ -35,7 +35,7 @@ export class BadRequestError extends Schema.TaggedError<BadRequestError>("BadReq
   HttpApiSchema.annotations({ status: 400 }),
 ) {}
 
-export class RateLimitError extends Schema.TaggedError<RateLimitError>("RateLimitError")(
+export class RateLimitError extends Schema.TaggedError<RateLimitError>()(
   "RateLimitError",
   {
     message: Schema.String,
@@ -43,9 +43,7 @@ export class RateLimitError extends Schema.TaggedError<RateLimitError>("RateLimi
   HttpApiSchema.annotations({ status: 429 }),
 ) {}
 
-export class InvalidTiptapContentError extends Schema.TaggedError<InvalidTiptapContentError>(
-  "InvalidTiptapContentError",
-)(
+export class InvalidTiptapContentError extends Schema.TaggedError<InvalidTiptapContentError>()(
   "InvalidTiptapContentError",
   {
     message: Schema.String,

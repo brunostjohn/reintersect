@@ -1,25 +1,24 @@
 import { Schema } from "effect";
 
-export class SendEmailError extends Schema.TaggedError<SendEmailError>("SendEmailError")(
-  "SendEmailError",
+export class SendEmailError extends Schema.TaggedError<SendEmailError>()("SendEmailError", {
+  message: Schema.String,
+}) {}
+
+export class CreateResendClientError extends Schema.TaggedError<CreateResendClientError>()(
+  "CreateResendClientError",
   {
     message: Schema.String,
   },
 ) {}
 
-export class CreateResendClientError extends Schema.TaggedError<CreateResendClientError>(
-  "CreateResendClientError",
-)("CreateResendClientError", {
-  message: Schema.String,
-}) {}
-
-export class CreateContactError extends Schema.TaggedError<CreateContactError>(
+export class CreateContactError extends Schema.TaggedError<CreateContactError>()(
   "CreateContactError",
-)("CreateContactError", {
-  message: Schema.String,
-}) {}
+  {
+    message: Schema.String,
+  },
+) {}
 
-export class ListContactsError extends Schema.TaggedError<ListContactsError>("ListContactsError")(
+export class ListContactsError extends Schema.TaggedError<ListContactsError>()(
   "ListContactsError",
   {
     message: Schema.String,
@@ -32,7 +31,7 @@ export type AnyResendCause =
   | CreateContactError
   | ListContactsError;
 
-export class ResendError extends Schema.TaggedError<ResendError>("ResendError")("ResendError", {
+export class ResendError extends Schema.TaggedError<ResendError>()("ResendError", {
   cause: Schema.Option(
     Schema.Union(
       SendEmailError,
