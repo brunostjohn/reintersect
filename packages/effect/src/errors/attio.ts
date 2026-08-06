@@ -130,97 +130,125 @@ export class AttioEntriesCreateCause extends Schema.TaggedError<AttioEntriesCrea
   "AttioEntriesCreateCause",
   AttioCauseFields,
 ) {}
-export class AttioEntriesAssertCause extends Schema.TaggedError<AttioEntriesAssertCause>(
+export class AttioEntriesAssertCause extends Schema.TaggedError<AttioEntriesAssertCause>()(
   "AttioEntriesAssertCause",
-)("AttioEntriesAssertCause", AttioCauseFields) {}
-export class AttioEntriesGetEntryCause extends Schema.TaggedError<AttioEntriesGetEntryCause>(
+  AttioCauseFields,
+) {}
+export class AttioEntriesGetEntryCause extends Schema.TaggedError<AttioEntriesGetEntryCause>()(
   "AttioEntriesGetEntryCause",
-)("AttioEntriesGetEntryCause", AttioCauseFields) {}
-export class AttioEntriesUpdateCause extends Schema.TaggedError<AttioEntriesUpdateCause>(
+  AttioCauseFields,
+) {}
+export class AttioEntriesUpdateCause extends Schema.TaggedError<AttioEntriesUpdateCause>()(
   "AttioEntriesUpdateCause",
-)("AttioEntriesUpdateCause", AttioCauseFields) {}
-export class AttioEntriesOverwriteCause extends Schema.TaggedError<AttioEntriesOverwriteCause>(
+  AttioCauseFields,
+) {}
+export class AttioEntriesOverwriteCause extends Schema.TaggedError<AttioEntriesOverwriteCause>()(
   "AttioEntriesOverwriteCause",
-)("AttioEntriesOverwriteCause", AttioCauseFields) {}
-export class AttioEntriesDeleteCause extends Schema.TaggedError<AttioEntriesDeleteCause>(
+  AttioCauseFields,
+) {}
+export class AttioEntriesDeleteCause extends Schema.TaggedError<AttioEntriesDeleteCause>()(
   "AttioEntriesDeleteCause",
-)("AttioEntriesDeleteCause", AttioCauseFields) {}
-export class AttioEntriesAttributesValuesListCause extends Schema.TaggedError<AttioEntriesAttributesValuesListCause>(
+  AttioCauseFields,
+) {}
+export class AttioEntriesAttributesValuesListCause extends Schema.TaggedError<AttioEntriesAttributesValuesListCause>()(
   "AttioEntriesAttributesValuesListCause",
-)("AttioEntriesAttributesValuesListCause", AttioCauseFields) {}
+  AttioCauseFields,
+) {}
 
-export class AttioWorkspaceMembersListCause extends Schema.TaggedError<AttioWorkspaceMembersListCause>(
+export class AttioWorkspaceMembersListCause extends Schema.TaggedError<AttioWorkspaceMembersListCause>()(
   "AttioWorkspaceMembersListCause",
-)("AttioWorkspaceMembersListCause", AttioCauseFields) {}
-export class AttioWorkspaceMembersGetCause extends Schema.TaggedError<AttioWorkspaceMembersGetCause>(
+  AttioCauseFields,
+) {}
+export class AttioWorkspaceMembersGetCause extends Schema.TaggedError<AttioWorkspaceMembersGetCause>()(
   "AttioWorkspaceMembersGetCause",
-)("AttioWorkspaceMembersGetCause", AttioCauseFields) {}
+  AttioCauseFields,
+) {}
 
-export class AttioNotesListCause extends Schema.TaggedError<AttioNotesListCause>(
+export class AttioNotesListCause extends Schema.TaggedError<AttioNotesListCause>()(
   "AttioNotesListCause",
-)("AttioNotesListCause", AttioCauseFields) {}
-export class AttioNotesCreateCause extends Schema.TaggedError<AttioNotesCreateCause>(
+  AttioCauseFields,
+) {}
+export class AttioNotesCreateCause extends Schema.TaggedError<AttioNotesCreateCause>()(
   "AttioNotesCreateCause",
-)("AttioNotesCreateCause", AttioCauseFields) {}
-export class AttioNotesGetCause extends Schema.TaggedError<AttioNotesGetCause>(
+  AttioCauseFields,
+) {}
+export class AttioNotesGetCause extends Schema.TaggedError<AttioNotesGetCause>()(
   "AttioNotesGetCause",
-)("AttioNotesGetCause", AttioCauseFields) {}
-export class AttioNotesDeleteCause extends Schema.TaggedError<AttioNotesDeleteCause>(
+  AttioCauseFields,
+) {}
+export class AttioNotesDeleteCause extends Schema.TaggedError<AttioNotesDeleteCause>()(
   "AttioNotesDeleteCause",
-)("AttioNotesDeleteCause", AttioCauseFields) {}
+  AttioCauseFields,
+) {}
 
-export class AttioTasksListCause extends Schema.TaggedError<AttioTasksListCause>(
+export class AttioTasksListCause extends Schema.TaggedError<AttioTasksListCause>()(
   "AttioTasksListCause",
-)("AttioTasksListCause", AttioCauseFields) {}
-export class AttioTasksCreateCause extends Schema.TaggedError<AttioTasksCreateCause>(
+  AttioCauseFields,
+) {}
+export class AttioTasksCreateCause extends Schema.TaggedError<AttioTasksCreateCause>()(
   "AttioTasksCreateCause",
-)("AttioTasksCreateCause", AttioCauseFields) {}
-export class AttioTasksGetCause extends Schema.TaggedError<AttioTasksGetCause>(
+  AttioCauseFields,
+) {}
+export class AttioTasksGetCause extends Schema.TaggedError<AttioTasksGetCause>()(
   "AttioTasksGetCause",
-)("AttioTasksGetCause", AttioCauseFields) {}
-export class AttioTasksUpdateCause extends Schema.TaggedError<AttioTasksUpdateCause>(
+  AttioCauseFields,
+) {}
+export class AttioTasksUpdateCause extends Schema.TaggedError<AttioTasksUpdateCause>()(
   "AttioTasksUpdateCause",
-)("AttioTasksUpdateCause", AttioCauseFields) {}
-export class AttioTasksDeleteCause extends Schema.TaggedError<AttioTasksDeleteCause>(
+  AttioCauseFields,
+) {}
+export class AttioTasksDeleteCause extends Schema.TaggedError<AttioTasksDeleteCause>()(
   "AttioTasksDeleteCause",
-)("AttioTasksDeleteCause", AttioCauseFields) {}
+  AttioCauseFields,
+) {}
 
-export class AttioThreadsListCause extends Schema.TaggedError<AttioThreadsListCause>(
+export class AttioThreadsListCause extends Schema.TaggedError<AttioThreadsListCause>()(
   "AttioThreadsListCause",
-)("AttioThreadsListCause", AttioCauseFields) {}
-export class AttioThreadsGetCause extends Schema.TaggedError<AttioThreadsGetCause>(
+  AttioCauseFields,
+) {}
+export class AttioThreadsGetCause extends Schema.TaggedError<AttioThreadsGetCause>()(
   "AttioThreadsGetCause",
-)("AttioThreadsGetCause", AttioCauseFields) {}
+  AttioCauseFields,
+) {}
 
-export class AttioCommentsCreateCause extends Schema.TaggedError<AttioCommentsCreateCause>(
+export class AttioCommentsCreateCause extends Schema.TaggedError<AttioCommentsCreateCause>()(
   "AttioCommentsCreateCause",
-)("AttioCommentsCreateCause", AttioCauseFields) {}
-export class AttioCommentsGetCause extends Schema.TaggedError<AttioCommentsGetCause>(
+  AttioCauseFields,
+) {}
+export class AttioCommentsGetCause extends Schema.TaggedError<AttioCommentsGetCause>()(
   "AttioCommentsGetCause",
-)("AttioCommentsGetCause", AttioCauseFields) {}
-export class AttioCommentsDeleteCause extends Schema.TaggedError<AttioCommentsDeleteCause>(
+  AttioCauseFields,
+) {}
+export class AttioCommentsDeleteCause extends Schema.TaggedError<AttioCommentsDeleteCause>()(
   "AttioCommentsDeleteCause",
-)("AttioCommentsDeleteCause", AttioCauseFields) {}
+  AttioCauseFields,
+) {}
 
-export class AttioWebhooksListCause extends Schema.TaggedError<AttioWebhooksListCause>(
+export class AttioWebhooksListCause extends Schema.TaggedError<AttioWebhooksListCause>()(
   "AttioWebhooksListCause",
-)("AttioWebhooksListCause", AttioCauseFields) {}
-export class AttioWebhooksCreateCause extends Schema.TaggedError<AttioWebhooksCreateCause>(
+  AttioCauseFields,
+) {}
+export class AttioWebhooksCreateCause extends Schema.TaggedError<AttioWebhooksCreateCause>()(
   "AttioWebhooksCreateCause",
-)("AttioWebhooksCreateCause", AttioCauseFields) {}
-export class AttioWebhooksGetCause extends Schema.TaggedError<AttioWebhooksGetCause>(
+  AttioCauseFields,
+) {}
+export class AttioWebhooksGetCause extends Schema.TaggedError<AttioWebhooksGetCause>()(
   "AttioWebhooksGetCause",
-)("AttioWebhooksGetCause", AttioCauseFields) {}
-export class AttioWebhooksPartialUpdateCause extends Schema.TaggedError<AttioWebhooksPartialUpdateCause>(
+  AttioCauseFields,
+) {}
+export class AttioWebhooksPartialUpdateCause extends Schema.TaggedError<AttioWebhooksPartialUpdateCause>()(
   "AttioWebhooksPartialUpdateCause",
-)("AttioWebhooksPartialUpdateCause", AttioCauseFields) {}
-export class AttioWebhooksDeleteCause extends Schema.TaggedError<AttioWebhooksDeleteCause>(
+  AttioCauseFields,
+) {}
+export class AttioWebhooksDeleteCause extends Schema.TaggedError<AttioWebhooksDeleteCause>()(
   "AttioWebhooksDeleteCause",
-)("AttioWebhooksDeleteCause", AttioCauseFields) {}
+  AttioCauseFields,
+) {}
 
-export class AttioMetaIdentifyCause extends Schema.TaggedError<AttioMetaIdentifyCause>(
+export class AttioMetaIdentifyCause extends Schema.TaggedError<AttioMetaIdentifyCause>()(
   "AttioMetaIdentifyCause",
-)("AttioMetaIdentifyCause", AttioCauseFields) {}
+  AttioCauseFields,
+) {}
 
 export const AttioCause = Schema.Union(
   AttioCreateCause,
@@ -284,7 +312,7 @@ export const AttioCause = Schema.Union(
 );
 export type AttioCause = Schema.Schema.Type<typeof AttioCause>;
 
-export class AttioError extends Schema.TaggedError<AttioError>("AttioError")("AttioError", {
+export class AttioError extends Schema.TaggedError<AttioError>()("AttioError", {
   message: Schema.String,
   cause: AttioCause,
 }) {}
