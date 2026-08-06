@@ -5,7 +5,7 @@ import { Array, Effect, Option, Schema } from "effect";
 import { CreateQueueError } from "#exports/errors/index";
 import { createNotificationQueueOptions } from "#lib/notifications/jobOptions";
 
-export class AddBulkError extends Schema.TaggedError<AddBulkError>("AddBulkError")("AddBulkError", {
+export class AddBulkError extends Schema.TaggedError<AddBulkError>()("AddBulkError", {
   originalError: Schema.Option(Schema.Any),
 }) {}
 

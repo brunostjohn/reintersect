@@ -21,7 +21,7 @@ export const OpenRouterLive = OpenRouterClient.layerConfig({
  * caller here reacts the same way (log, fall back to un-summarised copy), so
  * the service boundary exposes one operation error carrying the cause.
  */
-export class GenerateTextError extends Schema.TaggedError<GenerateTextError>("GenerateTextError")(
+export class GenerateTextError extends Schema.TaggedError<GenerateTextError>()(
   "GenerateTextError",
   {
     originalError: Schema.optional(Schema.Unknown),

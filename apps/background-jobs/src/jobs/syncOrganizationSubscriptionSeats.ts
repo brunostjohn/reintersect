@@ -3,13 +3,14 @@ import { Stripe } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 
-class MissingStripeSubscriptionItemError extends Schema.TaggedError<MissingStripeSubscriptionItemError>(
+class MissingStripeSubscriptionItemError extends Schema.TaggedError<MissingStripeSubscriptionItemError>()(
   "MissingStripeSubscriptionItemError",
-)("MissingStripeSubscriptionItemError", {
-  orgId: Schema.String,
-  subscriptionId: Schema.String,
-  stripeSubscriptionId: Schema.String,
-}) {}
+  {
+    orgId: Schema.String,
+    subscriptionId: Schema.String,
+    stripeSubscriptionId: Schema.String,
+  },
+) {}
 
 const BILLABLE_SUBSCRIPTION_STATUSES = ["active", "past_due"] as const;
 

@@ -7,11 +7,12 @@ import { createDigestedNotification } from "./createDigestedNotification";
 import { digestArrayKey, digestClaimKey, makeDigestScope } from "./digestCoordinator";
 import { tryPipeline } from "./redis";
 
-class CreateDigestTestError extends Schema.TaggedError<CreateDigestTestError>(
+class CreateDigestTestError extends Schema.TaggedError<CreateDigestTestError>()(
   "CreateDigestTestError",
-)("CreateDigestTestError", {
-  message: Schema.String,
-}) {}
+  {
+    message: Schema.String,
+  },
+) {}
 
 const notification = {
   subject: "Digest notification",
