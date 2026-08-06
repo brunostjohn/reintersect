@@ -18,9 +18,7 @@ export const OrgMiddlewareImpl = (
       const { session, user } = yield* authMiddleware({ headers });
 
       if (!session.activeOrganizationId) {
-        return yield* Effect.fail(
-          new UnauthorizedError({ message: "No active organization found" }),
-        );
+        return yield* new UnauthorizedError({ message: "No active organization found" });
       }
 
       const orgCachedStore = kv.forSchema(OrgAndMember);

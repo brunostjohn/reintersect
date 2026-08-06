@@ -41,15 +41,13 @@ const inspectLink = (mark: unknown, path: ReadonlyArray<string | number>) =>
     const href = attributes?.href;
 
     if (typeof href !== "string" || href.trim().length === 0) {
-      return yield* Effect.fail(invalidDocument([...path, "attrs", "href"], "invalid-attributes"));
+      return yield* invalidDocument([...path, "attrs", "href"], "invalid-attributes");
     }
     if (!isSafeLink(href)) {
-      return yield* Effect.fail(
-        new ReintersectApiUnsafeLinkError({
-          ...reintersectApiErrorFields("The link is unsafe.", [...path, "attrs", "href"]),
-          href,
-        }),
-      );
+      return yield* new ReintersectApiUnsafeLinkError({
+        ...reintersectApiErrorFields("The link is unsafe.", [...path, "attrs", "href"]),
+        href,
+      });
     }
   });
 
@@ -73,12 +71,10 @@ const inspectNode = Effect.fn("reintersectApi.document.inspectNode")(function* (
     const { name } = attributes;
 
     if (typeof name !== "string" || !HashSet.has(emojiNames, name)) {
-      return yield* Effect.fail(
-        new ReintersectApiInvalidEmojiNameError({
-          ...reintersectApiErrorFields("The emoji name is invalid.", [...path, "attrs", "name"]),
-          name: typeof name === "string" ? name : "",
-        }),
-      );
+      return yield* new ReintersectApiInvalidEmojiNameError({
+        ...reintersectApiErrorFields("The emoji name is invalid.", [...path, "attrs", "name"]),
+        name: typeof name === "string" ? name : "",
+      });
     }
   }
 

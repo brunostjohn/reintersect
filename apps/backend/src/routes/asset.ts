@@ -95,7 +95,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
         yield* Effect.annotateCurrentSpan("asset.id", id);
 
         if (!id) {
-          return yield* Effect.fail(new NotFoundError({ message: "Asset not found" }));
+          return yield* new NotFoundError({ message: "Asset not found" });
         }
 
         const imageUpload = yield* db.fileUpload
@@ -109,9 +109,9 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
           );
 
         if (!imageUpload.mimeType.startsWith("image/")) {
-          return yield* Effect.fail(
-            new MemberHasNoAccessToAssetError({ message: "You do not have access to this asset" }),
-          );
+          return yield* new MemberHasNoAccessToAssetError({
+            message: "You do not have access to this asset",
+          });
         }
 
         yield* hasAccessToFile({ fileId: imageUpload.id, memberId: member.id });

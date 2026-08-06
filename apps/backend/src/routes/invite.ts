@@ -172,7 +172,7 @@ export const InviteRPCLive = InviteRPC.toLayer(
           const { session, user } = yield* auth.session.get(headers);
 
           if (!(session && user)) {
-            return yield* Effect.fail(new UnauthorizedError({ message: "Unauthorized" }));
+            return yield* new UnauthorizedError({ message: "Unauthorized" });
           }
 
           const kvInvites = kv.forSchema(
@@ -219,9 +219,9 @@ export const InviteRPCLive = InviteRPC.toLayer(
                   );
 
                 if (memberToReactivate.userId !== user.id) {
-                  return yield* Effect.fail(
-                    new UnauthorizedError({ message: "Invite belongs to a different user" }),
-                  );
+                  return yield* new UnauthorizedError({
+                    message: "Invite belongs to a different user",
+                  });
                 }
 
                 const reactivated = yield* db.member

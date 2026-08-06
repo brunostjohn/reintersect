@@ -30,9 +30,7 @@ export const orgServerMutators = {
       const session = analytics.sessionFromCtx({ memberId, orgId, ...restCtx });
 
       if (removedMemberId === memberId) {
-        return yield* Effect.fail(
-          new NoActionsOnYourselfException({ message: "Cannot remove yourself" }),
-        );
+        return yield* new NoActionsOnYourselfException({ message: "Cannot remove yourself" });
       }
 
       yield* tx

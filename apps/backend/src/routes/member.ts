@@ -59,13 +59,10 @@ interface InviteMemberCoreOptions {
   role: "admin" | "member";
 }
 
-class InviteConflictError extends Schema.TaggedError<InviteConflictError>("InviteConflictError")(
-  "InviteConflictError",
-  {
-    email: Schema.String,
-    reason: Schema.String,
-  },
-) {}
+class InviteConflictError extends Schema.TaggedError<InviteConflictError>()("InviteConflictError", {
+  email: Schema.String,
+  reason: Schema.String,
+}) {}
 
 const inviteConflict = (email: string, reason: string) =>
   new InviteConflictError({
@@ -89,7 +86,7 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
   const normalizedEmail = email.trim().toLowerCase();
 
   if (normalizedEmail === user.email.trim().toLowerCase()) {
-    return yield* Effect.fail(inviteConflict(normalizedEmail, "You cannot invite yourself"));
+    return yield* inviteConflict(normalizedEmail, "You cannot invite yourself");
   }
 
   return yield* auth.invitation
@@ -120,8 +117,9 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
         UserAlreadyInvitedToThisOrganisationError: () =>
           Effect.gen(function* () {
             if (!recreatePendingInvitation) {
-              return yield* Effect.fail(
-                inviteConflict(normalizedEmail, "This person already has a pending invite"),
+              return yield* inviteConflict(
+                normalizedEmail,
+                "This person already has a pending invite",
               );
             }
 
@@ -189,8 +187,9 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
               .pipe(Effect.mapError(() => new DbError({ message: "Failed to find member" })));
 
             if (!existingMember?.deactivated) {
-              return yield* Effect.fail(
-                inviteConflict(normalizedEmail, "This person is already in this workspace"),
+              return yield* inviteConflict(
+                normalizedEmail,
+                "This person is already in this workspace",
               );
             }
 
@@ -641,14 +640,12 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
     );
 
     if (!searchKey) {
-      return yield* Effect.fail(
-        new MeilisearchError({
-          cause: new MeilisearchGenericCause({
-            message: "Search key not found",
-            originalError: Option.none(),
-          }),
+      return yield* new MeilisearchError({
+        cause: new MeilisearchGenericCause({
+          message: "Search key not found",
+          originalError: Option.none(),
         }),
-      );
+      });
     }
 
     const token = yield* generateMeilisearchToken({

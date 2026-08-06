@@ -176,7 +176,7 @@ export const extractHeaders = Effect.fn("utils.extractHeaders")(function* (
   const { headers } = req;
 
   if (!headers) {
-    return yield* Effect.fail(new GenericError({ message: "Failed to get headers" }));
+    return yield* new GenericError({ message: "Failed to get headers" });
   }
 
   return effectHeadersToNormalHeaders(headers);

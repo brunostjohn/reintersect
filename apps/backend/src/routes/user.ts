@@ -58,7 +58,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
         );
 
         if (json === null) {
-          return yield* Effect.fail(new UnauthorizedError({ message: "No session found" }));
+          return yield* new UnauthorizedError({ message: "No session found" });
         }
 
         const sessionUser = yield* Schema.decodeUnknown(SessionAndUser)(json).pipe(
@@ -86,12 +86,11 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
           );
 
           return yield* HttpServerResponse.schemaJson(PartialAuthData)(
-            {
-              _tag: "Partial" as const,
+            PartialAuthData.make({
               hasOrganizations,
               session: sessionUser.session,
               user: sessionUser.user,
-            },
+            }),
             {
               cookies: response?.cookies,
               headers: response?.headers,
@@ -187,8 +186,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
         }
 
         return yield* HttpServerResponse.schemaJson(FullAuthData)(
-          {
-            _tag: "Full" as const,
+          FullAuthData.make({
             session,
             user,
             org,
@@ -198,7 +196,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
             meilisearch,
             subscriptions,
             activeSubscription,
-          },
+          }),
           {
             cookies: response?.cookies,
             headers: response?.headers,

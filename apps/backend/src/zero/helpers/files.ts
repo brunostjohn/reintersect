@@ -31,7 +31,7 @@ const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploa
     const missing = uniqueUploadIds.filter((id) => !foundIds.has(id));
     yield* Effect.annotateCurrentSpan({ missingUploadIds: missing });
 
-    return yield* Effect.fail(new BadRequestError({ message: "File uploads not found" }));
+    return yield* new BadRequestError({ message: "File uploads not found" });
   }
 
   yield* pipe(

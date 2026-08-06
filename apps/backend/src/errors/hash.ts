@@ -1,7 +1,7 @@
 import { HttpApiSchema } from "@effect/platform";
 import { Schema } from "effect";
 
-export class HashError extends Schema.TaggedError<HashError>("HashError")(
+export class HashError extends Schema.TaggedError<HashError>()(
   "HashError",
   {
     message: Schema.String,

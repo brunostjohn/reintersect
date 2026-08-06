@@ -1,7 +1,7 @@
 import { HttpApiSchema } from "@effect/platform";
 import { Schema } from "effect";
 
-export class DbError extends Schema.TaggedError<DbError>("DbError")(
+export class DbError extends Schema.TaggedError<DbError>()(
   "DbError",
   {
     message: Schema.String,

@@ -109,11 +109,9 @@ export const PushRPCLive = PushRPC.toLayer(
         const { user } = yield* CurrentSessionAndUser;
 
         if (!isSupportedPushEndpoint(endpoint)) {
-          return yield* Effect.fail(
-            new PushEndpointUnsupportedError({
-              message: "The push endpoint is not a supported browser push service",
-            }),
-          );
+          return yield* new PushEndpointUnsupportedError({
+            message: "The push endpoint is not a supported browser push service",
+          });
         }
 
         const expiresAt =

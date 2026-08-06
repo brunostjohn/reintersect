@@ -90,10 +90,10 @@ export const resolveDocumentAssets = Effect.fn("reintersectApi.document.resolveA
         onSome: (row) =>
           Effect.gen(function* () {
             if (row.status !== "Uploaded") {
-              return yield* Effect.fail(invalidAsset(occurrence, "not-ready"));
+              return yield* invalidAsset(occurrence, "not-ready");
             }
             if (!locationIsAvailable(row, existingReplyId)) {
-              return yield* Effect.fail(invalidAsset(occurrence, "conflict"));
+              return yield* invalidAsset(occurrence, "conflict");
             }
 
             const metadata = yield* Schema.decodeUnknown(ReintersectFileUploadSchema)({
@@ -107,7 +107,7 @@ export const resolveDocumentAssets = Effect.fn("reintersectApi.document.resolveA
               ),
             );
             if (occurrence.kind === "image" && !metadata.mimeType.startsWith("image/")) {
-              return yield* Effect.fail(invalidAsset(occurrence, "conflict"));
+              return yield* invalidAsset(occurrence, "conflict");
             }
 
             return [occurrence.id, metadata] as const;

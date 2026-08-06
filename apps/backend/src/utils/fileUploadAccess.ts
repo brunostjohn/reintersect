@@ -129,7 +129,7 @@ export const hasAccessToFile = Effect.fn("files.hasAccessToFile")(function* ({
   });
 
   if (file.status !== "Uploaded") {
-    return yield* Effect.fail(new NotFoundError({ message: "File not found" }));
+    return yield* new NotFoundError({ message: "File not found" });
   }
 
   if (file.uploadLocation === null || file.locationId === null) {
@@ -138,12 +138,12 @@ export const hasAccessToFile = Effect.fn("files.hasAccessToFile")(function* ({
     if (file.memberId === memberId) {
       return yield* Effect.succeed(true);
     }
-    return yield* Effect.fail(new NotFoundError({ message: "File not found" }));
+    return yield* new NotFoundError({ message: "File not found" });
   }
 
   if (!(file.uploadLocation in accessCheckFunctions)) {
     yield* Effect.annotateCurrentSpan({ error_cause: "Invalid upload location" });
-    return yield* Effect.fail(new GenericError({ message: "Internal server error" }));
+    return yield* new GenericError({ message: "Internal server error" });
   }
 
   return yield* accessCheckFunctions[file.uploadLocation]({ id: file.locationId, memberId });

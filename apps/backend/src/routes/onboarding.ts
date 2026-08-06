@@ -24,7 +24,7 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
         const { session, user } = yield* auth.session.get();
 
         if (!(user && session)) {
-          return yield* Effect.fail(new UnauthorizedError({ message: "Unauthorized" }));
+          return yield* new UnauthorizedError({ message: "Unauthorized" });
         }
 
         const analyticsSession = analytics.forSubject({ userId: user.id });
@@ -36,9 +36,7 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
 
         if (userFirstName || userLastName) {
           // User has already completed onboarding
-          return yield* Effect.fail(
-            new UnauthorizedError({ message: "User has already completed onboarding" }),
-          );
+          return yield* new UnauthorizedError({ message: "User has already completed onboarding" });
         }
 
         const resolvedImage = yield* image.pipe(

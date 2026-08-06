@@ -23,7 +23,7 @@ export const ReadOnlyApiKeyMiddlewareImpl = (auth: BetterAuth, db: PrismaService
     const apiKey = headers.get("x-reintersect-api-key");
 
     if (!apiKey) {
-      return yield* Effect.fail(new UnauthorizedError({ message: "API key is required" }));
+      return yield* new UnauthorizedError({ message: "API key is required" });
     }
 
     const { valid, error, key } = yield* auth.apiKey.verify({ key: apiKey }).pipe(
@@ -46,15 +46,15 @@ export const ReadOnlyApiKeyMiddlewareImpl = (auth: BetterAuth, db: PrismaService
         Match.orElse(() => new GenericError({ message: "An unexpected error occurred" })),
       );
 
-      return yield* Effect.fail(errorToUse);
+      return yield* errorToUse;
     }
 
     if (!(valid || error)) {
-      return yield* Effect.fail(new GenericError({ message: "An unexpected error occurred" }));
+      return yield* new GenericError({ message: "An unexpected error occurred" });
     }
 
     if (!key) {
-      return yield* Effect.fail(new GenericError({ message: "An unexpected error occurred" }));
+      return yield* new GenericError({ message: "An unexpected error occurred" });
     }
 
     const { metadata, id, referenceId } = key;

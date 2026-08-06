@@ -212,11 +212,9 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
           });
 
           if (!success) {
-            return yield* Effect.fail(
-              new UnauthorizedError({
-                message: "You are not authorized to perform this action",
-              }),
-            );
+            return yield* new UnauthorizedError({
+              message: "You are not authorized to perform this action",
+            });
           }
 
           return true;
@@ -352,11 +350,9 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
             });
 
             if (!org) {
-              return yield* Effect.fail(
-                new BetterAuthError({
-                  message: "Failed to create organization",
-                }),
-              );
+              return yield* new BetterAuthError({
+                message: "Failed to create organization",
+              });
             }
 
             return org;

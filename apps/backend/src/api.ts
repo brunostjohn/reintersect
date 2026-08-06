@@ -372,15 +372,13 @@ export const ZeroApi = HttpApiGroup.make("Zero")
       .middleware(OrgMiddleware),
   );
 
-export const PartialAuthData = Schema.Struct({
-  _tag: Schema.Literal("Partial"),
+export const PartialAuthData = Schema.TaggedStruct("Partial", {
   hasOrganizations: Schema.Boolean,
   session: SessionSchema,
   user: UserSchema,
 });
 
-export const FullAuthData = Schema.Struct({
-  _tag: Schema.Literal("Full"),
+export const FullAuthData = Schema.TaggedStruct("Full", {
   session: SessionSchema,
   user: UserSchema,
   org: OrgSchema,

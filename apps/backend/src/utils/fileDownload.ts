@@ -36,7 +36,7 @@ const loadDownloadableFile = Effect.fn("files.loadDownloadableFile")(function* (
     .pipe(Effect.mapError((error) => new DbError({ message: error.message })));
 
   if (!file) {
-    return yield* Effect.fail(new NotFoundError({ message: "File not found" }));
+    return yield* new NotFoundError({ message: "File not found" });
   }
 
   yield* Effect.annotateCurrentSpan({

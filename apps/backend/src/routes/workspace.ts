@@ -268,11 +268,9 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
             );
 
             if (invite.email.toLowerCase() !== user.email.toLowerCase()) {
-              return yield* Effect.fail(
-                new InviteError({
-                  message: "Invite belongs to a different user",
-                }),
-              );
+              return yield* new InviteError({
+                message: "Invite belongs to a different user",
+              });
             }
 
             const inviterFirstName =
@@ -290,11 +288,9 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
           }
 
           if (!id.endsWith("rein"))
-            return yield* Effect.fail(
-              new InviteError({
-                message: "Invalid invite ID",
-              }),
-            );
+            return yield* new InviteError({
+              message: "Invalid invite ID",
+            });
 
           const redisInvites = kv.forSchema(
             Schema.Struct({
