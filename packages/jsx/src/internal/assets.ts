@@ -35,28 +35,20 @@ const validateSource = Effect.fn("@reintersect/jsx/validateAssetSource")(functio
   path: ErrorPath,
 ) {
   if (typeof properties.name !== "string" || properties.name.trim().length === 0) {
-    return yield* Effect.fail(
-      assetError(element, "invalid-name", [...path, "properties", "name"], {
-        ...(typeof properties.name === "string" ? { name: properties.name } : {}),
-      }),
-    );
+    return yield* assetError(element, "invalid-name", [...path, "properties", "name"], {
+      ...(typeof properties.name === "string" ? { name: properties.name } : {}),
+    });
   }
   if (!isSupportedMimeType(properties.type)) {
-    return yield* Effect.fail(
-      assetError(element, "invalid-mime", [...path, "properties", "type"], {
-        ...(typeof properties.type === "string" ? { mimeType: properties.type } : {}),
-      }),
-    );
+    return yield* assetError(element, "invalid-mime", [...path, "properties", "type"], {
+      ...(typeof properties.type === "string" ? { mimeType: properties.type } : {}),
+    });
   }
   if (!isBinarySource(properties.source)) {
-    return yield* Effect.fail(
-      assetError(element, "invalid-source", [...path, "properties", "source"]),
-    );
+    return yield* assetError(element, "invalid-source", [...path, "properties", "source"]);
   }
   if (sourceSize(properties.source) === 0) {
-    return yield* Effect.fail(
-      assetError(element, "empty-source", [...path, "properties", "source"]),
-    );
+    return yield* assetError(element, "empty-source", [...path, "properties", "source"]);
   }
   if (
     typeof Blob !== "undefined" &&
@@ -64,10 +56,13 @@ const validateSource = Effect.fn("@reintersect/jsx/validateAssetSource")(functio
     properties.source.type.length > 0 &&
     properties.source.type !== properties.type
   ) {
-    return yield* Effect.fail(
-      assetError(element, "conflicting-mime", [...path, "properties", "source", "type"], {
+    return yield* assetError(
+      element,
+      "conflicting-mime",
+      [...path, "properties", "source", "type"],
+      {
         mimeType: properties.type,
-      }),
+      },
     );
   }
 
@@ -92,7 +87,7 @@ export const compileAsset = Effect.fn("@reintersect/jsx/compileAsset")(function*
     Effect.mapError(() => assetError(name, "conflicting-branch", [...path, "properties"])),
   );
   if (name === "image" && properties.alt !== undefined && typeof properties.alt !== "string") {
-    return yield* Effect.fail(assetError(name, "invalid-alt", [...path, "properties", "alt"]));
+    return yield* assetError(name, "invalid-alt", [...path, "properties", "alt"]);
   }
 
   const hasAssetId = Object.hasOwn(properties, "assetId");
@@ -101,15 +96,13 @@ export const compileAsset = Effect.fn("@reintersect/jsx/compileAsset")(function*
     Array.some((property) => Object.hasOwn(properties, property)),
   );
   if (hasAssetId && hasSource) {
-    return yield* Effect.fail(assetError(name, "conflicting-branch", [...path, "properties"]));
+    return yield* assetError(name, "conflicting-branch", [...path, "properties"]);
   }
   if (hasAssetId) {
     if (typeof properties.assetId !== "string" || properties.assetId.trim().length === 0) {
-      return yield* Effect.fail(
-        assetError(name, "invalid-id", [...path, "properties", "assetId"], {
-          ...(typeof properties.assetId === "string" ? { assetId: properties.assetId } : {}),
-        }),
-      );
+      return yield* assetError(name, "invalid-id", [...path, "properties", "assetId"], {
+        ...(typeof properties.assetId === "string" ? { assetId: properties.assetId } : {}),
+      });
     }
     return {
       category: "block",
@@ -133,7 +126,7 @@ export const compileAsset = Effect.fn("@reintersect/jsx/compileAsset")(function*
     };
   }
   if (!hasSource) {
-    return yield* Effect.fail(assetError(name, "invalid-source", [...path, "properties"]));
+    return yield* assetError(name, "invalid-source", [...path, "properties"]);
   }
 
   const attrs = yield* validateSource(name, properties, path);
