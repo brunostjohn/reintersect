@@ -6,27 +6,21 @@ export const REINTERSECT_API_UNKNOWN_ERROR_MESSAGE =
   "Reintersect returned an unrecognized API error.";
 
 /** An unexpected server failure occurred. */
-export class ReintersectApiInternalServerError extends Schema.TaggedError<ReintersectApiInternalServerError>(
-  "ReintersectApiInternalServerError",
-)(
+export class ReintersectApiInternalServerError extends Schema.TaggedError<ReintersectApiInternalServerError>()(
   "ReintersectApiInternalServerError",
   commonErrorFields,
   HttpApiSchema.annotations({ status: 500 }),
 ) {}
 
 /** A required service is temporarily unavailable. */
-export class ReintersectApiServiceUnavailableError extends Schema.TaggedError<ReintersectApiServiceUnavailableError>(
-  "ReintersectApiServiceUnavailableError",
-)(
+export class ReintersectApiServiceUnavailableError extends Schema.TaggedError<ReintersectApiServiceUnavailableError>()(
   "ReintersectApiServiceUnavailableError",
   commonErrorFields,
   HttpApiSchema.annotations({ status: 503 }),
 ) {}
 
 /** The server returned an error that this SDK version does not recognize. */
-export class ReintersectApiUnknownError extends Schema.TaggedError<ReintersectApiUnknownError>(
-  "ReintersectApiUnknownError",
-)(
+export class ReintersectApiUnknownError extends Schema.TaggedError<ReintersectApiUnknownError>()(
   "ReintersectApiUnknownError",
   {
     message: Schema.Literal(REINTERSECT_API_UNKNOWN_ERROR_MESSAGE),

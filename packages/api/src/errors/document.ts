@@ -4,9 +4,7 @@ import { ReintersectCircleSlugSchema } from "#schemas/primitives";
 import { commonErrorFields } from "./common";
 
 /** The submitted document is empty, malformed, or unsupported. */
-export class ReintersectApiInvalidDocumentError extends Schema.TaggedError<ReintersectApiInvalidDocumentError>(
-  "ReintersectApiInvalidDocumentError",
-)(
+export class ReintersectApiInvalidDocumentError extends Schema.TaggedError<ReintersectApiInvalidDocumentError>()(
   "ReintersectApiInvalidDocumentError",
   {
     ...commonErrorFields,
@@ -16,9 +14,7 @@ export class ReintersectApiInvalidDocumentError extends Schema.TaggedError<Reint
 ) {}
 
 /** A referenced person, circle, or conversation is unavailable. */
-export class ReintersectApiMentionUnavailableError extends Schema.TaggedError<ReintersectApiMentionUnavailableError>(
-  "ReintersectApiMentionUnavailableError",
-)(
+export class ReintersectApiMentionUnavailableError extends Schema.TaggedError<ReintersectApiMentionUnavailableError>()(
   "ReintersectApiMentionUnavailableError",
   {
     ...commonErrorFields,
@@ -29,9 +25,7 @@ export class ReintersectApiMentionUnavailableError extends Schema.TaggedError<Re
 ) {}
 
 /** A circle referenced by slug is missing or unavailable to the caller. */
-export class ReintersectApiCircleMentionUnavailableError extends Schema.TaggedError<ReintersectApiCircleMentionUnavailableError>(
-  "ReintersectApiCircleMentionUnavailableError",
-)(
+export class ReintersectApiCircleMentionUnavailableError extends Schema.TaggedError<ReintersectApiCircleMentionUnavailableError>()(
   "ReintersectApiCircleMentionUnavailableError",
   {
     ...commonErrorFields,
@@ -41,27 +35,21 @@ export class ReintersectApiCircleMentionUnavailableError extends Schema.TaggedEr
 ) {}
 
 /** The document contains an unsupported emoji name. */
-export class ReintersectApiInvalidEmojiNameError extends Schema.TaggedError<ReintersectApiInvalidEmojiNameError>(
-  "ReintersectApiInvalidEmojiNameError",
-)(
+export class ReintersectApiInvalidEmojiNameError extends Schema.TaggedError<ReintersectApiInvalidEmojiNameError>()(
   "ReintersectApiInvalidEmojiNameError",
   { ...commonErrorFields, name: Schema.String },
   HttpApiSchema.annotations({ status: 422 }),
 ) {}
 
 /** The document contains a link with an unsafe URL protocol. */
-export class ReintersectApiUnsafeLinkError extends Schema.TaggedError<ReintersectApiUnsafeLinkError>(
-  "ReintersectApiUnsafeLinkError",
-)(
+export class ReintersectApiUnsafeLinkError extends Schema.TaggedError<ReintersectApiUnsafeLinkError>()(
   "ReintersectApiUnsafeLinkError",
   { ...commonErrorFields, href: Schema.String },
   HttpApiSchema.annotations({ status: 422 }),
 ) {}
 
 /** An asset reference is missing, not ready, or attached elsewhere. */
-export class ReintersectApiInvalidAssetReferenceError extends Schema.TaggedError<ReintersectApiInvalidAssetReferenceError>(
-  "ReintersectApiInvalidAssetReferenceError",
-)(
+export class ReintersectApiInvalidAssetReferenceError extends Schema.TaggedError<ReintersectApiInvalidAssetReferenceError>()(
   "ReintersectApiInvalidAssetReferenceError",
   {
     ...commonErrorFields,
