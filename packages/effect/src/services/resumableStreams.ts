@@ -55,18 +55,14 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
           });
 
           if (nativeStream === undefined)
-            return yield* Effect.fail(
-              new ResumableStreamNotFoundError({
-                message: "Stream not found",
-              }),
-            );
+            return yield* new ResumableStreamNotFoundError({
+              message: "Stream not found",
+            });
 
           if (nativeStream === null)
-            return yield* Effect.fail(
-              new ResumableStreamsStreamAlreadyDoneError({
-                message: "Stream already done",
-              }),
-            );
+            return yield* new ResumableStreamsStreamAlreadyDoneError({
+              message: "Stream already done",
+            });
 
           const stream = Stream.fromReadableStream({
             evaluate: () => nativeStream,
@@ -111,11 +107,9 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
           });
 
           if (nativeStream === null)
-            return yield* Effect.fail(
-              new ResumableStreamsStreamAlreadyDoneError({
-                message: "Stream with this ID already exists and is already done",
-              }),
-            );
+            return yield* new ResumableStreamsStreamAlreadyDoneError({
+              message: "Stream with this ID already exists and is already done",
+            });
 
           const resumableStream = Stream.fromReadableStream({
             evaluate: () => nativeStream,
@@ -159,11 +153,9 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
           });
 
           if (nativeStream === null)
-            return yield* Effect.fail(
-              new ResumableStreamsStreamAlreadyDoneError({
-                message: "Stream with this ID already exists and is already done",
-              }),
-            );
+            return yield* new ResumableStreamsStreamAlreadyDoneError({
+              message: "Stream with this ID already exists and is already done",
+            });
 
           const resumableStream = Stream.fromReadableStream({
             evaluate: () => nativeStream,
@@ -215,18 +207,14 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
           });
 
           if (nativeStream === undefined)
-            return yield* Effect.fail(
-              new ResumableStreamNotFoundError({
-                message: "Stream not found",
-              }),
-            );
+            return yield* new ResumableStreamNotFoundError({
+              message: "Stream not found",
+            });
 
           if (nativeStream === null)
-            return yield* Effect.fail(
-              new ResumableStreamsStreamAlreadyDoneError({
-                message: "Stream already done",
-              }),
-            );
+            return yield* new ResumableStreamsStreamAlreadyDoneError({
+              message: "Stream already done",
+            });
 
           const stream = Stream.fromReadableStream({
             evaluate: () => nativeStream,
@@ -262,11 +250,9 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
           });
 
           if (nativeStream === null)
-            return yield* Effect.fail(
-              new ResumableStreamsStreamAlreadyDoneError({
-                message: "Stream with this ID already exists and is already done",
-              }),
-            );
+            return yield* new ResumableStreamsStreamAlreadyDoneError({
+              message: "Stream with this ID already exists and is already done",
+            });
 
           const resumableStream = Stream.fromReadableStream({
             evaluate: () => nativeStream,
@@ -301,11 +287,9 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
           });
 
           if (nativeStream === null)
-            return yield* Effect.fail(
-              new ResumableStreamsStreamAlreadyDoneError({
-                message: "Stream with this ID already exists and is already done",
-              }),
-            );
+            return yield* new ResumableStreamsStreamAlreadyDoneError({
+              message: "Stream with this ID already exists and is already done",
+            });
 
           const resumableStream = Stream.fromReadableStream({
             evaluate: () => nativeStream,
