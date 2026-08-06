@@ -9,12 +9,10 @@ export const isValidTiptapContent = Effect.fn("isValidTiptapContent")(function* 
   const { hasPlaceholder, isEmpty } = getContentStatus(content);
 
   if (isEmpty) {
-    return yield* Effect.fail(new InvalidTiptapContentError({ message: "Content is empty" }));
+    return yield* new InvalidTiptapContentError({ message: "Content is empty" });
   }
 
   if (hasPlaceholder) {
-    return yield* Effect.fail(
-      new InvalidTiptapContentError({ message: "Content has placeholder nodes" }),
-    );
+    return yield* new InvalidTiptapContentError({ message: "Content has placeholder nodes" });
   }
 });

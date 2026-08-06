@@ -101,8 +101,6 @@ export const assertPostIdValid = Effect.fn("assertPostIdValid")(function* (
   const isValidLastEight = postIdLastEight.match(/^[a-zA-Z0-9]+$/);
 
   if (!(isPostIdLengthValid && isValidLastEight)) {
-    return yield* Effect.fail(
-      new AssertPostIdValidError({ message: "Failed to assert post id valid" }),
-    );
+    return yield* new AssertPostIdValidError({ message: "Failed to assert post id valid" });
   }
 });
