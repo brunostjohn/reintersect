@@ -11,13 +11,11 @@ export const renderReintersect = Effect.fn("@reintersect/jsx/renderReintersect")
   options: RenderReintersectOptions = {},
 ) {
   if (!isReintersectElement(element)) {
-    return yield* Effect.fail(
-      new ReintersectDocumentInvalidRootError({
-        ...errorFields("The document root must be a Document element.", []),
-        reason: "not-element",
-        receivedType: valueType(element),
-      }),
-    );
+    return yield* new ReintersectDocumentInvalidRootError({
+      ...errorFields("The document root must be a Document element.", []),
+      reason: "not-element",
+      receivedType: valueType(element),
+    });
   }
 
   const inspected = inspectElement(element);
@@ -25,13 +23,11 @@ export const renderReintersect = Effect.fn("@reintersect/jsx/renderReintersect")
   const canInferDocument =
     inspected.kind === "fragment" || inspected.kind === "mark" || inspected.kind === "node";
   if (!isExplicitDocument && (options.strict === true || !canInferDocument)) {
-    return yield* Effect.fail(
-      new ReintersectDocumentInvalidRootError({
-        ...errorFields("The document root must be a Document element.", []),
-        reason: "not-document",
-        receivedType: "object",
-      }),
-    );
+    return yield* new ReintersectDocumentInvalidRootError({
+      ...errorFields("The document root must be a Document element.", []),
+      reason: "not-document",
+      receivedType: "object",
+    });
   }
 
   const root = isExplicitDocument
@@ -44,13 +40,11 @@ export const renderReintersect = Effect.fn("@reintersect/jsx/renderReintersect")
   );
   const [document] = compiled;
   if (compiled.length !== 1 || document?.category !== "document") {
-    return yield* Effect.fail(
-      new ReintersectDocumentInvalidRootError({
-        ...errorFields("The document root must produce one document.", []),
-        reason: "not-document",
-        receivedType: "object",
-      }),
-    );
+    return yield* new ReintersectDocumentInvalidRootError({
+      ...errorFields("The document root must produce one document.", []),
+      reason: "not-document",
+      receivedType: "object",
+    });
   }
   return yield* canonicalizeDocument(document);
 });
