@@ -16,6 +16,7 @@ concurrency:
 jobs:
   optimize_ci:
     name: Optimize CI 🚦
+    timeout-minutes: 5
     runs-on: blacksmith-2vcpu-ubuntu-2404
     outputs:
       skip: ${{ steps.check_skip.outputs.skip }}
@@ -28,6 +29,7 @@ jobs:
 
   sdk-release-policy:
     name: Validate SDK release policy 📦
+    timeout-minutes: 5
     needs: optimize_ci
     if: ${{ needs.optimize_ci.outputs.skip == 'false' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
@@ -53,6 +55,7 @@ jobs:
 
   warn-prod:
     name: Warn prod 🔔
+    timeout-minutes: 5
     needs: optimize_ci
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && github.event.pull_request.base.ref == 'main' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
@@ -74,6 +77,7 @@ jobs:
 
   migration-changes:
     name: Check migration changes 🔍
+    timeout-minutes: 5
     needs: optimize_ci
     runs-on: blacksmith-2vcpu-ubuntu-2404
     if: ${{ needs.optimize_ci.outputs.skip == 'false' }}
@@ -94,6 +98,7 @@ jobs:
 
   meilisearch-impact:
     name: Warn about Meilisearch impact 🔎
+    timeout-minutes: 10
     needs: optimize_ci
     if: ${{ needs.optimize_ci.outputs.skip == 'false' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
@@ -156,6 +161,7 @@ jobs:
 
   check-migrations:
     name: Check if migrations have been generated 📝
+    timeout-minutes: 10
     needs: [optimize_ci, migration-changes]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && needs.migration-changes.outputs.prisma == 'true' }}
@@ -249,6 +255,7 @@ jobs:
 
   lint:
     name: Lint 📝
+    timeout-minutes: 10
     needs: optimize_ci
     if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -270,6 +277,7 @@ jobs:
 
   build-monorepo:
     name: Build monorepo 🔨
+    timeout-minutes: 20
     needs: optimize_ci
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
@@ -432,6 +440,7 @@ jobs:
 
   run-unit-tests:
     name: Run unit tests 🧪
+    timeout-minutes: 20
     needs: optimize_ci
     if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-8vcpu-ubuntu-2404
@@ -486,6 +495,7 @@ jobs:
 
   setup-e2e-shards:
     name: Setup e2e shards 🔢
+    timeout-minutes: 5
     needs: optimize_ci
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
@@ -508,6 +518,7 @@ jobs:
           echo "shardIndexes=[$SHARD_INDEXES]" >> $GITHUB_OUTPUT
   run-e2e-tests:
     name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/${{ needs.setup-e2e-shards.outputs.shardTotal }})
+    timeout-minutes: 50
     needs: [optimize_ci, setup-e2e-shards]
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
@@ -601,6 +612,7 @@ jobs:
 
   merge-e2e-reports:
     name: Merge e2e reports 📊
+    timeout-minutes: 10
     if: ${{ !cancelled() && needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
     needs: [optimize_ci, run-e2e-tests]
     runs-on: blacksmith-2vcpu-ubuntu-2404
@@ -658,6 +670,7 @@ jobs:
 
   typechecks:
     name: Typechecks 📝
+    timeout-minutes: 15
     needs: optimize_ci
     if: ${{ needs.optimize_ci.outputs.skip == 'false' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
