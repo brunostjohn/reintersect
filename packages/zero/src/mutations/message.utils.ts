@@ -143,9 +143,7 @@ export const assertMessageOwnership = Effect.fn("message.assertOwnership.client"
     .pipe(Effect.andThen(Option.fromNullable));
 
   if (message.fromMemberId !== memberId) {
-    return yield* Effect.fail(
-      new NotAllowedException({ message: "You can only modify your own messages" }),
-    );
+    return yield* new NotAllowedException({ message: "You can only modify your own messages" });
   }
 
   return message;

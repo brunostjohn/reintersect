@@ -14,9 +14,7 @@ export const assertCommentOwnership = Effect.fn("comment.assertOwnership.client"
     .pipe(Effect.andThen(Option.fromNullable));
 
   if (comment.authorId !== memberId) {
-    return yield* Effect.fail(
-      new NotAllowedException({ message: "You can only modify your own comments" }),
-    );
+    return yield* new NotAllowedException({ message: "You can only modify your own comments" });
   }
 
   return comment;
