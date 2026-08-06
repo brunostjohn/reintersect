@@ -11,64 +11,72 @@ const common = {
 };
 
 /** No API key was configured or available in the environment. */
-export class ReintersectSdkMissingApiKeyError extends Schema.TaggedError<ReintersectSdkMissingApiKeyError>(
+export class ReintersectSdkMissingApiKeyError extends Schema.TaggedError<ReintersectSdkMissingApiKeyError>()(
   "ReintersectSdkMissingApiKeyError",
-)("ReintersectSdkMissingApiKeyError", common) {}
+  common,
+) {}
 
 /** No global or explicitly configured Fetch implementation is available. */
-export class ReintersectSdkMissingFetchError extends Schema.TaggedError<ReintersectSdkMissingFetchError>(
+export class ReintersectSdkMissingFetchError extends Schema.TaggedError<ReintersectSdkMissingFetchError>()(
   "ReintersectSdkMissingFetchError",
-)("ReintersectSdkMissingFetchError", common) {}
+  common,
+) {}
 
 /** A client configuration value is malformed. */
-export class ReintersectSdkInvalidConfigurationError extends Schema.TaggedError<ReintersectSdkInvalidConfigurationError>(
+export class ReintersectSdkInvalidConfigurationError extends Schema.TaggedError<ReintersectSdkInvalidConfigurationError>()(
   "ReintersectSdkInvalidConfigurationError",
-)("ReintersectSdkInvalidConfigurationError", {
-  ...common,
-  field: Schema.Literal("baseUrl"),
-  value: Schema.String,
-}) {}
+  {
+    ...common,
+    field: Schema.Literal("baseUrl"),
+    value: Schema.String,
+  },
+) {}
 
 /** An operation input could not be encoded for transport. */
-export class ReintersectSdkInvalidInputError extends Schema.TaggedError<ReintersectSdkInvalidInputError>(
+export class ReintersectSdkInvalidInputError extends Schema.TaggedError<ReintersectSdkInvalidInputError>()(
   "ReintersectSdkInvalidInputError",
-)("ReintersectSdkInvalidInputError", common) {}
+  common,
+) {}
 
 /** A network request failed before a valid API response was received. */
-export class ReintersectSdkNetworkError extends Schema.TaggedError<ReintersectSdkNetworkError>(
+export class ReintersectSdkNetworkError extends Schema.TaggedError<ReintersectSdkNetworkError>()(
   "ReintersectSdkNetworkError",
-)("ReintersectSdkNetworkError", {
-  ...common,
-  method: Schema.String,
-  url: Schema.String,
-}) {}
+  {
+    ...common,
+    method: Schema.String,
+    url: Schema.String,
+  },
+) {}
 
 /** An SDK operation exceeded its configured timeout. */
-export class ReintersectSdkTimeoutError extends Schema.TaggedError<ReintersectSdkTimeoutError>(
+export class ReintersectSdkTimeoutError extends Schema.TaggedError<ReintersectSdkTimeoutError>()(
   "ReintersectSdkTimeoutError",
-)("ReintersectSdkTimeoutError", {
-  ...common,
-  operation: Schema.String,
-  timeoutMilliseconds: Schema.JsonNumber,
-}) {}
+  {
+    ...common,
+    operation: Schema.String,
+    timeoutMilliseconds: Schema.JsonNumber,
+  },
+) {}
 
 /** The server returned a response that does not match the SDK contract. */
-export class ReintersectSdkInvalidResponseError extends Schema.TaggedError<ReintersectSdkInvalidResponseError>(
+export class ReintersectSdkInvalidResponseError extends Schema.TaggedError<ReintersectSdkInvalidResponseError>()(
   "ReintersectSdkInvalidResponseError",
-)("ReintersectSdkInvalidResponseError", {
-  ...common,
-  reason: Schema.Literal("invalid-body", "request-encoding", "unexpected-status"),
-  status: Schema.optional(Schema.JsonNumber),
-}) {}
+  {
+    ...common,
+    reason: Schema.Literal("invalid-body", "request-encoding", "unexpected-status"),
+    status: Schema.optional(Schema.JsonNumber),
+  },
+) {}
 
 /** An embedded image or file source cannot be converted into an upload. */
-export class ReintersectSdkUnreadableAssetSourceError extends Schema.TaggedError<ReintersectSdkUnreadableAssetSourceError>(
+export class ReintersectSdkUnreadableAssetSourceError extends Schema.TaggedError<ReintersectSdkUnreadableAssetSourceError>()(
   "ReintersectSdkUnreadableAssetSourceError",
-)("ReintersectSdkUnreadableAssetSourceError", {
-  ...common,
-  assetName: Schema.String,
-  reason: Schema.Literal("blob-construction", "multipart-construction", "multipart-unavailable"),
-}) {}
+  {
+    ...common,
+    assetName: Schema.String,
+    reason: Schema.Literal("blob-construction", "multipart-construction", "multipart-unavailable"),
+  },
+) {}
 
 /** Runtime schema and union for all SDK configuration errors. */
 export const ReintersectSdkConfigurationError = Schema.Union(
