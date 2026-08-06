@@ -8,14 +8,12 @@ export const PasteCallbackSchema = Schema.Literal("ProviderPage", "DeadLoopback"
 
 export type PasteCallback = Schema.Schema.Type<typeof PasteCallbackSchema>;
 
-export const PasteSetupFlowSchema = Schema.Struct({
-  _tag: Schema.Literal("Paste"),
+export const PasteSetupFlowSchema = Schema.TaggedStruct("Paste", {
   authoriseUrl: Schema.String,
   callback: PasteCallbackSchema,
 });
 
-export const DeviceSetupFlowSchema = Schema.Struct({
-  _tag: Schema.Literal("Device"),
+export const DeviceSetupFlowSchema = Schema.TaggedStruct("Device", {
   userCode: Schema.String,
   verificationUrl: Schema.String,
   intervalSeconds: Schema.Number,
@@ -35,9 +33,9 @@ export const CompletedOauthSchema = Schema.Struct({
 export type CompletedOauth = Schema.Schema.Type<typeof CompletedOauthSchema>;
 
 export const DeviceAuthProgressSchema = Schema.Union(
-  Schema.Struct({ _tag: Schema.Literal("Pending") }),
-  Schema.Struct({ _tag: Schema.Literal("Authorized"), email: Schema.Option(Schema.String) }),
-  Schema.Struct({ _tag: Schema.Literal("Expired") }),
+  Schema.TaggedStruct("Pending", {}),
+  Schema.TaggedStruct("Authorized", { email: Schema.Option(Schema.String) }),
+  Schema.TaggedStruct("Expired", {}),
 );
 
 export type DeviceAuthProgress = Schema.Schema.Type<typeof DeviceAuthProgressSchema>;
