@@ -23,20 +23,16 @@ export const memberClientMutators = {
       const trimmedSubtitle = subtitle?.trim();
 
       if (trimmedFirstName !== undefined && trimmedFirstName.length === 0) {
-        return yield* Effect.fail(
-          new InvalidArgumentException({
-            argumentName: "firstName",
-            message: "First name cannot be empty",
-          }),
-        );
+        return yield* new InvalidArgumentException({
+          argumentName: "firstName",
+          message: "First name cannot be empty",
+        });
       }
       if (trimmedLastName !== undefined && trimmedLastName.length === 0) {
-        return yield* Effect.fail(
-          new InvalidArgumentException({
-            argumentName: "lastName",
-            message: "Last name cannot be empty",
-          }),
-        );
+        return yield* new InvalidArgumentException({
+          argumentName: "lastName",
+          message: "Last name cannot be empty",
+        });
       }
 
       if (trimmedFirstName !== undefined || trimmedLastName !== undefined) {

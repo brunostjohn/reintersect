@@ -28,9 +28,9 @@ export const messageClientMutators = {
         .run(builder.member.where("id", "=", toMemberId).one())
         .pipe(Effect.andThen(Option.fromNullable));
       if (deactivated) {
-        return yield* Effect.fail(
-          new NotAllowedException({ message: "You are not allowed to message this member" }),
-        );
+        return yield* new NotAllowedException({
+          message: "You are not allowed to message this member",
+        });
       }
 
       yield* tx.mutate.memberChatMessage.insert({

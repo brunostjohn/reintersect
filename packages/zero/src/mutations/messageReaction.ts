@@ -53,12 +53,10 @@ export const messageReactionClientMutators = {
         .pipe(Effect.map(Option.fromNullable));
 
       if (reaction.pipe(Option.isSome))
-        return yield* Effect.fail(
-          new AlreadyExistsException({
-            message: "Reaction already exists",
-            entityName: "messageReaction",
-          }),
-        );
+        return yield* new AlreadyExistsException({
+          message: "Reaction already exists",
+          entityName: "messageReaction",
+        });
 
       yield* tx.mutate.memberChatMessageReaction.insert({
         id,
