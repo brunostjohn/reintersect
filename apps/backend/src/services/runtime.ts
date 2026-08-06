@@ -7,8 +7,6 @@ import { ReintersectRuntime } from "#effects";
 export class RuntimeService extends Effect.Service<RuntimeService>()(
   "@reintersect/backend/runtime/RuntimeService",
   {
-    effect: Effect.gen(function* () {
-      return yield* Effect.succeed(ReintersectRuntime);
-    }),
+    effect: Effect.succeed(ReintersectRuntime),
   },
 ) {}

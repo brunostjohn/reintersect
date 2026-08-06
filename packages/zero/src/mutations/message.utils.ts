@@ -67,7 +67,7 @@ export const clearUnreadCount = Effect.fn("message.clearUnreadCount.client")(fun
         id: conversation.id,
         unreadCount: 0,
       }),
-    onNone: () => Effect.succeed(void 0),
+    onNone: () => Effect.void,
   });
 });
 
@@ -95,7 +95,7 @@ export const decrementUnreadCount = Effect.fn("message.decrementUnreadCount.clie
 
   yield* Option.match(conversationMaybe, {
     onSome: (conv) => {
-      if (conv.unreadCount <= 0) return Effect.succeed(void 0);
+      if (conv.unreadCount <= 0) return Effect.void;
 
       if (!conv.lastReadMessageId) {
         return tx.mutate.memberChatConversation.update({
@@ -118,7 +118,7 @@ export const decrementUnreadCount = Effect.fn("message.decrementUnreadCount.clie
                 unreadCount: Math.max(0, conv.unreadCount - 1),
               });
             }
-            return Effect.succeed(void 0);
+            return Effect.void;
           },
           onNone: () =>
             tx.mutate.memberChatConversation.update({
@@ -128,7 +128,7 @@ export const decrementUnreadCount = Effect.fn("message.decrementUnreadCount.clie
         });
       });
     },
-    onNone: () => Effect.succeed(void 0),
+    onNone: () => Effect.void,
   });
 });
 

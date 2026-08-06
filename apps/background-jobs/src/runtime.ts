@@ -6,8 +6,6 @@ export const ReintersectRuntime = ManagedRuntime.make(MainLive.pipe(Layer.provid
 export class RuntimeService extends Effect.Service<RuntimeService>()(
   "@reintersect/backend/runtime/RuntimeService",
   {
-    effect: Effect.gen(function* () {
-      return yield* Effect.succeed(ReintersectRuntime);
-    }),
+    effect: Effect.succeed(ReintersectRuntime),
   },
 ) {}

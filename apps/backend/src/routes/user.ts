@@ -71,7 +71,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
           Effect.succeed(sessionUser),
         )().pipe(
           Effect.map(Option.some),
-          Effect.catchAll(() => Effect.succeed(Option.none<OrgAndMember>())),
+          Effect.orElseSucceed(() => Option.none<OrgAndMember>()),
         );
 
         if (Option.isNone(orgMemberSessionUser)) {
@@ -82,7 +82,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
             Effect.tapError((e) =>
               Effect.logError("Failed to check user organizations", { cause: e }),
             ),
-            Effect.catchAll(() => Effect.succeed(false)),
+            Effect.orElseSucceed(() => false),
           );
 
           return yield* HttpServerResponse.schemaJson(PartialAuthData)(
