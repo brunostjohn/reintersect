@@ -111,17 +111,15 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
           );
 
           if (task.status !== "succeeded") {
-            return yield* Effect.fail(
-              new MeilisearchError({
-                cause: new MeilisearchWaitForTaskCause({
-                  errorCode: Option.fromNullable(task.error?.code),
-                  originalError: Option.none(),
-                  message: `Meilisearch task ${taskUid} finished with status ${task.status}`,
-                  taskStatus: Option.some(task.status),
-                  taskUid,
-                }),
+            return yield* new MeilisearchError({
+              cause: new MeilisearchWaitForTaskCause({
+                errorCode: Option.fromNullable(task.error?.code),
+                originalError: Option.none(),
+                message: `Meilisearch task ${taskUid} finished with status ${task.status}`,
+                taskStatus: Option.some(task.status),
+                taskUid,
               }),
-            );
+            });
           }
         }),
         members: membersIndexEffects,

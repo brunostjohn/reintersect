@@ -54,7 +54,7 @@ const WebPushTestService = Layer.effect(
 
           const statusCode = (yield* test.getEndpointFailures).get(subscription.endpoint);
           if (statusCode !== undefined) {
-            return yield* Effect.fail(new WebPushSendError({ statusCode }));
+            return yield* new WebPushSendError({ statusCode });
           }
 
           return {

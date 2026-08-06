@@ -9,7 +9,7 @@ export const assert = Effect.fn("assert")(function* (
   message = "Assertion failed",
 ) {
   if (!condition) {
-    return yield* Effect.fail(new AssertionError({ message: Option.some(message) }));
+    return yield* new AssertionError({ message: Option.some(message) });
   }
 });
 

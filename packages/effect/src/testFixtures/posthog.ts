@@ -122,14 +122,12 @@ const PosthogTestService = Layer.effect(
         posthog.pushCaptureAttempt(props);
 
         if (posthog.shouldFailCaptures()) {
-          return yield* Effect.fail(
-            new PosthogError({
-              cause: new PosthogCaptureCause({
-                message: "Forced PostHog capture failure",
-                originalError: Option.none(),
-              }),
+          return yield* new PosthogError({
+            cause: new PosthogCaptureCause({
+              message: "Forced PostHog capture failure",
+              originalError: Option.none(),
             }),
-          );
+          });
         }
 
         posthog.pushCapturedEvent(props);
@@ -140,14 +138,12 @@ const PosthogTestService = Layer.effect(
         posthog.pushGroupIdentifyAttempt(props);
 
         if (posthog.shouldFailGroupIdentifies()) {
-          return yield* Effect.fail(
-            new PosthogError({
-              cause: new PosthogGroupIdentifyCause({
-                message: "Forced PostHog group identify failure",
-                originalError: Option.none(),
-              }),
+          return yield* new PosthogError({
+            cause: new PosthogGroupIdentifyCause({
+              message: "Forced PostHog group identify failure",
+              originalError: Option.none(),
             }),
-          );
+          });
         }
 
         posthog.pushGroupIdentify(props);
@@ -156,14 +152,12 @@ const PosthogTestService = Layer.effect(
         posthog.pushIdentifyAttempt(props);
 
         if (posthog.shouldFailIdentifies()) {
-          return yield* Effect.fail(
-            new PosthogError({
-              cause: new PosthogIdentifyCause({
-                message: "Forced PostHog identify failure",
-                originalError: Option.none(),
-              }),
+          return yield* new PosthogError({
+            cause: new PosthogIdentifyCause({
+              message: "Forced PostHog identify failure",
+              originalError: Option.none(),
             }),
-          );
+          });
         }
 
         posthog.pushIdentify(props);

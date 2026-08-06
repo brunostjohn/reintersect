@@ -35,16 +35,14 @@ const ExpoTestLive = Layer.effect(
         Effect.gen(function* () {
           const receipt = notificationReceipts[receiptId];
           if (!receipt) {
-            return yield* Effect.fail(
-              new ExpoError({
-                message: `Notification receipt not found for id: ${receiptId}`,
-                cause: Option.some(
-                  new GetPushNotificationReceiptsError({
-                    originalError: new Error(`Notification receipt not found for id: ${receiptId}`),
-                  }),
-                ),
-              }),
-            );
+            return yield* new ExpoError({
+              message: `Notification receipt not found for id: ${receiptId}`,
+              cause: Option.some(
+                new GetPushNotificationReceiptsError({
+                  originalError: new Error(`Notification receipt not found for id: ${receiptId}`),
+                }),
+              ),
+            });
           }
           return yield* Effect.succeed({ [receiptId]: receipt });
         }),
