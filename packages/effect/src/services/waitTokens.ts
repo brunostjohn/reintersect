@@ -16,9 +16,7 @@ const createWaitToken = Effect.fn("createWaitToken")(function* (
     return {
       key,
       readonly,
-      wait: Effect.gen(function* () {
-        yield* Effect.succeed(void 0);
-      }).pipe(Effect.withSpan("waitToken.wait")),
+      wait: Effect.void.pipe(Effect.withSpan("waitToken.wait")),
       complete: Effect.succeed(void 0),
     };
   }
@@ -26,24 +24,22 @@ const createWaitToken = Effect.fn("createWaitToken")(function* (
   return {
     key,
     readonly,
-    wait: Effect.gen(function* () {
-      yield* Effect.tryPromise({
-        try: async () =>
-          await redis.getConnection.xread(
-            "BLOCK",
-            "0",
-            "STREAMS",
-            key,
-            CREATED_TOKEN_STREAM.literals[0],
-          ),
-        catch: (error) =>
-          new RedisError({
-            cause: new RedisGetCause({
-              originalError: Option.some(error),
-              message: "Failed to read stream",
-            }),
+    wait: Effect.tryPromise({
+      try: async () =>
+        await redis.getConnection.xread(
+          "BLOCK",
+          "0",
+          "STREAMS",
+          key,
+          CREATED_TOKEN_STREAM.literals[0],
+        ),
+      catch: (error) =>
+        new RedisError({
+          cause: new RedisGetCause({
+            originalError: Option.some(error),
+            message: "Failed to read stream",
           }),
-      });
+        }),
     }).pipe(Effect.withSpan("waitToken.wait")),
     complete: readonly
       ? Effect.succeed(void 0)
