@@ -1,11 +1,12 @@
 import { Effect, Schema } from "effect";
 
-export class RedisFixtureCommandError extends Schema.TaggedError<RedisFixtureCommandError>(
+export class RedisFixtureCommandError extends Schema.TaggedError<RedisFixtureCommandError>()(
   "RedisFixtureCommandError",
-)("RedisFixtureCommandError", {
-  command: Schema.String,
-  message: Schema.String,
-}) {}
+  {
+    command: Schema.String,
+    message: Schema.String,
+  },
+) {}
 
 const commandMessage = (error: unknown) =>
   error instanceof Error ? error.message : "The Redis fixture command failed.";

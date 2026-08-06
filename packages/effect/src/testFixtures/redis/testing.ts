@@ -4,9 +4,10 @@ import type { RedisTest } from "./state";
 import { Effect, Schema } from "effect";
 import { RedisTestLayer } from "./layer";
 
-export class RedisFixturePromiseError extends Schema.TaggedError<RedisFixturePromiseError>(
+export class RedisFixturePromiseError extends Schema.TaggedError<RedisFixturePromiseError>()(
   "RedisFixturePromiseError",
-)("RedisFixturePromiseError", { message: Schema.String }) {}
+  { message: Schema.String },
+) {}
 
 export const runRedisConnectionCommand = Effect.fn("redis.fixture.test.runCommand")(function* <A>(
   command: () => Promise<A>,
