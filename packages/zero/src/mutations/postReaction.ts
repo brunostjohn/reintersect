@@ -41,12 +41,10 @@ export const postReactionClientMutators = {
         .pipe(Effect.map(Option.fromNullable));
 
       if (reaction.pipe(Option.isSome))
-        return yield* Effect.fail(
-          new AlreadyExistsException({
-            message: "Reaction already exists",
-            entityName: "postReaction",
-          }),
-        );
+        return yield* new AlreadyExistsException({
+          message: "Reaction already exists",
+          entityName: "postReaction",
+        });
 
       const teamMember = yield* tx
         .run(
@@ -92,9 +90,9 @@ export const postReactionClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       if (reaction.createdByTeamMember?.memberId !== memberId)
-        return yield* Effect.fail(
-          new NotAllowedException({ message: "You are not allowed to delete this reaction" }),
-        );
+        return yield* new NotAllowedException({
+          message: "You are not allowed to delete this reaction",
+        });
 
       yield* tx.mutate.teamMessageBoardPostReaction.delete({
         id: reaction.id,

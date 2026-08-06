@@ -48,9 +48,7 @@ export const orgClientMutators = {
       const tx = yield* TransactionService;
 
       if (removedMemberId === memberId) {
-        return yield* Effect.fail(
-          new NoActionsOnYourselfException({ message: "Cannot remove yourself" }),
-        );
+        return yield* new NoActionsOnYourselfException({ message: "Cannot remove yourself" });
       }
 
       yield* tx
@@ -94,15 +92,14 @@ export const orgClientMutators = {
       const tx = yield* TransactionService;
 
       if (updatedMemberId === memberId) {
-        return yield* Effect.fail(
-          new NoActionsOnYourselfException({ message: "Cannot change your own role" }),
-        );
+        return yield* new NoActionsOnYourselfException({ message: "Cannot change your own role" });
       }
 
       if (role !== "admin" && role !== "member") {
-        return yield* Effect.fail(
-          new InvalidArgumentException({ message: "Invalid role", argumentName: "role" }),
-        );
+        return yield* new InvalidArgumentException({
+          message: "Invalid role",
+          argumentName: "role",
+        });
       }
 
       yield* tx
