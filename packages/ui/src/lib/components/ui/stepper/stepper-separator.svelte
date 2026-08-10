@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
   import { cn } from "#lib/utils.js";
-  import { useStepperSeparator } from "./stepper.svelte.js";
+  import { useStepperSeparator } from "./stepper-state.svelte.js";
 
   let { class: className, children, ...rest }: HTMLAttributes<HTMLDivElement> = $props();
 

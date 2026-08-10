@@ -1,7 +1,7 @@
 <script lang="ts">
   import { CopyButton } from "#lib/components/ai-elements/copy-button/index.js";
   import { cn } from "#lib/utils.js";
-  import { useCodeCopyButton } from "#lib/components/ai-elements/code/code.svelte.js";
+  import { useCodeCopyButton } from "#lib/components/ai-elements/code/code-state.svelte.js";
   import type { CodeCopyButtonProps } from "#lib/components/ai-elements/code/types.js";
 
   let {

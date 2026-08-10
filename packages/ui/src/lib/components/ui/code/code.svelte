@@ -2,7 +2,7 @@
   import { cn } from "#lib/utils.js";
   import { codeVariants } from ".";
   import type { CodeRootProps } from "./types";
-  import { useCode } from "./code.svelte.js";
+  import { useCode } from "./code-state.svelte.js";
   import { box } from "svelte-toolbelt";
 
   let {
@@ -72,11 +72,19 @@
   }
 
   :global(pre.line-numbers .line::before) {
-    @apply text-muted-foreground font-mono text-xs;
+    @apply font-mono text-xs;
+    color: hsl(var(--muted-foreground));
   }
 
   :global(pre .line.line--highlighted) {
-    @apply bg-secondary dark:bg-secondary/60 border-primary/30 dark:border-primary/70 border-l;
+    @apply border-l;
+    background-color: hsl(var(--secondary));
+    border-color: hsl(var(--primary) / 0.3);
+  }
+
+  :global(html.dark pre .line.line--highlighted) {
+    background-color: hsl(var(--secondary) / 0.6);
+    border-color: hsl(var(--primary) / 0.7);
   }
 
   :global(pre .line.line--highlighted span) {

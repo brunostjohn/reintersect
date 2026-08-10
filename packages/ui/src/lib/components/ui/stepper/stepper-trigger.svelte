@@ -2,7 +2,7 @@
   import type { HTMLButtonAttributes } from "svelte/elements";
   import { box, type WithElementRef } from "svelte-toolbelt";
   import { cn } from "#lib/utils.js";
-  import { useStepperItemTrigger } from "./stepper.svelte.js";
+  import { useStepperItemTrigger } from "./stepper-state.svelte.js";
 
   let {
     ref = $bindable(null),

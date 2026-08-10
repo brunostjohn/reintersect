@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { StepperItemProps } from "./types";
   import { cn } from "#lib/utils.js";
-  import { useStepperItem } from "./stepper.svelte.js";
+  import { useStepperItem } from "./stepper-state.svelte.js";
 
   const uid = $props.id();
 

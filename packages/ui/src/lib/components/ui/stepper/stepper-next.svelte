@@ -2,7 +2,7 @@
   import type { StepperNextButtonProps } from "./types";
   import { box, mergeProps } from "svelte-toolbelt";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { useStepperStepButton } from "./stepper.svelte.js";
+  import { useStepperStepButton } from "./stepper-state.svelte.js";
 
   let {
     disabled = false,

@@ -2,7 +2,7 @@
   import { cn } from "#lib/utils.js";
   import { codeVariants } from "#lib/components/ai-elements/code/index.js";
   import type { CodeRootProps } from "#lib/components/ai-elements/code/types.js";
-  import { useCode } from "#lib/components/ai-elements/code/code.svelte.js";
+  import { useCode } from "#lib/components/ai-elements/code/code-state.svelte.js";
   import { box } from "svelte-toolbelt";
 
   let {
@@ -82,11 +82,11 @@
   }
 
   .ai-code-wrapper :global(pre.line-numbers .line::before) {
-    @apply text-muted-foreground;
+    color: hsl(var(--muted-foreground));
   }
 
   .ai-code-wrapper :global(pre .line.line--highlighted) {
-    @apply bg-secondary;
+    background-color: hsl(var(--secondary));
     /* border-l-2 border-primary/40 if needed */
   }
 

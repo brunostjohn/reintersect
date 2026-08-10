@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useCodeOverflow } from "#lib/components/ai-elements/code/code.svelte.js";
+  import { useCodeOverflow } from "#lib/components/ai-elements/code/code-state.svelte.js";
   import { box } from "svelte-toolbelt";
   import type { CodeOverflowProps } from "#lib/components/ai-elements/code/types.js";
   import { cn } from "#lib/utils.js";

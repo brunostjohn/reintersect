@@ -2,7 +2,7 @@
   import type { StepperNavProps } from "./types";
   import { box } from "svelte-toolbelt";
   import { cn } from "#lib/utils.js";
-  import { useStepperNav } from "./stepper.svelte.js";
+  import { useStepperNav } from "./stepper-state.svelte.js";
 
   let {
     orientation = "horizontal",
