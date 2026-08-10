@@ -1,7 +1,8 @@
 import type {} from "@reintersect/effect";
 import { defineMutators } from "@reintersect/database/zero";
 import { aiClientMutators } from "#mutations/ai";
-import { commentClientMutators } from "#mutations/comment";
+import { commentCoreClientMutators } from "#mutations/comment";
+import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
 import { commentReactionClientMutators } from "#mutations/commentReaction";
 import { memberClientMutators } from "#mutations/member";
 import { messageClientMutators } from "#mutations/message";
@@ -17,6 +18,11 @@ import {
   teamClientMutators,
 } from "#mutations/team";
 import { teamMemberClientMutators } from "#mutations/teamMember";
+
+export const commentClientMutators = {
+  ...commentCoreClientMutators,
+  ...commentSubscriptionClientMutators,
+};
 
 const __clientMutators = {
   ai: aiClientMutators,
@@ -41,7 +47,6 @@ export const clientMutators = defineMutators(__clientMutators);
 export {
   aiClientMutators,
   CircleDescriptionSchema,
-  commentClientMutators,
   commentReactionClientMutators,
   memberClientMutators,
   messageClientMutators,
