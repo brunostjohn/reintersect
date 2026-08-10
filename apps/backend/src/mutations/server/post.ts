@@ -11,11 +11,8 @@ import {
   slugifyPostTitleLegacy,
 } from "@reintersect/tiptap/utils";
 import { builder } from "@reintersect/zero";
-import {
-  hasActiveTeamMemberBySession,
-  isActiveTeamMemberBySession,
-} from "@reintersect/zero/helpers";
-import { postClientMutators } from "@reintersect/zero/mutations";
+import { isActiveTeamMemberBySession } from "@reintersect/zero/helpers";
+import { findLockedOwnedPostByTeamSlug, postClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { schedulePostSync } from "#meilisearchSync";
@@ -142,13 +139,11 @@ export const postServerMutators = {
       const schedule = yield* BackgroundJobs;
       const analytics = yield* AnalyticsService;
 
-      const team = yield* tx
-        .run(
-          hasActiveTeamMemberBySession({ memberId, userId, orgId })(builder.team)
-            .where("slug", "=", teamSlug)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const { team } = yield* findLockedOwnedPostByTeamSlug({
+        postId,
+        teamSlug,
+        ctx: { memberId, userId, orgId },
+      });
 
       const comments = yield* tx.run(
         builder.teamMessageBoardPostComment.where("postId", "=", postId),

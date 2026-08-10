@@ -8,6 +8,7 @@ import {
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
+  FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   testPostId,
@@ -46,9 +47,70 @@ describe("[zero.client] post.subscribeComments", () => {
             where: { id: subscriberId },
           })
           .pipe(Effect.andThen(Option.fromNullable));
+        const teamMember = yield* db.teamMember.findUniqueOrThrow({
+          where: { id: subscriber.teamMemberId },
+        });
 
         expect(subscriber.postId).toBe(testPostId(0));
         expect(subscriber.receiveNotifications).toBe(true);
+        expect(teamMember.teamId).toBe(FRENS_TEAM_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject a subscriber outside the post circle",
+    Effect.fn(
+      function* () {
+        const subscriberId = createId();
+
+        const result = yield* runMutator(postClientMutators.subscribeComments, {
+          args: {
+            id: subscriberId,
+            postId: testPostId(2),
+            receiveNotifications: true,
+          },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject a subscriber with a disabled circle membership",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.teamMember.update({
+          where: {
+            teamId_memberId: { teamId: FRENS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          data: { disabled: true },
+        });
+
+        const result = yield* runMutator(postClientMutators.subscribeComments, {
+          args: {
+            id: createId(),
+            postId: testPostId(3),
+            receiveNotifications: true,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -232,6 +294,40 @@ describe("[zero.client] post.delete", () => {
   );
 
   it.effect(
+    "should reject a repeated delete without decrementing counters again",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* runMutator(postClientMutators.delete, {
+          args: { postId: testPostId(0), teamSlug: "frens" },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const afterFirst = yield* db.team.findUniqueOrThrow({ where: { id: FRENS_TEAM_ID } });
+        const repeated = yield* runMutator(postClientMutators.delete, {
+          args: { postId: testPostId(0), teamSlug: "frens" },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+        const afterRepeated = yield* db.team.findUniqueOrThrow({ where: { id: FRENS_TEAM_ID } });
+
+        expect(repeated).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(afterRepeated.postCount).toBe(afterFirst.postCount);
+        expect(afterRepeated.eventCount).toBe(afterFirst.eventCount);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "should fail to delete another member's post when not in team",
     Effect.fn(
       function* () {
@@ -275,6 +371,60 @@ describe("[zero.client] post.delete", () => {
 
         // Should fail because Austin is not the author
         expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] post.edit", () => {
+  const ctx = {
+    memberId: BRUNO_MEMBER_ID,
+    orgId: REINTERSECT_ORG_ID,
+    userId: BRUNO_USER_ID,
+  };
+  const edit = (id: string) =>
+    runMutator(postClientMutators.edit, {
+      args: {
+        id,
+        title: { type: "doc", content: [] },
+        content: { type: "doc", content: [] },
+      },
+      ctx,
+    });
+
+  it.effect(
+    "should edit a live post in an active circle membership",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = testPostId(20);
+
+        const result = yield* edit(postId).pipe(Effect.exit);
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(post.editedAt).not.toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject edits after circle membership is disabled",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = testPostId(23);
+
+        yield* db.teamMember.updateMany({
+          where: { teamId: FRENS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          data: { disabled: true },
+        });
+
+        expect(yield* edit(postId).pipe(Effect.exit)).toStrictEqual(
+          Exit.fail(new NoSuchElementException()),
+        );
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

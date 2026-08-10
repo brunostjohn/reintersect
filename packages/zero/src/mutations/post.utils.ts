@@ -2,18 +2,21 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { NotAllowedException } from "#effect/errors";
+import { inAccessibleTeamBySession, type SessionCtx } from "#helpers/index";
 
 export const assertPostOwnership = Effect.fn("post.assertOwnership.client")(function* (
   postId: string,
-  memberId: string,
+  ctx: SessionCtx,
 ) {
   const tx = yield* TransactionService;
 
   const post = yield* tx
-    .run(builder.teamMessageBoardPost.where("id", "=", postId).one())
+    .run(
+      inAccessibleTeamBySession(ctx)(builder.teamMessageBoardPost.where("id", "=", postId)).one(),
+    )
     .pipe(Effect.andThen(Option.fromNullable));
 
-  if (post.authorId !== memberId) {
+  if (post.authorId !== ctx.memberId) {
     return yield* new NotAllowedException({ message: "You can only modify your own posts" });
   }
 
@@ -26,20 +29,18 @@ interface AdjustTeamCountersOptions {
   eventDelta: number;
 }
 
-export const adjustTeamCounters = Effect.fn("post.adjustTeamCounters.client")(function* ({
-  teamId,
-  postDelta,
-  eventDelta,
-}: AdjustTeamCountersOptions) {
-  const tx = yield* TransactionService;
+export const adjustLockedTeamCounters = Effect.fn("post.adjustLockedTeamCounters.client")(
+  function* ({ teamId, postDelta, eventDelta }: AdjustTeamCountersOptions) {
+    const tx = yield* TransactionService;
 
-  const team = yield* tx
-    .run(builder.team.where("id", "=", teamId).one())
-    .pipe(Effect.andThen(Option.fromNullable));
+    const team = yield* tx
+      .run(builder.team.where("id", "=", teamId).one())
+      .pipe(Effect.andThen(Option.fromNullable));
 
-  yield* tx.mutate.team.update({
-    id: teamId,
-    postCount: Math.max(0, team.postCount + postDelta),
-    eventCount: Math.max(0, team.eventCount + eventDelta),
-  });
-});
+    yield* tx.mutate.team.update({
+      id: teamId,
+      postCount: Math.max(0, team.postCount + postDelta),
+      eventCount: Math.max(0, team.eventCount + eventDelta),
+    });
+  },
+);

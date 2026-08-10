@@ -1,10 +1,15 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { UlidSchema } from "@reintersect/effect/schema";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { hasName } from "#helpers/user";
-import { adjustTeamCounters, assertPostOwnership } from "#mutations/post.utils";
+import { isActiveTeamMemberBySession } from "#helpers/index";
+import {
+  findLockedAccessiblePost,
+  findLockedAccessibleTeamBySlug,
+  findLockedOwnedPostByTeamSlug,
+} from "#mutations/lockedEntities";
+import { adjustLockedTeamCounters, assertPostOwnership } from "#mutations/post.utils";
 
 export const postClientMutators = {
   subscribeComments: defineEffectMutator(
@@ -15,26 +20,31 @@ export const postClientMutators = {
     }),
     Effect.fn("post.subscribeComments.client")(function* ({
       args: { postId, id, receiveNotifications },
-      ctx: { userId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
+
+      const post = yield* findLockedAccessiblePost({ postId, ctx });
+      const teamMember = yield* tx
+        .run(
+          isActiveTeamMemberBySession(ctx)(builder.teamMember)
+            .where("teamId", "=", post.teamId)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
       const subscriberMaybe = yield* tx
         .run(
           builder.teamMessageBoardPostSubscriber
             .where("postId", "=", postId)
-            .whereExists("teamMember", (q) =>
-              q.whereExists("member", (q) =>
-                q.where("userId", "=", userId).where("deactivated", "=", false),
-              ),
-            )
+            .where("teamMemberId", "=", teamMember.id)
             .one(),
         )
         .pipe(Effect.map(Option.fromNullable));
 
       yield* Option.match(subscriberMaybe, {
         onSome: Effect.fn("post.subscribeComments.onSome.client")(function* (subscriber) {
-          if (subscriber.receiveNotifications === receiveNotifications) return Effect.succeed(true);
+          if (subscriber.receiveNotifications === receiveNotifications) return;
 
           yield* tx.mutate.teamMessageBoardPostSubscriber.update({
             id: subscriber.id,
@@ -42,16 +52,6 @@ export const postClientMutators = {
           });
         }),
         onNone: Effect.fn("post.subscribeComments.onNone.client")(function* () {
-          const teamMember = yield* tx
-            .run(
-              builder.teamMember
-                .whereExists("member", (q) =>
-                  q.where("userId", "=", userId).where("deactivated", "=", false),
-                )
-                .one(),
-            )
-            .pipe(Effect.andThen(Option.fromNullable));
-
           yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
             id,
             postId,
@@ -73,32 +73,22 @@ export const postClientMutators = {
     }),
     Effect.fn("post.create.client")(function* ({
       args: { title, content, teamSlug, id, createdAt, eventId },
-      ctx: { memberId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
 
-      const team = yield* tx
-        .run(
-          builder.team
-            .whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", memberId)
-                .where("disabled", "=", false)
-                .whereExists("member", (q) =>
-                  q.where("deactivated", "=", false).whereExists("user", hasName),
-                ),
-            )
-            .where("slug", "=", teamSlug)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const team = yield* findLockedAccessibleTeamBySlug({
+        teamSlug,
+        ctx,
+        access: "member",
+      });
 
       yield* tx.mutate.teamMessageBoardPost.insert({
         id,
         title,
         content,
         teamId: team.id,
-        authorId: memberId,
+        authorId: ctx.memberId,
         createdAt,
         updatedAt: createdAt,
         commentCount: 0,
@@ -112,7 +102,7 @@ export const postClientMutators = {
         sortPath: eventId,
       });
 
-      yield* adjustTeamCounters({ teamId: team.id, postDelta: 1, eventDelta: 1 });
+      yield* adjustLockedTeamCounters({ teamId: team.id, postDelta: 1, eventDelta: 1 });
     }),
   ),
   delete: defineEffectMutator(
@@ -120,34 +110,10 @@ export const postClientMutators = {
       postId: Schema.String,
       teamSlug: Schema.String,
     }),
-    Effect.fn("post.delete.client")(function* ({ args: { postId, teamSlug }, ctx: { memberId } }) {
+    Effect.fn("post.delete.client")(function* ({ args: { postId, teamSlug }, ctx }) {
       const tx = yield* TransactionService;
 
-      const team = yield* tx
-        .run(
-          builder.team
-            .whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", memberId)
-                .where("disabled", "=", false)
-                .whereExists("member", (q) =>
-                  q.where("deactivated", "=", false).whereExists("user", hasName),
-                ),
-            )
-            .where("slug", "=", teamSlug)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      yield* tx
-        .run(
-          builder.teamMessageBoardPost
-            .where("id", "=", postId)
-            .where("teamId", "=", team.id)
-            .where("authorId", "=", memberId)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const { team } = yield* findLockedOwnedPostByTeamSlug({ postId, teamSlug, ctx });
 
       const feedEventMaybe = yield* tx
         .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
@@ -162,7 +128,7 @@ export const postClientMutators = {
         id: postId,
       });
 
-      yield* adjustTeamCounters({
+      yield* adjustLockedTeamCounters({
         teamId: team.id,
         postDelta: -1,
         eventDelta: Option.isSome(feedEventMaybe) ? -1 : 0,
@@ -175,17 +141,18 @@ export const postClientMutators = {
       title: Schema.Any,
       content: Schema.Any,
     }),
-    Effect.fn("post.edit.client")(function* ({ args: { id, title, content }, ctx: { memberId } }) {
-      yield* assertPostOwnership(id, memberId);
+    Effect.fn("post.edit.client")(function* ({ args: { id, title, content }, ctx }) {
+      yield* assertPostOwnership(id, ctx);
 
       const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
 
       yield* tx.mutate.teamMessageBoardPost.update({
         id,
         title,
         content,
-        editedAt: Date.now(),
-        updatedAt: Date.now(),
+        editedAt: now,
+        updatedAt: now,
       });
     }),
   ),
