@@ -2,10 +2,11 @@ import type { NotificationEncoded } from "@reintersect/effect/schema";
 import { PrismaService } from "@reintersect/database";
 import { memberFocusedRedisKey, REALTIME_ACTIVITY_FOCUS_TTL } from "@reintersect/effect/schema";
 import { WebPush } from "@reintersect/effect/services";
-import { Array, Effect, pipe } from "effect";
-import { stringify } from "superjson";
+import { captureException } from "@sentry/bun";
+import { Array, Cause, Effect, Option, pipe } from "effect";
 import { takePendingPushNotificationDismissals } from "./pushDismissals";
 import { readLivePresenceInstances } from "./redis";
+import { serializeWebPushPayload } from "./webPushPayload";
 
 interface StoredWebPushSubscription {
   id: string;
@@ -18,6 +19,18 @@ interface WebPushDelivery {
   payload: string;
   subscription: StoredWebPushSubscription;
 }
+
+interface ReportWebPushErrorOptions {
+  readonly context: Readonly<Record<string, boolean | number | string>>;
+  readonly error: unknown;
+  readonly message: string;
+}
+
+const reportWebPushError = ({ context, error, message }: ReportWebPushErrorOptions) =>
+  Effect.sync(() => captureException(error, { extra: context })).pipe(
+    Effect.catchAllCause(() => Effect.void),
+    Effect.zipRight(Effect.logError(message, context)),
+  );
 
 const deliverWebPush = Effect.fn("notifications.deliverWebPush")(function* ({
   payload,
@@ -39,7 +52,8 @@ const deliverWebPush = Effect.fn("notifications.deliverWebPush")(function* ({
     )
     .pipe(
       Effect.asVoid,
-      Effect.catchTag("WebPushSendError", ({ statusCode }) => {
+      Effect.catchTag("WebPushSendError", (error) => {
+        const { statusCode } = error;
         if (statusCode === 404 || statusCode === 410) {
           return db.userWebPushSubscription.deleteMany({ where: { id: subscription.id } }).pipe(
             Effect.tap(() =>
@@ -52,14 +66,20 @@ const deliverWebPush = Effect.fn("notifications.deliverWebPush")(function* ({
           );
         }
 
-        return Effect.logWarning("Web push delivery failed", {
-          statusCode: statusCode ?? "unknown",
-          subscriptionId: subscription.id,
+        return reportWebPushError({
+          error,
+          message: "Web push delivery failed",
+          context: {
+            statusCode: statusCode ?? "unknown",
+            subscriptionId: subscription.id,
+          },
         });
       }),
-      Effect.catchAll(() =>
-        Effect.logError("Web push delivery failed unexpectedly", {
-          subscriptionId: subscription.id,
+      Effect.catchAllCause((cause) =>
+        reportWebPushError({
+          error: Cause.squash(cause),
+          message: "Web push delivery failed unexpectedly",
+          context: { subscriptionId: subscription.id },
         }),
       ),
     );
@@ -139,31 +159,55 @@ export const sendNewNotificationPushes = Effect.fn("notifications.sendNewNotific
               ),
             );
 
-            return pipe(
+            const memberNotifications = pipe(
               notifications,
               Array.filter((notification) => notification.memberId === member.id),
-              Array.flatMap((notification) => {
-                const payload = stringify({
-                  type: "newNotification",
-                  data: notification,
-                  ...(dismissedNotificationIds.length === 0 ? {} : { dismissedNotificationIds }),
-                });
-
-                return pipe(
-                  member.user.userWebPushSubscriptions,
-                  Array.map((subscription) => ({ payload, subscription })),
-                );
-              }),
             );
+
+            return yield* Effect.forEach(memberNotifications, (notification) =>
+              Effect.try(() =>
+                serializeWebPushPayload({ dismissedNotificationIds, notification }),
+              ).pipe(
+                Effect.flatMap((payload) =>
+                  Option.match(Option.fromNullable(payload), {
+                    onNone: () =>
+                      reportWebPushError({
+                        error: new Error("Web push payload exceeds the plaintext size limit"),
+                        message: "Failed to fit web push payload",
+                        context: { notificationId: notification.id },
+                      }).pipe(Effect.as(Array.empty<WebPushDelivery>())),
+                    onSome: (serializedPayload) =>
+                      Effect.succeed(
+                        pipe(
+                          member.user.userWebPushSubscriptions,
+                          Array.map((subscription) => ({
+                            payload: serializedPayload,
+                            subscription,
+                          })),
+                        ),
+                      ),
+                  }),
+                ),
+                Effect.catchAllCause((cause) =>
+                  reportWebPushError({
+                    error: Cause.squash(cause),
+                    message: "Failed to serialize web push payload",
+                    context: { notificationId: notification.id },
+                  }).pipe(Effect.as(Array.empty<WebPushDelivery>())),
+                ),
+              ),
+            ).pipe(Effect.map(Array.flatten));
           }),
         { concurrency: 10 },
       ).pipe(Effect.map(Array.flatten));
 
       yield* Effect.forEach(deliveries, deliverWebPush, { concurrency: 10, discard: true });
     }).pipe(
-      Effect.catchAll(() =>
-        Effect.logError("Failed to prepare web push notification deliveries", {
-          notificationCount: notifications.length,
+      Effect.catchAllCause((cause) =>
+        reportWebPushError({
+          error: Cause.squash(cause),
+          message: "Failed to prepare web push notification deliveries",
+          context: { notificationCount: notifications.length },
         }),
       ),
     ),

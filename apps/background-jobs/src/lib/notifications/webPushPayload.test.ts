@@ -1,0 +1,92 @@
+import { WebPushPayloadSchema } from "@reintersect/effect/schema";
+import { Schema } from "effect";
+import { parse } from "superjson";
+import { assert, describe, expect, it } from "vitest";
+import { MAX_WEB_PUSH_PLAINTEXT_BYTES, serializeWebPushPayload } from "./webPushPayload";
+
+const notification = {
+  id: "notification-id",
+  memberId: "member-id",
+  subject: "Test notification",
+  body: "Notification body",
+  isRead: false,
+  isArchived: false,
+  isSnoozed: false,
+  snoozedUntil: null,
+  deliveredAt: [],
+  createdAt: new Date("2026-07-23T12:00:00.000Z"),
+  updatedAt: new Date("2026-07-23T12:00:00.000Z"),
+  readAt: null,
+  firstSeenAt: null,
+  archivedAt: null,
+  avatar: null,
+  primaryActionLabel: null,
+  primaryActionUrl: null,
+  secondaryActionLabel: null,
+  secondaryActionUrl: null,
+  tags: ["messages"],
+  deleteKeys: [],
+  readKeys: [],
+  data: {},
+  redirectUrl: "/people/sender-id",
+  notificationType: "new-direct-message",
+};
+
+const byteLength = (value: string) => new TextEncoder().encode(value).byteLength;
+
+describe("serializeWebPushPayload", () => {
+  it("preserves notifications that already fit", () => {
+    const payload = serializeWebPushPayload({
+      dismissedNotificationIds: ["dismissed-notification"],
+      notification,
+    });
+
+    assert(payload !== undefined);
+    expect(Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(payload))).toEqual({
+      type: "newNotification",
+      data: notification,
+      dismissedNotificationIds: ["dismissed-notification"],
+    });
+  });
+
+  it("truncates Unicode bodies to the plaintext byte limit", () => {
+    const payload = serializeWebPushPayload({
+      dismissedNotificationIds: Array.from({ length: 16 }, (_, index) => `dismissed-${index}`),
+      notification: { ...notification, body: '😀 quoted \\" body '.repeat(1000) },
+    });
+
+    assert(payload !== undefined);
+    expect(byteLength(payload)).toBeLessThanOrEqual(MAX_WEB_PUSH_PLAINTEXT_BYTES);
+
+    const decoded = Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(payload));
+    expect(decoded.data.body).toMatch(/…$/u);
+    expect(decoded.data.body).not.toContain("�");
+  });
+
+  it("truncates the subject when an empty body is still too large", () => {
+    const payload = serializeWebPushPayload({
+      dismissedNotificationIds: [],
+      notification: {
+        ...notification,
+        subject: "Long subject ".repeat(1000),
+        body: "Long body ".repeat(1000),
+      },
+    });
+
+    assert(payload !== undefined);
+    expect(byteLength(payload)).toBeLessThanOrEqual(MAX_WEB_PUSH_PLAINTEXT_BYTES);
+
+    const decoded = Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(payload));
+    expect(decoded.data.body).toBe("");
+    expect(decoded.data.subject).toMatch(/…$/u);
+  });
+
+  it("rejects envelopes whose non-visible metadata cannot fit", () => {
+    expect(
+      serializeWebPushPayload({
+        dismissedNotificationIds: [],
+        notification: { ...notification, body: "", data: { value: "x".repeat(5000) } },
+      }),
+    ).toBeUndefined();
+  });
+});

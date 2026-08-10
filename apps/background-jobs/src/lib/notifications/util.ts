@@ -18,6 +18,22 @@ export const DigestPayloadSchema = Schema.Struct({
 
 export const notificationKey = (memberId: string) => `reintersect::notifications::{${memberId}}`;
 
+interface ReportRealtimePublishErrorOptions {
+  readonly cause: unknown;
+  readonly context: Readonly<Record<string, number | string>>;
+  readonly message: string;
+}
+
+const reportRealtimePublishError = ({
+  cause,
+  context,
+  message,
+}: ReportRealtimePublishErrorOptions) =>
+  Effect.sync(() => captureException(cause, { extra: context })).pipe(
+    Effect.catchAllCause(() => Effect.void),
+    Effect.zipRight(Effect.logError(message, { cause, ...context })),
+  );
+
 export const publishNotifications = Effect.fn("notifications.publishNotifications")(function* (
   notifications: ReadonlyArray<NotificationEncoded>,
   txn?: ChainableCommander,
@@ -30,19 +46,26 @@ export const publishNotifications = Effect.fn("notifications.publishNotification
       pipeline.publish(notificationKey(notification.memberId), stringify(notification)),
     ).pipe(
       Effect.catchAll((cause) =>
-        Effect.sync(() => captureException(cause)).pipe(
-          Effect.zipRight(
-            Effect.logError("Failed to serialize notification for publish", {
-              cause,
-              notificationId: notification.id,
-            }),
-          ),
-        ),
+        reportRealtimePublishError({
+          cause,
+          message: "Failed to serialize notification for publish",
+          context: { notificationId: notification.id },
+        }),
       ),
     ),
   );
 
-  if (!txn) yield* tryPipeline(async () => await pipeline.exec(), pipeline);
+  if (!txn) {
+    yield* tryPipeline(async () => await pipeline.exec(), pipeline).pipe(
+      Effect.catchAll((cause) =>
+        reportRealtimePublishError({
+          cause,
+          message: "Failed to publish realtime notifications",
+          context: { notificationCount: notifications.length },
+        }),
+      ),
+    );
+  }
 });
 
 export const createNotifications = Effect.fn("notifications.createNotifications")(function* (

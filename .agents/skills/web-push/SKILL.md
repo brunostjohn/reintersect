@@ -73,6 +73,13 @@ Never ordinary-JSON the outer envelope and never convert `data` into a serialize
 envelope SuperJSON preserves Prisma `Date` values. The service worker reads `event.data.text()`,
 SuperJSON-parses the envelope, and validates the decoded payload.
 
+Keep the serialized plaintext at or below 3,993 UTF-8 bytes. Preserve the complete durable row and
+Redis realtime envelope; only the Web Push projection may be shortened. Measure the actual
+SuperJSON envelope, truncate `body` at Unicode code-point boundaries with an ellipsis, then
+truncate `subject` only when an empty body still cannot fit. If non-visible metadata alone exceeds
+the limit, report the delivery error and skip that Push without failing the parent notification
+job.
+
 Apply one-use schema decoding inline:
 
 ```ts

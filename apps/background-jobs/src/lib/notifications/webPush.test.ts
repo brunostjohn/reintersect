@@ -10,13 +10,17 @@ import { RedisClientService } from "@reintersect/effect/services";
 import { RedisTest, RedisTestLayer, WebPushTest, WebPushTestLayer } from "@reintersect/effect/test";
 import { Clock, Duration, Effect, Layer, Schema } from "effect";
 import { parse } from "superjson";
-import { vi } from "vitest";
+import { afterEach, vi } from "vitest";
 import {
   queuePushNotificationDismissals,
   takePendingPushNotificationDismissals,
 } from "#lib/notifications/pushDismissals";
 import { deleteNotificationsByDeleteKey } from "#lib/notifications/util";
 import { sendNewNotificationPushes } from "#lib/notifications/webPush";
+
+const sentryMock = vi.hoisted(() => ({ captureException: vi.fn() }));
+
+vi.mock("@sentry/bun", () => sentryMock);
 
 const makeSubscription = (id: string) => ({
   id,
@@ -69,6 +73,10 @@ const notification = {
   notificationType: "new-direct-message",
 };
 
+afterEach(() => {
+  sentryMock.captureException.mockClear();
+});
+
 describe("web push delivery", () => {
   it.effect("fans out one visible payload and prunes only 404/410 subscriptions", () => {
     const subscriptions = [
@@ -115,6 +123,7 @@ describe("web push delivery", () => {
       expect(new Set(sent.map(({ payload }) => payload)).size).toBe(1);
       expect(deleteMany).toHaveBeenCalledOnce();
       expect(deleteMany).toHaveBeenCalledWith({ where: { id: "gone" } });
+      expect(sentryMock.captureException).toHaveBeenCalledOnce();
       expect(payloads).toEqual([
         expect.objectContaining({
           type: "newNotification",
@@ -154,6 +163,35 @@ describe("web push delivery", () => {
       expect([...(yield* redis.getSets).values()].map((set) => [...set])).toStrictEqual([
         ["dismissed-notification"],
       ]);
+    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+  });
+
+  it.effect("reports an envelope whose metadata cannot fit without failing delivery", () => {
+    const subscription = makeSubscription("subscription");
+    const prismaLayer = Layer.succeed(PrismaService, {
+      member: {
+        findMany: () =>
+          Effect.succeed([
+            {
+              id: notification.memberId,
+              user: { id: "user-id", userWebPushSubscriptions: [subscription] },
+            },
+          ]),
+      },
+      userWebPushSubscription: {
+        deleteMany: () => Effect.succeed({ count: 0 }),
+      },
+    } as never);
+
+    return Effect.gen(function* () {
+      const webPush = yield* WebPushTest;
+
+      yield* sendNewNotificationPushes([
+        { ...notification, body: "", data: { value: "x".repeat(5000) } },
+      ]);
+
+      expect(yield* webPush.getSentNotifications).toStrictEqual([]);
+      expect(sentryMock.captureException).toHaveBeenCalledOnce();
     }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
   });
 
