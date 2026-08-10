@@ -308,6 +308,74 @@ describe("[zero.server] comment.delete", () => {
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
+
+  it.effect(
+    "should schedule one search removal job for the deleted reply subtree",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const parentId = createId();
+        const childId = createId();
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: parentId,
+            postId: testPostId(0),
+            content: validParagraphContent,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: childId,
+            postId: testPostId(0),
+            content: validParagraphContent,
+            repliesToId: parentId,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const scheduledBeforeDelete = (yield* bgJobs.getScheduledJobs).length;
+
+        yield* runMutator(commentServerMutators.delete, {
+          args: { id: parentId },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const subtreeJobs = jobs
+          .slice(scheduledBeforeDelete)
+          .filter((job) => job.jobId === "remove-comment-subtree-artifacts");
+
+        expect(subtreeJobs).toHaveLength(1);
+        expect(subtreeJobs[0]?.payload).toEqual({ commentIds: [parentId, childId] });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
 });
 
 describe("[zero.server] comment.delete — top commenters scheduling", () => {

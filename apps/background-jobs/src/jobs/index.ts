@@ -13,6 +13,7 @@ export * from "./recordUserActivationInMarketing";
 export * from "./recordUserConvertedInMarketing";
 export * from "./recordUserCreatedWorkspaceInMarketing";
 export * from "./recordUserSignupInMarketing";
+export * from "./removeCommentSubtreeArtifacts";
 export * from "./removeNotifications";
 export * from "./sendMagicLinkEmail";
 export * from "./sendOrgInviteEmail";

@@ -1,0 +1,31 @@
+import { MeilisearchService } from "@reintersect/effect/services";
+import { Array, Effect, Schema } from "effect";
+import { createJob } from "#lib/jobs/index";
+import { deleteNotificationsByDeleteKeys } from "#lib/notifications/util";
+import { NotificationKeys } from "#notifications/utils";
+
+interface RemoveCommentSubtreeOptions {
+  readonly commentIds: ReadonlyArray<string>;
+}
+
+export const removeCommentSubtreeArtifacts = Effect.fn("RemoveCommentSubtreeArtifactsJob.run")(
+  function* ({ commentIds }: RemoveCommentSubtreeOptions) {
+    const meilisearch = yield* MeilisearchService;
+
+    if (Array.isEmptyReadonlyArray(commentIds)) return;
+
+    yield* deleteNotificationsByDeleteKeys(Array.map(commentIds, NotificationKeys.reply));
+
+    const task = yield* meilisearch.comments.deleteDocuments(Array.fromIterable(commentIds));
+    yield* meilisearch.waitForTask(task.taskUid);
+  },
+);
+
+export const RemoveCommentSubtreeArtifacts = createJob({
+  id: "remove-comment-subtree-artifacts",
+  payload: Schema.Struct({
+    commentIds: Schema.Array(Schema.String),
+  }),
+  run: removeCommentSubtreeArtifacts,
+  concurrency: 1,
+});

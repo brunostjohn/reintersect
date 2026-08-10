@@ -1,7 +1,7 @@
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Effect, Option, Schema } from "effect";
+import { Array, Effect, Option, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
-import { loadCommentDocument } from "./commentDocuments";
+import { loadCommentDocument, loadLiveCommentDocumentIds } from "./commentDocuments";
 
 export const syncCommentToMeilisearch = Effect.fn("SyncCommentToMeilisearchJob.run")(function* ({
   commentId,
@@ -11,11 +11,24 @@ export const syncCommentToMeilisearch = Effect.fn("SyncCommentToMeilisearchJob.r
   const meilisearch = yield* MeilisearchService;
 
   const document = yield* loadCommentDocument(commentId);
-  const task = yield* Option.match(document, {
-    onNone: () => meilisearch.comments.deleteDocument(commentId),
-    onSome: meilisearch.comments.addDocument,
+  yield* Option.match(document, {
+    onNone: () =>
+      Effect.gen(function* () {
+        const task = yield* meilisearch.comments.deleteDocument(commentId);
+        yield* meilisearch.waitForTask(task.taskUid);
+      }),
+    onSome: (comment) =>
+      Effect.gen(function* () {
+        const addTask = yield* meilisearch.comments.addDocument(comment);
+        yield* meilisearch.waitForTask(addTask.taskUid);
+
+        const liveCommentIds = yield* loadLiveCommentDocumentIds([commentId]);
+        if (Array.contains(liveCommentIds, commentId)) return;
+
+        const deleteTask = yield* meilisearch.comments.deleteDocument(commentId);
+        yield* meilisearch.waitForTask(deleteTask.taskUid);
+      }),
   });
-  yield* meilisearch.waitForTask(task.taskUid);
 });
 
 export const SyncCommentToMeilisearch = createJob({

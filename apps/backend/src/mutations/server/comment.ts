@@ -1,4 +1,4 @@
-import { BackgroundJobs, CreateReplyDeleteKey } from "@reintersect/background-jobs";
+import { BackgroundJobs } from "@reintersect/background-jobs";
 import { decodeUlidTime, subtreeRange } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
@@ -90,12 +90,11 @@ export const commentServerMutators = {
       });
 
       yield* defer(
-        schedule("remove-notifications", {
-          payload: { deleteKey: CreateReplyDeleteKey(id) },
+        schedule("remove-comment-subtree-artifacts", {
+          payload: { commentIds: affectedCommentIds },
           idempotencyKey: id,
         }),
       );
-      yield* scheduleCommentSync(id).pipe(defer);
     }),
   ),
   create: defineServerEffectMutator(

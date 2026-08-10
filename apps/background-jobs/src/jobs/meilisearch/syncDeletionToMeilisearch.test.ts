@@ -131,6 +131,7 @@ describe("Meilisearch deletion sync", () => {
             },
           }),
         ),
+        findMany: vi.fn(() => Effect.succeed([{ id: "comment-early" }])),
       },
     } as never);
 
@@ -148,6 +149,59 @@ describe("Meilisearch deletion sync", () => {
           post: "post-new",
         }),
       ]);
+    }).pipe(Effect.provide(Layer.mergeAll(CommentLayer, MeilisearchTestLayer)));
+  });
+
+  it.effect("removes a comment that becomes hidden while its document is being added", () => {
+    const content = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Racing reply" }] }],
+    };
+    const CommentLayer = Layer.succeed(PrismaService, {
+      teamMessageBoardPostComment: {
+        findUnique: vi.fn(() =>
+          Effect.succeed({
+            id: "comment-race",
+            postId: "post-1",
+            authorId: "member-1",
+            content,
+            createdAt: new Date("2026-07-28T00:00:00.000Z"),
+            author: {
+              subtitle: null,
+              user: {
+                firstName: "Ada",
+                lastName: "Lovelace",
+                email: "ada@example.com",
+                image: null,
+              },
+            },
+            post: {
+              title: content,
+              aiGeneratedSummary: null,
+              team: {
+                id: "circle-1",
+                orgId: "org-1",
+                slug: "general",
+                emoji: "💬",
+                name: "General",
+              },
+            },
+          }),
+        ),
+        findMany: vi.fn(() => Effect.succeed([])),
+      },
+    } as never);
+
+    return Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchTest;
+
+      yield* syncCommentToMeilisearch({ commentId: "comment-race" });
+
+      expect((yield* meilisearch.getComments).added).toEqual([
+        expect.objectContaining({ id: "comment-race" }),
+      ]);
+      expect((yield* meilisearch.getComments).deleted).toEqual(["comment-race"]);
+      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0]);
     }).pipe(Effect.provide(Layer.mergeAll(CommentLayer, MeilisearchTestLayer)));
   });
 

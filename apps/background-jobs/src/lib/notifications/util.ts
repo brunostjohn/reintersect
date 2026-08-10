@@ -91,13 +91,15 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
   yield* sendNewNotificationPushes(notifications);
 });
 
-export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDeleteKey")(
-  function* (deleteKey: NotificationKey) {
+export const deleteNotificationsByDeleteKeys = Effect.fn("deleteNotificationsByDeleteKeys")(
+  function* (deleteKeys: ReadonlyArray<NotificationKey>) {
+    if (Array.isEmptyReadonlyArray(deleteKeys)) return [];
+
     const db = yield* PrismaService;
     const notifications = yield* db.notification.findMany({
       where: {
         deleteKeys: {
-          has: deleteKey,
+          hasSome: Array.fromIterable(deleteKeys),
         },
       },
       select: {
@@ -113,7 +115,7 @@ export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDe
     yield* Effect.annotateCurrentSpan({ count: notifications.length });
 
     if (notifications.length === 0) {
-      return;
+      return [];
     }
 
     const notificationIds = pipe(
@@ -157,5 +159,11 @@ export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDe
     );
 
     return notificationIds;
+  },
+);
+
+export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDeleteKey")(
+  function* (deleteKey: NotificationKey) {
+    return yield* deleteNotificationsByDeleteKeys([deleteKey]);
   },
 );
