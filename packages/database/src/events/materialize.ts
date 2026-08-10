@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@reintersect/database/generatedClient";
 import { deriveFeedEvents, deriveReplyEvents } from "#events/derive";
+import { conversationPairLockMemberId } from "#locking";
 
 export const materializePostEvents = async (db: PrismaClient, postId: string): Promise<void> => {
   const comments = await db.teamMessageBoardPostComment.findMany({
@@ -60,25 +61,34 @@ export const materializeConversationCounts = async (
   db: PrismaClient,
   conversationId: string,
 ): Promise<void> => {
-  const conversation = await db.memberChatConversation.findUnique({
-    where: { id: conversationId },
-    select: { fromMemberId: true, toMemberId: true },
-  });
-  if (conversation === null) {
-    return;
-  }
+  await db.$transaction(async (tx) => {
+    const candidate = await tx.memberChatConversation.findUnique({
+      where: { id: conversationId },
+      select: { fromMemberId: true, toMemberId: true },
+    });
+    if (candidate === null) return;
 
-  const messageCount = await db.memberChatMessage.count({
-    where: {
-      OR: [
-        { fromMemberId: conversation.fromMemberId, toMemberId: conversation.toMemberId },
-        { fromMemberId: conversation.toMemberId, toMemberId: conversation.fromMemberId },
-      ],
-    },
-  });
+    const lockMemberId = conversationPairLockMemberId(candidate.fromMemberId, candidate.toMemberId);
+    await tx.$queryRaw`SELECT "id" FROM "member" WHERE "id" = ${lockMemberId} FOR UPDATE`;
 
-  await db.memberChatConversation.update({
-    where: { id: conversationId },
-    data: { messageCount, eventCount: messageCount },
+    const conversation = await tx.memberChatConversation.findUnique({
+      where: { id: conversationId },
+      select: { fromMemberId: true, toMemberId: true },
+    });
+    if (conversation === null) return;
+
+    const messageCount = await tx.memberChatMessage.count({
+      where: {
+        OR: [
+          { fromMemberId: conversation.fromMemberId, toMemberId: conversation.toMemberId },
+          { fromMemberId: conversation.toMemberId, toMemberId: conversation.fromMemberId },
+        ],
+      },
+    });
+
+    await tx.memberChatConversation.update({
+      where: { id: conversationId },
+      data: { messageCount, eventCount: messageCount },
+    });
   });
 };

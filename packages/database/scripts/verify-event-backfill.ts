@@ -72,6 +72,23 @@ async function main() {
     failures.push(`teams with stale counters: ${badTeamCounters.map((r) => r.id).join(", ")}`);
   }
 
+  const badConversationCounters = await db.$queryRaw<Array<{ id: string }>>`
+    SELECT c."id"
+    FROM "MemberChatConversation" c
+    CROSS JOIN LATERAL (
+      SELECT count(*)::int AS truth
+      FROM "MemberChatMessage" m
+      WHERE (m."fromMemberId" = c."fromMemberId" AND m."toMemberId" = c."toMemberId")
+         OR (m."fromMemberId" = c."toMemberId" AND m."toMemberId" = c."fromMemberId")
+    ) counts
+    WHERE c."messageCount" <> counts.truth OR c."eventCount" <> counts.truth
+    LIMIT 20`;
+  if (badConversationCounters.length > 0) {
+    failures.push(
+      `conversations with stale counters: ${badConversationCounters.map((r) => r.id).join(", ")}`,
+    );
+  }
+
   const sample = await db.teamMessageBoardPostEvent.findMany({
     where: { replyId: { not: null } },
     select: { id: true, reply: { select: { createdAt: true } } },

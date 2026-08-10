@@ -16,19 +16,21 @@ async function main() {
     orderBy: { id: "asc" },
   });
 
-  let backfilled = 0;
-  for (const { id } of conversations) {
+  for (const [index, { id }] of conversations.entries()) {
     await materializeConversationCounts(db, id);
-    backfilled += 1;
+    const backfilled = index + 1;
 
     if (backfilled % 100 === 0) {
       console.log(`Backfilled counts for ${backfilled}/${conversations.length} conversations`);
     }
   }
 
-  console.log(`Done. Backfilled counts for ${backfilled} conversations.`);
+  console.log(`Done. Backfilled counts for ${conversations.length} conversations.`);
 }
 
 main()
-  .catch(console.error)
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
   .finally(() => db.$disconnect());

@@ -2,7 +2,6 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
-  import { createId } from "@paralleldrive/cuid2";
   import { decodeUlidTime, ULID_LENGTH } from "@reintersect/database/ulid";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
@@ -10,7 +9,6 @@
     CONVERSATION_EVENTS_PAGE_SIZE,
     getConversationEventCursorPageQuery,
     getConversationEventPageQuery,
-    mutators,
     queries,
   } from "@reintersect/zero";
   import { interpolateUlidStartRow, type UlidStartRow } from "@reintersect/zero/helpers";
@@ -35,12 +33,11 @@
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import {
     useStickToBottom,
-    useZero,
     useZeroQuery,
     ZeroVirtualizer,
     type ZeroVirtualizerStore,
   } from "$lib/components/zero";
-  import { usePermalinkHash, usePostPresence } from "$lib/hooks";
+  import { usePermalinkHash, usePostPresence, usePostSubscription } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
@@ -104,23 +101,22 @@
     });
   };
 
-  const postSubscription = useZeroQuery(() => queries.posts.isSubscribed({ postId: post.id }));
+  const postWatermarkQuery = useZeroQuery(() => queries.posts.isSubscribed({ postId: post.id }));
+  const subscription = usePostSubscription(() => ({
+    postId: post.id,
+    subscriber: post.subscribers,
+  }));
 
   provideCommentSubscriptionState(() => ({
     events: virtualizer?.loadedRows ?? [],
     complete: virtualizer?.complete ?? false,
     postWatermark: {
-      lastSeenTime: postSubscription.current?.lastSeenReplyTime,
-      complete: postSubscription.details?.type === "complete",
+      lastSeenTime: postWatermarkQuery.current?.lastSeenReplyTime,
+      complete: postWatermarkQuery.details?.type === "complete",
     },
   }));
 
   provideReadMarkQueue(() => post.id);
-
-  const isSubscribed = $derived(
-    post.subscribers?.teamMember?.memberId === auth.memberId &&
-      post.subscribers?.receiveNotifications,
-  );
 
   const titleEditKey = $derived(postTitleEditKey(post.id));
   const contentEditKey = $derived(postContentEditKey(post.id));
@@ -134,25 +130,9 @@
     editDrafts.start(contentEditKey, post.content as JSONContent);
   };
 
-  const z = useZero();
-
-  const handleSubscribe = () => {
-    z.mutate(
-      mutators.post.subscribeComments({
-        postId: post.id,
-        id: createId(),
-        receiveNotifications: true,
-      }),
-    );
-  };
-  const handleUnsubscribe = () => {
-    z.mutate(
-      mutators.post.subscribeComments({
-        postId: post.id,
-        id: createId(),
-        receiveNotifications: false,
-      }),
-    );
+  const handleToggleSubscription = async () => {
+    const { client } = subscription.toggle();
+    await client;
   };
 </script>
 
@@ -243,9 +223,9 @@
       variant="ghost"
       size="sm"
       class="ml-auto text-muted-foreground hover:text-primary"
-      onclick={isSubscribed ? handleUnsubscribe : handleSubscribe}
+      onclick={handleToggleSubscription}
     >
-      {#if isSubscribed}
+      {#if subscription.isSubscribed}
         Unsubscribe
       {:else}
         Subscribe

@@ -134,6 +134,7 @@ describe("[zero.server] message.delete", () => {
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
+        const olderReadMessageId = createId();
         const readMessageId = createId();
         const unreadMessageId = createId();
         const conversationId = createId();
@@ -142,10 +143,22 @@ describe("[zero.server] message.delete", () => {
 
         yield* runMutator(messageClientMutators.create, {
           args: {
-            id: readMessageId,
+            id: olderReadMessageId,
             content: validParagraphContent,
             toMemberId: FABIA_MEMBER_ID,
             createdAt: baseTime,
+            conversationId,
+            reverseConversationId,
+          },
+          ctx,
+        });
+
+        yield* runMutator(messageClientMutators.create, {
+          args: {
+            id: readMessageId,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: baseTime + 1000,
             conversationId,
             reverseConversationId,
           },
@@ -157,12 +170,26 @@ describe("[zero.server] message.delete", () => {
           data: { lastReadMessageId: readMessageId, unreadCount: 0 },
         });
 
+        yield* runMutator(messageServerMutators.delete, {
+          args: { id: readMessageId },
+          ctx,
+        });
+
+        const recipientAfterWatermarkDelete = yield* db.memberChatConversation
+          .findFirst({
+            where: { fromMemberId: BRUNO_MEMBER_ID, toMemberId: FABIA_MEMBER_ID },
+            select: { lastReadMessageId: true, unreadCount: true },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+        expect(recipientAfterWatermarkDelete.lastReadMessageId).toBe(olderReadMessageId);
+        expect(recipientAfterWatermarkDelete.unreadCount).toBe(0);
+
         yield* runMutator(messageClientMutators.create, {
           args: {
             id: unreadMessageId,
             content: validParagraphContent,
             toMemberId: FABIA_MEMBER_ID,
-            createdAt: baseTime + 1000,
+            createdAt: baseTime + 2000,
             conversationId,
             reverseConversationId,
           },
@@ -170,17 +197,17 @@ describe("[zero.server] message.delete", () => {
         });
 
         yield* runMutator(messageServerMutators.delete, {
-          args: { id: readMessageId },
+          args: { id: olderReadMessageId },
           ctx,
         });
 
-        const recipient = yield* db.memberChatConversation
+        const recipientAfterOlderDelete = yield* db.memberChatConversation
           .findFirst({
             where: { fromMemberId: BRUNO_MEMBER_ID, toMemberId: FABIA_MEMBER_ID },
             select: { unreadCount: true },
           })
           .pipe(Effect.andThen(Option.fromNullable));
-        expect(recipient.unreadCount).toBe(1);
+        expect(recipientAfterOlderDelete.unreadCount).toBe(1);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

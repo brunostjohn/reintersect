@@ -19,6 +19,7 @@ Package exports include:
 - `@reintersect/database/drizzle/bun`
 - `@reintersect/database/drizzle/pg`
 - `@reintersect/database/effect`
+- `@reintersect/database/locking`
 - generated Prisma and Zero clients
 
 Update this page when those exports change.
@@ -56,6 +57,11 @@ Use package scripts for Prisma generate, migrate, deploy, seed, and studio. Root
 Docker Compose owns the Zero runtime. Local Zero uses a named, disposable `zero-data` replica cache and enables replica auto-reset. `containers:up` preserves named volumes and starts the full stack. `containers:reset` removes the volumes, starts the backing services, runs Prisma reset and seed, then starts Zero against the initialized schema. E2E follows the same ordering with tmpfs-backed services.
 
 The main entrypoint exports Prisma model types, `PrismaClient`, `TeamRole`, generated Effect Prisma services, and seed helpers. The Zero entrypoints re-export `@rocicorp/zero` plus generated schema and React/server integrations. Drizzle entrypoints re-export `drizzle-orm`, generated schema, Redis cache helpers, `EffectCache`, `EffectLogger`, and `PgDrizzle`.
+
+`@reintersect/database/locking` owns pure lock-domain selectors shared by Zero transactions and
+direct database workflows. Conversation operations serialize through the lexicographically first
+member ID in the pair; every writer and backfill touching conversation counters must use that same
+selector before reading or writing the counters.
 
 Keep browser-compatible Zero query and client helpers on `@reintersect/database/zero/internals`.
 Server-only query execution (`executePostgresQuery` and `ZQLDatabase`) belongs to

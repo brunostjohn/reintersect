@@ -3,7 +3,7 @@
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import InteractiveFile from "./InteractiveFile.svelte";
 
-  const { node, selected }: NodeViewProps = $props();
+  const { editor, node, selected }: NodeViewProps = $props();
 
   const { id, title, size, type, file } = $derived(node.attrs) as {
     id: string;
@@ -15,5 +15,5 @@
 </script>
 
 <NodeViewWrapper data-drag-handle class="relative w-full max-w-md leading-none">
-  <InteractiveFile {id} {title} {size} {type} {file} {selected} />
+  <InteractiveFile {id} {title} {size} {type} {file} {selected} editable={editor.isEditable} />
 </NodeViewWrapper>

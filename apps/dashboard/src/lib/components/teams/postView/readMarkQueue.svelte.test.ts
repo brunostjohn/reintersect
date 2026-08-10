@@ -1,3 +1,4 @@
+import type { MutatorResultDetails } from "@reintersect/database/zero";
 import { isCuid } from "@paralleldrive/cuid2";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,6 +67,10 @@ const setDocumentHidden = (hidden: boolean) => {
 beforeEach(() => {
   vi.useFakeTimers();
   harness.postId = "post-1";
+  mocks.mutate.mockReturnValue({
+    client: Promise.resolve({ type: "success" }),
+    server: Promise.resolve({ type: "success" }),
+  });
 });
 
 afterEach(() => {
@@ -154,6 +159,63 @@ describe("ReadMarkQueue", () => {
     queue.flush();
     vi.advanceTimersByTime(10_000);
     expect(mocks.mutate).toHaveBeenCalledOnce();
+    cleanup();
+  });
+
+  it("restores a failed server batch without replacing newer watermarks", async () => {
+    const serverResult = Promise.withResolvers<MutatorResultDetails>();
+    mocks.mutate.mockReturnValueOnce({
+      client: Promise.resolve({ type: "success" }),
+      server: serverResult.promise,
+    });
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null });
+    queue.report({ id: "sub-a1", createdAt: 100, repliesToId: "thread-a" });
+    queue.report({ id: "sub-b1", createdAt: 150, repliesToId: "thread-b" });
+    queue.flush();
+
+    queue.report({ id: "reply-2", createdAt: 200, repliesToId: null });
+    queue.report({ id: "sub-a2", createdAt: 200, repliesToId: "thread-a" });
+    serverResult.resolve({
+      type: "error",
+      error: { type: "zero", message: "Offline" },
+    });
+    await serverResult.promise;
+    await Promise.resolve();
+
+    queue.flush();
+
+    expect(mocks.markManyAsRead).toHaveBeenCalledTimes(2);
+    expect(flushedArgs(1)).toMatchObject({
+      postId: "post-1",
+      post: { seenReplyId: "reply-2" },
+      threads: expect.arrayContaining([
+        expect.objectContaining({ commentId: "thread-a", seenSubreplyId: "sub-a2" }),
+        expect.objectContaining({ commentId: "thread-b", seenSubreplyId: "sub-b1" }),
+      ]),
+    });
+    cleanup();
+  });
+
+  it("restores a batch when the server result rejects", async () => {
+    const serverResult = Promise.withResolvers<MutatorResultDetails>();
+    mocks.mutate.mockReturnValueOnce({
+      client: Promise.resolve({ type: "success" }),
+      server: serverResult.promise,
+    });
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null });
+    queue.flush();
+    serverResult.reject(new Error("Disconnected"));
+    await serverResult.promise.catch(() => undefined);
+    await Promise.resolve();
+
+    queue.flush();
+
+    expect(mocks.markManyAsRead).toHaveBeenCalledTimes(2);
+    expect(flushedArgs(1).post?.seenReplyId).toBe("reply-1");
     cleanup();
   });
 

@@ -13,7 +13,7 @@ import type {
   UpsertValue,
   ZeroSchema,
 } from "@reintersect/database/zero";
-import type { ZeroTableCRUD } from "@reintersect/database/zero/internals";
+import { asQueryInternals, type ZeroTableCRUD } from "@reintersect/database/zero/internals";
 import { Array, Context, Effect, Layer, pipe } from "effect";
 import { ZeroError } from "#errors/zeroTxn";
 
@@ -131,15 +131,26 @@ export const createTransactionLayer = (tx: Transaction<LiveSchema>) => {
     mutationID: tx.mutationID,
     reason: tx.reason,
     mutate: recursiveCreateProxyMutator(tx.mutate),
-    run: (query, options) =>
-      Effect.tryPromise({
+    run: (query, options) => {
+      const queryInternals = asQueryInternals(query);
+      const operation = queryInternals.format.singular ? "selectOne" : "selectMany";
+
+      return Effect.tryPromise({
         try: async () => await tx.run(query, options),
         catch: (error) =>
           new ZeroError({
             originalError: error as Error,
             message: error instanceof Error ? error.message : "Unknown error",
           }),
-      }),
+      }).pipe(
+        Effect.withSpan(`${queryInternals.ast.table}.${operation}`, {
+          attributes: {
+            "db.collection.name": queryInternals.ast.table,
+            "db.operation.name": "SELECT",
+          },
+        }),
+      );
+    },
   });
 
   return layer;

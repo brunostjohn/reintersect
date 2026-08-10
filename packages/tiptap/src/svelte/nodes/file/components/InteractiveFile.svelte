@@ -21,9 +21,18 @@
     type?: string;
     file?: string;
     selected?: boolean;
+    editable?: boolean;
   }
 
-  const { id, title = "New File", size = 0, type, file, selected = false }: Props = $props();
+  const {
+    id,
+    title = "New File",
+    size = 0,
+    type,
+    file,
+    selected = false,
+    editable = false,
+  }: Props = $props();
 
   const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
   invariant(uploadProvider, "Upload provider context not found");
@@ -88,7 +97,7 @@
       },
     ];
 
-    if (id) {
+    if (id && !editable) {
       actions.push({
         id: "file.copy-share-link",
         label: "Copy share link",
@@ -180,7 +189,7 @@
         <Download class="size-4" />
       </AsyncActionButton>
 
-      {#if !!id}
+      {#if !!id && !editable}
         <AsyncActionButton feedback={copyLinkFeedback} run={onCopyLink} aria-label="Copy file link">
           <Link2 class="size-4" />
         </AsyncActionButton>

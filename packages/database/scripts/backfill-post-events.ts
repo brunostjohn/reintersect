@@ -17,23 +17,21 @@ async function main() {
     orderBy: { id: "asc" },
   });
 
-  const BATCH_SIZE = 50;
-  let backfilled = 0;
+  for (const [index, { id }] of posts.entries()) {
+    await materializePostEvents(db, id);
+    const backfilled = index + 1;
 
-  for (let i = 0; i < posts.length; i += BATCH_SIZE) {
-    const batch = posts.slice(i, i + BATCH_SIZE);
-
-    for (const { id } of batch) {
-      await materializePostEvents(db, id);
+    if (backfilled % 50 === 0) {
+      console.log(`Backfilled events for ${backfilled}/${posts.length} posts`);
     }
-
-    backfilled += batch.length;
-    console.log(`Backfilled events for ${backfilled}/${posts.length} posts`);
   }
 
-  console.log(`Done. Backfilled events for ${backfilled} posts.`);
+  console.log(`Done. Backfilled events for ${posts.length} posts.`);
 }
 
 main()
-  .catch(console.error)
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
   .finally(() => db.$disconnect());

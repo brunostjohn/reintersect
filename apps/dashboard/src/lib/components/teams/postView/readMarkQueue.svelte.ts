@@ -1,3 +1,4 @@
+import type { MutatorResultDetails } from "@reintersect/database/zero";
 import { createId } from "@paralleldrive/cuid2";
 import { mutators } from "@reintersect/zero";
 import { useDebounce } from "runed";
@@ -20,6 +21,12 @@ interface ReportedComment {
   id: string;
   createdAt: number;
   repliesToId: string | null;
+}
+
+interface PendingReadMarks {
+  postId: string;
+  post: PendingWatermark | null;
+  threads: Map<string, PendingWatermark>;
 }
 
 class ReadMarkQueue {
@@ -60,12 +67,33 @@ class ReadMarkQueue {
     this.#debouncedFlush();
   }
 
+  #restore({ postId, post, threads }: PendingReadMarks) {
+    if (this.#pendingPostId !== null && this.#pendingPostId !== postId) this.flush();
+
+    this.#pendingPostId = postId;
+    if (post !== null && (this.#post === null || this.#post.seenTime < post.seenTime)) {
+      this.#post = post;
+    }
+
+    for (const [commentId, seen] of threads) {
+      const current = this.#threads.get(commentId);
+      if (current === undefined || current.seenTime < seen.seenTime) {
+        this.#threads.set(commentId, seen);
+      }
+    }
+
+    this.#firstPendingAt ??= Date.now();
+  }
+
   flush() {
     if (this.#pendingPostId === null) return;
 
-    const postId = this.#pendingPostId;
-    const post = this.#post;
-    const threads = [...this.#threads].map(([commentId, seen]) => ({
+    const pending = {
+      postId: this.#pendingPostId,
+      post: this.#post,
+      threads: new Map(this.#threads),
+    } satisfies PendingReadMarks;
+    const threads = [...pending.threads].map(([commentId, seen]) => ({
       commentId,
       seenSubreplyId: seen.seenId,
       subscriberId: createId(),
@@ -76,13 +104,21 @@ class ReadMarkQueue {
     this.#threads.clear();
     this.#firstPendingAt = null;
 
-    this.#z.mutate(
+    const { server } = this.#z.mutate(
       mutators.comment.markManyAsRead({
-        postId,
+        postId: pending.postId,
         threads,
-        ...(post === null ? {} : { post: { seenReplyId: post.seenId, subscriberId: createId() } }),
+        ...(pending.post === null
+          ? {}
+          : { post: { seenReplyId: pending.post.seenId, subscriberId: createId() } }),
       }),
     );
+
+    const restoreFailedBatch = (result: MutatorResultDetails) => {
+      if (result.type === "error") this.#restore(pending);
+    };
+
+    void server.then(restoreFailedBatch, () => this.#restore(pending));
   }
 }
 

@@ -13,19 +13,21 @@ const db = new PrismaClient({
 async function main() {
   const teams = await db.team.findMany({ select: { id: true }, orderBy: { id: "asc" } });
 
-  let backfilled = 0;
-  for (const { id } of teams) {
+  for (const [index, { id }] of teams.entries()) {
     await materializeTeamFeedEvents(db, id);
-    backfilled += 1;
+    const backfilled = index + 1;
 
     if (backfilled % 50 === 0) {
       console.log(`Backfilled feed events for ${backfilled}/${teams.length} teams`);
     }
   }
 
-  console.log(`Done. Backfilled feed events for ${backfilled} teams.`);
+  console.log(`Done. Backfilled feed events for ${teams.length} teams.`);
 }
 
 main()
-  .catch(console.error)
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
   .finally(() => db.$disconnect());

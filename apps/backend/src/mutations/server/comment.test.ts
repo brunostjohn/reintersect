@@ -10,8 +10,9 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { createUlid } from "@reintersect/database/ulid";
-import { Effect, Exit } from "effect";
+import { createUlid, decodeUlidTime } from "@reintersect/database/ulid";
+import { builder } from "@reintersect/zero";
+import { Effect, Exit, Option } from "effect";
 import {
   createContentWithPersonMention,
   createFileUpload,
@@ -21,6 +22,7 @@ import {
   filePlaceholderContent,
   MockConfigProvider,
   runMutator,
+  runZQL,
   validParagraphContent,
 } from "#__test__/index";
 import { commentServerMutators } from "#mutations/server/comment";
@@ -106,6 +108,59 @@ describe("[zero.server] comment.create", () => {
         }).pipe(Effect.exit);
 
         expectParseError(result, "Content has placeholder nodes");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "orders events after the locked post tail",
+    Effect.fn(
+      function* () {
+        const firstCommentId = createId();
+        const secondCommentId = createId();
+        const postId = testPostId(0);
+        const ctx = {
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        };
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: firstCommentId,
+            postId,
+            content: validParagraphContent,
+          },
+          ctx,
+        });
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: secondCommentId,
+            postId,
+            content: validParagraphContent,
+          },
+          ctx,
+        });
+
+        const firstEvent = yield* runZQL(
+          builder.teamMessageBoardPostEvent.where("replyId", "=", firstCommentId).one(),
+        ).pipe(Effect.andThen(Option.fromNullable));
+        const secondEvent = yield* runZQL(
+          builder.teamMessageBoardPostEvent.where("replyId", "=", secondCommentId).one(),
+        ).pipe(Effect.andThen(Option.fromNullable));
+
+        expect(decodeUlidTime(secondEvent.id)).toBeGreaterThan(decodeUlidTime(firstEvent.id));
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
