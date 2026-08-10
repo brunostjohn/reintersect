@@ -268,8 +268,9 @@ Example usage:
 
     if (!hasMoreItems) return;
     if (itemCount < totalItems) return;
+    if (!ref) return;
 
-    const index = ref?.findItemIndex(offset) ?? 0;
+    const index = ref.findItemIndex(reverse ? offset : offset + ref.getViewportSize());
 
     if (!reverse && index >= fetchAtItem) {
       additionalPagesFetched++;
@@ -280,6 +281,18 @@ Example usage:
       additionalPagesFetched++;
     }
   };
+
+  watch([() => q.details?.type, () => itemCount, () => totalItems, () => ref], () => {
+    if (!ref) return;
+    if (q.details?.type !== "complete") return;
+    if (!hasMoreItems || itemCount !== totalItems || itemCount === 0) return;
+    if (ref.getScrollSize() > ref.getViewportSize()) return;
+
+    if (reverse) {
+      isPrepend = true;
+    }
+    additionalPagesFetched++;
+  });
 
   // do this synchronously to prevent visual jumps
   watch.pre([() => isPrepend, () => q.details?.type, () => reverse], () => {
