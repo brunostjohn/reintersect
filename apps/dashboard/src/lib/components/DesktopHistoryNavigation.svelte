@@ -3,6 +3,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { Button, Tooltip } from "@reintersect/ui";
   import { createHotkey, formatForDisplay } from "@tanstack/svelte-hotkeys";
+  import DesktopRecentPostsMenu from "$lib/components/DesktopRecentPostsMenu.svelte";
   import { useHistoryNavigation } from "$lib/hooks";
 
   const navigation = useHistoryNavigation();
@@ -38,6 +39,8 @@
   class="pointer-events-none fixed left-0 top-[0.125rem] z-40 flex h-8 w-[var(--sidebar-width)] items-center justify-end px-2 not-selectable"
 >
   <div class="pointer-events-auto flex items-center gap-0.5 desktop:no-drag">
+    <DesktopRecentPostsMenu />
+
     <Tooltip.Root delayDuration={500}>
       <Tooltip.Trigger>
         {#snippet child({ props })}

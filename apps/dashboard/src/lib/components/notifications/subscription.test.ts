@@ -30,8 +30,8 @@ const makeNotification = (id: string): Notification => ({
 });
 
 const makeDelivery = (id: string): NotificationDelivery => ({
+  ...makeNotification(id),
   organizationId: "organization-1",
-  notification: makeNotification(id),
 });
 
 describe("notificationSubscriptionAtom", () => {

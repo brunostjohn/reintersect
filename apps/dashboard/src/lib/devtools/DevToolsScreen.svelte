@@ -12,6 +12,8 @@
   import TypingIndicatorsDevToolsPanel from "$lib/devtools/TypingIndicatorsDevToolsPanel.svelte";
   import ZeroDevTools from "$lib/devtools/ZeroDevTools.svelte";
 
+  type ToolKey = "messages" | "notifications" | "tanstack" | "typingIndicators" | "zero";
+
   interface ToolOption {
     label: string;
     component: Component;
@@ -19,7 +21,15 @@
     conditionFailedMessage?: string;
   }
 
-  const TOOLS_OPTIONS = {
+  const TOOL_KEYS: readonly ToolKey[] = [
+    "tanstack",
+    "messages",
+    "notifications",
+    "typingIndicators",
+    "zero",
+  ];
+
+  const TOOLS_OPTIONS: Record<ToolKey, ToolOption> = {
     tanstack: {
       label: "TanStack Query",
       component: TanstackDevToolsPanel,
@@ -48,7 +58,7 @@
       condition: () => page.route.id?.startsWith("/(app)") ?? false,
       conditionFailedMessage: "This tool is only available on the app group",
     },
-  } satisfies Record<string, ToolOption>;
+  };
 
   let containerRef = $state<HTMLDivElement | null>(null);
 
@@ -128,7 +138,8 @@
         </div>
         <Separator />
         <div class="mt-2 flex flex-col gap-2">
-          {#each Object.entries(TOOLS_OPTIONS) as [ key, value ] (key)}
+          {#each TOOL_KEYS as key (key)}
+            {@const value = TOOLS_OPTIONS[key]}
             {#snippet btn({
               props,
               disabled,

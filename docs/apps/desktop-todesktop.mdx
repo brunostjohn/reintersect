@@ -17,6 +17,9 @@ The desktop app is the hosted dashboard wrapped with [ToDesktop](https://www.tod
 | `apps/dashboard/src/lib/hooks/useIsDesktop.svelte.ts` | Synchronous desktop detection store — the single detection API. |
 | `apps/dashboard/src/lib/components/DesktopUpdater.svelte` | Restart prompt when a wrapper update downloads. |
 | `apps/dashboard/src/lib/components/DesktopHistoryNavigation.svelte` | Back/forward controls and desktop history input handling. |
+| `apps/dashboard/src/lib/components/DesktopRecentPostsMenu.svelte` | Desktop-only recent-post history menu scoped through the active auth member. |
+| `apps/dashboard/src/lib/components/DesktopRecentPostsMenuContent.svelte` | Member-keyed history capture, hover/focus Zero prefetch, and dropdown UI. |
+| `apps/dashboard/src/lib/stores/recentPostHistory.svelte.ts` | Per-member local recent-post ordering and retention. |
 | `apps/dashboard/src/lib/components/ui/Notifier.svelte` | Dock/taskbar badge, native notifications, attention requests. |
 | `apps/dashboard/src/lib/authClient.ts` | Clears the badge count on sign-out. |
 | `apps/dashboard/src/lib/desktopApplicationMenu.ts` | Native application menu, including History navigation actions. |
@@ -38,6 +41,27 @@ The `.drag` and `.no-drag` utilities set `app-region: drag` / `no-drag`. The win
 `DesktopTitlebarDragStrip.svelte` is the only active drag region in the app. It is mounted once from the root layout (`apps/dashboard/src/routes/+layout.svelte`), uses a full-width `h-7` (28px) invisible strip that matches the hidden-titlebar height, and applies to every route (app, auth, onboarding). The strip does not need a macOS traffic-light offset because the native controls paint over the webview and stay clickable. Blocking clicks in the top strip is intentional.
 
 The history controls overlap the strip in the app sidebar titlebar. Their outer positioning layer passes pointer events through to the drag strip, while the button cluster uses `no-drag` and accepts pointer events. Keep `DesktopTitlebarDragStrip.svelte` as the only active drag region; use this same carve-out pattern for any future interactive titlebar controls instead of adding more `drag` surfaces.
+
+## Recent posts
+
+The clock beside Back and Forward opens a desktop-only list of recently visited posts. The browser
+stores at most 20 `{ postId, visitedAt }` entries per workspace member for 30 days. It does not
+store post titles, circle details, or content.
+
+`DesktopRecentPostsMenu.svelte` stays mounted for the authenticated desktop session but materializes
+`queries.posts.recent` only while its trigger is hovered or focused, or while the menu is open. This
+prefetches current titles and circle metadata before pointer or keyboard activation without keeping
+an unused query live for the entire session. The query filters through the requesting member's
+active circle access. Deleted posts and posts the member can no longer access are omitted.
+
+The menu acquires auth context internally and keys its content by workspace member. Navigating away
+from a post records the outgoing route before a workspace switch can replace the auth and Zero
+contexts; the incoming workspace then loads its own local history.
+
+Only canonical `/circles/[slug]/conversation/[id]` routes enter history. Query parameters and reply
+anchors do not create distinct entries; settings, notifications, and search pages do not enter the
+list. The currently open post is omitted from the menu. Opening a recent post changes the local
+most-recent order; the ordering is not synchronized between devices.
 
 ## Code conventions
 
