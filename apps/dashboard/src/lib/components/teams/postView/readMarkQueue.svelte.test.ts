@@ -1,0 +1,207 @@
+import { isCuid } from "@paralleldrive/cuid2";
+import { flushSync } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { provideReadMarkQueue } from "./readMarkQueue.svelte";
+
+interface MarkManyAsReadArgs {
+  postId: string;
+  post?: { seenReplyId: string; subscriberId: string };
+  threads: Array<{ commentId: string; seenSubreplyId: string; subscriberId: string }>;
+}
+
+const mocks = vi.hoisted(() => ({
+  beforeNavigate: vi.fn(),
+  markManyAsRead: vi.fn((args: MarkManyAsReadArgs) => args),
+  mutate: vi.fn(),
+}));
+
+vi.mock("@reintersect/zero", () => ({
+  mutators: { comment: { markManyAsRead: mocks.markManyAsRead } },
+}));
+
+vi.mock("$lib/components/zero", () => ({
+  useZero: () => ({ mutate: mocks.mutate }),
+}));
+
+vi.mock("$app/navigation", () => ({ beforeNavigate: mocks.beforeNavigate }));
+
+vi.mock("svelte", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("svelte")>();
+  const contexts = new Map<unknown, unknown>();
+
+  return {
+    ...actual,
+    getContext: (key: unknown) => contexts.get(key),
+    setContext: <T>(key: unknown, value: T) => {
+      contexts.set(key, value);
+      return value;
+    },
+  };
+});
+
+const harness = { postId: "post-1" };
+
+const createQueue = () => {
+  const holder: { queue?: ReturnType<typeof provideReadMarkQueue> } = {};
+  const cleanup = $effect.root(() => {
+    holder.queue = provideReadMarkQueue(() => harness.postId);
+  });
+
+  flushSync();
+  const { queue } = holder;
+  if (!queue) throw new Error("Expected read-mark queue");
+  return { cleanup, queue };
+};
+
+const flushedArgs = (index = 0) => {
+  const args = mocks.markManyAsRead.mock.calls[index]?.[0];
+  if (!args) throw new Error(`Expected markManyAsRead call ${index}`);
+  return args;
+};
+
+const setDocumentHidden = (hidden: boolean) => {
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  harness.postId = "post-1";
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  Reflect.deleteProperty(document, "hidden");
+});
+
+describe("ReadMarkQueue", () => {
+  it("accumulates the newest watermark per scope", () => {
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "reply-2", createdAt: 200, repliesToId: null });
+    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null });
+    queue.report({ id: "sub-a2", createdAt: 250, repliesToId: "thread-a" });
+    queue.report({ id: "sub-a1", createdAt: 150, repliesToId: "thread-a" });
+    queue.report({ id: "sub-b1", createdAt: 120, repliesToId: "thread-b" });
+
+    vi.advanceTimersByTime(1000);
+
+    expect(mocks.markManyAsRead).toHaveBeenCalledOnce();
+    const args = flushedArgs();
+    expect(args.postId).toBe("post-1");
+    expect(args.post).toMatchObject({ seenReplyId: "reply-2" });
+    expect(args.threads).toHaveLength(2);
+    expect(args.threads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ commentId: "thread-a", seenSubreplyId: "sub-a2" }),
+        expect.objectContaining({ commentId: "thread-b", seenSubreplyId: "sub-b1" }),
+      ]),
+    );
+    cleanup();
+  });
+
+  it("flushes one combined mutation after the quiet period", () => {
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null });
+    vi.advanceTimersByTime(500);
+    queue.report({ id: "sub-1", createdAt: 200, repliesToId: "thread-a" });
+
+    vi.advanceTimersByTime(999);
+    expect(mocks.markManyAsRead).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(mocks.markManyAsRead).toHaveBeenCalledOnce();
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+
+    const args = flushedArgs();
+    expect(args.postId).toBe("post-1");
+    expect(args.post?.seenReplyId).toBe("reply-1");
+    expect(args.threads).toEqual([
+      expect.objectContaining({ commentId: "thread-a", seenSubreplyId: "sub-1" }),
+    ]);
+    expect(isCuid(args.post?.subscriberId ?? "")).toBe(true);
+    for (const thread of args.threads) {
+      expect(isCuid(thread.subscriberId)).toBe(true);
+    }
+    cleanup();
+  });
+
+  it("flushes via the max-wait cap during continuous reporting", () => {
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "reply-0", createdAt: 0, repliesToId: null });
+    for (const step of Array.from({ length: 10 }, (_, index) => index + 1)) {
+      vi.advanceTimersByTime(500);
+      expect(mocks.markManyAsRead).not.toHaveBeenCalled();
+      queue.report({ id: `reply-${step}`, createdAt: step, repliesToId: null });
+    }
+
+    expect(mocks.markManyAsRead).toHaveBeenCalledOnce();
+    expect(flushedArgs().post?.seenReplyId).toBe("reply-10");
+
+    vi.advanceTimersByTime(2000);
+    expect(mocks.markManyAsRead).toHaveBeenCalledOnce();
+    cleanup();
+  });
+
+  it("clears pending state on flush so a second flush no-ops", () => {
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null });
+    queue.flush();
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+
+    queue.flush();
+    vi.advanceTimersByTime(10_000);
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+    cleanup();
+  });
+
+  it("no-ops when flushing with nothing pending", () => {
+    const { cleanup, queue } = createQueue();
+
+    queue.flush();
+
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("flushes the previous post before accumulating for a new one", () => {
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "old-reply", createdAt: 100, repliesToId: null });
+    harness.postId = "post-2";
+    queue.report({ id: "new-reply", createdAt: 200, repliesToId: null });
+
+    expect(mocks.markManyAsRead).toHaveBeenCalledOnce();
+    expect(flushedArgs()).toMatchObject({
+      postId: "post-1",
+      post: { seenReplyId: "old-reply" },
+      threads: [],
+    });
+
+    vi.advanceTimersByTime(1000);
+    expect(mocks.markManyAsRead).toHaveBeenCalledTimes(2);
+    expect(flushedArgs(1)).toMatchObject({
+      postId: "post-2",
+      post: { seenReplyId: "new-reply" },
+      threads: [],
+    });
+    cleanup();
+  });
+
+  it("flushes when the document becomes hidden", () => {
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null });
+    setDocumentHidden(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect(mocks.markManyAsRead).toHaveBeenCalledOnce();
+    expect(flushedArgs()).toMatchObject({
+      postId: "post-1",
+      post: { seenReplyId: "reply-1" },
+    });
+    cleanup();
+  });
+});

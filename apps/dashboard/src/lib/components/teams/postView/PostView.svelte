@@ -27,6 +27,7 @@
   import Header from "$lib/components/teams/postView/Header.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
+  import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { useZero, ZeroVirtualizer, type ZeroVirtualizerRef } from "$lib/components/zero";
@@ -52,6 +53,8 @@
     events: (virtualizer?.getItems() as ConversationEvent[] | undefined) ?? [],
     complete: virtualizer?.getDetails()?.type === "complete",
   }));
+
+  provideReadMarkQueue(() => post.id);
 
   const isSubscribed = $derived(
     post.subscribers?.teamMember?.memberId === auth.memberId &&

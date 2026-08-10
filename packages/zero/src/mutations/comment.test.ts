@@ -398,12 +398,18 @@ describe("[zero.client] comment.create", () => {
           },
         });
 
-        yield* runMutator(commentClientMutators.markAsRead, {
-          args: { commentId: topLevelComment.id },
-          ctx,
-        });
-        yield* runMutator(commentClientMutators.markAsRead, {
-          args: { commentId: existingSubreply.id },
+        yield* runMutator(commentClientMutators.markManyAsRead, {
+          args: {
+            postId,
+            post: { seenReplyId: topLevelComment.id, subscriberId: createId() },
+            threads: [
+              {
+                commentId: topLevelComment.id,
+                seenSubreplyId: existingSubreply.id,
+                subscriberId: createId(),
+              },
+            ],
+          },
           ctx,
         });
 

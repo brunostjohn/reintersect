@@ -1,8 +1,9 @@
 import type { ConversationEventReply } from "$lib/components/teams/postView/types";
-import { mutators, queries } from "@reintersect/zero";
+import { queries } from "@reintersect/zero";
 import { IsInViewport } from "runed";
 import { useCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
-import { useZero, useZeroQuery } from "$lib/components/zero";
+import { useReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
+import { useZeroQuery } from "$lib/components/zero";
 import { invariant } from "$lib/utils";
 
 type UseCommentReadObserverOptions =
@@ -40,7 +41,7 @@ const replyWatermark = (reply: ConversationEventReply) => {
 };
 
 class CommentReadObserverStore {
-  #z = useZero();
+  #readMarkQueue = useReadMarkQueue();
   #inViewport: IsInViewport | null = null;
   #lastSeenTime;
   #watermarkComplete;
@@ -106,7 +107,7 @@ class CommentReadObserverStore {
 
     $effect(() => {
       if (this.#inViewport?.current) {
-        this.#markAsRead();
+        this.#reportRead();
       }
     });
   }
@@ -118,12 +119,16 @@ class CommentReadObserverStore {
     }
   }
 
-  #markAsRead() {
+  #reportRead() {
     if (this.#markedAsRead) return;
     this.#markedAsRead = true;
 
     invariant(this.#comment.id, "Comment ID is required");
-    this.#z.mutate(mutators.comment.markAsRead({ commentId: this.#comment.id }));
+    this.#readMarkQueue?.report({
+      id: this.#comment.id,
+      createdAt: this.#comment.createdAt,
+      repliesToId: this.#comment.repliesToId,
+    });
   }
 }
 
