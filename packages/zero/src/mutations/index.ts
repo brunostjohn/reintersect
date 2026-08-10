@@ -3,6 +3,7 @@ import { defineMutators } from "@reintersect/database/zero";
 import { aiClientMutators } from "#mutations/ai";
 import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
+import { commentWatermarkClientMutators } from "#mutations/comment.watermarks";
 import { commentReactionClientMutators } from "#mutations/commentReaction";
 import { memberClientMutators } from "#mutations/member";
 import { messageClientMutators } from "#mutations/message";
@@ -22,6 +23,7 @@ import { teamMemberClientMutators } from "#mutations/teamMember";
 export const commentClientMutators = {
   ...commentCoreClientMutators,
   ...commentSubscriptionClientMutators,
+  ...commentWatermarkClientMutators,
 };
 
 const __clientMutators = {
