@@ -17,6 +17,7 @@ model Team {
   org                      Organization                           @relation(fields: [orgId], references: [id], onDelete: Cascade)
   pinned                   TeamPin[]
   posts                    TeamMessageBoardPost[]
+  feedEvents               TeamMessageBoardEvent[]
   isFavourite              MemberFavourite[]                      @relation(name: "team")
   searchedFor              SearchQuery[]
   sharedAgentConversations SharedCircleToMemberAgentConversation[]
@@ -48,6 +49,8 @@ model TeamMessageBoardPost {
   subscribers              TeamMessageBoardPostSubscriber[]
   reactions                TeamMessageBoardPostReaction[]
   topCommenters            TeamMessageBoardPostTopCommenter[]
+  events                   TeamMessageBoardPostEvent[]
+  feedEvent                TeamMessageBoardEvent?
   searchedFor              SearchQuery[]
   memberAgentConversations MemberAgentConversation[]
 
@@ -116,6 +119,7 @@ model TeamMessageBoardPostComment {
   author      Member                                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   reactions   TeamMessageBoardPostCommentReaction[]
   subscribers TeamMessageBoardPostCommentThreadSubscriber[]
+  event       TeamMessageBoardPostEvent?
 
   lastSeenByPostSubscribers   TeamMessageBoardPostSubscriber[]
   lastSeenByThreadSubscribers TeamMessageBoardPostCommentThreadSubscriber[] @relation("LastSeenSubreply")
@@ -125,6 +129,32 @@ model TeamMessageBoardPostComment {
   @@index([postId, createdAt(sort: Asc)])
   @@index([authorId, createdAt(sort: Desc)])
   @@index([repliesToId, createdAt(sort: Asc)])
+}
+
+model TeamMessageBoardPostEvent {
+  id         String                       @id
+  rootPostId String
+  rootPost   TeamMessageBoardPost         @relation(fields: [rootPostId], references: [id], onDelete: Cascade)
+  parentId   String?
+  parent     TeamMessageBoardPostEvent?   @relation("PostEventParent", fields: [parentId], references: [id], onDelete: Cascade)
+  children   TeamMessageBoardPostEvent[]  @relation("PostEventParent")
+  sortPath   String
+  replyId    String?                      @unique
+  reply      TeamMessageBoardPostComment? @relation(fields: [replyId], references: [id], onDelete: Cascade)
+
+  @@index([rootPostId, sortPath])
+  @@index([parentId])
+}
+
+model TeamMessageBoardEvent {
+  id       String                @id
+  teamId   String
+  team     Team                  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId   String?               @unique
+  post     TeamMessageBoardPost? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  sortPath String
+
+  @@index([teamId, sortPath])
 }
 
 model TeamMessageBoardPostCommentThreadSubscriber {
