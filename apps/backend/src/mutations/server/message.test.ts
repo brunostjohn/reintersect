@@ -45,6 +45,9 @@ describe("[zero.server] message.create", () => {
             id,
             content: contentMentioning(FABIA_MEMBER_ID),
             toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -82,6 +85,9 @@ describe("[zero.server] message.create", () => {
             id,
             content: validParagraphContent,
             toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -116,6 +122,9 @@ describe("[zero.server] message.create", () => {
             id: "not-a-valid-cuid",
             content: validParagraphContent,
             toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -140,6 +149,9 @@ describe("[zero.server] message.create", () => {
             id: createId(),
             content: emptyContent,
             toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -164,6 +176,9 @@ describe("[zero.server] message.create", () => {
             id: createId(),
             content: filePlaceholderContent,
             toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -192,6 +207,9 @@ describe("[zero.server] message.create — activation milestones", () => {
             id: createId(),
             content: validParagraphContent,
             toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,

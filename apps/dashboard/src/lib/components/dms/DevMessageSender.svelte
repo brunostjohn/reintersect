@@ -55,6 +55,9 @@
           },
           toMemberId,
           id: createId(),
+          createdAt: Date.now(),
+          conversationId: createId(),
+          reverseConversationId: createId(),
         }),
       );
 

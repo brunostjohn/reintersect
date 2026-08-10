@@ -1,77 +1,123 @@
-import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { NotAllowedException } from "#effect/errors";
 
-interface IncrementUnreadCountOptions {
+interface TouchConversationOptions {
+  fromMemberId: string;
+  toMemberId: string;
+  conversationId: string;
+  createdAt: number;
+}
+
+export const touchRecipientConversation = Effect.fn("message.touchRecipientConversation.client")(
+  function* ({ fromMemberId, toMemberId, conversationId, createdAt }: TouchConversationOptions) {
+    const tx = yield* TransactionService;
+
+    const conversationMaybe = yield* tx
+      .run(
+        builder.memberChatConversation
+          .where("fromMemberId", "=", fromMemberId)
+          .where("toMemberId", "=", toMemberId)
+          .one(),
+      )
+      .pipe(Effect.map(Option.fromNullable));
+
+    yield* Option.match(conversationMaybe, {
+      onSome: (conversation) =>
+        tx.mutate.memberChatConversation.update({
+          id: conversation.id,
+          unreadCount: conversation.unreadCount + 1,
+          messageCount: conversation.messageCount + 1,
+          eventCount: conversation.eventCount + 1,
+        }),
+      onNone: () =>
+        tx.mutate.memberChatConversation.insert({
+          id: conversationId,
+          fromMemberId: fromMemberId,
+          toMemberId: toMemberId,
+          unreadCount: 1,
+          messageCount: 1,
+          eventCount: 1,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+    });
+  },
+);
+
+export const touchSenderConversation = Effect.fn("message.touchSenderConversation.client")(
+  function* ({ fromMemberId, toMemberId, conversationId, createdAt }: TouchConversationOptions) {
+    const tx = yield* TransactionService;
+
+    const conversationMaybe = yield* tx
+      .run(
+        builder.memberChatConversation
+          .where("fromMemberId", "=", fromMemberId)
+          .where("toMemberId", "=", toMemberId)
+          .one(),
+      )
+      .pipe(Effect.map(Option.fromNullable));
+
+    yield* Option.match(conversationMaybe, {
+      onSome: (conversation) =>
+        tx.mutate.memberChatConversation.update({
+          id: conversation.id,
+          unreadCount: 0,
+          messageCount: conversation.messageCount + 1,
+          eventCount: conversation.eventCount + 1,
+        }),
+      onNone: () =>
+        tx.mutate.memberChatConversation.insert({
+          id: conversationId,
+          fromMemberId: fromMemberId,
+          toMemberId: toMemberId,
+          unreadCount: 0,
+          messageCount: 1,
+          eventCount: 1,
+          createdAt,
+          updatedAt: createdAt,
+        }),
+    });
+  },
+);
+
+interface DecrementConversationCountsOptions {
   fromMemberId: string;
   toMemberId: string;
 }
 
-export const incrementUnreadCount = Effect.fn("message.incrementUnreadCount.client")(function* ({
-  fromMemberId,
-  toMemberId,
-}: IncrementUnreadCountOptions) {
-  const tx = yield* TransactionService;
+export const decrementConversationCounts = Effect.fn("message.decrementConversationCounts.client")(
+  function* ({ fromMemberId, toMemberId }: DecrementConversationCountsOptions) {
+    const tx = yield* TransactionService;
 
-  const conversationMaybe = yield* tx
-    .run(
-      builder.memberChatConversation
-        .where("fromMemberId", "=", fromMemberId)
-        .where("toMemberId", "=", toMemberId)
-        .one(),
-    )
-    .pipe(Effect.map(Option.fromNullable));
+    const pairs = [
+      { fromMemberId, toMemberId },
+      { fromMemberId: toMemberId, toMemberId: fromMemberId },
+    ];
 
-  yield* Option.match(conversationMaybe, {
-    onSome: (conversation) =>
-      tx.mutate.memberChatConversation.update({
-        id: conversation.id,
-        unreadCount: conversation.unreadCount + 1,
-      }),
-    onNone: () =>
-      tx.mutate.memberChatConversation.insert({
-        id: createId(),
-        fromMemberId: fromMemberId,
-        toMemberId: toMemberId,
-        unreadCount: 1,
-        messageCount: 1,
-        eventCount: 1,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      }),
-  });
-});
+    for (const pair of pairs) {
+      const conversationMaybe = yield* tx
+        .run(
+          builder.memberChatConversation
+            .where("fromMemberId", "=", pair.fromMemberId)
+            .where("toMemberId", "=", pair.toMemberId)
+            .one(),
+        )
+        .pipe(Effect.map(Option.fromNullable));
 
-interface ClearUnreadCountOptions {
-  fromMemberId: string;
-  toMemberId: string;
-}
-
-export const clearUnreadCount = Effect.fn("message.clearUnreadCount.client")(function* ({
-  fromMemberId,
-  toMemberId,
-}: ClearUnreadCountOptions) {
-  const tx = yield* TransactionService;
-  const conversation = yield* tx
-    .run(
-      builder.memberChatConversation
-        .where("fromMemberId", "=", fromMemberId)
-        .where("toMemberId", "=", toMemberId)
-        .one(),
-    )
-    .pipe(Effect.map(Option.fromNullable));
-
-  yield* Option.match(conversation, {
-    onSome: (conversation) =>
-      tx.mutate.memberChatConversation.update({
-        id: conversation.id,
-        unreadCount: 0,
-      }),
-    onNone: () => Effect.void,
-  });
-});
+      yield* Option.match(conversationMaybe, {
+        onSome: (conversation) =>
+          tx.mutate.memberChatConversation.update({
+            id: conversation.id,
+            messageCount: Math.max(0, conversation.messageCount - 1),
+            eventCount: Math.max(0, conversation.eventCount - 1),
+          }),
+        onNone: () => Effect.succeed(void 0),
+      });
+    }
+  },
+);
 
 interface DecrementUnreadCountOptions {
   fromMemberId: string;

@@ -6,9 +6,10 @@ import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
 import {
   assertMessageOwnership,
-  clearUnreadCount,
+  decrementConversationCounts,
   decrementUnreadCount,
-  incrementUnreadCount,
+  touchRecipientConversation,
+  touchSenderConversation,
 } from "#mutations/message.utils";
 
 export const messageClientMutators = {
@@ -17,9 +18,12 @@ export const messageClientMutators = {
       content: Schema.Any,
       toMemberId: Schema.String,
       id: Cuid2Schema,
+      createdAt: Schema.Int,
+      conversationId: Cuid2Schema,
+      reverseConversationId: Cuid2Schema,
     }),
     Effect.fn("message.create.client")(function* ({
-      args: { content, toMemberId, id },
+      args: { content, toMemberId, id, createdAt, conversationId, reverseConversationId },
       ctx: { memberId },
     }) {
       const tx = yield* TransactionService;
@@ -37,14 +41,24 @@ export const messageClientMutators = {
         id,
         content,
         toMemberId,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+        createdAt,
+        updatedAt: createdAt,
         fromMemberId: memberId,
       });
 
-      yield* incrementUnreadCount({ fromMemberId: memberId, toMemberId: toMemberId });
+      yield* touchRecipientConversation({
+        fromMemberId: memberId,
+        toMemberId,
+        conversationId,
+        createdAt,
+      });
 
-      yield* clearUnreadCount({ fromMemberId: toMemberId, toMemberId: memberId });
+      yield* touchSenderConversation({
+        fromMemberId: toMemberId,
+        toMemberId: memberId,
+        conversationId: reverseConversationId,
+        createdAt,
+      });
     }),
   ),
   readMessages: defineEffectMutator(
@@ -115,6 +129,11 @@ export const messageClientMutators = {
         fromMemberId: message.fromMemberId,
         toMemberId: message.toMemberId,
         messageCreatedAt: message.createdAt,
+      });
+
+      yield* decrementConversationCounts({
+        fromMemberId: message.fromMemberId,
+        toMemberId: message.toMemberId,
       });
 
       yield* tx.mutate.memberChatMessage.delete({ id });

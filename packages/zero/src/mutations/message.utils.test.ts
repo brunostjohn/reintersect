@@ -32,6 +32,9 @@ const createMessage = (overrides?: CreateMessageOptions) => {
       id,
       content: validParagraphContent,
       toMemberId: overrides?.toMemberId ?? FABIA_MEMBER_ID,
+      createdAt: Date.now(),
+      conversationId: createId(),
+      reverseConversationId: createId(),
     },
   };
 };

@@ -36,6 +36,9 @@ describe("[zero.client] message.create", () => {
             id: messageId,
             content,
             toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -82,6 +85,9 @@ describe("[zero.client] message.create", () => {
             id: messageId,
             content,
             toMemberId: BRUNO_MEMBER_ID, // Messaging yourself
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -144,6 +150,9 @@ describe("[zero.client] message.create", () => {
             id: messageId,
             content,
             toMemberId: deactivatedMember.id,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -178,6 +187,9 @@ describe("[zero.client] message.create", () => {
             id: messageId,
             content,
             toMemberId: "non-existent-member-id",
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,

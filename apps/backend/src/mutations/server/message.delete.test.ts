@@ -49,7 +49,14 @@ describe("[zero.server] message.delete", () => {
         const id = createId();
 
         yield* runMutator(messageClientMutators.create, {
-          args: { id, content: validParagraphContent, toMemberId: FABIA_MEMBER_ID },
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx,
         });
 

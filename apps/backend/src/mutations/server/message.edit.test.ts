@@ -58,7 +58,14 @@ describe("[zero.server] message.edit", () => {
 
         // Create a message first so the edit has a valid target
         yield* runMutator(messageClientMutators.create, {
-          args: { id, content: validParagraphContent, toMemberId: FABIA_MEMBER_ID },
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx,
         });
 
@@ -81,7 +88,14 @@ describe("[zero.server] message.edit", () => {
         const id = createId();
 
         yield* runMutator(messageClientMutators.create, {
-          args: { id, content: validParagraphContent, toMemberId: FABIA_MEMBER_ID },
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx,
         });
 
@@ -105,7 +119,14 @@ describe("[zero.server] message.edit", () => {
         const id = createId();
 
         yield* runMutator(messageClientMutators.create, {
-          args: { id, content: validParagraphContent, toMemberId: FABIA_MEMBER_ID },
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx,
         });
 
@@ -144,7 +165,14 @@ describe("[zero.server] message.edit — file uploads", () => {
         const file = yield* createFileUpload();
 
         yield* runMutator(messageClientMutators.create, {
-          args: { id, content: validParagraphContent, toMemberId: FABIA_MEMBER_ID },
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx,
         });
 
@@ -173,7 +201,14 @@ describe("[zero.server] message.edit — file uploads", () => {
         const image = yield* createFileUpload({ mimeType: "image/png", fileName: "photo.png" });
 
         yield* runMutator(messageClientMutators.create, {
-          args: { id, content: validParagraphContent, toMemberId: FABIA_MEMBER_ID },
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx,
         });
 
@@ -203,7 +238,14 @@ describe("[zero.server] message.edit — file uploads", () => {
         const image = yield* createFileUpload({ mimeType: "image/png", fileName: "photo.png" });
 
         yield* runMutator(messageClientMutators.create, {
-          args: { id, content: validParagraphContent, toMemberId: FABIA_MEMBER_ID },
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx,
         });
 
@@ -236,7 +278,14 @@ describe("[zero.server] message.edit — file uploads", () => {
 
         // Create message with a file
         yield* runMutator(messageServerMutators.create, {
-          args: { id, content: createContentWithFile(file.id), toMemberId: FABIA_MEMBER_ID },
+          args: {
+            id,
+            content: createContentWithFile(file.id),
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx,
         });
 
@@ -276,6 +325,9 @@ describe("[zero.server] message.edit — file uploads", () => {
             id,
             content: createContentWithFileAndImage(file.id, image.id),
             toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx,
         });
@@ -309,7 +361,14 @@ describe("[zero.server] message.edit — file uploads", () => {
 
         // Create message with old file
         yield* runMutator(messageServerMutators.create, {
-          args: { id, content: createContentWithFile(oldFile.id), toMemberId: FABIA_MEMBER_ID },
+          args: {
+            id,
+            content: createContentWithFile(oldFile.id),
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx,
         });
 
@@ -347,6 +406,9 @@ describe("[zero.server] message.edit — file uploads", () => {
             id,
             content: createContentWithFile(existingFile.id),
             toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
           },
           ctx,
         });
@@ -384,7 +446,14 @@ describe("[zero.server] message.edit — file uploads", () => {
 
         // Create message with file
         yield* runMutator(messageServerMutators.create, {
-          args: { id, content: createContentWithFile(file.id), toMemberId: FABIA_MEMBER_ID },
+          args: {
+            id,
+            content: createContentWithFile(file.id),
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx,
         });
 
@@ -428,7 +497,14 @@ describe("[zero.server] message.edit — file uploads", () => {
 
         // Create message with image
         yield* runMutator(messageServerMutators.create, {
-          args: { id, content: createContentWithImage(image.id), toMemberId: FABIA_MEMBER_ID },
+          args: {
+            id,
+            content: createContentWithImage(image.id),
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx,
         });
 
