@@ -6,12 +6,10 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import Trash from "@lucide/svelte/icons/trash";
-  import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
-  import { mutators } from "@reintersect/zero";
+  import { DropdownContextMenu } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
-  import { useZero } from "$lib/components/zero";
   import { useCommentSubscription } from "$lib/hooks";
   import { getReplyPermalink, getReplyShareData } from "$lib/sharing";
 
@@ -20,30 +18,24 @@
     isSubReply?: boolean;
     teamSlug: string;
     onReplySelect?: () => void;
+    onDelete: () => void;
     onEdit?: () => void;
   }
 
-  const { reply, isSubReply = false, teamSlug, onReplySelect = () => {}, onEdit }: Props = $props();
+  const {
+    reply,
+    isSubReply = false,
+    teamSlug,
+    onReplySelect = () => {},
+    onDelete,
+    onEdit,
+  }: Props = $props();
 
   const auth = useAuthContext();
-  const z = useZero();
 
   const isAuthor = $derived(reply.author?.user?.id === auth.userId);
   const canDelete = $derived(isAuthor);
   const canEdit = $derived(isAuthor);
-
-  let openDeleteDialog = $state(false);
-  const handleDelete = async () => {
-    const { client } = z.mutate(
-      mutators.comment.delete({
-        id: reply.id,
-      }),
-    );
-
-    await client;
-
-    openDeleteDialog = false;
-  };
 
   const commentIdToSubscribe = $derived(
     isSubReply && reply.repliesToId ? reply.repliesToId : reply.id,
@@ -68,27 +60,6 @@
     await client;
   };
 </script>
-
-<AlertDialog.Root bind:open={openDeleteDialog}>
-  <AlertDialog.Content>
-    <AlertDialog.Header>
-      <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
-      <AlertDialog.Description>
-        This action cannot be undone. This will permanently delete the reply and remove all data
-        associated with it. This includes all replies, and other data. We cannot recover this data
-        once it is deleted.
-      </AlertDialog.Description>
-    </AlertDialog.Header>
-    <AlertDialog.Footer>
-      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-      <AlertDialog.Action
-        class="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-        onclick={handleDelete}
-        >Delete my reply</AlertDialog.Action
-      >
-    </AlertDialog.Footer>
-  </AlertDialog.Content>
-</AlertDialog.Root>
 
 <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
   <RichContentContextMenuItems />
@@ -128,7 +99,7 @@
   </DropdownContextMenu.Item>
   {#if canDelete}
     <DropdownContextMenu.Separator />
-    <DropdownContextMenu.Item closeOnSelect destructive onSelect={() => (openDeleteDialog = true)}>
+    <DropdownContextMenu.Item closeOnSelect destructive onSelect={onDelete}>
       <Trash class="mr-2 size-4" />
       Delete reply
     </DropdownContextMenu.Item>

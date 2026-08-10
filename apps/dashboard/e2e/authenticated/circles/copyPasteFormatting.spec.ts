@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { fillEditor, makeCircle, shortId, test } from "$e2e/fixtures";
+import { deleteCurrentPost, fillEditor, makeCircle, shortId, test } from "$e2e/fixtures";
 
 const selectRenderedPostBody = () => {
   const container = document.querySelector('[data-testid="postContent"] .read-only');
@@ -96,16 +96,7 @@ test.describe("Rich text copy/paste round-trip", () => {
     ).toHaveCount(0);
 
     // Cleanup: delete the post, then the circle.
-    await adminPage.locator("svelte=PostActionsDropdown").click();
-    await adminPage.getByRole("menuitem", { name: /delete/i }).waitFor();
-    await adminPage.getByRole("menuitem", { name: /delete/i }).click();
-    await adminPage.getByRole("alertdialog").waitFor();
-    await adminPage
-      .locator("svelte=alert-dialog-action")
-      .filter({ hasText: /Delete/i })
-      .first()
-      .click();
-    await expect(adminPage).toHaveURL(`/circles/${slug}`, { timeout: 10_000 });
+    await deleteCurrentPost({ page: adminPage, circle: slug, title });
 
     await deleteCircle();
   });

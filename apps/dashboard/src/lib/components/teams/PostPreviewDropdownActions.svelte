@@ -7,49 +7,26 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash from "@lucide/svelte/icons/trash";
   import { contentToPlainText } from "@reintersect/tiptap/svelte";
-  import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
-  import { mutators } from "@reintersect/zero";
+  import { DropdownContextMenu } from "@reintersect/ui";
   import removeMarkdown from "remove-markdown";
-  import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
-  import { useZero } from "$lib/components/zero";
   import { usePostSubscription } from "$lib/hooks";
   import { getConversationPermalink, getConversationShareData } from "$lib/sharing";
 
   interface Props {
     post: CirclePost;
     teamSlug: string;
-    redirectToCircleAfterDelete?: boolean;
+    onDelete: () => void;
     onEdit?: () => void;
   }
 
-  const { post, teamSlug, redirectToCircleAfterDelete = false, onEdit }: Props = $props();
+  const { post, teamSlug, onDelete, onEdit }: Props = $props();
 
   const auth = useAuthContext();
-  const z = useZero();
 
   const isAuthor = $derived(post.author?.user?.id === auth.userId);
-
-  let openDeleteDialog = $state(false);
-  const handleDelete = async () => {
-    const { client } = z.mutate(
-      mutators.post.delete({
-        postId: post.id,
-        teamSlug,
-      }),
-    );
-
-    await client;
-
-    openDeleteDialog = false;
-
-    if (redirectToCircleAfterDelete) {
-      await goto(resolve(`/circles/${teamSlug}`));
-    }
-  };
 
   const subscription = usePostSubscription(() => ({
     postId: post.id,
@@ -75,27 +52,6 @@
     await client;
   };
 </script>
-
-<AlertDialog.Root bind:open={openDeleteDialog}>
-  <AlertDialog.Content>
-    <AlertDialog.Header>
-      <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
-      <AlertDialog.Description>
-        This action cannot be undone. This will permanently delete the conversation and remove all
-        data associated with it. This includes all replies, reactions, and other data. We cannot
-        recover this data once it is deleted.
-      </AlertDialog.Description>
-    </AlertDialog.Header>
-    <AlertDialog.Footer>
-      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-      <AlertDialog.Action
-        class="bg-destructive text-foreground hover:bg-destructive/90"
-        onclick={handleDelete}
-        >Delete conversation</AlertDialog.Action
-      >
-    </AlertDialog.Footer>
-  </AlertDialog.Content>
-</AlertDialog.Root>
 
 <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
   <RichContentContextMenuItems />
@@ -130,7 +86,7 @@
   </DropdownContextMenu.Item>
   {#if isAuthor}
     <DropdownContextMenu.Separator />
-    <DropdownContextMenu.Item closeOnSelect destructive onSelect={() => (openDeleteDialog = true)}>
+    <DropdownContextMenu.Item closeOnSelect destructive onSelect={onDelete}>
       <Trash class="mr-2 size-4" />
       Delete post
     </DropdownContextMenu.Item>

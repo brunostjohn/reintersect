@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import {
   attachFile,
   deleteCircle,
+  deleteCurrentPost,
   fillEditor,
   getDownloadLinkShareIds,
   makeCircle,
@@ -44,22 +45,14 @@ test.describe("File download links", () => {
     await submitBtn.click();
 
     await expect(page).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
-    await expect(page.getByText("test-file.txt")).toBeVisible();
+    await expect(page.getByTestId("postContent").getByText("test-file.txt")).toBeVisible();
 
     const postId = new URL(page.url()).pathname.split("/").at(-1);
     expect(postId).toBeDefined();
 
     const deletePost = async () => {
       await page.goto(`/circles/${circle}/conversation/${postId}`, { waitUntil: "load" });
-      await page.locator("svelte=PostActionsDropdown").click();
-      await page.getByRole("menuitem", { name: /delete/i }).click();
-      const confirmDeleteButton = page
-        .locator("svelte=alert-dialog-action")
-        .filter({ hasText: /Delete/i })
-        .first();
-      await expect(confirmDeleteButton).toBeVisible();
-      await confirmDeleteButton.click();
-      await expect(page).toHaveURL(`/circles/${circle}`, { timeout: 10_000 });
+      await deleteCurrentPost({ page, circle, title });
     };
 
     return { deletePost };
@@ -73,7 +66,10 @@ test.describe("File download links", () => {
       const shareIdsBefore = await getDownloadLinkShareIds();
 
       const downloadPromise = adminPage.waitForEvent("download");
-      await adminPage.getByRole("button", { name: "Download file" }).click();
+      await adminPage
+        .getByTestId("postContent")
+        .getByRole("button", { name: "Download file" })
+        .click();
       const download = await downloadPromise;
 
       expect(download.suggestedFilename()).toBe("test-file.txt");
@@ -96,7 +92,10 @@ test.describe("File download links", () => {
       // steals focus from adminPage when both fixtures are alive.
       await adminPage.bringToFront();
       const shareIdsBefore = await getDownloadLinkShareIds();
-      await adminPage.getByRole("button", { name: "Copy file link" }).click();
+      await adminPage
+        .getByTestId("postContent")
+        .getByRole("button", { name: "Copy file link" })
+        .click();
 
       // Headless Chromium rejects the actual clipboard write (no durable user
       // activation), so assert the observable core: exactly one link was minted.

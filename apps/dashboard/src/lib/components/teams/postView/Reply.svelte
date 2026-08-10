@@ -4,14 +4,15 @@
   import { MaybeStaticContent, setRichContentInteractive } from "@reintersect/tiptap/svelte";
   import { cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
   import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
   import ReplySubscriptionIndicator from "$lib/components/teams/postView/ReplySubscriptionIndicator.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
-  import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
+  import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useCommentReadObserver, useHover, useRowInteractive } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
@@ -45,6 +46,7 @@
 
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
+  let deleteDialogOpen = $state(false);
 
   const editKey = $derived(commentEditKey(reply.id));
   const isEditing = $derived(editDrafts.has(editKey));
@@ -56,6 +58,10 @@
 </script>
 
 <div class="flex flex-col" id={`reply-${reply.id}`} bind:this={rowElement}>
+  {#if deleteDialogOpen}
+    <DeleteReplyDialog bind:open={deleteDialogOpen} replyId={reply.id} />
+  {/if}
+
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
     <DropdownContextMenu.Area
       disabled={isEditing}
@@ -125,6 +131,7 @@
       <ReplyDropdownContents
         {reply}
         onReplySelect={handleReplyClick}
+        onDelete={() => (deleteDialogOpen = true)}
         onEdit={handleEdit}
         {teamSlug}
       />

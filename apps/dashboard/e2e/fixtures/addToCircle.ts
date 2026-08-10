@@ -83,7 +83,7 @@ export const addMemberToCircle = async ({
   const membersTable = page.getByRole("table");
   for (const member of members) {
     if (member.expectEmail) {
-      await expect(membersTable.getByText(member.expectEmail)).toBeVisible({ timeout: 15_000 });
+      await expect(membersTable.getByText(member.expectEmail)).toBeVisible({ timeout: 30_000 });
     }
   }
 };

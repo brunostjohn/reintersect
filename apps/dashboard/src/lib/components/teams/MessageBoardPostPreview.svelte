@@ -23,6 +23,7 @@
   import { resolve } from "$app/paths";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
+  import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
   import HighCommenters from "$lib/components/teams/HighCommenters.svelte";
   import MessageBoardPostActions from "$lib/components/teams/MessageBoardPostActions.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
@@ -91,6 +92,7 @@
   let tiptapOverflowing = $state(false);
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
+  let deleteDialogOpen = $state(false);
 
   useResizeObserver(
     () => contentContainer,
@@ -205,7 +207,11 @@
       </div>
     </DropdownContextMenu.Area>
     {#if dropdownOpen || contextMenuOpen}
-      <PostPreviewDropdownActions {post} {teamSlug} />
+      <PostPreviewDropdownActions {post} {teamSlug} onDelete={() => (deleteDialogOpen = true)} />
     {/if}
   </DropdownContextMenu.Root>
+
+  {#if deleteDialogOpen}
+    <DeletePostDialog bind:open={deleteDialogOpen} postId={post.id} {teamSlug} />
+  {/if}
 </a>

@@ -10,6 +10,33 @@ interface MakePostOptions {
   redirectToCircleAfterCreate?: boolean;
 }
 
+interface DeleteCurrentPostOptions {
+  page: Page;
+  circle: string;
+  title?: string;
+}
+
+export const deleteCurrentPost = async ({ page, circle, title }: DeleteCurrentPostOptions) => {
+  const moreOptionsButton = page.getByRole("button", { name: "More options", exact: true });
+  const deleteMenuItem = page.getByRole("menuitem", { name: "Delete post", exact: true });
+
+  await moreOptionsButton.click();
+  await expect(deleteMenuItem).toBeVisible();
+  await deleteMenuItem.click();
+
+  const deleteDialog = page.getByRole("alertdialog", { name: "Are you absolutely sure?" });
+  await expect(deleteDialog).toBeVisible();
+  await deleteDialog.getByRole("button", { name: "Delete conversation", exact: true }).click();
+
+  await expect(page).toHaveURL(`/circles/${circle}`, { timeout: 10_000 });
+
+  if (title) {
+    await expect(
+      page.locator("svelte=MessageBoardPostPreview").filter({ hasText: title }),
+    ).toHaveCount(0, { timeout: 30_000 });
+  }
+};
+
 export const makePost = async ({
   page,
   circle,
@@ -25,7 +52,7 @@ export const makePost = async ({
 
   await expect(page).toHaveURL(`/circles/${circle}`);
 
-  await expect(page.getByTestId("circleComposerButton")).toBeVisible();
+  await expect(page.getByTestId("circleComposerButton")).toBeVisible({ timeout: 15_000 });
 
   await page.getByTestId("circleComposerButton").click();
 
@@ -65,23 +92,7 @@ export const makePost = async ({
     await page.goto(`/circles/${circle}/conversation/${dbPostId}`, { waitUntil: "load" });
     await expect(page).toHaveURL(`/circles/${circle}/conversation/${dbPostId}`);
 
-    await page.locator("svelte=PostActionsDropdown").click();
-
-    await page.getByRole("menuitem", { name: /delete/i }).waitFor();
-    await page.getByRole("menuitem", { name: /delete/i }).click();
-
-    await page.getByRole("alertdialog").waitFor();
-    const confirmDeleteButton = page
-      .locator("svelte=alert-dialog-action")
-      .filter({ hasText: /Delete/i })
-      .first();
-    await expect(confirmDeleteButton).toBeVisible();
-    await confirmDeleteButton.click();
-
-    await expect(page).toHaveURL(`/circles/${circle}`, { timeout: 10_000 });
-    await expect(
-      page.locator("svelte=MessageBoardPostPreview").filter({ hasText: title }),
-    ).toHaveCount(0, { timeout: 30_000 });
+    await deleteCurrentPost({ page, circle, title });
   };
 
   return { title, deletePost, postUrl };

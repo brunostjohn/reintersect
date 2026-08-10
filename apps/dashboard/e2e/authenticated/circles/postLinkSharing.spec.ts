@@ -28,7 +28,7 @@ test.describe("Post link sharing", () => {
       .first();
     await expect(postPreview).toBeVisible();
 
-    await postPreview.locator("svelte=PostActionsDropdown").click();
+    await postPreview.getByRole("button", { name: "More options", exact: true }).click();
 
     // Click "Copy conversation link"
     await adminPage.getByRole("menuitem", { name: "Copy conversation link" }).click();

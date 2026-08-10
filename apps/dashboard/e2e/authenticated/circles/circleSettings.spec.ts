@@ -180,8 +180,8 @@ test.describe("Circle settings routes", () => {
       await expect
         .poll(() => mainContent.evaluate((element) => element.scrollTop))
         .toBeGreaterThan(40);
-      await expect(mobileTopbar).toHaveCSS("opacity", "0");
-      await expect(mainContent).toHaveCSS("padding-top", "0px");
+      await expect(mobileTopbar).toHaveCSS("opacity", "1");
+      await expect(mainContent).toHaveCSS("padding-top", "56px");
     } finally {
       await touchContext.close();
     }

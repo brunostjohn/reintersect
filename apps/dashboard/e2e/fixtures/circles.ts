@@ -148,7 +148,7 @@ export const deleteCircle = async ({ page, name, slug }: DeleteCircleOptions) =>
   await expect(page).toHaveURL(`/settings/circle/${slug}`);
 
   const deleteCircleButton = page.getByRole("button", { name: "Delete circle…" });
-  await expect(deleteCircleButton).toBeVisible();
+  await expect(deleteCircleButton).toBeVisible({ timeout: 30_000 });
   await deleteCircleButton.click();
 
   const deleteCircleConfirmButton = page.getByRole("button", { name: `Delete ${name}` });

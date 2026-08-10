@@ -77,7 +77,10 @@ export const makeThreadReply = async ({
   await expect(parentReply).toBeVisible();
   await parentReply.hover();
 
-  const replyButton = parentReply.locator(".lucide-reply");
+  const replyButton = parentReply
+    .getByRole("button")
+    .filter({ has: page.locator(".lucide-reply") })
+    .first();
   await expect(replyButton).toBeVisible();
   await replyButton.click();
 

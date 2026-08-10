@@ -4,12 +4,13 @@
   import { MaybeStaticContent, setRichContentInteractive } from "@reintersect/tiptap/svelte";
   import { DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
   import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
-  import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
+  import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useCommentReadObserver, useHover, useRowInteractive } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
@@ -38,6 +39,7 @@
   const auth = useAuthContext();
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
+  let deleteDialogOpen = $state(false);
 
   const editKey = $derived(commentEditKey(reply.id));
   const isEditing = $derived(editDrafts.has(editKey));
@@ -47,6 +49,10 @@
     editDrafts.start(editKey, reply.content as JSONContent);
   };
 </script>
+
+{#if deleteDialogOpen}
+  <DeleteReplyDialog bind:open={deleteDialogOpen} replyId={reply.id} />
+{/if}
 
 <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
   <DropdownContextMenu.Area disabled={isEditing} shouldOpen={shouldOpenRichContentContextMenu}>
@@ -125,6 +131,13 @@
     </div>
   </DropdownContextMenu.Area>
   {#if dropdownOpen || contextMenuOpen}
-    <ReplyDropdownContents {reply} isSubReply {onReplySelect} onEdit={handleEdit} {teamSlug} />
+    <ReplyDropdownContents
+      {reply}
+      isSubReply
+      {onReplySelect}
+      onDelete={() => (deleteDialogOpen = true)}
+      onEdit={handleEdit}
+      {teamSlug}
+    />
   {/if}
 </DropdownContextMenu.Root>

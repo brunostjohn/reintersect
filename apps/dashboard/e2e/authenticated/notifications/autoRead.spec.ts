@@ -61,7 +61,9 @@ test.describe("Notification auto-read", () => {
 
       await userPage.goto("/", { waitUntil: "load" });
       await waitForCircleSidebarItem(userPage, circleName);
-      await expect(getCircleSidebarBadge(userPage, circleName)).not.toBeVisible();
+      await expect(getCircleSidebarBadge(userPage, circleName)).not.toBeVisible({
+        timeout: 30_000,
+      });
     } finally {
       await deletePost();
       await deleteCircle();

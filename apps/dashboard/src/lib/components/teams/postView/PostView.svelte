@@ -17,6 +17,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
+  import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
@@ -126,6 +127,7 @@
   const isEditing = $derived(editDrafts.has(contentEditKey));
   const isOwnPost = $derived(post.author?.user?.id === auth.userId);
   const presence = usePostPresence(() => post.id, { viewing: true });
+  let deleteDialogOpen = $state(false);
 
   const handleEdit = () => {
     editDrafts.start(titleEditKey, post.title as unknown as JSONContent);
@@ -159,6 +161,15 @@
 <div
   class="mx-auto flex max-w-screen-xl flex-col gap-6 p-4 pb-3 pt-4 sm:p-6 sm:pb-3 lg:p-8 lg:pb-3 lg:pt-4"
 >
+  {#if deleteDialogOpen}
+    <DeletePostDialog
+      bind:open={deleteDialogOpen}
+      postId={post.id}
+      {teamSlug}
+      redirectToCircleAfterDelete
+    />
+  {/if}
+
   <DropdownContextMenu.Root exclusive>
     <DropdownContextMenu.Area disabled={isEditing} shouldOpen={shouldOpenRichContentContextMenu}>
       <div class="flex flex-col gap-6">
@@ -212,7 +223,7 @@
     <PostPreviewDropdownActions
       {post}
       {teamSlug}
-      redirectToCircleAfterDelete
+      onDelete={() => (deleteDialogOpen = true)}
       onEdit={isOwnPost ? handleEdit : undefined}
     />
   </DropdownContextMenu.Root>
