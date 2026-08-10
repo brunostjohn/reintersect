@@ -16,12 +16,15 @@ const toastMock = vi.hoisted(() => ({ error: vi.fn() }));
 
 vi.mock("@reintersect/zero", () => ({
   mutators: { comment: { subscribeThread: subscriptionMock.subscribeThread } },
-  queries: { posts: { isSubscribedToComment: vi.fn() } },
 }));
 
 vi.mock("svelte-sonner", () => ({ toast: toastMock }));
 
-vi.mock("$lib/components/zero", async () => {
+vi.mock("$lib/components/zero", () => ({
+  useZero: () => ({ mutate: subscriptionMock.mutate }),
+}));
+
+vi.mock("$lib/components/teams/postView/commentSubscriptionState.svelte", async () => {
   const { fromStore, writable } = await import("svelte/store");
   const queryState = writable<SubscriptionState>({ receiveNotifications: false });
   const reactiveQueryState = fromStore(queryState);
@@ -29,11 +32,9 @@ vi.mock("$lib/components/zero", async () => {
   subscriptionMock.setQueryState = queryState.set;
 
   return {
-    useZero: () => ({ mutate: subscriptionMock.mutate }),
-    useZeroQuery: () => ({
-      get current() {
-        return { receiveNotifications: reactiveQueryState.current.receiveNotifications };
-      },
+    useCommentSubscriptionState: () => ({
+      isSubscribedToThread: (commentId: string) =>
+        commentId === "comment-id" && reactiveQueryState.current.receiveNotifications,
     }),
   };
 });

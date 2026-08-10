@@ -1,8 +1,9 @@
 import type { MutatorResultDetails } from "@reintersect/database/zero";
 import { createId } from "@paralleldrive/cuid2";
-import { mutators, queries, type Schema } from "@reintersect/zero";
+import { mutators, type Schema } from "@reintersect/zero";
 import { toast } from "svelte-sonner";
-import { useZero, useZeroQuery, type Z } from "$lib/components/zero";
+import { useCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
+import { useZero, type Z } from "$lib/components/zero";
 import { dev, invariant } from "$lib/utils";
 
 interface UseCommentSubscriptionOptions {
@@ -20,16 +21,14 @@ class CommentSubscriptionStore {
   #commentId;
   #hasBeenSubscribed = $state(false);
   #z: Z<Schema>;
-  #subscriptionQuery;
+  #subscriptionState;
 
   constructor(options: () => UseCommentSubscriptionOptions) {
     this.#z = useZero();
+    this.#subscriptionState = useCommentSubscriptionState();
     this.#commentId = $derived(options().commentId);
     invariant(this.#commentId, "Comment ID is required");
 
-    this.#subscriptionQuery = useZeroQuery(() =>
-      queries.posts.isSubscribedToComment({ commentId: this.#commentId }),
-    );
     this.#hasBeenSubscribed = this.isSubscribed;
 
     $effect(() => {
@@ -38,7 +37,7 @@ class CommentSubscriptionStore {
   }
 
   get isSubscribed() {
-    return this.#subscriptionQuery.current?.receiveNotifications ?? false;
+    return this.#subscriptionState?.isSubscribedToThread(this.#commentId) ?? false;
   }
 
   get hasBeenSubscribed() {

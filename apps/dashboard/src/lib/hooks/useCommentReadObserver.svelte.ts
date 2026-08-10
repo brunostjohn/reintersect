@@ -1,6 +1,7 @@
 import type { ConversationEventReply } from "$lib/components/teams/postView/types";
 import { mutators, queries } from "@reintersect/zero";
 import { IsInViewport } from "runed";
+import { useCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
 import { useZero, useZeroQuery } from "$lib/components/zero";
 import { invariant } from "$lib/utils";
 
@@ -8,11 +9,41 @@ type UseCommentReadObserverOptions =
   | { reply: ConversationEventReply; subreply?: undefined }
   | { subreply: ConversationEventReply; reply?: undefined };
 
+const subreplyWatermark = (subreply: ConversationEventReply) => {
+  const { repliesToId } = subreply;
+  invariant(repliesToId, "Subreply must have a repliesToId");
+  const subscriptionState = useCommentSubscriptionState();
+
+  return {
+    get lastSeenTime() {
+      return subscriptionState?.threadSubscriber(repliesToId)?.lastSeenSubreplyTime;
+    },
+    get complete() {
+      return subscriptionState?.complete === true;
+    },
+  };
+};
+
+const replyWatermark = (reply: ConversationEventReply) => {
+  const subscriptionQuery = useZeroQuery(() =>
+    queries.posts.isSubscribed({ postId: reply.postId }),
+  );
+
+  return {
+    get lastSeenTime() {
+      return subscriptionQuery.current?.lastSeenReplyTime;
+    },
+    get complete() {
+      return subscriptionQuery.details?.type === "complete";
+    },
+  };
+};
+
 class CommentReadObserverStore {
   #z = useZero();
-  #isSubscribed;
   #inViewport: IsInViewport | null = null;
   #lastSeenTime;
+  #watermarkComplete;
 
   /**
    * Bindable target element - use with bind:this={hook.target}
@@ -28,36 +59,21 @@ class CommentReadObserverStore {
   #markedAsRead = $state(false);
 
   #comment: ConversationEventReply;
-  #isSubreply: boolean;
 
   constructor(getOptions: () => UseCommentReadObserverOptions) {
     const opts = getOptions();
     if (opts.subreply) {
       this.#comment = opts.subreply;
-      this.#isSubreply = true;
-
-      const { repliesToId } = opts.subreply;
-      invariant(repliesToId, "Subreply must have a repliesToId");
-      this.#isSubscribed = useZeroQuery(() =>
-        queries.posts.isSubscribedToComment({ commentId: repliesToId }),
-      );
     } else {
       this.#comment = opts.reply;
-      this.#isSubreply = false;
-
-      this.#isSubscribed = useZeroQuery(() =>
-        queries.posts.isSubscribed({ postId: opts.reply.postId }),
-      );
     }
-    this.#lastSeenTime = $derived(
-      this.#isSubreply
-        ? (this.#isSubscribed?.current as { lastSeenSubreplyTime?: number })?.lastSeenSubreplyTime
-        : (this.#isSubscribed?.current as { lastSeenReplyTime?: number })?.lastSeenReplyTime,
-    );
+
+    const watermark = opts.subreply ? subreplyWatermark(opts.subreply) : replyWatermark(opts.reply);
+    this.#lastSeenTime = $derived(watermark.lastSeenTime);
+    this.#watermarkComplete = $derived(watermark.complete);
 
     $effect(() => {
-      // Wait for the subscription query to finish loading (complete), not just for data to exist
-      if (this.#isSubscribed?.details?.type !== "complete") {
+      if (!this.#watermarkComplete) {
         return;
       }
       if (this.#loaded) return;

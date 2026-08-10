@@ -235,6 +235,8 @@ Example usage:
 
   export const getItems = () => q.current as TRow;
 
+  export const getDetails = () => q.details;
+
   const itemCount = $derived((q.current as TRow[])?.length ?? 0);
   const hasMoreItems = $derived(totalCount === undefined || itemCount < totalCount);
   const fetchAtItem = $derived(

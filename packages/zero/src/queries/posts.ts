@@ -31,19 +31,7 @@ export const postQueries = {
         .related("teamMember", (q) => q.where("memberId", "=", ctx.memberId).one())
         .one(),
   ),
-  isSubscribedToComment: defineQuery(
-    Schema.Struct({
-      commentId: Schema.String,
-    }),
-    ({ args: { commentId }, ctx }) =>
-      builder.teamMessageBoardPostCommentThreadSubscriber
-        .where("commentId", "=", commentId)
-        .whereExists("teamMember", (q) => q.where("memberId", "=", ctx.memberId), { scalar: true })
-        .related("teamMember", (q) => q.where("memberId", "=", ctx.memberId).one())
-        .one(),
-  ),
 };
 
 export type ThisPostResult = QueryResultType<typeof postQueries.thisPost>;
 export type IsSubscribedResult = QueryResultType<typeof postQueries.isSubscribed>;
-export type IsSubscribedToCommentResult = QueryResultType<typeof postQueries.isSubscribedToComment>;

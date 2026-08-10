@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
+  import type { ConversationEvent } from "$lib/components/teams/postView/types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { createId } from "@paralleldrive/cuid2";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
@@ -21,13 +22,14 @@
   import Author from "$lib/components/teams/postView/Author.svelte";
   import ConversationEventRow from "$lib/components/teams/postView/ConversationEventRow.svelte";
   import CreateNewPostReply from "$lib/components/teams/postView/CreateNewPostReply.svelte";
+  import { provideCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
   import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
   import Header from "$lib/components/teams/postView/Header.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
-  import { useZero, ZeroVirtualizer } from "$lib/components/zero";
+  import { useZero, ZeroVirtualizer, type ZeroVirtualizerRef } from "$lib/components/zero";
   import { usePostPresence } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
@@ -43,6 +45,13 @@
   const auth = useAuthContext();
 
   provideThreadComposerState();
+
+  let virtualizer = $state<ZeroVirtualizerRef>();
+
+  provideCommentSubscriptionState(() => ({
+    events: (virtualizer?.getItems() as ConversationEvent[] | undefined) ?? [],
+    complete: virtualizer?.getDetails()?.type === "complete",
+  }));
 
   const isSubscribed = $derived(
     post.subscribers?.teamMember?.memberId === auth.memberId &&
@@ -170,6 +179,7 @@
 </div>
 
 <ZeroVirtualizer
+  bind:this={virtualizer}
   scrollRef="mainContent"
   dir="forward"
   getSingleQuery={(id) => queries.events.conversationEventById({ id })}
