@@ -189,6 +189,45 @@ describe("FallbackNotificationStream", () => {
     expect(mocks.wakeUp).toHaveBeenCalledTimes(2);
   });
 
+  it("shows a focused ephemeral stream event while push is subscribed", async () => {
+    mocks.focus = true;
+    mocks.pushSubscribed = true;
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent({ ...delivery, data: { ephemeral: true } });
+
+    expect(mocks.toast).toHaveBeenCalledOnce();
+    expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.wakeUp).toHaveBeenCalledOnce();
+  });
+
+  it("leaves an unfocused ephemeral stream event to push delivery", async () => {
+    mocks.pushSubscribed = true;
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent({ ...delivery, data: { ephemeral: true } });
+
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.wakeUp).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a focused idle ephemeral stream event to push delivery", async () => {
+    mocks.focus = true;
+    mocks.idle = true;
+    mocks.pushSubscribed = true;
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent({ ...delivery, data: { ephemeral: true } });
+
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.wakeUp).toHaveBeenCalledOnce();
+  });
+
   it("shows an in-app toast in an active focused tab", async () => {
     mocks.focus = true;
     render(FallbackNotificationStream);

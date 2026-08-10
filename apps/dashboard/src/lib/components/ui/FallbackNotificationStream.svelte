@@ -82,13 +82,12 @@
     }
   };
 
-  // Subscribed clients are served by the service worker: while focused the
-  // worker is hushed and the live unread UI is the notification. The stream
-  // only displays for fallback clients (ToDesktop, no push permission).
   const handleNotification = (delivery: NotificationDelivery) => {
     z.wakeUp();
 
-    if (pushNotifications.isSubscribed) return;
+    const shouldDisplayEphemeralFromStream =
+      isEphemeralNotificationData(delivery.data) && focus.value && !realtimeActivity.isUserIdle;
+    if (pushNotifications.isSubscribed && !shouldDisplayEphemeralFromStream) return;
 
     if (focus.value && !realtimeActivity.isUserIdle) {
       if (!notificationReadContext.isReading(delivery.readKeys)) {

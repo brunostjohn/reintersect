@@ -79,6 +79,11 @@ Never ordinary-JSON the outer envelope and never convert `data` into a serialize
 envelope SuperJSON preserves Prisma `Date` values. The service worker reads `event.data.text()`,
 SuperJSON-parses the envelope, and validates the decoded payload.
 
+The local notification stream still carries ephemeral deliveries. A focused, active subscribed
+dashboard displays them from the stream because its focused-presence lease suppresses Web Push and
+there is no durable row for Zero to reveal. An unfocused or idle subscribed dashboard leaves their
+display to the service worker so the stream and Web Push do not show duplicates.
+
 Keep the serialized plaintext at or below 3,993 UTF-8 bytes. Preserve the complete durable row and
 Redis realtime envelope; only the Web Push projection may be shortened. Measure the actual
 SuperJSON envelope, truncate `body` at Unicode code-point boundaries with an ellipsis, then
