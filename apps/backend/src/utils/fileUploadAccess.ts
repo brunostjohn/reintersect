@@ -1,61 +1,80 @@
-import { PrismaService } from "@reintersect/database";
+import { type FileUpload, PrismaService } from "@reintersect/database";
 import { GenericError, NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
-import { Effect } from "effect";
+import { Effect, Match } from "effect";
+
+type FileLocationAccessPolicy =
+  | { readonly kind: "live" }
+  | { readonly kind: "member"; readonly memberId: string };
+
+interface FileLocationAccessOptions {
+  readonly file: Pick<FileUpload, "locationId" | "memberId" | "uploadLocation">;
+  readonly policy: FileLocationAccessPolicy;
+}
+
+interface LocationAccessOptions {
+  readonly id: string;
+  readonly policy: FileLocationAccessPolicy;
+}
 
 const hasAccessToMessage = Effect.fn("files.hasAccessToMessage")(function* ({
   id,
-  memberId,
-}: {
-  id: string;
-  memberId: string;
-}) {
+  policy,
+}: LocationAccessOptions) {
   const db = yield* PrismaService;
-  yield* db.memberChatMessage
-    .findFirst({
-      where: {
-        id: id,
-        OR: [{ fromMemberId: memberId }, { toMemberId: memberId }],
-      },
-    })
-    .pipe(
-      Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
-      Effect.mapError(() => new GenericError({ message: "Internal server error" })),
-      Effect.filterOrFail(
-        (message) => !!message,
-        () => new NotFoundError({ message: "Message not found, or you don't have access to it" }),
-      ),
-    );
+
+  const message = yield* Match.value(policy).pipe(
+    Match.when({ kind: "live" }, () => db.memberChatMessage.findFirst({ where: { id } })),
+    Match.when({ kind: "member" }, ({ memberId }) =>
+      db.memberChatMessage.findFirst({
+        where: {
+          id,
+          OR: [{ fromMemberId: memberId }, { toMemberId: memberId }],
+        },
+      }),
+    ),
+    Match.exhaustive,
+    Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
+    Effect.mapError(() => new GenericError({ message: "Internal server error" })),
+  );
+
+  yield* Effect.fromNullable(message).pipe(
+    Effect.mapError(
+      () => new NotFoundError({ message: "Message not found, or you don't have access to it" }),
+    ),
+  );
 
   return true;
 });
 
 const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({
   id,
-  memberId,
-}: {
-  id: string;
-  memberId: string;
-}) {
+  policy,
+}: LocationAccessOptions) {
   const db = yield* PrismaService;
+
   const post = yield* db.teamMessageBoardPost
     .findFirst({
-      where: { id: id },
-      include: { team: true },
+      where: { id },
+      select: { teamId: true },
     })
     .pipe(
       Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
       Effect.mapError(() => new GenericError({ message: "Internal server error" })),
-      Effect.filterOrFail(
-        (p) => !!p,
-        () => new NotFoundError({ message: "Post not found, or you don't have access to it" }),
+      Effect.flatMap(Effect.fromNullable),
+      Effect.catchTag("NoSuchElementException", () =>
+        Effect.fail(
+          new NotFoundError({ message: "Post not found, or you don't have access to it" }),
+        ),
       ),
     );
+
+  if (policy.kind === "live") return true;
 
   yield* db.teamMember
     .findFirst({
       where: {
         teamId: post.teamId,
-        memberId: memberId,
+        memberId: policy.memberId,
         disabled: false,
       },
     })
@@ -73,33 +92,53 @@ const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({
 
 const hasAccessToComment = Effect.fn("files.hasAccessToComment")(function* ({
   id,
-  memberId,
-}: {
-  id: string;
-  memberId: string;
-}) {
+  policy,
+}: LocationAccessOptions) {
   const db = yield* PrismaService;
+
   const comment = yield* db.teamMessageBoardPostComment
     .findFirst({
-      where: { id: id },
+      where: { id },
+      select: { postId: true },
     })
     .pipe(
       Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
       Effect.mapError(() => new GenericError({ message: "Internal server error" })),
-      Effect.filterOrFail(
-        (c) => !!c,
-        () => new NotFoundError({ message: "Comment not found, or you don't have access to it" }),
+      Effect.flatMap(Effect.fromNullable),
+      Effect.catchTag("NoSuchElementException", () =>
+        Effect.fail(
+          new NotFoundError({ message: "Comment not found, or you don't have access to it" }),
+        ),
       ),
     );
 
-  return yield* hasAccessToPost({ id: comment.postId, memberId });
+  if (policy.kind === "live") return true;
+
+  return yield* hasAccessToPost({ id: comment.postId, policy });
 });
 
-const accessCheckFunctions = {
-  Message: hasAccessToMessage,
-  Post: hasAccessToPost,
-  Comment: hasAccessToComment,
-};
+export const assertFileLocationAccess = Effect.fn("files.assertFileLocationAccess")(function* ({
+  file,
+  policy,
+}: FileLocationAccessOptions) {
+  const { locationId, uploadLocation } = file;
+
+  if (uploadLocation === null && locationId === null) {
+    if (policy.kind === "member" && file.memberId === policy.memberId) return true;
+
+    return yield* new NotFoundError({ message: "File not found" });
+  }
+  if (uploadLocation === null || locationId === null) {
+    return yield* new NotFoundError({ message: "File not found" });
+  }
+
+  return yield* Match.value(uploadLocation).pipe(
+    Match.when("Message", () => hasAccessToMessage({ id: locationId, policy })),
+    Match.when("Post", () => hasAccessToPost({ id: locationId, policy })),
+    Match.when("Comment", () => hasAccessToComment({ id: locationId, policy })),
+    Match.exhaustive,
+  );
+});
 
 export const hasAccessToFile = Effect.fn("files.hasAccessToFile")(function* ({
   fileId,
@@ -109,9 +148,10 @@ export const hasAccessToFile = Effect.fn("files.hasAccessToFile")(function* ({
   memberId: string;
 }) {
   const db = yield* PrismaService;
+
   const file = yield* db.fileUpload
     .findUnique({
-      where: { id: fileId },
+      where: { id: fileId, status: "Uploaded" },
     })
     .pipe(
       Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
@@ -128,23 +168,5 @@ export const hasAccessToFile = Effect.fn("files.hasAccessToFile")(function* ({
     "file.upload_location": file.uploadLocation ?? "unassociated",
   });
 
-  if (file.status !== "Uploaded") {
-    return yield* new NotFoundError({ message: "File not found" });
-  }
-
-  if (file.uploadLocation === null || file.locationId === null) {
-    // Users can access their own uploads prior to associating them with a location
-    // this is to allow users to view thier own images, and download attached files prior to posting
-    if (file.memberId === memberId) {
-      return yield* Effect.succeed(true);
-    }
-    return yield* new NotFoundError({ message: "File not found" });
-  }
-
-  if (!(file.uploadLocation in accessCheckFunctions)) {
-    yield* Effect.annotateCurrentSpan({ error_cause: "Invalid upload location" });
-    return yield* new GenericError({ message: "Internal server error" });
-  }
-
-  return yield* accessCheckFunctions[file.uploadLocation]({ id: file.locationId, memberId });
+  return yield* assertFileLocationAccess({ file, policy: { kind: "member", memberId } });
 });

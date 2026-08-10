@@ -5,7 +5,7 @@ import { Duration, Effect, Option } from "effect";
 import { assertCurrentBillableSubscriptionRow } from "#billing/currentBillableSubscription";
 import { DbError } from "#errors/index";
 import { FILE_BANDWIDTH_LIMIT, fileBandwidthKey } from "#utils/fileBandwidth";
-import { hasAccessToFile } from "#utils/fileUploadAccess";
+import { assertFileLocationAccess } from "#utils/fileUploadAccess";
 
 export { FILE_BANDWIDTH_LIMIT as FILE_DOWNLOAD_RATE_LIMIT } from "#utils/fileBandwidth";
 
@@ -55,12 +55,6 @@ interface ApplyFileDownloadPolicyOptions {
   requireLocationAccess: boolean;
 }
 
-/**
- * Direct downloads and link creation retain the file's location-level access policy. Explicitly
- * shared links only require active workspace membership, which is established by the caller.
- * Authorization runs before bandwidth is charged so denied requests cannot consume another
- * member's quota.
- */
 const applyFileDownloadPolicy = Effect.fn("files.applyFileDownloadPolicy")(function* ({
   file,
   memberId,
@@ -68,9 +62,10 @@ const applyFileDownloadPolicy = Effect.fn("files.applyFileDownloadPolicy")(funct
 }: ApplyFileDownloadPolicyOptions) {
   const ratelimiter = yield* RateLimiter.RateLimiter;
 
-  if (requireLocationAccess) {
-    yield* hasAccessToFile({ fileId: file.id, memberId });
-  }
+  yield* Effect.if(requireLocationAccess, {
+    onTrue: () => assertFileLocationAccess({ file, policy: { kind: "member", memberId } }),
+    onFalse: () => assertFileLocationAccess({ file, policy: { kind: "live" } }),
+  });
 
   yield* ratelimiter
     .consume({

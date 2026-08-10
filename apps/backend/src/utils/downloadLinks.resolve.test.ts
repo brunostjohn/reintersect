@@ -61,6 +61,37 @@ describe("resolveDownloadLink", () => {
   );
 
   it.effect(
+    "returns the same expired error for an unassociated upload",
+    Effect.fn(function* () {
+      const file = yield* createFileUpload();
+      const shareId = yield* storeLinkForFile(file.id);
+
+      const error = yield* resolveDownloadLink({ shareId, userId: FABIA_USER_ID }).pipe(
+        Effect.flip,
+      );
+
+      expectExpired(error);
+    }, Effect.provide(createTestLayer())),
+  );
+
+  it.effect(
+    "returns the same expired error when the file's Post is deleted",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const postId = testPostId(1);
+      const file = yield* createFileUpload({ uploadLocation: "Post", locationId: postId });
+      const shareId = yield* storeLinkForFile(file.id);
+
+      yield* db.teamMessageBoardPost.delete({ where: { id: postId } });
+      const error = yield* resolveDownloadLink({ shareId, userId: FABIA_USER_ID }).pipe(
+        Effect.flip,
+      );
+
+      expectExpired(error);
+    }, Effect.provide(createTestLayer())),
+  );
+
+  it.effect(
     "returns the same expired error for a pruned file",
     Effect.fn(function* () {
       const db = yield* PrismaService;
@@ -80,7 +111,11 @@ describe("resolveDownloadLink", () => {
     "returns the same expired error when the file workspace is unpaid",
     Effect.fn(function* () {
       const db = yield* PrismaService;
-      const file = yield* createFileUpload({ memberId: FABIA_MEMBER_ID });
+      const file = yield* createFileUpload({
+        memberId: FABIA_MEMBER_ID,
+        uploadLocation: "Post",
+        locationId: testPostId(0),
+      });
       const shareId = yield* storeLinkForFile(file.id);
 
       yield* db.subscription.updateMany({
@@ -100,7 +135,11 @@ describe("resolveDownloadLink", () => {
     "does not charge bandwidth until after access is authorized",
     Effect.fn(function* () {
       const db = yield* PrismaService;
-      const file = yield* createFileUpload({ fileSize: FILE_DOWNLOAD_RATE_LIMIT });
+      const file = yield* createFileUpload({
+        fileSize: FILE_DOWNLOAD_RATE_LIMIT,
+        uploadLocation: "Post",
+        locationId: testPostId(0),
+      });
       const shareId = yield* storeLinkForFile(file.id);
       const outsiderUserId = createId();
       const outsiderOrganizationId = createId();
@@ -153,6 +192,8 @@ describe("resolveDownloadLink", () => {
       const file = yield* createFileUpload({
         fileSize: FILE_DOWNLOAD_RATE_LIMIT,
         memberId: FABIA_MEMBER_ID,
+        uploadLocation: "Post",
+        locationId: testPostId(0),
       });
       const shareId = yield* storeLinkForFile(file.id);
 
