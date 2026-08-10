@@ -55,6 +55,7 @@
   bind:unread={unreadStore.current}
 />
 <ZeroVirtualizer
+  listContextParams={{ archived: archivedStore.current, unread: unreadStore.current }}
   getSingleQuery={(id) => queries.notifications.byId({ id })}
   toStartRow={(notification) => notification}
   getPageQuery={(limit, start, dir) =>

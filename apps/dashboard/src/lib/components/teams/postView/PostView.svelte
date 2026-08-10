@@ -185,6 +185,7 @@
   bind:this={virtualizer}
   scrollRef="mainContent"
   dir="forward"
+  listContextParams={{ postId: post.id }}
   getSingleQuery={(id) => queries.events.conversationEventById({ id })}
   toStartRow={(row) => row}
   getPageQuery={(limit, start, dir) =>

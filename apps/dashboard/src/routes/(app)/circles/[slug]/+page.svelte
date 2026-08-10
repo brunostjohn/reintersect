@@ -32,6 +32,7 @@
 <div class="flex flex-col md:mt-6">
   <ZeroVirtualizer
     scrollRef="mainContent"
+    listContextParams={{ circleSlug: data.slug }}
     getSingleQuery={(id) => queries.events.circleEventById({ circleSlug: data.slug, id })}
     toStartRow={(row) => row}
     getPageQuery={(limit, start, dir) =>
