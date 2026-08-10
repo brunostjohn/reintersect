@@ -575,6 +575,7 @@ export const seed = async (db: PrismaClient) => {
 
   const authors = [brunoMember.id, fabiaMember.id, austinMember.id];
   const commentIds: string[] = [];
+  const topLevelCommentIds: string[] = [];
   let cumulativeTime = 0;
 
   const commentData = [];
@@ -592,8 +593,8 @@ export const seed = async (db: PrismaClient) => {
       // Pick a random previous comment to reply to (biased towards more recent comments)
       const replyRandom = seededRandom(i * 11 + 3);
       // Use exponential distribution to favor more recent comments
-      const replyIndex = Math.floor(replyRandom ** 2 * commentIds.length);
-      repliesToId = commentIds[Math.min(replyIndex, commentIds.length - 1)];
+      const replyIndex = Math.floor(replyRandom ** 2 * topLevelCommentIds.length);
+      repliesToId = topLevelCommentIds[Math.min(replyIndex, topLevelCommentIds.length - 1)];
     }
 
     commentData.push({
@@ -622,6 +623,9 @@ export const seed = async (db: PrismaClient) => {
     });
 
     commentIds.push(commentId);
+    if (repliesToId === null) {
+      topLevelCommentIds.push(commentId);
+    }
   }
 
   await db.teamMessageBoardPostComment.createMany({ data: commentData });
