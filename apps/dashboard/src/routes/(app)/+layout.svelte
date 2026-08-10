@@ -23,7 +23,7 @@
   import SettingsMobileHeader from "$lib/components/ui/settings/SettingsMobileHeader.svelte";
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
   import { ZeroInit } from "$lib/components/zero";
-  import { DevToolsScreen } from "$lib/devtools";
+  import DevToolsLoader from "$lib/devtools/DevToolsLoader.svelte";
   import { useIsDesktop } from "$lib/hooks";
   import { SendKeyPreferencesProvider } from "$lib/preferences";
   import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
@@ -33,7 +33,6 @@
   import { setActiveCircleContext } from "$lib/stores/activeCircle.svelte";
   import { setAppShellContext } from "$lib/stores/appShell.svelte";
   import { setIdleContext } from "$lib/stores/idle.svelte";
-  import { dev } from "$lib/utils";
   import ErrorBoundary from "./ErrorBoundary.svelte";
 
   interface Props {
@@ -90,9 +89,7 @@
     <PushNotificationsProvider>
       <ZeroInit>
         <TipTapContextProvider>
-          {#if dev && !import.meta.env.VITE_PLAYWRIGHT}
-            <DevToolsScreen />
-          {/if}
+          <DevToolsLoader screen />
           <TitleGuy />
           <Intercom />
           <FeatureBase />

@@ -18,6 +18,7 @@ export const FABIA_USER_ID = "cip2h67zdjue6z1hpm229ilo";
 export const AUSTIN_USER_ID = "cmao5w8gb0000slryuzgzh5fi";
 
 export const REINTERSECT_ORG_ID = "cmanzrqqm0000slrsjhj9jy3h";
+export const SANDBOX_ORG_ID = "tz4a98xxat96iws9zmbrgj3a";
 
 export const BRUNO_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb2";
 export const BRUNO_RE_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb4";
@@ -186,6 +187,53 @@ export const seed = async (db: PrismaClient) => {
       subtitle: "CTO / Co-founder",
       role: "owner",
     },
+  });
+
+  const sandbox = await db.organization.create({
+    data: {
+      id: SANDBOX_ORG_ID,
+      name: "Sandbox",
+      slug: "sandbox",
+      stripeCustomerId: "cus_dev_sandbox",
+    },
+  });
+
+  await db.subscription.create({
+    data: {
+      plan: "cartographer",
+      referenceId: sandbox.id,
+      stripeCustomerId: "cus_dev_sandbox",
+      stripeSubscriptionId: "sub_dev_sandbox",
+      status: "active",
+      periodStart: new Date("2026-01-18T00:00:00.000Z"),
+      periodEnd: new Date("2027-01-18T00:00:00.000Z"),
+      cancelAtPeriodEnd: false,
+      seats: testUserIds.length + 4,
+    },
+  });
+
+  const sandboxMembers = await db.member.createManyAndReturn({
+    data: [...testUserIds, bruno.id, brunoRe.id, fabia.id, austin.id].map((userId) => ({
+      organizationId: sandbox.id,
+      userId,
+      role: userId === bruno.id ? "owner" : "member",
+    })),
+  });
+
+  await db.notification.createMany({
+    data: sandboxMembers.map((member) => ({
+      id: `sandbox-unread-${member.id}`,
+      memberId: member.id,
+      subject: "Welcome to your Sandbox",
+      body: "This unread notification makes cross-workspace badge testing available immediately.",
+      deliveredAt: [],
+      tags: ["development"],
+      deleteKeys: [],
+      readKeys: [],
+      data: { seeded: true },
+      redirectUrl: "/",
+      notificationType: "development-seed",
+    })),
   });
 
   await db.team.create({

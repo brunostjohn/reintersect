@@ -18,8 +18,7 @@
     Head,
     UpdatePlease,
   } from "$lib/components";
-  import { DevToolsScreen, DevToolsTrigger } from "$lib/devtools";
-  import { dev } from "$lib/utils";
+  import DevToolsLoader from "$lib/devtools/DevToolsLoader.svelte";
   import { createQueryClients, posthog } from "$lib";
 
   const { children }: LayoutProps = $props();
@@ -53,14 +52,10 @@
       <QueryClientProvider client={queryClient}>
         <RegistryProvider>
           {@render children()}
-          {#if dev && !import.meta.env.VITE_PLAYWRIGHT}
-            <DevToolsTrigger />
-
-            {#if !page.route.id?.startsWith("/(app)")}
-              <DevToolsScreen />
-            {/if}
-          <!-- <SvelteQueryDevtools buttonPosition="bottom-right" /> -->
-          {/if}
+          <DevToolsLoader
+            trigger
+            screen={page.route.id !== null && !page.route.id.startsWith("/(app)")}
+          />
         </RegistryProvider>
       </QueryClientProvider>
     </HotkeysProvider>

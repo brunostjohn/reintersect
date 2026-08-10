@@ -7,9 +7,17 @@
   import LogoOnly from "$lib/components/LogoOnly.svelte";
   import { devToolsStore } from "$lib/devtools/devToolsStore.svelte";
   import MessagesDevToolsPanel from "$lib/devtools/MessagesDevToolsPanel.svelte";
+  import NotificationsDevToolsPanel from "$lib/devtools/NotificationsDevToolsPanel.svelte";
   import TanstackDevToolsPanel from "$lib/devtools/TanstackDevToolsPanel.svelte";
   import TypingIndicatorsDevToolsPanel from "$lib/devtools/TypingIndicatorsDevToolsPanel.svelte";
   import ZeroDevTools from "$lib/devtools/ZeroDevTools.svelte";
+
+  interface ToolOption {
+    label: string;
+    component: Component;
+    condition?: () => boolean;
+    conditionFailedMessage?: string;
+  }
 
   const TOOLS_OPTIONS = {
     tanstack: {
@@ -21,6 +29,12 @@
       component: MessagesDevToolsPanel,
       condition: () => page.route.id?.startsWith("/(app)/people/[id]") ?? false,
       conditionFailedMessage: "This tool is only available on the people page",
+    },
+    notifications: {
+      label: "Notifications",
+      component: NotificationsDevToolsPanel,
+      condition: () => page.route.id?.startsWith("/(app)") ?? false,
+      conditionFailedMessage: "This tool is only available on the app group",
     },
     typingIndicators: {
       label: "Typing indicators",
@@ -34,15 +48,7 @@
       condition: () => page.route.id?.startsWith("/(app)") ?? false,
       conditionFailedMessage: "This tool is only available on the app group",
     },
-  } as Record<
-    string,
-    {
-      label: string;
-      component: Component;
-      condition?: () => boolean;
-      conditionFailedMessage?: string;
-    }
-  >;
+  } satisfies Record<string, ToolOption>;
 
   let containerRef = $state<HTMLDivElement | null>(null);
 
@@ -96,7 +102,12 @@
     },
   );
 
-  const SelectedToolComponent = $derived(TOOLS_OPTIONS[selectedTool.current].component);
+  const selectedToolKey = $derived(
+    Object.hasOwn(TOOLS_OPTIONS, selectedTool.current) ? selectedTool.current : "tanstack",
+  );
+  const selectedToolOption = $derived(TOOLS_OPTIONS[selectedToolKey]);
+  const SelectedToolComponent = $derived(selectedToolOption.component);
+  const selectedToolAvailable = $derived(selectedToolOption.condition?.() ?? true);
 </script>
 
 {#if devToolsStore.open}
@@ -130,7 +141,7 @@
                   !disabled && "hover:bg-muted",
                   disabled && "cursor-not-allowed opacity-50"
                 )}
-                class:bg-muted={selectedTool.current === key}
+                class:bg-muted={selectedToolKey === key}
                 onclick={() => (selectedTool.current = key)}
                 disabled={disabled ?? false}
               >
@@ -160,7 +171,13 @@
         >
           <X class="size-4" />
         </button>
-        <SelectedToolComponent />
+        {#if selectedToolAvailable}
+          <SelectedToolComponent />
+        {:else}
+          <p class="p-4 text-sm text-muted-foreground">
+            {selectedToolOption.conditionFailedMessage}
+          </p>
+        {/if}
       </div>
     </div>
   </div>
