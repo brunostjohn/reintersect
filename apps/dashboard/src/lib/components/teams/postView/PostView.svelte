@@ -286,7 +286,7 @@
   count={post.eventCount || undefined}
   itemSize={180}
   overscan={10}
-  class="spacer-tiles-reply"
+  class="spacer-tiles-reply mx-auto max-w-screen-xl"
 >
   {#snippet children(event, _index, _previousEvent, nextEvent)}
     <ConversationEventRow {event} {nextEvent} {teamSlug} />
