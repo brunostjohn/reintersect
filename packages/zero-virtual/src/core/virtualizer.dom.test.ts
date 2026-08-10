@@ -1330,6 +1330,99 @@ describe('measured-height ledger', () => {
   });
 });
 
+describe('ledger persistence', () => {
+  test('a restored ledger reproduces exact geometry with no scroll write', () => {
+    useCooldownTimers();
+    const states: ScrollHistoryState<TestRow>[] = [];
+    const h = harness({
+      rowCount: 500,
+      options: {
+        count: 500,
+        onScrollStateChange: state => states.push(state),
+      },
+    });
+    for (let i = 0; i < 500; i++) h.setRowHeight(`r${i}`, 50);
+    h.settle();
+    h.userScroll(4600);
+    h.settle();
+    h.tick();
+    vi.advanceTimersByTime(300);
+
+    const saved = states.at(-1);
+    expect(saved?.ledger).toBeDefined();
+    expect(saved?.ledger?.heights.length).toBeGreaterThan(0);
+    const savedScrollTop = saved?.scrollTop ?? 0;
+    const savedScrollHeight = h.scroller.scrollHeight;
+    h.destroy();
+
+    const restored = harness({
+      rowCount: 500,
+      options: {count: 500, scrollState: saved},
+    });
+    for (let i = 0; i < 500; i++) restored.setRowHeight(`r${i}`, 50);
+    restored.tick();
+
+    expect(restored.scroller.scrollTop).toBe(savedScrollTop);
+    expect(restored.scroller.scrollHeight).toBe(savedScrollHeight);
+
+    const writes: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const anchorBefore = JSON.stringify(restored.core.getQueryInputs().anchor);
+      restored.tick();
+      if (vi.isFakeTimers()) vi.advanceTimersByTime(200);
+      if (restored.scroller.scrollTop !== savedScrollTop) {
+        writes.push(`tick ${i}: ${savedScrollTop} -> ${restored.scroller.scrollTop}`);
+        break;
+      }
+      if (JSON.stringify(restored.core.getQueryInputs().anchor) === anchorBefore) {
+        break;
+      }
+    }
+    expect(writes).toEqual([]);
+    expect(restored.scroller.scrollHeight).toBe(savedScrollHeight);
+  });
+
+  test('a stale restored entry heals by re-measure on revisit', () => {
+    useCooldownTimers();
+    const states: ScrollHistoryState<TestRow>[] = [];
+    const h = harness({
+      rowCount: 500,
+      options: {count: 500, onScrollStateChange: state => states.push(state)},
+    });
+    for (let i = 0; i < 500; i++) h.setRowHeight(`r${i}`, 50);
+    h.settle();
+    h.userScroll(4600);
+    h.settle();
+    h.tick();
+    vi.advanceTimersByTime(300);
+    const saved = states.at(-1);
+    expect(saved?.ledger).toBeDefined();
+    h.destroy();
+
+    // The banked rows were edited while away: their real pitch is now 90.
+    const restored = harness({
+      rowCount: 500,
+      options: {count: 500, scrollState: saved},
+    });
+    for (let i = 0; i < 500; i++) restored.setRowHeight(`r${i}`, 90);
+    restored.tick();
+
+    restored.userScroll(0);
+    for (let i = 0; i < 30; i++) {
+      const anchorBefore = JSON.stringify(restored.core.getQueryInputs().anchor);
+      restored.tick();
+      if (vi.isFakeTimers()) vi.advanceTimersByTime(200);
+      if (JSON.stringify(restored.core.getQueryInputs().anchor) === anchorBefore) {
+        break;
+      }
+    }
+
+    expect(restored.core.getSnapshot().items[0].index).toBe(0);
+    expect(restored.rowTop('r0')).toBe(0);
+    expect(restored.rowTop('r2')).toBe(180);
+  });
+});
+
 describe('below-viewport window at the start of the list', () => {
   test('scrolling while the loaded rows sit below the viewport does not empty them', () => {
     // Fully-loaded-from-the-top list, complete and at the start.

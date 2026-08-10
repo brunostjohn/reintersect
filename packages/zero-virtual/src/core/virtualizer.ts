@@ -29,6 +29,7 @@ import type {
 const MIN_PAGE_SIZE = 50;
 
 const NUM_ROWS_FOR_LOADING_SKELETON = 1;
+const LEDGER_PERSIST_LIMIT = 150;
 const NEAR_EDGE_WINDOW_FRACTION = 0.3;
 
 // Debounce for persisting scroll state via onScrollStateChange.
@@ -393,6 +394,7 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
   #anchorAtBottom = false;
   #anchorViewportTop = 0;
   #permalinkRebased = false;
+  #ledgerSeeded = false;
   #lastNonEmptyRows: RowsSnapshot<TRow> | null = null;
   #rowHeights = new Map<string, number>();
   #bankedBefore = new Map<string, {px: number; label: number}>();
@@ -462,6 +464,7 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
     // Strict Mode's double construction — the constructor is pure).
     const eff = this.#effectiveScrollState();
     const {permalinkID, listContextParams} = options;
+    if (eff) this.#seedLedger(eff);
     this.#paging = eff
       ? restoredPagingState(eff, listContextParams)
       : permalinkID
@@ -863,8 +866,14 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
     if (prev.rowsEmpty) {
       // The wrapper routes empty-page recoveries as empty -> held-window
       // round trips; restoring the identical held snapshot must not discard
-      // the banks. Any other emergence from empty is a fresh space.
-      if (next !== this.#lastNonEmptyRows) this.#resetBanks();
+      // the banks — and neither must the first window after a restore, which
+      // the seeded ledger was placed there for. Any other emergence from
+      // empty is a fresh space.
+      if (this.#ledgerSeeded) {
+        this.#ledgerSeeded = false;
+      } else if (next !== this.#lastNonEmptyRows) {
+        this.#resetBanks();
+      }
       this.#lastNonEmptyRows = next;
       return;
     }
@@ -1797,6 +1806,7 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
         this.#anchorKey = null;
         this.#refreshAnchor();
       }
+      this.#seedLedger(eff);
       this.#setPaging(restoredPagingState(eff, listContextParams));
     } else if (permalinkID) {
       // Clicking an already-visible row just highlights it; a URL / deep-link
@@ -2365,7 +2375,69 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
       hasReachedStart: this.#paging.hasReachedStart,
       hasReachedEnd: this.#paging.hasReachedEnd,
       listContextParams,
+      ledger: this.#serializeLedger(),
     });
+  }
+
+  // Bounded ledger snapshot for persistence: the bank entries nearest the
+  // window carry the most restore value (they price the spacers the restored
+  // viewport actually sits between); far entries age out first.
+  #serializeLedger(): ScrollHistoryState<TStartRow>['ledger'] {
+    const rows = this.#rows;
+    const {getRowKey} = this.#options;
+    const heights: [string, number][] = [];
+    const end = rows.firstRowIndex + rows.rowsLength;
+    for (let i = rows.firstRowIndex; i < end; i++) {
+      const row = rows.rowAt(i);
+      if (row === undefined) continue;
+      const key = String(getRowKey(row));
+      const px = this.#rowHeights.get(key);
+      if (px !== undefined) heights.push([key, px]);
+    }
+    if (
+      this.#bankedBefore.size === 0 &&
+      this.#bankedAfter.size === 0 &&
+      heights.length === 0
+    ) {
+      return undefined;
+    }
+    const serialize = (
+      bank: Map<string, {px: number; label: number}>,
+      keep: 'highest' | 'lowest',
+    ) => {
+      const entries = [...bank].map(
+        ([key, entry]) => [key, entry.px, entry.label] as const,
+      );
+      entries.sort((a, b) => a[2] - b[2]);
+      return keep === 'highest'
+        ? entries.slice(-LEDGER_PERSIST_LIMIT)
+        : entries.slice(0, LEDGER_PERSIST_LIMIT);
+    };
+    return {
+      before: serialize(this.#bankedBefore, 'highest'),
+      after: serialize(this.#bankedAfter, 'lowest'),
+      heights,
+    };
+  }
+
+  // Seed the ledger from a restored state so the very first snapshot prices
+  // the spacers with the measured pixels the position was saved against.
+  #seedLedger(state: ScrollHistoryState<TStartRow>): void {
+    const ledger = state.ledger;
+    if (!ledger) return;
+    this.#resetBanks();
+    for (const [key, px] of ledger.heights) {
+      this.#rowHeights.set(key, px);
+    }
+    for (const [key, px, label] of ledger.before) {
+      this.#bankedBefore.set(key, {px, label});
+      this.#bankedBeforePx += px;
+    }
+    for (const [key, px, label] of ledger.after) {
+      this.#bankedAfter.set(key, {px, label});
+      this.#bankedAfterPx += px;
+    }
+    this.#ledgerSeeded = true;
   }
 }
 

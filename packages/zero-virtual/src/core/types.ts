@@ -165,4 +165,17 @@ export type ScrollHistoryState<
   hasReachedEnd: boolean;
   /** The list context params active when this state was saved (used to invalidate stale state) */
   listContextParams: TListContextParams;
+  /**
+   * Measured-geometry snapshot: banked spacer entries above/below the loaded
+   * window as `[key, pitchPx, label]` plus the window rows' measured pitches
+   * as `[key, pitchPx]`. Seeding it on restore makes the spacers exact
+   * immediately, so back-navigation lands with no re-layout shift while
+   * pages stream back in. Restored values are guideline-grade: revisits
+   * re-measure and cursor changes invalidate before they are trusted.
+   */
+  ledger?: Readonly<{
+    before: readonly (readonly [string, number, number])[];
+    after: readonly (readonly [string, number, number])[];
+    heights: readonly (readonly [string, number])[];
+  }>;
 }>;
