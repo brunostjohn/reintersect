@@ -29,12 +29,17 @@
 
   const presence = usePostPresence(() => post.id);
 
+  let prefetchIntent = $state(false);
+  const latchPrefetch = () => {
+    prefetchIntent = true;
+  };
+
   const _postPrefetch = usePrefetch(() => ({
-    queries: queries.posts.thisPost({ postId: post.id }),
+    queries: prefetchIntent ? queries.posts.thisPost({ postId: post.id }) : undefined,
   }));
 
   const _commentsPrefetch = usePrefetch(() => ({
-    queries: getInitialConversationEventPageQuery(post.id),
+    queries: prefetchIntent ? getInitialConversationEventPageQuery(post.id) : undefined,
   }));
 
   let contentContainer = $state<HTMLDivElement | null>(null);
@@ -58,7 +63,12 @@
   );
 </script>
 
-<a href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)} class="contents">
+<a
+  href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)}
+  class="contents"
+  onpointerenter={latchPrefetch}
+  onfocusin={latchPrefetch}
+>
   <DropdownContextMenu.Root exclusive>
     <DropdownContextMenu.Area shouldOpen={shouldOpenRichContentContextMenu}>
       <div

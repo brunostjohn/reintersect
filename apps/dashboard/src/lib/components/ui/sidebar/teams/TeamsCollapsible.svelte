@@ -7,6 +7,7 @@
   import { page } from "$app/state";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
+  import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -30,13 +31,22 @@
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
   };
+
+  let prefetchIntent = $state(false);
+  const latchPrefetch = () => {
+    prefetchIntent = true;
+  };
 </script>
 
 <LeaveCircleDialog {slug} bind:open={leaveDialogOpen} />
 
+{#if prefetchIntent}
+  <CirclePrefetches {slug} />
+{/if}
+
 <DropdownContextMenu.Root>
   <DropdownContextMenu.Area>
-    <Sidebar.MenuItem>
+    <Sidebar.MenuItem onpointerenter={latchPrefetch} onfocusin={latchPrefetch}>
       <Sidebar.MenuButton
         class="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
         isActive={page.url.pathname.startsWith(`/circles/${slug}`)}

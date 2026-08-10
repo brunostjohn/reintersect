@@ -7,6 +7,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
+  import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -39,9 +40,18 @@
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
     goto(resolve(`/people/${id}`));
   };
+
+  let prefetchIntent = $state(false);
+  const latchPrefetch = () => {
+    prefetchIntent = true;
+  };
 </script>
 
-<Sidebar.MenuItem>
+{#if prefetchIntent}
+  <PersonPrefetches {id} />
+{/if}
+
+<Sidebar.MenuItem onpointerenter={latchPrefetch} onfocusin={latchPrefetch}>
   <Sidebar.MenuButton
     isActive={page.url.pathname === `/people/${id}`}
     onclick={handleSelectPerson}
