@@ -388,6 +388,9 @@ catalogs:
     '@rocicorp/zero':
       specifier: 1.8.0
       version: 1.8.0
+    '@rocicorp/zero-virtual':
+      specifier: 0.6.3
+      version: 0.6.3
     '@sentry/bun':
       specifier: 10.46.0
       version: 10.46.0
@@ -5753,6 +5756,55 @@ importers:
         specifier: 'catalog:'
         version: 4.1.0(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(@vitest/browser-playwright@4.1.0)(@vitest/ui@4.1.0)(happy-dom@20.10.6)(jsdom@27.3.0(supports-color@10.2.2))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
 
+  packages/zero-virtual-svelte:
+    dependencies:
+      '@reintersect/database':
+        specifier: workspace:*
+        version: link:../database
+      '@reintersect/zero-svelte':
+        specifier: workspace:*
+        version: link:../zero-svelte
+      '@rocicorp/zero-virtual':
+        specifier: 'catalog:'
+        version: 0.6.3(@rocicorp/zero@1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2))(react@19.2.7))(kysely@0.28.17)(pg@8.18.0)(react@19.2.7)(supports-color@10.2.2))(react-dom@19.2.3(react@19.2.7))(react@19.2.7)
+    devDependencies:
+      '@reintersect/typescript-config':
+        specifier: workspace:*
+        version: link:../../config/typescript-config
+      '@reintersect/zero':
+        specifier: workspace:*
+        version: link:../zero
+      '@sveltejs/kit':
+        specifier: 'catalog:'
+        version: 2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.1.2(svelte@5.55.5(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.55.5(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      '@sveltejs/package':
+        specifier: 'catalog:'
+        version: 2.5.7(@typescript/typescript6@6.0.2)(svelte@5.55.5(@typescript-eslint/types@8.64.0))
+      '@sveltejs/vite-plugin-svelte':
+        specifier: 'catalog:'
+        version: 7.1.2(svelte@5.55.5(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      '@types/node':
+        specifier: ^20.19.43
+        version: 20.19.43
+      jsdom:
+        specifier: 'catalog:'
+        version: 27.3.0(supports-color@10.2.2)
+      svelte:
+        specifier: 'catalog:'
+        version: 5.55.5(@typescript-eslint/types@8.64.0)
+      svelte-check:
+        specifier: 'catalog:'
+        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.55.5(@typescript-eslint/types@8.64.0))'
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vite:
+        specifier: 'catalog:'
+        version: 8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.0(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(@vitest/browser-playwright@4.1.0)(@vitest/ui@4.1.0)(happy-dom@20.10.6)(jsdom@27.3.0(supports-color@10.2.2))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+
 packages:
 
   '@0no-co/graphql.web@1.2.0':
@@ -5911,6 +5963,7 @@ packages:
 
   '@anthropic-ai/sdk@0.74.0':
     resolution: {integrity: sha512-srbJV7JKsc5cQ6eVuFzjZO7UR3xEPJqPamHFIe29bs38Ij2IripoAhC0S5NslNbaFUYqBKypmmpzMTpqfHEUDw==}
+    hasBin: true
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
     peerDependenciesMeta:
@@ -5919,6 +5972,7 @@ packages:
 
   '@anthropic-ai/sdk@0.78.0':
     resolution: {integrity: sha512-PzQhR715td/m1UaaN5hHXjYB8Gl2lF9UVhrrGrZeysiF6Rb74Wc9GCB8hzLdzmQtBd1qe89F9OptgB9Za1Ib5w==}
+    hasBin: true
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
     peerDependenciesMeta:
@@ -5927,6 +5981,7 @@ packages:
 
   '@anthropic-ai/sdk@0.91.1':
     resolution: {integrity: sha512-LAmu761tSN9r66ixvmciswUj/ZC+1Q4iAfpedTfSVLeswRwnY3n2Nb6Tsk+cLPP28aLOPWeMgIuTuCcMC6W/iw==}
+    hasBin: true
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
     peerDependenciesMeta:
@@ -8262,6 +8317,7 @@ packages:
 
   '@electric-sql/pglite-socket@0.0.20':
     resolution: {integrity: sha512-J5nLGsicnD9wJHnno9r+DGxfcZWh+YJMCe0q/aCgtG6XOm9Z7fKeite8IZSNXgZeGltSigM9U/vAWZQWdgcSFg==}
+    hasBin: true
     peerDependencies:
       '@electric-sql/pglite': 0.3.15
 
@@ -9561,6 +9617,7 @@ packages:
 
   '@expo/cli@55.0.15':
     resolution: {integrity: sha512-Qd4aF2+wT9LtdV7G/gULbx/t8FJ/OVtwuNkLcZt1XlosQ5XX/C/3ywZXYl+/bYcHUmuO1TBD3Fg05bNlmL6vrw==}
+    hasBin: true
     peerDependencies:
       expo: '*'
       expo-router: '*'
@@ -10803,6 +10860,7 @@ packages:
   '@mcp-use/cli@2.21.2':
     resolution: {integrity: sha512-5xJPO6ZOusMPGfJACA0cRTXB1Sa2ymwdo80IyhGNcOPvrHTDM/V/yZKDD+alrVvtN7vVeEYPrC2jyK1NDKQLbA==}
     engines: {node: ^20.19.0 || >=22.12.0}
+    hasBin: true
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
@@ -10811,6 +10869,7 @@ packages:
   '@mcp-use/inspector@0.26.1':
     resolution: {integrity: sha512-ApTxpBj5cZPUqBTb9Bi4aH6OgnNqgyalswYvEr+ogLVVhtATCRoa/SoIMo7zfDkuey8NuNn3MPFOisB9UhRQQA==}
     engines: {node: ^20.19.0 || >=22.12.0}
+    hasBin: true
     peerDependencies:
       express: ^4.21.2 || ^5.0.0
       mcp-use: '>=1.22.3'
@@ -14484,6 +14543,7 @@ packages:
   '@reintersect/svelte-check@4.8.1':
     resolution: {integrity: sha512-uKKj9wNSqme/ANzvwtP9RPoSdAnjum0yFQriSmGiUmVBKpp4xN02CCDaLCcWMyYBWKvAhzYYQIxXLZZJDkCdbQ==}
     engines: {node: '>= 18.0.0'}
+    hasBin: true
     peerDependencies:
       svelte: ^4.0.0 || ^5.0.0-next.0
       typescript: ^5.0.0 || ^6.0.0
@@ -14491,6 +14551,7 @@ packages:
   '@reintersect/svelte-language-server@0.19.2':
     resolution: {integrity: sha512-vh1mnKvK4AsjHry/J0LKFTx9EqqQHhzV030YM+6dbDXpIFdN8H6hxMvY9uHFSLbmuuTMQ2W3NbnF/TcsgjUHEQ==}
     engines: {node: '>= 18.0.0'}
+    hasBin: true
     peerDependencies:
       typescript: ^5.9.2 || ^6.0.2
 
@@ -14511,6 +14572,7 @@ packages:
 
   '@remotion/cli@4.0.460':
     resolution: {integrity: sha512-jPJsy4pQn5Q1XoqajhSSIbbRW/W2qRUbed1hM8ydhlPl4IABmulPIP5MNmEAYpm7XZ49kmGIxKPL+iwVuH6Q2g==}
+    hasBin: true
     peerDependencies:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
@@ -15108,9 +15170,27 @@ packages:
     resolution: {integrity: sha512-bpxeS/JXENp8Wgo68wHsiMJjy41zePI0tCX0va/T4wAlUGfQ+gy4/Fr0TTfWWwHgDkVkAiQn5nb2EdN9xdOQWQ==}
     engines: {bun: '>=1.1.0', node: 22.x || 24.x}
 
+  '@rocicorp/zero-virtual@0.6.3':
+    resolution: {integrity: sha512-QtX5NoUzlPpYFcCLGuwaY1WQPdXAhUD0hUN7yeLk4oUNDr46c2xU8jTnn0sxGh6FqQknWfM0/sUgRts8ELvOoQ==}
+    peerDependencies:
+      '@rocicorp/zero': ^1.7.0
+      react: ^19.2.4
+      react-dom: ^19.2.4
+      solid-js: ^1.9.4
+    peerDependenciesMeta:
+      '@rocicorp/zero':
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
+      solid-js:
+        optional: true
+
   '@rocicorp/zero@1.8.0':
     resolution: {integrity: sha512-5NzJvXscugc3eQgsK2PivHzS/0HHpqQMjwU+Bei6rJj1ubsgJgGDP7orAtV6qSPuGXUu/QElAFmBzwVD1uK82Q==}
     engines: {node: '>=22'}
+    hasBin: true
     peerDependencies:
       '@op-engineering/op-sqlite': '>=15'
       drizzle-orm: ^0.45.2
@@ -16209,6 +16289,7 @@ packages:
 
   '@sentry/react-native@7.11.0':
     resolution: {integrity: sha512-OiDaLCAGpRN18YG/o7IIwLhU0Xpb0tYKQ5QxkGHiwb+L3VHn+MqGCGfITYNdhqr06HHMvu9Lysm+UJxaNmGaJg==}
+    hasBin: true
     peerDependencies:
       expo: '>=49.0.0'
       react: '>=17.0.0'
@@ -16950,6 +17031,7 @@ packages:
   '@storybook/react-native@10.3.2':
     resolution: {integrity: sha512-M6vJZVPCvHp7/1nSBSFxPHVq45hgLy5D1dUdzGjLPV/4xnbzPG9afSIkCa7M4MFxeGZDpZO6Djo9q3kG2NYdnQ==}
     engines: {node: '>=20'}
+    hasBin: true
     peerDependencies:
       '@gorhom/bottom-sheet': '>=4'
       react: '*'
@@ -17057,6 +17139,7 @@ packages:
   '@sveltejs/kit@2.59.1':
     resolution: {integrity: sha512-d8OON70AphLdDesuTIl//M2O6fRTIicX8aYv8vhCiYEhTTI2OboKqey0Hu1A4VFhqwgqtq0vKDmPFGkw8kKmgw==}
     engines: {node: '>=18.13'}
+    hasBin: true
     peerDependencies:
       '@opentelemetry/api': ^1.0.0
       '@sveltejs/vite-plugin-svelte': ^3.0.0 || ^4.0.0-next.1 || ^5.0.0 || ^6.0.0-next.0 || ^7.0.0
@@ -17083,6 +17166,7 @@ packages:
   '@sveltejs/package@2.5.7':
     resolution: {integrity: sha512-qqD9xa9H7TDiGFrF6rz7AirOR8k15qDK/9i4MIE8te4vWsv5GEogPks61rrZcLy+yWph+aI6pIj2MdoK3YI8AQ==}
     engines: {node: ^16.14 || >=18}
+    hasBin: true
     peerDependencies:
       svelte: ^3.44.0 || ^4.0.0 || ^5.0.0-next.1
 
@@ -18390,6 +18474,7 @@ packages:
 
   '@typescript/typescript6@6.0.2':
     resolution: {integrity: sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w==}
+    hasBin: true
 
   '@typespec/ts-http-runtime@0.3.5':
     resolution: {integrity: sha512-yURCknZhvywvQItHMMmFSo+fq5arCUIyz/CVk7jD89MSai7dkaX8ufjCWp3NttLojoTVbcE72ri+be/TnEbMHw==}
@@ -19169,12 +19254,14 @@ packages:
   autoprefixer@10.4.20:
     resolution: {integrity: sha512-XY25y5xSv/wEoqzDyXXME4AFfkZI0P23z6Fs3YgymDnKJkCGOnkL0iTxCa85UTqaSgfcqyf3UA6+c7wUvx/16g==}
     engines: {node: ^10 || ^12 || >=14}
+    hasBin: true
     peerDependencies:
       postcss: ^8.1.0
 
   autoprefixer@10.4.22:
     resolution: {integrity: sha512-ARe0v/t9gO28Bznv6GgqARmVqcWOV3mfgUPn9becPHMiD3o9BwlRgaeccZnwTpZ7Zwqrm+c1sUSsMxIzQzc8Xg==}
     engines: {node: ^10 || ^12 || >=14}
+    hasBin: true
     peerDependencies:
       postcss: ^8.1.0
 
@@ -19795,6 +19882,7 @@ packages:
   checkly@7.15.0:
     resolution: {integrity: sha512-yJmEkMIE2IyXaxLZ+S8sZmwwb43hjtP+g7trQ8NO986jmbYIVf/caGcIZV4KGzjedf2f4STyz0ZA0588J6qypw==}
     engines: {node: ^18.19.0 || >=20.5.0}
+    hasBin: true
     peerDependencies:
       jiti: '>=2'
       ts-node: '>=10'
@@ -19832,6 +19920,7 @@ packages:
 
   chromatic@13.3.4:
     resolution: {integrity: sha512-TR5rvyH0ESXobBB3bV8jc87AEAFQC7/n+Eb4XWhJz6hW3YNxIQPVjcbgLv+a4oKHEl1dUBueWSoIQsOVGTd+RQ==}
+    hasBin: true
     peerDependencies:
       '@chromatic-com/cypress': ^0.*.* || ^1.0.0
       '@chromatic-com/playwright': ^0.*.* || ^1.0.0
@@ -21751,6 +21840,7 @@ packages:
 
   expo-updates@55.0.12:
     resolution: {integrity: sha512-20YTlmivT7pU8+jYMQHqHQmFTdNHHfIMXXVuFjQA31qCyAOwR32AvDn30IBpgn1Z7XJTX+Sr6cEoMhqz5IJfww==}
+    hasBin: true
     peerDependencies:
       expo: '*'
       react: '*'
@@ -21770,6 +21860,7 @@ packages:
 
   expo@55.0.5:
     resolution: {integrity: sha512-toVYbRU0gH50QSlIyrAswXD87RKi2pcJcHZpBDuqU3mIQZzJkTcWgRLWN/2R/wnd3kuJTtW5xlr5ndVG6xEWxQ==}
+    hasBin: true
     peerDependencies:
       '@expo/dom-webview': '*'
       '@expo/metro-runtime': '*'
@@ -23340,6 +23431,7 @@ packages:
   jest-cli@29.7.0:
     resolution: {integrity: sha512-OVVobw2IubN/GSYsxETi+gOe7Ka59EFMR/twOU3Jb2GnKKeMGJB5SGUUrEz3SFVmJASUdZUzy83sLNNQ2gZslg==}
     engines: {node: ^14.15.0 || ^16.10.0 || >=18.0.0}
+    hasBin: true
     peerDependencies:
       node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0
     peerDependenciesMeta:
@@ -23389,6 +23481,7 @@ packages:
 
   jest-expo@55.0.11:
     resolution: {integrity: sha512-dwOrmui4nYFuu6P3pMFXdJ9EzwpLsfTQJk4Fp3wuOmfredAgqOihljHUJwpzG1aGbSQc1+xhGgE7SmK21L4svw==}
+    hasBin: true
     peerDependencies:
       expo: '*'
       react-native: '*'
@@ -23490,6 +23583,7 @@ packages:
   jest@29.7.0:
     resolution: {integrity: sha512-NIy3oAFp9shda19hy4HK0HRTWKtPJmGdnvywu01nOqNC2vZg+Z+fvJDxpMQA88eb2I9EcafcdjYgsDthnYTvGw==}
     engines: {node: ^14.15.0 || ^16.10.0 || >=18.0.0}
+    hasBin: true
     peerDependencies:
       node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0
     peerDependenciesMeta:
@@ -23733,6 +23827,7 @@ packages:
   knip@5.88.1:
     resolution: {integrity: sha512-tpy5o7zu1MjawVkLPuahymVJekYY3kYjvzcoInhIchgePxTlo+api90tBv2KfhAIe5uXh+mez1tAfmbv8/TiZg==}
     engines: {node: '>=18.18.0'}
+    hasBin: true
     peerDependencies:
       '@types/node': '>=18'
       typescript: '>=5.0.4 <7'
@@ -24316,6 +24411,7 @@ packages:
 
   mcp-handler@1.0.4:
     resolution: {integrity: sha512-bp5Xp6jKF8H3vh3Xadr83YZxHekKCXcbenTIej3DR0MK8GpQDMHNU/RDBvIRbs/7VRViPPkjMcWLsx+WYVICNw==}
+    hasBin: true
     peerDependencies:
       '@modelcontextprotocol/sdk': ^1.22.0
       next: '>=13.0.0'
@@ -24326,6 +24422,7 @@ packages:
   mcp-use@1.22.3:
     resolution: {integrity: sha512-10fUx+kRTJs+B4A3gEp4ooVXl+umSofr2Cfi08NtvY0QHTVT+7612a/QfC8N3BrOzHGcKpT/HAzIo1/eHl/0Xw==}
     engines: {node: ^20.19.0 || >=22.12.0}
+    hasBin: true
     peerDependencies:
       '@e2b/code-interpreter': ^2.2.0
       '@langchain/anthropic': ^1.3.0
@@ -25090,6 +25187,7 @@ packages:
   next@16.2.3:
     resolution: {integrity: sha512-9V3zV4oZFza3PVev5/poB9g0dEafVcgNyQ8eTRop8GvxZjV2G15FC5ARuG1eFD42QgeYkzJBJzHghNP8Ad9xtA==}
     engines: {node: '>=20.9.0'}
+    hasBin: true
     peerDependencies:
       '@opentelemetry/api': ^1.1.0
       '@playwright/test': ^1.51.1
@@ -25425,6 +25523,7 @@ packages:
 
   openai@6.26.0:
     resolution: {integrity: sha512-zd23dbWTjiJ6sSAX6s0HrCZi41JwTA1bQVs0wLQPZ2/5o2gxOJA5wh7yOAUgwYybfhDXyhwlpeQf7Mlgx8EOCA==}
+    hasBin: true
     peerDependencies:
       ws: ^8.18.0
       zod: ^3.25 || ^4.0
@@ -25436,6 +25535,7 @@ packages:
 
   openai@6.33.0:
     resolution: {integrity: sha512-xAYN1W3YsDXJWA5F277135YfkEk6H7D3D6vWwRhJ3OEkzRgcyK8z/P5P9Gyi/wB4N8kK9kM5ZjprfvyHagKmpw==}
+    hasBin: true
     peerDependencies:
       ws: ^8.18.0
       zod: ^3.25 || ^4.0
@@ -26307,6 +26407,7 @@ packages:
   prisma-json-types-generator@5.1.1:
     resolution: {integrity: sha512-vtj68YkCla7bEnblC54xzKU3w+H/1uoKxtLU3F2eC9LL8j1Dz8GadVagKhQqQd03KGfHmO7o83Tf3yXxCKQwzQ==}
     engines: {node: '>=14.0'}
+    hasBin: true
     peerDependencies:
       '@prisma/client': ^7.8.0
       prisma: ^7.8.0
@@ -26317,6 +26418,7 @@ packages:
   prisma@7.3.0:
     resolution: {integrity: sha512-ApYSOLHfMN8WftJA+vL6XwAPOh/aZ0BgUyyKPwUFgjARmG6EBI9LzDPf6SWULQMSAxydV9qn5gLj037nPNlg2w==}
     engines: {node: ^20.19 || ^22.12 || >=24.0}
+    hasBin: true
     peerDependencies:
       better-sqlite3: '>=9.0.0'
       typescript: '>=5.4.0'
@@ -26598,6 +26700,7 @@ packages:
   react-email@6.1.1:
     resolution: {integrity: sha512-5wITcaKhYPsW8IAx4d2zRCtKq0JJydxlH4qCfy1bltreRDIAbfJUdlW6gCiLMsFJN/QvC4r5adlIaqvJgRgXMw==}
     engines: {node: '>=20.0.0'}
+    hasBin: true
     peerDependencies:
       react: ^18.0 || ^19.0 || ^19.0.0-rc
       react-dom: ^18.0 || ^19.0 || ^19.0.0-rc
@@ -26751,6 +26854,7 @@ packages:
   react-native@0.83.2:
     resolution: {integrity: sha512-ZDma3SLkRN2U2dg0/EZqxNBAx4of/oTnPjXAQi299VLq2gdnbZowGy9hzqv+O7sTA62g+lM1v+2FM5DUnJ/6hg==}
     engines: {node: '>= 20.19.4'}
+    hasBin: true
     peerDependencies:
       '@types/react': ^19.1.1
       react: ^19.2.0
@@ -27898,6 +28002,7 @@ packages:
 
   storybook@10.3.6:
     resolution: {integrity: sha512-vbSz7g/1rGMC1uAULqMZjALkIuLu2QABqfhRYhyr/11kzyesi+vAmwyJLukZP1FfecxGOgMwOh6GS0YsGpHAvQ==}
+    hasBin: true
     peerDependencies:
       prettier: ^2 || ^3
       vite-plus: ^0.1.15
@@ -28190,6 +28295,7 @@ packages:
   svelte-language-server@0.18.3:
     resolution: {integrity: sha512-60hbZVquRLjP/VIU3BS82IXQDT4JsDIJ15NvcnlMimy6tQfAkAv+og3SXGP3IT7TlaPdCrqmFe/kjOQOKtWTfw==}
     engines: {node: '>= 18.0.0'}
+    hasBin: true
     peerDependencies:
       typescript: ^5.9.2 || ^6.0.2
 
@@ -28657,6 +28763,7 @@ packages:
 
   ts-node@10.9.2:
     resolution: {integrity: sha512-f0FFpIdcHgn8zcPSbf1dRevwt047YMnaiJM3u2w2RewrB+fob/zePZcrOyQoLMMO7aBIddLcQIEK5dYjkLnGrQ==}
+    hasBin: true
     peerDependencies:
       '@swc/core': '>=1.2.50'
       '@swc/wasm': '>=1.2.50'
@@ -28672,6 +28779,7 @@ packages:
     resolution: {integrity: sha512-ks6Vjr/jEw0P1gmOVwutM3B7fWxoWBL2KRDb1JfqGVawBmO5UsvmWOQFGHBPl5yxYz4eERr19E6L7NMv+Fej4w==}
     engines: {node: ^18 || >=20}
     deprecated: unmaintained
+    hasBin: true
     peerDependencies:
       typescript: ^5.0.0
     peerDependenciesMeta:
@@ -28685,6 +28793,7 @@ packages:
   tsdown@0.20.1:
     resolution: {integrity: sha512-Wo1BzqNQVZ6SFQV8rjQBwMmNubO+yV3F+vp2WNTjEaS4S5CT1C1dHtUbeFMrCEasZpGy5w6TshpehNnfTe8QBQ==}
     engines: {node: '>=20.19.0'}
+    hasBin: true
     peerDependencies:
       '@arethetypeswrong/core': ^0.18.1
       '@vitejs/devtools': '*'
@@ -28709,6 +28818,7 @@ packages:
   tsdown@0.22.12:
     resolution: {integrity: sha512-IzGRfGwSsufXJWOcQ0tmECKMG/dbxhUwDOySTS7JE1AM8pkB9+bpcTPs8bTxxSNrSvGocSczrBlOh97tZObq9Q==}
     engines: {node: ^22.18.0 || >=24.11.0}
+    hasBin: true
     peerDependencies:
       '@arethetypeswrong/core': ^0.18.1
       '@tsdown/css': 0.22.12
@@ -29053,6 +29163,7 @@ packages:
   unrun@0.2.26:
     resolution: {integrity: sha512-A3DQLBcDyTui4Hlaoojkldg+8x+CIR+tcSHY0wzW+CgB4X/DNyH58jJpXp1B/EkE+yG6tU8iH1mWsLtwFU3IQg==}
     engines: {node: '>=20.19.0'}
+    hasBin: true
     peerDependencies:
       synckit: ^0.11.11
     peerDependenciesMeta:
@@ -29069,6 +29180,7 @@ packages:
 
   update-browserslist-db@1.2.3:
     resolution: {integrity: sha512-Js0m9cx+qOgDxo0eMiFGEueWztz+d4+M3rGlmKPT+T4IS/jP4ylw3Nwpu6cpTTP8R1MAC1kF4VbdLt3ARf209w==}
+    hasBin: true
     peerDependencies:
       browserslist: '>= 4.21.0'
 
@@ -29332,6 +29444,7 @@ packages:
   vite@8.0.0:
     resolution: {integrity: sha512-fPGaRNj9Zytaf8LEiBhY7Z6ijnFKdzU/+mL8EFBaKr7Vw1/FWcTBAMW0wLPJAGMPX38ZPVCVgLceWiEqeoqL2Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
+    hasBin: true
     peerDependencies:
       '@types/node': ^20.19.0 || >=22.12.0
       '@vitejs/devtools': ^0.0.0-alpha.31
@@ -29374,6 +29487,7 @@ packages:
   vite@8.0.10:
     resolution: {integrity: sha512-rZuUu9j6J5uotLDs+cAA4O5H4K1SfPliUlQwqa6YEwSrWDZzP4rhm00oJR5snMewjxF5V/K3D4kctsUTsIU9Mw==}
     engines: {node: ^20.19.0 || >=22.12.0}
+    hasBin: true
     peerDependencies:
       '@types/node': ^20.19.0 || >=22.12.0
       '@vitejs/devtools': ^0.1.0
@@ -29571,6 +29685,7 @@ packages:
   webpack@5.105.0:
     resolution: {integrity: sha512-gX/dMkRQc7QOMzgTe6KsYFM7DxeIONQSui1s0n/0xht36HvrgbxtM1xBlgx596NbpHuQU8P7QpKwrZYwUX48nw==}
     engines: {node: '>=10.13.0'}
+    hasBin: true
     peerDependencies:
       webpack-cli: '*'
     peerDependenciesMeta:
@@ -29755,6 +29870,7 @@ packages:
   wrangler@4.40.2:
     resolution: {integrity: sha512-wcev8GF6GU4ME5AsYY/gUehHrGdRiUCkifuyCeuVvpOtha3TMK4/s39x+jLuJBRtibpgejDekO68rqxfamf16A==}
     engines: {node: '>=18.0.0'}
+    hasBin: true
     peerDependencies:
       '@cloudflare/workers-types': ^4.20250924.0
     peerDependenciesMeta:
@@ -46636,6 +46752,12 @@ snapshots:
       bindings: 1.5.0
       prebuild-install: 7.1.3
 
+  '@rocicorp/zero-virtual@0.6.3(@rocicorp/zero@1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2))(react@19.2.7))(kysely@0.28.17)(pg@8.18.0)(react@19.2.7)(supports-color@10.2.2))(react-dom@19.2.3(react@19.2.7))(react@19.2.7)':
+    optionalDependencies:
+      '@rocicorp/zero': 1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2))(react@19.2.7))(kysely@0.28.17)(pg@8.18.0)(react@19.2.7)(supports-color@10.2.2)
+      react: 19.2.7
+      react-dom: 19.2.3(react@19.2.7)
+
   '@rocicorp/zero@1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(drizzle-orm@1.0.0-beta.15-859cf75(e30daed52c68ab6412ab8e753e146510))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0))(kysely@0.28.17)(pg@8.18.0)(react@19.2.0)(supports-color@10.2.2)':
     dependencies:
       '@badrap/valita': 0.3.11
@@ -46762,6 +46884,70 @@ snapshots:
       - bufferutil
       - supports-color
       - utf-8-validate
+
+  '@rocicorp/zero@1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2))(react@19.2.7))(kysely@0.28.17)(pg@8.18.0)(react@19.2.7)(supports-color@10.2.2)':
+    dependencies:
+      '@badrap/valita': 0.3.11
+      '@databases/escape-identifier': 1.0.3
+      '@databases/sql': 3.3.0
+      '@dotenvx/dotenvx': 1.75.1
+      '@drdgvhbh/postgres-error-codes': 0.0.6
+      '@fastify/cors': 10.1.0
+      '@fastify/websocket': 11.3.0
+      '@google-cloud/precise-date': 4.0.0
+      '@opentelemetry/api': 1.9.1
+      '@opentelemetry/api-logs': 0.218.0
+      '@opentelemetry/auto-instrumentations-node': 0.76.0(@opentelemetry/api@1.9.1)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(supports-color@10.2.2)
+      '@opentelemetry/exporter-metrics-otlp-http': 0.218.0(@opentelemetry/api@1.9.1)
+      '@opentelemetry/resources': 2.9.0(@opentelemetry/api@1.9.1)
+      '@opentelemetry/sdk-metrics': 2.9.0(@opentelemetry/api@1.9.1)
+      '@opentelemetry/sdk-node': 0.218.0(@opentelemetry/api@1.9.1)(supports-color@10.2.2)
+      '@opentelemetry/sdk-trace-node': 2.9.0(@opentelemetry/api@1.9.1)
+      '@opentelemetry/semantic-conventions': 1.43.0
+      '@postgresql-typed/oids': 0.2.0
+      '@rocicorp/lock': 1.0.4
+      '@rocicorp/logger': 6.2.0
+      '@rocicorp/resolver': 1.0.2
+      '@rocicorp/zero-sqlite3': 1.1.2
+      '@standard-schema/spec': 1.1.0
+      '@types/basic-auth': 1.1.8
+      '@types/ws': 8.18.1
+      basic-auth: 2.0.1
+      chalk-template: 1.1.2
+      chokidar: 4.0.3
+      cloudevents: 10.0.0
+      command-line-args: 6.0.2
+      command-line-usage: 7.0.4
+      compare-utf8: 0.2.0
+      defu: 6.1.7
+      eventemitter3: 5.0.4
+      fastify: 5.10.0
+      is-in-subnet: 4.0.1
+      jose: 5.10.0
+      js-xxhash: 4.0.0
+      json-custom-numbers: 3.1.1
+      kasi: 1.1.2
+      nanoid: 5.1.16
+      oxfmt: 0.45.0
+      parse-prometheus-text-format: 1.1.1
+      pg-format: pg-format-fix@1.0.5
+      postgres: 3.4.7
+      semver: 7.8.5
+      url-pattern: 1.0.3
+      urlpattern-polyfill: 10.1.0
+      ws: 8.21.1
+    optionalDependencies:
+      expo-sqlite: 55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2))(react@19.2.7)
+      kysely: 0.28.17
+      pg: 8.18.0
+      react: 19.2.7
+    transitivePeerDependencies:
+      - '@75lb/nature'
+      - '@opentelemetry/core'
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+    optional: true
 
   '@rocicorp/zero@1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.0)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0))(kysely@0.28.17)(pg@8.18.0)(react@19.2.0)(supports-color@8.1.1)':
     dependencies:
@@ -56128,6 +56314,14 @@ snapshots:
       expo: 55.0.5(@babel/core@7.29.0(supports-color@10.2.2))(@expo/dom-webview@55.0.3)(@expo/metro-runtime@55.0.11)(@typescript/typescript6@6.0.2)(expo-router@55.0.4)(expo-widgets@55.0.2)(react-dom@19.2.3(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0)(supports-color@10.2.2)
       react: 19.2.0
       react-native: 0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2)
+    optional: true
+
+  expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2))(react@19.2.7):
+    dependencies:
+      await-lock: 2.2.2
+      expo: 55.0.5(@babel/core@7.29.0(supports-color@10.2.2))(@expo/dom-webview@55.0.3)(@expo/metro-runtime@55.0.11)(@typescript/typescript6@6.0.2)(expo-router@55.0.4)(expo-widgets@55.0.2)(react-dom@19.2.3(react@19.2.7))(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2))(react@19.2.7)(supports-color@10.2.2)
+      react: 19.2.7
+      react-native: 0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2)
     optional: true
 
   expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.0)(react@19.2.0)(supports-color@8.1.1))(react@19.2.0):

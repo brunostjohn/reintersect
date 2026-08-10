@@ -5,7 +5,11 @@ export const PaginationDir = Schema.Union(Schema.Literal("forward"), Schema.Lite
 export type PaginationDir = typeof PaginationDir.Type;
 
 export const PaginationCursor = Schema.NullOr(
-  Schema.Struct({ id: Schema.optional(Schema.NullOr(Schema.String)) }),
+  Schema.Struct({
+    id: Schema.optional(Schema.NullOr(Schema.String)),
+    sortPath: Schema.optional(Schema.String),
+    createdAt: Schema.optional(Schema.Number),
+  }),
 );
 export type PaginationCursor = typeof PaginationCursor.Type;
 
@@ -39,8 +43,13 @@ export const WithPagination =
 type OrderableQuery<TTable extends string> = Query<TTable, any, any> & {
   orderBy(field: string, dir: "asc" | "desc"): any;
   limit(n: number): any;
-  start(cursor: { id?: string | null }, options?: { inclusive?: boolean }): any;
+  start(cursor: Record<string, unknown>, options?: { inclusive?: boolean }): any;
 };
+
+const toStartRow = (start: NonNullable<PaginationCursor>) =>
+  Object.fromEntries(
+    Object.entries(start).filter(([, value]) => value !== undefined && value !== null),
+  );
 
 interface PaginateOptions {
   limit: number;
@@ -65,7 +74,7 @@ export const paginate = <TTable extends string, Q extends OrderableQuery<TTable>
   const limited = query.orderBy(orderBy, order).limit(limit);
 
   if (start?.id) {
-    return limited.start({ id: start.id }) as Q;
+    return limited.start(toStartRow(start)) as Q;
   }
 
   return limited as Q;
@@ -85,7 +94,7 @@ export const paginateOptional = <TTable extends string, Q extends OrderableQuery
   const limited = query.orderBy(orderBy, order).limit(limit);
 
   if (start?.id) {
-    return limited.start({ id: start.id }) as Q;
+    return limited.start(toStartRow(start)) as Q;
   }
 
   return limited as Q;
