@@ -9,6 +9,15 @@
   "futureFlags": {
     "watchUsingTaskInputs": true
   },
+  "globalPassThroughEnv": [
+    "LOADTEST_POSTS",
+    "LOADTEST_MENTIONS",
+    "LOADTEST_REPLIES",
+    "LOADTEST_DMS",
+    "LOADTEST_NOTIFICATIONS",
+    "LOADTEST_CLEAN",
+    "PERF_BUDGET_MULTIPLIER"
+  ],
   "tasks": {
     "codegen": {
       "dependsOn": ["^codegen"],
