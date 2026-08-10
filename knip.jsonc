@@ -6,7 +6,9 @@
     "type": true
   },
   "workspaces": {
-    ".": {},
+    ".": {
+      "ignoreDependencies": ["node-gyp-build-optional-packages", "prebuild-install"]
+    },
     "apps/backend": {
       "project": ["src/**", "!src/__test__/**"],
       "entry": ["src/index.ts", "src/worker/index.ts"]
