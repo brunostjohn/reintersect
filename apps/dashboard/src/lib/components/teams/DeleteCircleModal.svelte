@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ButtonProps } from "@reintersect/ui";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { AlertDialog, Button, buttonVariants, Input, Label } from "@reintersect/ui";
+  import { AlertDialog, Button, buttonVariants, Input } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -82,9 +82,9 @@
       <p class="text-sm text-muted-foreground">
         To confirm, type <span class="font-medium text-foreground">{name}</span> below.
       </p>
-      <Label for="delete-circle-confirmation">Circle name</Label>
       <Input
         id="delete-circle-confirmation"
+        aria-label="Circle name"
         bind:value={confirmationName}
         autocomplete="off"
         spellcheck={false}
