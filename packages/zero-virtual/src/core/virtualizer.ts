@@ -378,6 +378,7 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
   #resizeObserver: ResizeObserver | null = null;
   #observedItems: ReadonlyArray<VirtualRow<TRow>> | null = null;
   #programmaticScroll = false;
+  #expectedScrollOffset: number | null = null;
   #anchorKey: RowKey | null = null;
   // Whether the reference row intersected the viewport when the anchor was
   // (re-)based. Native mode only compensates against a reference the user
@@ -390,6 +391,7 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
   // programmatic write reads as a user scroll to the stick's measure,
   // unsticking a viewport whose user never left the bottom.
   #anchorAtBottom = false;
+  #anchorViewportTop = 0;
   #permalinkRebased = false;
   #lastNonEmptyRows: RowsSnapshot<TRow> | null = null;
   #rowHeights = new Map<string, number>();
@@ -1176,6 +1178,10 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
       this.#programmaticScroll = false;
       return false;
     }
+    // The clamped post-write position is what the async scroll event will
+    // report for this write; a coalesced event at any other offset means the
+    // user moved too and must be classified as a user scroll.
+    this.#expectedScrollOffset = scroller.scrollTop;
     return true;
   }
 
@@ -1266,6 +1272,9 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
     this.#anchorOffset = ref
       ? this.#anchorOffsetOf(el, ref.getBoundingClientRect())
       : 0;
+    this.#anchorViewportTop = ref
+      ? ref.getBoundingClientRect().top - vTop
+      : 0;
     this.#anchorVisible =
       ref !== null &&
       ref.getBoundingClientRect().top <
@@ -1307,16 +1316,45 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
     ) {
       return;
     }
-    // In native mode the browser compensates most changes itself; this pass
-    // only fixes the residual it measurably missed. Native anchoring has no
-    // anchor while the viewport is parked inside a spacer (so estimate-error
-    // corrections from pages landing above sweep content uncompensated), and
-    // its anchor resets when a window replacement recreates row elements.
-    // Measuring after the browser's own adjustment makes the correction
-    // idempotent — a change native anchoring already held leaves no delta.
-    // Skip writes mid-fling: a residual scrollTop write during momentum can
-    // cancel the fling; the next commit re-measures at the settled position.
-    if (!this.#manual() && this.#gestureBusy()) return;
+    // Native-mode residual: measured VIEWPORT-RELATIVE, so it can never
+    // double-apply a shift the browser's own anchoring already held (a held
+    // mutation leaves the anchor's viewport position unchanged → delta 0),
+    // while a shift the browser missed — its anchor node destroyed by a
+    // window replacement, which our key-based reference survives — is
+    // compensated exactly once. One writer per mutation, by construction.
+    // Skip writes mid-fling: a residual write during momentum cancels it.
+    if (!this.#manual()) {
+      if (this.#gestureBusy()) return;
+      const nativeEl = this.#el;
+      if (!nativeEl) return;
+      if (this.#scrollOffset(nativeEl) <= 0) {
+        this.#refreshAnchor();
+        return;
+      }
+      const nativeKey = this.#anchorKey;
+      const nativeRef =
+        nativeKey !== null ? findRow(nativeEl, nativeKey) : null;
+      if (!nativeRef) {
+        this.#refreshAnchor();
+        return;
+      }
+      if (!this.#anchorVisible) {
+        // Parked inside a spacer: the reference is the first row below the
+        // viewport. Compensating its movement would yank the parked position
+        // without stabilizing anything visible — re-pick instead.
+        this.#refreshAnchor();
+        return;
+      }
+      const delta =
+        nativeRef.getBoundingClientRect().top -
+        this.#viewportTop(nativeEl) -
+        this.#anchorViewportTop;
+      if (Math.abs(delta) >= 0.5) {
+        this.#setScrollTop(this.#scrollOffset(nativeEl) + delta);
+      }
+      this.#refreshAnchor();
+      return;
+    }
     const el = this.#el;
     if (!el) return;
     // If the hold carrier changed (first-row fallback only), re-pin it before
@@ -1330,11 +1368,9 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
       this.#refreshAnchor();
       return;
     }
-    // At-bottom stand-down exists for manual mode only: it prevents double
-    // compensation against an engaged stick-to-bottom repin. In native mode
-    // there is no repin owner, and standing down here would leave a permalink
-    // that landed near the end of a list uncompensated.
-    if (this.#manual() && this.#anchorAtBottom) {
+    // At-bottom stand-down: prevents double compensation against an engaged
+    // stick-to-bottom repin.
+    if (this.#anchorAtBottom) {
       this.#refreshAnchor();
       return;
     }
@@ -1347,16 +1383,6 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
       return;
     }
     const rect = ref.getBoundingClientRect();
-    if (!this.#manual() && !this.#anchorVisible) {
-      // The reference was offscreen when it was based (the viewport parked
-      // inside a spacer, pinned to the first row below it). Compensating
-      // estimate drift against it would yank the parked scroll position
-      // without stabilizing anything the user can see — so re-pick instead:
-      // once a landing puts real rows in the viewport, the refreshed anchor
-      // is visible and the next commit protects it.
-      this.#refreshAnchor();
-      return;
-    }
     const delta = this.#anchorOffsetOf(el, rect) - this.#anchorOffset;
     if (Math.abs(delta) < 0.5) return;
     this.#compensate(delta);
@@ -1418,8 +1444,13 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
     }
     this.#lastScrollAt = at;
     this.#lastScrollOffset = offset;
-    const programmatic = this.#programmaticScroll;
+    const expected = this.#expectedScrollOffset;
+    const programmatic =
+      this.#programmaticScroll &&
+      expected !== null &&
+      Math.abs(offset - expected) <= 1;
     this.#programmaticScroll = false;
+    this.#expectedScrollOffset = null;
     // A user / momentum scroll (not our own compensation / reconcile /
     // restore / permalink write) re-bases the anchor on the current topmost
     // row — via scroll events, not only touchstart, so it also fires for
@@ -1440,11 +1471,14 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
     // Inside #withNotify so the settled → false version bump is part of the
     // baseline diff — otherwise a scroll that changes nothing else would
     // leave listeners rendering (and querying with) a stale `settled: true`.
-    // The core's own writes (compensation, restore, end/permalink scrolls)
-    // must be invisible to settle scheduling — each one restarting the
-    // settle clock prolongs exactly the churn it is reacting to.
+    // The core's own writes are invisible here entirely: every #setScrollTop
+    // site runs inside a commit whose paging pass evaluates AFTER the write,
+    // so re-evaluating from the async event only re-reads geometry that later
+    // commits may have changed since (the torn-commit re-anchors), and
+    // resetting the settle clock prolongs exactly the churn it reacts to.
+    if (programmatic) return;
     this.#withNotify(() => {
-      if (!programmatic) this.#resetSettleTimer();
+      this.#resetSettleTimer();
       this.#evaluate();
     });
   };

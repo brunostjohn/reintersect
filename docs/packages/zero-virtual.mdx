@@ -39,15 +39,24 @@ reviews — and the repo is source-first, so the package needs no build step.
 - Permalink landings center the target in the viewport instead of pinning it to the
   top, and a complete-and-missing permalink target resets paging to the surface's
   default initial anchor so the list loads normally beneath the not-found banner.
-- Native-mode residual anchoring: the manual-anchoring measurement pass also runs when
-  native `overflow-anchor` is active, as a residual corrector for the cases the browser
-  cannot hold — a viewport parked inside a spacer (no anchorable element) and
-  re-centers that recreate row elements. It measures after the browser's own
-  adjustment, so a shift native anchoring already held leaves zero delta. In native
-  mode a correction only writes when the anchor row is near the viewport (within one
-  viewport height); a far anchor is re-based instead so pure estimate drift never
-  moves a parked scroll position. Writes are skipped while a gesture is busy (a
-  residual scrollTop write mid-momentum cancels a touch fling).
+- Native-mode residual anchoring, measured VIEWPORT-RELATIVE: with native
+  `overflow-anchor` active, a residual corrector still runs per commit for the cases
+  the browser cannot hold — chiefly window replacements that recreate the browser's
+  anchor node, which the core's key-based reference survives. The delta is the
+  anchor's viewport position now vs when it was based, so a shift the browser already
+  held reads as zero and can never be double-applied (the old content-space
+  measurement was not invariant to a native adjustment and doubled every held shift —
+  the 2× amplifier behind the parked-viewport oscillation). An offscreen reference
+  (viewport parked inside a spacer) is re-picked instead of compensated, and writes
+  are skipped while a gesture is busy (a residual scrollTop write mid-momentum
+  cancels a touch fling).
+- Single-writer commits: the core's own scrollTop writes are invisible to the async
+  scroll pipeline — their events neither reset the settle clock nor re-run paging
+  (every write site runs inside a commit whose paging pass evaluates after the write,
+  so the async re-evaluation only re-read geometry that later commits had changed:
+  the torn-commit re-anchors). Programmatic classification checks the event's offset
+  against the write's clamped target, so an event coalescing a user scroll with a
+  core write is treated as the user's.
 - Zero-height anchor exclusion: `#refreshAnchor` skips candidates under 1px tall,
   matching the native spec — a collapsed row pins by its immobile top edge and lets
   everything below it sweep.
