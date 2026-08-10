@@ -24,6 +24,7 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `StickToBottom`, `useStickToBottom` | class + factory | Bottom-pinning for a virtualizer store. |
 | `ContentStable`, `useContentStable` | class + factory | Holds a value's identity steady while its JSON content is unchanged. |
 | `RowUpgrades`, `provideRowUpgrades`, `useRowUpgrades` | class + context pair | Scroll-calm-gated row upgrade queue (see below). |
+| `useScrollHover` | context hook | Reads cross-browser hover reconciliation supplied by the virtualizer shell. |
 | `ELEMENT_SCROLL`, `WINDOW_SCROLL`, `ScrollVariant` | constants + type | The scroll wiring each component variant supplies to the core. |
 
 Core types and the `observe*` / `rowAttributes` helpers are re-exported unchanged.
@@ -121,17 +122,25 @@ cascade recovery runs unchanged.
 
 ## Row upgrades
 
-`ZeroVirtualizerShell` provides two contexts to row content: `useRowVisibility` (pooled
-IntersectionObservers) and `useRowUpgrades`, a queue gated on scroll calm rather than the
-core's 2s `settled` signal. `ScrollCalm` watches the scroll element's velocity; the queue
-grants nothing while the user is moving faster than reading speed (≥1.5px/ms within the
-last 120ms) and drains at most eight upgrades per animation frame once motion calms, so
-rows become interactive within a frame or two of stopping — and pre-mount during
-reading-speed scrolling — without ever mounting every row's heavy chrome (editors,
-prefetches, presence registrations) in a single task. Consumers latch what they grant with
-hysteresis: rows request when inside `ROW_INTERACTIVE_OVERSCAN` (800px) and only downgrade
-past `ROW_INTERACTIVE_EXIT_OVERSCAN` (1600px), so a row hovering at the band edge never
-thrashes between static and live.
+`ZeroVirtualizerShell` provides three contexts to row content: `useRowVisibility` (pooled
+IntersectionObservers), `useRowUpgrades`, and `useScrollHover`. The upgrade queue is gated on scroll
+calm rather than the core's 2s `settled` signal. `ScrollCalm` watches the scroll element's velocity;
+the queue grants nothing while the user is moving faster than reading speed (≥1.5px/ms within the
+last 120ms) and drains at most eight upgrades per animation frame once motion calms, so rows become
+interactive within a frame or two of stopping — and pre-mount during reading-speed scrolling —
+without ever mounting every row's heavy chrome (editors, prefetches, presence registrations) in a
+single task. Consumers latch what they grant with hysteresis: rows request when inside
+`ROW_INTERACTIVE_OVERSCAN` (800px) and only downgrade past `ROW_INTERACTIVE_EXIT_OVERSCAN` (1600px),
+so a row hovering at the band edge never thrashes between static and live.
+
+The shell's scroll-hover context captures pointer coordinates without reactive writes while the
+pointer moves. Its variant-aware scroll-calm listener clears hover once when scrolling starts, then
+performs one `elementFromPoint` hit test in the animation frame after scrolling settles. Live row
+hooks compare against that cached target, which recovers a pointer already resting over a newly
+interactive row without relying on Firefox or WebKit to refresh `:hover` or replay `mouseenter`
+during scrolling. If Zero rows arrive after the scroll-end frame, the shell refreshes the shared
+target once after the loaded-row DOM commit; removed mount placeholders are also detected when the
+live attachment starts.
 
 ## Edge paging
 

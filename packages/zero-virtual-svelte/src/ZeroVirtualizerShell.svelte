@@ -6,6 +6,7 @@
   import { provideRowUpgrades } from "./rowUpgrades.svelte";
   import { provideRowVisibility, ROW_INTERACTIVE_OVERSCAN } from "./rowVisibility.svelte";
   import { ScrollCalm } from "./scrollCalm.svelte";
+  import { provideScrollHover } from "./scrollHover.svelte";
   import { HistoryScrollState } from "./useHistoryScrollState.svelte";
 
   let {
@@ -30,11 +31,22 @@
     permalinkID,
   }: ZeroVirtualizerShellProps<TRow, TStartRow> = $props();
 
-  const scrollCalm = new ScrollCalm(() => store.scrollElement);
+  const scrollHover = provideScrollHover(() => store.scrollElement);
+  const scrollCalm = new ScrollCalm({
+    getElement: () => store.scrollElement,
+    onScrollCancel: scrollHover.cancel,
+    onScrollEnd: scrollHover.reconcile,
+    onScrollStart: scrollHover.invalidate,
+  });
   provideRowUpgrades(() => scrollCalm.calm);
   provideRowVisibility(ROW_INTERACTIVE_OVERSCAN, () =>
     store.scrollElement instanceof Element ? store.scrollElement : null,
   );
+
+  $effect(() => {
+    void store.loadedRows;
+    scrollHover.refresh();
+  });
 
   const history = new HistoryScrollState<TStartRow>(() => historyKey ?? "");
   const restoredOffset = () => {

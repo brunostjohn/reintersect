@@ -4,37 +4,71 @@ const CALM_VELOCITY_PX_PER_MS = 1.5;
 const CALM_AFTER_MS = 120;
 const MAX_VELOCITY_WINDOW_MS = 100;
 
+interface ScrollCalmOptions {
+  getElement: () => HTMLElement | null;
+  onScrollCancel?: () => void;
+  onScrollEnd?: () => void;
+  onScrollStart?: () => void;
+}
+
 export class ScrollCalm {
   #calm = $state(true);
 
-  constructor(getElement: () => HTMLElement | null) {
+  constructor({ getElement, onScrollCancel, onScrollEnd, onScrollStart }: ScrollCalmOptions) {
     $effect(() => {
       const element = getElement();
       if (!element) return;
 
-      let lastTop = element.scrollTop;
-      let lastTime = performance.now();
-      let timeout = 0;
+      const view = element.ownerDocument.defaultView;
+      if (!view) return;
+
+      const pending = {
+        frame: 0,
+        lastTime: performance.now(),
+        lastTop: element.scrollTop,
+        scrolling: false,
+        timeout: 0,
+      };
 
       const onScroll = () => {
         const now = performance.now();
-        const elapsed = Math.min(now - lastTime, MAX_VELOCITY_WINDOW_MS);
-        const velocity = elapsed === 0 ? 0 : Math.abs(element.scrollTop - lastTop) / elapsed;
-        lastTop = element.scrollTop;
-        lastTime = now;
+        const elapsed = Math.min(now - pending.lastTime, MAX_VELOCITY_WINDOW_MS);
+        const velocity =
+          elapsed === 0 ? 0 : Math.abs(element.scrollTop - pending.lastTop) / elapsed;
+        pending.lastTop = element.scrollTop;
+        pending.lastTime = now;
+
+        if (!pending.scrolling) {
+          pending.scrolling = true;
+          onScrollStart?.();
+        }
+
+        view.clearTimeout(pending.timeout);
+        view.cancelAnimationFrame(pending.frame);
+        pending.timeout = view.setTimeout(() => {
+          pending.frame = view.requestAnimationFrame(() => {
+            pending.scrolling = false;
+            onScrollEnd?.();
+            this.#calm = true;
+          });
+        }, CALM_AFTER_MS);
+
         if (velocity < CALM_VELOCITY_PX_PER_MS) return;
 
         this.#calm = false;
-        clearTimeout(timeout);
-        timeout = window.setTimeout(() => {
-          this.#calm = true;
-        }, CALM_AFTER_MS);
       };
 
-      const off = on(element, "scroll", onScroll, { passive: true });
+      const scrollTarget =
+        element.ownerDocument.scrollingElement === element ? element.ownerDocument : element;
+      const off = on(scrollTarget, "scroll", onScroll, { passive: true });
       return () => {
         off();
-        clearTimeout(timeout);
+        view.clearTimeout(pending.timeout);
+        view.cancelAnimationFrame(pending.frame);
+        if (pending.scrolling) {
+          this.#calm = true;
+          onScrollCancel?.();
+        }
       };
     });
   }

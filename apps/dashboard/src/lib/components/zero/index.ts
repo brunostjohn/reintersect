@@ -10,6 +10,7 @@ export {
   ROW_INTERACTIVE_EXIT_OVERSCAN,
   useRowUpgrades,
   useRowVisibility,
+  useScrollHover,
   useStickToBottom,
   ZeroVirtualizer,
   type ZeroVirtualizerProps,

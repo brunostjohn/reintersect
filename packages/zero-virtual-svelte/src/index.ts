@@ -34,6 +34,7 @@ export {
   rowAttributes,
 } from "@reintersect/zero-virtual/core";
 export { ContentStable, useContentStable } from "./contentStable.svelte";
+export { provideRowUpgrades, RowUpgrades, useRowUpgrades } from "./rowUpgrades.svelte";
 export {
   provideRowVisibility,
   ROW_INTERACTIVE_EXIT_OVERSCAN,
@@ -42,7 +43,7 @@ export {
   type RowVisibilityCallback,
   useRowVisibility,
 } from "./rowVisibility.svelte";
-export { provideRowUpgrades, RowUpgrades, useRowUpgrades } from "./rowUpgrades.svelte";
+export { useScrollHover } from "./scrollHover.svelte";
 export { HistoryScrollState, useHistoryScrollState } from "./useHistoryScrollState.svelte";
 export { StickToBottom, useStickToBottom } from "./useStickToBottom.svelte";
 export {
