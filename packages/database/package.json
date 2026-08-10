@@ -68,6 +68,10 @@
     "./events": {
       "types": "./src/events/index.ts",
       "default": "./src/events/index.ts"
+    },
+    "./locking": {
+      "types": "./src/locking.ts",
+      "default": "./src/locking.ts"
     }
   },
   "imports": {

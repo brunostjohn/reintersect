@@ -1,14 +1,19 @@
 import { BackgroundJobs, CreateReplyDeleteKey } from "@reintersect/background-jobs";
-import { decodeUlidTime } from "@reintersect/database/ulid";
+import { decodeUlidTime, subtreeRange } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
+import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
-import { commentClientMutators } from "@reintersect/zero/mutations";
-import { Effect, Option, Schema } from "effect";
+import {
+  commentClientMutators,
+  findLockedAccessiblePost,
+  findLockedCommentPost,
+} from "@reintersect/zero/mutations";
+import { Array, Effect, Option, pipe, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCommentSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
@@ -38,9 +43,34 @@ export const commentServerMutators = {
       const schedule = yield* BackgroundJobs;
       const tx = yield* TransactionService;
 
-      const comment = yield* tx
-        .run(builder.teamMessageBoardPostComment.where("id", "=", id).one())
-        .pipe(Effect.andThen(Option.fromNullable));
+      const { comment } = yield* findLockedCommentPost({ commentId: id, ctx });
+
+      if (comment.authorId !== ctx.memberId) {
+        return yield* new NotAllowedException({ message: "You can only modify your own comments" });
+      }
+
+      const eventMaybe = yield* tx
+        .run(builder.teamMessageBoardPostEvent.where("replyId", "=", id).one())
+        .pipe(Effect.map(Option.fromNullable));
+      const affectedCommentIds = yield* Option.match(eventMaybe, {
+        onNone: () => Effect.succeed([id]),
+        onSome: Effect.fn("comment.delete.subtreeIds.server")(function* (event) {
+          const range = subtreeRange(event.sortPath);
+          const children = yield* tx.run(
+            builder.teamMessageBoardPostEvent
+              .where("rootPostId", "=", comment.postId)
+              .where("sortPath", ">=", range.min)
+              .where("sortPath", "<=", range.max),
+          );
+
+          return pipe(
+            children,
+            Array.filterMap(({ replyId }) => Option.fromNullable(replyId)),
+            Array.prepend(id),
+            Array.dedupe,
+          );
+        }),
+      });
 
       yield* commentClientMutators.delete.effect({ args: { id }, ctx });
 
@@ -53,7 +83,7 @@ export const commentServerMutators = {
         )
         .pipe(Effect.map(Option.fromNullable));
 
-      yield* deleteAssociatedUploads("Comment", id);
+      yield* deleteAssociatedUploads("Comment", affectedCommentIds);
 
       yield* scheduleTopCommentersRecomputation(comment.postId, {
         triggerNow: Option.isSome(authorInTop),
@@ -95,6 +125,8 @@ export const commentServerMutators = {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
       const schedule = yield* BackgroundJobs;
+
+      yield* findLockedAccessiblePost({ postId, ctx: { memberId, userId, orgId } });
 
       const tailEvent = yield* tx
         .run(

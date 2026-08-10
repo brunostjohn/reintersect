@@ -1,9 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  ALL_HANDS_DISCUSSION_POST_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   testPostId,
@@ -71,7 +73,7 @@ describe("[zero.client] comment.edit", () => {
         yield* db.teamMessageBoardPostComment.create({
           data: {
             id: commentId,
-            postId: testPostId(0),
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
             content: validParagraphContent,
             authorId: BRUNO_MEMBER_ID,
           },
@@ -79,7 +81,7 @@ describe("[zero.client] comment.edit", () => {
 
         const editResult = yield* runMutator(commentClientMutators.edit, {
           args: { id: commentId, content: validParagraphContent },
-          ctx: { ...ctx, memberId: FABIA_MEMBER_ID },
+          ctx: { ...ctx, memberId: FABIA_MEMBER_ID, userId: FABIA_USER_ID },
         }).pipe(Effect.exit);
 
         expect(editResult).toStrictEqual(

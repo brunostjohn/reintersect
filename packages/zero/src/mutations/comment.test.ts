@@ -67,6 +67,47 @@ describe("[zero.client] comment.delete", () => {
   );
 
   it.effect(
+    "should reject a repeated delete without decrementing counters again",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const comment = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId: testPostId(0),
+            authorId: BRUNO_MEMBER_ID,
+            content: { type: "doc", content: [] },
+          },
+        });
+        const mutation = {
+          args: { id: comment.id },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        };
+
+        yield* runMutator(commentClientMutators.delete, mutation);
+
+        const afterFirst = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: testPostId(0) },
+        });
+        const repeated = yield* runMutator(commentClientMutators.delete, mutation).pipe(
+          Effect.exit,
+        );
+        const afterRepeated = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: testPostId(0) },
+        });
+
+        expect(repeated).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(afterRepeated.commentCount).toBe(afterFirst.commentCount);
+        expect(afterRepeated.eventCount).toBe(afterFirst.eventCount);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "should fail to delete comments that the user does not have access to",
     Effect.fn(
       function* () {
@@ -537,6 +578,41 @@ describe("[zero.client] comment.create", () => {
         }).pipe(Effect.exit);
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] comment.edit", () => {
+  it.effect(
+    "should reject edits after circle membership is disabled",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const comment = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId: testPostId(24),
+            authorId: BRUNO_MEMBER_ID,
+            content: { type: "doc", content: [] },
+          },
+        });
+
+        yield* db.teamMember.updateMany({
+          where: { teamId: FRENS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          data: { disabled: true },
+        });
+
+        const result = yield* runMutator(commentClientMutators.edit, {
+          args: { id: comment.id, content: { type: "doc", content: [] } },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

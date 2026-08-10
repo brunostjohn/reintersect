@@ -3,7 +3,11 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
-import { isActiveTeamMemberBySession } from "#helpers/index";
+import {
+  inAccessiblePostBySession,
+  isActiveTeamMemberBySession,
+  type SessionCtx,
+} from "#helpers/index";
 
 interface ComputeEventPlacementOptions {
   eventId: string;
@@ -70,23 +74,21 @@ interface AdjustPostCountersOptions {
   eventDelta: number;
 }
 
-export const adjustPostCounters = Effect.fn("comment.adjustPostCounters.client")(function* ({
-  postId,
-  commentDelta,
-  eventDelta,
-}: AdjustPostCountersOptions) {
-  const tx = yield* TransactionService;
+export const adjustLockedPostCounters = Effect.fn("comment.adjustLockedPostCounters.client")(
+  function* ({ postId, commentDelta, eventDelta }: AdjustPostCountersOptions) {
+    const tx = yield* TransactionService;
 
-  const post = yield* tx
-    .run(builder.teamMessageBoardPost.where("id", "=", postId).one())
-    .pipe(Effect.andThen(Option.fromNullable));
+    const post = yield* tx
+      .run(builder.teamMessageBoardPost.where("id", "=", postId).one())
+      .pipe(Effect.andThen(Option.fromNullable));
 
-  yield* tx.mutate.teamMessageBoardPost.update({
-    id: postId,
-    commentCount: Math.max(0, post.commentCount + commentDelta),
-    eventCount: Math.max(0, post.eventCount + eventDelta),
-  });
-});
+    yield* tx.mutate.teamMessageBoardPost.update({
+      id: postId,
+      commentCount: Math.max(0, post.commentCount + commentDelta),
+      eventCount: Math.max(0, post.eventCount + eventDelta),
+    });
+  },
+);
 
 interface AutoSubscribeOptions {
   threadCommentId: string;
@@ -160,15 +162,19 @@ export const autoSubscribeToThreadAndPost = Effect.fn("comment.autoSubscribe.cli
 
 export const assertCommentOwnership = Effect.fn("comment.assertOwnership.client")(function* (
   commentId: string,
-  memberId: string,
+  ctx: SessionCtx,
 ) {
   const tx = yield* TransactionService;
 
   const comment = yield* tx
-    .run(builder.teamMessageBoardPostComment.where("id", "=", commentId).one())
+    .run(
+      inAccessiblePostBySession(ctx)(builder.teamMessageBoardPostComment)
+        .where("id", "=", commentId)
+        .one(),
+    )
     .pipe(Effect.andThen(Option.fromNullable));
 
-  if (comment.authorId !== memberId) {
+  if (comment.authorId !== ctx.memberId) {
     return yield* new NotAllowedException({ message: "You can only modify your own comments" });
   }
 

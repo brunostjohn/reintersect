@@ -5,6 +5,13 @@ import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
 import { commentWatermarkClientMutators } from "#mutations/comment.watermarks";
 import { commentReactionClientMutators } from "#mutations/commentReaction";
+import {
+  findLockedAccessiblePost,
+  findLockedAccessibleTeamById,
+  findLockedAccessibleTeamBySlug,
+  findLockedCommentPost,
+  findLockedOwnedPostByTeamSlug,
+} from "#mutations/lockedEntities";
 import { memberClientMutators } from "#mutations/member";
 import { messageClientMutators } from "#mutations/message";
 import { messageReactionClientMutators } from "#mutations/messageReaction";
@@ -50,6 +57,11 @@ export {
   aiClientMutators,
   CircleDescriptionSchema,
   commentReactionClientMutators,
+  findLockedAccessiblePost,
+  findLockedAccessibleTeamById,
+  findLockedAccessibleTeamBySlug,
+  findLockedCommentPost,
+  findLockedOwnedPostByTeamSlug,
   memberClientMutators,
   messageClientMutators,
   messageReactionClientMutators,

@@ -1,16 +1,18 @@
 import { subtreeRange } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { inAccessibleTeamBySession, isActiveTeamMemberBySession } from "#helpers/index";
+import { NotAllowedException } from "#effect/errors";
+import { isActiveTeamMemberBySession } from "#helpers/index";
 import {
-  adjustPostCounters,
+  adjustLockedPostCounters,
   assertCommentOwnership,
   autoSubscribeToThreadAndPost,
   computeEventPlacement,
 } from "#mutations/comment.utils";
+import { findLockedAccessiblePost, findLockedCommentPost } from "#mutations/lockedEntities";
 
 export const commentCoreClientMutators = {
   create: defineEffectMutator(
@@ -35,17 +37,11 @@ export const commentCoreClientMutators = {
         threadSubscriberId,
         postSubscriberId,
       },
-      ctx: { memberId, userId, orgId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
 
-      const team = yield* tx
-        .run(
-          builder.team
-            .whereExists("teamMembers", isActiveTeamMemberBySession({ memberId, userId, orgId }))
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const post = yield* findLockedAccessiblePost({ postId, ctx });
 
       yield* tx.mutate.teamMessageBoardPostComment.insert({
         id,
@@ -53,7 +49,7 @@ export const commentCoreClientMutators = {
         postId,
         createdAt,
         updatedAt: createdAt,
-        authorId: memberId,
+        authorId: ctx.memberId,
         repliesToId,
       });
 
@@ -67,7 +63,7 @@ export const commentCoreClientMutators = {
         replyId: id,
       });
 
-      yield* adjustPostCounters({
+      yield* adjustLockedPostCounters({
         postId,
         commentDelta: 1,
         eventDelta: placement.mintedParent ? 2 : 1,
@@ -75,13 +71,12 @@ export const commentCoreClientMutators = {
 
       const teamMember = yield* tx
         .run(
-          isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
-            .where("teamId", "=", team.id)
+          isActiveTeamMemberBySession(ctx)(builder.teamMember)
+            .where("teamId", "=", post.teamId)
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      // User is replying to a comment
       if (repliesToId) {
         yield* Effect.annotateCurrentSpan({ isReply: true });
       }
@@ -92,9 +87,9 @@ export const commentCoreClientMutators = {
         teamMemberId: teamMember.id,
         threadSubscriberId,
         postSubscriberId,
-        memberId,
-        userId,
-        orgId,
+        memberId: ctx.memberId,
+        userId: ctx.userId,
+        orgId: ctx.orgId,
       });
     }),
   ),
@@ -103,27 +98,29 @@ export const commentCoreClientMutators = {
     Schema.Struct({
       id: Schema.String,
     }),
-    Effect.fn("comment.delete.client")(function* ({
-      args: { id },
-      ctx: { memberId, userId, orgId },
-    }) {
+    Effect.fn("comment.delete.client")(function* ({ args: { id }, ctx }) {
       const tx = yield* TransactionService;
 
-      yield* Effect.annotateCurrentSpan({ commentId: id, memberId, userId, orgId });
+      yield* Effect.annotateCurrentSpan({
+        commentId: id,
+        memberId: ctx.memberId,
+        userId: ctx.userId,
+        orgId: ctx.orgId,
+      });
 
-      const comment = yield* tx
-        .run(
-          builder.teamMessageBoardPostComment
-            .where("id", "=", id)
-            .whereExists("post", inAccessibleTeamBySession({ memberId, userId, orgId }))
-            .one(),
-        )
-        .pipe(
-          Effect.andThen(Option.fromNullable),
-          Effect.onError(() => Effect.annotateCurrentSpan({ commentFound: false })),
-        );
+      const { comment } = yield* findLockedCommentPost({ commentId: id, ctx }).pipe(
+        Effect.onError(() => Effect.annotateCurrentSpan({ commentFound: false })),
+      );
 
-      yield* Effect.annotateCurrentSpan({ commentFound: true, commentId: id, ...comment });
+      if (comment.authorId !== ctx.memberId) {
+        return yield* new NotAllowedException({ message: "You can only modify your own comments" });
+      }
+
+      yield* Effect.annotateCurrentSpan({
+        commentFound: true,
+        commentId: id,
+        postId: comment.postId,
+      });
 
       const eventMaybe = yield* tx
         .run(builder.teamMessageBoardPostEvent.where("replyId", "=", id).one())
@@ -153,7 +150,7 @@ export const commentCoreClientMutators = {
         id,
       });
 
-      yield* adjustPostCounters({
+      yield* adjustLockedPostCounters({
         postId: comment.postId,
         commentDelta: -Math.max(1, removedEventCount),
         eventDelta: -removedEventCount,
@@ -166,16 +163,17 @@ export const commentCoreClientMutators = {
       id: Cuid2Schema,
       content: Schema.Any,
     }),
-    Effect.fn("comment.edit.client")(function* ({ args: { id, content }, ctx: { memberId } }) {
-      yield* assertCommentOwnership(id, memberId);
+    Effect.fn("comment.edit.client")(function* ({ args: { id, content }, ctx }) {
+      yield* assertCommentOwnership(id, ctx);
 
       const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
 
       yield* tx.mutate.teamMessageBoardPostComment.update({
         id,
         content,
-        editedAt: Date.now(),
-        updatedAt: Date.now(),
+        editedAt: now,
+        updatedAt: now,
       });
     }),
   ),
