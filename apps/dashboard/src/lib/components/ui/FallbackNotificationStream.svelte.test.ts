@@ -173,7 +173,7 @@ describe("FallbackNotificationStream", () => {
     expect(mocks.setNotificationStreamReady).toHaveBeenLastCalledWith(false);
   });
 
-  it("ignores stream events entirely while push is subscribed", async () => {
+  it("wakes Zero without displaying stream events while push is subscribed", async () => {
     mocks.pushSubscribed = true;
     render(FallbackNotificationStream);
     await tick();
@@ -184,7 +184,7 @@ describe("FallbackNotificationStream", () => {
 
     expect(mocks.toast).not.toHaveBeenCalled();
     expect(mocks.notification).not.toHaveBeenCalled();
-    expect(mocks.wakeUp).not.toHaveBeenCalled();
+    expect(mocks.wakeUp).toHaveBeenCalledTimes(2);
   });
 
   it("shows an in-app toast in an active focused tab", async () => {
@@ -195,7 +195,7 @@ describe("FallbackNotificationStream", () => {
     emitStreamEvent(notification);
 
     expect(mocks.notification).not.toHaveBeenCalled();
-    expect(mocks.wakeUp).not.toHaveBeenCalled();
+    expect(mocks.wakeUp).toHaveBeenCalledOnce();
     expect(mocks.toast).toHaveBeenCalledOnce();
   });
 
@@ -209,6 +209,7 @@ describe("FallbackNotificationStream", () => {
 
     expect(mocks.toast).not.toHaveBeenCalled();
     expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.wakeUp).toHaveBeenCalledOnce();
   });
 
   it("sends a system notification when the focused tab is idle", async () => {
@@ -233,10 +234,10 @@ describe("FallbackNotificationStream", () => {
       body: "Body",
     });
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
-    expect(mocks.order).toEqual(["notification", "wakeUp"]);
+    expect(mocks.order).toEqual(["wakeUp", "notification"]);
   });
 
-  it("does not wake Zero when browser notification permission is denied", async () => {
+  it("wakes Zero when browser notification permission is denied", async () => {
     TestNotification.permission = "denied";
     render(FallbackNotificationStream);
     await tick();
@@ -244,7 +245,7 @@ describe("FallbackNotificationStream", () => {
     emitStreamEvent(notification);
 
     expect(mocks.notification).not.toHaveBeenCalled();
-    expect(mocks.wakeUp).not.toHaveBeenCalled();
+    expect(mocks.wakeUp).toHaveBeenCalledOnce();
   });
 
   it("keeps the fallback for ToDesktop and requests attention while unfocused", async () => {

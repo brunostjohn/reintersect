@@ -53,7 +53,6 @@
 
     const [title, options] = toBrowserNotificationArgs(notification);
     const browserNotification = new Notification(title, options);
-    z.wakeUp();
 
     browserNotification.onclick = () => {
       browserNotification.close();
@@ -80,6 +79,8 @@
   // worker is hushed and the live unread UI is the notification. The stream
   // only displays for fallback clients (ToDesktop, no push permission).
   const handleNotification = (notification: ReintersectNotification) => {
+    z.wakeUp();
+
     if (pushNotifications.isSubscribed) return;
 
     if (focus.value && !realtimeActivity.isUserIdle) {

@@ -105,6 +105,7 @@
     "@reintersect/zero": "workspace:*",
     "@reintersect/zero-svelte": "workspace:*",
     "@reintersect/zero-virtual-svelte": "workspace:*",
+    "@sentry/browser": "catalog:",
     "@sentry/effect": "catalog:",
     "@sentry/sveltekit": "catalog:",
     "@stripe/stripe-js": "^7.3.0",

@@ -4,6 +4,7 @@
 /// <reference types="@sveltejs/kit" />
 
 import { WebPushPayloadSchema } from "@reintersect/effect/schema";
+import { captureException, flush, init } from "@sentry/browser";
 import { Schema } from "effect";
 import { parse } from "superjson";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
@@ -32,6 +33,7 @@ import {
   runtimeImageResponsePlugin,
   toAssetPresignUrl,
 } from "$lib/pwa/runtimeImageCache";
+import { PUBLIC_SENTRY_DSN } from "$env/static/public";
 import { build, files, prerendered, version } from "$service-worker";
 
 const API_ORIGIN = resolveServiceWorkerApiOrigin({
@@ -39,6 +41,16 @@ const API_ORIGIN = resolveServiceWorkerApiOrigin({
   isPlaywright: String(import.meta.env.VITE_PLAYWRIGHT) === "true",
   location: self.location,
 });
+
+if (!import.meta.env.DEV) {
+  init({
+    dsn: PUBLIC_SENTRY_DSN,
+    defaultIntegrations: false,
+    environment: import.meta.env.APP_DEPLOYMENT_ENV === "production" ? "production" : "development",
+    release: import.meta.env.VITE_APP_VERSION,
+    tunnel: `${API_ORIGIN}/envelope`,
+  });
+}
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
@@ -57,16 +69,33 @@ const closeMatchingNotifications = async (dismissal) => {
 
 /** @param {PushEvent} event */
 const handlePush = async (event) => {
-  if (!event.data) return;
-
-  const payload = Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(event.data.text()));
   const windowClients = self.clients
     .matchAll({ type: "window", includeUncontrolled: true })
     .catch(() => []);
-  const [title, options] = toBrowserNotificationArgs(payload.data);
-  const isEphemeral = isEphemeralNotificationData(payload.data.data);
 
   try {
+    if (!event.data) {
+      captureException(new Error("Web push payload was missing"), {
+        tags: { operation: "web-push-payload-validation" },
+      });
+      await flush(2000);
+      return;
+    }
+
+    const payload = await Promise.resolve()
+      .then(() => Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(event.data.text())))
+      .catch(async () => {
+        captureException(new Error("Web push payload failed validation"), {
+          tags: { operation: "web-push-payload-validation" },
+        });
+        await flush(2000);
+        return undefined;
+      });
+    if (!payload) return;
+
+    const [title, options] = toBrowserNotificationArgs(payload.data);
+    const isEphemeral = isEphemeralNotificationData(payload.data.data);
+
     await closeMatchingNotifications({ idx: payload.dismissedNotificationIds }).catch((error) => {
       // biome-ignore lint/suspicious/noConsole: dismissal cleanup must not block the mandatory visible display
       console.error("Failed to close dismissed push notifications", error);

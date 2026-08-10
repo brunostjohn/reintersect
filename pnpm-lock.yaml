@@ -391,6 +391,9 @@ catalogs:
     '@sentry/bun':
       specifier: 10.46.0
       version: 10.46.0
+    '@sentry/browser':
+      specifier: 10.46.0
+      version: 10.46.0
     '@sentry/core':
       specifier: 10.46.0
       version: 10.46.0
@@ -2271,6 +2274,9 @@ importers:
       '@reintersect/zero-virtual-svelte':
         specifier: workspace:*
         version: link:../../packages/zero-virtual-svelte
+      '@sentry/browser':
+        specifier: 'catalog:'
+        version: 10.46.0
       '@sentry/effect':
         specifier: 'catalog:'
         version: 10.46.0(@opentelemetry/api@1.9.1)(@opentelemetry/context-async-hooks@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/instrumentation@0.218.0(@opentelemetry/api@1.9.1)(supports-color@10.2.2))(@opentelemetry/resources@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.9.0(@opentelemetry/api@1.9.1))(@opentelemetry/semantic-conventions@1.43.0)(effect@3.19.18)
