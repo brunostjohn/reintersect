@@ -15,7 +15,7 @@
   } from "$lib/components/ui/sidebar/people";
   import { useZeroQuery } from "$lib/components/zero";
   import { useOrgPermissions } from "$lib/hooks";
-  import { testIdProps, wrapApollo } from "$lib/utils";
+  import { testIdProps } from "$lib/utils";
 
   const personQuery = useZeroQuery(() => queries.people.myPeople());
 
@@ -81,9 +81,9 @@
         {#each sortedPeople as person (person.id)}
           {#if person.user?.firstName != null && person.user?.lastName != null}
             <PersonItem
-              firstName={person.user.firstName}
-              lastName={person.user.lastName}
               id={person.id}
+              user={person.user}
+              unreadCount={person.fromConversations[0]?.unreadCount ?? 0}
             />
           {/if}
         {/each}

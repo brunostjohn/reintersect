@@ -9,23 +9,26 @@
     imageClass?: string;
     class?: string;
     memberId?: string;
+    user?: { firstName?: string | null; lastName?: string | null; image?: string | null } | null;
   }
 
-  const { placeholderClass, imageClass, class: className, memberId = "" }: Props = $props();
+  const { placeholderClass, imageClass, class: className, memberId = "", user }: Props = $props();
 
-  const personQuery = useZeroQuery(() => queries.people.person({ memberId }));
-  const name = $derived(
-    [personQuery.current?.user?.firstName, personQuery.current?.user?.lastName]
-      .filter(Boolean)
-      .join(" "),
+  const personQuery = useZeroQuery(() =>
+    user === undefined ? queries.people.person({ memberId }) : undefined,
   );
+  const resolvedUser = $derived(user === undefined ? personQuery.current?.user : user);
+  const name = $derived(
+    [resolvedUser?.firstName, resolvedUser?.lastName].filter(Boolean).join(" "),
+  );
+  const loading = $derived(user === undefined && personQuery.current === undefined);
 </script>
 
 <FacehashAvatar
   id={memberId}
   {name}
-  imageUrl={wrapApollo(personQuery.current?.user?.image)}
-  loading={personQuery.current === undefined}
+  imageUrl={wrapApollo(resolvedUser?.image)}
+  {loading}
   class={className}
   {imageClass}
   {placeholderClass}

@@ -68,7 +68,11 @@
         class:hover:border-muted-foreground={!expandComments}
       >
         <div class="mb-4 flex items-center gap-2 p-4 pb-0 sm:p-6 sm:pb-0">
-          <AvatarWrapper memberId={post.authorId} class="size-9 sm:size-10" />
+          <AvatarWrapper
+            memberId={post.authorId}
+            user={post.author?.user ?? null}
+            class="size-9 sm:size-10"
+          />
           <div class="flex min-w-0 flex-col gap-1">
             <p class="tracking-tigher truncate text-sm leading-none sm:text-base">
               {post.author?.user?.firstName}

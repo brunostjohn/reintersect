@@ -156,7 +156,7 @@
           />
         </div>
         {#if isFullMessage}
-          <AvatarWrapper memberId={message?.fromMemberId} />
+          <AvatarWrapper memberId={message?.fromMemberId} user={message.fromMember?.user ?? null} />
           <div class="max-w-full overflow-x-clip">
             <div class="mb-2 flex items-center gap-2">
               <p class="font-semibold leading-none">

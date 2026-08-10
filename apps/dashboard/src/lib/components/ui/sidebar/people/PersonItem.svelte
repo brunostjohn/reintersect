@@ -1,38 +1,36 @@
 <script lang="ts">
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import { Sidebar } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
   import { IsIdle, watch } from "runed";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
-  import { useZeroQuery } from "$lib/components/zero";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
-    firstName: string;
-    lastName: string;
     id: string;
+    user: NonNullable<QueryResultType<typeof queries.people.myPeople>[number]["user"]>;
+    unreadCount: number;
   }
 
-  const { firstName, lastName, id }: Props = $props();
+  const { id, user, unreadCount }: Props = $props();
 
-  const conversationQuery = useZeroQuery(() => queries.people.conversation({ fromMemberId: id }));
   const sidebar = Sidebar.useSidebar();
 
-  let unreadCount = $state(conversationQuery.current?.unreadCount ?? 0);
+  // svelte-ignore state_referenced_locally
+  let displayedUnreadCount = $state(unreadCount);
   const isIdle = new IsIdle({ timeout: 1000 });
   const isViewingConversation = $derived(
     page.url.pathname.startsWith(`/people/${id}`) && !isIdle.current,
   );
 
   watch(
-    () => [conversationQuery.current?.unreadCount, isIdle.current],
+    () => [unreadCount, isIdle.current],
     () => {
-      const newUnreadCount = conversationQuery.current?.unreadCount ?? 0;
-
-      if (newUnreadCount < unreadCount || !isViewingConversation) {
-        unreadCount = newUnreadCount;
+      if (unreadCount < displayedUnreadCount || !isViewingConversation) {
+        displayedUnreadCount = unreadCount;
       }
     },
   );
@@ -50,10 +48,10 @@
     {...testIdProps("personButton")}
     class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
   >
-    <AvatarWrapper memberId={id} class="size-4" />
-    <p>{firstName} {lastName}</p>
-    {#if unreadCount > 0}
-      <Sidebar.MenuBadge>{unreadCount}</Sidebar.MenuBadge>
+    <AvatarWrapper memberId={id} {user} class="size-4" />
+    <p>{user.firstName} {user.lastName}</p>
+    {#if displayedUnreadCount > 0}
+      <Sidebar.MenuBadge>{displayedUnreadCount}</Sidebar.MenuBadge>
     {/if}
   </Sidebar.MenuButton>
 </Sidebar.MenuItem>

@@ -13,7 +13,7 @@
 </script>
 
 <div {...props} class={cn("flex items-center gap-2", props.class)}>
-  <AvatarWrapper memberId={post.authorId} class="size-8" />
+  <AvatarWrapper memberId={post.authorId} user={post.author?.user ?? null} class="size-8" />
   <div class="flex flex-col gap-1">
     <p class="text-sm font-medium leading-none tracking-tighter">
       {post.author?.user?.firstName}

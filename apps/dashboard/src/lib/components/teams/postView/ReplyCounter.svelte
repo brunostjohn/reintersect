@@ -16,7 +16,11 @@
 >
   <div class="flex items-center -space-x-2">
     {#each post.topCommenters as commenter (commenter.memberId)}
-      <AvatarWrapper memberId={commenter.memberId} class="size-4" />
+      <AvatarWrapper
+        memberId={commenter.memberId}
+        user={commenter.member?.user ?? null}
+        class="size-4"
+      />
     {/each}
   </div>
   <div class="relative">

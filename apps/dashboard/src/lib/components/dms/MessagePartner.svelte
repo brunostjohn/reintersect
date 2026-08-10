@@ -16,7 +16,7 @@
 </script>
 
 {#if personQuery.current}
-  <AvatarWrapper {memberId} class="size-8 sm:size-10" />
+  <AvatarWrapper {memberId} user={personQuery.current.user ?? null} class="size-8 sm:size-10" />
   <div class="min-w-0">
     <p class="truncate text-sm font-semibold leading-tight sm:mb-1 sm:text-xl sm:leading-none">
       {personQuery.current.user?.firstName}

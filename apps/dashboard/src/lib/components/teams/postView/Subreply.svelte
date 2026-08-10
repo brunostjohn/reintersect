@@ -54,7 +54,11 @@
         <div class="relative flex px-3 sm:px-4">
           <div class="flex min-w-0 flex-1 flex-col gap-2">
             <div class="flex w-full flex-row items-center gap-2">
-              <AvatarWrapper memberId={reply.authorId} class="size-6" />
+              <AvatarWrapper
+                memberId={reply.authorId}
+                user={reply.author?.user ?? null}
+                class="size-6"
+              />
               <div class="flex min-w-0 flex-col gap-1">
                 <p class="text-sm font-medium leading-none">
                   {reply.author?.user?.firstName}
