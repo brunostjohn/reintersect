@@ -297,6 +297,16 @@
       }
     },
     {
+      "includes": ["packages/database/src/ulid.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noBitwiseOperators": "off"
+          }
+        }
+      }
+    },
+    {
       // Static SVG assets (favicons, logos, story art) are not authored UI;
       // Biome 2.5 started linting and formatting SVG files.
       "includes": ["**/*.svg"],

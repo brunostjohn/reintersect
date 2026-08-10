@@ -60,6 +60,10 @@
     "./browser": {
       "types": "./src/browser.ts",
       "default": "./src/browser.ts"
+    },
+    "./ulid": {
+      "types": "./src/ulid.ts",
+      "default": "./src/ulid.ts"
     }
   },
   "scripts": {
@@ -79,7 +83,9 @@
     "db:seed": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma db seed",
     "db:studio": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma studio",
     "format": "biome format --write .",
-    "lint": "biome lint --write ."
+    "lint": "biome lint --write .",
+    "test": "vitest run",
+    "test:ci": "vitest run"
   },
   "devDependencies": {
     "@prisma/client": "catalog:",
@@ -95,6 +101,7 @@
     "prisma-zero": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "vitest": "catalog:",
     "wait-on": "^9.0.1",
     "prisma-json-types-generator": "^5.1.0"
   },
