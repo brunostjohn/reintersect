@@ -51,9 +51,13 @@ describe("publishNotifications", () => {
     } as never);
 
     return Effect.gen(function* () {
-      yield* publishNotifications([notification]);
+      yield* publishNotifications([{ ...notification, organizationId: "organization-id" }]);
 
       expect(pipeline.publish).toHaveBeenCalledOnce();
+      expect(pipeline.publish).toHaveBeenCalledWith(
+        "reintersect::notifications::{member-id}",
+        expect.stringContaining("organization-id"),
+      );
       expect(sentryMock.captureException).toHaveBeenCalledOnce();
     }).pipe(Effect.provide(redisLayer));
   });

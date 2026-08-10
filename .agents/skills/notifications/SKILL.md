@@ -424,6 +424,11 @@ changing when web clients retain or stop this stream.
 
 Notifications are pushed to connected clients via Redis pub/sub:
 
+The published transport envelope keeps the notification fields flat and adds `organizationId`.
+Derive `organizationId` from the recipient member when delivering; do not duplicate it on the
+persisted notification row. During rollout, readers accept a missing `organizationId` from older
+workers, while older clients ignore the additive field from updated workers.
+
 ```
 Backend creates notification
          │

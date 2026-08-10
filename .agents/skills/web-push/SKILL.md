@@ -64,10 +64,16 @@ Send new notifications with:
 ```ts
 stringify({
   type: "newNotification",
-  data: notification,
+  data: { ...notification, organizationId },
   dismissedNotificationIds,
 });
 ```
+
+During the workspace-routing rollout, `organizationId` is optional on decode so new clients accept
+flat deliveries from an older worker. Writers keep notification fields flat and add
+`organizationId`; older clients ignore that extra field and continue displaying the notification.
+Remove the optional reader only after the updated worker and persistent service workers have aged
+out.
 
 Never ordinary-JSON the outer envelope and never convert `data` into a serialized string. Whole
 envelope SuperJSON preserves Prisma `Date` values. The service worker reads `event.data.text()`,
@@ -88,16 +94,17 @@ Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(event.data.text()))
 
 Do not create a curry-only `decodeWebPushPayload` alias.
 
-Use the shared `toBrowserNotificationArgs(notification)` for both page
+Use the shared `toBrowserNotificationArgs(delivery)` for both page
 `new Notification(title, options)` and worker
-`registration.showNotification(title, options)`. It accepts the already-validated notification
-(both callers hold a schema-decoded value) and preserves:
+`registration.showNotification(title, options)`. It accepts the already-validated delivery
+and preserves:
 
 - `subject` as title;
 - `body`;
 - avatar as `icon`;
 - notification ID as `tag`;
-- `{ id, redirectUrl }` in `options.data`, plus `ephemeral: true` only for transport-only alerts.
+- `{ id, organizationId, redirectUrl }` in `options.data`, plus `ephemeral: true` only for
+  transport-only alerts.
 
 Before displaying the incoming notification, close a visible notification when its stored
 `data.id` or `tag` appears in `dismissedNotificationIds`. Missing or empty matcher arrays close
@@ -201,6 +208,10 @@ On a service-worker notification click:
 - request mark-read only when `notification.data.id` is a string and the notification is not marked
   ephemeral;
 - begin focus/open navigation and mark-read concurrently;
+- decode the browser-owned notification data, route through the delivery organization, switch the
+  active organization in the authenticated app, and only then navigate to the notification target;
+- when a window client exists, focus that exact client and send the organization and target to it
+  with `postMessage`; when no client exists, open the authenticated notification resolver URL;
 - keep both Promises in the same `event.waitUntil`;
 - catch and log only mark-read failure so it never blocks navigation.
 

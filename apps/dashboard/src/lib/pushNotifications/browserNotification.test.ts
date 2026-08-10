@@ -1,4 +1,7 @@
-import type { Notification as ReintersectNotification } from "@reintersect/effect/schema";
+import type {
+  NotificationDelivery,
+  Notification as ReintersectNotification,
+} from "@reintersect/effect/schema";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -28,6 +31,7 @@ const notification: ReintersectNotification = {
   redirectUrl: "/circles/general/conversation/post-1",
   notificationType: "reply-created",
 };
+const delivery: NotificationDelivery = { ...notification, organizationId: "organization-1" };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -35,12 +39,13 @@ afterEach(() => {
 
 describe("toBrowserNotificationArgs", () => {
   it("maps a notification to browser notification arguments", () => {
-    expect(toBrowserNotificationArgs(notification)).toEqual([
+    expect(toBrowserNotificationArgs(delivery)).toEqual([
       "A useful subject",
       {
         body: "A useful body",
         data: {
           id: "notification-1",
+          organizationId: "organization-1",
           redirectUrl: "/circles/general/conversation/post-1",
         },
         icon: "https://example.com/avatar.png",
@@ -52,12 +57,13 @@ describe("toBrowserNotificationArgs", () => {
   it("marks transport-only notifications for click and badge behavior", () => {
     expect(
       toBrowserNotificationArgs({
-        ...notification,
+        ...delivery,
         data: { ephemeral: true },
       })[1].data,
     ).toEqual({
       ephemeral: true,
       id: "notification-1",
+      organizationId: "organization-1",
       redirectUrl: "/circles/general/conversation/post-1",
     });
     expect(isEphemeralNotificationData({ ephemeral: true })).toBe(true);

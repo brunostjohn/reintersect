@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   dockBounce: vi.fn(),
   focus: false,
   getBrowserNotificationIds: vi.fn<() => Promise<string[]>>(),
+  goto: vi.fn(),
   idle: false,
   isDesktop: false,
   isReading: false,
@@ -59,7 +60,7 @@ vi.mock("@todesktop/client-core", () => ({
   platform: { os: { getOSPlatform: () => "darwin" } },
 }));
 
-vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
 vi.mock("$lib/components/notifications/GlobalNotificationDisplay.svelte", () => ({
   default: {},
 }));
@@ -131,6 +132,7 @@ const notification = {
   readKeys: ["conversation::member-1"],
   redirectUrl: "/notifications/notification-1",
 };
+const delivery = { ...notification, organizationId: "organization-1" };
 
 const emitStreamEvent = (value: unknown) => {
   mocks.subscriber?.({ _tag: "Success", value, waiting: true });
@@ -178,9 +180,9 @@ describe("FallbackNotificationStream", () => {
     render(FallbackNotificationStream);
     await tick();
 
-    emitStreamEvent(notification);
+    emitStreamEvent(delivery);
     mocks.focus = true;
-    emitStreamEvent(notification);
+    emitStreamEvent(delivery);
 
     expect(mocks.toast).not.toHaveBeenCalled();
     expect(mocks.notification).not.toHaveBeenCalled();
@@ -192,7 +194,7 @@ describe("FallbackNotificationStream", () => {
     render(FallbackNotificationStream);
     await tick();
 
-    emitStreamEvent(notification);
+    emitStreamEvent(delivery);
 
     expect(mocks.notification).not.toHaveBeenCalled();
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
@@ -205,7 +207,7 @@ describe("FallbackNotificationStream", () => {
     render(FallbackNotificationStream);
     await tick();
 
-    emitStreamEvent(notification);
+    emitStreamEvent(delivery);
 
     expect(mocks.toast).not.toHaveBeenCalled();
     expect(mocks.notification).not.toHaveBeenCalled();
@@ -218,7 +220,7 @@ describe("FallbackNotificationStream", () => {
     render(FallbackNotificationStream);
     await tick();
 
-    emitStreamEvent(notification);
+    emitStreamEvent(delivery);
 
     expect(mocks.notification).toHaveBeenCalledOnce();
     expect(mocks.toast).not.toHaveBeenCalled();
@@ -228,7 +230,7 @@ describe("FallbackNotificationStream", () => {
     render(FallbackNotificationStream);
     await tick();
 
-    emitStreamEvent(notification);
+    emitStreamEvent(delivery);
 
     expect(mocks.notification).toHaveBeenCalledExactlyOnceWith("New notification", {
       body: "Body",
@@ -242,7 +244,7 @@ describe("FallbackNotificationStream", () => {
     render(FallbackNotificationStream);
     await tick();
 
-    emitStreamEvent(notification);
+    emitStreamEvent(delivery);
 
     expect(mocks.notification).not.toHaveBeenCalled();
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
@@ -253,7 +255,7 @@ describe("FallbackNotificationStream", () => {
     render(FallbackNotificationStream);
     await tick();
 
-    emitStreamEvent(notification);
+    emitStreamEvent(delivery);
 
     expect(mocks.notification).toHaveBeenCalledOnce();
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
@@ -279,7 +281,7 @@ describe("FallbackNotificationStream", () => {
     await tick();
 
     emitStreamEvent({
-      ...notification,
+      ...delivery,
       data: { ephemeral: true },
       notificationType: "new-direct-message",
     });
@@ -290,5 +292,8 @@ describe("FallbackNotificationStream", () => {
     expect(mocks.closeBrowserNotificationsByIds).toHaveBeenCalledExactlyOnceWith([
       "notification-1",
     ]);
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+      "/open-notification?notificationOrganization=organization-1&notificationTarget=%2Fnotifications%2Fnotification-1",
+    );
   });
 });

@@ -1,4 +1,4 @@
-import { WebPushPayloadSchema } from "@reintersect/effect/schema";
+import { NotificationSchema, WebPushPayloadSchema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { parse } from "superjson";
 import { assert, describe, expect, it } from "vitest";
@@ -31,28 +31,49 @@ const notification = {
   redirectUrl: "/people/sender-id",
   notificationType: "new-direct-message",
 };
+const delivery = { ...notification, organizationId: "organization-id" };
 
 const byteLength = (value: string) => new TextEncoder().encode(value).byteLength;
+
+const LegacyWebPushPayloadSchema = Schema.Struct({
+  type: Schema.Literal("newNotification"),
+  data: NotificationSchema,
+  dismissedNotificationIds: Schema.optional(Schema.Array(Schema.String)),
+});
 
 describe("serializeWebPushPayload", () => {
   it("preserves notifications that already fit", () => {
     const payload = serializeWebPushPayload({
       dismissedNotificationIds: ["dismissed-notification"],
-      notification,
+      delivery,
     });
 
     assert(payload !== undefined);
     expect(Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(payload))).toEqual({
       type: "newNotification",
-      data: notification,
+      data: delivery,
       dismissedNotificationIds: ["dismissed-notification"],
     });
+  });
+
+  it("keeps rollout payloads readable by legacy service workers", () => {
+    const payload = serializeWebPushPayload({
+      dismissedNotificationIds: [],
+      delivery,
+    });
+
+    assert(payload !== undefined);
+    const decoded = Schema.decodeUnknownSync(LegacyWebPushPayloadSchema)(parse(payload));
+    expect(decoded.data.id).toBe(notification.id);
   });
 
   it("truncates Unicode bodies to the plaintext byte limit", () => {
     const payload = serializeWebPushPayload({
       dismissedNotificationIds: Array.from({ length: 16 }, (_, index) => `dismissed-${index}`),
-      notification: { ...notification, body: '😀 quoted \\" body '.repeat(1000) },
+      delivery: {
+        ...delivery,
+        body: '😀 quoted \\" body '.repeat(1000),
+      },
     });
 
     assert(payload !== undefined);
@@ -66,8 +87,8 @@ describe("serializeWebPushPayload", () => {
   it("truncates the subject when an empty body is still too large", () => {
     const payload = serializeWebPushPayload({
       dismissedNotificationIds: [],
-      notification: {
-        ...notification,
+      delivery: {
+        ...delivery,
         subject: "Long subject ".repeat(1000),
         body: "Long body ".repeat(1000),
       },
@@ -85,7 +106,11 @@ describe("serializeWebPushPayload", () => {
     expect(
       serializeWebPushPayload({
         dismissedNotificationIds: [],
-        notification: { ...notification, body: "", data: { value: "x".repeat(5000) } },
+        delivery: {
+          ...delivery,
+          body: "",
+          data: { value: "x".repeat(5000) },
+        },
       }),
     ).toBeUndefined();
   });

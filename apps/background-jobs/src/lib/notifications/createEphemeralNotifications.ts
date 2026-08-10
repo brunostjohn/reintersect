@@ -1,7 +1,7 @@
 import type { Notification as NotificationRow } from "@reintersect/effect/schema";
 import type { Notification } from "./types";
 import { Array, Clock, Effect, pipe } from "effect";
-import { publishNotifications } from "./util";
+import { createNotificationDeliveries, publishNotifications } from "./util";
 import { sendNewNotificationPushes } from "./webPush";
 
 export const createEphemeralNotifications = Effect.fn("notifications.createEphemeralNotifications")(
@@ -58,8 +58,9 @@ export const createEphemeralNotifications = Effect.fn("notifications.createEphem
         }),
       ),
     );
+    const deliveries = yield* createNotificationDeliveries(notifications);
 
-    yield* publishNotifications(notifications);
-    yield* sendNewNotificationPushes(notifications);
+    yield* publishNotifications(deliveries);
+    yield* sendNewNotificationPushes(deliveries);
   },
 );

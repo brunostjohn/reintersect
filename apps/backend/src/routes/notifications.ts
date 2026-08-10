@@ -1,4 +1,7 @@
-import { NotificationSchema, type NotificationStreamEvent } from "@reintersect/effect/schema";
+import {
+  NotificationDeliverySchema,
+  type NotificationStreamEvent,
+} from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Effect, Mailbox, pipe, Schema, Stream } from "effect";
 import { parse } from "superjson";
@@ -30,15 +33,17 @@ export const NotificationRPCLive = NotificationsRPC.toLayer(
                 status: "received",
               });
 
-              const notification = yield* Schema.decodeUnknown(NotificationSchema)(parse(event));
+              const delivery = yield* Schema.decodeUnknown(NotificationDeliverySchema)(
+                parse(event),
+              );
 
               yield* Effect.logDebug("Notification validated", {
-                notificationId: notification.id,
+                notificationId: delivery.id,
                 operation: "notification-subscription",
                 status: "validated",
               });
 
-              yield* mailbox.offer(notification);
+              yield* mailbox.offer(delivery);
             }).pipe(
               Effect.catchTag("ParseError", () =>
                 Effect.logError("Invalid notification payload received", {

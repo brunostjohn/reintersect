@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import type { Notification as ReintersectNotification } from "@reintersect/effect/schema";
+  import type { NotificationDelivery } from "@reintersect/effect/schema";
   import { Result, useAtom } from "@reintersect/effect-atom-svelte";
   import { mutators, type queries } from "@reintersect/zero";
   import { app, nativeWindow, platform } from "@todesktop/client-core";
@@ -11,7 +11,7 @@
   import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
   import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
   import { notificationSubscriptionAtom } from "$lib/components/notifications/subscription";
-  import { toAppPath } from "$lib/components/ui/notificationNavigation";
+  import { toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
   import { useZero } from "$lib/components/zero";
   import { PushRPCClient, ReintersectClientRuntime } from "$lib/effect";
   import { useIsDesktop, useWindowFocus } from "$lib/hooks";
@@ -31,10 +31,11 @@
   const realtimeActivity = useRealtimeActivity();
   const z = useZero();
 
-  const sendLocalNotification = (notification: ReintersectNotification) => {
+  const sendLocalNotification = (delivery: NotificationDelivery) => {
     toast.custom(GlobalNotificationDisplay, {
       componentProps: {
-        notification: notification as unknown as QueryResultType<
+        organizationId: delivery.organizationId,
+        notification: delivery as unknown as QueryResultType<
           typeof queries.notifications.list
         >[number],
       },
@@ -47,21 +48,27 @@
     });
   };
 
-  const sendSystemNotification = (notification: ReintersectNotification) => {
+  const sendSystemNotification = (delivery: NotificationDelivery) => {
     if (!("Notification" in window)) return;
     if (!isDesktop.current && Notification.permission !== "granted") return;
 
-    const [title, options] = toBrowserNotificationArgs(notification);
+    const [title, options] = toBrowserNotificationArgs(delivery);
     const browserNotification = new Notification(title, options);
 
     browserNotification.onclick = () => {
       browserNotification.close();
-      if (!isEphemeralNotificationData(notification.data)) {
-        z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }));
+      if (!isEphemeralNotificationData(delivery.data)) {
+        z.mutate(mutators.notifications.changeReadStatus({ id: delivery.id, isRead: true }));
       }
-      void closeBrowserNotificationsByIds([notification.id]);
+      void closeBrowserNotificationsByIds([delivery.id]);
       if (isDesktop.current) void app.focus({ steal: true });
-      void goto(toAppPath(notification.redirectUrl, window.location.origin));
+      void goto(
+        toNotificationOpenPath({
+          organizationId: delivery.organizationId,
+          origin: window.location.origin,
+          redirectUrl: delivery.redirectUrl,
+        }),
+      );
     };
   };
 
@@ -78,19 +85,19 @@
   // Subscribed clients are served by the service worker: while focused the
   // worker is hushed and the live unread UI is the notification. The stream
   // only displays for fallback clients (ToDesktop, no push permission).
-  const handleNotification = (notification: ReintersectNotification) => {
+  const handleNotification = (delivery: NotificationDelivery) => {
     z.wakeUp();
 
     if (pushNotifications.isSubscribed) return;
 
     if (focus.value && !realtimeActivity.isUserIdle) {
-      if (!notificationReadContext.isReading(notification.readKeys)) {
-        sendLocalNotification(notification);
+      if (!notificationReadContext.isReading(delivery.readKeys)) {
+        sendLocalNotification(delivery);
       }
       return;
     }
 
-    sendSystemNotification(notification);
+    sendSystemNotification(delivery);
     if (!focus.value) requestAttention();
   };
 

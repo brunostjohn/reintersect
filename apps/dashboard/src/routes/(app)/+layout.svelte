@@ -13,6 +13,7 @@
   import DesktopHistoryNavigation from "$lib/components/DesktopHistoryNavigation.svelte";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import Intercom from "$lib/components/Intercom.svelte";
+  import NotificationNavigationMessageListener from "$lib/components/notifications/NotificationNavigationMessageListener.svelte";
   import { setNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
   import TipTapContextProvider from "$lib/components/TipTapContextProvider.svelte";
   import Tracker from "$lib/components/Tracker.svelte";
@@ -83,6 +84,7 @@
 </script>
 
 <AuthGuard>
+  <NotificationNavigationMessageListener />
   <AppShortcutLaunchHandler />
   <SendKeyPreferencesProvider>
     <PushNotificationsProvider>

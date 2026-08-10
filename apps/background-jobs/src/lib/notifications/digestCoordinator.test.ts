@@ -56,7 +56,13 @@ const makePrismaLayer = ({ failCreate = false }: PrismaLayerOptions = {}) => {
 
   const layer = Layer.succeed(PrismaService, {
     member: {
-      findMany: () => Effect.succeed([]),
+      findMany: ({
+        where: {
+          id: { in: memberIds },
+        },
+      }: {
+        where: { id: { in: string[] } };
+      }) => Effect.succeed(memberIds.map((id) => ({ id, organizationId: `organization-${id}` }))),
     },
     notification: {
       createManyAndReturn: ({ data }: { data: NotificationInsert[] }) =>

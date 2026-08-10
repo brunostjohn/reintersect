@@ -1,10 +1,14 @@
-import type { NotificationEncoded, NotificationKey } from "@reintersect/effect/schema";
+import type {
+  NotificationDeliveryEncoded,
+  NotificationEncoded,
+  NotificationKey,
+} from "@reintersect/effect/schema";
 import type { ChainableCommander } from "ioredis";
 import type { Notification as NotificationContent } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import { captureException } from "@sentry/bun";
-import { Array, Effect, pipe, Record, Schema } from "effect";
+import { Array, Effect, HashMap, Option, pipe, Record, Schema } from "effect";
 import { stringify } from "superjson";
 import { queuePushNotificationDismissals } from "./pushDismissals";
 import { tryPipeline } from "./redis";
@@ -17,6 +21,44 @@ export const DigestPayloadSchema = Schema.Struct({
 });
 
 export const notificationKey = (memberId: string) => `reintersect::notifications::{${memberId}}`;
+
+export const createNotificationDeliveries = Effect.fn("notifications.createNotificationDeliveries")(
+  function* (notifications: ReadonlyArray<NotificationEncoded>) {
+    const db = yield* PrismaService;
+
+    const members = yield* db.member.findMany({
+      where: {
+        id: {
+          in: pipe(
+            notifications,
+            Array.map(({ memberId }) => memberId),
+          ),
+        },
+      },
+      select: { id: true, organizationId: true },
+    });
+    const organizationsByMemberId = HashMap.fromIterable(
+      pipe(
+        members,
+        Array.map(({ id, organizationId }) => [id, organizationId] as const),
+      ),
+    );
+
+    return yield* Effect.forEach(notifications, (notification) =>
+      pipe(
+        organizationsByMemberId,
+        HashMap.get(notification.memberId),
+        Option.match({
+          onNone: () =>
+            Effect.dieMessage(
+              `Notification recipient member ${notification.memberId} does not exist`,
+            ),
+          onSome: (organizationId) => Effect.succeed({ ...notification, organizationId }),
+        }),
+      ),
+    );
+  },
+);
 
 interface ReportRealtimePublishErrorOptions {
   readonly cause: unknown;
@@ -35,21 +77,21 @@ const reportRealtimePublishError = ({
   );
 
 export const publishNotifications = Effect.fn("notifications.publishNotifications")(function* (
-  notifications: ReadonlyArray<NotificationEncoded>,
+  deliveries: ReadonlyArray<NotificationDeliveryEncoded>,
   txn?: ChainableCommander,
 ) {
   const redis = yield* RedisClientService;
   const pipeline = txn ?? redis.getConnection.pipeline();
 
-  yield* Effect.forEach(notifications, (notification) =>
+  yield* Effect.forEach(deliveries, (delivery) =>
     Effect.try(() =>
-      pipeline.publish(notificationKey(notification.memberId), stringify(notification)),
+      pipeline.publish(notificationKey(delivery.memberId), stringify(delivery)),
     ).pipe(
       Effect.catchAll((cause) =>
         reportRealtimePublishError({
           cause,
           message: "Failed to serialize notification for publish",
-          context: { notificationId: notification.id },
+          context: { notificationId: delivery.id },
         }),
       ),
     ),
@@ -61,7 +103,7 @@ export const publishNotifications = Effect.fn("notifications.publishNotification
         reportRealtimePublishError({
           cause,
           message: "Failed to publish realtime notifications",
-          context: { notificationCount: notifications.length },
+          context: { notificationCount: deliveries.length },
         }),
       ),
     );
@@ -109,9 +151,10 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
       })),
     ),
   });
+  const deliveries = yield* createNotificationDeliveries(notifications);
 
-  yield* publishNotifications(notifications, txn);
-  yield* sendNewNotificationPushes(notifications);
+  yield* publishNotifications(deliveries, txn);
+  yield* sendNewNotificationPushes(deliveries);
 });
 
 export const deleteNotificationsByDeleteKeys = Effect.fn("deleteNotificationsByDeleteKeys")(

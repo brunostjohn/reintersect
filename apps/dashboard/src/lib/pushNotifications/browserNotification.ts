@@ -1,43 +1,52 @@
-import type { Notification as ReintersectNotification } from "@reintersect/effect/schema";
+import type { NotificationDelivery } from "@reintersect/effect/schema";
+import { Option, Schema } from "effect";
 
-export interface BrowserNotificationData {
-  id?: unknown;
-  redirectUrl?: unknown;
-}
+export const BrowserNotificationDataSchema = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  organizationId: Schema.optional(Schema.String),
+  redirectUrl: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
+  ephemeral: Schema.optional(Schema.Boolean),
+});
+
+export type BrowserNotificationData = Schema.Schema.Type<typeof BrowserNotificationDataSchema>;
 
 export interface BrowserNotificationDismissal {
   idx?: readonly string[];
 }
 
 export interface BrowserNotificationMatchTarget {
-  data?: BrowserNotificationData;
+  data?: unknown;
   tag: string;
 }
+
+export const decodeBrowserNotificationData = (data: unknown) =>
+  Option.getOrUndefined(Schema.decodeUnknownOption(BrowserNotificationDataSchema)(data));
 
 export const isEphemeralNotificationData = (data: unknown) =>
   typeof data === "object" && data !== null && "ephemeral" in data && data.ephemeral === true;
 
-export const toBrowserNotificationArgs = (notification: ReintersectNotification) => {
-  const isEphemeral = isEphemeralNotificationData(notification.data);
+export const toBrowserNotificationArgs = (delivery: NotificationDelivery) => {
+  const isEphemeral = isEphemeralNotificationData(delivery.data);
   const options: NotificationOptions = {
-    body: notification.body,
+    body: delivery.body,
     data: {
-      id: notification.id,
-      redirectUrl: notification.redirectUrl,
+      id: delivery.id,
+      organizationId: delivery.organizationId,
+      redirectUrl: delivery.redirectUrl,
       ...(isEphemeral ? { ephemeral: true } : {}),
     },
-    icon: notification.avatar ?? undefined,
-    tag: notification.id,
+    icon: delivery.avatar ?? undefined,
+    tag: delivery.id,
   };
 
-  return [notification.subject ?? "", options] as const;
+  return [delivery.subject ?? "", options] as const;
 };
 
 export const shouldCloseBrowserNotification = (
   notification: BrowserNotificationMatchTarget,
   dismissal: BrowserNotificationDismissal,
 ) => {
-  const id = typeof notification.data?.id === "string" ? notification.data.id : undefined;
+  const id = decodeBrowserNotificationData(notification.data)?.id;
 
   return (
     dismissal.idx?.some((candidate) => candidate === id || candidate === notification.tag) ?? false

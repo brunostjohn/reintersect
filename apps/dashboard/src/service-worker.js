@@ -16,8 +16,9 @@ import {
 } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { StaleWhileRevalidate, Strategy } from "workbox-strategies";
-import { toAppPath } from "$lib/components/ui/notificationNavigation";
+import { toAppPath, toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
 import {
+  decodeBrowserNotificationData,
   isEphemeralNotificationData,
   shouldCloseBrowserNotification,
   toBrowserNotificationArgs,
@@ -121,35 +122,46 @@ self.addEventListener("push", (event) => {
   event.waitUntil(handlePush(event));
 });
 
-/** @param {string | null | undefined} redirectUrl */
-const focusOrOpenNotificationTarget = async (redirectUrl) => {
-  const appPath = toAppPath(redirectUrl, self.location.origin);
-  const targetUrl = new URL(appPath, self.location.origin).href;
+/**
+ * @param {string | undefined} organizationId
+ * @param {string | null | undefined} redirectUrl
+ */
+const focusOrOpenNotificationTarget = async (organizationId, redirectUrl) => {
+  const targetPath = toAppPath(redirectUrl, self.location.origin);
+  const appPath = toNotificationOpenPath({
+    organizationId,
+    origin: self.location.origin,
+    redirectUrl,
+  });
+  const targetUrl = new URL(targetPath, self.location.origin).href;
   const windowClients = await self.clients.matchAll({
     type: "window",
     includeUncontrolled: true,
   });
   const targetClient = windowClients.find((client) => client.url === targetUrl);
-
-  if (targetClient) {
-    await targetClient.focus();
-    return;
-  }
-
-  const appClient = windowClients.at(0);
+  const appClient =
+    targetClient ??
+    windowClients.find((client) => client.visibilityState === "visible") ??
+    windowClients.at(0);
   if (appClient) {
-    await appClient.navigate(targetUrl);
-    await appClient.focus();
-    return;
+    const focusedClient = await appClient.focus().catch(() => undefined);
+    if (focusedClient) {
+      if (organizationId) {
+        focusedClient.postMessage({ type: "openNotification", organizationId, targetPath });
+      } else {
+        await focusedClient.navigate(targetUrl);
+      }
+      return;
+    }
   }
 
-  await self.clients.openWindow(targetUrl);
+  await self.clients.openWindow(new URL(appPath, self.location.origin).href);
 };
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
-  const notificationData = event.notification.data;
+  const notificationData = decodeBrowserNotificationData(event.notification.data);
   const markRead =
     notificationData?.ephemeral === true
       ? Promise.resolve()
@@ -159,7 +171,13 @@ self.addEventListener("notificationclick", (event) => {
         });
 
   event.waitUntil(
-    Promise.all([focusOrOpenNotificationTarget(notificationData?.redirectUrl), markRead]),
+    Promise.all([
+      focusOrOpenNotificationTarget(
+        notificationData?.organizationId,
+        notificationData?.redirectUrl,
+      ),
+      markRead,
+    ]),
   );
 });
 

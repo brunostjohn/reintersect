@@ -1,4 +1,4 @@
-import type { NotificationEncoded } from "@reintersect/effect/schema";
+import type { NotificationDeliveryEncoded } from "@reintersect/effect/schema";
 import { stringify } from "superjson";
 
 const MAX_PUSH_SERVICE_PAYLOAD_BYTES = 4096;
@@ -15,8 +15,8 @@ export const MAX_WEB_PUSH_PLAINTEXT_BYTES =
   AES128GCM_AUTHENTICATION_TAG_BYTES;
 
 interface SerializeWebPushPayloadOptions {
+  readonly delivery: NotificationDeliveryEncoded;
   readonly dismissedNotificationIds: ReadonlyArray<string>;
-  readonly notification: NotificationEncoded;
 }
 
 interface FindLongestPrefixOptions {
@@ -50,22 +50,22 @@ const findLongestPrefix = ({
 };
 
 const serializeEnvelope = ({
+  delivery,
   dismissedNotificationIds,
-  notification,
 }: SerializeWebPushPayloadOptions) =>
   stringify({
     type: "newNotification",
-    data: notification,
+    data: delivery,
     ...(dismissedNotificationIds.length === 0 ? {} : { dismissedNotificationIds }),
   });
 
-const truncateBody = ({
-  dismissedNotificationIds,
-  notification,
-}: SerializeWebPushPayloadOptions) => {
-  const characters = Array.from(notification.body);
+const truncateBody = ({ delivery, dismissedNotificationIds }: SerializeWebPushPayloadOptions) => {
+  const characters = Array.from(delivery.body);
   const serialize = (body: string) =>
-    serializeEnvelope({ dismissedNotificationIds, notification: { ...notification, body } });
+    serializeEnvelope({
+      delivery: { ...delivery, body },
+      dismissedNotificationIds,
+    });
   const prefixLength = findLongestPrefix({
     characters,
     maximum: characters.length - 1,
@@ -81,16 +81,16 @@ const truncateBody = ({
 };
 
 const truncateSubject = ({
+  delivery,
   dismissedNotificationIds,
-  notification,
 }: SerializeWebPushPayloadOptions) => {
-  if (typeof notification.subject !== "string") return undefined;
+  if (typeof delivery.subject !== "string") return undefined;
 
-  const characters = Array.from(notification.subject);
+  const characters = Array.from(delivery.subject);
   const serialize = (subject: string) =>
     serializeEnvelope({
+      delivery: { ...delivery, body: "", subject },
       dismissedNotificationIds,
-      notification: { ...notification, body: "", subject },
     });
   const prefixLength = findLongestPrefix({
     characters,

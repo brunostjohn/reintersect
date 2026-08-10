@@ -8,6 +8,7 @@
   import { workflowIdToIconMap } from "$lib/components/notifications/NotificationItem.svelte";
   import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
   import ReplyAuthorAvatars from "$lib/components/notifications/ReplyAuthorAvatars.svelte";
+  import { toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
   import { DASHBOARD_URL } from "$lib/constants";
 
   interface Props {
@@ -15,10 +16,11 @@
       QueryResultType<typeof queries.notifications.list>[number],
       "primaryActionIsCompleted" | "secondaryActionIsCompleted"
     >;
+    organizationId?: string;
     closeToast?: () => void;
   }
 
-  const { notification, closeToast }: Props = $props();
+  const { notification, organizationId, closeToast }: Props = $props();
 
   const notificationVisual = $derived(
     getNotificationVisual({ avatar: notification.avatar, data: notification.data }),
@@ -104,7 +106,11 @@
   {#if notification.redirectUrl}
     <a
       class="contents"
-      href={notification.redirectUrl.replace(DASHBOARD_URL, "")}
+      href={toNotificationOpenPath({
+        organizationId,
+        origin: DASHBOARD_URL,
+        redirectUrl: notification.redirectUrl,
+      })}
       onclick={(event) => {
         if (isParentSwipingRef.current) {
           event.preventDefault();

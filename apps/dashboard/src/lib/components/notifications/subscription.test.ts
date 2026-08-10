@@ -1,4 +1,8 @@
-import type { Notification, NotificationStreamEvent } from "@reintersect/effect/schema";
+import type {
+  Notification,
+  NotificationDelivery,
+  NotificationStreamEvent,
+} from "@reintersect/effect/schema";
 import { Atom, Registry, Result } from "@reintersect/effect-atom-svelte";
 import { Effect, Layer, Mailbox, type Stream } from "effect";
 import { describe, expect, it } from "vitest";
@@ -25,10 +29,15 @@ const makeNotification = (id: string): Notification => ({
   notificationType: "test",
 });
 
+const makeDelivery = (id: string): NotificationDelivery => ({
+  organizationId: "organization-1",
+  notification: makeNotification(id),
+});
+
 describe("notificationSubscriptionAtom", () => {
   it("emits each new notification instead of repeating the first one", async () => {
-    const first = makeNotification("notification-1");
-    const second = makeNotification("notification-2");
+    const first = makeDelivery("notification-1");
+    const second = makeDelivery("notification-2");
     const mailbox = await Effect.runPromise(Mailbox.make<NotificationStreamEvent>());
     function client(
       _tag: "ListenNotifications",
@@ -57,7 +66,7 @@ describe("notificationSubscriptionAtom", () => {
         ),
       ],
     });
-    const received: Notification[] = [];
+    const received: NotificationDelivery[] = [];
     const unsubscribe = registry.subscribe(notificationSubscriptionAtom, (event) => {
       const streamEvent = Result.getOrElse(event, () => undefined);
       if (streamEvent && !("kind" in streamEvent)) received.push(streamEvent);

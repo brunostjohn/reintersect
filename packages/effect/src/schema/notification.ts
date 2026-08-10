@@ -35,6 +35,14 @@ export type Notification = Schema.Schema.Type<typeof NotificationSchema>;
 /** Wire-side notification row: what Prisma rows and hand-built ephemeral rows both satisfy. */
 export type NotificationEncoded = Schema.Schema.Encoded<typeof NotificationSchema>;
 
+export const NotificationDeliverySchema = Schema.extend(
+  NotificationSchema,
+  Schema.Struct({ organizationId: Schema.optional(Schema.String) }),
+);
+
+export type NotificationDelivery = Schema.Schema.Type<typeof NotificationDeliverySchema>;
+export type NotificationDeliveryEncoded = Schema.Schema.Encoded<typeof NotificationDeliverySchema>;
+
 /** Control event emitted after the member's Redis notification subscription is live. */
 export const NotificationReadySchema = Schema.Struct({
   kind: Schema.Literal("notificationReady"),
@@ -42,7 +50,7 @@ export const NotificationReadySchema = Schema.Struct({
 
 export const NotificationStreamEventSchema = Schema.Union(
   NotificationReadySchema,
-  NotificationSchema,
+  NotificationDeliverySchema,
 );
 
 export type NotificationStreamEvent = Schema.Schema.Type<typeof NotificationStreamEventSchema>;

@@ -1,4 +1,4 @@
-import type { NotificationEncoded } from "@reintersect/effect/schema";
+import type { NotificationDeliveryEncoded } from "@reintersect/effect/schema";
 import { PrismaService } from "@reintersect/database";
 import { memberFocusedRedisKey, REALTIME_ACTIVITY_FOCUS_TTL } from "@reintersect/effect/schema";
 import { WebPush } from "@reintersect/effect/services";
@@ -97,9 +97,9 @@ const hasFocusedDashboard = Effect.fn("notifications.hasFocusedDashboard")(funct
 });
 
 export const sendNewNotificationPushes = Effect.fn("notifications.sendNewNotificationPushes")(
-  (notifications: ReadonlyArray<NotificationEncoded>) =>
+  (deliveries: ReadonlyArray<NotificationDeliveryEncoded>) =>
     Effect.gen(function* () {
-      if (notifications.length === 0) return;
+      if (deliveries.length === 0) return;
 
       const db = yield* PrismaService;
 
@@ -107,7 +107,7 @@ export const sendNewNotificationPushes = Effect.fn("notifications.sendNewNotific
         where: {
           id: {
             in: pipe(
-              notifications,
+              deliveries,
               Array.map(({ memberId }) => memberId),
             ),
           },
@@ -130,7 +130,7 @@ export const sendNewNotificationPushes = Effect.fn("notifications.sendNewNotific
         },
       });
 
-      const deliveries = yield* Effect.forEach(
+      const webPushDeliveries = yield* Effect.forEach(
         members,
         (member) =>
           Effect.gen(function* () {
@@ -159,14 +159,14 @@ export const sendNewNotificationPushes = Effect.fn("notifications.sendNewNotific
               ),
             );
 
-            const memberNotifications = pipe(
-              notifications,
-              Array.filter((notification) => notification.memberId === member.id),
+            const memberDeliveries = pipe(
+              deliveries,
+              Array.filter(({ memberId }) => memberId === member.id),
             );
 
-            return yield* Effect.forEach(memberNotifications, (notification) =>
+            return yield* Effect.forEach(memberDeliveries, (delivery) =>
               Effect.try(() =>
-                serializeWebPushPayload({ dismissedNotificationIds, notification }),
+                serializeWebPushPayload({ delivery, dismissedNotificationIds }),
               ).pipe(
                 Effect.flatMap((payload) =>
                   Option.match(Option.fromNullable(payload), {
@@ -174,7 +174,7 @@ export const sendNewNotificationPushes = Effect.fn("notifications.sendNewNotific
                       reportWebPushError({
                         error: new Error("Web push payload exceeds the plaintext size limit"),
                         message: "Failed to fit web push payload",
-                        context: { notificationId: notification.id },
+                        context: { notificationId: delivery.id },
                       }).pipe(Effect.as(Array.empty<WebPushDelivery>())),
                     onSome: (serializedPayload) =>
                       Effect.succeed(
@@ -192,7 +192,7 @@ export const sendNewNotificationPushes = Effect.fn("notifications.sendNewNotific
                   reportWebPushError({
                     error: Cause.squash(cause),
                     message: "Failed to serialize web push payload",
-                    context: { notificationId: notification.id },
+                    context: { notificationId: delivery.id },
                   }).pipe(Effect.as(Array.empty<WebPushDelivery>())),
                 ),
               ),
@@ -201,13 +201,13 @@ export const sendNewNotificationPushes = Effect.fn("notifications.sendNewNotific
         { concurrency: 10 },
       ).pipe(Effect.map(Array.flatten));
 
-      yield* Effect.forEach(deliveries, deliverWebPush, { concurrency: 10, discard: true });
+      yield* Effect.forEach(webPushDeliveries, deliverWebPush, { concurrency: 10, discard: true });
     }).pipe(
       Effect.catchAllCause((cause) =>
         reportWebPushError({
           error: Cause.squash(cause),
           message: "Failed to prepare web push notification deliveries",
-          context: { notificationCount: notifications.length },
+          context: { notificationCount: deliveries.length },
         }),
       ),
     ),

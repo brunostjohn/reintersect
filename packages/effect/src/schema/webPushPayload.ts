@@ -1,9 +1,9 @@
 import { Schema } from "effect";
-import { NotificationSchema } from "./notification";
+import { NotificationDeliverySchema } from "./notification";
 
 export const WebPushPayloadSchema = Schema.Struct({
   type: Schema.Literal("newNotification"),
-  data: NotificationSchema,
+  data: NotificationDeliverySchema,
   dismissedNotificationIds: Schema.optional(Schema.Array(Schema.String)),
 });
 

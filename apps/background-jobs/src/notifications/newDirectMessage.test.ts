@@ -4,8 +4,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import {
   messageViewingRedisKey,
+  NotificationDeliverySchema,
   NotificationKeys,
-  NotificationSchema,
   REALTIME_ACTIVITY_VIEWING_TTL,
   WebPushPayloadSchema,
 } from "@reintersect/effect/schema";
@@ -73,6 +73,7 @@ const makePrismaLayer = ({
         Effect.succeed([
           {
             id: RECIPIENT_ID,
+            organizationId: "organization-1",
             user: {
               id: "recipient-user",
               userWebPushSubscriptions: [
@@ -166,11 +167,12 @@ describe("NewDirectMessageNotification transient delivery", () => {
       expect(createManyAndReturn).not.toHaveBeenCalled();
       const published = yield* redis.getPublished;
       expect(published).toHaveLength(1);
-      const envelope = Schema.decodeUnknownSync(NotificationSchema)(
+      const delivery = Schema.decodeUnknownSync(NotificationDeliverySchema)(
         parse(published[0]?.message ?? ""),
       );
+      expect(delivery.organizationId).toBe("organization-1");
       const expectedBody = `Hello Fabia ${longTail}`.slice(0, 220);
-      expect(envelope).toEqual(
+      expect(delivery).toEqual(
         expect.objectContaining({
           id: MESSAGE_ID,
           memberId: RECIPIENT_ID,
@@ -190,13 +192,14 @@ describe("NewDirectMessageNotification transient delivery", () => {
           tags: ["messages"],
         }),
       );
-      expect(envelope.body).toHaveLength(220);
+      expect(delivery.body).toHaveLength(220);
 
       const sent = yield* webPush.getSentNotifications;
       expect(sent).toHaveLength(1);
       const pushPayload = Schema.decodeUnknownSync(WebPushPayloadSchema)(
         parse(String(sent[0]?.payload)),
       );
+      expect(pushPayload.data.organizationId).toBe("organization-1");
       expect(pushPayload.data.id).toBe(MESSAGE_ID);
     }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
   });

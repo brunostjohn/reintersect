@@ -72,6 +72,7 @@ const notification = {
   redirectUrl: "/people/sender-id",
   notificationType: "new-direct-message",
 };
+const delivery = { ...notification, organizationId: "organization-id" };
 
 afterEach(() => {
   sentryMock.captureException.mockClear();
@@ -109,7 +110,7 @@ describe("web push delivery", () => {
         "dismissed-notification-1",
         "dismissed-notification-2",
       ]);
-      yield* sendNewNotificationPushes([notification]);
+      yield* sendNewNotificationPushes([delivery]);
 
       const sent = yield* webPush.getSentNotifications;
       const payloads = sent.map(({ payload }) =>
@@ -158,7 +159,7 @@ describe("web push delivery", () => {
       const redis = yield* RedisTest;
 
       yield* queuePushNotificationDismissals("user-id", ["dismissed-notification"]);
-      yield* sendNewNotificationPushes([notification]);
+      yield* sendNewNotificationPushes([delivery]);
 
       expect([...(yield* redis.getSets).values()].map((set) => [...set])).toStrictEqual([
         ["dismissed-notification"],
@@ -187,7 +188,11 @@ describe("web push delivery", () => {
       const webPush = yield* WebPushTest;
 
       yield* sendNewNotificationPushes([
-        { ...notification, body: "", data: { value: "x".repeat(5000) } },
+        {
+          ...delivery,
+          body: "",
+          data: { value: "x".repeat(5000) },
+        },
       ]);
 
       expect(yield* webPush.getSentNotifications).toStrictEqual([]);
@@ -218,7 +223,7 @@ describe("web push delivery", () => {
 
       yield* addFocusedPresence(notification.memberId, now);
       yield* queuePushNotificationDismissals("user-id", ["dismissed-notification"]);
-      yield* sendNewNotificationPushes([notification]);
+      yield* sendNewNotificationPushes([delivery]);
 
       expect(yield* webPush.getSentNotifications).toStrictEqual([]);
       expect([...(yield* redis.getSets).values()].map((set) => [...set])).toStrictEqual([
@@ -258,7 +263,10 @@ describe("web push delivery", () => {
       const webPush = yield* WebPushTest;
 
       yield* addFocusedPresence(notification.memberId, now);
-      yield* sendNewNotificationPushes([notification, otherNotification]);
+      yield* sendNewNotificationPushes([
+        delivery,
+        { ...otherNotification, organizationId: "other-organization-id" },
+      ]);
 
       const sent = yield* webPush.getSentNotifications;
       expect(sent).toHaveLength(1);
@@ -293,7 +301,7 @@ describe("web push delivery", () => {
       const staleScore = now - Duration.toMillis(REALTIME_ACTIVITY_FOCUS_TTL) - 1;
 
       yield* addFocusedPresence(notification.memberId, staleScore);
-      yield* sendNewNotificationPushes([notification]);
+      yield* sendNewNotificationPushes([delivery]);
 
       expect(yield* webPush.getSentNotifications).toHaveLength(1);
       expect((yield* redis.getZsets).get(memberFocusedRedisKey(notification.memberId))?.size).toBe(
@@ -328,7 +336,7 @@ describe("web push delivery", () => {
     return Effect.gen(function* () {
       const webPush = yield* WebPushTest;
 
-      yield* sendNewNotificationPushes([notification]);
+      yield* sendNewNotificationPushes([delivery]);
 
       expect(yield* webPush.getSentNotifications).toHaveLength(1);
     }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, redisLayer, WebPushTestLayer)));
@@ -361,7 +369,7 @@ describe("web push delivery", () => {
     return Effect.gen(function* () {
       const webPush = yield* WebPushTest;
 
-      yield* sendNewNotificationPushes([notification]);
+      yield* sendNewNotificationPushes([delivery]);
 
       const sent = yield* webPush.getSentNotifications;
       expect(sent).toHaveLength(1);
