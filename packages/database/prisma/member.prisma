@@ -58,6 +58,8 @@ model MemberChatConversation {
   lastReadMessageId String?
   lastReadMessage   MemberChatMessage? @relation("lastReadMessage", fields: [lastReadMessageId], references: [id], onDelete: SetNull)
   unreadCount       Int                @default(0)
+  messageCount      Int                @default(0)
+  eventCount        Int                @default(0)
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 

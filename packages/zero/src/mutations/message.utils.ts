@@ -36,6 +36,8 @@ export const incrementUnreadCount = Effect.fn("message.incrementUnreadCount.clie
         fromMemberId: fromMemberId,
         toMemberId: toMemberId,
         unreadCount: 1,
+        messageCount: 1,
+        eventCount: 1,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       }),

@@ -108,6 +108,8 @@ export const teamClientMutators = {
         emoji,
         orgId,
         visibility,
+        postCount: 0,
+        eventCount: 0,
       });
 
       yield* tx.mutate.teamMember.insert({

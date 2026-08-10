@@ -12,6 +12,8 @@ model Team {
   description              String?
   image                    String?
   visibility               TeamVisibility                         @default(private)
+  postCount                Int                                    @default(0)
+  eventCount               Int                                    @default(0)
   teamMembers              TeamMember[]
   orgId                    String
   org                      Organization                           @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -44,6 +46,7 @@ model TeamMessageBoardPost {
   resolutionId       String?                         @unique
   resolution         TeamMessageBoardPostResolution? @relation(fields: [resolutionId], references: [id])
   commentCount       Int                             @default(0)
+  eventCount         Int                             @default(0)
 
   comments                 TeamMessageBoardPostComment[]
   subscribers              TeamMessageBoardPostSubscriber[]

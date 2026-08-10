@@ -99,6 +99,7 @@ export const postClientMutators = {
         createdAt: Date.now(),
         updatedAt: Date.now(),
         commentCount: 0,
+        eventCount: 0,
       });
     }),
   ),
