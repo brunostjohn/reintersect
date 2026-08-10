@@ -89,17 +89,18 @@ export interface CreateDigestedNotificationJobOptions<
   createDigested: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
     eventIdx: string[],
-  ) => Effect.Effect<Notification, CreateDigestedErrors, CreateDigestedDependencies>;
+  ) => Effect.Effect<Notification | undefined, CreateDigestedErrors, CreateDigestedDependencies>;
   extractGroupId: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
   ) => Effect.Effect<string, ExtractGroupIdErrors, ExtractGroupIdDependencies>;
   extractId: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
   ) => Effect.Effect<string, ExtractIdErrors, ExtractIdDependencies>;
-  filterDigestedRecipient?: (
+  filterDigestedEvents?: (
     memberId: string,
     originalPayload: Schema.Schema.Type<Schema.Struct<Fields>>,
-  ) => Effect.Effect<boolean, unknown, LayersProvidedByMainLive>;
+    eventIds: string[],
+  ) => Effect.Effect<string[], unknown, LayersProvidedByMainLive>;
 }
 
 export type CreateNotificationJobOptions<

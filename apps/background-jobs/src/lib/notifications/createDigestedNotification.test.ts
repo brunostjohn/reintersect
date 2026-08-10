@@ -3,6 +3,9 @@ import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import { RedisTest, RedisTestLayer, WebPushTestLayer } from "@reintersect/effect/test";
 import { Duration, Effect, Exit, Layer, Schema } from "effect";
+import { vi } from "vitest";
+import { PostReplyNotification } from "#notifications/postReply";
+import { PostSubReplyNotification } from "#notifications/postSubReply";
 import { createDigestedNotification } from "./createDigestedNotification";
 import { digestArrayKey, digestClaimKey, makeDigestScope } from "./digestCoordinator";
 import { tryPipeline } from "./redis";
@@ -101,6 +104,8 @@ describe("createDigestedNotification", () => {
         }),
       extractGroupId: () => Effect.succeed("group-1"),
       extractId: ({ eventId }) => Effect.succeed(eventId),
+      filterDigestedEvents: (_memberId, _payload, eventIds) =>
+        Effect.succeed(eventIds.filter((eventId) => eventId === "event-2")),
     });
 
     const scope = makeDigestScope("retry-safe-digest", "group-1");
@@ -118,6 +123,7 @@ describe("createDigestedNotification", () => {
     return Effect.gen(function* () {
       const redis = yield* RedisClientService;
       const redisTest = yield* RedisTest;
+
       const pipeline = redis.getConnection.pipeline();
       pipeline.set(claimKey, Date.now(), "NX");
       pipeline.lpush(eventsKey, "event-2", "event-3");
@@ -132,14 +138,114 @@ describe("createDigestedNotification", () => {
 
       yield* runDigest(payload);
 
-      expect(seenEventIds).toEqual([
-        ["event-3", "event-2"],
-        ["event-3", "event-2"],
-      ]);
+      expect(seenEventIds).toEqual([["event-2"], ["event-2"]]);
       expect((yield* redisTest.getStore).has(claimKey)).toBe(false);
       expect((yield* redisTest.getLists).has(eventsKey)).toBe(false);
       expect(prisma.notifications).toHaveLength(1);
       expect(yield* redisTest.getPublished).toHaveLength(1);
     }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prisma.layer)));
+  });
+
+  it.effect("treats a deleted top-level digest as empty", () => {
+    if (!PostReplyNotification.isDigested) return Effect.dieMessage("Expected a digest definition");
+
+    const findMany = vi
+      .fn()
+      .mockReturnValueOnce(Effect.succeed([{ id: "deleted-reply" }]))
+      .mockReturnValueOnce(Effect.succeed([{ id: "deleted-reply", postId: "post-1" }]));
+    const findUnique = vi.fn(() => Effect.succeed(null));
+    const prismaLayer = Layer.succeed(PrismaService, {
+      teamMessageBoardPostSubscriber: {
+        findFirst: () => Effect.succeed({ lastSeenReplyTime: null }),
+      },
+      teamMessageBoardPostComment: { findMany },
+      teamMessageBoardPost: { findUnique },
+    } as never);
+    const scope = makeDigestScope("new-post-reply", "post-1");
+    const memberId = "member-1";
+    const eventsKey = digestArrayKey(scope, memberId);
+    const claimKey = digestClaimKey(scope, memberId);
+    const payload = {
+      memberId,
+      groupId: "post-1",
+      payload: { excludedMemberIds: [], replyId: "deleted-reply" },
+    };
+    const runDigest = PostReplyNotification.digested.run(payload) as Effect.Effect<
+      void,
+      unknown,
+      PrismaService | RedisClientService
+    >;
+
+    return Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const redisTest = yield* RedisTest;
+
+      const pipeline = redis.getConnection.pipeline();
+      pipeline.set(claimKey, Date.now(), "NX");
+      pipeline.lpush(eventsKey, "deleted-reply");
+      yield* tryPipeline(async () => await pipeline.exec(), pipeline);
+
+      yield* runDigest;
+
+      expect(findMany).toHaveBeenCalledTimes(2);
+      expect(findUnique).toHaveBeenCalledOnce();
+      expect((yield* redisTest.getStore).has(claimKey)).toBe(false);
+      expect((yield* redisTest.getLists).has(eventsKey)).toBe(false);
+      expect(yield* redisTest.getPublished).toHaveLength(0);
+    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prismaLayer)));
+  });
+
+  it.effect("treats a cascade-deleted subreply digest as empty", () => {
+    if (!PostSubReplyNotification.isDigested) {
+      return Effect.dieMessage("Expected a digest definition");
+    }
+
+    const findMany = vi
+      .fn()
+      .mockReturnValueOnce(Effect.succeed([{ id: "deleted-subreply" }]))
+      .mockReturnValueOnce(Effect.succeed([{ id: "deleted-subreply", postId: "post-1" }]));
+    const findFirst = vi.fn(() => Effect.succeed(null));
+    const prismaLayer = Layer.succeed(PrismaService, {
+      teamMessageBoardPostCommentThreadSubscriber: {
+        findFirst: () => Effect.succeed({ lastSeenSubreplyTime: null }),
+      },
+      teamMessageBoardPostComment: { findFirst, findMany },
+    } as never);
+    const scope = makeDigestScope("new-post-subreply", "post-1-root-reply");
+    const memberId = "member-1";
+    const eventsKey = digestArrayKey(scope, memberId);
+    const claimKey = digestClaimKey(scope, memberId);
+    const payload = {
+      memberId,
+      groupId: "post-1-root-reply",
+      payload: {
+        excludedMemberIds: [],
+        repliesToId: "root-reply",
+        replyId: "deleted-subreply",
+      },
+    };
+    const runDigest = PostSubReplyNotification.digested.run(payload) as Effect.Effect<
+      void,
+      unknown,
+      PrismaService | RedisClientService
+    >;
+
+    return Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const redisTest = yield* RedisTest;
+
+      const pipeline = redis.getConnection.pipeline();
+      pipeline.set(claimKey, Date.now(), "NX");
+      pipeline.lpush(eventsKey, "deleted-subreply");
+      yield* tryPipeline(async () => await pipeline.exec(), pipeline);
+
+      yield* runDigest;
+
+      expect(findMany).toHaveBeenCalledTimes(2);
+      expect(findFirst).toHaveBeenCalledOnce();
+      expect((yield* redisTest.getStore).has(claimKey)).toBe(false);
+      expect((yield* redisTest.getLists).has(eventsKey)).toBe(false);
+      expect(yield* redisTest.getPublished).toHaveLength(0);
+    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prismaLayer)));
   });
 });

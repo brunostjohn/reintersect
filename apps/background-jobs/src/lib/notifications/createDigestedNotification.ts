@@ -87,7 +87,7 @@ export const createDigestedNotification = <
   createDigested,
   extractGroupId,
   extractId,
-  filterDigestedRecipient,
+  filterDigestedEvents,
 }: CreateDigestedNotificationJobOptions<
   Id,
   Fields,
@@ -162,10 +162,14 @@ export const createDigestedNotification = <
 
         yield* Effect.log({ memberId, scope }, "Digested notification");
 
-        const eventIdx = yield* readDigestEventIds(scope, memberId);
-        yield* Effect.log({ eventIdx }, "Digested notification events");
+        const pendingEventIds = yield* readDigestEventIds(scope, memberId);
+        const eventIds =
+          pendingEventIds.length === 0 || !filterDigestedEvents
+            ? pendingEventIds
+            : yield* filterDigestedEvents(memberId, payload, pendingEventIds);
+        yield* Effect.log({ eventIds, pendingEventIds }, "Digested notification events");
 
-        if (eventIdx.length === 0) {
+        if (eventIds.length === 0) {
           yield* Effect.annotateCurrentSpan({
             skipped: true,
             skippedReason: "Empty Digest Events List",
@@ -174,19 +178,15 @@ export const createDigestedNotification = <
           return;
         }
 
-        if (filterDigestedRecipient) {
-          const shouldSend = yield* filterDigestedRecipient(memberId, payload);
-          if (!shouldSend) {
-            yield* Effect.annotateCurrentSpan({
-              skipped: true,
-              skippedReason: "Recipient filtered out",
-            });
-            yield* deleteDigestState(scope, memberId);
-            return;
-          }
+        const notification = yield* createDigested(payload, eventIds);
+        if (!notification) {
+          yield* Effect.annotateCurrentSpan({
+            skipped: true,
+            skippedReason: "Digest events no longer exist",
+          });
+          yield* deleteDigestState(scope, memberId);
+          return;
         }
-
-        const notification = yield* createDigested(payload, eventIdx);
 
         yield* createNotifications([memberId], { ...notification, notificationType: id });
         yield* deleteDigestState(scope, memberId);

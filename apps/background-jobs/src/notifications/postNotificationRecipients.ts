@@ -119,29 +119,3 @@ export const resolvePostSubReplyRecipients = Effect.fn(
     ),
   });
 });
-
-export const isActivePostSubReplyDigestRecipient = Effect.fn(
-  "PostSubReplyNotification.isActiveDigestRecipient",
-)(function* (memberId: string, repliesToId: string) {
-  const db = yield* PrismaService;
-
-  const member = yield* db.member.findUnique({
-    where: { id: memberId, deactivated: false },
-  });
-  if (!member) return false;
-
-  const comment = yield* db.teamMessageBoardPostComment.findUnique({
-    where: { id: repliesToId },
-    select: { post: { select: { teamId: true } } },
-  });
-  if (!comment) return false;
-
-  const teamMember = yield* db.teamMember.findFirst({
-    where: {
-      teamId: comment.post.teamId,
-      memberId,
-      disabled: false,
-    },
-  });
-  return !!teamMember;
-});

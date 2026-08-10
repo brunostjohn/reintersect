@@ -6,6 +6,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
 import { Array, Duration, Effect, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
+import { filterPostReplyDigestEvents } from "#notifications/postDigestEvents";
 import { resolvePostReplyRecipients } from "#notifications/postNotificationRecipients";
 import { generateHeading, summarizeReplies } from "#notifications/postReply.utils";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
@@ -36,36 +37,8 @@ export const PostReplyNotification = createNotification({
 
     return reply.post.id;
   }),
-  filterDigestedRecipient: Effect.fn("PostReplyNotification.filterDigestedRecipient")(function* (
-    memberId,
-    { replyId },
-  ) {
-    const db = yield* PrismaService;
-    const member = yield* db.member.findUnique({
-      where: { id: memberId, deactivated: false },
-    });
-
-    if (!member) return false;
-
-    const reply = yield* db.teamMessageBoardPostComment.findUnique({
-      where: {
-        id: replyId,
-      },
-      select: { post: { select: { teamId: true } } },
-    });
-
-    if (!reply) return false;
-
-    const teamMember = yield* db.teamMember.findFirst({
-      where: {
-        teamId: reply.post.teamId,
-        memberId,
-        disabled: false,
-      },
-    });
-
-    return !!teamMember;
-  }),
+  filterDigestedEvents: (memberId, _payload, eventIds) =>
+    filterPostReplyDigestEvents({ eventIds, memberId }),
   createFirst: Effect.fn("PostReplyNotification.createFirst")(function* ({ replyId }) {
     const db = yield* PrismaService;
     const { getFileIfKey } = yield* S3Service;
@@ -131,14 +104,25 @@ export const PostReplyNotification = createNotification({
 
     yield* Effect.logDebug({ replyId, eventIdx }, "Creating digested post reply notification");
 
-    const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
+    const allReplies = yield* db.teamMessageBoardPostComment.findMany({
       where: {
-        comments: {
-          some: {
-            id: replyId,
+        id: { in: eventIdx },
+        repliesToId: null,
+      },
+      include: {
+        author: {
+          include: {
+            user: true,
           },
         },
       },
+      orderBy: { createdAt: "asc" },
+    });
+    const [firstUnreadReply] = allReplies;
+    if (!firstUnreadReply) return;
+
+    const post = yield* db.teamMessageBoardPost.findUnique({
+      where: { id: firstUnreadReply.postId },
       include: {
         team: true,
         author: {
@@ -148,24 +132,11 @@ export const PostReplyNotification = createNotification({
         },
       },
     });
+    if (!post) return;
 
     const postTitleMarkdown = yield* convertToMarkdown("title", post.title as JSONContent);
     const postTitleUnmarked = yield* convertToText("title", post.title as JSONContent);
     const postContentMarkdown = yield* convertToMarkdown("posts", post.content as JSONContent);
-
-    const allReplies = yield* db.teamMessageBoardPostComment.findMany({
-      where: {
-        postId: post.id,
-        id: { in: eventIdx },
-      },
-      include: {
-        author: {
-          include: {
-            user: true,
-          },
-        },
-      },
-    });
 
     yield* Effect.logDebug({ replyCount: allReplies.length }, "Found all replies");
 
@@ -208,7 +179,7 @@ export const PostReplyNotification = createNotification({
       body: summary,
       avatar: replyAuthors[0]?.avatar,
       tags: ["circles", "posts"],
-      redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
+      redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}${formatReplyPermalinkHash({ replyId: firstUnreadReply.id })}`,
       // Can't directly delete by reply here because it's a digested notification
       deleteKeys: [NotificationKeys.team(post.team.id), NotificationKeys.post(post.id)],
       readKeys: [NotificationKeys.post(post.id)],

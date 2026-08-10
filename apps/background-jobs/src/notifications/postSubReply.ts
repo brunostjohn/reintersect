@@ -6,10 +6,8 @@ import { appUrl, assert } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
 import { Array, Duration, Effect, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
-import {
-  isActivePostSubReplyDigestRecipient,
-  resolvePostSubReplyRecipients,
-} from "#notifications/postNotificationRecipients";
+import { filterPostSubReplyDigestEvents } from "#notifications/postDigestEvents";
+import { resolvePostSubReplyRecipients } from "#notifications/postNotificationRecipients";
 import { generateHeading } from "#notifications/postReply.utils";
 import { summarizeSubReplies } from "#notifications/postSubReply.utils";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
@@ -44,12 +42,8 @@ export const PostSubReplyNotification = createNotification({
 
     return `${reply.post.id}-${repliesToId}`;
   }),
-  filterDigestedRecipient: Effect.fn("PostSubReplyNotification.filterDigestedRecipient")(function* (
-    memberId,
-    { repliesToId },
-  ) {
-    return yield* isActivePostSubReplyDigestRecipient(memberId, repliesToId);
-  }),
+  filterDigestedEvents: (memberId, { repliesToId }, eventIds) =>
+    filterPostSubReplyDigestEvents({ eventIds, memberId, repliesToId }),
   createFirst: Effect.fn("PostSubReplyNotification.createFirst")(function* ({ replyId }) {
     const db = yield* PrismaService;
     const { getFileIfKey } = yield* S3Service;
@@ -123,28 +117,28 @@ export const PostSubReplyNotification = createNotification({
 
     yield* Effect.logDebug({ repliesToId, eventIdx }, "Creating digested post reply notification");
 
-    const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
+    const allReplies = yield* db.teamMessageBoardPostComment.findMany({
       where: {
-        comments: {
-          some: {
-            id: repliesToId,
-          },
-        },
+        id: { in: eventIdx },
+        repliesToId,
       },
       include: {
-        team: true,
         author: {
           include: {
             user: true,
           },
         },
       },
+      orderBy: { createdAt: "asc" },
     });
+    const [firstUnreadReply] = allReplies;
+    if (!firstUnreadReply) return;
 
-    const initialReply = yield* db.teamMessageBoardPostComment.findFirstOrThrow({
+    const initialReply = yield* db.teamMessageBoardPostComment.findFirst({
       where: {
-        postId: post.id,
         id: repliesToId,
+        postId: firstUnreadReply.postId,
+        repliesToId: null,
       },
       include: {
         author: {
@@ -152,28 +146,26 @@ export const PostSubReplyNotification = createNotification({
             user: true,
           },
         },
+        post: {
+          include: {
+            team: true,
+            author: {
+              include: {
+                user: true,
+              },
+            },
+          },
+        },
       },
     });
+    if (!initialReply) return;
 
+    const { post } = initialReply;
     const postTitleMarkdown = yield* convertToMarkdown("title", post.title as JSONContent);
     const initialReplyMarkdown = yield* convertToMarkdown(
       "comments",
       initialReply.content as JSONContent,
     );
-
-    const allReplies = yield* db.teamMessageBoardPostComment.findMany({
-      where: {
-        postId: post.id,
-        id: { in: eventIdx },
-      },
-      include: {
-        author: {
-          include: {
-            user: true,
-          },
-        },
-      },
-    });
 
     yield* Effect.logDebug({ replyCount: allReplies.length }, "Found all replies");
 
@@ -217,7 +209,12 @@ export const PostSubReplyNotification = createNotification({
       body: summary,
       avatar: replyAuthors[0]?.avatar,
       tags: ["circles", "posts"],
-      redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
+      redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}${formatReplyPermalinkHash(
+        {
+          parentReplyId: repliesToId,
+          replyId: firstUnreadReply.id,
+        },
+      )}`,
       // Can't directly delete by sub-reply here because it's a digested notification,
       deleteKeys: [
         NotificationKeys.team(post.team.id),
