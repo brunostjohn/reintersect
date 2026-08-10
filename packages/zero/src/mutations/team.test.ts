@@ -30,6 +30,7 @@ describe("[zero.client] team.create", () => {
 
         const mutatorResult = yield* runMutator(teamClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: teamId,
             teamMemberId,
             name: "New Team",
@@ -74,6 +75,7 @@ describe("[zero.client] team.create", () => {
 
         const mutatorResult = yield* runMutator(teamClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: teamId,
             teamMemberId,
             name: "  Trimmed Team  ",
@@ -111,6 +113,7 @@ describe("[zero.client] team.create", () => {
 
         const mutatorResult = yield* runMutator(teamClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: teamId,
             teamMemberId,
             name: "Bruno Only Duplicate",
@@ -150,6 +153,7 @@ describe("[zero.client] team.create (public)", () => {
 
         const mutatorResult = yield* runMutator(teamClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: teamId,
             teamMemberId,
             name: "Public Team",
@@ -417,7 +421,7 @@ describe("[zero.client] team.transitionToPublic", () => {
     Effect.fn(
       function* () {
         const mutatorResult = yield* runMutator(teamClientMutators.transitionToPublic, {
-          args: { id: "not-a-valid-cuid" },
+          args: { id: "not-a-valid-cuid", createdAt: Date.now() },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
@@ -436,7 +440,7 @@ describe("[zero.client] team.transitionToPublic", () => {
     Effect.fn(
       function* () {
         const mutatorResult = yield* runMutator(teamClientMutators.transitionToPublic, {
-          args: { id: createId() },
+          args: { id: createId(), createdAt: Date.now() },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
@@ -458,7 +462,7 @@ describe("[zero.client] team.transitionToPublic", () => {
 
         // All Hands team: Bruno=Owner, Austin=Admin, Fabia=Member
         const mutatorResult = yield* runMutator(teamClientMutators.transitionToPublic, {
-          args: { id: ALL_HANDS_TEAM_ID },
+          args: { id: ALL_HANDS_TEAM_ID, createdAt: Date.now() },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,

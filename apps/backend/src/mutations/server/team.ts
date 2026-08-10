@@ -10,6 +10,7 @@ import emojiRegex from "emoji-regex";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCircleSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import { clampCreatedAt } from "#mutations/server/createdAt";
 import { teamDeleteSideEffects } from "#mutations/server/team.utils";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -38,9 +39,10 @@ export const teamServerMutators = {
         Schema.Literal("private"),
         Schema.Literal("connect"),
       ),
+      createdAt: Schema.Int,
     }),
     Effect.fn("team.create.server")(function* ({
-      args: { id, teamMemberId, slug: rawSlug, name, emoji, visibility },
+      args: { id, teamMemberId, slug: rawSlug, name, emoji, visibility, createdAt: rawCreatedAt },
       ctx,
     }) {
       const tx = yield* TransactionService;
@@ -59,8 +61,10 @@ export const teamServerMutators = {
         ),
       );
 
+      const createdAt = yield* clampCreatedAt(rawCreatedAt);
+
       yield* teamClientMutators.create.effect({
-        args: { id, teamMemberId, slug, name, emoji, visibility },
+        args: { id, teamMemberId, slug, name, emoji, visibility, createdAt },
         ctx,
       });
 
@@ -116,11 +120,16 @@ export const teamServerMutators = {
     }),
   ),
   transitionToPublic: defineServerEffectMutator(
-    Schema.Struct({ id: Cuid2Schema }),
-    Effect.fn("team.transitionToPublic.server")(function* ({ args: { id }, ctx }) {
+    Schema.Struct({ id: Cuid2Schema, createdAt: Schema.Int }),
+    Effect.fn("team.transitionToPublic.server")(function* ({
+      args: { id, createdAt: rawCreatedAt },
+      ctx,
+    }) {
       const tx = yield* TransactionService;
 
-      yield* teamClientMutators.transitionToPublic.effect({ args: { id }, ctx });
+      const createdAt = yield* clampCreatedAt(rawCreatedAt);
+
+      yield* teamClientMutators.transitionToPublic.effect({ args: { id, createdAt }, ctx });
 
       const affectedMembers = yield* tx.run(
         builder.teamMember.where("teamId", "=", id).where("disabled", "=", false),

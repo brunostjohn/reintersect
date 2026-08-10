@@ -39,7 +39,7 @@
 
     const mutator =
       newVisibility === "public"
-        ? mutators.team.transitionToPublic({ id: teamId })
+        ? mutators.team.transitionToPublic({ id: teamId, createdAt: Date.now() })
         : mutators.team.transitionToPrivate({ id: teamId });
 
     const { client, server } = z.mutate(mutator);

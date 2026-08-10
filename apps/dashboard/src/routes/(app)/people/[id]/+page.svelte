@@ -114,7 +114,14 @@
   const z = useZero();
 
   const createReaction = (messageId: string, reaction: string) => {
-    z.mutate(mutators.messageReaction.create({ emoji: reaction, messageId, id: createId() }));
+    z.mutate(
+      mutators.messageReaction.create({
+        emoji: reaction,
+        messageId,
+        id: createId(),
+        createdAt: Date.now(),
+      }),
+    );
   };
 
   const removeReaction = (messageId: string, reaction: string) => {

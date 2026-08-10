@@ -3,6 +3,7 @@ import { defer } from "@reintersect/effect/utils";
 import { postReactionClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
+import { clampCreatedAt } from "#mutations/server/createdAt";
 import { capturePostReactionAdded } from "#mutations/server/reactionAnalytics";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -12,10 +13,16 @@ export const postReactionServerMutators = {
       emoji: Schema.String,
       postId: Schema.String,
       id: Cuid2Schema,
+      createdAt: Schema.Int,
     }),
-    Effect.fn("postReaction.create.server")(function* ({ args: { emoji, postId, id }, ctx }) {
+    Effect.fn("postReaction.create.server")(function* ({
+      args: { emoji, postId, id, createdAt: rawCreatedAt },
+      ctx,
+    }) {
+      const createdAt = yield* clampCreatedAt(rawCreatedAt);
+
       yield* postReactionClientMutators.create.effect({
-        args: { emoji, postId, id },
+        args: { emoji, postId, id, createdAt },
         ctx,
       });
 

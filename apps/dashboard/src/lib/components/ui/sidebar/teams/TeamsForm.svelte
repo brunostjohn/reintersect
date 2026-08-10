@@ -43,6 +43,7 @@
           id: createId(),
           teamMemberId: createId(),
           visibility: form.data.visibility,
+          createdAt: Date.now(),
         }),
       );
 

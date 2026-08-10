@@ -35,6 +35,7 @@ describe("[zero.client] teamMember.add", () => {
         // Bruno is owner of bruno-only team, add Fabia
         const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
           args: {
+            createdAt: Date.now(),
             id: teamMemberId,
             teamSlug: "bruno-only",
             memberId: FABIA_MEMBER_ID,
@@ -68,6 +69,7 @@ describe("[zero.client] teamMember.add", () => {
       function* () {
         const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamSlug: "all-hands",
             memberId: FABIA_MEMBER_ID,
@@ -99,6 +101,7 @@ describe("[zero.client] teamMember.add", () => {
         // Fabia is a seeded member, but not in the bruno-only team.
         const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamSlug: "bruno-only",
             memberId: AUSTIN_MEMBER_ID,
@@ -130,6 +133,7 @@ describe("[zero.client] teamMember.add", () => {
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamSlug: "frens",
             memberId: FABIA_MEMBER_ID,
@@ -179,6 +183,7 @@ describe("[zero.client] teamMember.add", () => {
         // Now try to add Austin again - should re-enable
         const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
           args: {
+            createdAt: Date.now(),
             id: createId(), // This ID won't be used since we're updating
             teamSlug: "all-hands",
             memberId: AUSTIN_MEMBER_ID,
@@ -222,10 +227,11 @@ describe("[zero.client] teamMember.batchAdd", () => {
         // Bruno is owner of bruno-only, batch add Fabia and Austin
         const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
           args: {
+            createdAt: Date.now(),
             slug: "bruno-only",
             members: [
-              { memberId: FABIA_MEMBER_ID, role: "member" },
-              { memberId: AUSTIN_MEMBER_ID, role: "admin" },
+              { id: createId(), memberId: FABIA_MEMBER_ID, role: "member" },
+              { id: createId(), memberId: AUSTIN_MEMBER_ID, role: "admin" },
             ],
           },
           ctx: {
@@ -274,8 +280,9 @@ describe("[zero.client] teamMember.batchAdd", () => {
         // Fabia is already in all-hands, Austin is also in it
         const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
           args: {
+            createdAt: Date.now(),
             slug: "all-hands",
-            members: [{ memberId: FABIA_MEMBER_ID, role: "admin" }],
+            members: [{ id: createId(), memberId: FABIA_MEMBER_ID, role: "admin" }],
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -320,8 +327,9 @@ describe("[zero.client] teamMember.batchAdd", () => {
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
           args: {
+            createdAt: Date.now(),
             slug: "all-hands",
-            members: [{ memberId: AUSTIN_MEMBER_ID, role: "admin" }],
+            members: [{ id: createId(), memberId: AUSTIN_MEMBER_ID, role: "admin" }],
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -355,8 +363,9 @@ describe("[zero.client] teamMember.batchAdd", () => {
       function* () {
         const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
           args: {
+            createdAt: Date.now(),
             slug: "bruno-only",
-            members: [{ memberId: AUSTIN_MEMBER_ID, role: "member" }],
+            members: [{ id: createId(), memberId: AUSTIN_MEMBER_ID, role: "member" }],
           },
           ctx: {
             memberId: FABIA_MEMBER_ID,
@@ -384,8 +393,9 @@ describe("[zero.client] teamMember.batchAdd", () => {
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
           args: {
+            createdAt: Date.now(),
             slug: "frens",
-            members: [{ memberId: FABIA_MEMBER_ID, role: "member" }],
+            members: [{ id: createId(), memberId: FABIA_MEMBER_ID, role: "member" }],
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,

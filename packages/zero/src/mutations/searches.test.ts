@@ -24,6 +24,7 @@ describe("[zero.client] searches.create", () => {
 
         const mutatorResult = yield* runMutator(searchesClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: searchId,
             query: "test search",
             type: "posts",
@@ -60,6 +61,7 @@ describe("[zero.client] searches.create", () => {
 
         const mutatorResult = yield* runMutator(searchesClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: searchId,
             query: "test with post",
             type: "posts",

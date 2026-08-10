@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { createId } from "@paralleldrive/cuid2";
   import { Button, Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { Debounced } from "runed";
@@ -86,11 +87,14 @@
     isPending = true;
 
     const members = [...selectedMembers.values()].map(({ memberId }) => ({
+      id: createId(),
       memberId,
       role: "member" as const,
     }));
 
-    const { client, server } = z.mutate(mutators.teamMember.batchAdd({ slug, members }));
+    const { client, server } = z.mutate(
+      mutators.teamMember.batchAdd({ slug, members, createdAt: Date.now() }),
+    );
     server.catch(standardErrorHandlerFactory("Failed to add members"));
 
     try {

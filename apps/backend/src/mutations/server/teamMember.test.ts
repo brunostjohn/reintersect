@@ -24,6 +24,7 @@ describe("[zero.server] teamMember.add", () => {
       function* () {
         const mutatorResult = yield* runMutator(teamMemberServerMutators.add, {
           args: {
+            createdAt: Date.now(),
             id: "not-a-valid-cuid",
             teamSlug: "bruno-only",
             memberId: FABIA_MEMBER_ID,
@@ -50,8 +51,9 @@ describe("[zero.server] teamMember.batchAdd", () => {
       function* () {
         const mutatorResult = yield* runMutator(teamMemberServerMutators.batchAdd, {
           args: {
+            createdAt: Date.now(),
             slug: "bruno-only",
-            members: [{ memberId: FABIA_MEMBER_ID, role: "member" }],
+            members: [{ id: createId(), memberId: FABIA_MEMBER_ID, role: "member" }],
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -77,6 +79,7 @@ describe("[zero.server] teamMember.add — activation milestone", () => {
 
         yield* runMutator(teamMemberServerMutators.add, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamSlug: "bruno-only",
             memberId: FABIA_MEMBER_ID,
@@ -115,8 +118,9 @@ describe("[zero.server] teamMember.batchAdd — activation milestone", () => {
 
         yield* runMutator(teamMemberServerMutators.batchAdd, {
           args: {
+            createdAt: Date.now(),
             slug: "bruno-only",
-            members: [{ memberId: FABIA_MEMBER_ID, role: "member" }],
+            members: [{ id: createId(), memberId: FABIA_MEMBER_ID, role: "member" }],
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,

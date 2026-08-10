@@ -55,6 +55,7 @@
         emoji,
         postId: post.id,
         id: createId(),
+        createdAt: Date.now(),
       }),
     );
     onSubmitReaction?.(e);

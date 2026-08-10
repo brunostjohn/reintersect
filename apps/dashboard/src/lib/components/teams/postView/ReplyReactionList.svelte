@@ -31,7 +31,14 @@
       post_id: reply.postId,
       source: "reaction_chip",
     });
-    z.mutate(mutators.commentReaction.create({ emoji, commentId: reply.id, id: createId() }));
+    z.mutate(
+      mutators.commentReaction.create({
+        emoji,
+        commentId: reply.id,
+        id: createId(),
+        createdAt: Date.now(),
+      }),
+    );
   };
 
   const unreactMutate = (emoji: string) => {
@@ -63,6 +70,7 @@
         emoji: selectedEmoji,
         commentId: reply.id,
         id: createId(),
+        createdAt: Date.now(),
       }),
     );
   };

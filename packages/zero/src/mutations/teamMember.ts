@@ -1,5 +1,5 @@
-import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -17,9 +17,10 @@ export const teamMemberClientMutators = {
       teamSlug: Schema.String,
       memberId: Schema.String,
       id: Schema.String,
+      createdAt: Schema.Int,
     }),
     Effect.fn("teamMember.add.client")(function* ({
-      args: { teamSlug, memberId: addedMemberId, id },
+      args: { teamSlug, memberId: addedMemberId, id, createdAt },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -56,7 +57,7 @@ export const teamMemberClientMutators = {
             id: member.id,
             disabled: false,
             role: "member",
-            updatedAt: Date.now(),
+            updatedAt: createdAt,
           });
           return;
         }
@@ -72,8 +73,8 @@ export const teamMemberClientMutators = {
         teamId: team.id,
         memberId: addedMemberId,
         role: "member",
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+        createdAt,
+        updatedAt: createdAt,
         disabled: false,
         subscribed: true,
       });
@@ -84,13 +85,15 @@ export const teamMemberClientMutators = {
       slug: Schema.String,
       members: Schema.Array(
         Schema.Struct({
+          id: Cuid2Schema,
           memberId: Schema.String,
           role: Schema.Literal("admin", "member"),
         }),
       ),
+      createdAt: Schema.Int,
     }),
     Effect.fn("teamMember.batchAdd.client")(function* ({
-      args: { slug, members },
+      args: { slug, members, createdAt },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -121,19 +124,19 @@ export const teamMemberClientMutators = {
               id: existing.id,
               disabled: false,
               role: entry.role,
-              updatedAt: Date.now(),
+              updatedAt: createdAt,
             });
           }
           continue;
         }
 
         yield* tx.mutate.teamMember.insert({
-          id: createId(),
+          id: entry.id,
           teamId: team.id,
           memberId: entry.memberId,
           role: entry.role,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
+          createdAt,
+          updatedAt: createdAt,
           disabled: false,
           subscribed: true,
         });

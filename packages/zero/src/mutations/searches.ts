@@ -12,9 +12,10 @@ export const searchesClientMutators = {
       circleId: Schema.optional(Schema.String),
       memberId: Schema.optional(Schema.String),
       type: Schema.String,
+      createdAt: Schema.Int,
     }),
     Effect.fn("searches.create.client")(function* ({
-      args: { query, id, postId, circleId, memberId: searchMemberId, type: searchType },
+      args: { query, id, postId, circleId, memberId: searchMemberId, type: searchType, createdAt },
       ctx: { memberId },
     }) {
       const tx = yield* TransactionService;
@@ -27,8 +28,8 @@ export const searchesClientMutators = {
         selectedCircleId: circleId,
         selectedMemberId: searchMemberId,
         type: searchType,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+        createdAt,
+        updatedAt: createdAt,
       });
     }),
   ),

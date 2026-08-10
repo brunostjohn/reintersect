@@ -13,6 +13,7 @@ import { teamMemberClientMutators } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import { clampCreatedAt } from "#mutations/server/createdAt";
 import { teamDeleteSideEffects } from "#mutations/server/team.utils";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -22,8 +23,12 @@ export const teamMemberServerMutators = {
       teamSlug: Schema.String,
       memberId: Schema.String,
       id: Cuid2Schema,
+      createdAt: Schema.Int,
     }),
-    Effect.fn("teamMember.add.server")(function* ({ args: { teamSlug, memberId, id }, ctx }) {
+    Effect.fn("teamMember.add.server")(function* ({
+      args: { teamSlug, memberId, id, createdAt: rawCreatedAt },
+      ctx,
+    }) {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
       const notify = yield* Notifications;
@@ -34,7 +39,12 @@ export const teamMemberServerMutators = {
         "Adding team member",
       );
 
-      yield* teamMemberClientMutators.add.effect({ args: { teamSlug, memberId, id }, ctx });
+      const createdAt = yield* clampCreatedAt(rawCreatedAt);
+
+      yield* teamMemberClientMutators.add.effect({
+        args: { teamSlug, memberId, id, createdAt },
+        ctx,
+      });
 
       const team = yield* tx
         .run(builder.team.where("slug", "=", teamSlug).where("orgId", "=", ctx.orgId).one())
@@ -78,12 +88,17 @@ export const teamMemberServerMutators = {
       slug: Schema.String,
       members: Schema.Array(
         Schema.Struct({
+          id: Cuid2Schema,
           memberId: Schema.String,
           role: Schema.Literal("admin", "member"),
         }),
       ),
+      createdAt: Schema.Int,
     }),
-    Effect.fn("teamMember.batchAdd.server")(function* ({ args: { slug, members }, ctx }) {
+    Effect.fn("teamMember.batchAdd.server")(function* ({
+      args: { slug, members, createdAt: rawCreatedAt },
+      ctx,
+    }) {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
       const notify = yield* Notifications;
@@ -93,7 +108,9 @@ export const teamMemberServerMutators = {
         "Batch adding team members",
       );
 
-      yield* teamMemberClientMutators.batchAdd.effect({ args: { slug, members }, ctx });
+      const createdAt = yield* clampCreatedAt(rawCreatedAt);
+
+      yield* teamMemberClientMutators.batchAdd.effect({ args: { slug, members, createdAt }, ctx });
 
       const team = yield* tx
         .run(builder.team.where("slug", "=", slug).where("orgId", "=", ctx.orgId).one())

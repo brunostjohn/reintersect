@@ -16,6 +16,7 @@ describe("[zero.server] searches.create", () => {
       function* () {
         const mutatorResult = yield* runMutator(searchesServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: "not-a-valid-cuid",
             query: "test query",
             type: "post",

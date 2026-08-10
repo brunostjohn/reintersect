@@ -28,6 +28,7 @@ describe("[zero.client] postReaction.create", () => {
         // Bruno is in the frens team where testPostId(0) exists
         const mutatorResult = yield* runMutator(postReactionClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: reactionId,
             postId: testPostId(0),
             emoji: "👍",
@@ -81,6 +82,7 @@ describe("[zero.client] postReaction.create", () => {
 
         const mutatorResult = yield* runMutator(postReactionClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             postId: testPostId(1),
             emoji: "🎉",
@@ -112,6 +114,7 @@ describe("[zero.client] postReaction.create", () => {
         // Fabia is not in frens team
         const mutatorResult = yield* runMutator(postReactionClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             postId: testPostId(0),
             emoji: "👍",

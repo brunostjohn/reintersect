@@ -1,4 +1,3 @@
-import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashMap, Option, pipe, Schema } from "effect";
@@ -12,12 +11,18 @@ export const CircleDescriptionSchema = Schema.NullOr(
   Schema.Trim.pipe(Schema.maxLength(TEAM_DESCRIPTION_MAX_LENGTH)),
 );
 
-const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryone")(function* (
-  teamId: string,
-  orgId: string,
-) {
+interface ProvisionTeamMembersOptions {
+  teamId: string;
+  orgId: string;
+  createdAt: number;
+}
+
+const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryone")(function* ({
+  teamId,
+  orgId,
+  createdAt,
+}: ProvisionTeamMembersOptions) {
   const tx = yield* TransactionService;
-  const now = yield* Clock.currentTimeMillis;
 
   const activeOrgMembers = yield* tx.run(
     builder.member.where("organizationId", "=", orgId).where("deactivated", "=", false),
@@ -41,7 +46,7 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
           id,
           disabled: false,
           subscribed: true,
-          updatedAt: now,
+          updatedAt: createdAt,
         })),
       ),
     ),
@@ -49,16 +54,16 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
 
   const toInsert = pipe(
     activeOrgMembers,
-    Array.filter((member) => !HashMap.has(existingByMemberId, member.id)),
-    Array.map((member) => ({
-      id: createId(),
-      memberId: member.id,
+    Array.filter((m) => !HashMap.has(existingByMemberId, m.id)),
+    Array.map((m) => ({
+      id: `${teamId}_${m.id}`,
+      memberId: m.id,
       teamId,
       disabled: false,
       role: "member" as const,
       subscribed: true,
-      createdAt: now,
-      updatedAt: now,
+      createdAt,
+      updatedAt: createdAt,
     })),
   );
 
@@ -83,13 +88,13 @@ export const teamClientMutators = {
         Schema.Literal("private"),
         Schema.Literal("connect"),
       ),
+      createdAt: Schema.Int,
     }),
     Effect.fn("team.create.client")(function* ({
-      args: { name, slug, emoji, id: teamId, teamMemberId, visibility },
+      args: { name, slug, emoji, id: teamId, teamMemberId, visibility, createdAt },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
-      const now = yield* Clock.currentTimeMillis;
       const existingTeam = yield* tx
         .run(builder.team.where("slug", "=", slug).where("orgId", "=", orgId).one())
         .pipe(Effect.map(Option.fromNullable));
@@ -119,11 +124,11 @@ export const teamClientMutators = {
         role: "owner",
         disabled: false,
         subscribed: true,
-        createdAt: now,
-        updatedAt: now,
+        createdAt,
+        updatedAt: createdAt,
       });
 
-      yield* provisionTeamMembersForEveryone(teamId, orgId).pipe(
+      yield* provisionTeamMembersForEveryone({ teamId, orgId, createdAt }).pipe(
         Effect.when(() => visibility === "public"),
       );
     }),
@@ -240,9 +245,10 @@ export const teamClientMutators = {
   transitionToPublic: defineEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,
+      createdAt: Schema.Int,
     }),
     Effect.fn("team.transitionToPublic.client")(function* ({
-      args: { id: teamId },
+      args: { id: teamId, createdAt },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -261,7 +267,7 @@ export const teamClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      yield* provisionTeamMembersForEveryone(teamId, orgId);
+      yield* provisionTeamMembersForEveryone({ teamId, orgId, createdAt });
 
       yield* tx.mutate.team.update({
         id: teamId,

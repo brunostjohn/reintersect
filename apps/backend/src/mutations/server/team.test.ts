@@ -23,6 +23,7 @@ describe("[zero.server] team.create", () => {
       function* () {
         const mutatorResult = yield* runMutator(teamServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: "not-a-valid-cuid",
             teamMemberId: createId(),
             slug: "valid-slug",
@@ -53,6 +54,7 @@ describe("[zero.server] team.create", () => {
       function* () {
         const mutatorResult = yield* runMutator(teamServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamMemberId: "not-a-valid-cuid",
             slug: "valid-slug",
@@ -83,6 +85,7 @@ describe("[zero.server] team.create", () => {
       function* () {
         const mutatorResult = yield* runMutator(teamServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamMemberId: createId(),
             slug: "invalid slug!", // Contains space and special char
@@ -117,6 +120,7 @@ describe("[zero.server] team.create", () => {
       function* () {
         const mutatorResult = yield* runMutator(teamServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamMemberId: createId(),
             slug: "  trimmed-slug  ",
@@ -144,6 +148,7 @@ describe("[zero.server] team.create", () => {
       function* () {
         const mutatorResult = yield* runMutator(teamServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamMemberId: createId(),
             slug: "   ",
@@ -178,6 +183,7 @@ describe("[zero.server] team.create", () => {
       function* () {
         const mutatorResult = yield* runMutator(teamServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamMemberId: createId(),
             slug: "valid-slug",
@@ -214,6 +220,7 @@ describe("[zero.server] team.create", () => {
 
         yield* runMutator(teamServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamMemberId: createId(),
             slug: "activation-circle",
@@ -260,6 +267,7 @@ describe("[zero.server] team membership token invalidation", () => {
 
         yield* runMutator(teamServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamMemberId: createId(),
             slug: "public-token-invalidation",
@@ -294,7 +302,7 @@ describe("[zero.server] team membership token invalidation", () => {
         yield* redis.set(austinTokenKey, "cached-token");
 
         yield* runMutator(teamServerMutators.transitionToPublic, {
-          args: { id: ALL_HANDS_TEAM_ID },
+          args: { id: ALL_HANDS_TEAM_ID, createdAt: Date.now() },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
@@ -320,6 +328,7 @@ describe("[zero.server] team membership token invalidation", () => {
 
         yield* runMutator(teamServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: teamId,
             teamMemberId: createId(),
             slug: "private-token-invalidation",
@@ -361,6 +370,7 @@ describe("[zero.server] team membership token invalidation", () => {
 
         yield* runMutator(teamServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             teamMemberId: createId(),
             slug: "delete-token-invalidation",

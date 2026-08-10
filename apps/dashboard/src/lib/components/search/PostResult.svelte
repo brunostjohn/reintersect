@@ -108,6 +108,7 @@
         query,
         postId: postHit.id,
         type: "post",
+        createdAt: Date.now(),
       }),
     ).client;
 

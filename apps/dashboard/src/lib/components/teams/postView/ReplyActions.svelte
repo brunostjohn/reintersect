@@ -57,6 +57,7 @@
         emoji,
         commentId: reply.id,
         id: createId(),
+        createdAt: Date.now(),
       }),
     );
   };

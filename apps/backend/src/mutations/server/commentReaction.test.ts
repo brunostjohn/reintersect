@@ -37,6 +37,7 @@ describe("[zero.server] commentReaction.create", () => {
 
         const mutatorResult = yield* runMutator(commentReactionServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: "not-a-valid-cuid",
             commentId: comment.id,
             emoji: "👍",
@@ -75,6 +76,7 @@ describe("[zero.server] commentReaction.create — activation milestone", () => 
 
         yield* runMutator(commentReactionServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             commentId: comment.id,
             emoji: "👍",

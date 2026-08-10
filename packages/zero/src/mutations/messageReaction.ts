@@ -11,9 +11,10 @@ export const messageReactionClientMutators = {
       emoji: Schema.String,
       messageId: Schema.String,
       id: Schema.String,
+      createdAt: Schema.Int,
     }),
     Effect.fn("messageReaction.create.client")(function* ({
-      args: { emoji, messageId, id },
+      args: { emoji, messageId, id, createdAt },
       ctx: { memberId },
     }) {
       const tx = yield* TransactionService;
@@ -60,8 +61,8 @@ export const messageReactionClientMutators = {
 
       yield* tx.mutate.memberChatMessageReaction.insert({
         id,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+        createdAt,
+        updatedAt: createdAt,
         memberId: memberId,
         messageId,
         emoji,

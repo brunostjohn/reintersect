@@ -36,6 +36,7 @@ describe("[zero.client] messageReaction.create", () => {
         // Fabia (recipient) reacts to the message
         const mutatorResult = yield* runMutator(messageReactionClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: reactionId,
             messageId: message.id,
             emoji: "👍",
@@ -82,6 +83,7 @@ describe("[zero.client] messageReaction.create", () => {
         // Bruno (sender) reacts to his own message
         const mutatorResult = yield* runMutator(messageReactionClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: reactionId,
             messageId: message.id,
             emoji: "❤️",
@@ -133,6 +135,7 @@ describe("[zero.client] messageReaction.create", () => {
 
         const mutatorResult = yield* runMutator(messageReactionClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             messageId: message.id,
             emoji: "🎉",
@@ -175,6 +178,7 @@ describe("[zero.client] messageReaction.create", () => {
         // Austin tries to react (not sender or recipient)
         const mutatorResult = yield* runMutator(messageReactionClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             messageId: message.id,
             emoji: "👍",

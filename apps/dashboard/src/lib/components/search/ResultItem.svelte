@@ -53,6 +53,7 @@
         query,
         circleId,
         type: "circle",
+        createdAt: Date.now(),
       }),
     ).client;
 
@@ -66,6 +67,7 @@
         query,
         memberId,
         type: "member",
+        createdAt: Date.now(),
       }),
     ).client;
     await goto(resolve(`/people/${memberId}`));

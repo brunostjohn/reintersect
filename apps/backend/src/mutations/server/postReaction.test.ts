@@ -24,6 +24,7 @@ describe("[zero.server] postReaction.create", () => {
       function* () {
         const mutatorResult = yield* runMutator(postReactionServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: "not-a-valid-cuid",
             postId: testPostId(0),
             emoji: "👍",
@@ -52,6 +53,7 @@ describe("[zero.server] postReaction.create — activation milestone", () => {
 
         yield* runMutator(postReactionServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             postId: testPostId(0),
             emoji: "👍",

@@ -33,7 +33,14 @@
       post_id: post.id,
       source: "reaction_chip",
     });
-    z.mutate(mutators.postReaction.create({ emoji, postId: post.id, id: createId() }));
+    z.mutate(
+      mutators.postReaction.create({
+        emoji,
+        postId: post.id,
+        id: createId(),
+        createdAt: Date.now(),
+      }),
+    );
   };
 
   const unreactMutate = (emoji: string) => {

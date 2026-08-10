@@ -36,6 +36,7 @@ describe("[zero.server] messageReaction.create", () => {
 
         const mutatorResult = yield* runMutator(messageReactionServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: "not-a-valid-cuid",
             messageId: message.id,
             emoji: "👍",
@@ -73,6 +74,7 @@ describe("[zero.server] messageReaction.create — activation milestone", () => 
 
         yield* runMutator(messageReactionServerMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             messageId: message.id,
             emoji: "👍",

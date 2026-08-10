@@ -11,9 +11,10 @@ export const postReactionClientMutators = {
       emoji: Schema.String,
       postId: Schema.String,
       id: Schema.String,
+      createdAt: Schema.Int,
     }),
     Effect.fn("postReaction.create.client")(function* ({
-      args: { emoji, postId, id },
+      args: { emoji, postId, id, createdAt },
       ctx: { memberId, orgId, userId },
     }) {
       const tx = yield* TransactionService;
@@ -56,8 +57,8 @@ export const postReactionClientMutators = {
 
       yield* tx.mutate.teamMessageBoardPostReaction.insert({
         id,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+        createdAt,
+        updatedAt: createdAt,
         createdByTeamMemberId: teamMember.id,
         postId,
         emoji,

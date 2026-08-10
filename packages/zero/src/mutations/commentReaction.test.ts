@@ -37,6 +37,7 @@ describe("[zero.client] commentReaction.create", () => {
 
         const mutatorResult = yield* runMutator(commentReactionClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: reactionId,
             commentId: comment.id,
             emoji: "👍",
@@ -99,6 +100,7 @@ describe("[zero.client] commentReaction.create", () => {
 
         const mutatorResult = yield* runMutator(commentReactionClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             commentId: comment.id,
             emoji: "🎉",
@@ -141,6 +143,7 @@ describe("[zero.client] commentReaction.create", () => {
         // Fabia is not in frens team
         const mutatorResult = yield* runMutator(commentReactionClientMutators.create, {
           args: {
+            createdAt: Date.now(),
             id: createId(),
             commentId: comment.id,
             emoji: "👍",
