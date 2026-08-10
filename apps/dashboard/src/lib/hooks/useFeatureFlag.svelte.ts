@@ -1,60 +1,59 @@
 import type { FeatureFlagNames } from "@reintersect/effect/services";
 import type { FeatureFlagsAndTypes } from "@reintersect/effect/types";
-import { onDestroy } from "svelte";
 import { dev } from "$app/environment";
 import { posthog } from "$lib/posthog";
 
-type FeatureFlagOptions<F extends FeatureFlagNames> = {
+interface FeatureFlagOptions<F extends FeatureFlagNames> {
   inDevValue?: FeatureFlagsAndTypes[F]["type"];
   fallbackValue?: FeatureFlagsAndTypes[F]["type"];
-};
+}
 
 type ReturnsWithFallback<
   F extends FeatureFlagNames,
   Options extends FeatureFlagOptions<F>,
-> = Options["fallbackValue"] extends undefined
+> = undefined extends Options["fallbackValue"]
   ? FeatureFlagsAndTypes[F]["type"] | undefined
-  : FeatureFlagsAndTypes[F]["type"] | Options["fallbackValue"];
+  : FeatureFlagsAndTypes[F]["type"];
 
 class FeatureFlagStore<F extends FeatureFlagNames, Options extends FeatureFlagOptions<F>> {
-  #flag: F;
-  #flagPayload: FeatureFlagsAndTypes[F]["payload"] | undefined;
-  #flagValue: ReturnsWithFallback<F, Options> | undefined;
-  #options: Options | undefined;
+  #flag;
+  #options;
+  #result;
+  #value: ReturnsWithFallback<F, Options>;
 
   constructor(flagName: () => F, options?: () => Options) {
     this.#flag = $derived(flagName());
     this.#options = $derived(options?.());
+    this.#result = $state.raw(posthog.getFeatureFlagResult(flagName()));
+    this.#value = $derived.by(() => {
+      const devValue = dev ? this.#options?.inDevValue : undefined;
+      const resolved = this.#result?.variant ?? this.#result?.enabled;
+      const value = devValue ?? resolved ?? this.#options?.fallbackValue;
 
-    const handleNewFlags = () => {
-      const flagValue = posthog.featureFlags.getFeatureFlag(flagName());
-      if (flagValue) {
-        this.#flagValue = flagValue as ReturnsWithFallback<F, Options>;
-      }
+      return value as ReturnsWithFallback<F, Options>;
+    });
 
-      const payloads = posthog.featureFlags.getFlagPayloads();
-      if (payloads[flagName()]) {
-        this.#flagPayload = payloads[flagName()] as FeatureFlagsAndTypes[F]["payload"];
-      }
-    };
+    $effect(() => {
+      const flag = this.#flag;
 
-    const unlisten = posthog.onFeatureFlags(handleNewFlags.bind(this));
+      this.#result = posthog.getFeatureFlagResult(flag);
 
-    onDestroy(unlisten);
+      return posthog.onFeatureFlags(() => {
+        this.#result = posthog.getFeatureFlagResult(flag);
+      });
+    });
   }
 
-  get flag(): F {
+  get flag() {
     return this.#flag;
   }
 
-  get flagValue(): ReturnsWithFallback<F, Options> {
-    if (dev && this.#options?.inDevValue !== undefined) return this.#options.inDevValue;
-
-    return this.#options?.fallbackValue ?? this.#flagValue;
+  get flagValue() {
+    return this.#value;
   }
 
-  get flagPayload(): FeatureFlagsAndTypes[F]["payload"] | undefined {
-    return this.#flagPayload;
+  get flagPayload() {
+    return this.#result?.payload as FeatureFlagsAndTypes[F]["payload"] | undefined;
   }
 }
 
