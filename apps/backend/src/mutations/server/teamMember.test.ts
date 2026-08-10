@@ -1,11 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { CreateTeamDeleteKey } from "@reintersect/background-jobs";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   BRUNO_MEMBER_ID,
+  BRUNO_TEAM_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
+  PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect, Exit } from "effect";
@@ -140,6 +143,51 @@ describe("[zero.server] teamMember.batchAdd — activation milestone", () => {
           milestone: "joinedCircle",
         });
         expect(activationJobs[0]?.idempotencyKey).toBe(`activation-joinedCircle-${FABIA_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] teamMember.leave", () => {
+  it.effect(
+    "should run circle deletion side effects for the sole owner",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const backgroundJobs = yield* BackgroundJobsTest;
+
+        const result = yield* runMutator(teamMemberServerMutators.leave, {
+          args: { teamId: BRUNO_TEAM_ID },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        const team = yield* db.team.findUnique({ where: { id: BRUNO_TEAM_ID } });
+        const membership = yield* db.teamMember.findUnique({
+          where: { teamId_memberId: { teamId: BRUNO_TEAM_ID, memberId: BRUNO_MEMBER_ID } },
+        });
+        const jobs = yield* backgroundJobs.getScheduledJobs;
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(team).toBeNull();
+        expect(membership).toBeNull();
+        expect(jobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "sync-circle-to-meilisearch",
+            payload: { teamId: BRUNO_TEAM_ID },
+          }),
+        );
+        expect(jobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "remove-notifications",
+            payload: { deleteKey: CreateTeamDeleteKey(BRUNO_TEAM_ID) },
+          }),
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

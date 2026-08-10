@@ -4,7 +4,12 @@ import { AnalyticsService } from "@reintersect/effect/services";
 import { assert, defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { CircleDescriptionSchema, teamClientMutators } from "@reintersect/zero/mutations";
+import {
+  CircleDescriptionSchema,
+  findLockedAccessibleTeamById,
+  findLockedAccessibleTeamBySlug,
+  teamClientMutators,
+} from "@reintersect/zero/mutations";
 import { Array, Effect, Option, Schema } from "effect";
 import emojiRegex from "emoji-regex";
 import { scheduleActivation } from "#marketing/scheduling";
@@ -108,6 +113,8 @@ export const teamServerMutators = {
     Effect.fn("team.transitionToPrivate.server")(function* ({ args: { id }, ctx }) {
       const tx = yield* TransactionService;
 
+      yield* findLockedAccessibleTeamById({ teamId: id, ctx, access: "admin" });
+
       const affectedMembers = yield* tx.run(
         builder.teamMember
           .where("teamId", "=", id)
@@ -157,19 +164,11 @@ export const teamServerMutators = {
 
       yield* Effect.annotateCurrentSpan({ slug });
 
-      const team = yield* tx
-        .run(
-          builder.team
-            .whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", ctx.memberId)
-                .where("disabled", "=", false)
-                .where("role", "IN", ["owner", "admin"]),
-            )
-            .where("slug", "=", slug)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const team = yield* findLockedAccessibleTeamBySlug({
+        teamSlug: slug,
+        ctx,
+        access: "admin",
+      });
 
       const affectedMembers = yield* tx.run(
         builder.teamMember.where("teamId", "=", team.id).where("disabled", "=", false),

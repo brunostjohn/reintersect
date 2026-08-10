@@ -1,6 +1,6 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import {
@@ -8,8 +8,10 @@ import {
   NoActionsOnYourselfException,
   NotAllowedException,
 } from "#effect/errors";
-import { bySlug, isTeamAdminOrOwner } from "#helpers/index";
+import { isActiveTeamMemberBySession } from "#helpers/index";
 import { hasName } from "#helpers/user";
+import { findLockedAccessibleTeamBySlug } from "#mutations/lockedEntities";
+import { lockTeamRow } from "#mutations/locking";
 
 export const teamMemberClientMutators = {
   add: defineEffectMutator(
@@ -21,20 +23,15 @@ export const teamMemberClientMutators = {
     }),
     Effect.fn("teamMember.add.client")(function* ({
       args: { teamSlug, memberId: addedMemberId, id, createdAt },
-      ctx: { memberId, orgId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
 
-      const team = yield* tx
-        .run(
-          bySlug(
-            { orgId },
-            teamSlug,
-          )(builder.team)
-            .whereExists("teamMembers", isTeamAdminOrOwner({ memberId }))
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const team = yield* findLockedAccessibleTeamBySlug({
+        teamSlug,
+        ctx,
+        access: "admin",
+      });
 
       if (team.visibility === "public") {
         return yield* new NotAllowedException({ message: "Cannot add a member to a public team" });
@@ -94,20 +91,15 @@ export const teamMemberClientMutators = {
     }),
     Effect.fn("teamMember.batchAdd.client")(function* ({
       args: { slug, members, createdAt },
-      ctx: { memberId, orgId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
 
-      const team = yield* tx
-        .run(
-          bySlug(
-            { orgId },
-            slug,
-          )(builder.team)
-            .whereExists("teamMembers", isTeamAdminOrOwner({ memberId }))
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const team = yield* findLockedAccessibleTeamBySlug({
+        teamSlug: slug,
+        ctx,
+        access: "admin",
+      });
 
       if (team.visibility === "public") {
         return yield* new NotAllowedException({ message: "Cannot add members to a public team" });
@@ -150,26 +142,21 @@ export const teamMemberClientMutators = {
     }),
     Effect.fn("teamMember.remove.client")(function* ({
       args: { teamSlug, memberId: removedMemberId },
-      ctx: { memberId, orgId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
 
-      if (removedMemberId === memberId) {
+      if (removedMemberId === ctx.memberId) {
         return yield* new NoActionsOnYourselfException({
           message: "Cannot remove yourself from team",
         });
       }
 
-      const team = yield* tx
-        .run(
-          bySlug(
-            { orgId },
-            teamSlug,
-          )(builder.team)
-            .whereExists("teamMembers", isTeamAdminOrOwner({ memberId }))
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const team = yield* findLockedAccessibleTeamBySlug({
+        teamSlug,
+        ctx,
+        access: "admin",
+      });
 
       if (team.visibility === "public") {
         return yield* new NotAllowedException({
@@ -190,11 +177,13 @@ export const teamMemberClientMutators = {
         return yield* new NotAllowedException({ message: "Cannot remove the team owner" });
       }
 
+      const now = yield* Clock.currentTimeMillis;
+
       yield* tx.mutate.teamMember.update({
         id: teamMember.id,
         disabled: true,
         role: "member",
-        updatedAt: Date.now(),
+        updatedAt: now,
       });
     }),
   ),
@@ -202,12 +191,18 @@ export const teamMemberClientMutators = {
     Schema.Struct({
       teamId: Schema.String,
     }),
-    Effect.fn("teamMember.leave.client")(function* ({ args: { teamId }, ctx: { memberId } }) {
+    Effect.fn("teamMember.leave.client")(function* ({ args: { teamId }, ctx }) {
       const tx = yield* TransactionService;
 
-      const team = yield* tx
-        .run(builder.team.where("id", "=", teamId).one())
-        .pipe(Effect.andThen(Option.fromNullable));
+      const teamQuery = builder.team
+        .where("id", "=", teamId)
+        .whereExists("teamMembers", isActiveTeamMemberBySession(ctx))
+        .one();
+      const candidate = yield* tx.run(teamQuery).pipe(Effect.andThen(Option.fromNullable));
+
+      yield* lockTeamRow(candidate.id);
+
+      const team = yield* tx.run(teamQuery).pipe(Effect.andThen(Option.fromNullable));
 
       if (team.visibility === "public") {
         return yield* new NotAllowedException({ message: "Cannot leave a public team" });
@@ -215,13 +210,11 @@ export const teamMemberClientMutators = {
 
       const teamMember = yield* tx
         .run(
-          builder.teamMember
-            .where("teamId", "=", teamId)
-            .where("memberId", "=", memberId)
-            .where("disabled", "=", false)
-            .one(),
+          isActiveTeamMemberBySession(ctx)(builder.teamMember).where("teamId", "=", teamId).one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
+
+      const now = yield* Clock.currentTimeMillis;
 
       if (teamMember.role === "owner") {
         // Find successor: prefer oldest admin, then oldest member
@@ -229,7 +222,7 @@ export const teamMemberClientMutators = {
           builder.teamMember
             .where("teamId", "=", teamId)
             .where("disabled", "=", false)
-            .where("memberId", "!=", memberId)
+            .where("memberId", "!=", ctx.memberId)
             .orderBy("createdAt", "asc"),
         );
 
@@ -244,7 +237,7 @@ export const teamMemberClientMutators = {
         yield* tx.mutate.teamMember.update({
           id: successor.id,
           role: "owner",
-          updatedAt: Date.now(),
+          updatedAt: now,
         });
       }
 
@@ -252,7 +245,7 @@ export const teamMemberClientMutators = {
         id: teamMember.id,
         disabled: true,
         role: "member",
-        updatedAt: Date.now(),
+        updatedAt: now,
       });
     }),
   ),
@@ -264,20 +257,15 @@ export const teamMemberClientMutators = {
     }),
     Effect.fn("teamMember.updateRole.client")(function* ({
       args: { teamSlug, memberId: updatedMemberId, role },
-      ctx: { memberId, orgId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
 
-      const team = yield* tx
-        .run(
-          bySlug(
-            { orgId },
-            teamSlug,
-          )(builder.team)
-            .whereExists("teamMembers", isTeamAdminOrOwner({ memberId }))
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const team = yield* findLockedAccessibleTeamBySlug({
+        teamSlug,
+        ctx,
+        access: role === "owner" ? "owner" : "admin",
+      });
 
       const teamMember = yield* tx
         .run(
@@ -289,18 +277,20 @@ export const teamMemberClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      if (teamMember.memberId === memberId) {
+      if (teamMember.memberId === ctx.memberId) {
         return yield* new NoActionsOnYourselfException({ message: "Cannot change your own role" });
       }
+      if (teamMember.role === "owner" && role !== "owner") {
+        return yield* new NotAllowedException({ message: "Cannot demote the team owner" });
+      }
+
+      const now = yield* Clock.currentTimeMillis;
 
       if (role === "owner") {
-        // Only the current Owner can transfer ownership
         const callerMember = yield* tx
           .run(
-            builder.teamMember
+            isActiveTeamMemberBySession(ctx)(builder.teamMember)
               .where("teamId", "=", team.id)
-              .where("memberId", "=", memberId)
-              .where("role", "=", "owner")
               .one(),
           )
           .pipe(Effect.andThen(Option.fromNullable));
@@ -308,13 +298,13 @@ export const teamMemberClientMutators = {
         yield* tx.mutate.teamMember.update({
           id: teamMember.id,
           role: "owner",
-          updatedAt: Date.now(),
+          updatedAt: now,
         });
 
         yield* tx.mutate.teamMember.update({
           id: callerMember.id,
           role: "admin",
-          updatedAt: Date.now(),
+          updatedAt: now,
         });
 
         return;
@@ -323,7 +313,7 @@ export const teamMemberClientMutators = {
       yield* tx.mutate.teamMember.update({
         id: teamMember.id,
         role,
-        updatedAt: Date.now(),
+        updatedAt: now,
       });
     }),
   ),

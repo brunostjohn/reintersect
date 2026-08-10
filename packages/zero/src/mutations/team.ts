@@ -4,6 +4,10 @@ import { Array, Clock, Effect, HashMap, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { AlreadyExistsException } from "#effect/errors";
+import {
+  findLockedAccessibleTeamById,
+  findLockedAccessibleTeamBySlug,
+} from "#mutations/lockedEntities";
 
 export const TEAM_DESCRIPTION_MAX_LENGTH = 500;
 
@@ -138,25 +142,10 @@ export const teamClientMutators = {
       id: Cuid2Schema,
       description: CircleDescriptionSchema,
     }),
-    Effect.fn("team.updateDescription.client")(function* ({
-      args: { id, description },
-      ctx: { memberId },
-    }) {
+    Effect.fn("team.updateDescription.client")(function* ({ args: { id, description }, ctx }) {
       const tx = yield* TransactionService;
 
-      yield* tx
-        .run(
-          builder.team
-            .where("id", "=", id)
-            .whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", memberId)
-                .where("disabled", "=", false)
-                .where("role", "IN", ["owner", "admin"]),
-            )
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      yield* findLockedAccessibleTeamById({ teamId: id, ctx, access: "admin" });
 
       yield* tx.mutate.team.update({
         id,
@@ -168,22 +157,14 @@ export const teamClientMutators = {
     Schema.Struct({
       slug: Schema.String,
     }),
-    Effect.fn("team.delete.client")(function* ({ args: { slug }, ctx: { memberId } }) {
+    Effect.fn("team.delete.client")(function* ({ args: { slug }, ctx }) {
       const tx = yield* TransactionService;
 
-      const team = yield* tx
-        .run(
-          builder.team
-            .whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", memberId)
-                .where("disabled", "=", false)
-                .where("role", "IN", ["owner", "admin"]),
-            )
-            .where("slug", "=", slug)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const team = yield* findLockedAccessibleTeamBySlug({
+        teamSlug: slug,
+        ctx,
+        access: "admin",
+      });
 
       yield* tx.mutate.team.delete({
         id: team.id,
@@ -194,26 +175,11 @@ export const teamClientMutators = {
     Schema.Struct({
       id: Cuid2Schema,
     }),
-    Effect.fn("team.transitionToPrivate.client")(function* ({
-      args: { id: teamId },
-      ctx: { memberId },
-    }) {
+    Effect.fn("team.transitionToPrivate.client")(function* ({ args: { id: teamId }, ctx }) {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
-      yield* tx
-        .run(
-          builder.team
-            .where("id", "=", teamId)
-            .whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", memberId)
-                .where("disabled", "=", false)
-                .where("role", "IN", ["owner", "admin"]),
-            )
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      yield* findLockedAccessibleTeamById({ teamId, ctx, access: "admin" });
 
       const nonAdminNonOwnerMembers = yield* tx.run(
         builder.teamMember.where("teamId", "=", teamId).where("role", "NOT IN", ["owner", "admin"]),
@@ -249,25 +215,13 @@ export const teamClientMutators = {
     }),
     Effect.fn("team.transitionToPublic.client")(function* ({
       args: { id: teamId, createdAt },
-      ctx: { memberId, orgId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
 
-      yield* tx
-        .run(
-          builder.team
-            .where("id", "=", teamId)
-            .whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", memberId)
-                .where("disabled", "=", false)
-                .where("role", "IN", ["owner", "admin"]),
-            )
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      yield* findLockedAccessibleTeamById({ teamId, ctx, access: "admin" });
 
-      yield* provisionTeamMembersForEveryone({ teamId, orgId, createdAt });
+      yield* provisionTeamMembersForEveryone({ teamId, orgId: ctx.orgId, createdAt });
 
       yield* tx.mutate.team.update({
         id: teamId,

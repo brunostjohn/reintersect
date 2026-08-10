@@ -120,6 +120,30 @@ describe("[zero.client] teamMember.add", () => {
   );
 
   it.effect(
+    "should reject an admin membership from a mismatched session",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
+          args: {
+            createdAt: Date.now(),
+            id: createId(),
+            teamSlug: "bruno-only",
+            memberId: AUSTIN_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "should fail to add a member to a public team",
     Effect.fn(
       function* () {
@@ -708,6 +732,44 @@ describe("[zero.client] teamMember.updateRole", () => {
   );
 
   it.effect(
+    "should reject an admin demoting the owner",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.updateRole, {
+          args: {
+            teamSlug: "all-hands",
+            memberId: BRUNO_MEMBER_ID,
+            role: "member",
+          },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Cannot demote the team owner" })),
+        );
+
+        const owner = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: BRUNO_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(owner.role).toBe("owner");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "should fail when non-owner tries to transfer ownership",
     Effect.fn(
       function* () {
@@ -1038,6 +1100,25 @@ describe("[zero.client] teamMember.leave", () => {
         expect(mutatorResult).toStrictEqual(
           Exit.fail(new NotAllowedException({ message: "Cannot leave a public team" })),
         );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject a caller who is not an active circle member before locking",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(teamMemberClientMutators.leave, {
+          args: { teamId: FRENS_TEAM_ID },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
