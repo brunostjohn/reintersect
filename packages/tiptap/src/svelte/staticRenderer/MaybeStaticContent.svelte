@@ -4,6 +4,7 @@
   import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
   import { hasInteractiveNode } from "#isomorphic/index.ts";
   import "./tiptap.css";
+  import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import { handleCanonicalCopy } from "./copyCanonicalizer";
   import InteractiveContent from "./InteractiveContent.svelte";
   import StaticContent from "./StaticContent.svelte";
@@ -17,15 +18,28 @@
     content: JSONContent;
     type: PresetType;
     config: PresetConfig;
+    memoKey: string;
     devMode?: boolean;
   }
 
-  const { content, type, config, devMode = false, class: className, ...rest }: Props = $props();
+  const {
+    content,
+    type,
+    config,
+    memoKey,
+    devMode = false,
+    class: className,
+    ...rest
+  }: Props = $props();
 
   const renderer = $derived(hasInteractiveNode(content) ? "interactive" : "static");
 
-  const observeReadOnlySelection = (container: HTMLElement) =>
-    registerReadOnlyMentionSelection(container);
+  const interactive = useRichContentInteractive();
+  const observeReadOnlySelection = $derived(
+    interactive.current
+      ? (container: HTMLElement) => registerReadOnlyMentionSelection(container)
+      : undefined,
+  );
 
   // Both renderers produce plain DOM, so copies would otherwise be serialized by the browser
   // (WebKit inlines computed styles into spans, which mangles formatting on re-paste).
@@ -49,7 +63,7 @@
   {#if renderer === "interactive"}
     <InteractiveContent {content} {type} {config} class="read-only" />
   {:else}
-    <StaticContent {content} {type} {config} class="read-only" />
+    <StaticContent {content} {type} {config} {memoKey} class="read-only" />
   {/if}
   {#if devMode}
     <div class="text-xs text-muted-foreground">Used {renderer} renderer</div>

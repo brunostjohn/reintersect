@@ -11,24 +11,27 @@
     content: JSONContent;
     type: PresetType;
     config: PresetConfig;
+    memoKey: string;
   }
 
-  let { content, type, config, class: className, ...rest }: Props = $props();
+  let { content, type, config, memoKey, class: className, ...rest }: Props = $props();
+
+  const contexts = getAllContexts();
+  const readOnlyConfig = $derived({ editable: false, ...config });
 
   const staticDocument = useStaticDocument(() => ({
     content,
     type,
-    contexts: getAllContexts(),
-    config: {
-      editable: false,
-      ...config,
-    },
+    contexts,
+    config: readOnlyConfig,
+    memoKey,
   }));
+
+  const contentClass = $derived(
+    tiptapContentClass({ className, compactProse: config.compactProse, contentType: type }),
+  );
 </script>
 
-<div
-  {...rest}
-  class={tiptapContentClass({ className, compactProse: config.compactProse, contentType: type })}
->
+<div {...rest} class={contentClass}>
   {@html staticDocument.html}
 </div>

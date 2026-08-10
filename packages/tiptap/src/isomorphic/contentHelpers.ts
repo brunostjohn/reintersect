@@ -102,6 +102,12 @@ export const trimJsonContent = (content: JSONContent) => {
   };
 };
 
+export const takeTopLevelBlocks = (content: JSONContent | null | undefined, max: number) => {
+  if (!content?.content || content.content.length <= max) return content;
+
+  return { ...content, content: content.content.slice(0, max) };
+};
+
 const INTERACTIVE_NODES = ["image", "codeBlock", "file", "mention"] as const;
 
 export const hasNode = (
@@ -122,8 +128,19 @@ export const hasNode = (
   return false;
 };
 
-export const hasInteractiveNode = (content: JSONContent | null | undefined) =>
-  hasNode(content, INTERACTIVE_NODES);
+const interactiveNodeCache = new WeakMap<JSONContent, boolean>();
+
+export const hasInteractiveNode = (content: JSONContent | null | undefined) => {
+  if (!content) return false;
+
+  const cached = interactiveNodeCache.get(content);
+  if (cached !== undefined) return cached;
+
+  const result = hasNode(content, INTERACTIVE_NODES);
+  interactiveNodeCache.set(content, result);
+
+  return result;
+};
 
 export const hasPlaceholderNode = (content: JSONContent | null | undefined): boolean =>
   content?.content?.some(

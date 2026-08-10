@@ -24,13 +24,16 @@
   }
 
   const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
+
   const { imageResolver } = useMentionAdapter();
-  const _postPrefetch = usePrefetch(() => ({
-    queries: getInitialConversationEventPageQuery(id),
-  }));
   const postQuery = useZeroQuery(() => queries.posts.thisPost({ postId: id }));
   const post = $derived(postQuery.current);
-  const circleEmoji = $derived(post?.team?.emoji ?? emoji ?? "#");
+  const _conversationPrefetch = usePrefetch(() => ({
+    queries: post
+      ? getInitialConversationEventPageQuery({ postId: id, teamId: post.teamId })
+      : undefined,
+  }));
+  const circleEmoji = $derived(emoji ?? post?.team?.emoji ?? "#");
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
   const authorName = $derived(
     [post?.author?.user?.firstName, post?.author?.user?.lastName]

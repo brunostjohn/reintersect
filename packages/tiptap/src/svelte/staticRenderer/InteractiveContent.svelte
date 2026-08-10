@@ -16,19 +16,16 @@
 
   const { content, type, config, class: className }: Props = $props();
 
+  const contexts = getAllContexts();
+  const readOnlyConfig = $derived({ editable: false, ...config });
+
   const renderer = $derived(
     content
       ? renderToSvelteComponent({
           content,
           type,
-          extensions: getPresetExtensions(type, getAllContexts(), {
-            editable: false,
-            ...config,
-          }),
-          options: {
-            editable: false,
-            ...config,
-          },
+          extensions: getPresetExtensions(type, contexts, readOnlyConfig),
+          options: readOnlyConfig,
         })
       : null,
   );

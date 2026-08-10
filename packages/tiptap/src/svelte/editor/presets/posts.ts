@@ -1,9 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
-import { Emoji } from "@tiptap/extension-emoji";
 import Placeholder from "@tiptap/extension-placeholder";
-import { Typography } from "@tiptap/extension-typography";
-import { StarterKit } from "@tiptap/starter-kit";
 import { toast } from "svelte-sonner";
 import GlobalDragHandle from "tiptap-extension-global-drag-handle";
 import {
@@ -12,11 +9,7 @@ import {
   ignoreCmdEnter,
   PasteCleanup,
 } from "#isomorphic/index.ts";
-import {
-  collapseSelectionOnEscape,
-  linkWithKeyboardShortcut,
-} from "#svelte/editor/editorExtensions/index.ts";
-import { emojiSuggestion } from "#svelte/editor/suggestions/emoji/index.ts";
+import { collapseSelectionOnEscape } from "#svelte/editor/editorExtensions/index.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import {
@@ -28,6 +21,7 @@ import {
 } from "#svelte/nodes/file/index.ts";
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { Mention } from "#svelte/nodes/mention/index.ts";
+import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
 
 export interface PostsPresetConfig {
   editable?: boolean;
@@ -56,22 +50,10 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
     Placeholder.configure({
       placeholder: () => placeholder,
     }),
-    StarterKit.configure({
-      heading: {
-        levels: [1, 2, 3],
-        HTMLAttributes: {
-          class: "tiptap-heading",
-        },
-      },
-      link: false,
-      codeBlock: false,
-    }),
-    linkWithKeyboardShortcut.configure({
-      enableClickSelection: true,
-      openOnClick: false,
-    }),
+    richTextStarterKit(),
+    richTextLink(),
     createCodeBlock(contexts),
-    Typography.configure({}),
+    typography(),
     FileNode.configure({ contexts }),
     FilePlaceholder.configure({ contexts }),
     ImagePlaceholder.configure({ contexts }),
@@ -90,7 +72,7 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
         });
       },
     }),
-    Emoji.configure({ suggestion: emojiSuggestion }),
+    sharedEmoji(),
     PasteCleanup,
     collapseSelectionOnEscape,
     ignoreCmdEnter,

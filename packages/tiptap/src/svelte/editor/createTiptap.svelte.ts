@@ -48,6 +48,7 @@ export class TiptapController {
     this.#onContentChangeSync = config.onContentChangeSync;
     this.#editor = new Editor({
       element: null,
+      injectCSS: false,
       editorProps: {
         scrollMargin: scrollMargin ?? DEFAULT_SCROLL_MARGIN,
         scrollThreshold: scrollThreshold ?? DEFAULT_SCROLL_THRESHOLD,

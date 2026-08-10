@@ -128,7 +128,8 @@ export const registerReadOnlyMentionSelection = (container: HTMLElement): (() =>
   }
 
   state.containers.add(container);
-  state.listener();
+  const selection = doc.getSelection();
+  if (selection && !selection.isCollapsed) state.listener();
 
   return () => {
     const currentState = documentSelectionStates.get(doc);

@@ -1,7 +1,7 @@
 import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "./contentTypes";
-import { Emoji } from "@tiptap/extension-emoji";
 import { StarterKit } from "@tiptap/starter-kit";
+import { Emoji } from "./emoji";
 import { Mention } from "./mention";
 import { File, FilePlaceholder, Image, ImagePlaceholder } from "./nodes";
 

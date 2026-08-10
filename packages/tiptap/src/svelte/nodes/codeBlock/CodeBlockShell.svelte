@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import type { Component, Snippet } from "svelte";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import ChevronsDownUp from "@lucide/svelte/icons/chevrons-down-up";
@@ -10,13 +10,13 @@
     Button,
     cn,
     copyTextToClipboard,
-    IsPhone,
+    useIsPhone,
     ProgressiveBlur,
     Tooltip,
     useActionFeedback,
   } from "@reintersect/ui";
   import { captureException } from "@sentry/svelte";
-  import { onMount } from "svelte";
+  import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import { useRichContentActions } from "#svelte/richContentActions.ts";
   import LanguageSelect from "./LanguageSelect.svelte";
   import { CODE_BLOCK_COLLAPSE_LINES, formatLanguageLabel } from "./languages";
@@ -59,14 +59,12 @@
     children,
   }: Props = $props();
 
-  let isHovering = $state(false);
-  let wrapped = $state(false);
-  let expanded = $state(false);
-  const isPhone = new IsPhone();
+  const interactive = useRichContentInteractive();
 
-  onMount(() => {
-    wrapped = readStoredWrapped();
-  });
+  let isHovering = $state(false);
+  let wrapped = $state(readStoredWrapped());
+  let expanded = $state(false);
+  const isPhone = useIsPhone();
 
   const collapsible = $derived(lineCount > CODE_BLOCK_COLLAPSE_LINES);
   const collapsed = $derived(collapsible && !(expanded || forceExpand));
@@ -129,6 +127,17 @@
   };
 </script>
 
+{#snippet inertToolButton(Icon: Component<{ class?: string }>)}
+  <Button
+    variant="ghost"
+    tabindex={-1}
+    aria-hidden="true"
+    class="flex h-7 w-7 flex-row rounded-none bg-transparent p-0 text-muted-foreground"
+  >
+    <Icon class="size-4" />
+  </Button>
+{/snippet}
+
 <div
   class={cn(
     // whitespace-normal collapses indentation text nodes around the pre, which would otherwise
@@ -154,56 +163,67 @@
     <div
       class={cn(
         "overflow-hidden transition-[width,opacity,transform] duration-200 ease-out motion-reduce:transition-none",
-        showCollapseToggle ? "w-7 scale-100 opacity-100" : "pointer-events-none w-0 scale-90 opacity-0",
+        showCollapseToggle
+          ? "w-7 scale-100 opacity-100"
+          : "pointer-events-none w-0 scale-90 opacity-0",
       )}
       aria-hidden={!showCollapseToggle}
     >
-      <Tooltip.Root>
-        <Tooltip.Trigger>
-          {#snippet child({ props: _collapseTriggerProps })}
-            <Button
-              {..._collapseTriggerProps}
-              variant="ghost"
-              class="flex h-7 w-7 flex-row rounded-none bg-transparent p-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
-              tabindex={showCollapseToggle ? 0 : -1}
-              aria-label="Collapse code block"
-              onclick={collapseFromToolbar}
-            >
-              <ChevronsDownUp class="size-4" />
-            </Button>
-          {/snippet}
-        </Tooltip.Trigger>
-        <Tooltip.Content side="bottom">Collapse</Tooltip.Content>
-      </Tooltip.Root>
+      {#if interactive.current}
+        <Tooltip.Root>
+          <Tooltip.Trigger>
+            {#snippet child({ props: _collapseTriggerProps })}
+              <Button
+                {..._collapseTriggerProps}
+                variant="ghost"
+                class="flex h-7 w-7 flex-row rounded-none bg-transparent p-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
+                tabindex={showCollapseToggle ? 0 : -1}
+                aria-label="Collapse code block"
+                onclick={collapseFromToolbar}
+              >
+                <ChevronsDownUp class="size-4" />
+              </Button>
+            {/snippet}
+          </Tooltip.Trigger>
+          <Tooltip.Content side="bottom">Collapse</Tooltip.Content>
+        </Tooltip.Root>
+      {:else}
+        {@render inertToolButton(ChevronsDownUp)}
+      {/if}
     </div>
-    {#if onLanguageChange}
+    {#if onLanguageChange && interactive.current}
       <LanguageSelect {language} {onLanguageChange} />
     {:else}
       <span class="px-2 text-xs text-muted-foreground">{formatLanguageLabel(language)}</span>
     {/if}
-    <Tooltip.Root>
-      <Tooltip.Trigger>
-        {#snippet child({ props: _tooltipTriggerProps })}
-          <Button
-            {..._tooltipTriggerProps}
-            variant="ghost"
-            class={cn(
-              "flex h-7 w-7 flex-row rounded-none bg-transparent p-0 text-muted-foreground hover:bg-transparent hover:text-foreground",
-              wrapped && "text-foreground",
-            )}
-            aria-pressed={wrapped}
-            aria-label={wrapped ? "Unwrap code lines" : "Wrap code lines"}
-            onclick={toggleWrapped}
-          >
-            <WrapText class="size-4" />
-          </Button>
-        {/snippet}
-      </Tooltip.Trigger>
-      <Tooltip.Content side="bottom">{wrapped ? "Unwrap lines" : "Wrap lines"}</Tooltip.Content>
-    </Tooltip.Root>
-    <AsyncActionButton feedback={copyFeedback} run={copyCode} aria-label="Copy code">
-      <ClipboardCopy class="size-4" />
-    </AsyncActionButton>
+    {#if interactive.current}
+      <Tooltip.Root>
+        <Tooltip.Trigger>
+          {#snippet child({ props: _tooltipTriggerProps })}
+            <Button
+              {..._tooltipTriggerProps}
+              variant="ghost"
+              class={cn(
+                "flex h-7 w-7 flex-row rounded-none bg-transparent p-0 text-muted-foreground hover:bg-transparent hover:text-foreground",
+                wrapped && "text-foreground",
+              )}
+              aria-pressed={wrapped}
+              aria-label={wrapped ? "Unwrap code lines" : "Wrap code lines"}
+              onclick={toggleWrapped}
+            >
+              <WrapText class="size-4" />
+            </Button>
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content side="bottom">{wrapped ? "Unwrap lines" : "Wrap lines"}</Tooltip.Content>
+      </Tooltip.Root>
+      <AsyncActionButton feedback={copyFeedback} run={copyCode} aria-label="Copy code">
+        <ClipboardCopy class="size-4" />
+      </AsyncActionButton>
+    {:else}
+      {@render inertToolButton(WrapText)}
+      {@render inertToolButton(ClipboardCopy)}
+    {/if}
   </div>
 
   <div

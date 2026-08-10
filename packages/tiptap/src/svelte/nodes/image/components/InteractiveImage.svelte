@@ -1,7 +1,7 @@
 <script lang="ts">
   import Info from "@lucide/svelte/icons/info";
   import { createMutation } from "@tanstack/svelte-query";
-  import { getContext } from "svelte";
+  import { getContext, untrack } from "svelte";
   import Zoom from "svelte-medium-image-zoom";
   import {
     UPLOAD_PROVIDER_CONTEXT_KEY,
@@ -15,18 +15,27 @@
     MIN_IMAGE_HEIGHT,
     MIN_IMAGE_WIDTH,
   } from "#svelte/nodes/image/extension.ts";
+  import { isImageSrcLoaded, markImageSrcLoaded } from "#svelte/nodes/image/loadedImageSrcs.ts";
   import { isUrl } from "#svelte/nodes/image/utils.ts";
   import { getAssetUrl } from "#svelte/nodes/utils.ts";
   import { invariant } from "#svelte/utils.ts";
   import ImageActions from "./ImageActions.svelte";
 
-  const { src, alt, title, id, width, height, blurhash } = $props();
+  const {
+    src,
+    alt,
+    title,
+    id,
+    width,
+    height,
+    blurhash,
+    naturalWidth,
+    naturalHeight,
+    onNaturalSize,
+  } = $props();
 
-  let naturalWidth = $state<number | undefined>(undefined);
-  let naturalHeight = $state<number | undefined>(undefined);
-
-  const imageWidth = $derived(naturalWidth ?? (Math.round(width) || MIN_IMAGE_WIDTH));
-  const imageHeight = $derived(naturalHeight ?? (Math.round(height) || MIN_IMAGE_HEIGHT));
+  const imageWidth = $derived(Math.round(width) || naturalWidth || MIN_IMAGE_WIDTH);
+  const imageHeight = $derived(Math.round(height) || naturalHeight || MIN_IMAGE_HEIGHT);
   const imageLayout = $derived(
     getPreferredImageDimensions({ width: imageWidth, height: imageHeight }),
   );
@@ -46,7 +55,9 @@
     return getAssetUrl("image", `${src}/${title}`);
   });
 
-  let imageStatus = $state<ImageStatus>("loading");
+  let imageStatus = $state<ImageStatus>(
+    isImageSrcLoaded(untrack(() => imageSrc)) ? "loaded" : "loading",
+  );
 
   const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
   invariant(uploadProvider, "Upload provider context not found");
@@ -54,8 +65,8 @@
 
   const onImageLoad = (ev: Event) => {
     const img = ev.target as HTMLImageElement;
-    naturalWidth = img.naturalWidth || img.width;
-    naturalHeight = img.naturalHeight || img.height;
+    onNaturalSize?.(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    markImageSrcLoaded(imageSrc);
     imageStatus = "loaded";
   };
 

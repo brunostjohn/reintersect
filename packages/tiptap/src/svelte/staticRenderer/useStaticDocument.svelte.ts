@@ -1,37 +1,24 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
-import { renderToHTMLString } from "@tiptap/static-renderer";
-import {
-  getPresetExtensions,
-  type PresetConfig,
-  type PresetType,
-} from "#svelte/editor/presets/index.ts";
+import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
+import { renderStaticHTML } from "./staticRenderCache";
 
 export interface StaticDocumentConfig {
   content: JSONContent;
   type: PresetType;
   config: PresetConfig;
   contexts: Contexts;
+  memoKey: string;
 }
 
 class StaticDocument {
-  #getOptions: () => StaticDocumentConfig;
-  html = $state("");
+  html: string;
 
   constructor(options: () => StaticDocumentConfig) {
-    this.#getOptions = options;
-
-    $effect(() => {
-      const { content, type, config, contexts } = this.#getOptions();
-      if (!content) {
-        this.html = "";
-        return;
-      }
-
-      this.html = renderToHTMLString({
-        content,
-        extensions: getPresetExtensions(type, contexts, config),
-      });
+    this.html = $derived.by(() => {
+      const config = options();
+      if (!config.content) return "";
+      return renderStaticHTML(config);
     });
   }
 }

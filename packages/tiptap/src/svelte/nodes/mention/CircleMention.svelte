@@ -20,9 +20,10 @@
   }
 
   const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
+
   const circleQuery = useZeroQuery(() => queries.circles.byId({ circleId: id }));
   const circle = $derived(circleQuery.current);
-  const circleEmoji = $derived(circle?.emoji ?? emoji ?? "#");
+  const circleEmoji = $derived(emoji ?? circle?.emoji ?? "#");
   const status = $derived.by<MentionStatus>(() => {
     if (circleQuery.error) return "error";
     if (circleQuery.notFound) return "unavailable";

@@ -8,7 +8,16 @@ export type { FileOptions, ReplaceFileOptions, SetFileOptions } from "./nodes/fi
 export type { FilePlaceholderOptions } from "./nodes/file/filePlaceholderNode";
 export type { CustomImageOptions } from "./nodes/image/extension";
 export type { ImagePlaceholderOptions } from "./nodes/image/imagePlaceholderNode";
-export { getContentStatus, trimJsonContent } from "#isomorphic/index.ts";
+export {
+  type ContentHeightRegime,
+  DESKTOP_REGIME,
+  estimateBlockHeight,
+  getContentStatus,
+  PHONE_REGIME,
+  takeBlocksWithinHeight,
+  takeTopLevelBlocks,
+  trimJsonContent,
+} from "#isomorphic/index.ts";
 export { type ClipboardPayload, writeClipboardPayload } from "./clipboard";
 export { contentToClipboardPayload } from "./contentToClipboardPayload";
 export { contentToPlainText } from "./contentToPlainText";
@@ -46,5 +55,11 @@ export {
   setRichContentActionRegistry,
   useRichContentActions,
 } from "./richContentActions";
+export {
+  getRichContentInteractive,
+  type RichContentInteractive,
+  setRichContentInteractive,
+  useRichContentInteractive,
+} from "./richContentInteractive";
 export { buildClipboardPayload } from "./staticRenderer/copyCanonicalizer";
 export { default as MaybeStaticContent } from "./staticRenderer/MaybeStaticContent.svelte";

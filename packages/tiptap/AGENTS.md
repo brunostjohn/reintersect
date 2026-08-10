@@ -44,6 +44,41 @@ This package owns Tiptap-specific code. Keep package boundaries explicit so back
 - Keep dashboard editor UI importing from `@reintersect/tiptap/svelte`.
 - Do not add backwards-compatibility layers unless a current consumer needs them.
 
+## Static Rendering and Interactivity
+
+- Editors are created with `injectCSS: false`; every editor and static-renderer style rule lives
+  in `src/svelte/staticRenderer/tiptap.css`. Never rely on Tiptap's injected styles — a rule that
+  only exists via injection will be missing from static renders.
+- `MaybeStaticContent` picks its renderer family by **content shape**, not row interactivity:
+  `hasInteractiveNode(content)` (mention / image / codeBlock / file) selects the
+  `InteractiveContent` component tree, everything else renders as cached static HTML. The
+  choice is stable for a given document and never flips at runtime.
+- Row interactivity is the second axis: `setRichContentInteractive(() => ready)` /
+  `richContentInteractive.ts` — virtualized rows pass their `useRowInteractive(...).ready`
+  signal — gates the **per-node** Static ↔ Interactive component choice inside the
+  `InteractiveContent` tree (plus the read-only mention-selection attachment). The gate defaults
+  to interactive when no provider exists, so editors and non-virtualized surfaces stay live.
+- The per-node gate flip **remounts DOM**, so a node's static and interactive variants must be
+  pixel-identical at rest: same element structure, classes, and box. Established patterns:
+  `PersonMention` renders the static placeholder-circle structure around `FacehashAvatar` and
+  only fades the avatar in on top of it; both image variants share the
+  `nodes/image/loadedImageSrcs.ts` cache so a known-loaded src never re-enters a loading state
+  on swap; `CodeBlockShell` reads its persisted `wrapped` state at init (never flipping it in
+  `onMount`); natural-size measurements (image/embed dimensions) are hoisted to the node wrapper.
+  New node views must respect the gate — no live queries, timers, or event listeners while
+  static — and must not change their box when it flips.
+- When adding a node type, add both the static component and the interactive node view, and keep
+  their DOM parity verified in the visual comparison flows before shipping.
+- Static rendering is cached in `src/svelte/staticRenderer/staticRenderCache.ts`: preset
+  extensions and their ProseMirror schema are memoized per `(type, config)` (contexts never
+  affect `renderHTML` output — they only configure node views and suggestions, which static
+  rendering never invokes), and rendered HTML is kept in a bounded LRU keyed
+  `type|memoKey|configKey`. Rendering stays synchronous `{@html}` — deferred/cloned DOM
+  insertion was benched and rejected because rows inserting empty break bottom-anchored
+  scroll geometry, and a recursive `svelte:element` renderer measured ~16× slower than
+  `{@html}` per instance. If a change makes `renderHTML` output depend on contexts, the
+  cache keying must change with it.
+
 ## Build Notes
 
 - `tsdown.config.ts` intentionally builds TS entrypoints separately and disables code splitting for package entrypoints. This prevents stale shared chunk references in `dist` from breaking runtime imports during Turbo/codegen workflows.

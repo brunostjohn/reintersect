@@ -39,6 +39,7 @@
     chip,
     details,
   }: Props = $props();
+
   const clipboardAttrs = $derived({
     "data-type": "mention",
     "data-id": id,
@@ -98,7 +99,7 @@
   {@render chip()}
   {#if status === "unavailable"}
     <span
-      class="text-muted-foreground flex shrink-0 items-center"
+      class="text-muted-foreground flex size-3 shrink-0 items-center justify-center"
       data-mention-unavailable
       aria-label={`${typeLabel} mention unavailable`}
       title={unavailableTitle}
@@ -107,7 +108,7 @@
     </span>
   {:else if status === "error"}
     <span
-      class="text-destructive flex shrink-0 items-center"
+      class="text-destructive flex size-3 shrink-0 items-center justify-center"
       data-mention-error
       aria-label={`${typeLabel} mention could not be loaded`}
       title="This mention could not be loaded"
@@ -116,12 +117,14 @@
     </span>
   {:else if status === "unsupported"}
     <span
-      class="text-muted-foreground flex shrink-0 items-center"
+      class="text-muted-foreground flex size-3 shrink-0 items-center justify-center"
       aria-label="Unsupported mention type"
       title={unavailableTitle}
     >
       <CircleHelp class="size-3" aria-hidden="true" />
     </span>
+  {:else}
+    <span class="size-3 shrink-0" aria-hidden="true"></span>
   {/if}
 {/snippet}
 

@@ -22,6 +22,7 @@
   }
 
   const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
+
   const z = useZero();
   const { imageResolver } = useMentionAdapter();
   const personQuery = useZeroQuery(() => queries.people.person({ memberId: id }));
@@ -56,13 +57,16 @@
   onActivate={activate}
 >
   {#snippet chip()}
-    <FacehashAvatar
-      {id}
-      name={personName}
-      {imageUrl}
-      loading={status === "loading"}
-      class="size-3.5 shrink-0"
-    />
+    <span class="relative flex size-3.5 shrink-0 overflow-hidden rounded-full">
+      <span class="absolute inset-0 flex items-center justify-center bg-muted"></span>
+      <FacehashAvatar
+        {id}
+        name={personName}
+        {imageUrl}
+        loading={status === "loading"}
+        class="relative size-full"
+      />
+    </span>
     <span class="truncate no-underline decoration-transparent">{label}</span>
   {/snippet}
   {#snippet details()}
