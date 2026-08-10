@@ -85,8 +85,8 @@ model TeamMessageBoardPostSubscriber {
   lastSeenReply        TeamMessageBoardPostComment? @relation(fields: [lastSeenReplyId], references: [id], onDelete: SetNull)
   lastSeenReplyTime    DateTime?
 
+  @@unique([postId, teamMemberId])
   @@index([lastSeenReplyId])
-  @@index([postId, teamMemberId])
   @@index([teamMemberId])
 }
 
@@ -171,8 +171,8 @@ model TeamMessageBoardPostCommentThreadSubscriber {
   lastSeenSubreply     TeamMessageBoardPostComment? @relation("LastSeenSubreply", fields: [lastSeenSubreplyId], references: [id], onDelete: SetNull)
   lastSeenSubreplyTime DateTime?
 
+  @@unique([commentId, teamMemberId])
   @@index([lastSeenSubreplyId])
-  @@index([commentId, teamMemberId])
   @@index([teamMemberId])
 }
 
