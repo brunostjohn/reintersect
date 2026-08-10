@@ -581,8 +581,19 @@ jobs:
       # apt dependencies in one pass. This replaces a hand-maintained 79-package apt
       # list whose cache never hit, plus a separate install-deps step that re-ran apt
       # over the exact same packages.
+      #
+      # Scoped to the engines the run step below actually launches. Unscoped
+      # --with-deps pulls the Firefox and WebKit stacks (gstreamer, libav, GTK4)
+      # on every shard, which measured 173 new + 57 upgraded packages and 212 MB
+      # per job -- entirely wasted on dev PRs, which run chromium projects only.
       - name: Install Playwright browsers and system deps 🎭
-        run: cd apps/dashboard && pnpm playwright install --with-deps
+        run: |
+          cd apps/dashboard
+          if [ "${{ github.event.pull_request.base.ref }}" = "main" ]; then
+            pnpm playwright install --with-deps
+          else
+            pnpm playwright install --with-deps chromium
+          fi
       - name: Codegen everything 🔨
         run: pnpm codegen
         env:
