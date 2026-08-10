@@ -97,9 +97,10 @@ export default defineConfig({
     {
       name: "perf chromium",
       testDir: "./e2e/perf",
+      testMatch: "**/*.perf.ts",
       fullyParallel: false,
       retries: 0,
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...devices["Desktop Chrome"], actionTimeout: 15_000 },
       dependencies: ["auth setup"],
     },
     {

@@ -28,6 +28,31 @@ const goAllHands = async (page: Page) => {
   await waitForRealRows(page);
 };
 
+const DISCUSSION_LINK = 'a[href*="luhvy7bjek4hkhsqgbslzfm0"]';
+
+const revealLink = async (page: Page, selector: string) => {
+  const link = page.locator(selector).first();
+
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const rendered = await page.evaluate((sel) => {
+      const main = document.getElementById("main-content");
+      if (!main) throw new Error("main-content missing");
+      const target = document.querySelector(sel);
+      if (!target) {
+        main.scrollTop += main.clientHeight;
+        return false;
+      }
+      target.scrollIntoView({ block: "center" });
+      return true;
+    }, selector);
+    if (rendered && (await link.count()) > 0) return;
+
+    await page.waitForTimeout(250);
+  }
+
+  throw new Error(`no rendered row matched ${selector}`);
+};
+
 const SURFACES: Surface[] = [
   {
     name: "frens feed",
@@ -40,8 +65,11 @@ const SURFACES: Surface[] = [
   {
     name: "discussion thread",
     containerClass: "spacer-tiles-reply",
-    prepare: goAllHands,
-    go: (page) => page.locator('a[href*="luhvy7bjek4hkhsqgbslzfm0"]').first().click(),
+    prepare: async (page) => {
+      await goAllHands(page);
+      await revealLink(page, DISCUSSION_LINK);
+    },
+    go: (page) => page.locator(DISCUSSION_LINK).first().dispatchEvent("click"),
     rowsCeilingMs: 1500,
     fillCeilingMs: 900,
   },
@@ -76,9 +104,7 @@ const armMountMarks = (page: Page, containerClass: string) =>
       const fillLine = window.innerHeight * 0.9;
       return realRows().some((wrapper) => {
         const rect = wrapper.getBoundingClientRect();
-        const crossesFillLine = rect.top < fillLine && rect.bottom >= fillLine;
-        const endsAboveFillLine = rect.bottom > 0 && rect.bottom < fillLine;
-        return crossesFillLine || endsAboveFillLine;
+        return rect.top < fillLine && rect.bottom >= fillLine;
       });
     };
     const probe = () => {
@@ -115,6 +141,48 @@ const median = (values: number[]) => {
   return sorted[Math.floor(sorted.length / 2)];
 };
 
+interface MountSamples {
+  toRows: number[];
+  rowsToFilled: number[];
+}
+
+interface AddSampleOptions {
+  results: Record<string, MountSamples>;
+  surface: Surface;
+  marks: { toRows: number; rowsToFilled: number };
+}
+
+const addSample = ({ results, surface, marks }: AddSampleOptions) => {
+  results[surface.name] ??= { toRows: [], rowsToFilled: [] };
+  results[surface.name].toRows.push(marks.toRows);
+  results[surface.name].rowsToFilled.push(marks.rowsToFilled);
+};
+
+const summarize = (results: Record<string, MountSamples>) =>
+  Object.fromEntries(
+    Object.entries(results).map(([name, samples]) => [
+      name,
+      {
+        toRowsMedian: median(samples.toRows),
+        rowsToFilledMedian: median(samples.rowsToFilled),
+        toRows: samples.toRows,
+        rowsToFilled: samples.rowsToFilled,
+      },
+    ]),
+  );
+
+const expectWithinBudget = (summary: ReturnType<typeof summarize>) => {
+  for (const surface of SURFACES) {
+    const stats = summary[surface.name];
+    expect
+      .soft(stats.toRowsMedian, `${surface.name} nav->rows median`)
+      .toBeLessThanOrEqual(surface.rowsCeilingMs * BUDGET_MULTIPLIER);
+    expect
+      .soft(stats.rowsToFilledMedian, `${surface.name} rows->filled median`)
+      .toBeLessThanOrEqual(surface.fillCeilingMs * BUDGET_MULTIPLIER);
+  }
+};
+
 test.describe.configure({ mode: "serial", retries: 0 });
 
 test("warm surface mounts stay within budget", async ({ virtualPage }, testInfo) => {
@@ -127,9 +195,9 @@ test("warm surface mounts stay within budget", async ({ virtualPage }, testInfo)
     await settleSurface(virtualPage);
   }
 
-  const results: Record<string, { toRows: number[]; rowsToFilled: number[] }> = {};
-  for (let iteration = 0; iteration < ITERATIONS; iteration++) {
-    for (const surface of SURFACES) {
+  const results: Record<string, MountSamples> = {};
+  for (const surfaces of Array.from({ length: ITERATIONS }, () => SURFACES)) {
+    for (const surface of surfaces) {
       await surface.prepare(virtualPage);
       await virtualPage.waitForTimeout(400);
 
@@ -137,35 +205,15 @@ test("warm surface mounts stay within budget", async ({ virtualPage }, testInfo)
       await surface.go(virtualPage);
       const marks = await readMountMarks(virtualPage);
 
-      results[surface.name] ??= { toRows: [], rowsToFilled: [] };
-      results[surface.name].toRows.push(marks.toRows);
-      results[surface.name].rowsToFilled.push(marks.rowsToFilled);
+      addSample({ results, surface, marks });
     }
   }
 
-  const summary = Object.fromEntries(
-    Object.entries(results).map(([name, samples]) => [
-      name,
-      {
-        toRowsMedian: median(samples.toRows),
-        rowsToFilledMedian: median(samples.rowsToFilled),
-        toRows: samples.toRows,
-        rowsToFilled: samples.rowsToFilled,
-      },
-    ]),
-  );
+  const summary = summarize(results);
   await testInfo.attach("mount-medians", {
     body: JSON.stringify(summary, null, 2),
     contentType: "application/json",
   });
 
-  for (const surface of SURFACES) {
-    const stats = summary[surface.name];
-    expect
-      .soft(stats.toRowsMedian, `${surface.name} nav->rows median`)
-      .toBeLessThanOrEqual(surface.rowsCeilingMs * BUDGET_MULTIPLIER);
-    expect
-      .soft(stats.rowsToFilledMedian, `${surface.name} rows->filled median`)
-      .toBeLessThanOrEqual(surface.fillCeilingMs * BUDGET_MULTIPLIER);
-  }
+  expectWithinBudget(summary);
 });
