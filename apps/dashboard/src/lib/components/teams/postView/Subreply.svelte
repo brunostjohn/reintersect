@@ -1,7 +1,6 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
-  import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
+  import type { ConversationEventReply } from "$lib/components/teams/postView/types";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -16,20 +15,13 @@
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
-    reply: NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number];
+    reply: ConversationEventReply;
     onReplySelect?: () => void;
     openWriteThread?: boolean;
     teamSlug: string;
-    parentComment: NonNullable<QueryResultType<typeof queries.replies.replies>>[number];
   }
 
-  const {
-    reply,
-    onReplySelect = () => {},
-    openWriteThread = false,
-    teamSlug,
-    parentComment,
-  }: Props = $props();
+  const { reply, onReplySelect = () => {}, openWriteThread = false, teamSlug }: Props = $props();
 
   const hover = useHover();
   const commentReadObserver = useCommentReadObserver(() => ({
@@ -118,12 +110,5 @@
       </div>
     </div>
   </DropdownContextMenu.Area>
-  <ReplyDropdownContents
-    {reply}
-    isSubReply
-    {onReplySelect}
-    onEdit={handleEdit}
-    {teamSlug}
-    {parentComment}
-  />
+  <ReplyDropdownContents {reply} isSubReply {onReplySelect} onEdit={handleEdit} {teamSlug} />
 </DropdownContextMenu.Root>

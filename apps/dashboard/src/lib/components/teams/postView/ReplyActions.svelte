@@ -1,13 +1,13 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
+  import type { ConversationEventReply } from "$lib/components/teams/postView/types";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Pencil from "@lucide/svelte/icons/pencil";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
   import { cn, DropdownContextMenu, mergeProps, Popover } from "@reintersect/ui";
-  import { mutators, type queries } from "@reintersect/zero";
+  import { mutators } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import ReplyActionButtonWithTooltip from "$lib/components/teams/postView/ReplyActionButtonWithTooltip.svelte";
@@ -15,9 +15,7 @@
   import { testIdProps } from "$lib/utils";
 
   interface Props {
-    reply:
-      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]
-      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number];
+    reply: ConversationEventReply;
     hovering: boolean;
     onReplyClick?: () => void;
     onEdit?: () => void;
@@ -41,7 +39,7 @@
   const open = $derived(hovering || emojiPickerOpen || dropdownOpen);
   const z = useZero();
 
-  const isSubReply = $derived(!("replies" in reply));
+  const isSubReply = $derived(reply.repliesToId !== null);
 
   const handleEmojiClick = (e: Emoji) => {
     const emoji = e.skins[0].native;

@@ -3,7 +3,7 @@
   import type { JSONContent } from "@tiptap/core";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { cn, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
-  import { getInitialPostReplyPageQuery, queries } from "@reintersect/zero";
+  import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
   import { usePrefetch } from "@reintersect/zero-svelte";
   import { useResizeObserver } from "runed";
   import { resolve } from "$app/paths";
@@ -34,7 +34,7 @@
   }));
 
   const _commentsPrefetch = usePrefetch(() => ({
-    queries: getInitialPostReplyPageQuery(post.id),
+    queries: getInitialConversationEventPageQuery(post.id),
   }));
 
   let contentContainer = $state<HTMLDivElement | null>(null);

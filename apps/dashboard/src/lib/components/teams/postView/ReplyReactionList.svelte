@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
+  import type { ConversationEventReply } from "$lib/components/teams/postView/types";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
   import { Button, cn, IsPhone, Popover, Tooltip } from "@reintersect/ui";
   import { mergeProps } from "@reintersect/ui/utils";
-  import { mutators, type queries } from "@reintersect/zero";
+  import { mutators } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
   import { groupReactionActors, teamReactionActor } from "$lib/components/reactions/reactionActors";
@@ -13,9 +13,7 @@
   import { useZero } from "$lib/components/zero";
 
   interface Props {
-    reply:
-      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]
-      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number];
+    reply: ConversationEventReply;
     class?: string;
   }
 

@@ -1,6 +1,4 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
-  import type { queries } from "@reintersect/zero";
   import type { HTMLAttributes } from "svelte/elements";
   import type { useTyping } from "$lib/hooks";
   import { createId } from "@paralleldrive/cuid2";
@@ -16,12 +14,13 @@
   import { standardErrorHandler } from "$lib/utils";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
-    reply: NonNullable<QueryResultType<typeof queries.replies.replies>>[number];
+    postId: string;
+    repliesToId: string;
     typing: ReturnType<typeof useTyping>;
     class?: string;
   }
 
-  const { reply, typing, class: className, ...rest }: Props = $props();
+  const { postId, repliesToId, typing, class: className, ...rest }: Props = $props();
 
   const auth = useAuthContext();
   const z = useZero();
@@ -31,7 +30,7 @@
     type: "comments",
     placeholder: "Leave a reply...",
     autofocus: true,
-    saveKey: () => `${auth.orgId}::${auth.memberId}::threadReply::${reply.id}`,
+    saveKey: () => `${auth.orgId}::${auth.memberId}::threadReply::${repliesToId}`,
     onSend: () => handleSend(),
     onContentChangeSync: () => {
       if (tiptap.isFocused) typing.startTyping();
@@ -54,9 +53,9 @@
     const { server } = z.mutate(
       mutators.comment.create({
         content: trimJsonContent(tiptap.getJSON()),
-        postId: reply.postId,
+        postId,
         id: createId(),
-        repliesToId: reply.id,
+        repliesToId,
         createdAt,
         eventId: createUlid(createdAt),
         threadSubscriberId: createId(),

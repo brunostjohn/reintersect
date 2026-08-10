@@ -6,9 +6,9 @@
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
   import {
-    getPostReplyPageQuery,
+    CONVERSATION_EVENTS_INITIAL_PAGE_SIZE,
+    getConversationEventPageQuery,
     mutators,
-    POST_REPLIES_INITIAL_PAGE_SIZE,
     queries,
   } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -19,12 +19,13 @@
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
   import Actions from "$lib/components/teams/postView/Actions.svelte";
   import Author from "$lib/components/teams/postView/Author.svelte";
+  import ConversationEventRow from "$lib/components/teams/postView/ConversationEventRow.svelte";
   import CreateNewPostReply from "$lib/components/teams/postView/CreateNewPostReply.svelte";
   import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
   import Header from "$lib/components/teams/postView/Header.svelte";
-  import Reply from "$lib/components/teams/postView/Reply.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
+  import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { useZero, ZeroVirtualizer } from "$lib/components/zero";
   import { usePostPresence } from "$lib/hooks";
@@ -40,6 +41,8 @@
   const { post, teamSlug }: Props = $props();
 
   const auth = useAuthContext();
+
+  provideThreadComposerState();
 
   const isSubscribed = $derived(
     post.subscribers?.teamMember?.memberId === auth.memberId &&
@@ -169,16 +172,17 @@
 <ZeroVirtualizer
   scrollRef="mainContent"
   dir="forward"
-  getSingleQuery={(id) => queries.replies.replyById({ id })}
+  getSingleQuery={(id) => queries.events.conversationEventById({ id })}
   toStartRow={(row) => row}
   getPageQuery={(limit, start, dir) =>
-    getPostReplyPageQuery({ limit, start, dir, postId: post.id })}
-  getRowKey={(row) => row.id}
-  basePageSize={POST_REPLIES_INITIAL_PAGE_SIZE}
+    getConversationEventPageQuery({ limit, start, dir, postId: post.id })}
+  getRowKey={(row) => row.replyId ?? row.id}
+  basePageSize={CONVERSATION_EVENTS_INITIAL_PAGE_SIZE}
+  totalCount={post.eventCount}
   itemSize={200}
 >
-  {#snippet children(reply)}
-    <Reply {reply} {teamSlug} />
+  {#snippet children(event, _index, _previousEvent, nextEvent)}
+    <ConversationEventRow {event} {nextEvent} {teamSlug} />
   {/snippet}
   {#snippet loadingMoreItems()}
     <div class="flex items-center justify-center gap-2 py-4 pt-10 text-muted-foreground">

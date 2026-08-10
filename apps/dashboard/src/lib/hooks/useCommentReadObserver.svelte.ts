@@ -1,18 +1,12 @@
-import type { QueryResultType } from "@reintersect/database/zero";
+import type { ConversationEventReply } from "$lib/components/teams/postView/types";
 import { mutators, queries } from "@reintersect/zero";
 import { IsInViewport } from "runed";
 import { useZero, useZeroQuery } from "$lib/components/zero";
 import { invariant } from "$lib/utils";
 
-type ReplyType = NonNullable<NonNullable<QueryResultType<typeof queries.replies.replies>>[number]>;
-
-type SubreplyType = NonNullable<
-  NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number]
->;
-
 type UseCommentReadObserverOptions =
-  | { reply: ReplyType; subreply?: undefined }
-  | { subreply: SubreplyType; reply?: undefined };
+  | { reply: ConversationEventReply; subreply?: undefined }
+  | { subreply: ConversationEventReply; reply?: undefined };
 
 class CommentReadObserverStore {
   #z = useZero();
@@ -33,7 +27,7 @@ class CommentReadObserverStore {
   #loaded = $state(false);
   #markedAsRead = $state(false);
 
-  #comment: ReplyType | SubreplyType;
+  #comment: ConversationEventReply;
   #isSubreply: boolean;
 
   constructor(getOptions: () => UseCommentReadObserverOptions) {

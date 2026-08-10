@@ -167,6 +167,7 @@ Example usage:
      * The base size of each item. This is used to calculate the initial number of items to render.
      */
     itemSize?: number;
+    totalCount?: number;
   }
 </script>
 
@@ -201,6 +202,7 @@ Example usage:
     basePageSize = 20,
     containerless = false,
     itemSize,
+    totalCount,
     delayLoaders = Duration.millis(800),
     error,
     skeleton,
@@ -222,7 +224,12 @@ Example usage:
   const initialSize = $derived(basePageSize ?? pageSize);
   let additionalPagesFetched = $state(0);
 
-  const totalItems = $derived(initialSize + additionalPagesFetched * pageSize);
+  const requestedItems = $derived(initialSize + additionalPagesFetched * pageSize);
+  const totalItems = $derived(
+    totalCount === undefined
+      ? requestedItems
+      : Math.min(requestedItems, Math.max(totalCount, initialSize)),
+  );
 
   export const getTotalItems = () => totalItems;
 
@@ -231,6 +238,7 @@ Example usage:
   export const getItems = () => q.current as TRow;
 
   const itemCount = $derived((q.current as TRow[])?.length ?? 0);
+  const hasMoreItems = $derived(totalCount === undefined || itemCount < totalCount);
   const fetchAtItem = $derived(
     reverse
       ? Math.floor(itemCount * (1 - loadMoreWhenScrolledByPercentage))
@@ -260,6 +268,7 @@ Example usage:
   const onscroll = (offset: number) => {
     onscrollProp?.(offset);
 
+    if (!hasMoreItems) return;
     if (itemCount < totalItems) return;
 
     const index = ref?.findItemIndex(offset) ?? 0;
@@ -320,11 +329,11 @@ Example usage:
     {#if !reverse && isFetchingFirstItems}
       <StaggeredShow delay={duration}> {@render loadingFirstItems?.()} </StaggeredShow>
     {/if}
-    {#if reverse && q.loading && q.current && (q.current as TRow[])?.length > 0}
+    {#if reverse && hasMoreItems && q.loading && q.current && (q.current as TRow[])?.length > 0}
       <StaggeredShow delay={duration}> {@render loadingMoreItems?.()} </StaggeredShow>
     {/if}
     {@render virtualizer()}
-    {#if !reverse && q.loading && q.current && (q.current as TRow[])?.length > 0}
+    {#if !reverse && hasMoreItems && q.loading && q.current && (q.current as TRow[])?.length > 0}
       <StaggeredShow delay={duration}>{@render loadingMoreItems?.()}</StaggeredShow>
     {/if}
     {#if reverse && isFetchingFirstItems}
@@ -336,11 +345,11 @@ Example usage:
   {#if !reverse && isFetchingFirstItems}
     <StaggeredShow delay={duration}> {@render loadingFirstItems?.()} </StaggeredShow>
   {/if}
-  {#if reverse && q.loading && q.current && (q.current as TRow[])?.length > 0}
+  {#if reverse && hasMoreItems && q.loading && q.current && (q.current as TRow[])?.length > 0}
     <StaggeredShow delay={duration}>{@render loadingMoreItems?.()}</StaggeredShow>
   {/if}
   {@render virtualizer()}
-  {#if !reverse && q.loading && q.current && (q.current as TRow[])?.length > 0}
+  {#if !reverse && hasMoreItems && q.loading && q.current && (q.current as TRow[])?.length > 0}
     <StaggeredShow delay={duration}>{@render loadingMoreItems?.()}</StaggeredShow>
   {/if}
   {#if reverse && isFetchingFirstItems}

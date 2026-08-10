@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
+  import type { ConversationEventReply } from "$lib/components/teams/postView/types";
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import LinkIcon from "@lucide/svelte/icons/link";
@@ -7,7 +7,7 @@
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import Trash from "@lucide/svelte/icons/trash";
   import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
-  import { mutators, type queries } from "@reintersect/zero";
+  import { mutators } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
@@ -16,36 +16,19 @@
   import { getReplyPermalink, getReplyShareData } from "$lib/sharing";
 
   interface Props {
-    reply:
-      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]
-      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number];
+    reply: ConversationEventReply;
     isSubReply?: boolean;
     teamSlug: string;
     onReplySelect?: () => void;
     onEdit?: () => void;
-    parentComment?: NonNullable<QueryResultType<typeof queries.replies.replies>>[number];
   }
 
-  const {
-    reply: maybeReply,
-    isSubReply = false,
-    teamSlug,
-    onReplySelect = () => {},
-    onEdit,
-    parentComment: _parentComment,
-  }: Props = $props();
+  const { reply, isSubReply = false, teamSlug, onReplySelect = () => {}, onEdit }: Props = $props();
 
   const auth = useAuthContext();
   const z = useZero();
 
-  const reply = $derived(
-    maybeReply as NonNullable<QueryResultType<typeof queries.replies.replies>>[number],
-  );
-  const subreply = $derived(
-    maybeReply as NonNullable<QueryResultType<typeof queries.replies.replies>>[number],
-  );
-
-  const isAuthor = $derived(maybeReply.author?.user?.id === auth.userId);
+  const isAuthor = $derived(reply.author?.user?.id === auth.userId);
   const canDelete = $derived(isAuthor);
   const canEdit = $derived(isAuthor);
 
@@ -53,7 +36,7 @@
   const handleDelete = async () => {
     const { client } = z.mutate(
       mutators.comment.delete({
-        id: isSubReply ? subreply.id : reply.id,
+        id: reply.id,
       }),
     );
 
@@ -63,7 +46,7 @@
   };
 
   const commentIdToSubscribe = $derived(
-    isSubReply && subreply.repliesToId ? subreply.repliesToId : reply.id,
+    isSubReply && reply.repliesToId ? reply.repliesToId : reply.id,
   );
 
   const subscription = useCommentSubscription(() => ({ commentId: commentIdToSubscribe }));
@@ -72,9 +55,9 @@
     navigator.clipboard.writeText(
       getReplyPermalink({
         origin: window.location.origin,
-        parentReplyId: isSubReply ? subreply.repliesToId : undefined,
+        parentReplyId: isSubReply ? reply.repliesToId : undefined,
         postId: reply.postId,
-        replyId: maybeReply.id,
+        replyId: reply.id,
         teamSlug,
       }),
     );
@@ -128,9 +111,9 @@
     getShareData={() =>
       getReplyShareData({
         origin: window.location.origin,
-        parentReplyId: isSubReply ? subreply.repliesToId : undefined,
+        parentReplyId: isSubReply ? reply.repliesToId : undefined,
         postId: reply.postId,
-        replyId: maybeReply.id,
+        replyId: reply.id,
         teamSlug,
       })}
   />

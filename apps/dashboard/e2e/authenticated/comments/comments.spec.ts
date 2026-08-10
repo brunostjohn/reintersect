@@ -250,14 +250,16 @@ test.describe
       });
 
       const replyA = adminPage.locator('[id^="reply-"]').filter({ hasText: commentA }).first();
+      const replyAId = await replyA.getAttribute("id");
       await expect(
-        replyA.locator('[id*="-subreply-"]').filter({ hasText: threadReply }).first(),
+        adminPage.locator(`[id^="${replyAId}-subreply-"]`).filter({ hasText: threadReply }).first(),
       ).toBeVisible();
 
       const replyB = adminPage.locator('[id^="reply-"]').filter({ hasText: commentB }).first();
+      const replyBId = await replyB.getAttribute("id");
       await expect(
-        replyB.locator('[id*="-subreply-"]').filter({ hasText: threadReply }).first(),
-      ).not.toBeVisible();
+        adminPage.locator(`[id^="${replyBId}-subreply-"]`).filter({ hasText: threadReply }),
+      ).toHaveCount(0);
 
       await deletePost();
     });
