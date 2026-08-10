@@ -1243,6 +1243,31 @@ describe('measured-height ledger', () => {
     expect(h.visibleIndexes().length).toBeGreaterThan(0);
   });
 
+  test('a permalink near the proven end settles without a commit loop', () => {
+    useCooldownTimers();
+    // Drifted count (300 claimed, 213 real) with a target whose forward half
+    // reaches the true end: the atEnd re-base marks the window absolute and
+    // bumps the version ONCE. A reset of that flag on every commit turns the
+    // bump into notify -> commit -> bump — a renderer-wedging microtask loop.
+    const h = harness({
+      rowCount: 213,
+      options: {count: 300, permalinkID: 'r200'},
+    });
+    h.settle();
+    h.tick();
+
+    // Repeated commits with no new data must not re-notify: the bugged reset
+    // re-armed the estimated re-base every pass, whose version bump kept the
+    // wrapper's notify pump spinning.
+    let notifications = 0;
+    const unsubscribe = h.core.subscribe(() => notifications++);
+    h.core.afterDOMUpdate();
+    h.core.afterDOMUpdate();
+    unsubscribe();
+    expect(notifications).toBe(0);
+    expect(h.wrapper.querySelector(`[${VROW_KEY_ATTR}="r200"]`)).not.toBeNull();
+  });
+
   test('a permalink near the start engages count once the start edge proves the labels', () => {
     useCooldownTimers();
     const h = harness({

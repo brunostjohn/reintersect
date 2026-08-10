@@ -57,6 +57,25 @@ test.describe("reply permalinks", () => {
     await expectNoBoundary(virtualPage);
   });
 
+  test("a cold permalink near the thread end lands promptly", async ({ virtualPage }) => {
+    test.setTimeout(90_000);
+    await virtualPage.goto(`${LOADTEST_THREAD_URL}#reply-loadtest-thread-reply-252`, {
+      waitUntil: "load",
+    });
+    await waitForRealRows(virtualPage);
+
+    await expect
+      .poll(async () => (await targetState(virtualPage, "loadtest-thread-reply-252")).found, {
+        timeout: 15_000,
+      })
+      .toBe(true);
+    const state = await targetState(virtualPage, "loadtest-thread-reply-252");
+    expect(state.real).toBe(true);
+    expect(state.highlighted).toBe(true);
+
+    await expectNoBoundary(virtualPage);
+  });
+
   test("a missing reply shows the banner above a normally loaded list", async ({ virtualPage }) => {
     await virtualPage.goto(`${LOADTEST_THREAD_URL}#reply-nonexistent12345`, {
       waitUntil: "load",

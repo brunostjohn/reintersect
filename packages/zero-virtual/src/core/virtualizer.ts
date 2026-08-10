@@ -1729,7 +1729,14 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
 
     this.#appliedScrollState = eff;
     this.#appliedPermalinkID = permalinkID;
-    this.#permalinkRebased = false;
+    // Reset only on an actual permalink navigation: this pass runs every
+    // commit, and clearing the flag unconditionally re-arms the estimated
+    // re-base each time — its version bump then drives notify → commit →
+    // re-base forever, a microtask loop that wedges the renderer whenever
+    // the re-base path is reachable (target near a proven edge).
+    if (permalinkChanged) {
+      this.#permalinkRebased = false;
+    }
 
     if (
       this.#isListContextCurrent() &&
