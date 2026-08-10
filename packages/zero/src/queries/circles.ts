@@ -2,17 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import {
-  bySlug,
-  hasName,
-  isMember,
-  isTeamMember,
-  myPostSub,
-  paginateOptional,
-  postReactions,
-  topCommenters,
-  WithPagination,
-} from "#helpers/index";
+import { bySlug, hasName, isMember, isTeamMember } from "#helpers/index";
 
 export const circleQueries = {
   byId: defineQuery(
@@ -104,54 +94,6 @@ export const circleQueries = {
       .orderBy("createdAt", "desc")
       .related("team"),
   ),
-  postsInCircle: defineQuery(
-    Schema.Struct({ circleSlug: Schema.String }).pipe(WithPagination({ optional: true })),
-    ({ args: { circleSlug, limit, start, dir }, ctx }) =>
-      paginateOptional(
-        builder.teamMessageBoardPost
-          .whereExists(
-            "team",
-            (q) =>
-              bySlug(
-                ctx,
-                circleSlug,
-              )(q).whereExists("teamMembers", isTeamMember(ctx), {
-                scalar: true,
-              }),
-            { scalar: true },
-          )
-          .related("reactions", postReactions)
-          .related("author", (q) => q.related("user").one())
-          .related("subscribers", myPostSub(ctx))
-          .related("topCommenters", topCommenters),
-        { limit, dir, start },
-      ),
-  ),
-  postById: defineQuery(
-    Schema.Struct({
-      circleSlug: Schema.String,
-      id: Schema.String,
-    }),
-    ({ args: { circleSlug, id }, ctx }) =>
-      builder.teamMessageBoardPost
-        .whereExists(
-          "team",
-          (q) =>
-            bySlug(
-              ctx,
-              circleSlug,
-            )(q).whereExists("teamMembers", isTeamMember(ctx), {
-              scalar: true,
-            }),
-          { scalar: true },
-        )
-        .related("reactions", postReactions)
-        .related("author", (q) => q.related("user").one())
-        .related("subscribers", myPostSub(ctx))
-        .related("topCommenters", topCommenters)
-        .where("id", "=", id)
-        .one(),
-  ),
   searchMembersNotInCircle: defineQuery(
     Schema.Struct({
       circleSlug: Schema.String,
@@ -213,7 +155,6 @@ export type CircleMembersResult = QueryResultType<typeof circleQueries.members>;
 export type FindCircleBySlugResult = QueryResultType<typeof circleQueries.findBySlug>;
 export type MeMemberResult = QueryResultType<typeof circleQueries.meMember>;
 export type MyCirclesResult = QueryResultType<typeof circleQueries.myCircles>;
-export type PostsInCircleResult = QueryResultType<typeof circleQueries.postsInCircle>;
 export type SearchMembersNotInCircleResult = QueryResultType<
   typeof circleQueries.searchMembersNotInCircle
 >;

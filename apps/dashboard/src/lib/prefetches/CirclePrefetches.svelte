@@ -16,8 +16,8 @@
     queries: queries.circles.meMember({ teamSlug: slug }),
   }));
 
-  const _postsInCirclePrefetch = usePrefetch(() => ({
-    queries: queries.circles.postsInCircle({
+  const _circleFeedPrefetch = usePrefetch(() => ({
+    queries: queries.events.circleFeed({
       circleSlug: slug,
       limit: 20,
       dir: "backward",

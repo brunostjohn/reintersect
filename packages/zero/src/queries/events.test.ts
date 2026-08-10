@@ -94,6 +94,39 @@ describe("events.conversationEvents", () => {
   );
 
   it.effect(
+    "circleFeed returns one event per post ordered by sortPath",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const feed = yield* runZQL(
+          eventQueries.circleFeed.fn({
+            args: { circleSlug: "all-hands", limit: 50, dir: "backward", start: null },
+            ctx: brunoCtx,
+          }),
+        );
+
+        const postCount = yield* db.teamMessageBoardPost.count({
+          where: { team: { slug: "all-hands" } },
+        });
+        expect(feed.length).toBe(Math.min(postCount, 50));
+        expect(feed.every(({ post }) => post != null)).toBe(true);
+
+        const sortPaths = feed.map(({ sortPath }) => sortPath);
+        expect([...sortPaths].sort().reverse()).toEqual(sortPaths);
+
+        const denied = yield* runZQL(
+          eventQueries.circleFeed.fn({
+            args: { circleSlug: "bruno-only", limit: 50, dir: "backward", start: null },
+            ctx: { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID },
+          }),
+        );
+        expect(denied).toHaveLength(0);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "conversationEventById resolves a single event with its reply",
     () =>
       Effect.gen(function* () {

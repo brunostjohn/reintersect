@@ -44,8 +44,5 @@ export {
   CONVERSATION_EVENTS_INITIAL_PAGE_SIZE,
   getConversationEventPageQuery,
   getInitialConversationEventPageQuery,
-  getInitialPostReplyPageQuery,
-  getPostReplyPageQuery,
-  POST_REPLIES_INITIAL_PAGE_SIZE,
   queries,
 } from "#queries/index";

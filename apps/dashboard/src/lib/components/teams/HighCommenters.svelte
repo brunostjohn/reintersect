@@ -1,11 +1,10 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
-  import type { queries } from "@reintersect/zero";
+  import type { CirclePost } from "$lib/components/teams/types";
   import { fly } from "svelte/transition";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
   interface Props {
-    post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
+    post: CirclePost;
   }
 
   const { post }: Props = $props();

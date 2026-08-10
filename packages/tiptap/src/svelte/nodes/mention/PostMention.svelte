@@ -3,7 +3,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import FileText from "@lucide/svelte/icons/file-text";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
-  import { getInitialPostReplyPageQuery, queries } from "@reintersect/zero";
+  import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
   import { usePrefetch, useZeroQuery } from "@reintersect/zero-svelte";
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
@@ -26,7 +26,7 @@
   const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
   const { imageResolver } = useMentionAdapter();
   const _postPrefetch = usePrefetch(() => ({
-    queries: getInitialPostReplyPageQuery(id),
+    queries: getInitialConversationEventPageQuery(id),
   }));
   const postQuery = useZeroQuery(() => queries.posts.thisPost({ postId: id }));
   const post = $derived(postQuery.current);

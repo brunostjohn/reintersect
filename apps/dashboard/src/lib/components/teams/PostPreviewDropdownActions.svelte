@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
+  import type { CirclePost } from "$lib/components/teams/types";
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import LinkIcon from "@lucide/svelte/icons/link";
@@ -8,7 +8,7 @@
   import Trash from "@lucide/svelte/icons/trash";
   import { contentToPlainText } from "@reintersect/tiptap/svelte";
   import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
-  import { mutators, type queries } from "@reintersect/zero";
+  import { mutators } from "@reintersect/zero";
   import removeMarkdown from "remove-markdown";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -20,7 +20,7 @@
   import { getConversationPermalink, getConversationShareData } from "$lib/sharing";
 
   interface Props {
-    post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
+    post: CirclePost;
     teamSlug: string;
     redirectToCircleAfterDelete?: boolean;
     onEdit?: () => void;

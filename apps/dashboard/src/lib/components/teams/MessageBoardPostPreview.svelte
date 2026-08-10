@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
+  import type { CirclePost } from "$lib/components/teams/types";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { cn, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
   import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
@@ -19,7 +19,7 @@
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
 
   interface Props {
-    post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
+    post: CirclePost;
     teamSlug: string;
     fetchNextPage?: () => void;
     expandComments?: boolean;

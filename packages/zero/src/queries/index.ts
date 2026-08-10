@@ -23,24 +23,6 @@ export const queries = defineQueries({
   developer: developerQueries,
 });
 
-export const POST_REPLIES_INITIAL_PAGE_SIZE = 20;
-
-type PostReplyPageQuery = typeof queries.replies.replies;
-type PostReplyPageQueryOptions = Parameters<PostReplyPageQuery>[0];
-type PostReplyPageQueryResult = ReturnType<PostReplyPageQuery>;
-
-export const getPostReplyPageQuery = (
-  options: PostReplyPageQueryOptions,
-): PostReplyPageQueryResult => queries.replies.replies(options);
-
-export const getInitialPostReplyPageQuery = (postId: string): PostReplyPageQueryResult =>
-  getPostReplyPageQuery({
-    postId,
-    dir: "forward",
-    limit: POST_REPLIES_INITIAL_PAGE_SIZE,
-    start: null,
-  });
-
 export const CONVERSATION_EVENTS_INITIAL_PAGE_SIZE = 20;
 
 type ConversationEventPageQuery = typeof queries.events.conversationEvents;

@@ -32,20 +32,23 @@
 <div class="flex flex-col md:mt-6">
   <ZeroVirtualizer
     scrollRef="mainContent"
-    getSingleQuery={(id) => queries.circles.postById({ circleSlug: data.slug, id })}
+    getSingleQuery={(id) => queries.events.circleEventById({ circleSlug: data.slug, id })}
     toStartRow={(row) => row}
     getPageQuery={(limit, start, dir) =>
-      queries.circles.postsInCircle({
+      queries.events.circleFeed({
         circleSlug: data.slug,
         limit,
         start,
         dir,
       })}
-    getRowKey={({ id }) => id}
+    getRowKey={(row) => row.postId ?? row.id}
+    totalCount={circleQuery.current?.eventCount}
     itemSize={240}
   >
     {#snippet children(item)}
-      <MessageBoardPostPreview post={item} teamSlug={data.slug} />
+      {#if item.post}
+        <MessageBoardPostPreview post={item.post} teamSlug={data.slug} />
+      {/if}
     {/snippet}
 
     {#snippet loadingMoreItems()}

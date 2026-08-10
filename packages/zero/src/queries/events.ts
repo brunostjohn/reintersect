@@ -2,10 +2,16 @@ import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
+  bySlug,
   commentReactions,
   hasAccess,
+  isTeamMember,
   myCommentSub,
+  myPostSub,
   paginate,
+  paginateOptional,
+  postReactions,
+  topCommenters,
   WithPagination,
 } from "#helpers/index";
 
@@ -29,6 +35,41 @@ export const eventQueries = {
           ),
         { limit, dir, start, orderBy: "sortPath" },
       ),
+  ),
+  circleFeed: defineQuery(
+    Schema.Struct({ circleSlug: Schema.String }).pipe(WithPagination({ optional: true })),
+    ({ args: { circleSlug, limit, start, dir }, ctx }) =>
+      paginateOptional(
+        builder.teamMessageBoardEvent
+          .whereExists("team", (q) =>
+            bySlug(ctx, circleSlug)(q).whereExists("teamMembers", isTeamMember(ctx)),
+          )
+          .related("post", (q) =>
+            q
+              .related("reactions", postReactions)
+              .related("author", (q) => q.related("user").one())
+              .related("subscribers", myPostSub(ctx))
+              .related("topCommenters", topCommenters),
+          ),
+        { limit, dir, start, orderBy: "sortPath" },
+      ),
+  ),
+  circleEventById: defineQuery(
+    Schema.Struct({ circleSlug: Schema.String, id: Schema.String }),
+    ({ args: { circleSlug, id }, ctx }) =>
+      builder.teamMessageBoardEvent
+        .where("id", "=", id)
+        .whereExists("team", (q) =>
+          bySlug(ctx, circleSlug)(q).whereExists("teamMembers", isTeamMember(ctx)),
+        )
+        .related("post", (q) =>
+          q
+            .related("reactions", postReactions)
+            .related("author", (q) => q.related("user").one())
+            .related("subscribers", myPostSub(ctx))
+            .related("topCommenters", topCommenters),
+        )
+        .one(),
   ),
   conversationEventById: defineQuery(
     Schema.Struct({ id: Schema.String }),

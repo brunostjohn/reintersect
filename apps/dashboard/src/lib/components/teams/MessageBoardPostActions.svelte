@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
+  import type { CirclePost } from "$lib/components/teams/types";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
-  import { mutators, type queries } from "@reintersect/zero";
+  import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
@@ -14,7 +14,7 @@
   import { createNonPropagatingHandler } from "$lib/utils";
 
   interface Props {
-    post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
+    post: CirclePost;
     teamSlug: string;
     onSubmitReaction?: (e: Emoji) => void;
     viewingInfinite?: boolean;

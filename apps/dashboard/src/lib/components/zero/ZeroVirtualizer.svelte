@@ -32,18 +32,16 @@ Example usage:
 ```svelte
   <ZeroVirtualizer
     scrollRef="mainContent"
-    getSingleQuery={(id) =>
-      queries.circles.postById({ memberId: ctx.memberId, circleSlug: data.slug, id })}
+    getSingleQuery={(id) => queries.events.circleEventById({ circleSlug: data.slug, id })}
     toStartRow={(row) => row}
     getPageQuery={(limit, start, dir) =>
-      queries.circles.postsInCircle({
-        memberId: ctx.memberId,
+      queries.events.circleFeed({
         circleSlug: data.slug,
         limit,
         start,
         dir,
       })}
-    getRowKey={({ id }) => id}
+    getRowKey={(row) => row.postId ?? row.id}
   >
     {#snippet children(item)}
       <MessageBoardPostPreview post={item} teamSlug={data.slug} />
