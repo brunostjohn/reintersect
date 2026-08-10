@@ -71,14 +71,14 @@ export default defineConfig({
     {
       name: "authenticated firefox",
       testDir: "./e2e/authenticated",
-      testIgnore: "**/settings/apiKeys.spec.ts",
+      testIgnore: ["**/settings/apiKeys.spec.ts", "**/virtual/**"],
       use: { ...devices["Desktop Firefox"] },
       dependencies: ["auth setup"],
     },
     {
       name: "authenticated webkit",
       testDir: "./e2e/authenticated",
-      testIgnore: "**/settings/apiKeys.spec.ts",
+      testIgnore: ["**/settings/apiKeys.spec.ts", "**/virtual/**"],
       use: { ...devices["Desktop Safari"] },
       dependencies: ["auth setup"],
     },
@@ -92,6 +92,14 @@ export default defineConfig({
       testDir: "./e2e/authenticated/settings",
       testMatch: "apiKeys.spec.ts",
       use: { ...devices["Desktop Chrome"], permissions: ["clipboard-read", "clipboard-write"] },
+      dependencies: ["auth setup"],
+    },
+    {
+      name: "perf chromium",
+      testDir: "./e2e/perf",
+      fullyParallel: false,
+      retries: 0,
+      use: { ...devices["Desktop Chrome"] },
       dependencies: ["auth setup"],
     },
     {

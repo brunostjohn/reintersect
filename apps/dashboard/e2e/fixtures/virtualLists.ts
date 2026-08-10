@@ -1,0 +1,371 @@
+import type { BrowserContext, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
+import { waitForCircleSidebar } from "$e2e/fixtures/circles";
+import { test as base } from "$e2e/fixtures/users";
+
+export const AUSTIN_MEMBER_ID = "cmao5w8gb0000slryuzgzh5fz";
+export const FRENS_FEED_URL = "/circles/frens";
+export const LOADTEST_THREAD_URL = "/circles/frens/conversation/loadtest-thread-post";
+export const DISCUSSION_THREAD_URL = "/circles/all-hands/conversation/luhvy7bjek4hkhsqgbslzfm0";
+
+const PICSUM_PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+export const interceptPicsum = (context: BrowserContext) =>
+  context.route("https://picsum.photos/**", (route) =>
+    route.fulfill({ body: PICSUM_PIXEL, contentType: "image/png" }),
+  );
+
+export const collectFailures = (page: Page) => {
+  const failures: string[] = [];
+
+  page.on("pageerror", (error) => failures.push(String(error).slice(0, 300)));
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    const text = message.text();
+    if (
+      text.includes("featurebase") ||
+      text.includes("Failed to load resource") ||
+      text.includes("PostHog") ||
+      text.includes("Failed to register the service worker")
+    ) {
+      return;
+    }
+    failures.push(`console: ${text.slice(0, 300)}`);
+  });
+  return failures;
+};
+
+export const expectNoBoundary = async (page: Page) => {
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  await expect(page.getByText("Assertion failed")).toHaveCount(0);
+};
+
+export const waitForRealRows = (page: Page, minimum = 4) =>
+  page.waitForFunction(
+    (min) =>
+      [...document.querySelectorAll("[data-vrow-key]")].filter(
+        (wrapper) =>
+          wrapper.firstElementChild &&
+          wrapper.firstElementChild.getAttribute("aria-hidden") !== "true",
+      ).length >= min,
+    minimum,
+    { timeout: 30_000 },
+  );
+
+export const settleSurface = async (page: Page, minimumRows = 4) => {
+  await waitForRealRows(page, minimumRows);
+  await page.waitForTimeout(600);
+  await waitForRealRows(page, minimumRows);
+};
+
+export const parkAtEnd = async (page: Page) => {
+  let settledHeight = -1;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const state = await page.evaluate(() => {
+      const main = document.getElementById("main-content");
+      if (!main) throw new Error("main-content missing");
+      main.scrollTop = main.scrollHeight;
+      const gap = main.scrollHeight - main.scrollTop - main.clientHeight;
+      const spacerAfter = document.querySelector('[data-zero-virtual-spacer="after"]');
+      const spacerHeight = spacerAfter?.getBoundingClientRect().height ?? 0;
+      return { done: gap < 120 && spacerHeight < 10, height: main.scrollHeight };
+    });
+    if (state.done && state.height === settledHeight) return;
+    settledHeight = state.done ? state.height : -1;
+    await page.waitForTimeout(700);
+  }
+  throw new Error("list never parked at its end");
+};
+
+export const smoothScrollMainTo = (page: Page, fraction: number) =>
+  page.evaluate((target) => {
+    const main = document.getElementById("main-content");
+    if (!main) throw new Error("main-content missing");
+    return new Promise<void>((resolve) => {
+      const from = main.scrollTop;
+      const to = main.scrollHeight * target;
+      const start = performance.now();
+      const step = () => {
+        const progress = Math.min(1, (performance.now() - start) / 900);
+        main.scrollTop = from + (to - from) * progress;
+        if (progress < 1) requestAnimationFrame(step);
+        else resolve();
+      };
+      requestAnimationFrame(step);
+    });
+  }, fraction);
+
+interface RowClsResult {
+  cls: number;
+  contentCls: number;
+}
+
+export const observeRowCls = (page: Page, windowMs: number): Promise<RowClsResult> =>
+  page.evaluate(
+    (duration) =>
+      new Promise<{ cls: number; contentCls: number }>((resolve) => {
+        interface ShiftSource {
+          node: Node | null;
+          previousRect: DOMRectReadOnly;
+          currentRect: DOMRectReadOnly;
+        }
+        interface ShiftEntry {
+          hadRecentInput: boolean;
+          value: number;
+          sources?: ShiftSource[];
+        }
+        let cls = 0;
+        let contentCls = 0;
+        const stable = (source: ShiftSource) => {
+          const spacer =
+            source.node instanceof Element && source.node.hasAttribute("data-zero-virtual-spacer");
+          const inserted = source.previousRect.width === 0 && source.previousRect.height === 0;
+          if (inserted) return true;
+          const stationary =
+            source.previousRect.x === source.currentRect.x &&
+            source.previousRect.y === source.currentRect.y &&
+            source.previousRect.width === source.currentRect.width &&
+            source.previousRect.height === source.currentRect.height;
+          return spacer || stationary;
+        };
+        const absorb = (entry: ShiftEntry) => {
+          if (entry.hadRecentInput) return;
+          cls += entry.value;
+          const sources = entry.sources ?? [];
+          const mechanicalOnly = sources.length > 0 && sources.every(stable);
+          if (!mechanicalOnly) contentCls += entry.value;
+        };
+        const observer = new PerformanceObserver((list) => {
+          for (const raw of list.getEntries()) {
+            absorb(raw as unknown as ShiftEntry);
+          }
+        });
+        observer.observe({ type: "layout-shift", buffered: false });
+        setTimeout(() => {
+          observer.disconnect();
+          resolve({
+            cls: Number(cls.toFixed(5)),
+            contentCls: Number(contentCls.toFixed(5)),
+          });
+        }, duration);
+      }),
+    windowMs,
+  );
+
+export interface ParkStabilityResult {
+  parkSt: number;
+  holdFrames: number;
+  shiftBursts: { maxDelta: number; frames: number; benign: boolean }[];
+  oscillatingFlaps: number;
+  minCoverageAfterGrace: number;
+  shReversals: number;
+  shDrawdown: number;
+}
+
+export const observeParkStability = (
+  page: Page,
+  options: { fraction: number; holdMs: number; graceMs: number },
+): Promise<ParkStabilityResult> =>
+  page.evaluate(
+    ({ fraction, holdMs, graceMs }) =>
+      new Promise<ParkStabilityResult>((resolve) => {
+        const anyRow = document.querySelector("[data-vrow-index]");
+        const scroller =
+          anyRow?.closest(".overflow-y-auto") ?? document.getElementById("main-content");
+        if (!scroller) throw new Error("no scroller found");
+        const frames: {
+          t: number;
+          st: number;
+          sh: number;
+          coverage: number;
+          rows: { k: string; h: number; top: number; vis: boolean }[];
+        }[] = [];
+        let parkAt: number | null = null;
+        const sample = (t: number) => {
+          const bounds = scroller.getBoundingClientRect();
+          let covered = 0;
+          const rows: { k: string; h: number; top: number; vis: boolean }[] = [];
+          for (const wrapper of document.querySelectorAll("[data-vrow-key]")) {
+            const child = wrapper.firstElementChild;
+            const real =
+              child !== null &&
+              child.getAttribute("aria-hidden") !== "true" &&
+              !child.hasAttribute("data-zero-virtual-placeholder");
+            if (!real) continue;
+            const rect = wrapper.getBoundingClientRect();
+            const overlap = Math.max(
+              0,
+              Math.min(rect.bottom, bounds.bottom) - Math.max(rect.top, bounds.top),
+            );
+            covered += overlap;
+            rows.push({
+              k: wrapper.getAttribute("data-vrow-key") ?? "",
+              h: Math.round(rect.height),
+              top: Math.round(rect.top),
+              vis: overlap > 0,
+            });
+          }
+          frames.push({
+            t,
+            st: Math.round(scroller.scrollTop),
+            sh: scroller.scrollHeight,
+            coverage: covered / bounds.height,
+            rows,
+          });
+          if (parkAt !== null && t > parkAt + holdMs) {
+            finish();
+            return;
+          }
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+
+        const from = scroller.scrollTop;
+        const to = scroller.scrollHeight * fraction;
+        const t0 = performance.now();
+        const step = () => {
+          const t = Math.min(1, (performance.now() - t0) / 800);
+          scroller.scrollTop = from + (to - from) * (1 - (1 - t) ** 3);
+          if (t < 1) requestAnimationFrame(step);
+          else requestAnimationFrame(() => (parkAt = performance.now()));
+        };
+        requestAnimationFrame(step);
+
+        const finish = () => {
+          const started = parkAt ?? 0;
+          const hold = frames.filter((f) => f.t > started + 50);
+          const parkSt = hold[0]?.st ?? -1;
+
+          const shiftEvents: { t: number; d: number }[] = [];
+          for (let i = 1; i < hold.length; i++) {
+            const prev = new Map(
+              hold[i - 1].rows.filter((r) => r.vis).map((r) => [r.k, r.top]),
+            );
+            for (const row of hold[i].rows) {
+              if (!row.vis) continue;
+              const before = prev.get(row.k);
+              if (before !== undefined && Math.abs(row.top - before) > 2) {
+                shiftEvents.push({ t: hold[i].t, d: row.top - before });
+              }
+            }
+          }
+          const bursts: { end: number; deltas: number[] }[] = [];
+          for (const event of shiftEvents) {
+            const current = bursts[bursts.length - 1];
+            if (current && event.t - current.end < 200) {
+              current.end = event.t;
+              current.deltas.push(event.d);
+            } else {
+              bursts.push({ end: event.t, deltas: [event.d] });
+            }
+          }
+          const shiftBursts = bursts.map((b) => ({
+            maxDelta: b.deltas.reduce((a, d) => (Math.abs(d) > Math.abs(a) ? d : a), 0),
+            frames: b.deltas.length,
+            benign:
+              b.deltas.every((d) => Math.abs(d) <= 16) &&
+              new Set(b.deltas.map(Math.sign)).size === 1,
+          }));
+
+          const seen = new Map<string, { h: number; since: number; changes: number }>();
+          let oscillatingFlaps = 0;
+          for (const frame of hold) {
+            for (const row of frame.rows) {
+              if (!row.vis) {
+                seen.delete(row.k);
+                continue;
+              }
+              const prev = seen.get(row.k);
+              if (prev === undefined) {
+                seen.set(row.k, { h: row.h, since: frame.t, changes: 0 });
+              } else if (prev.h !== row.h) {
+                if (frame.t - prev.since > 300) {
+                  prev.changes++;
+                  if (prev.changes >= 2) oscillatingFlaps++;
+                }
+                seen.set(row.k, { h: row.h, since: prev.since, changes: prev.changes });
+              }
+            }
+            for (const key of [...seen.keys()]) {
+              if (!frame.rows.some((r) => r.k === key && r.vis)) seen.delete(key);
+            }
+          }
+
+          const postGrace = hold.filter((f) => f.t > started + graceMs);
+          const minCoverageAfterGrace = postGrace.length
+            ? Math.min(...postGrace.map((f) => f.coverage))
+            : -1;
+
+          const settleFrames = hold.filter((f) => f.t > started + 1000);
+          let peak = 0;
+          let shDrawdown = 0;
+          let shReversals = 0;
+          let lastDirection = 0;
+          for (let i = 0; i < settleFrames.length; i++) {
+            peak = Math.max(peak, settleFrames[i].sh);
+            shDrawdown = Math.max(shDrawdown, peak - settleFrames[i].sh);
+            if (i > 0) {
+              const delta = settleFrames[i].sh - settleFrames[i - 1].sh;
+              if (delta !== 0) {
+                const direction = Math.sign(delta);
+                if (lastDirection !== 0 && direction !== lastDirection) shReversals++;
+                lastDirection = direction;
+              }
+            }
+          }
+
+          resolve({
+            parkSt,
+            holdFrames: hold.length,
+            shiftBursts,
+            oscillatingFlaps,
+            minCoverageAfterGrace,
+            shReversals,
+            shDrawdown,
+          });
+        };
+      }),
+    options,
+  );
+
+export const realRowKeys = (page: Page, containerClass: string) =>
+  page.evaluate(
+    (cls) =>
+      [...document.querySelectorAll(`.${cls} [data-vrow-key]`)]
+        .filter((wrapper) => {
+          const child = wrapper.firstElementChild;
+          return child && child.getAttribute("aria-hidden") !== "true";
+        })
+        .map((wrapper) => wrapper.getAttribute("data-vrow-key") ?? ""),
+    containerClass,
+  );
+
+interface VirtualFixtures {
+  virtualContext: BrowserContext;
+  virtualPage: Page;
+}
+
+export const test = base.extend<VirtualFixtures>({
+  virtualContext: async ({ browser }, use) => {
+    const context = await browser.newContext({
+      ...DESKTOP_CONTEXT_OPTIONS,
+      serviceWorkers: "block",
+      storageState: "e2e/.auth/admin.json",
+    });
+    await interceptPicsum(context);
+    await use(context);
+    await context.close();
+  },
+  virtualPage: async ({ virtualContext }, use) => {
+    const page = await virtualContext.newPage();
+    await page.goto("/", { waitUntil: "load" });
+    await waitForCircleSidebar(page);
+    await use(page);
+  },
+});
+
+export { expect };

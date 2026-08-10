@@ -96,6 +96,10 @@ run pnpm exec wait-on tcp:localhost:5437 tcp:localhost:6377 tcp:localhost:7707
 
 run_in ../../packages/database pnpm prisma db push --accept-data-loss --force-reset
 run_in ../../packages/database pnpm prisma db seed
+run_in ../../packages/database bun scripts/loadtest-heavy-posts.ts
+run_in ../../packages/database bun scripts/loadtest-replies.ts
+run_in ../../packages/database bun scripts/loadtest-dms.ts
+run_in ../../packages/database bun scripts/loadtest-notifications.ts
 
 start_compose zero-cache-compose up --no-deps zero-cache
 run_in ../../packages/database bun ../../apps/backend/scripts/meiliSetupE2e.ts
