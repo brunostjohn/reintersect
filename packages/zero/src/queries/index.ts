@@ -23,22 +23,116 @@ export const queries = defineQueries({
   developer: developerQueries,
 });
 
-export const CONVERSATION_EVENTS_INITIAL_PAGE_SIZE = 20;
+export const CIRCLE_FEED_PAGE_SIZE = 50;
+export const CONVERSATION_EVENTS_PAGE_SIZE = 50;
+export const DM_MESSAGES_PAGE_SIZE = 100;
+
+const PAGE_PROBE = 1;
 
 type ConversationEventPageQuery = typeof queries.events.conversationEvents;
 type ConversationEventPageQueryOptions = Parameters<ConversationEventPageQuery>[0];
 type ConversationEventPageQueryResult = ReturnType<ConversationEventPageQuery>;
 
-export const getConversationEventPageQuery = (
-  options: ConversationEventPageQueryOptions,
-): ConversationEventPageQueryResult => queries.events.conversationEvents(options);
+export const getConversationEventPageQuery = ({
+  postId,
+  teamId,
+  dir,
+  limit,
+  start,
+}: ConversationEventPageQueryOptions): ConversationEventPageQueryResult =>
+  queries.events.conversationEvents({ postId, teamId, dir, limit, start });
 
-export const getInitialConversationEventPageQuery = (
-  postId: string,
-): ConversationEventPageQueryResult =>
+export const getConversationEventCursorPageQuery = ({
+  postId,
+  teamId,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.events.conversationEventCursors>[0]) =>
+  queries.events.conversationEventCursors({ postId, teamId, dir, limit, start });
+
+export const getCircleFeedPageQuery = ({
+  teamId,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.events.circleFeed>[0]) =>
+  queries.events.circleFeed({ teamId, dir, limit, start });
+
+export const getCircleFeedCursorPageQuery = ({
+  teamId,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.events.circleFeedCursors>[0]) =>
+  queries.events.circleFeedCursors({ teamId, dir, limit, start });
+
+export const getDmMessagesPageQuery = ({
+  personId,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.people.messagesPaginated>[0]) =>
+  queries.people.messagesPaginated({ personId, dir, limit, start });
+
+export const getDmMessageCursorsPageQuery = ({
+  personId,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.people.messageCursorsPaginated>[0]) =>
+  queries.people.messageCursorsPaginated({ personId, dir, limit, start });
+
+export const getInitialConversationEventPageQuery = (options: {
+  postId: string;
+  teamId: string;
+}): ConversationEventPageQueryResult =>
   getConversationEventPageQuery({
-    postId,
+    ...options,
     dir: "forward",
-    limit: CONVERSATION_EVENTS_INITIAL_PAGE_SIZE,
+    limit: CONVERSATION_EVENTS_PAGE_SIZE + PAGE_PROBE,
+    start: null,
+  });
+
+export const getInitialConversationEventCursorQuery = (options: {
+  postId: string;
+  teamId: string;
+}) =>
+  getConversationEventCursorPageQuery({
+    ...options,
+    dir: "forward",
+    limit: CONVERSATION_EVENTS_PAGE_SIZE + PAGE_PROBE,
+    start: null,
+  });
+
+export const getInitialCircleFeedQuery = (options: { teamId: string }) =>
+  getCircleFeedPageQuery({
+    ...options,
+    dir: "backward",
+    limit: CIRCLE_FEED_PAGE_SIZE + PAGE_PROBE,
+    start: null,
+  });
+
+export const getInitialCircleFeedCursorQuery = (options: { teamId: string }) =>
+  getCircleFeedCursorPageQuery({
+    ...options,
+    dir: "backward",
+    limit: CIRCLE_FEED_PAGE_SIZE + PAGE_PROBE,
+    start: null,
+  });
+
+export const getInitialDmMessagesQuery = (options: { personId: string }) =>
+  getDmMessagesPageQuery({
+    ...options,
+    dir: "backward",
+    limit: DM_MESSAGES_PAGE_SIZE + PAGE_PROBE,
+    start: null,
+  });
+
+export const getInitialDmMessageCursorsQuery = (options: { personId: string }) =>
+  getDmMessageCursorsPageQuery({
+    ...options,
+    dir: "backward",
+    limit: DM_MESSAGES_PAGE_SIZE + PAGE_PROBE,
     start: null,
   });

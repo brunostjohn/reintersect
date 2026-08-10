@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   ALL_HANDS_DISCUSSION_POST_ID,
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
@@ -22,7 +23,13 @@ const brunoCtx = {
 const queryConversation = (ctx: typeof brunoCtx, limit: number) =>
   runZQL(
     eventQueries.conversationEvents.fn({
-      args: { postId: ALL_HANDS_DISCUSSION_POST_ID, limit, dir: "forward", start: null },
+      args: {
+        postId: ALL_HANDS_DISCUSSION_POST_ID,
+        teamId: ALL_HANDS_TEAM_ID,
+        limit,
+        dir: "forward",
+        start: null,
+      },
       ctx,
     }),
   );
@@ -35,6 +42,9 @@ describe("events.conversationEvents", () => {
         const events = yield* queryConversation(brunoCtx, 500);
 
         expect(events.length).toBeGreaterThan(100);
+        expect(events.every(({ rootPostId }) => rootPostId === ALL_HANDS_DISCUSSION_POST_ID)).toBe(
+          true,
+        );
 
         const sortPaths = events.map(({ sortPath }) => sortPath);
         expect([...sortPaths].sort()).toEqual(sortPaths);
@@ -99,9 +109,18 @@ describe("events.conversationEvents", () => {
       Effect.gen(function* () {
         const db = yield* PrismaService;
 
+        const allHands = yield* db.team.findFirstOrThrow({
+          where: { slug: "all-hands" },
+          select: { id: true },
+        });
+        const brunoOnly = yield* db.team.findFirstOrThrow({
+          where: { slug: "bruno-only" },
+          select: { id: true },
+        });
+
         const feed = yield* runZQL(
           eventQueries.circleFeed.fn({
-            args: { circleSlug: "all-hands", limit: 50, dir: "backward", start: null },
+            args: { teamId: allHands.id, limit: 50, dir: "backward", start: null },
             ctx: brunoCtx,
           }),
         );
@@ -117,7 +136,7 @@ describe("events.conversationEvents", () => {
 
         const denied = yield* runZQL(
           eventQueries.circleFeed.fn({
-            args: { circleSlug: "bruno-only", limit: 50, dir: "backward", start: null },
+            args: { teamId: brunoOnly.id, limit: 50, dir: "backward", start: null },
             ctx: { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID },
           }),
         );
@@ -137,12 +156,27 @@ describe("events.conversationEvents", () => {
           select: { id: true, replyId: true },
         });
 
-        const event = yield* runZQL(
-          eventQueries.conversationEventById.fn({ args: { id: someEvent.id }, ctx: brunoCtx }),
-        );
+        const args = {
+          postId: ALL_HANDS_DISCUSSION_POST_ID,
+          teamId: ALL_HANDS_TEAM_ID,
+          id: someEvent.id,
+        };
+
+        const event = yield* runZQL(eventQueries.conversationEventById.fn({ args, ctx: brunoCtx }));
 
         expect(event?.id).toBe(someEvent.id);
         expect(event?.reply?.id).toBe(someEvent.replyId);
+
+        yield* db.teamMember.deleteMany({ where: { member: { id: FABIA_MEMBER_ID } } });
+
+        const denied = yield* runZQL(
+          eventQueries.conversationEventById.fn({
+            args,
+            ctx: { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID },
+          }),
+        );
+
+        expect(denied).toBeUndefined();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

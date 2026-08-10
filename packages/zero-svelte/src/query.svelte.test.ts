@@ -780,6 +780,40 @@ test("useQuery view disposed when owner cleaned up", () => {
   expect(destroySpy).toHaveBeenCalledTimes(1);
 });
 
+test("useQuery refetch tears down the view and materializes a fresh one", () => {
+  const cleanup = $effect.root(() => {
+    const { tableQuery, queryDelegate } = setupTestEnvironment();
+    const queryImpl = tableQuery.where("a", 1);
+    const querySignal = () => queryImpl;
+
+    const clientID = "useQuery refetch tears down the view and materializes a fresh one";
+    const zero = newMockZero(clientID, queryDelegate);
+    const materializeSpy = vi.spyOn(queryDelegate, "materialize");
+    const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
+      querySignal,
+      undefined,
+      () => zero,
+      () => ({}),
+    );
+
+    flushSync();
+    expect(materializeSpy).toHaveBeenCalledTimes(1);
+
+    const view = materializeSpy.mock.results[0].value;
+    const destroySpy = vi.spyOn(view, "destroy");
+
+    query.refetch();
+    flushSync();
+
+    expect(destroySpy).toHaveBeenCalledTimes(1);
+    expect(materializeSpy).toHaveBeenCalledTimes(2);
+    expect(query.current).toEqual([{ a: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" }]);
+  });
+
+  cleanup();
+});
+
 test("useQuery view disposed when zero instance changes, new view created", () => {
   const cleanup = $effect.root(() => {
     const { tableQuery, queryDelegate } = setupTestEnvironment();
@@ -789,7 +823,7 @@ test("useQuery view disposed when zero instance changes, new view created", () =
     const clientID = "useQuery view disposed when zero instance changes, new view created";
     const mockZero0 = newMockZero(clientID, queryDelegate);
     const mockZero0MaterializeSpy = vi.spyOn(queryDelegate, "materialize");
-    let zero = $state(mockZero0);
+    let zero = $state.raw(mockZero0);
     const query = useZeroQueryWithContext(
       // @ts-expect-error - this is fine
       querySignal,
@@ -812,7 +846,7 @@ test("useQuery view disposed when zero instance changes, new view created", () =
     zero = mockZero0;
     flushSync();
 
-    expect(destroySpy).toHaveBeenCalledTimes(1);
+    expect(destroySpy).toHaveBeenCalledTimes(0);
     expect(mockZero0MaterializeSpy).toHaveBeenCalledTimes(1);
 
     const mockZero1 = newMockZero(clientID + "1", queryDelegate);

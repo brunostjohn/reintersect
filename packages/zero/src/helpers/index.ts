@@ -8,12 +8,16 @@ export {
 } from "./comment";
 export { isActive, isActiveMemberByUserId, isAdminOrOwner, isMember, isMemberFull } from "./member";
 export {
+  interpolateTimeStartRow,
+  interpolateUlidStartRow,
   OptionalPaginationArgs,
   PaginationArgs,
   PaginationCursor,
   PaginationDir,
   paginate,
   paginateOptional,
+  type TimeStartRow,
+  type UlidStartRow,
   WithPagination,
 } from "./pagination";
 export {
@@ -24,11 +28,18 @@ export {
   postReactions,
   topCommenters,
 } from "./post";
-export { bySlug, hasAccess, hasAccessFull, hasActiveTeamMemberBySession } from "./team";
+export {
+  bySlug,
+  hasAccess,
+  hasAccessFull,
+  hasAccessToTeam,
+  hasActiveTeamMemberBySession,
+} from "./team";
 export {
   isActiveTeamMemberBySession,
   isTeamAdminOrOwner,
   isTeamMember,
+  isTeamMemberByTeamId,
   isTeamMemberFull,
 } from "./teamMember";
 export { hasName, isUser } from "./user";

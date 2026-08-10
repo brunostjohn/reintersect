@@ -22,6 +22,9 @@ import { watch } from "runed";
 import { SvelteMap } from "svelte/reactivity";
 import { createSvelteViewFactory, type SvelteView } from "./viewFactory.svelte";
 
+export const VIEW_KEEPALIVE_MS = 60_000;
+export const MAX_DETACHED_VIEWS = 32;
+
 export class Z<
   TSchema extends Schema & {
     readonly enableLegacyQueries: false;
@@ -44,6 +47,7 @@ export class Z<
     string,
     { queryArgs: ReadonlyJSONValue | undefined; queryName: string | undefined; view: SvelteView }
   >();
+  #detachedViews = new Map<string, ReturnType<typeof setTimeout>>();
   #mutationMap = new SvelteMap<
     string,
     {
@@ -72,11 +76,19 @@ export class Z<
     // watch.pre ensures Zero rebuilds before Query effects fire,
     // preventing queries from materializing against a stale instance.
     watch.pre(
-      [z_options, () => z_options().context, () => z_options().schema, () => z_options().mutators],
+      [
+        () => z_options().userID,
+        () => JSON.stringify(z_options().context ?? null),
+        () => z_options().schema,
+        () => z_options().mutators,
+        () => z_options().cacheURL,
+        () => z_options().kvStore,
+      ],
       () => {
         this.build(z_options());
         return () => this.close();
       },
+      { lazy: true },
     );
   }
 
@@ -93,6 +105,11 @@ export class Z<
     const zero = this.#zero;
     if (zero) {
       this.#connectionUnsubscribe?.();
+      for (const timer of this.#detachedViews.values()) clearTimeout(timer);
+      this.#detachedViews.clear();
+      for (const entry of this.#views.values()) {
+        entry.view.destroy();
+      }
       this.#views.clear();
       this.#zero = null;
     }
@@ -254,7 +271,7 @@ export class Z<
 
     if (viewMaybe) {
       viewMaybe.view.ref();
-      this.#views.set(hash, { queryArgs, queryName, view: viewMaybe.view });
+      this.#cancelDeferredDestroy(hash);
       return viewMaybe.view;
     }
 
@@ -277,11 +294,33 @@ export class Z<
     const view = this.#views.get(hash);
     if (!view) return;
     view.view.unref();
+    if (view.view.refCount > 0) return;
 
-    if (view.view.refCount === 0) {
-      view.view.destroy();
-      this.#views.delete(hash);
+    this.#cancelDeferredDestroy(hash);
+    this.#detachedViews.set(
+      hash,
+      setTimeout(() => this.#destroyDetachedView(hash), VIEW_KEEPALIVE_MS),
+    );
+
+    if (this.#detachedViews.size > MAX_DETACHED_VIEWS) {
+      const oldest = this.#detachedViews.keys().next().value;
+      if (oldest !== undefined) this.#destroyDetachedView(oldest);
     }
+  }
+
+  #cancelDeferredDestroy(hash: string) {
+    const timer = this.#detachedViews.get(hash);
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    this.#detachedViews.delete(hash);
+  }
+
+  #destroyDetachedView(hash: string) {
+    this.#cancelDeferredDestroy(hash);
+    const entry = this.#views.get(hash);
+    if (!entry || entry.view.refCount > 0) return;
+    entry.view.destroy();
+    this.#views.delete(hash);
   }
 
   build(z_options: ZeroOptions<TSchema, MD, C>) {

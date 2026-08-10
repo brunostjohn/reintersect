@@ -1,4 +1,5 @@
 import type { Query } from "@reintersect/database/zero";
+import { ULID_LENGTH, withUlidTimestamp } from "@reintersect/database/ulid";
 import { Schema } from "effect";
 
 export const PaginationDir = Schema.Union(Schema.Literal("forward"), Schema.Literal("backward"));
@@ -64,6 +65,60 @@ interface PaginateOptionalOptions {
   start?: PaginationCursor;
   orderBy?: string;
 }
+
+interface InterpolateUlidStartRowOptions {
+  index: number;
+  count: number;
+  firstRowMs: number;
+  lastRowMs: number;
+}
+
+export interface UlidStartRow {
+  id: string;
+  sortPath: string;
+}
+
+export const interpolateUlidStartRow = ({
+  index,
+  count,
+  firstRowMs,
+  lastRowMs,
+}: InterpolateUlidStartRowOptions): UlidStartRow | null => {
+  if (count <= 0 || index <= 0) return null;
+  if (!(Number.isFinite(firstRowMs) && Number.isFinite(lastRowMs))) return null;
+  const fraction = Math.min(1, index / count);
+  const target = firstRowMs + fraction * (lastRowMs - firstRowMs);
+  const lower = Math.min(firstRowMs, lastRowMs);
+  const upper = Math.max(firstRowMs, lastRowMs);
+  const clamped = Math.round(Math.min(upper, Math.max(lower, target)));
+  if (clamped < 0) return null;
+  const boundary = lastRowMs < firstRowMs ? "Z" : "0";
+  const ulid = withUlidTimestamp(boundary.repeat(ULID_LENGTH), clamped);
+  return { id: ulid, sortPath: ulid };
+};
+
+export interface TimeStartRow {
+  id: string;
+  createdAt: number;
+}
+
+export const interpolateTimeStartRow = ({
+  index,
+  count,
+  firstRowMs,
+  lastRowMs,
+}: InterpolateUlidStartRowOptions): TimeStartRow | null => {
+  if (count <= 0 || index <= 0) return null;
+  if (!(Number.isFinite(firstRowMs) && Number.isFinite(lastRowMs))) return null;
+  const fraction = Math.min(1, index / count);
+  const target = firstRowMs + fraction * (lastRowMs - firstRowMs);
+  const lower = Math.min(firstRowMs, lastRowMs);
+  const upper = Math.max(firstRowMs, lastRowMs);
+  const clamped = Math.round(Math.min(upper, Math.max(lower, target)));
+  if (clamped < 0) return null;
+  const id = lastRowMs < firstRowMs ? "\uffff" : "\u0000";
+  return { id, createdAt: clamped };
+};
 
 export const paginate = <TTable extends string, Q extends OrderableQuery<TTable>>(
   query: Q,

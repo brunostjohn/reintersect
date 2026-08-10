@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatReplyPermalinkHash, parseReplyPermalinkHash } from "./replyPermalink";
+import {
+  formatConversationPermalinkHash,
+  formatMessagePermalinkHash,
+  formatNotificationPermalinkHash,
+  formatReplyPermalinkHash,
+  parsePermalinkHash,
+  parseReplyPermalinkHash,
+} from "./replyPermalink";
 
 describe("reply permalinks", () => {
   it("formats and parses a parent reply", () => {
@@ -30,6 +37,47 @@ describe("reply permalinks", () => {
     "ignores unsupported hash %s",
     (hash) => {
       expect(parseReplyPermalinkHash(hash)).toBeUndefined();
+    },
+  );
+});
+
+describe("permalink hash union", () => {
+  it("parses reply shapes through the union", () => {
+    expect(parsePermalinkHash("#reply-parent123-subreply-child123")).toStrictEqual({
+      kind: "subreply",
+      parentReplyId: "parent123",
+      replyId: "child123",
+    });
+  });
+
+  it("formats and parses a conversation target", () => {
+    const hash = formatConversationPermalinkHash("post123");
+
+    expect(hash).toBe("#conversation-post123");
+    expect(parsePermalinkHash(hash)).toStrictEqual({ kind: "conversation", postId: "post123" });
+  });
+
+  it("formats and parses a message target", () => {
+    const hash = formatMessagePermalinkHash("msg123");
+
+    expect(hash).toBe("#message-msg123");
+    expect(parsePermalinkHash(hash)).toStrictEqual({ kind: "message", messageId: "msg123" });
+  });
+
+  it("formats and parses a notification target", () => {
+    const hash = formatNotificationPermalinkHash("notif123");
+
+    expect(hash).toBe("#notification-notif123");
+    expect(parsePermalinkHash(hash)).toStrictEqual({
+      kind: "notification",
+      notificationId: "notif123",
+    });
+  });
+
+  it.each(["", "#conversation-", "#message-", "#notification-", "#other-id"])(
+    "ignores unsupported hash %s",
+    (hash) => {
+      expect(parsePermalinkHash(hash)).toBeUndefined();
     },
   );
 });

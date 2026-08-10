@@ -60,6 +60,22 @@ export const personQueries = {
         { limit, dir, start },
       ),
   ),
+  messageCursorsPaginated: defineQuery(
+    Schema.Struct({ personId: Schema.String }).pipe(WithPagination()),
+    ({ args: { personId, dir, start, limit }, ctx }) =>
+      paginate(
+        builder.memberChatMessage
+          .where(({ or, and, cmp }) =>
+            or(
+              and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", personId)),
+              and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", ctx.memberId)),
+            ),
+          )
+          .whereExists("fromMember", isActive)
+          .whereExists("toMember", isActive),
+        { limit, dir, start },
+      ),
+  ),
   oneSingularMessage: defineQuery(
     Schema.Struct({ id: Schema.String, personId: Schema.String }),
     ({ args: { id, personId }, ctx }) =>

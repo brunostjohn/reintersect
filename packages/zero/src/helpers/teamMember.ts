@@ -16,6 +16,11 @@ export const isTeamMember =
         { scalar: true },
       );
 
+export const isTeamMemberByTeamId =
+  (ctx: WithMemberId, teamId: string) =>
+  <T extends Query<"teamMember", BuilderSchema>>(q: T) =>
+    isTeamMember(ctx)(q.where("teamId", "=", teamId));
+
 export const isTeamMemberFull =
   (ctx: SessionCtx) =>
   <T extends Query<"teamMember", BuilderSchema>>(q: T) =>

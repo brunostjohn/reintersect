@@ -44,3 +44,56 @@ export const parseReplyPermalinkHash = (hash: string): ReplyPermalinkTarget | un
 
   return { kind: "subreply", parentReplyId, replyId };
 };
+
+export interface ConversationPermalinkTarget {
+  kind: "conversation";
+  postId: string;
+}
+
+export interface MessagePermalinkTarget {
+  kind: "message";
+  messageId: string;
+}
+
+export interface NotificationPermalinkTarget {
+  kind: "notification";
+  notificationId: string;
+}
+
+export type PermalinkTarget =
+  | ReplyPermalinkTarget
+  | ConversationPermalinkTarget
+  | MessagePermalinkTarget
+  | NotificationPermalinkTarget;
+
+const CONVERSATION_PREFIX = "#conversation-";
+const MESSAGE_PREFIX = "#message-";
+const NOTIFICATION_PREFIX = "#notification-";
+
+export const formatConversationPermalinkHash = (postId: string) =>
+  `${CONVERSATION_PREFIX}${postId}`;
+
+export const formatMessagePermalinkHash = (messageId: string) => `${MESSAGE_PREFIX}${messageId}`;
+
+export const formatNotificationPermalinkHash = (notificationId: string) =>
+  `${NOTIFICATION_PREFIX}${notificationId}`;
+
+export const parsePermalinkHash = (hash: string): PermalinkTarget | undefined => {
+  const reply = parseReplyPermalinkHash(hash);
+  if (reply) return reply;
+
+  if (hash.startsWith(CONVERSATION_PREFIX)) {
+    const postId = hash.slice(CONVERSATION_PREFIX.length);
+    return postId ? { kind: "conversation", postId } : undefined;
+  }
+  if (hash.startsWith(MESSAGE_PREFIX)) {
+    const messageId = hash.slice(MESSAGE_PREFIX.length);
+    return messageId ? { kind: "message", messageId } : undefined;
+  }
+  if (hash.startsWith(NOTIFICATION_PREFIX)) {
+    const notificationId = hash.slice(NOTIFICATION_PREFIX.length);
+    return notificationId ? { kind: "notification", notificationId } : undefined;
+  }
+
+  return undefined;
+};

@@ -103,7 +103,7 @@ export class Query<
   #hash: string;
   #refetchKey = $state<number>(0);
   #view = $state<SvelteView>();
-  #firstTTL: TTL | undefined;
+  #materializedHash = $state<string | null>(null);
   #zero: Z<TSchema, undefined, TContext>;
   #zeroOverride: Zero<TSchema, undefined, TContext> | undefined;
 
@@ -167,66 +167,88 @@ export class Query<
     // @ts-expect-error - hash is a method that exists. we erroring because the cast dont work
     this.#hash = $derived(this.#q ? this.#q.hash() : "");
     this.#options = $derived(options ? extract(options) : undefined);
-    this.#firstTTL = this.#options?.ttl;
 
     // Eagerly materialize initial view to avoid a one-frame loading flash.
     // $derived values resolve synchronously on first read, and Zero's
     // materialize reads from its in-memory cache, so the view is ready
     // before the first render.
-    let eagerlyClaimed = false;
-    if (this.#q && this.#zero?.current) {
+    interface MaterializedIdentity {
+      hash: string;
+      id: string;
+      zero: unknown;
+      refetchKey: number;
+      ttl: TTL | undefined;
+    }
+    let materialized: MaterializedIdentity | null = null;
+
+    const materializeCurrent = () => {
+      const q = this.#q;
+      if (q === undefined) return;
       this.#view = this.#zero.materialize?.(
-        this.#q,
+        q,
         () => this.refetch(),
         this.#options,
         this.#queryArgs,
         this.#queryName,
       );
-      eagerlyClaimed = true;
-    }
+      materialized = {
+        hash: this.#hash,
+        id: this.#id,
+        zero: this.#zero.current,
+        refetchKey: this.#refetchKey,
+        ttl: this.#options?.ttl,
+      };
+      this.#materializedHash = materialized.hash;
+    };
 
-    const cleanupView = (hash: string) => {
-      this.#zero.destroyView?.(hash);
+    const releaseCurrent = () => {
+      if (materialized === null) return;
+      this.#zero.destroyView?.(materialized.hash);
 
       if (this.#zeroOverride && this.#view) {
         this.#view.destroy();
       }
 
       this.#view = undefined;
+      materialized = null;
+      this.#materializedHash = null;
     };
+
+    if (this.#q && this.#zero?.current) {
+      materializeCurrent();
+    }
 
     watch.pre(
       [() => this.#hash, () => this.#refetchKey, () => this.#id, () => this.#zero.current],
-      ([hash, _refetchKey, id], [prevHash, _prevRefetchKey, prevId]) => {
-        if (!(this.#q && this.#zero?.current)) return;
-
-        if (eagerlyClaimed) {
-          eagerlyClaimed = false;
-          return () => cleanupView(hash);
+      ([hash, refetchKey, id, zero]) => {
+        if (!(this.#q && this.#zero?.current)) {
+          releaseCurrent();
+          return;
         }
 
-        if (id === prevId && hash === prevHash) return;
+        const unchanged =
+          materialized !== null &&
+          materialized.hash === hash &&
+          materialized.id === id &&
+          materialized.zero === zero &&
+          materialized.refetchKey === refetchKey;
+        if (unchanged) {
+          return releaseCurrent;
+        }
 
-        this.#view = this.#zero.materialize?.(
-          this.#q,
-          () => this.refetch(),
-          this.#options,
-          this.#queryArgs,
-          this.#queryName,
-        );
-
-        return () => {
-          if (id === prevId && hash === prevHash) return;
-          cleanupView(hash);
-        };
+        releaseCurrent();
+        materializeCurrent();
+        return releaseCurrent;
       },
     );
 
     watch([() => this.#options?.ttl, () => this.#view, () => this.#zero], () => {
-      if (!(this.#view && this.#options?.ttl)) return;
-      if (this.#firstTTL === this.#options?.ttl) return;
+      const ttl = this.#options?.ttl;
+      if (!(this.#view && ttl && materialized)) return;
+      if (materialized.ttl === ttl) return;
 
-      this.#view.updateTTL(this.#options?.ttl);
+      materialized.ttl = ttl;
+      this.#view.updateTTL(ttl);
     });
   }
 
@@ -252,6 +274,17 @@ export class Query<
    */
   get details() {
     return this.#view?.details;
+  }
+
+  /**
+   * True while the mounted view lags the current query: the query (hash)
+   * changed this flush but the materialize pre-effect has not swapped the
+   * view yet. Consumers pairing `current` with query-derived positions (e.g.
+   * the virtualizer window) must treat a stale read as loading, or they pair
+   * the previous query's rows with the new query's coordinates.
+   */
+  get stale() {
+    return this.#hash !== "" && this.#materializedHash !== this.#hash;
   }
 
   /**

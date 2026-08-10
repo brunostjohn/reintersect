@@ -18,7 +18,6 @@ import type {
 import {
   applyChange,
   ChangeType,
-  idSymbol,
   skipYields,
   type ViewChange,
 } from "@reintersect/database/zero/internals";
@@ -32,39 +31,6 @@ export function isWrappable(obj: any) {
     typeof obj === "object" &&
     (Object.getPrototypeOf(obj) === Object.prototype || Array.isArray(obj))
   );
-}
-
-// more solidjs code
-export function setProperty(state: any, property: PropertyKey, value: any, force?: boolean) {
-  if (!force && state[property] === value) return;
-  if (value === undefined) {
-    delete state[property];
-  } else state[property] = value;
-}
-
-type ReconcileOptions = {
-  key?: string | null;
-  merge?: boolean;
-};
-
-// Diff method for setStore - taken straight from solidjs
-export function reconcile<T extends U, U extends object>(
-  value: T,
-  options: ReconcileOptions = {},
-): (state: U) => T {
-  return (state) => {
-    if (!(isWrappable(state) && isWrappable(value))) return value;
-    const targetKeys = Object.keys(value) as (keyof T)[];
-    for (let i = 0, len = targetKeys.length; i < len; i++) {
-      const key = targetKeys[i];
-      setProperty(state, key, value[key]);
-    }
-    const previousKeys = Object.keys(state) as (keyof T)[];
-    for (let i = 0, len = previousKeys.length; i < len; i++) {
-      if (value[previousKeys[i]] === undefined) setProperty(state, previousKeys[i], undefined);
-    }
-    return state as T;
-  };
 }
 
 export function produce<T>(fn: (state: T) => void): (state: T) => T {
@@ -99,6 +65,8 @@ export class SvelteView implements Output {
   #builderRoot: Entry | undefined;
   #pendingChanges: ViewChange[] = [];
   readonly #updateTTL: (ttl: TTL) => void;
+  #destroyed = false;
+  #signalDestroyed: () => void = () => {};
 
   #refCount = $state(0);
 
@@ -121,40 +89,37 @@ export class SvelteView implements Output {
 
     input.setOutput(this);
 
-    let initialRoot = this.#createEmptyRoot();
-    initialRoot = this.#applyChangesToRoot(
+    const initialRoot = this.#createEmptyRoot();
+    this.#applyChangesToRoot(
       skipYields(input.fetch({})),
       (node) => ({ type: "add", node }),
       initialRoot,
     );
 
-    this.#setStateWithFn(
-      reconcile(
-        [
-          initialRoot,
-          queryComplete === true
-            ? COMPLETE
-            : "error" in queryComplete
-              ? this.#makeError(queryComplete)
-              : UNKNOWN,
-        ],
-        {
-          // solidjs's types want a string, but a symbol works
-          key: idSymbol as unknown as string,
-        },
-      ),
-    );
+    this.#setState([
+      initialRoot,
+      queryComplete === true
+        ? COMPLETE
+        : "error" in queryComplete
+          ? this.#makeError(queryComplete)
+          : UNKNOWN,
+    ]);
 
     if (isEmptyRoot(initialRoot)) {
       this.#builderRoot = this.#createEmptyRoot();
     }
 
     if (queryComplete !== true && !("error" in queryComplete)) {
-      void queryComplete
-        .then(() => {
+      const destroyed = new Promise<"destroyed">((resolve) => {
+        this.#signalDestroyed = () => resolve("destroyed");
+      });
+      void Promise.race([queryComplete, destroyed])
+        .then((outcome) => {
+          if (outcome === "destroyed" || this.#destroyed) return;
           this.#setStateWithFn((prev) => [prev[0], COMPLETE]);
         })
         .catch((error: ErroredQuery) => {
+          if (this.#destroyed) return;
           this.#setStateWithFn((prev) => [prev[0], this.#makeError(error)]);
         });
     }
@@ -166,12 +131,6 @@ export class SvelteView implements Output {
 
   #setState(state: State) {
     this.#state = state;
-  }
-
-  #setStateByKeyWithFn(key: number, fn: (state: Entry) => Entry) {
-    if (!this.#state) return;
-    // set the state of a key inside the state object
-    this.#state[key] = fn(this.#state[key] as Entry);
   }
 
   #makeError(error: ErroredQuery): QueryErrorDetails {
@@ -189,6 +148,9 @@ export class SvelteView implements Output {
   }
 
   destroy(): void {
+    if (this.#destroyed) return;
+    this.#destroyed = true;
+    this.#signalDestroyed();
     this.#onDestroy();
   }
 
@@ -201,23 +163,29 @@ export class SvelteView implements Output {
     // now as they are only valid to read when the push is received.
     const materialized = materializeRelationships(change);
     if (this.#builderRoot) {
-      this.#builderRoot = this.#applyChangeToRoot(materialized, this.#builderRoot);
+      this.#applyChangeToRoot(materialized, this.#builderRoot);
     } else {
       this.#pendingChanges.push(materialized);
     }
     return emptyArray;
   }
 
-  #applyChangesToRoot<T>(changes: Iterable<T>, mapper: (v: T) => ViewChange, root: Entry): Entry {
-    let updatedRoot = root;
+  #applyChangesToRoot<T>(changes: Iterable<T>, mapper: (v: T) => ViewChange, root: Entry): void {
     for (const change of changes) {
-      updatedRoot = this.#applyChangeToRoot(mapper(change), updatedRoot);
+      this.#applyChangeToRoot(mapper(change), root);
     }
-    return updatedRoot;
   }
 
-  #applyChangeToRoot(change: ViewChange, root: Entry): Entry {
-    return applyChange(root, change, this.#input.getSchema(), "", this.#format, true /* withIDs */);
+  #applyChangeToRoot(change: ViewChange, root: Entry): void {
+    applyChange(
+      root,
+      change,
+      this.#input.getSchema(),
+      "",
+      this.#format,
+      true /* withIDs */,
+      true /* mutate */,
+    );
   }
 
   #createEmptyRoot(): Entry {
@@ -230,11 +198,10 @@ export class SvelteView implements Output {
     this.#updateTTL(ttl);
   }
 
-  // THIS IS A BIT SUSPICIOUS
   #applyChanges<T>(changes: Iterable<T>, mapper: (v: T) => ViewChange): void {
     this.#setStateWithFn(
       produce((draftState) => {
-        draftState[0] = this.#applyChangesToRoot<T>(changes, mapper, draftState[0]);
+        this.#applyChangesToRoot<T>(changes, mapper, draftState[0]);
         if (isEmptyRoot(draftState[0])) {
           this.#builderRoot = this.#createEmptyRoot();
         }
@@ -246,13 +213,6 @@ export class SvelteView implements Output {
     const builderRoot = this.#builderRoot;
     if (builderRoot) {
       if (!isEmptyRoot(builderRoot)) {
-        this.#setStateByKeyWithFn(
-          0,
-          reconcile(builderRoot, {
-            // solidjs's types want a string, but a symbol works
-            key: idSymbol as unknown as string,
-          }),
-        );
         this.#setStateWithFn((prev) => [builderRoot, prev[1]]);
         this.#builderRoot = undefined;
       }
