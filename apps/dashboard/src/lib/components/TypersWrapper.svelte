@@ -16,7 +16,9 @@
 
   const { typers = [], class: className, containerClass, separatorAfter = false }: Props = $props();
 
-  const membersQuery = useZeroQuery(() => queries.people.typersMembers({ typers }));
+  const membersQuery = useZeroQuery(() =>
+    typers.length > 0 ? queries.people.typersMembers({ typers }) : undefined,
+  );
 
   const members: TypingIndicatorMember[] = $derived(
     (membersQuery.current ?? [])

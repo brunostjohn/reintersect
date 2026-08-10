@@ -31,6 +31,7 @@
           >
             <MaybeStaticContent
               content={post.title as JSONContent}
+              memoKey={`${post.id}:title:${post.updatedAt}`}
               type="title"
               config={{
                 autofocus: false,

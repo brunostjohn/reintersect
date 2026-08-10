@@ -2,12 +2,13 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import { Sidebar } from "@reintersect/ui";
-  import { IsIdle, watch } from "runed";
-  import { goto } from "$app/navigation";
+  import { watch } from "runed";
+  import { goto, preloadCode } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
+  import { useIsIdle } from "$lib/stores/idle.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -22,7 +23,7 @@
 
   // svelte-ignore state_referenced_locally
   let displayedUnreadCount = $state(unreadCount);
-  const isIdle = new IsIdle({ timeout: 1000 });
+  const isIdle = useIsIdle(1000);
   const isViewingConversation = $derived(
     page.url.pathname.startsWith(`/people/${id}`) && !isIdle.current,
   );
@@ -44,6 +45,7 @@
   let prefetchIntent = $state(false);
   const latchPrefetch = () => {
     prefetchIntent = true;
+    void preloadCode(resolve(`/people/${id}`));
   };
 </script>
 

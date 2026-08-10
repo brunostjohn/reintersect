@@ -64,6 +64,7 @@
               name={team.name}
               emoji={team.emoji}
               slug={team.slug}
+              teamId={team.id}
               notificationCount={counts?.[team.id] ?? 0}
               visibility={team.visibility}
             />

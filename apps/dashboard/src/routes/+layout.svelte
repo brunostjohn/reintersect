@@ -3,7 +3,7 @@
   import "../app.css";
   import type { LayoutProps } from "./$types";
   import { RegistryProvider } from "@reintersect/effect-atom-svelte";
-  import { Toaster, Tooltip } from "@reintersect/ui";
+  import { setIsPhoneContext, Toaster, Tooltip } from "@reintersect/ui";
   import { HotkeysProvider } from "@tanstack/svelte-hotkeys";
   // import { RenderScan } from "svelte-render-scan";
   import { QueryClientProvider } from "@tanstack/svelte-query";
@@ -27,6 +27,8 @@
   afterNavigate(() => posthog.capture("$pageview"));
 
   const { queryClient, unload } = createQueryClients();
+
+  setIsPhoneContext();
 </script>
 
 <!-- {#if dev}

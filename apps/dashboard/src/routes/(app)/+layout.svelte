@@ -24,13 +24,14 @@
   import { ZeroInit } from "$lib/components/zero";
   import { DevToolsScreen } from "$lib/devtools";
   import { useIsDesktop } from "$lib/hooks";
-  import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
   import { SendKeyPreferencesProvider } from "$lib/preferences";
+  import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
   import { PushNotificationsProvider } from "$lib/pushNotifications";
   import AppShortcutLaunchHandler from "$lib/pwa/AppShortcutLaunchHandler.svelte";
   import { setRealtimeActivityContext } from "$lib/realtimeActivity";
   import { setActiveCircleContext } from "$lib/stores/activeCircle.svelte";
   import { setAppShellContext } from "$lib/stores/appShell.svelte";
+  import { setIdleContext } from "$lib/stores/idle.svelte";
   import { dev } from "$lib/utils";
   import ErrorBoundary from "./ErrorBoundary.svelte";
 
@@ -39,6 +40,7 @@
   }
 
   const { children }: Props = $props();
+
   const queryClient = useQueryClient();
   const activeCircle = setActiveCircleContext();
 
@@ -57,42 +59,11 @@
 
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
 
-  let mainContentRef = $state<HTMLElement | null>(null);
-  let activeScrollSource = $state<HTMLElement | null>(null);
-  let topbarHidden = $state(false);
-  let lastScrollTop = $state(0);
-  let shouldAutoHideTopbar = $state(false);
   const appShell = setAppShellContext();
   setNotificationReadContext();
   setRealtimeActivityContext();
+  setIdleContext();
   const isTabletOrBelow = new IsTabletOrBelow();
-
-  const handleScroll = (scrollTop: number) => {
-    if (!shouldAutoHideTopbar) return;
-
-    const delta = scrollTop - lastScrollTop;
-
-    if (scrollTop < 12) {
-      topbarHidden = false;
-    } else if (delta > 8) {
-      topbarHidden = true;
-    } else if (delta < -8) {
-      topbarHidden = false;
-    }
-
-    lastScrollTop = scrollTop;
-  };
-
-  $effect(() => {
-    const scrollSource = activeScrollSource ?? mainContentRef;
-    if (!scrollSource) return;
-
-    lastScrollTop = scrollSource.scrollTop;
-    const onScroll = () => handleScroll(scrollSource.scrollTop);
-    scrollSource.addEventListener("scroll", onScroll, { passive: true });
-
-    return () => scrollSource.removeEventListener("scroll", onScroll);
-  });
 
   onMount(() => {
     if (page.url.searchParams.get("subscribed") === "true") {
@@ -100,36 +71,13 @@
         .invalidateQueries({ queryKey: ["authContext"] })
         .then(() => queryClient.refetchQueries({ queryKey: ["authContext"] }));
     }
-
-    const mediaQuery = window.matchMedia("(hover: none) and (pointer: coarse)");
-    shouldAutoHideTopbar = mediaQuery.matches;
-
-    const onPointerModeChange = (event: MediaQueryListEvent) => {
-      shouldAutoHideTopbar = event.matches;
-      if (!event.matches) topbarHidden = false;
-    };
-
-    mediaQuery.addEventListener("change", onPointerModeChange);
-
-    const onActiveScrollSourceChange = (event: Event) => {
-      activeScrollSource = (event as CustomEvent<HTMLElement | null>).detail;
-      topbarHidden = false;
-      lastScrollTop = activeScrollSource?.scrollTop ?? mainContentRef?.scrollTop ?? 0;
-    };
-
-    window.addEventListener("reintersect:mobile-scroll-source", onActiveScrollSourceChange);
-
-    return () => {
-      mediaQuery.removeEventListener("change", onPointerModeChange);
-      window.removeEventListener("reintersect:mobile-scroll-source", onActiveScrollSourceChange);
-    };
   });
 
   createAIContext();
 
   afterNavigate((navigation) => {
-    if (navigation.type !== "popstate") {
-      document.getElementById("main-content")?.scrollTo(0, 0);
+    if (navigation.type !== "popstate" && !navigation.to?.url.hash) {
+      appShell.mainContent?.scrollTo(0, 0);
     }
   });
 </script>
@@ -170,12 +118,7 @@
                 class="relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background"
               >
                 <div
-                  class={cn(
-                  "absolute inset-x-0 top-0 z-30 min-h-14 overflow-hidden border-b bg-background/95 backdrop-blur-md transition-[opacity,transform] duration-200 ease-out lg:hidden desktop:pt-4",
-                  topbarHidden
-                    ? "pointer-events-none -translate-y-full opacity-0"
-                    : "translate-y-0 opacity-100"
-                )}
+                  class="absolute inset-x-0 top-0 z-30 min-h-14 overflow-hidden border-b bg-background lg:hidden desktop:pt-4"
                 >
                   <div class="flex h-14 items-center px-3">
                     {#if isSettingsRoute}
@@ -193,13 +136,11 @@
                   </div>
                 </div>
                 <main
-                  bind:this={mainContentRef}
-                  style:--mobile-topbar-offset={shouldAutoHideTopbar && topbarHidden ? "0rem" : "3.5rem"}
+                  bind:this={appShell.mainContent}
+                  style:--mobile-topbar-offset="3.5rem"
                   class={cn(
-                  "relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background transition-[padding-top] duration-200 ease-out lg:pt-0 desktop:max-h-full desktop:border desktop:border-border/70",
-                  appShell.shouldPadMainForTopbar && !(shouldAutoHideTopbar && topbarHidden)
-                    ? "pt-14"
-                    : "pt-0"
+                  "relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background lg:pt-0 desktop:max-h-full desktop:border desktop:border-border/70",
+                  appShell.shouldPadMainForTopbar ? "pt-14" : "pt-0"
                 )}
                   id="main-content"
                 >

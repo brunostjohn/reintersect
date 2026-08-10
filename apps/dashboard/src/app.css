@@ -18,3 +18,154 @@
    */
   --muted: 240 5% 88%;
 }
+
+/*
+ * Loading-row styling for @reintersect/zero-virtual-svelte's default placeholder.
+ *
+ * The package ships an unstyled sized spacer rather than Tailwind utilities, because its
+ * source is outside this app's Tailwind content globs and the classes would never be
+ * generated. The outer element carries the virtualizer's estimated row height and must
+ * measure exactly that, so the inset lives in padding (border-box) rather than margin.
+ */
+[data-zero-virtual-placeholder] {
+  padding: 0.25rem 0.5rem;
+}
+
+[data-zero-virtual-placeholder-fill] {
+  height: 100%;
+  border-radius: 0.375rem;
+  background-color: hsl(var(--muted) / 0.5);
+}
+
+/*
+ * Unloaded-region skeletons for @reintersect/zero-virtual-svelte.
+ *
+ * The virtualizer renders only the loaded window; everything above and below is a plain
+ * spacer sized in pixels. Flinging faster than the page query resolves therefore parks the
+ * viewport inside that spacer, which would otherwise be blank, so the unloaded region
+ * reads as loading rather than as an empty page.
+ *
+ * The skeleton cards are a static repeat-y background on the spacer itself, so they scroll
+ * natively 1:1 with the page — no JS phase tracking, no detached-scroll feel. An unanimated
+ * background never promotes a layer, and the tile rasterizer only paints visible tiles, so a
+ * 500k-px spacer costs the same as a striped document. The seam card is kept whole by
+ * anchoring the tiling phase to the edge that touches real rows (before → bottom, after →
+ * top). The pulse is a background-colored veil on a sticky child one viewport tall — the only
+ * animated (and therefore composited) box — and only runs while the spacer is on screen.
+ */
+[data-zero-virtual-spacer] {
+  --zero-virtual-row-height: 40px;
+  background-repeat: repeat-y;
+  background-size: 100% var(--zero-virtual-row-height);
+}
+
+[data-zero-virtual-spacer="before"] {
+  background-image: var(--zero-virtual-spacer-tile-before, var(--zero-virtual-spacer-tile, none));
+  background-position: 0 100%;
+}
+
+[data-zero-virtual-spacer="after"] {
+  background-image: var(--zero-virtual-spacer-tile-after, var(--zero-virtual-spacer-tile, none));
+  background-position: 0 0;
+}
+
+[data-zero-virtual-spacer-fill] {
+  position: sticky;
+  top: 0;
+  height: min(100%, 100vh);
+  background-color: hsl(var(--background));
+  opacity: 0;
+}
+
+[data-zero-virtual-spacer][data-zero-virtual-onscreen] [data-zero-virtual-spacer-fill] {
+  animation: zero-virtual-spacer-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes zero-virtual-spacer-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-zero-virtual-spacer][data-zero-virtual-onscreen] [data-zero-virtual-spacer-fill] {
+    animation: none;
+  }
+}
+
+/*
+ * Permalink target highlight. The virtualizer shell stamps
+ * data-permalink-target on the row wrapper whose key matches the active
+ * permalinkID; each surface marks its card root with data-permalink-ring so
+ * the brand-purple ring hugs the card's own border box and radius instead of
+ * the full-width row wrapper. Inset box-shadow so the ring never affects
+ * layout; it pulses a few times, then fades out while the hash stays in the
+ * URL.
+ */
+[data-permalink-target] [data-permalink-ring] {
+  --permalink-ring: #773aed;
+  animation: permalink-ring-pulse 5s ease-in-out 1;
+}
+
+.dark [data-permalink-target] [data-permalink-ring] {
+  --permalink-ring: #a48bfa;
+}
+
+@keyframes permalink-ring-pulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+  8%,
+  40%,
+  72% {
+    box-shadow: inset 0 0 0 3px var(--permalink-ring);
+  }
+  24%,
+  56% {
+    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--permalink-ring) 55%, transparent);
+  }
+  90% {
+    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--permalink-ring) 25%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-permalink-target] [data-permalink-ring] {
+    animation: none;
+  }
+}
+
+.spacer-tiles-feed {
+  --zero-virtual-spacer-tile-before: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect fill='none' stroke='%2371717A' stroke-opacity='-7.8' rx='12' x='.5' y='8.5' style='width:calc(100%25 - 1px)' height='323'/%3E%3Ccircle fill='%23DFDFE2' cx='44' cy='44' r='20'/%3E%3Crect fill='%23DFDFE2' rx='6' x='72' y='36' style='width:min(160px, calc(44%25 - 72px))' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='72' y='58' style='width:min(96px, calc(38%25 - 72px))' height='12'/%3E%3Crect fill='%23DFDFE2' rx='6' style='x:calc(100%25 - 196px)' y='44' width='112' height='16'/%3E%3Ccircle fill='%23DFDFE2' style='cx:calc(100%25 - 52px)' cy='44' r='14'/%3E%3Crect fill='%23DFDFE2' rx='6' x='24' y='88' style='width:calc(60%25 - 24px)' height='32'/%3E%3Crect fill='%23DFDFE2' rx='6' x='24' y='136' style='width:calc(100%25 - 48px)' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='24' y='164' style='width:calc(92%25 - 48px)' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='24' y='192' style='width:calc(100%25 - 48px)' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='24' y='220' style='width:calc(75%25 - 48px)' height='16'/%3E%3Ccircle fill='%23DFDFE2' cx='40' cy='264' r='16'/%3E%3C/svg%3E");
+  --zero-virtual-spacer-tile-after: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect fill='none' stroke='%2371717A' stroke-opacity='8.2' rx='12' x='.5' y='8.5' style='width:calc(100%25 - 1px)' height='323'/%3E%3Ccircle fill='%23DFDFE2' cx='44' cy='60' r='20'/%3E%3Crect fill='%23DFDFE2' rx='6' x='72' y='36' style='width:min(160px, calc(44%25 - 72px))' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='72' y='58' style='width:min(96px, calc(38%25 - 72px))' height='12'/%3E%3Crect fill='%23DFDFE2' rx='6' style='x:calc(100%25 - 196px)' y='44' width='112' height='16'/%3E%3Ccircle fill='%23DFDFE2' style='cx:calc(100%25 - 52px)' cy='60' r='14'/%3E%3Crect fill='%23DFDFE2' rx='6' x='24' y='88' style='width:calc(60%25 - 24px)' height='32'/%3E%3Crect fill='%23DFDFE2' rx='6' x='24' y='136' style='width:calc(100%25 - 48px)' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='24' y='164' style='width:calc(92%25 - 48px)' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='24' y='192' style='width:calc(100%25 - 48px)' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='24' y='220' style='width:calc(75%25 - 48px)' height='16'/%3E%3Ccircle fill='%23DFDFE2' cx='40' cy='280' r='16'/%3E%3C/svg%3E");
+}
+
+.dark .spacer-tiles-feed {
+  --zero-virtual-spacer-tile-before: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect fill='none' stroke='%23A1A1AA' stroke-opacity='-7.8' rx='12' x='.5' y='8.5' style='width:calc(100%25 - 1px)' height='323'/%3E%3Ccircle fill='%2327272A' cx='44' cy='44' r='20'/%3E%3Crect fill='%2327272A' rx='6' x='72' y='36' style='width:min(160px, calc(44%25 - 72px))' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='72' y='58' style='width:min(96px, calc(38%25 - 72px))' height='12'/%3E%3Crect fill='%2327272A' rx='6' style='x:calc(100%25 - 196px)' y='44' width='112' height='16'/%3E%3Ccircle fill='%2327272A' style='cx:calc(100%25 - 52px)' cy='44' r='14'/%3E%3Crect fill='%2327272A' rx='6' x='24' y='88' style='width:calc(60%25 - 24px)' height='32'/%3E%3Crect fill='%2327272A' rx='6' x='24' y='136' style='width:calc(100%25 - 48px)' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='24' y='164' style='width:calc(92%25 - 48px)' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='24' y='192' style='width:calc(100%25 - 48px)' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='24' y='220' style='width:calc(75%25 - 48px)' height='16'/%3E%3Ccircle fill='%2327272A' cx='40' cy='264' r='16'/%3E%3C/svg%3E");
+  --zero-virtual-spacer-tile-after: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect fill='none' stroke='%23A1A1AA' stroke-opacity='8.2' rx='12' x='.5' y='8.5' style='width:calc(100%25 - 1px)' height='323'/%3E%3Ccircle fill='%2327272A' cx='44' cy='60' r='20'/%3E%3Crect fill='%2327272A' rx='6' x='72' y='36' style='width:min(160px, calc(44%25 - 72px))' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='72' y='58' style='width:min(96px, calc(38%25 - 72px))' height='12'/%3E%3Crect fill='%2327272A' rx='6' style='x:calc(100%25 - 196px)' y='44' width='112' height='16'/%3E%3Ccircle fill='%2327272A' style='cx:calc(100%25 - 52px)' cy='60' r='14'/%3E%3Crect fill='%2327272A' rx='6' x='24' y='88' style='width:calc(60%25 - 24px)' height='32'/%3E%3Crect fill='%2327272A' rx='6' x='24' y='136' style='width:calc(100%25 - 48px)' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='24' y='164' style='width:calc(92%25 - 48px)' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='24' y='192' style='width:calc(100%25 - 48px)' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='24' y='220' style='width:calc(75%25 - 48px)' height='16'/%3E%3Ccircle fill='%2327272A' cx='40' cy='280' r='16'/%3E%3C/svg%3E");
+}
+
+.spacer-tiles-reply {
+  --zero-virtual-spacer-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect fill='%23DFDFE2' fill-opacity='.5' stroke='%23E4E4E7' rx='8' x='32.5' y='8.5' style='width:calc(100%25 - 65px)' height='120'/%3E%3Ccircle fill='%23DFDFE2' cx='60' cy='36' r='12'/%3E%3Crect fill='%23DFDFE2' rx='6' x='78' y='28' width='112' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='198' y='30' width='64' height='12'/%3E%3Crect fill='%23DFDFE2' rx='6' x='48' y='60' style='width:min(42%25, 512px)' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='48' y='84' style='width:min(33%25, 416px)' height='16'/%3E%3C/svg%3E");
+}
+
+.dark .spacer-tiles-reply {
+  --zero-virtual-spacer-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect fill='%2327272A' fill-opacity='.5' stroke='%2327272A' rx='8' x='32.5' y='8.5' style='width:calc(100%25 - 65px)' height='120'/%3E%3Ccircle fill='%2327272A' cx='60' cy='36' r='12'/%3E%3Crect fill='%2327272A' rx='6' x='78' y='28' width='112' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='198' y='30' width='64' height='12'/%3E%3Crect fill='%2327272A' rx='6' x='48' y='60' style='width:min(42%25, 512px)' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='48' y='84' style='width:min(33%25, 416px)' height='16'/%3E%3C/svg%3E");
+}
+
+.spacer-tiles-notification {
+  --zero-virtual-spacer-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle fill='%23DFDFE2' cx='20' cy='32' r='20'/%3E%3Crect fill='%23DFDFE2' rx='6' x='52' y='21' width='192' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='52' y='43' width='40%25' height='16'/%3E%3C/svg%3E");
+}
+
+.dark .spacer-tiles-notification {
+  --zero-virtual-spacer-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle fill='%2327272A' cx='20' cy='32' r='20'/%3E%3Crect fill='%2327272A' rx='6' x='52' y='21' width='192' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='52' y='43' width='40%25' height='16'/%3E%3C/svg%3E");
+}
+
+.spacer-tiles-dm {
+  --zero-virtual-spacer-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle fill='%23DFDFE2' cx='36' cy='28' r='20'/%3E%3Crect fill='%23DFDFE2' rx='6' x='64' y='8' width='112' height='16'/%3E%3Crect fill='%23DFDFE2' rx='6' x='184' y='10' width='64' height='12'/%3E%3Crect fill='%23DFDFE2' rx='6' x='64' y='36' style='width:min(40%25, 256px)' height='16'/%3E%3C/svg%3E");
+}
+
+.dark .spacer-tiles-dm {
+  --zero-virtual-spacer-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle fill='%2327272A' cx='36' cy='28' r='20'/%3E%3Crect fill='%2327272A' rx='6' x='64' y='8' width='112' height='16'/%3E%3Crect fill='%2327272A' rx='6' x='184' y='10' width='64' height='12'/%3E%3Crect fill='%2327272A' rx='6' x='64' y='36' style='width:min(40%25, 256px)' height='16'/%3E%3C/svg%3E");
+}

@@ -3,29 +3,49 @@ import type {
   ConversationEventReply,
 } from "$lib/components/teams/postView/types";
 import { getContext, setContext } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
 
 const COMMENT_SUBSCRIPTION_CTX_KEY = "commentSubscriptionState";
 
 type ThreadSubscriberRow = NonNullable<ConversationEventReply["subscribers"]>;
 
-interface CommentSubscriptionStateOptions {
-  events: ConversationEvent[];
+interface PostWatermark {
+  lastSeenTime: number | null | undefined;
   complete: boolean;
 }
 
+interface CommentSubscriptionStateOptions {
+  events: readonly ConversationEvent[];
+  complete: boolean;
+  postWatermark: PostWatermark;
+}
+
 class CommentSubscriptionState {
-  #subscribersByReplyId;
+  #subscribersByReplyId = new SvelteMap<string, ThreadSubscriberRow | null>();
   #complete;
+  #postWatermark;
 
   constructor(options: () => CommentSubscriptionStateOptions) {
-    this.#subscribersByReplyId = $derived(
-      new Map<string, ThreadSubscriberRow | null>(
+    this.#postWatermark = $derived(options().postWatermark);
+    this.#complete = $derived(options().complete);
+
+    $effect(() => {
+      const next = new Map<string, ThreadSubscriberRow | null>(
         options().events.flatMap((event) =>
           event.reply ? [[event.reply.id, event.reply.subscribers ?? null]] : [],
         ),
-      ),
-    );
-    this.#complete = $derived(options().complete);
+      );
+
+      for (const [replyId, subscriber] of next) {
+        if (this.#subscribersByReplyId.get(replyId) !== subscriber) {
+          this.#subscribersByReplyId.set(replyId, subscriber);
+        }
+      }
+
+      for (const replyId of [...this.#subscribersByReplyId.keys()]) {
+        if (!next.has(replyId)) this.#subscribersByReplyId.delete(replyId);
+      }
+    });
   }
 
   threadSubscriber(commentId: string) {
@@ -38,6 +58,10 @@ class CommentSubscriptionState {
 
   get complete() {
     return this.#complete;
+  }
+
+  get postWatermark() {
+    return this.#postWatermark;
   }
 }
 

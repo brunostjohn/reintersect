@@ -73,6 +73,8 @@ export class RealtimeActivityStore {
     onStreamClosed: () => this.#handleStreamClosed(),
   });
   #observedPostRefs = new Map<string, number>();
+  #warnedObservedPostCap = false;
+  #warnedTypingScopeCap = false;
   #notificationStreamReady = false;
   #selfMemberId: string | null = null;
   #typingClearTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -112,6 +114,15 @@ export class RealtimeActivityStore {
   }
 
   registerObservedPost(postId: string) {
+    const overCap =
+      !this.#observedPostRefs.has(postId) &&
+      this.#observedPostRefs.size >= OBSERVED_ACTIVITY_POSTS_CAP;
+    if (dev && overCap && !this.#warnedObservedPostCap) {
+      this.#warnedObservedPostCap = true;
+      console.warn("[realtimeActivity] Observed post cap reached; post will not be sent", postId);
+    }
+    if (dev && !overCap) this.#warnedObservedPostCap = false;
+
     return this.#registerInterest(this.#observedPostRefs, postId, () => {
       delete this.#viewersByPostId[postId];
     });
@@ -156,11 +167,13 @@ export class RealtimeActivityStore {
       !this.#watchedTypingRefs.has(key) &&
       this.#watchedTypingRefs.size >= WATCHED_ACTIVITY_TYPING_SCOPES_CAP
     ) {
-      if (dev) {
+      if (dev && !this.#warnedTypingScopeCap) {
+        this.#warnedTypingScopeCap = true;
         console.warn("[realtimeActivity] Watched typing scope cap reached; ignoring scope", scope);
       }
       return () => {};
     }
+    if (dev) this.#warnedTypingScopeCap = false;
 
     this.#watchedTypingScopes.set(key, scope);
     return this.#registerInterest(this.#watchedTypingRefs, key, () => {

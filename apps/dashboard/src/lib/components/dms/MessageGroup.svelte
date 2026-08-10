@@ -18,17 +18,19 @@
   import NewMessageIndicator from "$lib/components/dms/NewMessageIndicator.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
+  import { useRowInteractive } from "$lib/hooks";
   import { shouldOpenMessageContextMenu } from "$lib/richContentContextMenu";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
-    olderMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null;
-    newerMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null;
+    olderMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null | undefined;
+    newerMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null | undefined;
     message: NonNullable<QueryResultType<typeof queries.people.oneSingularMessage>>;
     createReaction: (messageId: string, reaction: string) => void;
     removeReaction: (messageId: string, reaction: string) => void;
     isFirstNewMessage: boolean;
+    isListStart?: boolean;
   }
 
   const {
@@ -38,12 +40,23 @@
     createReaction,
     removeReaction,
     isFirstNewMessage,
+    isListStart = false,
   }: Props = $props();
 
   const auth = useAuthContext();
 
+  let rowElement = $state<HTMLElement | null>(null);
+  const interactive = useRowInteractive(() => rowElement);
+
+  let contextMenuOpen = $state(false);
+
   const isFullMessage = $derived(
-    !(olderMessage && messagesShareGroup({ earlierMessage: olderMessage, laterMessage: message })),
+    olderMessage === null
+      ? false
+      : !(
+          olderMessage &&
+          messagesShareGroup({ earlierMessage: olderMessage, laterMessage: message })
+        ),
   );
   const isNextFullMessage = $derived(
     newerMessage
@@ -52,6 +65,7 @@
   );
 
   const isOwnMessage = $derived(message.fromMemberId === auth.memberId);
+  const personId = $derived(isOwnMessage ? message.toMemberId : message.fromMemberId);
   const editKey = $derived(messageEditKey(message?.id));
   const isEditing = $derived(editDrafts.has(editKey));
   const richContentActions = getRichContentActionRegistry();
@@ -68,7 +82,9 @@
   let mouseInActions = $state(false);
   let mouseInContent = $state(false);
   let emojiPickerOpen = $state(false);
-  const showActions = $derived((mouseInActions || mouseInContent || emojiPickerOpen) && !isEditing);
+  const showActions = $derived(
+    interactive.ready && (mouseInActions || mouseInContent || emojiPickerOpen) && !isEditing,
+  );
 
   let deleteDialogOpen = $state(false);
 
@@ -94,6 +110,7 @@
   {:else}
     <MaybeStaticContent
       content={message?.content as JSONContent}
+      memoKey={`${message?.id}:${message?.editedAt ?? message?.createdAt}`}
       type="messages"
       config={{ compactProse: true }}
     />
@@ -108,86 +125,98 @@
   {/if}
 {/snippet}
 
+{#snippet messageRow()}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="relative flex max-w-full gap-2 overflow-x-clip bg-opacity-30 px-4 transition-colors"
+    data-permalink-ring=""
+    class:bg-muted={showActions}
+    class:pt-2={isFullMessage}
+    class:pb-2={isNextFullMessage}
+    onmouseenter={() => {
+          mouseInContent = true;
+        }}
+    onmouseleave={() => {
+          mouseInContent = false;
+        }}
+  >
+    <div
+      class="absolute right-2 top-0 z-10 -translate-y-1/2 rounded-md border bg-popover p-1 shadow-sm"
+      class:invisible={!showActions}
+      onmouseenter={() => {
+            mouseInActions = true;
+          }}
+      onmouseleave={() => {
+            mouseInActions = false;
+          }}
+    >
+      <MessageGroupActions
+        messageId={message?.id}
+        bind:open={emojiPickerOpen}
+        {createReaction}
+        {isOwnMessage}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+      />
+    </div>
+    {#if isFullMessage}
+      <AvatarWrapper memberId={message?.fromMemberId} user={message.fromMember?.user ?? null} />
+      <div class="min-w-0 flex-1 overflow-x-clip">
+        <div class="mb-2 flex items-center gap-2">
+          <p class="font-semibold leading-none">
+            {message?.fromMember?.user?.firstName}
+            {message?.fromMember?.user?.lastName}
+          </p>
+          <div class="flex items-center gap-1">
+            <Timestamp size="xs" time={message?.createdAt} live={interactive.ready} />
+            {#if message?.editedAt}
+              <EditedTimestamp editedAt={message.editedAt} live={interactive.ready} />
+            {/if}
+          </div>
+        </div>
+        <div class="overflow-wrap-anywhere pr-2 break-words">{@render messageContent()}</div>
+      </div>
+    {:else}
+      <div class="max-w-full min-w-0 flex-1 overflow-x-clip pl-12">
+        <div class="overflow-wrap-anywhere max-w-none break-words">
+          {@render messageContent()}
+        </div>
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
 <div
   class="flex max-w-full flex-col overflow-x-clip"
-  class:pt-20={!olderMessage}
-  class:pb-2={!newerMessage}
+  class:pt-20={isListStart}
+  class:pb-2={newerMessage === undefined}
+  bind:this={rowElement}
   {...testIdProps("messageGroup")}
 >
   {#if isFirstNewMessage}
     <NewMessageIndicator />
   {/if}
-  <DropdownContextMenu.ContextRoot>
+  <DropdownContextMenu.ContextRoot bind:open={contextMenuOpen}>
     <DropdownContextMenu.Area
-      disabled={isEditing}
+      disabled={isEditing || !interactive.ready}
       shouldOpen={shouldOpenContextMenu}
       class="contents"
     >
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        class="relative flex max-w-full gap-2 overflow-x-clip bg-opacity-30 px-4 transition-colors"
-        class:bg-muted={showActions}
-        class:pt-2={isFullMessage}
-        class:pb-2={isNextFullMessage}
-        onmouseenter={() => {
-          mouseInContent = true;
-        }}
-        onmouseleave={() => {
-          mouseInContent = false;
-        }}
-      >
-        <div
-          class="absolute right-2 top-0 z-10 -translate-y-1/2 rounded-md border bg-popover p-1 shadow-sm"
-          class:invisible={!showActions}
-          onmouseenter={() => {
-            mouseInActions = true;
-          }}
-          onmouseleave={() => {
-            mouseInActions = false;
-          }}
-        >
-          <MessageGroupActions
-            messageId={message?.id}
-            bind:open={emojiPickerOpen}
-            {createReaction}
-            {isOwnMessage}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-          />
-        </div>
-        {#if isFullMessage}
-          <AvatarWrapper memberId={message?.fromMemberId} user={message.fromMember?.user ?? null} />
-          <div class="max-w-full overflow-x-clip">
-            <div class="mb-2 flex items-center gap-2">
-              <p class="font-semibold leading-none">
-                {message?.fromMember?.user?.firstName}
-                {message?.fromMember?.user?.lastName}
-              </p>
-              <div class="flex items-center gap-1">
-                <Timestamp size="xs" time={message?.createdAt} />
-                {#if message?.editedAt}
-                  <EditedTimestamp editedAt={message.editedAt} />
-                {/if}
-              </div>
-            </div>
-            <div class="overflow-wrap-anywhere pr-2 break-words">{@render messageContent()}</div>
-          </div>
-        {:else}
-          <div class="max-w-full min-w-0 overflow-x-clip pl-12">
-            <div class="overflow-wrap-anywhere max-w-none break-words">
-              {@render messageContent()}
-            </div>
-          </div>
-        {/if}
-      </div>
+      {@render messageRow()}
     </DropdownContextMenu.Area>
-    <MessageDropdownContents
-      content={message.content as JSONContent}
-      {isOwnMessage}
-      onEdit={handleEdit}
-      onDelete={handleDelete}
-    />
+    {#if contextMenuOpen}
+      <MessageDropdownContents
+        content={message.content as JSONContent}
+        messageId={message.id}
+        {personId}
+        {isOwnMessage}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+      />
+    {/if}
   </DropdownContextMenu.ContextRoot>
 </div>
 
-<DeleteMessageDialog messageId={message?.id} bind:open={deleteDialogOpen} />
+{#if deleteDialogOpen}
+  <DeleteMessageDialog messageId={message?.id} bind:open={deleteDialogOpen} />
+{/if}

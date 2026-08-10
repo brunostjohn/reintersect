@@ -228,6 +228,7 @@ export default defineConfig({
       "@reintersect/tiptap",
       "@reintersect/zero",
       "@reintersect/zero-svelte",
+      "@reintersect/zero-virtual-svelte",
     ],
   },
   define: {

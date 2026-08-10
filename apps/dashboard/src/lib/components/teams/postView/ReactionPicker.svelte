@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { Drawer, IsPhone, Popover } from "@reintersect/ui";
+  import { Drawer, Popover, useIsPhone } from "@reintersect/ui";
   import { type Emoji, EmojiPicker } from "@reintersect/ui/emojiPicker";
 
   interface Props {
@@ -17,7 +17,7 @@
     onOpenChange = () => {},
   }: Props = $props();
 
-  const isPhone = new IsPhone();
+  const isPhone = useIsPhone();
 
   const handleEmojiClick = (e: Emoji) => {
     open = false;

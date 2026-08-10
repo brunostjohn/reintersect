@@ -2,6 +2,7 @@ import { getContext, setContext } from "svelte";
 
 class AppShellContext {
   shouldPadMainForTopbar = $state(true);
+  mainContent = $state<HTMLElement | null>(null);
 
   setShouldPadMainForTopbar = (value: boolean) => {
     this.shouldPadMainForTopbar = value;

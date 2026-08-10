@@ -23,6 +23,7 @@
     dropdownOpen: boolean;
     emojiPickerOpen?: boolean;
     onEmojiPickerOpenChange: (open: boolean) => void;
+    live?: boolean;
   }
 
   let {
@@ -34,6 +35,7 @@
     dropdownOpen,
     emojiPickerOpen = $bindable(false),
     onEmojiPickerOpenChange = () => {},
+    live = true,
   }: Props = $props();
 
   const open = $derived(hovering || emojiPickerOpen || dropdownOpen);
@@ -72,33 +74,42 @@
       icon={ReplyIcon}
       tooltip={isSubReply ? "Reply to Thread" : "Reply"}
       onClick={onReplyClick}
+      {live}
     />
     {#if isOwnComment && onEdit}
-      <ReplyActionButtonWithTooltip icon={Pencil} tooltip="Edit" onClick={onEdit} />
+      <ReplyActionButtonWithTooltip icon={Pencil} tooltip="Edit" onClick={onEdit} {live} />
     {/if}
-    <ReactionPicker
-      bind:open={emojiPickerOpen}
-      onEmojiClick={handleEmojiClick}
-      onOpenChange={onEmojiPickerOpenChange}
-    >
-      <Popover.Trigger>
-        {#snippet child({ props: popoverProps })}
-          <ReplyActionButtonWithTooltip
-            icon={SmilePlus}
-            tooltip="Add reaction"
-            buttonProps={popoverProps}
-          />
-        {/snippet}
-      </Popover.Trigger>
-    </ReactionPicker>
+    {#if live}
+      <ReactionPicker
+        bind:open={emojiPickerOpen}
+        onEmojiClick={handleEmojiClick}
+        onOpenChange={onEmojiPickerOpenChange}
+      >
+        <Popover.Trigger>
+          {#snippet child({ props: popoverProps })}
+            <ReplyActionButtonWithTooltip
+              icon={SmilePlus}
+              tooltip="Add reaction"
+              buttonProps={popoverProps}
+            />
+          {/snippet}
+        </Popover.Trigger>
+      </ReactionPicker>
+    {:else}
+      <ReplyActionButtonWithTooltip icon={SmilePlus} tooltip="Add reaction" live={false} />
+    {/if}
   </div>
-  <DropdownContextMenu.Button>
-    {#snippet child({ props: dropdownProps })}
-      <ReplyActionButtonWithTooltip
-        icon={Ellipsis}
-        tooltip="More options"
-        buttonProps={mergeProps(testIdProps("replyMoreOptions"), dropdownProps)}
-      />
-    {/snippet}
-  </DropdownContextMenu.Button>
+  {#if live}
+    <DropdownContextMenu.Button>
+      {#snippet child({ props: dropdownProps })}
+        <ReplyActionButtonWithTooltip
+          icon={Ellipsis}
+          tooltip="More options"
+          buttonProps={mergeProps(testIdProps("replyMoreOptions"), dropdownProps)}
+        />
+      {/snippet}
+    </DropdownContextMenu.Button>
+  {:else}
+    <ReplyActionButtonWithTooltip icon={Ellipsis} tooltip="More options" live={false} />
+  {/if}
 </div>

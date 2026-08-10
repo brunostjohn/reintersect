@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CirclePost } from "$lib/components/teams/types";
   import { fly } from "svelte/transition";
-  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
+  import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
 
   interface Props {
     post: CirclePost;
@@ -13,7 +13,7 @@
 <div class="flex w-fit shrink-0 basis-auto items-center gap-2 pl-1">
   <div class="flex items-center -space-x-2">
     {#each post.topCommenters as commenter (commenter.memberId)}
-      <AvatarWrapper
+      <RowAvatar
         memberId={commenter.memberId}
         user={commenter.member?.user ?? null}
         class="size-4"

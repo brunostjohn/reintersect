@@ -1,14 +1,16 @@
 import type { ConversationEventReply } from "$lib/components/teams/postView/types";
-import { queries } from "@reintersect/zero";
-import { IsInViewport } from "runed";
+import { SvelteMap } from "svelte/reactivity";
 import { useCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
 import { useReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
-import { useZeroQuery } from "$lib/components/zero";
+import { useRowVisibility } from "$lib/components/zero";
 import { invariant } from "$lib/utils";
 
-type UseCommentReadObserverOptions =
+const latchedSeenByCommentId = new SvelteMap<string, boolean>();
+
+type UseCommentReadObserverOptions = { enabled?: boolean } & (
   | { reply: ConversationEventReply; subreply?: undefined }
-  | { subreply: ConversationEventReply; reply?: undefined };
+  | { subreply: ConversationEventReply; reply?: undefined }
+);
 
 const subreplyWatermark = (subreply: ConversationEventReply) => {
   const { repliesToId } = subreply;
@@ -25,24 +27,23 @@ const subreplyWatermark = (subreply: ConversationEventReply) => {
   };
 };
 
-const replyWatermark = (reply: ConversationEventReply) => {
-  const subscriptionQuery = useZeroQuery(() =>
-    queries.posts.isSubscribed({ postId: reply.postId }),
-  );
+const replyWatermark = () => {
+  const subscriptionState = useCommentSubscriptionState();
 
   return {
     get lastSeenTime() {
-      return subscriptionQuery.current?.lastSeenReplyTime;
+      return subscriptionState?.postWatermark.lastSeenTime;
     },
     get complete() {
-      return subscriptionQuery.details?.type === "complete";
+      return subscriptionState?.postWatermark.complete === true;
     },
   };
 };
 
 class CommentReadObserverStore {
   #readMarkQueue = useReadMarkQueue();
-  #inViewport: IsInViewport | null = null;
+  #rowVisibility = useRowVisibility();
+  #inViewport = $state(false);
   #lastSeenTime;
   #watermarkComplete;
 
@@ -61,17 +62,25 @@ class CommentReadObserverStore {
 
   #comment: ConversationEventReply;
 
+  #enabled;
+
   constructor(getOptions: () => UseCommentReadObserverOptions) {
     const opts = getOptions();
+    this.#enabled = $derived(getOptions().enabled !== false);
     if (opts.subreply) {
       this.#comment = opts.subreply;
     } else {
       this.#comment = opts.reply;
     }
 
-    const watermark = opts.subreply ? subreplyWatermark(opts.subreply) : replyWatermark(opts.reply);
+    const watermark = opts.subreply ? subreplyWatermark(opts.subreply) : replyWatermark();
     this.#lastSeenTime = $derived(watermark.lastSeenTime);
     this.#watermarkComplete = $derived(watermark.complete);
+
+    const latched = latchedSeenByCommentId.get(this.#comment.id);
+    if (latched !== undefined) {
+      this.hasSeenReply = latched;
+    }
 
     $effect(() => {
       if (!this.#watermarkComplete) {
@@ -81,42 +90,36 @@ class CommentReadObserverStore {
 
       this.#loaded = true;
 
-      // Initialize hasSeenReply only on page load
-      this.hasSeenReply = this.#comment.createdAt <= (this.#lastSeenTime ?? 0);
+      const alreadyLatched = latchedSeenByCommentId.get(this.#comment.id);
+      const seen = alreadyLatched ?? this.#comment.createdAt <= (this.#lastSeenTime ?? 0);
+      if (alreadyLatched === undefined) {
+        latchedSeenByCommentId.set(this.#comment.id, seen);
+      }
+
+      this.hasSeenReply = seen;
     });
 
     $effect(() => {
       if (!this.#loaded) return;
 
       // Only create the viewport observer if we haven't seen the reply, and remove it after
-      if (this.hasSeenReply || this.#markedAsRead || !this.target) {
-        this.#cleanupObserver();
-        return;
-      }
+      if (this.hasSeenReply || this.#markedAsRead || !this.target || !this.#enabled) return;
+      if (!this.#rowVisibility) return;
 
-      if (!this.#inViewport) {
-        this.#inViewport = new IsInViewport(() => this.target, {
-          threshold: 0.5,
-        });
-      }
-
-      return () => {
-        this.#cleanupObserver();
-      };
+      return this.#rowVisibility.observe(
+        this.target,
+        (visible) => {
+          this.#inViewport = visible;
+        },
+        { rootMargin: "0px", threshold: 0.5 },
+      );
     });
 
     $effect(() => {
-      if (this.#inViewport?.current) {
+      if (this.#inViewport) {
         this.#reportRead();
       }
     });
-  }
-
-  #cleanupObserver() {
-    if (this.#inViewport) {
-      this.#inViewport.observer.stop();
-      this.#inViewport = null;
-    }
   }
 
   #reportRead() {

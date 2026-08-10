@@ -7,7 +7,7 @@
   import { cn, IsPhone } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import {
     BottomAccessories,
@@ -103,13 +103,16 @@
   onMount(() => {
     appShell.setShouldPadMainForTopbar(false);
 
-    if (!isPhone.current) {
-      tick().then(() => {
-        tiptap.focus();
-      });
-    }
+    const focusFrame = isPhone.current
+      ? undefined
+      : requestAnimationFrame(() => {
+          setTimeout(() => {
+            if (!tiptap.editor.isDestroyed) tiptap.focus();
+          });
+        });
 
     return () => {
+      if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
       appShell.setShouldPadMainForTopbar(true);
     };
   });
@@ -149,13 +152,15 @@
     <MessagesNotFound />
   {:else}
     <div class="min-h-0 flex-1 pt-12 sm:pt-[73px]">
-      <MessageDisplay
-        id={toMemberId}
-        bind:this={display}
-        name={personQuery.current?.user?.firstName ?? ""}
-        {createReaction}
-        {removeReaction}
-      />
+      {#key toMemberId}
+        <MessageDisplay
+          id={toMemberId}
+          bind:this={display}
+          name={personQuery.current?.user?.firstName ?? ""}
+          {createReaction}
+          {removeReaction}
+        />
+      {/key}
     </div>
   {/if}
 

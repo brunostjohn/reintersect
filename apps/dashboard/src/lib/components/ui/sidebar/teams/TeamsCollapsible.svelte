@@ -14,11 +14,12 @@
     name: string;
     emoji: string;
     slug: string;
+    teamId: string;
     visibility: TeamVisibility;
     notificationCount: number;
   }
 
-  const { name, emoji, slug, notificationCount, visibility }: Props = $props();
+  const { name, emoji, slug, teamId, notificationCount, visibility }: Props = $props();
 
   const isNotify = $derived(notificationCount > 0);
 
@@ -41,7 +42,7 @@
 <LeaveCircleDialog {slug} bind:open={leaveDialogOpen} />
 
 {#if prefetchIntent}
-  <CirclePrefetches {slug} />
+  <CirclePrefetches {slug} {teamId} />
 {/if}
 
 <DropdownContextMenu.Root>

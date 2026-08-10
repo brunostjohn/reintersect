@@ -3,7 +3,7 @@
   import type { ConversationEventReply } from "$lib/components/teams/postView/types";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
-  import { Button, cn, IsPhone, Popover, Tooltip } from "@reintersect/ui";
+  import { Button, cn, Popover, Tooltip, useIsPhone } from "@reintersect/ui";
   import { mergeProps } from "@reintersect/ui/utils";
   import { mutators } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
@@ -15,9 +15,10 @@
   interface Props {
     reply: ConversationEventReply;
     class?: string;
+    live?: boolean;
   }
 
-  const { reply, class: className }: Props = $props();
+  const { reply, class: className, live = true }: Props = $props();
 
   const z = useZero();
 
@@ -51,7 +52,7 @@
   };
 
   const reactionGroups = $derived(groupReactionActors(reply.reactions, teamReactionActor));
-  const isPhone = new IsPhone();
+  const isPhone = useIsPhone();
   const showReactions = $derived(reactionGroups.length > 0 || isPhone.current);
 
   const handleEmojiClick = (emoji: Emoji) => {
@@ -76,33 +77,41 @@
   let reactionPickerTrigger = $state<HTMLButtonElement | null>(null);
 </script>
 
+{#snippet pickerButton(buttonProps: Record<string, unknown>)}
+  <Button
+    {...buttonProps}
+    variant="ghost"
+    size="sm"
+    bind:ref={reactionPickerTrigger}
+    class="h-7 w-7 rounded-full p-1 text-muted-foreground hover:text-primary"
+  >
+    <SmilePlus class="!size-4" />
+  </Button>
+{/snippet}
+
 {#if showReactions}
-  <div class={cn("flex items-center gap-0 px-4", className)}>
+  <div class={cn("flex min-h-7 items-center gap-0 px-4", className)}>
     {#each reactionGroups as { emoji, actors } (emoji)}
-      <ReactionChip {emoji} {actors} onReact={reactMutate} onUnreact={unreactMutate} />
+      <ReactionChip {emoji} {actors} {live} onReact={reactMutate} onUnreact={unreactMutate} />
     {/each}
 
-    <Tooltip.Root delayDuration={700}>
-      <ReactionPicker onEmojiClick={handleEmojiClick}>
-        <Popover.Trigger>
-          {#snippet child({ props: popoverProps })}
-            <Tooltip.Trigger>
-              {#snippet child({ props: tooltipProps })}
-                <Button
-                  {...mergeProps(tooltipProps, popoverProps)}
-                  variant="ghost"
-                  size="sm"
-                  bind:ref={reactionPickerTrigger}
-                  class="h-7 w-7 rounded-full p-1 text-muted-foreground hover:text-primary"
-                >
-                  <SmilePlus class="!size-4" />
-                </Button>
-              {/snippet}
-            </Tooltip.Trigger>
-            <Tooltip.Content> <p>Add a reaction</p> </Tooltip.Content>
-          {/snippet}
-        </Popover.Trigger>
-      </ReactionPicker>
-    </Tooltip.Root>
+    {#if live}
+      <Tooltip.Root delayDuration={700}>
+        <ReactionPicker onEmojiClick={handleEmojiClick}>
+          <Popover.Trigger>
+            {#snippet child({ props: popoverProps })}
+              <Tooltip.Trigger>
+                {#snippet child({ props: tooltipProps })}
+                  {@render pickerButton(mergeProps(tooltipProps, popoverProps))}
+                {/snippet}
+              </Tooltip.Trigger>
+              <Tooltip.Content> <p>Add a reaction</p> </Tooltip.Content>
+            {/snippet}
+          </Popover.Trigger>
+        </ReactionPicker>
+      </Tooltip.Root>
+    {:else}
+      {@render pickerButton({})}
+    {/if}
   </div>
 {/if}

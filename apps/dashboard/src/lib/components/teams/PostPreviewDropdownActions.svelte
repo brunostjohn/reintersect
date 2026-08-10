@@ -51,7 +51,10 @@
     }
   };
 
-  const subscription = usePostSubscription(() => ({ postId: post.id }));
+  const subscription = usePostSubscription(() => ({
+    postId: post.id,
+    subscriber: post.subscribers ?? null,
+  }));
 
   const conversationTitle = $derived(
     removeMarkdown(contentToPlainText(post.title as unknown as JSONContent, "title")).trim(),

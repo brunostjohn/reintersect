@@ -7,24 +7,34 @@
     tooltip: string;
     onClick?: () => void;
     buttonProps?: Record<string, unknown>;
+    live?: boolean;
   }
 
-  const { icon: Icon, tooltip, onClick, buttonProps = {} }: Props = $props();
+  const { icon: Icon, tooltip, onClick, buttonProps = {}, live = true }: Props = $props();
+
   const triggerId = $derived(typeof buttonProps.id === "string" ? buttonProps.id : undefined);
 </script>
 
-<Tooltip.Root delayDuration={700}>
-  <Tooltip.Trigger id={triggerId}>
-    {#snippet child({ props: tooltipProps })}
-      <Button
-        {...mergeProps(tooltipProps, buttonProps, { onclick: onClick })}
-        variant="ghost"
-        size="sm"
-        class="size-8 p-1 text-muted-foreground hover:text-primary md:size-6"
-      >
-        <Icon class="!h-4 !w-4" />
-      </Button>
-    {/snippet}
-  </Tooltip.Trigger>
-  <Tooltip.Content> {tooltip} </Tooltip.Content>
-</Tooltip.Root>
+{#snippet actionButton(props: Record<string, unknown>)}
+  <Button
+    {...props}
+    variant="ghost"
+    size="sm"
+    class="size-8 p-1 text-muted-foreground hover:text-primary md:size-6"
+  >
+    <Icon class="!h-4 !w-4" />
+  </Button>
+{/snippet}
+
+{#if live}
+  <Tooltip.Root delayDuration={700}>
+    <Tooltip.Trigger id={triggerId}>
+      {#snippet child({ props: tooltipProps })}
+        {@render actionButton(mergeProps(tooltipProps, buttonProps, { onclick: onClick }))}
+      {/snippet}
+    </Tooltip.Trigger>
+    <Tooltip.Content> {tooltip} </Tooltip.Content>
+  </Tooltip.Root>
+{:else}
+  {@render actionButton({ tabindex: -1, "aria-hidden": true })}
+{/if}

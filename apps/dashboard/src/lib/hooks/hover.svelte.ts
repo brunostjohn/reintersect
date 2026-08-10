@@ -3,21 +3,30 @@ import { on } from "svelte/events";
 
 class UseHoverStore {
   #hovering = $state(false);
+  #enabled?: () => boolean;
   #attachment: Attachment;
 
-  constructor() {
-    this.#attachment = $derived((node: Element) => {
-      const off = on(node, "mouseenter", () => (this.#hovering = true));
-      const off2 = on(node, "mouseleave", () => (this.#hovering = false));
+  constructor(enabled?: () => boolean) {
+    this.#enabled = enabled;
 
-      return () => {
-        off();
-        off2();
+    this.#attachment = $derived.by(() => {
+      if (enabled?.() === false) return () => {};
+
+      return (node: Element) => {
+        const off = on(node, "mouseenter", () => (this.#hovering = true));
+        const off2 = on(node, "mouseleave", () => (this.#hovering = false));
+
+        return () => {
+          off();
+          off2();
+        };
       };
     });
   }
 
   get current() {
+    if (this.#enabled?.() === false) return false;
+
     return this.#hovering;
   }
 
@@ -26,4 +35,4 @@ class UseHoverStore {
   }
 }
 
-export const useHover = () => new UseHoverStore();
+export const useHover = (enabled?: () => boolean) => new UseHoverStore(enabled);

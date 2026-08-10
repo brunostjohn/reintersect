@@ -19,9 +19,10 @@
   interface Props {
     post: PostReactionSource;
     hideTooltipOnPhone?: boolean;
+    live?: boolean;
   }
 
-  const { post, hideTooltipOnPhone = false }: Props = $props();
+  const { post, hideTooltipOnPhone = false, live = true }: Props = $props();
 
   const z = useZero();
 
@@ -62,6 +63,7 @@
     {emoji}
     {actors}
     {hideTooltipOnPhone}
+    {live}
     onReact={reactMutate}
     onUnreact={unreactMutate}
   />

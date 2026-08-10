@@ -12,12 +12,16 @@ type NotificationPageQueryOptions = Omit<PaginatedNotificationArgs, "isArchived"
 export const getNotificationPageQuery = ({
   archived,
   unread,
-  ...pagination
+  limit,
+  start,
+  dir,
 }: NotificationPageQueryOptions) =>
   queries.notifications.paginated({
-    ...pagination,
     isArchived: archived,
     isRead: !unread,
+    dir,
+    limit,
+    start,
   });
 
 export const getInitialNotificationPageQuery = () =>
@@ -25,6 +29,6 @@ export const getInitialNotificationPageQuery = () =>
     archived: false,
     unread: false,
     dir: "backward",
-    limit: NOTIFICATIONS_INITIAL_PAGE_SIZE,
+    limit: NOTIFICATIONS_INITIAL_PAGE_SIZE + 1,
     start: null,
   });

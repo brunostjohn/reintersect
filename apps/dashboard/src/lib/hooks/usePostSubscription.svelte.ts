@@ -7,6 +7,7 @@ import { dev, invariant } from "$lib/utils";
 
 interface UsePostSubscriptionOptions {
   postId: string;
+  subscriber?: { receiveNotifications?: boolean | null } | null;
 }
 
 interface SubscriptionMutationResults {
@@ -21,15 +22,18 @@ class PostSubscriptionStore {
   #hasBeenSubscribed = $state(false);
   #z: Z<Schema>;
   #subscriptionQuery;
+  #seededSubscriber;
 
   constructor(options: () => UsePostSubscriptionOptions) {
     this.#z = useZero();
     this.#postId = $derived(options().postId);
     invariant(this.#postId, "Post ID is required");
 
-    this.#subscriptionQuery = useZeroQuery(() =>
-      queries.posts.isSubscribed({ postId: this.#postId }),
-    );
+    this.#seededSubscriber = $derived(options().subscriber);
+    this.#subscriptionQuery =
+      options().subscriber === undefined
+        ? useZeroQuery(() => queries.posts.isSubscribed({ postId: this.#postId }))
+        : undefined;
     this.#hasBeenSubscribed = this.isSubscribed;
 
     $effect(() => {
@@ -38,6 +42,10 @@ class PostSubscriptionStore {
   }
 
   get isSubscribed() {
+    if (this.#subscriptionQuery === undefined) {
+      return this.#seededSubscriber?.receiveNotifications ?? false;
+    }
+
     return this.#subscriptionQuery.current?.receiveNotifications ?? false;
   }
 

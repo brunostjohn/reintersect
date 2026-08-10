@@ -16,9 +16,10 @@
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
     ref?: HTMLDivElement;
+    focused?: boolean;
   }
 
-  let { post, ref = $bindable() }: Props = $props();
+  let { post, ref = $bindable(), focused = $bindable(false) }: Props = $props();
 
   const auth = useAuthContext();
   const typing = useTyping(() => ({ kind: "post", postId: post.id }));
@@ -35,6 +36,10 @@
     },
   });
   const canSend = tiptap.derived((editor) => getDocStatus(editor.state.doc).ready);
+
+  $effect(() => {
+    focused = tiptap.isFocused;
+  });
 
   const handleSend = () => {
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;

@@ -2,17 +2,16 @@
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
   import { sortPathDepth, sortPathRootId } from "@reintersect/database/ulid";
   import { cn, Separator } from "@reintersect/ui";
-  import { watch } from "runed";
-  import TypersWrapper from "$lib/components/TypersWrapper.svelte";
-  import CreateNewThreadReply from "$lib/components/teams/postView/CreateNewThreadReply.svelte";
   import Reply from "$lib/components/teams/postView/Reply.svelte";
+  import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import Subreply from "$lib/components/teams/postView/Subreply.svelte";
+  import ThreadFooter from "$lib/components/teams/postView/ThreadFooter.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
-  import { useTyping } from "$lib/hooks";
+  import { useRowInteractive } from "$lib/hooks";
 
   interface Props {
     event: ConversationEvent;
-    nextEvent?: ConversationEvent | undefined;
+    nextEvent?: ConversationEvent | null | undefined;
     teamSlug: string;
   }
 
@@ -20,11 +19,15 @@
 
   const composer = useThreadComposerState();
 
+  let blockElement = $state<HTMLElement | null>(null);
+  const interactive = useRowInteractive(() => blockElement);
+
   const depth = $derived(sortPathDepth(event.sortPath));
   const isBlockStart = $derived(depth === 0);
   const isBlockEnd = $derived(
     nextEvent === undefined ||
-      sortPathRootId(nextEvent.sortPath) !== sortPathRootId(event.sortPath),
+      (nextEvent !== null &&
+        sortPathRootId(nextEvent.sortPath) !== sortPathRootId(event.sortPath)),
   );
 
   const rootReplyId = $derived.by(() => {
@@ -34,24 +37,6 @@
   });
 
   const composerOpen = $derived(rootReplyId !== null && composer.isOpen(rootReplyId));
-
-  const typing = useTyping(() =>
-    isBlockEnd && rootReplyId !== null
-      ? { kind: "reply", postId: event.rootPostId, commentId: rootReplyId }
-      : null,
-  );
-
-  let composerRef: CreateNewThreadReply | null = $state.raw(null);
-
-  watch(
-    () => (rootReplyId === null ? undefined : composer.focusSignal(rootReplyId)),
-    (signal, previousSignal) => {
-      if (signal === undefined || previousSignal === undefined) return;
-      if (signal === previousSignal) return;
-
-      composerRef?.focusedScrollIntoView();
-    },
-  );
 
   const handleThreadReplyClick = () => {
     if (rootReplyId === null) return;
@@ -66,6 +51,7 @@
       isBlockStart && "pt-2",
       isBlockEnd && "pb-2",
     )}
+    bind:this={blockElement}
   >
     <div
       class={cn(
@@ -73,6 +59,7 @@
         isBlockStart && "rounded-t-lg border-t",
         isBlockEnd && "rounded-b-lg border-b",
       )}
+      data-permalink-ring=""
     >
       {#if depth === 0}
         <Reply reply={event.reply} {teamSlug} />
@@ -87,26 +74,15 @@
       {/if}
 
       {#if isBlockEnd}
-        {#if composerOpen}
-          <Separator />
-        {/if}
-
-        <TypersWrapper
-          typers={typing.activeTypers}
-          containerClass={cn("px-2 pb-3 sm:px-4 sm:pb-4", composerOpen && "pt-3 sm:pt-4")}
-          separatorAfter={composerOpen}
+        <ThreadFooter
+          postId={event.rootPostId}
+          {rootReplyId}
+          {composerOpen}
+          live={interactive.ready}
         />
-
-        {#if composerOpen && rootReplyId !== null}
-          <CreateNewThreadReply
-            class="pt-2"
-            postId={event.rootPostId}
-            repliesToId={rootReplyId}
-            {typing}
-            bind:this={composerRef}
-          />
-        {/if}
       {/if}
     </div>
   </div>
+{:else}
+  <ReplySkeleton />
 {/if}

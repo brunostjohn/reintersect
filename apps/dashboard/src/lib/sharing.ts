@@ -1,4 +1,4 @@
-import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
+import { formatMessagePermalinkHash, formatReplyPermalinkHash } from "@reintersect/effect/schema";
 import { captureException } from "@sentry/sveltekit";
 import { toast } from "svelte-sonner";
 
@@ -31,6 +31,18 @@ export const getReplyPermalink = ({
 }: ReplyPermalinkOptions) => {
   const permalink = new URL(getConversationPermalink({ origin, postId, teamSlug }));
   permalink.hash = formatReplyPermalinkHash({ parentReplyId, replyId });
+  return permalink.toString();
+};
+
+interface MessagePermalinkOptions {
+  origin: string;
+  personId: string;
+  messageId: string;
+}
+
+export const getMessagePermalink = ({ origin, personId, messageId }: MessagePermalinkOptions) => {
+  const permalink = new URL(`/people/${personId}`, origin);
+  permalink.hash = formatMessagePermalinkHash(messageId);
   return permalink.toString();
 };
 

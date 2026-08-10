@@ -1,16 +1,16 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { ConversationEventReply } from "$lib/components/teams/postView/types";
-  import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
+  import { MaybeStaticContent, setRichContentInteractive } from "@reintersect/tiptap/svelte";
   import { DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
   import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
-  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
+  import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
-  import { useCommentReadObserver, useHover } from "$lib/hooks";
+  import { useCommentReadObserver, useHover, useRowInteractive } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
@@ -23,10 +23,18 @@
 
   const { reply, onReplySelect = () => {}, openWriteThread = false, teamSlug }: Props = $props();
 
-  const hover = useHover();
+  let rowElement = $state<HTMLElement | null>(null);
+  const interactive = useRowInteractive(() => rowElement);
+  const hover = useHover(() => interactive.ready);
+  setRichContentInteractive(() => interactive.ready);
   const commentReadObserver = useCommentReadObserver(() => ({
     subreply: reply,
+    enabled: interactive.ready,
   }));
+
+  $effect(() => {
+    commentReadObserver.target = rowElement;
+  });
   const auth = useAuthContext();
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
@@ -43,7 +51,7 @@
 <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
   <DropdownContextMenu.Area disabled={isEditing} shouldOpen={shouldOpenRichContentContextMenu}>
     <div
-      bind:this={commentReadObserver.target}
+      bind:this={rowElement}
       class="flex flex-col gap-2 pb-3 pt-3 sm:pb-4 sm:pt-4"
       class:pb-2={((reply.reactions?.length > 0 && openWriteThread) || reply.reactions?.length === 0)}
       class:pb-3={!isEditing && reply.reactions?.length > 0 && !openWriteThread}
@@ -54,7 +62,7 @@
         <div class="relative flex px-3 sm:px-4">
           <div class="flex min-w-0 flex-1 flex-col gap-2">
             <div class="flex w-full flex-row items-center gap-2">
-              <AvatarWrapper
+              <RowAvatar
                 memberId={reply.authorId}
                 user={reply.author?.user ?? null}
                 class="size-6"
@@ -65,9 +73,9 @@
                   {reply.author?.user?.lastName}
                 </p>
               </div>
-              <Timestamp time={reply.createdAt} />
+              <Timestamp time={reply.createdAt} live={interactive.ready} />
               {#if reply.editedAt}
-                <EditedTimestamp editedAt={reply.editedAt} />
+                <EditedTimestamp editedAt={reply.editedAt} live={interactive.ready} />
               {/if}
               {#if !commentReadObserver.hasSeenReply && reply.author?.user?.id !== auth.userId}
                 <p
@@ -84,6 +92,7 @@
                   onReplyClick={onReplySelect}
                   {isOwnComment}
                   onEdit={handleEdit}
+                  live={interactive.ready}
                   onEmojiPickerOpenChange={(open) => {
                     if (open) {
                       contextMenuOpen = false;
@@ -98,6 +107,7 @@
             {:else}
               <MaybeStaticContent
                 content={reply.content as JSONContent}
+                memoKey={`${reply.id}:${reply.editedAt ?? reply.createdAt}`}
                 config={{
                   autofocus: false,
                 }}
@@ -107,12 +117,14 @@
             {/if}
 
             {#if !isEditing}
-              <ReplyReactionList {reply} class="p-0 pl-8" />
+              <ReplyReactionList {reply} live={interactive.ready} class="p-0 pl-8" />
             {/if}
           </div>
         </div>
       </div>
     </div>
   </DropdownContextMenu.Area>
-  <ReplyDropdownContents {reply} isSubReply {onReplySelect} onEdit={handleEdit} {teamSlug} />
+  {#if dropdownOpen || contextMenuOpen}
+    <ReplyDropdownContents {reply} isSubReply {onReplySelect} onEdit={handleEdit} {teamSlug} />
+  {/if}
 </DropdownContextMenu.Root>

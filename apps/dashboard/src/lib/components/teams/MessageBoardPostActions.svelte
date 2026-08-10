@@ -19,9 +19,17 @@
     onSubmitReaction?: (e: Emoji) => void;
     viewingInfinite?: boolean;
     hideReply?: boolean;
+    live?: boolean;
   }
 
-  const { post, teamSlug, onSubmitReaction, viewingInfinite, hideReply = false }: Props = $props();
+  const {
+    post,
+    teamSlug,
+    onSubmitReaction,
+    viewingInfinite,
+    hideReply = false,
+    live = true,
+  }: Props = $props();
 
   let replyTooltipTrigger = $state<HTMLElement | null>(null);
   let reactionTooltipTrigger = $state<HTMLElement | null>(null);
@@ -68,63 +76,80 @@
   </Tooltip.Content>
 {/snippet}
 
+{#snippet replyButton(buttonProps: Record<string, unknown>)}
+  <Button
+    {...buttonProps}
+    variant="ghost"
+    bind:ref={replyTooltipTrigger}
+    class="aspect-square size-10 rounded-full p-0 text-muted-foreground transition-colors hover:text-primary md:size-auto md:p-2"
+  >
+    <MessageCircle class="!size-5 md:!size-4" />
+  </Button>
+{/snippet}
+
+{#snippet reactionButton(buttonProps: Record<string, unknown>)}
+  <Button
+    {...buttonProps}
+    variant="ghost"
+    bind:ref={reactionTooltipTrigger}
+    class={cn(
+      "aspect-square size-10 rounded-full p-0 transition-colors hover:text-primary md:size-auto md:p-2",
+      reactionPickerOpen ? "text-primary" : "text-muted-foreground"
+    )}
+  >
+    <SmilePlus class="!size-5 md:!size-4" />
+  </Button>
+{/snippet}
+
 <div class="mr-1 flex items-center">
-  <Tooltip.Root delayDuration={700}>
-    {#if !hideReply}
+  {#if live}
+    <Tooltip.Root delayDuration={700}>
+      {#if !hideReply}
+        <Tooltip.Trigger>
+          {#snippet child({ props })}
+            {@render replyButton(
+              mergeProps(props, { onclick: createNonPropagatingHandler(handlePressAddReply) })
+            )}
+          {/snippet}
+        </Tooltip.Trigger>
+      {/if}
+      {#if viewingInfinite}
+        <Tooltip.Portal to={document.body}> {@render replyContent()} </Tooltip.Portal>
+      {:else if !hideReply}
+        {@render replyContent()}
+      {/if}
+    </Tooltip.Root>
+    <Tooltip.Root delayDuration={700}>
       <Tooltip.Trigger>
-        {#snippet child({ props })}
-          <Button
-            {...mergeProps(props, {
-              onclick: createNonPropagatingHandler(handlePressAddReply),
-            })}
-            variant="ghost"
-            bind:ref={replyTooltipTrigger}
-            class="aspect-square size-10 rounded-full p-0 text-muted-foreground transition-colors hover:text-primary md:size-auto md:p-2"
+        {#snippet child({ props: tooltipProps })}
+          <MessageBoardPostReactionPicker
+            bind:open={reactionPickerOpen}
+            onEmojiClick={handleSubmitReaction}
           >
-            <MessageCircle class="!size-5 md:!size-4" />
-          </Button>
+            <Popover.Trigger>
+              {#snippet child({ props: popoverProps })}
+                {@render reactionButton(
+                  mergeProps(tooltipProps, popoverProps, {
+                    onclick: createNonPropagatingHandler(handlePressAddReaction),
+                  })
+                )}
+              {/snippet}
+            </Popover.Trigger>
+          </MessageBoardPostReactionPicker>
         {/snippet}
       </Tooltip.Trigger>
+      {#if viewingInfinite}
+        <Tooltip.Portal to={document.body}> {@render reactionContent()} </Tooltip.Portal>
+      {:else}
+        {@render reactionContent()}
+      {/if}
+    </Tooltip.Root>
+  {:else}
+    {#if !hideReply}
+      {@render replyButton({ tabindex: -1, "aria-hidden": true })}
     {/if}
-    {#if viewingInfinite}
-      <Tooltip.Portal to={document.body}> {@render replyContent()} </Tooltip.Portal>
-    {:else if !hideReply}
-      {@render replyContent()}
-    {/if}
-  </Tooltip.Root>
-  <Tooltip.Root delayDuration={700}>
-    <Tooltip.Trigger>
-      {#snippet child({ props: tooltipProps })}
-        <MessageBoardPostReactionPicker
-          bind:open={reactionPickerOpen}
-          onEmojiClick={handleSubmitReaction}
-        >
-          <Popover.Trigger>
-            {#snippet child({ props: popoverProps })}
-              <Button
-                {...mergeProps(tooltipProps, popoverProps, {
-                  onclick: createNonPropagatingHandler(handlePressAddReaction),
-                })}
-                variant="ghost"
-                bind:ref={reactionTooltipTrigger}
-                class={cn(
-                  "aspect-square size-10 rounded-full p-0 transition-colors hover:text-primary md:size-auto md:p-2",
-                  reactionPickerOpen ? "text-primary" : "text-muted-foreground"
-                )}
-              >
-                <SmilePlus class="!size-5 md:!size-4" />
-              </Button>
-            {/snippet}
-          </Popover.Trigger>
-        </MessageBoardPostReactionPicker>
-      {/snippet}
-    </Tooltip.Trigger>
-    {#if viewingInfinite}
-      <Tooltip.Portal to={document.body}> {@render reactionContent()} </Tooltip.Portal>
-    {:else}
-      {@render reactionContent()}
-    {/if}
-  </Tooltip.Root>
+    {@render reactionButton({ tabindex: -1, "aria-hidden": true })}
+  {/if}
 </div>
 
 {#snippet reactionContent()}

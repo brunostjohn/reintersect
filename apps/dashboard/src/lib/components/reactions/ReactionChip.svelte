@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ReactionActor } from "$lib/components/reactions/reactionActors";
-  import { cn, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
+  import { cn, mergeProps, Tooltip, useIsPhone } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
@@ -22,6 +22,7 @@
     onUnreact?: (emoji: string) => void;
     hideTooltipOnPhone?: boolean;
     tooltipTestId?: string;
+    live?: boolean;
   }
 
   interface ChipButtonProps {
@@ -37,14 +38,15 @@
     emoji,
     hideTooltipOnPhone = false,
     tooltipTestId,
+    live = true,
   }: Props = $props();
 
   const auth = useAuthContext();
-  const isPhone = new IsPhone();
+  const isPhone = useIsPhone();
   const isLizard = $derived(emoji === "🦎");
   const count = $derived(actors.length);
   const isReacted = $derived(actors.some((actor) => actor.userId === auth.userId));
-  const showTooltip = $derived(!(hideTooltipOnPhone && isPhone.current));
+  const showTooltip = $derived(live && !(hideTooltipOnPhone && isPhone.current));
   const reactionAriaLabel = $derived(
     `${isReacted ? "Remove" : "Add"} ${emoji} reaction. ${count} ${count === 1 ? "person has" : "people have"} reacted.`,
   );

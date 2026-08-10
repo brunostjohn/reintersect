@@ -1,21 +1,25 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import Copy from "@lucide/svelte/icons/copy";
+  import Link from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { contentToClipboardPayload, writeClipboardPayload } from "@reintersect/tiptap/svelte";
   import { DropdownContextMenu } from "@reintersect/ui";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
+  import { getMessagePermalink } from "$lib/sharing";
   import { standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
     content: JSONContent;
+    messageId: string;
+    personId: string;
     isOwnMessage: boolean;
     onEdit: () => void;
     onDelete: () => void;
   }
 
-  const { content, isOwnMessage, onEdit, onDelete }: Props = $props();
+  const { content, messageId, personId, isOwnMessage, onEdit, onDelete }: Props = $props();
 
   const invocation = DropdownContextMenu.useContextMenuInvocation();
   const messagePayload = $derived(
@@ -33,6 +37,12 @@
       handleCopyError(error);
     }
   };
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(
+      getMessagePermalink({ origin: window.location.origin, personId, messageId }),
+    );
+  };
 </script>
 
 <DropdownContextMenu.Content onCloseAutoFocus={(event) => event.preventDefault()} class="min-w-52">
@@ -43,6 +53,10 @@
       Copy text
     </DropdownContextMenu.Item>
   {/if}
+  <DropdownContextMenu.Item onSelect={handleCopyLink}>
+    <Link class="mr-2 size-4" />
+    Copy message link
+  </DropdownContextMenu.Item>
   {#if isOwnMessage}
     <DropdownContextMenu.Item onSelect={onEdit}>
       <Pencil class="mr-2 size-4" />
