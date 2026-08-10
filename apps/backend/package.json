@@ -132,7 +132,7 @@
     "@sentry/opentelemetry-node": "catalog:",
     "@sentry/profiling-node": "catalog:",
     "@simplewebauthn/server": "13.2.2",
-    "@standard-schema/spec": "^1.0.0",
+    "@standard-schema/spec": "catalog:",
     "@tiptap/core": "catalog:",
     "@tiptap/html": "catalog:",
     "@tiptap/pm": "catalog:",

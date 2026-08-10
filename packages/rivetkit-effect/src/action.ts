@@ -1,39 +1,24 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { YieldWrap } from "effect/Utils";
-import type { ActionContext, ActorContext } from "rivetkit";
 import { Effect } from "effect";
 import { ActorContextTag } from "#actor";
 
 export * from "#actor";
 
-export const getConn = <TState, TConnParams, TConnState, TVars, TInput>(
-  c: ActionContext<TState, TConnParams, TConnState, TVars, TInput, undefined>,
-) => Effect.succeed(c.conn);
+export const getConn = <TConn>(c: { readonly conn: TConn }) => Effect.succeed(c.conn);
 
-export function effect<
-  TState,
-  TConnParams,
-  TConnState,
-  TVars,
-  TInput,
-  AEff = void,
-  Args extends unknown[] = [],
->(
+export function effect<TContext extends object, AEff = void, Args extends unknown[] = []>(
   genFn: (
-    c: ActorContext<TState, TConnParams, TConnState, TVars, TInput, undefined>,
+    c: TContext,
     ...args: Args
   ) => Generator<YieldWrap<Effect.Effect<any, any, any>>, AEff, never>,
-): (
-  c: ActionContext<TState, TConnParams, TConnState, TVars, TInput, undefined>,
-  ...args: Args
-) => Promise<AEff> {
+): (c: TContext, ...args: Args) => Promise<AEff> {
   return (c, ...args) => {
     const gen = genFn(c, ...args);
     const eff = Effect.gen<YieldWrap<Effect.Effect<any, any, any>>, AEff>(() => gen);
 
-    // Provide ActorContext via Effect Context
-    const withContext = Effect.provideService(eff, ActorContextTag, c) as Effect.Effect<
+    const withContext = Effect.provideService(eff, ActorContextTag, c as any) as Effect.Effect<
       AEff,
       any,
       never

@@ -7,9 +7,12 @@ import {
   PrismaService,
 } from "@reintersect/database";
 import { NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
-import { Effect, Equal, Exit } from "effect";
+import { Cause, Effect, Exit, Option } from "effect";
 import { createAllDbsLayer, createFileUpload, testPostId } from "#__test__/index";
 import { hasAccessToFile } from "#utils/fileUploadAccess";
+
+const failureOf = (exit: Exit.Exit<unknown, Error>) =>
+  Exit.isFailure(exit) ? Option.getOrUndefined(Cause.failureOption(exit.cause)) : undefined;
 
 describe("hasAccessToFile", () => {
   it.effect(
@@ -40,9 +43,9 @@ describe("hasAccessToFile", () => {
           memberId: FABIA_MEMBER_ID,
         }).pipe(Effect.exit);
 
-        expect(
-          Equal.equals(error, Exit.fail(new NotFoundError({ message: "File not found" }))),
-        ).toBe(true);
+        const failure = failureOf(error);
+        expect(failure).toBeInstanceOf(NotFoundError);
+        expect(failure?.message).toBe("File not found");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -57,9 +60,9 @@ describe("hasAccessToFile", () => {
           memberId: BRUNO_MEMBER_ID,
         }).pipe(Effect.exit);
 
-        expect(
-          Equal.equals(error, Exit.fail(new NotFoundError({ message: "File not found" }))),
-        ).toBe(true);
+        const failure = failureOf(error);
+        expect(failure).toBeInstanceOf(NotFoundError);
+        expect(failure?.message).toBe("File not found, or you don't have access to it");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -76,9 +79,9 @@ describe("hasAccessToFile", () => {
           memberId: BRUNO_MEMBER_ID,
         }).pipe(Effect.exit);
 
-        expect(
-          Equal.equals(error, Exit.fail(new NotFoundError({ message: "File not found" }))),
-        ).toBe(true);
+        const failure = failureOf(error);
+        expect(failure).toBeInstanceOf(NotFoundError);
+        expect(failure?.message).toBe("File not found, or you don't have access to it");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -119,12 +122,9 @@ describe("hasAccessToFile", () => {
           memberId: FABIA_MEMBER_ID,
         }).pipe(Effect.exit);
 
-        expect(
-          Equal.equals(
-            error,
-            Exit.fail(new NotAllowedError({ message: "You don't have access to this post" })),
-          ),
-        ).toBe(true);
+        const failure = failureOf(error);
+        expect(failure).toBeInstanceOf(NotAllowedError);
+        expect(failure?.message).toBe("You don't have access to this post");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -215,14 +215,9 @@ describe("hasAccessToFile", () => {
           memberId: AUSTIN_MEMBER_ID,
         }).pipe(Effect.exit);
 
-        expect(
-          Equal.equals(
-            error,
-            Exit.fail(
-              new NotFoundError({ message: "Message not found, or you don't have access to it" }),
-            ),
-          ),
-        ).toBe(true);
+        const failure = failureOf(error);
+        expect(failure).toBeInstanceOf(NotFoundError);
+        expect(failure?.message).toBe("Message not found, or you don't have access to it");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

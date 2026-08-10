@@ -24,6 +24,7 @@ export class ScrollCalm {
 
       const pending = {
         frame: 0,
+        lastFastTime: 0,
         lastTime: performance.now(),
         lastTop: element.scrollTop,
         scrolling: false,
@@ -53,9 +54,15 @@ export class ScrollCalm {
           });
         }, CALM_AFTER_MS);
 
-        if (velocity < CALM_VELOCITY_PX_PER_MS) return;
+        if (velocity >= CALM_VELOCITY_PX_PER_MS) {
+          pending.lastFastTime = now;
+          this.#calm = false;
+          return;
+        }
 
-        this.#calm = false;
+        if (!this.#calm && now - pending.lastFastTime >= CALM_AFTER_MS) {
+          this.#calm = true;
+        }
       };
 
       const scrollTarget =

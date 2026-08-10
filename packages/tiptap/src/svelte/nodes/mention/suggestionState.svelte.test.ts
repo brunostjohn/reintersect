@@ -36,6 +36,32 @@ describe("MentionSuggestionState", () => {
     expect(state.handleKeyDown({ key: "Escape" } as KeyboardEvent, [null], select)).toBe(false);
   });
 
+  it("keeps the highlighted item when refreshed results still contain it", () => {
+    const state = new MentionSuggestionState();
+    const people = Array.from({ length: 4 }, (_, index) => ({
+      id: `member-${index}`,
+      type: "person" as const,
+      text: `Person ${index}`,
+    }));
+
+    state.resetResults(people);
+    state.moveBy(2);
+    state.resetResults([...people].reverse());
+
+    expect(state.items[state.activeIndex]?.id).toBe("member-2");
+  });
+
+  it("falls back to the first item when the highlighted item is filtered out", () => {
+    const state = new MentionSuggestionState();
+    const circle = { id: "circle-1", type: "circle" as const, text: "Frens" };
+
+    state.resetResults([person, circle]);
+    state.moveBy(1);
+    state.resetResults([person]);
+
+    expect(state.activeIndex).toBe(0);
+  });
+
   it("aborts stale searches before they can replace results", async () => {
     vi.useFakeTimers();
     const state = new MentionSuggestionState();

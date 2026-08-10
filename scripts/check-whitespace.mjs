@@ -9,6 +9,7 @@ const isGuard = (line) => /^\s*if \(.*\) (return|continue|break|throw)\b[^;]*;\s
 const isDeclarationOpen = (line) => /^\s*(export\s+)?(const|let)\s[^;]*=[^;]*[({[]\s*$/.test(line);
 
 const importEnd = (line) => /["'][^"']*["'];?\s*$/.test(line);
+const importBlockEnd = (line) => /\bfrom\s+["'][^"']*["'];?\s*$/.test(line);
 
 function lastImportLine(lines) {
   let last = -1;
@@ -16,7 +17,7 @@ function lastImportLine(lines) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (inImport) {
-      if (importEnd(line)) {
+      if (importBlockEnd(line)) {
         last = i;
         inImport = false;
       }
@@ -92,7 +93,7 @@ function checkFile(path) {
 
   for (let i = 0; i < lines.length; i++) {
     if (!isDeclarationOpen(lines[i])) continue;
-    const indent = lines[i].match(/^\s*/)[0];
+    const [indent] = lines[i].match(/^\s*/) ?? [""];
     const closerPattern = new RegExp(`^${indent}[)\\]}]+[;,]?\\s*$`);
     let closer = -1;
     let unsafe = false;

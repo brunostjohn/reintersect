@@ -10,7 +10,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Duration, Effect, Layer, ManagedRuntime, Option } from "effect";
+import { Duration, Effect, Layer, ManagedRuntime, Option, Schedule } from "effect";
 import { shortId } from "$e2e/fixtures/shortId";
 import { loginAs } from "$e2e/fixtures/users";
 
@@ -31,29 +31,40 @@ const DEFAULT_TRIAL_DAYS = 30;
 
 const TestRuntime = ManagedRuntime.make(TestLayer);
 
+const isDeadlock = (error: unknown) =>
+  error instanceof Error && /deadlock detected/i.test(error.message);
+
+const CONTENDED_DELETE_RETRY = Schedule.jittered(
+  Schedule.compose(Schedule.exponential(Duration.millis(50)), Schedule.recurs(5)),
+);
+
 const deleteTestUser = Effect.fn("deleteTestUser")(function* (userId: string) {
   const db = yield* PrismaService;
 
-  yield* db.$transaction(
-    Effect.gen(function* () {
-      yield* db.notification.deleteMany({ where: { member: { userId } } });
-      yield* db.memberFavourite.deleteMany({ where: { owner: { userId } } });
-      yield* db.memberChatMessageReaction.deleteMany({ where: { member: { userId } } });
-      yield* db.memberChatConversation.deleteMany({
-        where: { OR: [{ fromMember: { userId } }, { toMember: { userId } }] },
-      });
-      yield* db.memberChatMessage.deleteMany({
-        where: { OR: [{ fromMember: { userId } }, { toMember: { userId } }] },
-      });
-      yield* db.user.delete({ where: { id: userId } });
-    }),
-  );
+  yield* db
+    .$transaction(
+      Effect.gen(function* () {
+        yield* db.notification.deleteMany({ where: { member: { userId } } });
+        yield* db.memberFavourite.deleteMany({ where: { owner: { userId } } });
+        yield* db.memberChatMessageReaction.deleteMany({ where: { member: { userId } } });
+        yield* db.memberChatMessage.deleteMany({
+          where: { OR: [{ fromMember: { userId } }, { toMember: { userId } }] },
+        });
+        yield* db.memberChatConversation.deleteMany({
+          where: { OR: [{ fromMember: { userId } }, { toMember: { userId } }] },
+        });
+        yield* db.user.delete({ where: { id: userId } });
+      }),
+    )
+    .pipe(Effect.retry({ while: isDeadlock, schedule: CONTENDED_DELETE_RETRY }));
 });
 
 const deleteTestWorkspace = Effect.fn("deleteTestWorkspace")(function* (organizationId: string) {
   const db = yield* PrismaService;
 
-  yield* db.organization.delete({ where: { id: organizationId } });
+  yield* db.organization
+    .delete({ where: { id: organizationId } })
+    .pipe(Effect.retry({ while: isDeadlock, schedule: CONTENDED_DELETE_RETRY }));
 });
 
 interface CreateTestUserOptions {
@@ -195,6 +206,7 @@ export const getTestUser = async (browser: Browser) => {
 export const getDownloadLinkShareIds = async () =>
   Effect.gen(function* () {
     const redis = yield* RedisClientService;
+
     const keys = yield* Effect.promise(() =>
       redis.getConnection.keys("reintersect::{downloadLink}::*"),
     );
@@ -222,6 +234,7 @@ export const markWorkspaceStripeSubscriptionActive = async (organizationId: stri
   Effect.gen(function* () {
     const db = yield* PrismaService;
     const redis = yield* RedisClientService;
+
     const now = new Date();
     const periodEnd = new Date(now.getTime() + Duration.toMillis(Duration.days(365)));
 

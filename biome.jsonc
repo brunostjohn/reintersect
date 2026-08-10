@@ -188,7 +188,8 @@
         "config/**",
         "turbo/**",
         "**/scripts/**",
-        "!**/Intercom.svelte"
+        "!**/Intercom.svelte",
+        "!packages/zero-virtual/**"
       ],
       "plugins": [
         "./lints/use-absolute-imports.grit",
@@ -294,6 +295,29 @@
       "includes": ["**/onboarding/OrganisationForm.svelte", "**/data-table/flex-render.svelte"],
       "formatter": {
         "enabled": false
+      }
+    },
+    {
+      "includes": ["packages/zero-virtual/**"],
+      "formatter": {
+        "enabled": false
+      },
+      "assist": {
+        "enabled": false
+      },
+      "linter": {
+        "rules": {
+          "complexity": {
+            "useSimplifiedLogicExpression": "off"
+          },
+          "nursery": {
+            "useImportsFirst": "off"
+          },
+          "style": {
+            "noNestedTernary": "off",
+            "useDestructuring": "off"
+          }
+        }
       }
     },
     {

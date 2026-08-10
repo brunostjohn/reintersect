@@ -45,9 +45,10 @@
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
     const createdAt = Date.now();
+    const content = trimJsonContent(tiptap.getJSON());
     const { server } = z.mutate(
       mutators.comment.create({
-        content: trimJsonContent(tiptap.getJSON()),
+        content,
         postId: post.id,
         id: createId(),
         createdAt,
@@ -59,6 +60,7 @@
     void server.then((result) => {
       if (result.type === "error") {
         standardErrorHandler("Failed to send reply", result.error);
+        if (!getDocStatus(tiptap.editor.state.doc).ready) tiptap.setContent(content);
       }
     });
 

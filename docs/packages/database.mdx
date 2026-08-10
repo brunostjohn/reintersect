@@ -63,6 +63,16 @@ direct database workflows. Conversation operations serialize through the lexicog
 member ID in the pair; every writer and backfill touching conversation counters must use that same
 selector before reading or writing the counters.
 
+Event backfills and their verification live in `packages/database/scripts` and are wired as
+`db:backfill:events` (derive post/feed events, materialize `eventCount`/`postCount`/
+`messageCount`) and `db:verify:events` (recount against row-level truth; non-zero exit on any
+mismatch). Both require `DATABASE_URL`, are safe to rerun (`skipDuplicates` inserts, absolute
+counter overwrites), and are offline-window-only: the materializers take unserialized `count(*)`
+snapshots and `materializeConversationCounts` holds `FOR UPDATE` on the pair-lock member row,
+which conflicts with the `FOR KEY SHARE` locks every unrelated insert referencing that member
+takes for its foreign-key checks. The deployment ordering lives in
+`/operations/release-runbook`.
+
 Keep browser-compatible Zero query and client helpers on `@reintersect/database/zero/internals`.
 Server-only query execution (`executePostgresQuery` and `ZQLDatabase`) belongs to
 `@reintersect/database/zero/server`; re-exporting it from the client internals entrypoint pulls
@@ -73,3 +83,14 @@ Zero's server SQL compiler into source-consuming browser applications.
 - Migrations are part of the product contract. Do not edit applied migrations casually.
 - Zero and Drizzle generated files must be kept in sync with Prisma schema changes.
 - E2E uses Docker Postgres. Unit tests use PGlite snapshots.
+- `comment.markManyAsRead` advances watermarks and inserts subscriber rows without taking the
+  post row lock the rest of the comment family serializes on. Two accepted consequences to
+  recognize in incident reports: an AB-BA deadlock is possible against `comment.delete`'s
+  subscriber cascade (one transaction aborts and retries), and its unlocked check-then-insert can
+  race `comment.create`'s auto-subscribe into a unique violation on
+  `PostSubscriber`/`ThreadSubscriber` that wedges that mutation until the duplicate row is
+  repaired by hand.
+- `lockConversationPair` serializes DM mutations by updating the pair-min `member` row, so every
+  DM send/read/reaction writes a heap tuple, WAL, and a logical-replication update for one of the
+  most widely synced rows in the org, and all of one member's conversations serialize on that
+  single row. If DM-send latency or CVR-flush storms resurface, this is the first place to look.

@@ -24,10 +24,18 @@ reviews — and the repo is source-first, so the package needs no build step.
 - `reconcileRows()` pre-render empty-page recovery.
 - One-anchor-move-per-frame paging cooldown with a velocity-gated (`gestureBusy`)
   deferral.
-- `#setScrollTop` readback that clears the programmatic-scroll flag on clamped writes.
+- `#setScrollTop` readback that clears the programmatic-scroll flag on clamped writes —
+  unless an earlier programmatic write's scroll event is still in flight
+  (`#expectedScrollOffset` set), so a same-task clamped follow-up write cannot
+  reclassify that pending event as a user scroll.
 - `nearEdgeFraction` edge paging (default 0.3 — trigger ~70% through the window, both
   directions) with viewport-centered re-anchors.
-- `initialAnchor: 'end'` with `endPagingState` and pending end-scroll retry.
+- `initialAnchor: 'end'` with `endPagingState` and pending end-scroll retry. Landings
+  and re-asserts fire on incomplete (client-cache) windows in the same pre-paint
+  commit: the first painted frame is already bottomed, and every measurement burst
+  during the server round trip (heavy rows, images) is re-pinned in its own commit
+  instead of drifting the viewport off the bottom. A no-op write only disarms the pin
+  once the window is complete; a user scroll disarms it at any time.
 - Warm-anchor freeze-and-adopt (`getQueryInputs().warmAnchor`) so the next window's
   queries can be pre-materialized hash-identically.
 - Page-size clamp to `window.innerHeight` so an unconstrained measurement can never
@@ -102,6 +110,16 @@ the source. Thirty tests run unmodified; five are consciously adapted where the
 divergences changed behavior (paging thresholds and centered re-anchor targets, plus
 scoped fake timers to drive the paging cooldown deterministically). Keep that split —
 an adaptation is a documented behavioral divergence, not a fixture to silence.
+
+## Formatting and lint policy
+
+The vendored tree keeps upstream formatting (single quotes, tight object braces) so
+`src/core` stays diffable against the upstream tag. A `biome.jsonc` override for
+`packages/zero-virtual/**` disables the formatter, import organizing, the repo policy
+Grit plugins, and the style rules upstream idiom trips
+(`useSimplifiedLogicExpression`, `useImportsFirst`, `noNestedTernary`,
+`useDestructuring`). Do not reformat these files to repo style, and do not accept
+reviewdog formatting suggestions on them.
 
 ## Syncing upstream
 

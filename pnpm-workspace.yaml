@@ -500,6 +500,8 @@ overrides:
   better-call: 'catalog:'
   effect: 'catalog:'
   elysia: 'catalog:'
+  sveltekit-superforms>typebox: 1.1.38
+  'ws@^8.21.0': 8.21.1
   unplugin: 3.0.0-beta.3
   # '@types/react': 'catalog:react-native'
 

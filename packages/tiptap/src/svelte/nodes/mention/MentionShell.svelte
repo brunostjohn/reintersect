@@ -123,8 +123,6 @@
     >
       <CircleHelp class="size-3" aria-hidden="true" />
     </span>
-  {:else}
-    <span class="size-3 shrink-0" aria-hidden="true"></span>
   {/if}
 {/snippet}
 

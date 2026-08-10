@@ -210,7 +210,7 @@
         initialAnchor="end"
         count={conversationQuery.current?.messageCount || undefined}
         minPageSize={DM_MESSAGES_PAGE_SIZE}
-        itemSize={64}
+        itemSize={140}
         class="spacer-tiles-dm"
       >
         {#snippet children(message, index, olderMessage, newerMessage)}

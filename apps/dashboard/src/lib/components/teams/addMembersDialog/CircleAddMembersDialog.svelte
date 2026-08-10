@@ -8,7 +8,7 @@
   import { SvelteMap } from "svelte/reactivity";
   import { addMembersDialogState } from "$lib/components/teams/addMembersDialogState.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { standardErrorHandlerFactory } from "$lib/utils";
   import ExistingMembersList from "./ExistingMembersList.svelte";
   import MemberSearchInput from "./MemberSearchInput.svelte";
 
@@ -95,12 +95,23 @@
     const { client, server } = z.mutate(
       mutators.teamMember.batchAdd({ slug, members, createdAt: Date.now() }),
     );
-    server.catch(standardErrorHandlerFactory("Failed to add members"));
+    const reportFailure = standardErrorHandlerFactory("Failed to add members");
 
-    try {
-      await client;
-    } catch (error) {
-      standardErrorHandler("Failed to add members", error);
+    server.then((result) => {
+      if (result.type === "error") reportFailure(result.error);
+    }, reportFailure);
+
+    const clientResult = await client.then(
+      (result) => result,
+      (error) => ({ type: "error", error }) as const,
+    );
+
+    isPending = false;
+
+    if (clientResult.type === "error") {
+      reportFailure(clientResult.error);
+
+      return;
     }
 
     handleOpenChange(false);

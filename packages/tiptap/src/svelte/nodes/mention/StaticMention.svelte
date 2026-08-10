@@ -63,7 +63,5 @@
     <span class="flex size-3 shrink-0 items-center justify-center text-muted-foreground">
       <CircleHelp class="size-3" aria-hidden="true" />
     </span>
-  {:else}
-    <span class="size-3 shrink-0" aria-hidden="true"></span>
   {/if}
 </span>

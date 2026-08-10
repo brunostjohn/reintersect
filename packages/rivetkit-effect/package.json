@@ -35,8 +35,6 @@
     "@standard-schema/spec": "catalog:"
   },
   "devDependencies": {
-    "@hono/node-server": "^1.14.0",
-    "@hono/node-ws": "^1.1.0",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@vitest/coverage-v8": "catalog:",

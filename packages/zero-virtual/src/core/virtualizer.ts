@@ -1184,7 +1184,9 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
     this.#programmaticScroll = true;
     scroller.scrollTop = top;
     if (scroller.scrollTop === before) {
-      this.#programmaticScroll = false;
+      if (this.#expectedScrollOffset === null) {
+        this.#programmaticScroll = false;
+      }
       return false;
     }
     // The clamped post-write position is what the async scroll event will
@@ -1796,6 +1798,8 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
       this.#warnOnListContextIdentityChurn();
       this.#anchorKey = null;
       this.#anchorSuppressed = true;
+      this.#ledgerSeeded = false;
+      this.#resetBanks();
     }
 
     if (eff) {
@@ -1865,7 +1869,7 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
     const el = this.#el;
     if (!el) return;
     const rows = this.#rows;
-    if (rows.rowsEmpty || !rows.complete) return;
+    if (rows.rowsEmpty) return;
     this.#flushHold();
     const scroller = this.#scroller(el);
     // Re-base anchoring on the landed bottom: the write is programmatic, so
@@ -1875,10 +1879,17 @@ export class ZeroVirtualizer<TListContextParams, TRow, TStartRow> {
     // the position — the bottom keeps receding as landed rows measure taller
     // than their estimates — and disarm once a commit finds it stable (a
     // user scroll also disarms, in #onScrollOffset).
+    // Fires on incomplete (client-cache) windows too: the write runs in
+    // afterDOMUpdate, pre-paint, so the first painted frame is already
+    // bottomed, and every measurement burst afterwards (heavy rows and
+    // images landing during the server round trip) is re-pinned in its own
+    // commit instead of drifting the viewport off the bottom. A no-op write
+    // only disarms once the window is complete — before that, quiet commits
+    // keep the pin armed for the growth still coming.
     if (this.#setScrollTop(scroller.scrollHeight)) {
       this.#anchorKey = null;
       this.#refreshAnchor();
-    } else {
+    } else if (rows.complete) {
       this.#pendingEndScroll = false;
     }
   }

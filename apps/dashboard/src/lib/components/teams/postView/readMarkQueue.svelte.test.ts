@@ -219,6 +219,52 @@ describe("ReadMarkQueue", () => {
     cleanup();
   });
 
+  it("splits an over-cap batch into schema-sized mutations", () => {
+    const { cleanup, queue } = createQueue();
+
+    for (const step of Array.from({ length: 250 }, (_, index) => index)) {
+      queue.report({ id: `sub-${step}`, createdAt: step, repliesToId: `thread-${step}` });
+    }
+    queue.report({ id: "reply-1", createdAt: 500, repliesToId: null });
+    queue.flush();
+
+    expect(mocks.markManyAsRead).toHaveBeenCalledTimes(2);
+    const first = flushedArgs(0);
+    const second = flushedArgs(1);
+    expect(first.threads).toHaveLength(200);
+    expect(first.post?.seenReplyId).toBe("reply-1");
+    expect(second.threads).toHaveLength(50);
+    expect(second.post).toBeUndefined();
+    const commentIds = new Set(
+      [...first.threads, ...second.threads].map(({ commentId }) => commentId),
+    );
+    expect(commentIds.size).toBe(250);
+    cleanup();
+  });
+
+  it("schedules one retry flush for a restored batch and does not hot-loop", async () => {
+    mocks.mutate.mockReturnValue({
+      client: Promise.resolve({ type: "success" }),
+      server: Promise.resolve({ type: "error", error: { type: "zero", message: "Offline" } }),
+    });
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null });
+    vi.advanceTimersByTime(1000);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(mocks.markManyAsRead).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(1000);
+    expect(mocks.markManyAsRead).toHaveBeenCalledTimes(2);
+
+    await Promise.resolve();
+    await Promise.resolve();
+    vi.advanceTimersByTime(60_000);
+    expect(mocks.markManyAsRead).toHaveBeenCalledTimes(2);
+    cleanup();
+  });
+
   it("no-ops when flushing with nothing pending", () => {
     const { cleanup, queue } = createQueue();
 

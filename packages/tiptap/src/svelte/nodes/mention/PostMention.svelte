@@ -33,7 +33,7 @@
       ? getInitialConversationEventPageQuery({ postId: id, teamId: post.teamId })
       : undefined,
   }));
-  const circleEmoji = $derived(emoji ?? post?.team?.emoji ?? "#");
+  const circleEmoji = $derived(post?.team?.emoji ?? emoji ?? "#");
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
   const authorName = $derived(
     [post?.author?.user?.firstName, post?.author?.user?.lastName]

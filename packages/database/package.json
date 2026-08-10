@@ -83,6 +83,8 @@
     "codegen": "pnpm run db:generate",
     "db:connect:dev": "basti connect database-dev",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
+    "db:backfill:events": "bun scripts/backfill-post-events.ts && bun scripts/backfill-team-feed-events.ts && bun scripts/backfill-conversation-counts.ts",
+    "db:verify:events": "bun scripts/verify-event-backfill.ts",
     "db:format": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma format",
     "db:generate": "cross-env DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma generate",
     "db:migrate": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma migrate dev",

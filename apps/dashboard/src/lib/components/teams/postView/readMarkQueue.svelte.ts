@@ -11,6 +11,7 @@ const READ_MARK_QUEUE_CTX_KEY = "readMarkQueue";
 
 const FLUSH_DEBOUNCE_MS = 1000;
 const FLUSH_MAX_WAIT_MS = 5000;
+const THREADS_PER_MUTATION = 200;
 
 interface PendingWatermark {
   seenId: string;
@@ -38,6 +39,7 @@ class ReadMarkQueue {
   #post: PendingWatermark | null = null;
   readonly #threads = new Map<string, PendingWatermark>();
   #firstPendingAt: number | null = null;
+  #failedFlushes = 0;
 
   constructor(getPostId: () => string) {
     this.#getPostId = getPostId;
@@ -88,21 +90,35 @@ class ReadMarkQueue {
   flush() {
     if (this.#pendingPostId === null) return;
 
-    const pending = {
-      postId: this.#pendingPostId,
-      post: this.#post,
-      threads: new Map(this.#threads),
-    } satisfies PendingReadMarks;
-    const threads = [...pending.threads].map(([commentId, seen]) => ({
-      commentId,
-      seenSubreplyId: seen.seenId,
-      subscriberId: createId(),
-    }));
+    const postId = this.#pendingPostId;
+    const post = this.#post;
+    const threadEntries = [...this.#threads];
 
     this.#pendingPostId = null;
     this.#post = null;
     this.#threads.clear();
     this.#firstPendingAt = null;
+
+    const chunkCount = Math.max(1, Math.ceil(threadEntries.length / THREADS_PER_MUTATION));
+    const chunks = Array.from({ length: chunkCount }, (_, index) =>
+      threadEntries.slice(index * THREADS_PER_MUTATION, (index + 1) * THREADS_PER_MUTATION),
+    );
+
+    for (const [index, chunk] of chunks.entries()) {
+      this.#sendBatch({
+        postId,
+        post: index === 0 ? post : null,
+        threads: new Map(chunk),
+      });
+    }
+  }
+
+  #sendBatch(pending: PendingReadMarks) {
+    const threads = [...pending.threads].map(([commentId, seen]) => ({
+      commentId,
+      seenSubreplyId: seen.seenId,
+      subscriberId: createId(),
+    }));
 
     const { server } = this.#z.mutate(
       mutators.comment.markManyAsRead({
@@ -115,10 +131,17 @@ class ReadMarkQueue {
     );
 
     const restoreFailedBatch = (result: MutatorResultDetails) => {
-      if (result.type === "error") this.#restore(pending);
+      if (result.type === "error") this.#restoreForRetry(pending);
+      else this.#failedFlushes = 0;
     };
 
-    void server.then(restoreFailedBatch, () => this.#restore(pending));
+    void server.then(restoreFailedBatch, () => this.#restoreForRetry(pending));
+  }
+
+  #restoreForRetry(pending: PendingReadMarks) {
+    this.#failedFlushes += 1;
+    this.#restore(pending);
+    if (this.#failedFlushes === 1) this.#debouncedFlush();
   }
 }
 

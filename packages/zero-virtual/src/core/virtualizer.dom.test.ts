@@ -1330,6 +1330,79 @@ describe('measured-height ledger', () => {
   });
 });
 
+describe('end-anchored mount', () => {
+  test('the initial landing fires on an incomplete window and paints bottomed', () => {
+    useCooldownTimers();
+    let complete = false;
+    const h = harness({
+      rowCount: 300,
+      options: {count: 300, initialAnchor: 'end'},
+      answer: (inputs, defaultAnswer) => {
+        const full = defaultAnswer(inputs);
+        return complete ? full : {...full, complete: false};
+      },
+    });
+    for (let i = 0; i < 300; i++) h.setRowHeight(`r${i}`, 50);
+
+    // First commit: rows land from the (incomplete) client cache. The
+    // landing must fire in the same commit — the write happens pre-paint in
+    // afterDOMUpdate — so the first painted frame is already bottomed
+    // instead of parked on the top spacer awaiting the server round trip.
+    h.tick();
+    expect(h.scroller.scrollTop).toBeGreaterThan(0);
+
+    complete = true;
+    h.settle();
+    expect(h.scroller.scrollTop).toBe(h.scroller.scrollHeight - 400);
+  });
+
+  test('measurement growth during the incomplete window stays pinned to the bottom', () => {
+    useCooldownTimers();
+    let complete = false;
+    const h = harness({
+      rowCount: 300,
+      options: {count: 300, initialAnchor: 'end'},
+      answer: (inputs, defaultAnswer) => {
+        const full = defaultAnswer(inputs);
+        return complete ? full : {...full, complete: false};
+      },
+    });
+    for (let i = 0; i < 300; i++) h.setRowHeight(`r${i}`, 50);
+
+    h.tick();
+    const atBottom = () =>
+      h.scroller.scrollTop >= h.scroller.scrollHeight - 400 - 1;
+    expect(atBottom()).toBe(true);
+
+    // Heavy rows measure while the server round trip is still in flight -
+    // an image landing grows a visible row far past the stick slack. The
+    // armed end anchor must re-pin the bottom in the very next commit.
+    for (const px of [450, 700]) {
+      h.setRowHeight('r299', px);
+      h.tick();
+      expect(atBottom()).toBe(true);
+    }
+
+    // Quiet commits before completeness must NOT disarm the pin: growth can
+    // resume, and the next burst still needs re-pinning.
+    h.tick();
+    h.setRowHeight('r298', 500);
+    h.tick();
+    expect(atBottom()).toBe(true);
+
+    complete = true;
+    h.settle();
+    expect(atBottom()).toBe(true);
+
+    // Once a complete-window write no-ops, the pin is disarmed: the user
+    // owns the position again.
+    h.userScroll(h.scroller.scrollTop - 2000);
+    const parked = h.scroller.scrollTop;
+    h.tick();
+    expect(h.scroller.scrollTop).toBe(parked);
+  });
+});
+
 describe('ledger persistence', () => {
   test('a restored ledger reproduces exact geometry with no scroll write', () => {
     useCooldownTimers();
@@ -1420,6 +1493,72 @@ describe('ledger persistence', () => {
     expect(restored.core.getSnapshot().items[0].index).toBe(0);
     expect(restored.rowTop('r0')).toBe(0);
     expect(restored.rowTop('r2')).toBe(180);
+  });
+
+  test('a list-context change after a seeded restore drops the stale banks', () => {
+    useCooldownTimers();
+    const states: ScrollHistoryState<TestRow>[] = [];
+    const h = harness({
+      rowCount: 500,
+      options: {count: 500, onScrollStateChange: state => states.push(state)},
+    });
+    for (let i = 0; i < 500; i++) h.setRowHeight(`r${i}`, 50);
+    h.settle();
+    h.userScroll(4600);
+    h.settle();
+    h.userScroll(2500);
+    h.settle();
+    h.tick();
+    vi.advanceTimersByTime(300);
+    const saved = states.at(-1);
+    expect(saved?.ledger?.after.length).toBeGreaterThan(0);
+    h.destroy();
+
+    // Restore seeds the banks; the first setRows consumes the seeded flag
+    // during render and afterDOMUpdate re-seeds it — the race under test.
+    let ctx2Loading = false;
+    const restored = harness({
+      rowCount: 500,
+      options: {count: 500, scrollState: saved},
+      answer: (inputs, defaultAnswer) => {
+        if (ctx2Loading) {
+          ctx2Loading = false;
+          return assembleRows<TestRow, TestRow>(inputs, {
+            singleRow: undefined,
+            singleComplete: false,
+            mainRows: [],
+            mainComplete: false,
+            afterRows: undefined,
+            afterComplete: false,
+          });
+        }
+        return defaultAnswer(inputs);
+      },
+    });
+    for (let i = 0; i < 500; i++) restored.setRowHeight(`r${i}`, 50);
+    restored.tick();
+
+    // Sort/filter change: the saved state is keyed to the old context, so the
+    // reset path must drop the seeded banks instead of letting the re-armed
+    // flag carry them into the new context through the loading round trip.
+    restored.core.setOptions({
+      estimateSize: () => 20,
+      getRowKey: (row: {id: string}) => row.id,
+      listContextParams: 'ctx2',
+      anchoring: 'native',
+      minPageSize: 100,
+      observeElementRect: () => () => {},
+      observeElementOffset: () => () => {},
+      count: 500,
+      scrollState: saved,
+    });
+    ctx2Loading = true;
+    restored.tick();
+    restored.tick();
+
+    const snapshot = restored.core.getSnapshot();
+    expect(snapshot.items[0]?.index).toBe(0);
+    expect(snapshot.spaceAfter).toBe((500 - snapshot.items.length) * 20);
   });
 });
 

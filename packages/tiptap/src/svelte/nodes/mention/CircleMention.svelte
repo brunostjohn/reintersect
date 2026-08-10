@@ -23,7 +23,7 @@
 
   const circleQuery = useZeroQuery(() => queries.circles.byId({ circleId: id }));
   const circle = $derived(circleQuery.current);
-  const circleEmoji = $derived(emoji ?? circle?.emoji ?? "#");
+  const circleEmoji = $derived(circle?.emoji ?? emoji ?? "#");
   const status = $derived.by<MentionStatus>(() => {
     if (circleQuery.error) return "error";
     if (circleQuery.notFound) return "unavailable";

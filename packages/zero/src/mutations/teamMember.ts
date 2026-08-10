@@ -343,10 +343,12 @@ export const teamMemberClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
+      const now = yield* Clock.currentTimeMillis;
+
       yield* tx.mutate.teamMember.update({
         id: teamMember.id,
         subscribed: true,
-        updatedAt: Date.now(),
+        updatedAt: now,
       });
     }),
   ),
@@ -376,10 +378,12 @@ export const teamMemberClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
+      const now = yield* Clock.currentTimeMillis;
+
       yield* tx.mutate.teamMember.update({
         id: teamMember.id,
         subscribed: false,
-        updatedAt: Date.now(),
+        updatedAt: now,
       });
     }),
   ),

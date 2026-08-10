@@ -70,8 +70,13 @@ export class MentionSuggestionState {
   }
 
   resetResults(items: MentionSuggestionItem[]) {
+    const active = this.items[this.activeIndex];
+    const preserved = active
+      ? items.findIndex((item) => item.type === active.type && item.id === active.id)
+      : -1;
+
     this.items = items;
-    this.activeIndex = 0;
+    this.activeIndex = preserved < 0 ? 0 : preserved;
     this.loading = false;
   }
 

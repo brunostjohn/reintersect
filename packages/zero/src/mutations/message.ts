@@ -37,26 +37,32 @@ export const messageClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      yield* tx
-        .run(isMemberFull(ctx)(builder.member).one())
-        .pipe(Effect.andThen(Option.fromNullable));
+      const assertParticipantsAllowed = Effect.gen(function* () {
+        yield* tx
+          .run(isMemberFull(ctx)(builder.member).one())
+          .pipe(Effect.andThen(Option.fromNullable));
 
-      const recipient = yield* tx
-        .run(
-          builder.member
-            .where("id", "=", toMemberId)
-            .where("organizationId", "=", ctx.orgId)
-            .whereExists("user", hasName)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-      if (recipient.deactivated) {
-        return yield* new NotAllowedException({
-          message: "You are not allowed to message this member",
-        });
-      }
+        const recipient = yield* tx
+          .run(
+            builder.member
+              .where("id", "=", toMemberId)
+              .where("organizationId", "=", ctx.orgId)
+              .whereExists("user", hasName)
+              .one(),
+          )
+          .pipe(Effect.andThen(Option.fromNullable));
+        if (recipient.deactivated) {
+          return yield* new NotAllowedException({
+            message: "You are not allowed to message this member",
+          });
+        }
+      });
+
+      yield* assertParticipantsAllowed;
 
       yield* lockConversationPair({ fromMemberId: ctx.memberId, toMemberId });
+
+      yield* assertParticipantsAllowed;
 
       const newestMessage = yield* tx
         .run(

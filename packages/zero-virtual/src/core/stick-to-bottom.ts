@@ -85,10 +85,40 @@ export function createStickToBottom(
       if (!scroller || !content) return;
       attached = {scroller, content};
 
+      let lastScrollTop = -1;
+      const distance = () =>
+        scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+      // Stuckness changes only on USER movement: a scroll event can unstick
+      // solely when scrollTop decreased (the user went up — leaving the
+      // bottom cannot increase scrollTop). While stuck, an event that finds
+      // the bottom far away without a decrease means content grew between
+      // the event's dispatch and delivery (an image landing) — the user
+      // never left, so take the bottom back instead of unsticking. Without
+      // the decrease test, every growth burst larger than the slack
+      // misclassifies as the user leaving, repins stop, and the viewport
+      // drifts off the bottom exactly while a conversation streams in.
+      // Latching stays strict (an event must find the bottom within the
+      // slack): looser growth-tolerant latches ride the bottom during the
+      // mount's progressive row promotion, visibly crawling the viewport
+      // down the list.
       const measure = () => {
-        stuck =
-          scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <=
-          slack;
+        if (stuck) {
+          if (distance() > slack) {
+            if (scroller.scrollTop < lastScrollTop) {
+              stuck = false;
+            } else {
+              scroller.scrollTop = scroller.scrollHeight;
+            }
+          }
+          // Within the slack, stay stuck regardless of scrollTop movement: a
+          // content SHRINK (spacers re-pricing as real heights land) clamps
+          // scrollTop down to the new bottom — a decrease no user performed.
+          // Reading that clamp as the user leaving unsticks the pin exactly
+          // mid-mount, and the next image load then drifts unpinned.
+        } else {
+          stuck = distance() <= slack;
+        }
+        lastScrollTop = scroller.scrollTop;
       };
       // Re-pin using the stuckness measured before the growth. Snap to the
       // exact bottom rather than preserving the (sub-slack) gap: the slack is

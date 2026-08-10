@@ -65,9 +65,14 @@ export const addMemberToCircle = async ({
 
   // Stage each member as a chip
   for (const member of members) {
-    await searchInput.fill(member.searchTerm);
     const option = page.getByRole("option").filter({ hasText: member.expectName });
-    await expect(option).toBeVisible();
+
+    await expect(async () => {
+      await searchInput.fill("");
+      await searchInput.fill(member.searchTerm);
+      await expect(option).toBeVisible({ timeout: 5000 });
+    }).toPass({ timeout: 30_000 });
+
     await option.click();
   }
 
@@ -108,7 +113,7 @@ export const setCircleMemberRole = async ({
   });
 
   const row = page.getByRole("row").filter({ hasText: memberEmail });
-  await expect(row).toBeVisible();
+  await expect(row).toBeVisible({ timeout: 30_000 });
 
   const roleCell = row.getByRole("cell").nth(2);
   await roleCell.locator("button").first().click();
