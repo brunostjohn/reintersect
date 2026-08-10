@@ -20,15 +20,15 @@ const liveState = () =>
     | undefined;
 
 interface PendingWrite<TStartRow> {
-  value: ScrollHistoryState<TStartRow> | null | undefined;
-  lastWritten: string | undefined;
+  readonly key: string;
+  readonly value: ScrollHistoryState<TStartRow> | null;
 }
 
 export class HistoryScrollState<TStartRow> {
   #getKey: () => string;
   #subscribe: () => void;
   #stable: ContentStable<ScrollHistoryState<TStartRow> | null>;
-  #pending: PendingWrite<TStartRow> = { value: undefined, lastWritten: undefined };
+  #pending: PendingWrite<TStartRow> | undefined;
 
   constructor(key: string | (() => string) = DEFAULT_KEY) {
     const readKey = typeof key === "function" ? key : () => key;
@@ -76,22 +76,28 @@ export class HistoryScrollState<TStartRow> {
   set current(next: ScrollHistoryState<TStartRow> | null) {
     if (!hasNavigationAPI()) return;
 
-    this.#pending.value = next;
+    const key = this.#getKey();
+    const pending = this.#pending;
+    if (pending !== undefined && pending.key !== key) this.flush();
+
+    this.#pending = { key, value: next };
   }
 
   flush() {
     const pending = this.#pending;
-    if (pending.value === undefined || !hasNavigationAPI()) return;
+    if (pending === undefined || !hasNavigationAPI()) return;
 
-    const next = pending.value;
-    pending.value = undefined;
-
+    const { key, value: next } = pending;
     const snapshot = next && $state.snapshot(next);
     const serialized = JSON.stringify(snapshot);
-    if (serialized === pending.lastWritten) return;
+    const state = liveState();
+    if (serialized === JSON.stringify(state?.[key] ?? null)) {
+      if (this.#pending === pending) this.#pending = undefined;
+      return;
+    }
 
-    pending.lastWritten = serialized;
-    updateHistoryState({ ...liveState(), [this.#getKey()]: snapshot });
+    updateHistoryState({ ...state, [key]: snapshot });
+    if (this.#pending === pending) this.#pending = undefined;
   }
 }
 

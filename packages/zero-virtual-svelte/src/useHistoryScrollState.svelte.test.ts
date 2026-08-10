@@ -1,5 +1,7 @@
+import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import HistoryScrollStateTeardown from "./HistoryScrollStateTeardown.test.svelte";
 import { HistoryScrollState } from "./useHistoryScrollState.svelte";
 
 interface NavigationStub {
@@ -157,6 +159,48 @@ describe("HistoryScrollState", () => {
       expect(nav.updates).toHaveLength(1);
     });
     cleanup();
+  });
+
+  test("keeps pending writes and deduplication scoped to the key active when set", () => {
+    const cleanup = $effect.root(() => {
+      const key = $state({ current: "one" });
+      const history = new HistoryScrollState<unknown>(() => key.current);
+      const state = makeState(10);
+
+      history.current = state;
+      key.current = "two";
+      history.current = state;
+      history.flush();
+
+      key.current = "one";
+      history.current = state;
+      history.flush();
+    });
+    cleanup();
+
+    expect(nav.updates).toHaveLength(2);
+    expect(nav.updates[0]).toMatchObject({ one: { scrollTop: 10 } });
+    expect(nav.updates[1]).toMatchObject({
+      one: { scrollTop: 10 },
+      two: { scrollTop: 10 },
+    });
+  });
+
+  test("flushes without re-reading a destroyed reactive key", () => {
+    const errors: unknown[] = [];
+    const mounted = $state({ current: true });
+    render(HistoryScrollStateTeardown, {
+      mounted,
+      onerror: (error) => errors.push(error),
+    });
+    flushSync();
+
+    mounted.current = false;
+    flushSync();
+
+    expect(errors).toEqual([]);
+    expect(nav.updates).toHaveLength(1);
+    expect(nav.updates[0]).toMatchObject({ "post-one": makeState(10) });
   });
 
   test("reads a reactive key", () => {
