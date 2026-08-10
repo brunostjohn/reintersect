@@ -1,0 +1,102 @@
+---
+title: "Zero Virtual package"
+description: "Vendored fork of @rocicorp/zero-virtual's framework-agnostic virtualizer core."
+---
+
+`packages/zero-virtual` vendors the framework-agnostic core of
+[`@rocicorp/zero-virtual`](https://github.com/rocicorp/zero-virtual) at v0.6.3 under the
+upstream Apache-2.0 license (kept in the package's `LICENSE`). Only `src/core` and its
+`asserts` helper are vendored — the upstream React and Solid bindings are unused here;
+`@reintersect/zero-virtual-svelte` is the sole consumer and the only binding.
+
+## Why vendored
+
+The core previously carried a 1,275-line `pnpm patch` built up over fourteen rounds.
+Patches must edit `dist` and `src` in lockstep (a src-only hunk is a silent runtime
+no-op), rebase on every upstream bump, and hide the fork's real diff from review.
+Vendoring makes the divergences ordinary source the workspace typechecks, tests, and
+reviews — and the repo is source-first, so the package needs no build step.
+
+## Divergences from upstream v0.6.3
+
+- `estimateStartRowAt(index)` far-jump teleport with synthesized cursors; end-jumps
+  anchor backward so the landing page can never be empty.
+- `reconcileRows()` pre-render empty-page recovery.
+- One-anchor-move-per-frame paging cooldown with a velocity-gated (`gestureBusy`)
+  deferral.
+- `#setScrollTop` readback that clears the programmatic-scroll flag on clamped writes.
+- `nearEdgeFraction` edge paging (default 0.3 — trigger ~70% through the window, both
+  directions) with viewport-centered re-anchors.
+- `initialAnchor: 'end'` with `endPagingState` and pending end-scroll retry.
+- Warm-anchor freeze-and-adopt (`getQueryInputs().warmAnchor`) so the next window's
+  queries can be pre-materialized hash-identically.
+- Page-size clamp to `window.innerHeight` so an unconstrained measurement can never
+  ratchet the page size to the whole list.
+- Permalink landing hardening: scroll-state persistence skips permalink anchors (a
+  navigation intent is not a restorable position), every relabel re-arms the pending
+  permalink scroll so the target is re-located under the new labels, and the permalink
+  scroll re-bases manual anchoring on the landed row so later prepends pin the target.
+- Permalink landings center the target in the viewport instead of pinning it to the
+  top, and a complete-and-missing permalink target resets paging to the surface's
+  default initial anchor so the list loads normally beneath the not-found banner.
+- Native-mode residual anchoring: the manual-anchoring measurement pass also runs when
+  native `overflow-anchor` is active, as a residual corrector for the cases the browser
+  cannot hold — a viewport parked inside a spacer (no anchorable element) and
+  re-centers that recreate row elements. It measures after the browser's own
+  adjustment, so a shift native anchoring already held leaves zero delta. In native
+  mode a correction only writes when the anchor row is near the viewport (within one
+  viewport height); a far anchor is re-based instead so pure estimate drift never
+  moves a parked scroll position. Writes are skipped while a gesture is busy (a
+  residual scrollTop write mid-momentum cancels a touch fling).
+- Zero-height anchor exclusion: `#refreshAnchor` skips candidates under 1px tall,
+  matching the native spec — a collapsed row pins by its immobile top edge and lets
+  everything below it sweep.
+- Far down-jumps that land on the estimated bottom record end-jump intent and
+  re-assert the true bottom after the landing measures, so estimate error on the final
+  pages cannot strand the viewport short of the end.
+- At-bottom anchoring stand-down: when the viewport is parked at the very bottom of a
+  manual-anchoring list, anchoring yields to stick-to-bottom's pre-paint repin so its
+  compensation scroll events are never mistaken for the user leaving the bottom.
+- Measurement ledger: every commit records each mounted row's pitch (next row's top
+  minus its own — collapsed margins included), and window slides bank evicted rows'
+  measured pixels into the spacers (`spaceBefore = banked + estimate × unvisited`).
+  Retained content keeps its content-space position across slides by construction, so
+  compensation has nothing to chase — the fix for the parked-viewport oscillation
+  where estimate-priced spacers re-mapped measured rows on every slide and the
+  residual pass doubled the browser's own anchoring correction. Bank entries carry
+  labels (relabels shift them via the shared-key offset; a disjoint jump — never a
+  relabel — re-sides them by label), banked values are re-measured on revisit, and
+  the wrapper invalidates keys whose cursor page changed
+  (`invalidateMeasuredHeights`). ScrollHeight converges toward truth in either
+  direction as rows measure; that is expected, oscillation is the bug signature.
+- Proven-end count clamp: a complete window that reached the end caps a drifted
+  external `count` (e.g. `eventCount` counting filtered events) instead of relabeling
+  toward phantom rows.
+- Snapshot `atStart`/`atEnd` + tri-state neighbours: the Svelte shell passes
+  `previousItem`/`nextItem` as a loaded row, `undefined` at a proven list boundary,
+  or `null` when the neighbour is merely outside the window. Rows must render the
+  smaller variant on `null` — boundary chrome derived from a missing neighbour flaps
+  row heights on every window slide.
+- Permalink absolute re-base: with a supplied `count`, a settled permalink window
+  re-bases out of anchor-relative labels — exactly when an edge is proven, or via the
+  new `estimateRowIndex(row)` option (the inverse of `estimateStartRowAt`) — so the
+  scrollbar reflects the whole list instead of the loaded window.
+- End-jump intent stays armed until a re-assert stops moving the position (the bottom
+  recedes as landings measure); any user scroll disarms it. The core's own
+  programmatic writes re-base the anchor immediately and are invisible to settle
+  scheduling.
+
+## Tests
+
+Upstream's `virtualizer.test.ts` and `virtualizer.dom.test.ts` are vendored alongside
+the source. Thirty tests run unmodified; five are consciously adapted where the
+divergences changed behavior (paging thresholds and centered re-anchor targets, plus
+scoped fake timers to drive the paging cooldown deterministically). Keep that split —
+an adaptation is a documented behavioral divergence, not a fixture to silence.
+
+## Syncing upstream
+
+Diff `src/core` against the upstream tag being adopted, re-apply the divergences above,
+then run `pnpm --filter @reintersect/zero-virtual test`, the
+`@reintersect/zero-virtual-svelte` suite, and the dashboard probe battery before
+accepting the bump.

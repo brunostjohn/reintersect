@@ -61,7 +61,9 @@ Load the relevant `.agents/skills/<name>/SKILL.md` before acting. Important rout
 | Effect services, layers, errors, and tests | `effect-best-practices` |
 | Public API, JSX, SDK, customer handlers, and API keys | `reintersect-api-sdk` |
 | Zero query, mutation, frontend, or scalar work | `zero-queries`, `zero-mutations`, `zero-frontend`, `zero-scalar-check` |
+| Virtualized list surfaces, prefetches, skeletons, or row interactivity | `zero-frontend` |
 | Svelte files | `svelte-code-writer` and `svelte5-best-practices` |
+| Blank-line rhythm in any source file | `whitespace-rhythm` |
 | BullMQ jobs | `background-jobs` |
 | In-app notification creation and digests | `notifications` |
 | Web Push, browser notifications, service-worker clicks, VAPID, dismissal, or Zero wake-up | `web-push` |
@@ -244,6 +246,7 @@ Start with the narrowest relevant command. Use package scripts instead of invent
 | `pnpm --filter <package> typecheck` | Fast package typecheck |
 | `pnpm --filter <package> typecheck:ci` | CI TypeScript validation |
 | `pnpm lint:check` | Check Biome lint rules |
+| `pnpm lint:whitespace <files>` | Check blank-line rhythm on touched files (see `whitespace-rhythm`) |
 | `pnpm format:check` | Check formatting |
 | `pnpm test` | Run workspace tests through Turbo |
 | `pnpm typecheck` | Run workspace typechecks through Turbo |

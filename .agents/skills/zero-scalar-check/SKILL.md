@@ -30,15 +30,37 @@ For each scalar subquery:
 
 A generated `one` relationship targeting a primary/unique key is scalar by construction. A generated `many` relationship may still be scalar for a particular callback when the correlation plus explicit filters cover a unique key.
 
-## Safe many-relation example
+## Uniqueness is necessary but not sufficient: prove resolvability too
 
-`Team.teamMembers` is generated as a `many` relationship correlated by `Team.id = TeamMember.teamId`. `isTeamMember(ctx)` adds `TeamMember.memberId = ctx.memberId`. Prisma declares `@@unique([teamId, memberId])`, so the combined predicate can match at most one row:
+Zero does not merely assert cardinality. It **pre-resolves the subquery to a concrete id and rewrites the predicate as `where(<foreignKey>, <resolvedId>)`**. The subquery must therefore resolve to one id from literal arguments alone, independently of the outer row. A subquery that matches at most one row *per outer row* but many rows overall is not eligible.
+
+When the claim fails, the rewrite yields nothing and the query returns **zero rows**. It does not fall back, and it does not error, so an ineligible scalar reads as an empty feed rather than a crash.
+
+`Team.teamMembers` shows the difference. It is correlated by `Team.id = TeamMember.teamId`, `isTeamMember(ctx)` adds `TeamMember.memberId = ctx.memberId`, and `@@unique([teamId, memberId])` proves at most one row per team. Cardinality holds, yet this returns zero rows, because `memberId` alone matches one row per team the caller belongs to, leaving no single id to resolve:
 
 ```ts
 builder.team.whereExists("teamMembers", isTeamMember(ctx), { scalar: true });
 ```
 
-The scalar proof is the composite unique key, not the fact that `memberId` came from authenticated context.
+The fix is not to abandon the scalar. It is to **pass the literal id down** so every column of the unique key is pinned. `isTeamMemberByTeamId(ctx, teamId)` adds `teamId` to the same helper, which covers `@@unique([teamId, memberId])` with two literals and resolves to exactly one row:
+
+```ts
+export const isTeamMemberByTeamId =
+  (ctx: WithMemberId, teamId: string) =>
+  <T extends Query<"teamMember", BuilderSchema>>(q: T) =>
+    isTeamMember(ctx)(q.where("teamId", "=", teamId));
+```
+
+`hasAccessToTeam` then makes every level scalar, because each one is pinned by a literal:
+
+```ts
+q.where("id", "=", teamId)
+ .whereExists("teamMembers", isTeamMemberByTeamId(ctx, teamId), { scalar: true });
+```
+
+Whenever a scalar claim fails, check first whether an id already in scope can be threaded into the subquery, before concluding the relation is ineligible. Non-key predicates such as `disabled = false` do not defeat resolvability; they filter the single resolved row, and correctly resolve to nothing when it fails.
+
+Note that a scalar rewrite already contributes its own equality predicate, so an explicit `.where("teamId", "=", teamId)` alongside it is redundant. Deleting one is safe, but assert in a test that rows cannot leak from other parents, because ordering and parent-containment assertions will not catch it.
 
 ## Unsafe examples
 
@@ -64,23 +86,23 @@ Remove `scalar: true` unless another equality predicate plus the relation correl
 
 ## Nested queries
 
-Scalar safety does not propagate inward or outward. Prove each option separately:
+Scalar safety does not propagate inward or outward. Prove each option separately. Nesting works when every level is pinned by a literal id, because the innermost subquery resolves first and its rewrite leaves a plain column filter that keeps the level above it resolvable:
 
 ```ts
-builder.team.whereExists(
-  "teamMembers",
-  (teamMember) =>
-    teamMember
-      .where("memberId", "=", ctx.memberId)
-      .whereExists("member", (member) => member.where("id", "=", ctx.memberId), {
-        scalar: true,
-      }),
+builder.teamMessageBoardPostEvent.whereExists(
+  "rootPost",
+  (post) =>
+    post
+      .where("id", "=", postId)
+      .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
   { scalar: true },
 );
 ```
 
-- Inner proof: `Member.id` is the primary key.
-- Outer proof: relationship-supplied `teamId` plus filtered `memberId` matches `TeamMember`'s composite unique key.
+- Inner proof: `Team.id` is the primary key and `teamId` is a literal argument, so the subquery resolves to one id and rewrites to `TeamMessageBoardPost.teamId = <id>`.
+- Outer proof: `TeamMessageBoardPost.id` is the primary key and `postId` is a literal argument, so the subquery resolves to one id and rewrites to `TeamMessageBoardPostEvent.rootPostId = <id>`.
+
+Authorization survives the rewrite: when the caller is not a member, the inner subquery resolves to no id, so the outer one resolves to nothing and the query returns no rows.
 
 The same rules apply to `exists(...)` inside expression builders.
 

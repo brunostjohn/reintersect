@@ -9,6 +9,21 @@ description: "Reference notes for facehash utilities."
 
 `toFacehashHandler(options)` in `packages/facehash/src/lib/sveltekit/handler.ts` returns SVG avatar responses. It requires a `name` query param and supports `size`, `variant`, `showInitial`, and `colors`. The default cache header is `public, max-age=31536000, immutable`.
 
+## Rendering constraints
+
+The `Facehash` face layer must stay free of CSS transforms. Chromium fails to rasterize
+CSS-transformed content parked at very large scroll offsets (blank faces observed beyond
+roughly 500k px inside virtualized feeds), so the `intensity3d` tilt is SVG-native: the
+whole face plane (face SVG + initials text in one 100-unit SVG) is warped by a
+piecewise-projective transform — a 3×3 grid of plane-space clipped tiles, each carrying
+the exact perspective projection linearized at its tile center. Stroke weights and an
+anisotropic gaussian softness (calibrated per tilt class against pixel references of the
+old CSS renderer, harness in the session scratchpad) reproduce the old rendering's ink
+weight. The `interactive` hover-straighten was removed with the CSS transform. Do not
+reintroduce `transform`, `perspective`, or `transform-style` on HTML elements under
+`[data-facehash]` without re-testing deep-scroll rendering; transforms and filters inside
+the SVGs are safe.
+
 ## Guidelines
 
 - Treat output stability as product behavior if generated values are persisted or displayed to users.

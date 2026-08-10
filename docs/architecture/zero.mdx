@@ -85,7 +85,11 @@ Dashboard bindings live in `apps/dashboard/src/lib/components/zero`.
 - `ZeroProvider.svelte` puts the reactive `Z` wrapper into Svelte context.
 - `useZeroQuery` materializes queries and exposes `current`, `details`, `complete`, `incomplete`, `loading`, `notFound`, `error`, and `refetch`.
 - `useZeroMutation` tracks client and server mutation states separately.
-- `ZeroVirtualizer.svelte` wraps virtualized paginated Zero lists.
+- `ZeroVirtualizer` and `ZeroWindowVirtualizer` wrap virtualized paginated Zero lists. Both live in
+  `@reintersect/zero-virtual-svelte` and are re-exported through the dashboard barrel; see
+  [the package page](/packages/zero-virtual-svelte). The bottom-anchored DM list is the exception —
+  it stays on the dashboard-local `ZeroVirtualizerReverse.svelte`, which still uses `virtua`,
+  because the virtualizer core has no start-at-the-unloaded-end anchor.
 
 ## Client-side data flow
 
