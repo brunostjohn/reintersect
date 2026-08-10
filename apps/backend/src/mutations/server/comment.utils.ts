@@ -20,14 +20,22 @@ export const scheduleTopCommentersRecomputation = Effect.fn("scheduleTopCommente
     const schedule = yield* BackgroundJobs;
 
     return yield* Effect.if(triggerNow, {
-      onFalse: () =>
-        defer(
+      onFalse: () => {
+        const delayMs = Duration.toMillis(delay);
+
+        return defer(
           schedule("recompute-top-commenters", {
             payload: { postId },
-            idempotencyKey: `recompute-top-commenters-debounced-${postId}`,
-            delay: Duration.toMillis(delay),
+            delay: delayMs,
+            deduplication: {
+              id: `top-commenters:${postId}`,
+              ttl: Math.max(1, Math.floor(delayMs * 0.9)),
+              extend: true,
+              replace: true,
+            },
           }),
-        ),
+        );
+      },
       onTrue: () =>
         defer(
           schedule("recompute-top-commenters", {

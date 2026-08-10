@@ -1,7 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
-import { createUlid } from "@reintersect/database/ulid";
-
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   AUSTIN_MEMBER_ID,
@@ -12,6 +10,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit } from "effect";
 import {
   createContentWithPersonMention,
@@ -204,6 +203,7 @@ describe("[zero.server] comment.create — top commenters scheduling", () => {
       function* () {
         const db = yield* PrismaService;
         const bgJobs = yield* BackgroundJobsTest;
+
         const postId = testPostId(1);
 
         // Insert 3 top commenters for this post
@@ -237,9 +237,16 @@ describe("[zero.server] comment.create — top commenters scheduling", () => {
 
         expect(recomputeJobs).toHaveLength(1);
         expect(recomputeJobs[0]?.payload).toEqual({ postId });
-        // Debounced: idempotency key contains "debounced", has delay
-        expect(recomputeJobs[0]?.idempotencyKey).toContain("debounced");
-        expect(recomputeJobs[0]?.options.delay).toBeDefined();
+        expect(recomputeJobs[0]?.idempotencyKey).toBeUndefined();
+        expect(recomputeJobs[0]?.options).toMatchObject({
+          delay: 60_000,
+          deduplication: {
+            id: `top-commenters:${postId}`,
+            ttl: 54_000,
+            extend: true,
+            replace: true,
+          },
+        });
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true })),
@@ -310,6 +317,7 @@ describe("[zero.server] comment.delete — top commenters scheduling", () => {
       function* () {
         const db = yield* PrismaService;
         const bgJobs = yield* BackgroundJobsTest;
+
         const postId = testPostId(2);
 
         // Create a comment by Bruno
@@ -362,6 +370,7 @@ describe("[zero.server] comment.delete — top commenters scheduling", () => {
       function* () {
         const db = yield* PrismaService;
         const bgJobs = yield* BackgroundJobsTest;
+
         const postId = testPostId(3);
 
         // Create a comment by Bruno
@@ -400,8 +409,16 @@ describe("[zero.server] comment.delete — top commenters scheduling", () => {
 
         expect(recomputeJobs).toHaveLength(1);
         expect(recomputeJobs[0]?.payload).toEqual({ postId });
-        expect(recomputeJobs[0]?.idempotencyKey).toContain("debounced");
-        expect(recomputeJobs[0]?.options.delay).toBeDefined();
+        expect(recomputeJobs[0]?.idempotencyKey).toBeUndefined();
+        expect(recomputeJobs[0]?.options).toMatchObject({
+          delay: 60_000,
+          deduplication: {
+            id: `top-commenters:${postId}`,
+            ttl: 54_000,
+            extend: true,
+            replace: true,
+          },
+        });
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true })),
@@ -455,6 +472,7 @@ describe("[zero.server] comment.create — activation milestones", () => {
       function* () {
         const db = yield* PrismaService;
         const bgJobs = yield* BackgroundJobsTest;
+
         const parentId = createId();
 
         yield* db.teamMessageBoardPostComment.create({
