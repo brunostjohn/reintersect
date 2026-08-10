@@ -18,6 +18,14 @@ export const orgQueries = {
           .where("deactivated", "=", false)
           .where("userId", "=", ctx.userId)
           .orderBy("createdAt", "desc")
+          .related("notifications", (notificationQuery) =>
+            notificationQuery
+              .where("isRead", "=", false)
+              .where("isArchived", "=", false)
+              .where("isSnoozed", "=", false)
+              .orderBy("createdAt", "desc")
+              .limit(1),
+          )
           .one(),
       ),
   ),

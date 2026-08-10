@@ -24,6 +24,11 @@
   const thisOrg = useZeroQuery(() => queries.orgs.current());
 
   const myOrgsQuery = useZeroQuery(() => queries.orgs.myOrgs());
+  const hasUnreadInOtherWorkspace = $derived(
+    myOrgsQuery.current?.some(
+      (org) => org.id !== thisOrg.current?.id && (org.members?.notifications.length ?? 0) > 0,
+    ) ?? false,
+  );
 
   let orgDropdownOpen = $state(false);
 
@@ -90,13 +95,22 @@
               disabled={!myOrgsQuery.current || pickOrgMutation.isPending}
             >
               {#if thisOrg.current}
-                <OrgAvatarWrapper
-                  src={wrapApollo(thisOrg.current?.logo)}
-                  name={thisOrg.current?.name}
-                  orgId={thisOrg.current?.id ?? ""}
-                  class="size-6"
-                  fallbackClass="text-xs"
-                />
+                <div class="relative">
+                  <OrgAvatarWrapper
+                    src={wrapApollo(thisOrg.current?.logo)}
+                    name={thisOrg.current?.name}
+                    orgId={thisOrg.current?.id ?? ""}
+                    class="size-6"
+                    fallbackClass="text-xs"
+                  />
+                  {#if hasUnreadInOtherWorkspace}
+                    <span
+                      class="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-destructive ring-1 ring-border"
+                    >
+                      <span class="sr-only">Unread notifications in another workspace</span>
+                    </span>
+                  {/if}
+                </div>
                 <p class={cn("font-medium", isTabletOrBelow.current && "truncate")}>
                   {thisOrg.current?.name}
                 </p>
@@ -135,6 +149,10 @@
               <p class="font-medium">{org.name}</p>
               {#if org.id === thisOrg.current?.id}
                 <Check class="ml-auto size-4 text-muted-foreground" />
+              {:else if (org.members?.notifications.length ?? 0) > 0}
+                <span class="ml-auto size-2.5 rounded-full bg-destructive">
+                  <span class="sr-only">Unread notifications</span>
+                </span>
               {/if}
             </Dropdown.Item>
           {/each}
