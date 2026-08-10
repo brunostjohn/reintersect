@@ -2,6 +2,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { NotAllowedException } from "#effect/errors";
+import { isMemberFull, type SessionCtx } from "#helpers/index";
 
 interface TouchConversationOptions {
   fromMemberId: string;
@@ -91,10 +92,13 @@ export const decrementConversationCounts = Effect.fn("message.decrementConversat
   function* ({ fromMemberId, toMemberId }: DecrementConversationCountsOptions) {
     const tx = yield* TransactionService;
 
-    const pairs = [
-      { fromMemberId, toMemberId },
-      { fromMemberId: toMemberId, toMemberId: fromMemberId },
-    ];
+    const pairs =
+      fromMemberId === toMemberId
+        ? [{ fromMemberId, toMemberId }]
+        : [
+            { fromMemberId, toMemberId },
+            { fromMemberId: toMemberId, toMemberId: fromMemberId },
+          ];
 
     for (const pair of pairs) {
       const conversationMaybe = yield* tx
@@ -120,12 +124,14 @@ export const decrementConversationCounts = Effect.fn("message.decrementConversat
 );
 
 interface DecrementUnreadCountOptions {
+  messageId: string;
   fromMemberId: string;
   toMemberId: string;
   messageCreatedAt: number;
 }
 
 export const decrementUnreadCount = Effect.fn("message.decrementUnreadCount.client")(function* ({
+  messageId,
   fromMemberId,
   toMemberId,
   messageCreatedAt,
@@ -143,6 +149,30 @@ export const decrementUnreadCount = Effect.fn("message.decrementUnreadCount.clie
 
   yield* Option.match(conversationMaybe, {
     onSome: (conv) => {
+      if (conv.lastReadMessageId === messageId) {
+        return Effect.gen(function* () {
+          const previousReadMessage = yield* tx
+            .run(
+              builder.memberChatMessage
+                .where("fromMemberId", "=", fromMemberId)
+                .where("toMemberId", "=", toMemberId)
+                .where("id", "!=", messageId)
+                .where("createdAt", "<=", messageCreatedAt)
+                .orderBy("createdAt", "desc")
+                .one(),
+            )
+            .pipe(Effect.map(Option.fromNullable));
+
+          yield* tx.mutate.memberChatConversation.update({
+            id: conv.id,
+            lastReadMessageId: Option.match(previousReadMessage, {
+              onNone: () => null,
+              onSome: ({ id }) => id,
+            }),
+          });
+        });
+      }
+
       if (conv.unreadCount <= 0) return Effect.void;
 
       if (!conv.lastReadMessageId) {
@@ -182,17 +212,18 @@ export const decrementUnreadCount = Effect.fn("message.decrementUnreadCount.clie
 
 export const assertMessageOwnership = Effect.fn("message.assertOwnership.client")(function* (
   messageId: string,
-  memberId: string,
+  ctx: SessionCtx,
 ) {
   const tx = yield* TransactionService;
 
-  const message = yield* tx
-    .run(builder.memberChatMessage.where("id", "=", messageId).one())
-    .pipe(Effect.andThen(Option.fromNullable));
+  const messageQuery = builder.memberChatMessage.where("id", "=", messageId);
+  const message = yield* tx.run(messageQuery.one()).pipe(Effect.andThen(Option.fromNullable));
 
-  if (message.fromMemberId !== memberId) {
+  if (message.fromMemberId !== ctx.memberId) {
     return yield* new NotAllowedException({ message: "You can only modify your own messages" });
   }
 
-  return message;
+  return yield* tx
+    .run(messageQuery.whereExists("fromMember", isMemberFull(ctx)).one())
+    .pipe(Effect.andThen(Option.fromNullable));
 });

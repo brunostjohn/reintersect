@@ -1,9 +1,11 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
+import { hasName, isMemberFull } from "#helpers/index";
+import { lockConversationPair } from "#mutations/locking";
 import {
   assertMessageOwnership,
   decrementConversationCounts,
@@ -23,19 +25,56 @@ export const messageClientMutators = {
       reverseConversationId: Cuid2Schema,
     }),
     Effect.fn("message.create.client")(function* ({
-      args: { content, toMemberId, id, createdAt, conversationId, reverseConversationId },
-      ctx: { memberId },
+      args: {
+        content,
+        toMemberId,
+        id,
+        createdAt: requestedCreatedAt,
+        conversationId,
+        reverseConversationId,
+      },
+      ctx,
     }) {
       const tx = yield* TransactionService;
 
-      const { deactivated } = yield* tx
-        .run(builder.member.where("id", "=", toMemberId).one())
+      yield* tx
+        .run(isMemberFull(ctx)(builder.member).one())
         .pipe(Effect.andThen(Option.fromNullable));
-      if (deactivated) {
+
+      const recipient = yield* tx
+        .run(
+          builder.member
+            .where("id", "=", toMemberId)
+            .where("organizationId", "=", ctx.orgId)
+            .whereExists("user", hasName)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+      if (recipient.deactivated) {
         return yield* new NotAllowedException({
           message: "You are not allowed to message this member",
         });
       }
+
+      yield* lockConversationPair({ fromMemberId: ctx.memberId, toMemberId });
+
+      const newestMessage = yield* tx
+        .run(
+          builder.memberChatMessage
+            .where(({ and, cmp, or }) =>
+              or(
+                and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", toMemberId)),
+                and(cmp("fromMemberId", "=", toMemberId), cmp("toMemberId", "=", ctx.memberId)),
+              ),
+            )
+            .orderBy("createdAt", "desc")
+            .one(),
+        )
+        .pipe(Effect.map(Option.fromNullable));
+      const createdAt = Option.match(newestMessage, {
+        onNone: () => requestedCreatedAt,
+        onSome: ({ createdAt: tailTime }) => Math.max(requestedCreatedAt, tailTime + 1),
+      });
 
       yield* tx.mutate.memberChatMessage.insert({
         id,
@@ -43,11 +82,21 @@ export const messageClientMutators = {
         toMemberId,
         createdAt,
         updatedAt: createdAt,
-        fromMemberId: memberId,
+        fromMemberId: ctx.memberId,
       });
 
+      if (toMemberId === ctx.memberId) {
+        yield* touchSenderConversation({
+          fromMemberId: ctx.memberId,
+          toMemberId,
+          conversationId,
+          createdAt,
+        });
+        return;
+      }
+
       yield* touchRecipientConversation({
-        fromMemberId: memberId,
+        fromMemberId: ctx.memberId,
         toMemberId,
         conversationId,
         createdAt,
@@ -55,7 +104,7 @@ export const messageClientMutators = {
 
       yield* touchSenderConversation({
         fromMemberId: toMemberId,
-        toMemberId: memberId,
+        toMemberId: ctx.memberId,
         conversationId: reverseConversationId,
         createdAt,
       });
@@ -65,22 +114,35 @@ export const messageClientMutators = {
     Schema.Struct({
       fromMemberId: Schema.String,
     }),
-    Effect.fn("message.readAllMessages.client")(function* ({
-      args: { fromMemberId },
-      ctx: { memberId },
-    }) {
+    Effect.fn("message.readAllMessages.client")(function* ({ args: { fromMemberId }, ctx }) {
       const tx = yield* TransactionService;
-      const conversation = yield* tx.run(
-        builder.memberChatConversation
-          .where("fromMemberId", "=", fromMemberId)
-          .where("toMemberId", "=", memberId)
-          .one(),
-      );
+
+      const conversationQuery = builder.memberChatConversation
+        .where("fromMemberId", "=", fromMemberId)
+        .where("toMemberId", "=", ctx.memberId)
+        .whereExists("fromMember", (q) =>
+          q
+            .where("organizationId", "=", ctx.orgId)
+            .where("deactivated", "=", false)
+            .whereExists("user", hasName),
+        )
+        .whereExists("toMember", isMemberFull(ctx))
+        .one();
+      const candidate = yield* tx.run(conversationQuery);
+
+      if (!candidate) return;
+
+      yield* lockConversationPair({
+        fromMemberId: candidate.fromMemberId,
+        toMemberId: candidate.toMemberId,
+      });
+
+      const conversation = yield* tx.run(conversationQuery);
 
       const newestMessage = yield* tx.run(
         builder.memberChatMessage
           .where("fromMemberId", "=", fromMemberId)
-          .where("toMemberId", "=", memberId)
+          .where("toMemberId", "=", ctx.memberId)
           .orderBy("createdAt", "desc")
           .one(),
       );
@@ -91,7 +153,7 @@ export const messageClientMutators = {
 
       yield* tx.mutate.memberChatConversation.update({
         id: conversation.id,
-        lastReadMessageId: newestMessage?.id,
+        lastReadMessageId: newestMessage.id,
         unreadCount: 0,
       });
     }),
@@ -102,16 +164,17 @@ export const messageClientMutators = {
       id: Cuid2Schema,
       content: Schema.Any,
     }),
-    Effect.fn("message.edit.client")(function* ({ args: { id, content }, ctx: { memberId } }) {
-      yield* assertMessageOwnership(id, memberId);
+    Effect.fn("message.edit.client")(function* ({ args: { id, content }, ctx }) {
+      yield* assertMessageOwnership(id, ctx);
 
       const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
 
       yield* tx.mutate.memberChatMessage.update({
         id,
         content,
-        editedAt: Date.now(),
-        updatedAt: Date.now(),
+        editedAt: now,
+        updatedAt: now,
       });
     }),
   ),
@@ -121,11 +184,19 @@ export const messageClientMutators = {
       id: Cuid2Schema,
     }),
 
-    Effect.fn("message.delete.client")(function* ({ args: { id }, ctx: { memberId } }) {
+    Effect.fn("message.delete.client")(function* ({ args: { id }, ctx }) {
       const tx = yield* TransactionService;
-      const message = yield* assertMessageOwnership(id, memberId);
+      const candidate = yield* assertMessageOwnership(id, ctx);
+
+      yield* lockConversationPair({
+        fromMemberId: candidate.fromMemberId,
+        toMemberId: candidate.toMemberId,
+      });
+
+      const message = yield* assertMessageOwnership(id, ctx);
 
       yield* decrementUnreadCount({
+        messageId: message.id,
         fromMemberId: message.fromMemberId,
         toMemberId: message.toMemberId,
         messageCreatedAt: message.createdAt,

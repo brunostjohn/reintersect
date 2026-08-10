@@ -4,6 +4,7 @@ import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
@@ -199,6 +200,46 @@ describe("[zero.client] message.create", () => {
         }).pipe(Effect.exit);
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail to message a member from another workspace",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const organization = yield* db.organization.create({ data: { name: "Other workspace" } });
+        const recipient = yield* db.member.create({
+          data: {
+            organizationId: organization.id,
+            userId: FABIA_USER_ID,
+            role: "member",
+          },
+        });
+        const messageId = createId();
+
+        const result = yield* runMutator(messageClientMutators.create, {
+          args: {
+            id: messageId,
+            content: { type: "doc", content: [] },
+            toMemberId: recipient.id,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        const message = yield* db.memberChatMessage.findUnique({ where: { id: messageId } });
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(message).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
