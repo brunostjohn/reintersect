@@ -1,5 +1,4 @@
 <script lang="ts">
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { IsTabletOrBelow } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
@@ -15,8 +14,22 @@
     getNotificationPageQuery,
     NOTIFICATIONS_INITIAL_PAGE_SIZE,
   } from "$lib/components/notifications/notificationQuery";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { ZeroVirtualizer } from "$lib/components/zero";
   import { usePushNotifications } from "$lib/pushNotifications";
+  import { usePermalinkHash } from "$lib/hooks";
+  import { useAppShellContext } from "$lib/stores/appShell.svelte";
+
+  const appShell = useAppShellContext();
+  const auth = useAuthContext();
+  const permalink = usePermalinkHash(() => "notification");
+
+  $effect(() => {
+    if (permalink.id === null) return;
+    snoozedStore.current = false;
+    archivedStore.current = false;
+    unreadStore.current = false;
+  });
 
   const snoozedStore = useQueryState("snoozed", parseAsBoolean.withDefault(false));
   const archivedStore = useQueryState("archived", parseAsBoolean.withDefault(false));
@@ -55,39 +68,49 @@
   bind:unread={unreadStore.current}
 />
 <ZeroVirtualizer
+  scrollState={permalink.id === null ? undefined : null}
+  permalinkID={permalink.id}
   listContextParams={{ archived: archivedStore.current, unread: unreadStore.current }}
-  getSingleQuery={(id) => queries.notifications.byId({ id })}
+  getSingleQuery={({ id }) => ({ query: queries.notifications.byId({ id }), options: { ttl: "1m" } })}
   toStartRow={(notification) => notification}
-  getPageQuery={(limit, start, dir) =>
-    getNotificationPageQuery({
+  getPageQuery={({ limit, start, dir }) => ({
+    query: getNotificationPageQuery({
       archived: archivedStore.current,
       unread: unreadStore.current,
       limit,
       start,
       dir,
-    })}
+    }),
+    options: { ttl: "1m" },
+  })}
   getRowKey={(notification) => notification.id}
-  scrollRef="mainContent"
-  basePageSize={NOTIFICATIONS_INITIAL_PAGE_SIZE}
-  itemSize={84}
+  getScrollElement={() => appShell.mainContent}
+  historyKey={`notifications-${auth.memberId}`}
+  minPageSize={NOTIFICATIONS_INITIAL_PAGE_SIZE}
+  itemSize={64}
+  class="spacer-tiles-notification"
 >
   {#snippet children(notification, _index, previousNotification, nextNotification)}
     <NotificationItem {notification} {previousNotification} {nextNotification} />
   {/snippet}
 
-  {#snippet loadingMoreItems()}
-    <div class="flex items-center justify-center gap-2 py-4 pt-10 text-muted-foreground">
-      <LoaderCircle class="size-5 animate-spin" />
-    </div>
+  {#snippet placeholder()}
+    <NotificationItemSkeleton />
   {/snippet}
 
   {#snippet skeleton()}
-    <div class="flex flex-col gap-4">
+    <div>
       <NotificationDateSeparatorSkeleton />
-      {#each Array(3) as _, i (i)}
+      {#each Array(6) as _, i (i)}
         <NotificationItemSkeleton />
       {/each}
     </div>
+  {/snippet}
+
+  {#snippet permalinkNotFound()}
+    <p class="p-8 text-center text-muted-foreground">
+      The linked notification is no longer available.
+    </p>
   {/snippet}
 
   {#snippet empty()}

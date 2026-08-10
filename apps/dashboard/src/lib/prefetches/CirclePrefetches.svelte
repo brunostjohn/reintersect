@@ -1,12 +1,17 @@
 <script lang="ts">
-  import { queries } from "@reintersect/zero";
+  import {
+    getInitialCircleFeedCursorQuery,
+    getInitialCircleFeedQuery,
+    queries,
+  } from "@reintersect/zero";
   import { usePrefetch } from "@reintersect/zero-svelte";
 
   interface Props {
     slug: string;
+    teamId: string;
   }
 
-  const { slug }: Props = $props();
+  const { slug, teamId }: Props = $props();
 
   const _thisCirclePrefetch = usePrefetch(() => ({
     queries: queries.circles.thisCircle({ circleSlug: slug }),
@@ -17,10 +22,10 @@
   }));
 
   const _circleFeedPrefetch = usePrefetch(() => ({
-    queries: queries.events.circleFeed({
-      circleSlug: slug,
-      limit: 20,
-      dir: "backward",
-    }),
+    queries: getInitialCircleFeedQuery({ teamId }),
+  }));
+
+  const _circleFeedCursorsPrefetch = usePrefetch(() => ({
+    queries: getInitialCircleFeedCursorQuery({ teamId }),
   }));
 </script>

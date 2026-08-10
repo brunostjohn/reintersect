@@ -1,9 +1,23 @@
+<script module lang="ts">
+  const prefetchedPostIds = new Set<string>();
+</script>
+
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { CirclePost } from "$lib/components/teams/types";
-  import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
-  import { cn, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
-  import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
+  import {
+    DESKTOP_REGIME,
+    MaybeStaticContent,
+    PHONE_REGIME,
+    setRichContentInteractive,
+    takeBlocksWithinHeight,
+  } from "@reintersect/tiptap/svelte";
+  import { cn, DropdownContextMenu, Separator, Timestamp, useIsPhone } from "@reintersect/ui";
+  import {
+    getInitialConversationEventCursorQuery,
+    getInitialConversationEventPageQuery,
+    queries,
+  } from "@reintersect/zero";
   import { usePrefetch } from "@reintersect/zero-svelte";
   import { useResizeObserver } from "runed";
   import { resolve } from "$app/paths";
@@ -14,8 +28,8 @@
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
-  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
-  import { usePostPresence } from "$lib/hooks";
+  import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
+  import { usePostPresence, useRowInteractive } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
 
   interface Props {
@@ -27,23 +41,56 @@
 
   const { post, teamSlug, fetchNextPage = () => {}, expandComments = false }: Props = $props();
 
-  const presence = usePostPresence(() => post.id);
+  let contentContainer = $state<HTMLDivElement | null>(null);
+  const interactive = useRowInteractive(() => contentContainer);
+  setRichContentInteractive(() => interactive.ready);
 
-  let prefetchIntent = $state(false);
-  const latchPrefetch = () => {
-    prefetchIntent = true;
-  };
+  const presence = usePostPresence(() => (interactive.ready ? post.id : null));
+
+  let settledViewerCount = $state(0);
+  $effect(() => {
+    if (interactive.ready) settledViewerCount = presence.viewerCount;
+  });
+  const viewerCount = $derived(interactive.ready ? presence.viewerCount : settledViewerCount);
+
+  let prefetchArmed = $state(false);
+  $effect(() => {
+    if (!interactive.ready || prefetchedPostIds.has(post.id)) return;
+    prefetchedPostIds.add(post.id);
+    prefetchArmed = true;
+  });
 
   const _postPrefetch = usePrefetch(() => ({
-    queries: prefetchIntent ? queries.posts.thisPost({ postId: post.id }) : undefined,
+    queries: prefetchArmed ? queries.posts.thisPost({ postId: post.id }) : undefined,
+    ttl: "1m",
   }));
 
   const _commentsPrefetch = usePrefetch(() => ({
-    queries: prefetchIntent ? getInitialConversationEventPageQuery(post.id) : undefined,
+    queries: prefetchArmed
+      ? getInitialConversationEventPageQuery({ postId: post.id, teamId: post.teamId })
+      : undefined,
+    ttl: "1m",
   }));
 
-  let contentContainer = $state<HTMLDivElement | null>(null);
+  const _commentCursorsPrefetch = usePrefetch(() => ({
+    queries: prefetchArmed
+      ? getInitialConversationEventCursorQuery({ postId: post.id, teamId: post.teamId })
+      : undefined,
+    ttl: "1m",
+  }));
+
+  const PREVIEW_HEIGHT_BUDGET_PX = 150;
+  const isPhone = useIsPhone();
+  const previewContent = $derived(
+    takeBlocksWithinHeight(
+      post.content as unknown as JSONContent,
+      PREVIEW_HEIGHT_BUDGET_PX,
+      isPhone.current ? PHONE_REGIME : DESKTOP_REGIME,
+    ),
+  );
   let tiptapOverflowing = $state(false);
+  let dropdownOpen = $state(false);
+  let contextMenuOpen = $state(false);
 
   useResizeObserver(
     () => contentContainer,
@@ -63,22 +110,18 @@
   );
 </script>
 
-<a
-  href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)}
-  class="contents"
-  onpointerenter={latchPrefetch}
-  onfocusin={latchPrefetch}
->
-  <DropdownContextMenu.Root exclusive>
-    <DropdownContextMenu.Area shouldOpen={shouldOpenRichContentContextMenu}>
+<a href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)} class="contents">
+  <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
+    <DropdownContextMenu.Area shouldOpen={shouldOpenRichContentContextMenu} class="py-2">
       <div
-        class="my-4 overflow-hidden rounded-xl border border-muted-foreground border-opacity-[20%] transition-all hover:border-opacity-30"
+        class="overflow-hidden rounded-xl border border-muted-foreground border-opacity-[20%] transition-all hover:border-opacity-30"
+        data-permalink-ring=""
         class:border-muted-foreground={!expandComments}
         class:border-opacity-30={!expandComments}
         class:hover:border-muted-foreground={!expandComments}
       >
         <div class="mb-4 flex items-center gap-2 p-4 pb-0 sm:p-6 sm:pb-0">
-          <AvatarWrapper
+          <RowAvatar
             memberId={post.authorId}
             user={post.author?.user ?? null}
             class="size-9 sm:size-10"
@@ -96,14 +139,23 @@
             {/if}
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
-            <Timestamp time={post.createdAt} class="hidden sm:inline-flex" />
-            <PostPreviewSubscriptionIndicator postId={post.id} />
-            <PostActionsDropdown postId={post.id} {teamSlug} />
+            <Timestamp
+              time={post.createdAt}
+              live={interactive.ready}
+              class="hidden sm:inline-flex"
+            />
+            <PostPreviewSubscriptionIndicator
+              postId={post.id}
+              subscriber={post.subscribers ?? null}
+              live={interactive.ready}
+            />
+            <PostActionsDropdown postId={post.id} {teamSlug} live={interactive.ready} />
           </div>
         </div>
 
         <MaybeStaticContent
           content={post.title as unknown as JSONContent}
+          memoKey={`${post.id}:title:${post.updatedAt}`}
           type="title"
           config={{
             autofocus: false,
@@ -112,46 +164,48 @@
           class="mb-2 px-4 text-xl font-semibold tracking-tight sm:px-6 sm:text-2xl"
         />
         <div
-          class="max-h-[150px] overflow-hidden"
-          class:-mb-10={tiptapOverflowing}
+          class={cn("relative max-h-[150px] overflow-hidden", {
+            "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[100px] after:bg-gradient-to-b after:from-transparent after:to-card after:content-['']":
+              tiptapOverflowing,
+          })}
           bind:this={contentContainer}
         >
           <MaybeStaticContent
-            content={post.content as unknown as JSONContent}
+            content={previewContent as JSONContent}
+            memoKey={`${post.id}:${post.updatedAt}:${isPhone.current}`}
             type="posts"
             config={{
               autofocus: false,
             }}
-            class={cn("pointer-events-none relative mb-6 overflow-hidden px-4 text-sm sm:px-6", {
-              "after:absolute after:inset-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-[0px] after:to-card after:to-[100px] after:content-['']":
-                tiptapOverflowing,
-            })}
+            class="pointer-events-none relative mb-6 overflow-hidden px-4 text-sm sm:px-6"
           />
         </div>
 
         <div
-          class="relative flex flex-wrap items-center gap-0 px-4 sm:px-6"
+          class="relative flex min-h-8 flex-wrap items-center gap-0 px-4 sm:px-6"
           class:mb-6={!expandComments}
         >
           <div class="flex items-center gap-2">
             {#if post.commentCount > 0}
               <HighCommenters {post} />
             {/if}
-            {#if presence.viewerCount > 0}
-              <HereIndicator count={presence.viewerCount} class="text-xs" />
+            {#if viewerCount > 0}
+              <HereIndicator count={viewerCount} class="text-xs" />
             {/if}
           </div>
-          {#if post.reactions.length > 0 && (post.commentCount > 0 || presence.viewerCount > 0)}
+          {#if post.reactions.length > 0 && (post.commentCount > 0 || viewerCount > 0)}
             <Separator orientation="vertical" class="mx-2 h-4" />
           {/if}
 
           {#if post.reactions.length > 0}
-            <PostReactionList {post} />
+            <PostReactionList {post} live={interactive.ready} />
           {/if}
-          <MessageBoardPostActions {post} {teamSlug} hideReply />
+          <MessageBoardPostActions {post} {teamSlug} hideReply live={interactive.ready} />
         </div>
       </div>
     </DropdownContextMenu.Area>
-    <PostPreviewDropdownActions {post} {teamSlug} />
+    {#if dropdownOpen || contextMenuOpen}
+      <PostPreviewDropdownActions {post} {teamSlug} />
+    {/if}
   </DropdownContextMenu.Root>
 </a>

@@ -1,5 +1,3 @@
-import type ZeroVirtualizer from "$lib/components/zero/ZeroVirtualizer.svelte";
-
 export {
   useZero as useZeroGeneric,
   useZeroMutation,
@@ -8,8 +6,15 @@ export {
   ZERO_CONTEXT_KEY,
   ZeroProvider,
 } from "@reintersect/zero-svelte";
+export {
+  ROW_INTERACTIVE_EXIT_OVERSCAN,
+  useRowUpgrades,
+  useRowVisibility,
+  useStickToBottom,
+  ZeroVirtualizer,
+  type ZeroVirtualizerProps,
+  ZeroVirtualizerStore,
+  ZeroWindowVirtualizer,
+} from "@reintersect/zero-virtual-svelte";
 export * from "./useZero";
 export { default as ZeroInit } from "./ZeroInit.svelte";
-export { default as ZeroVirtualizer } from "./ZeroVirtualizer.svelte";
-// biome-ignore lint/suspicious/noExplicitAny: we want to be able to use any type for the virtualizer
-export type ZeroVirtualizerRef = ZeroVirtualizer<any, any>;

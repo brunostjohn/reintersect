@@ -1,0 +1,35 @@
+{
+  "name": "@reintersect/zero-virtual",
+  "version": "0.6.3",
+  "description": "Vendored fork of @rocicorp/zero-virtual's framework-agnostic virtualizer core",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "src"
+  ],
+  "exports": {
+    "./core": {
+      "types": "./src/core/index.ts",
+      "default": "./src/core/index.ts"
+    }
+  },
+  "scripts": {
+    "format": "biome format --write .",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit",
+    "test": "vitest run",
+    "test:ci": "vitest run"
+  },
+  "devDependencies": {
+    "@reintersect/effect-tsgo": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "@types/node": "^20.19.43",
+    "jsdom": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "imports": {
+    "#asserts": "./src/asserts.ts"
+  }
+}

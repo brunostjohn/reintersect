@@ -19,7 +19,6 @@ minimumReleaseAgeExclude:
 blockExoticSubdeps: false
 
 catalog:
-  '@rocicorp/zero-virtual': 0.6.3
   '@types/web-push': 3.6.4
   web-push: 3.6.7
   attio-js: 0.1.1

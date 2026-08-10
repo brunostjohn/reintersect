@@ -2,16 +2,18 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { createId } from "@paralleldrive/cuid2";
+  import { decodeUlidTime, ULID_LENGTH } from "@reintersect/database/ulid";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
   import {
-    CONVERSATION_EVENTS_INITIAL_PAGE_SIZE,
+    CONVERSATION_EVENTS_PAGE_SIZE,
+    getConversationEventCursorPageQuery,
     getConversationEventPageQuery,
     mutators,
     queries,
   } from "@reintersect/zero";
+  import { interpolateUlidStartRow, type UlidStartRow } from "@reintersect/zero/helpers";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
@@ -30,9 +32,16 @@
   import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
-  import { useZero, ZeroVirtualizer, type ZeroVirtualizerRef } from "$lib/components/zero";
-  import { usePostPresence } from "$lib/hooks";
+  import {
+    useStickToBottom,
+    useZero,
+    useZeroQuery,
+    ZeroVirtualizer,
+    type ZeroVirtualizerStore,
+  } from "$lib/components/zero";
+  import { usePermalinkHash, usePostPresence } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
+  import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
   import { testIdProps } from "$lib/utils";
 
@@ -44,14 +53,65 @@
   const { post, teamSlug }: Props = $props();
 
   const auth = useAuthContext();
+  const appShell = useAppShellContext();
+  const permalink = usePermalinkHash(() => "reply");
 
   provideThreadComposerState();
 
-  let virtualizer = $state<ZeroVirtualizerRef>();
+  let virtualizer = $state.raw<ZeroVirtualizerStore<unknown, ConversationEvent, UlidStartRow>>();
+
+  let composerFocused = $state(false);
+  let stickyIntent = $state(false);
+  $effect(() => {
+    if (composerFocused) {
+      stickyIntent = true;
+      return;
+    }
+    if (!stickyIntent) return;
+    const timeout = setTimeout(() => {
+      stickyIntent = false;
+    }, 5000);
+    return () => clearTimeout(timeout);
+  });
+
+  useStickToBottom(
+    () => virtualizer,
+    () => ({ enabled: stickyIntent, slack: 600 }),
+  );
+
+  const estimateStartRowAt = (index: number) => {
+    const items = virtualizer?.items ?? [];
+    const shallowest = items.find((item) => item.row !== undefined);
+    const deepest = items.findLast((item) => item.row !== undefined);
+    if (
+      shallowest?.row === undefined ||
+      deepest?.row === undefined ||
+      deepest.index <= shallowest.index
+    ) {
+      return null;
+    }
+
+    const oldestMs = decodeUlidTime(shallowest.row.sortPath.slice(0, ULID_LENGTH));
+    const newestMs = decodeUlidTime(deepest.row.sortPath.slice(0, ULID_LENGTH));
+    const perRowMs = Math.max(1, (newestMs - oldestMs) / (deepest.index - shallowest.index));
+    const firstRowMs = oldestMs - shallowest.index * perRowMs;
+    return interpolateUlidStartRow({
+      index,
+      count: post.eventCount,
+      firstRowMs,
+      lastRowMs: Math.min(Date.now(), firstRowMs + perRowMs * post.eventCount),
+    });
+  };
+
+  const postSubscription = useZeroQuery(() => queries.posts.isSubscribed({ postId: post.id }));
 
   provideCommentSubscriptionState(() => ({
-    events: (virtualizer?.getItems() as ConversationEvent[] | undefined) ?? [],
-    complete: virtualizer?.getDetails()?.type === "complete",
+    events: virtualizer?.loadedRows ?? [],
+    complete: virtualizer?.complete ?? false,
+    postWatermark: {
+      lastSeenTime: postSubscription.current?.lastSeenReplyTime,
+      complete: postSubscription.details?.type === "complete",
+    },
   }));
 
   provideReadMarkQueue(() => post.id);
@@ -120,6 +180,7 @@
           <MaybeStaticContent
             {...testIdProps("postTitle")}
             content={post.title as unknown as JSONContent}
+            memoKey={`${post.id}:title:${post.updatedAt}`}
             type="title"
             config={{
               autofocus: false,
@@ -131,6 +192,7 @@
           <MaybeStaticContent
             {...testIdProps("postContent")}
             content={post.content as JSONContent}
+            memoKey={`${post.id}:${post.updatedAt}`}
             config={{
               autofocus: false,
             }}
@@ -157,7 +219,7 @@
 
   <Separator />
 
-  <div class="-mb-2 flex items-center gap-3">
+  <div class="-mb-2 flex min-h-8 items-center gap-3">
     <p class="text-lg font-semibold">Activity</p>
 
     <ReplyCounter {post} />
@@ -182,33 +244,67 @@
 </div>
 
 <ZeroVirtualizer
-  bind:this={virtualizer}
-  scrollRef="mainContent"
-  dir="forward"
+  bind:virtualizer
+  getScrollElement={() => appShell.mainContent}
+  historyKey={`post-${post.id}`}
+  scrollState={permalink.id === null ? undefined : null}
+  permalinkID={permalink.id}
+  listDir="forward"
   listContextParams={{ postId: post.id }}
-  getSingleQuery={(id) => queries.events.conversationEventById({ id })}
-  toStartRow={(row) => row}
-  getPageQuery={(limit, start, dir) =>
-    getConversationEventPageQuery({ limit, start, dir, postId: post.id })}
+  getSingleQuery={({ id }) => ({
+    query: queries.events.conversationEventByReplyId({
+      postId: post.id,
+      teamId: post.teamId,
+      replyId: id,
+    }),
+    options: { ttl: "1m" },
+  })}
+  toStartRow={(row) => ({ id: row.id, sortPath: row.sortPath })}
+  {estimateStartRowAt}
+  getPageQuery={({ limit, start, dir }) => ({
+    query: getConversationEventPageQuery({
+      limit,
+      start,
+      dir,
+      postId: post.id,
+      teamId: post.teamId,
+    }),
+    options: { ttl: "1m" },
+  })}
+  getCursorPageQuery={({ limit, start, dir }) => ({
+    query: getConversationEventCursorPageQuery({
+      limit,
+      start,
+      dir,
+      postId: post.id,
+      teamId: post.teamId,
+    }),
+    options: { ttl: "1m" },
+  })}
   getRowKey={(row) => row.replyId ?? row.id}
-  basePageSize={CONVERSATION_EVENTS_INITIAL_PAGE_SIZE}
-  totalCount={post.eventCount}
-  itemSize={200}
+  minPageSize={CONVERSATION_EVENTS_PAGE_SIZE}
+  count={post.eventCount || undefined}
+  itemSize={180}
+  overscan={10}
+  class="spacer-tiles-reply"
 >
   {#snippet children(event, _index, _previousEvent, nextEvent)}
     <ConversationEventRow {event} {nextEvent} {teamSlug} />
   {/snippet}
-  {#snippet loadingMoreItems()}
-    <div class="flex items-center justify-center gap-2 py-4 pt-10 text-muted-foreground">
-      <LoaderCircle class="size-5 animate-spin" />
-    </div>
+  {#snippet placeholder()}
+    <ReplySkeleton />
   {/snippet}
+  {#snippet permalinkNotFound()}
+    <p class="p-8 text-center text-muted-foreground">The linked reply is no longer available.</p>
+  {/snippet}
+
   {#snippet skeleton()}
-    <div class="flex flex-col gap-4">
+    {#if post.eventCount > 0}
       <ReplySkeleton />
       <ReplySkeleton />
-    </div>
+      <ReplySkeleton />
+    {/if}
   {/snippet}
 </ZeroVirtualizer>
 
-<CreateNewPostReply {post} />
+<CreateNewPostReply {post} bind:focused={composerFocused} />

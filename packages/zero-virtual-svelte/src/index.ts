@@ -1,4 +1,5 @@
 export type {
+  Anchor,
   AnchoringMode,
   GetPageQueryOptions,
   GetSingleQueryOptions,
@@ -6,6 +7,8 @@ export type {
   ObserveElementRect,
   ResolvedScrollOptions,
   RowKey,
+  RowsQueryInputs,
+  RowsSnapshot,
   ScrollHistoryState,
   ScrollObserverInstance,
   ScrollRect,
@@ -14,7 +17,8 @@ export type {
   VirtualizerScrollOptions,
   VirtualizerSnapshot,
   VirtualRow,
-} from "@rocicorp/zero-virtual/core";
+} from "@reintersect/zero-virtual/core";
+export type { ListDir, ZeroVirtualizerProps } from "./props";
 export type {
   GetPageQuery,
   GetQueryReturnType,
@@ -28,16 +32,32 @@ export {
   observeWindowOffset,
   observeWindowRect,
   rowAttributes,
-} from "@rocicorp/zero-virtual/core";
+} from "@reintersect/zero-virtual/core";
+export { ContentStable, useContentStable } from "./contentStable.svelte";
 export {
-  createHistoryScrollState,
-  type HistoryScrollStateStore,
-} from "./create-history-scroll-state.svelte";
-export { createStickToBottom } from "./create-stick-to-bottom.svelte";
+  provideRowVisibility,
+  ROW_INTERACTIVE_EXIT_OVERSCAN,
+  ROW_INTERACTIVE_OVERSCAN,
+  RowVisibility,
+  type RowVisibilityCallback,
+  useRowVisibility,
+} from "./rowVisibility.svelte";
+export { provideRowUpgrades, RowUpgrades, useRowUpgrades } from "./rowUpgrades.svelte";
+export { HistoryScrollState, useHistoryScrollState } from "./useHistoryScrollState.svelte";
+export { StickToBottom, useStickToBottom } from "./useStickToBottom.svelte";
 export {
-  type CreateZeroVirtualizerOptions,
-  type CreateZeroVirtualizerResult,
-  createZeroVirtualizer,
-  createZeroWindowVirtualizer,
-  type ZeroVirtualizerStore,
-} from "./create-zero-virtualizer.svelte";
+  ELEMENT_SCROLL,
+  type ScrollVariant,
+  useZeroVirtualizer,
+  useZeroWindowVirtualizer,
+  WINDOW_SCROLL,
+  type ZeroVirtualizerOptions,
+  ZeroVirtualizerStore,
+} from "./useZeroVirtualizer.svelte";
+export {
+  useZeroVirtualizerRows,
+  ZeroVirtualizerRows,
+  type ZeroVirtualizerRowsOptions,
+} from "./useZeroVirtualizerRows.svelte";
+export { default as ZeroVirtualizer } from "./ZeroVirtualizer.svelte";
+export { default as ZeroWindowVirtualizer } from "./ZeroWindowVirtualizer.svelte";

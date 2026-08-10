@@ -10,7 +10,7 @@ import type {
   GetSingleQuery as CoreGetSingleQuery,
   QueryResult as CoreQueryResult,
   VirtualizerBindingOptions as CoreVirtualizerBindingOptions,
-} from "@rocicorp/zero-virtual/core";
+} from "@reintersect/zero-virtual/core";
 
 export interface QueryOptions {
   enabled?: boolean | undefined;
@@ -36,6 +36,13 @@ export type GetPageQuery<TRow, TStartRow> = CoreGetPageQuery<
   TStartRow
 >;
 
+export type GetCursorPageQuery<TStartRow> = CoreGetPageQuery<
+  // biome-ignore lint/suspicious/noExplicitAny: cursor rows are an opaque key/sort subset of the row type
+  GetQueryReturnType<any>,
+  QueryOptions,
+  TStartRow
+>;
+
 export type GetSingleQuery<TRow> = CoreGetSingleQuery<
   GetQueryReturnType<TRow | undefined>,
   QueryOptions
@@ -50,4 +57,6 @@ export type VirtualizerBindingOptions<TListContextParams, TRow, TStartRow> =
     QueryOptions,
     GetQueryReturnType<TRow | undefined>,
     QueryOptions
-  >;
+  > & {
+    getCursorPageQuery?: GetCursorPageQuery<TStartRow> | undefined;
+  };
