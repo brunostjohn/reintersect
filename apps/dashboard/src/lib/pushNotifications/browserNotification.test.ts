@@ -152,4 +152,15 @@ describe("browser notification registration", () => {
     await expect(getBrowserNotificationIds()).resolves.toEqual([]);
     await expect(closeBrowserNotificationsByIds(["notification-1"])).resolves.toBeUndefined();
   });
+
+  it("treats unsupported notification enumeration as an empty notification list", async () => {
+    vi.stubGlobal("navigator", {
+      serviceWorker: {
+        getRegistration: () => Promise.resolve({}),
+      },
+    });
+
+    await expect(getBrowserNotificationIds()).resolves.toEqual([]);
+    await expect(closeBrowserNotificationsByIds(["notification-1"])).resolves.toBeUndefined();
+  });
 });

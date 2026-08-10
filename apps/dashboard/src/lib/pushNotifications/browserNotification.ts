@@ -58,6 +58,7 @@ const getBrowserNotifications = async () => {
 
   const registration = await navigator.serviceWorker.getRegistration().catch(() => undefined);
   if (!registration) return [];
+  if (typeof registration.getNotifications !== "function") return [];
 
   return registration.getNotifications().catch(() => []);
 };
