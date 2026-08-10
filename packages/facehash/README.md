@@ -53,8 +53,7 @@ Returns an SVG image. Cached for 1 year by default.
 | `colors`       | `string[]`                                     | -            | Array of hex/hsl colors                             |
 | `colorClasses` | `string[]`                                     | -            | Array of Tailwind classes (use instead of `colors`) |
 | `variant`      | `"gradient" \| "solid"`                        | `"gradient"` | Background style                                    |
-| `intensity3d`  | `"none" \| "subtle" \| "medium" \| "dramatic"` | `"dramatic"` | 3D rotation effect                                  |
-| `interactive`  | `boolean`                                      | `true`       | Animate on hover                                    |
+| `intensity3d`  | `"none" \| "subtle" \| "medium" \| "dramatic"` | `"dramatic"` | Tilt intensity (SVG-native affine)                  |
 | `showInitial`  | `boolean`                                      | `true`       | Show first letter below face                        |
 
 ## Examples
@@ -75,7 +74,7 @@ Returns an SVG image. Cached for 1 year by default.
 />
 ```
 
-### Flat Style (No 3D)
+### Flat Style (No Tilt)
 
 ```svelte
 <Facehash name="charlie" intensity3d="none" variant="solid" />

@@ -1,3 +1,8 @@
+<script module lang="ts">
+  const failedImageUrls = new Set<string>();
+  const loadedImageUrls = new Set<string>();
+</script>
+
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
   import { Facehash } from "@reintersect/facehash";
@@ -36,36 +41,58 @@
       .toUpperCase(),
   );
 
+  const knownFailed = $derived(imageUrl != null && failedImageUrls.has(imageUrl));
+  let directImageFailed = $state(false);
+  const knownLoaded = $derived(
+    !directImageFailed && imageUrl != null && loadedImageUrls.has(imageUrl),
+  );
   let imageLoadingStatus = $state<"loading" | "loaded" | "error">("loading");
-  const showFacehash = $derived(!loading && (!imageUrl || imageLoadingStatus === "error"));
-  const showRing = $derived(imageLoadingStatus === "loaded" || showFacehash);
+  const showFacehash = $derived(
+    !loading && (!imageUrl || knownFailed || imageLoadingStatus === "error"),
+  );
+  const showRing = $derived(knownLoaded || imageLoadingStatus === "loaded" || showFacehash);
 
-  let fallbackVisible = $state(false);
+  let tickPassed = $state(false);
   $effect(() => {
     const timeout = setTimeout(() => {
-      fallbackVisible = true;
+      tickPassed = true;
     }, 0);
     return () => clearTimeout(timeout);
   });
+  const fallbackVisible = $derived(tickPassed || !imageUrl || knownFailed);
 </script>
 
 <Avatar.Root
   class={cn(className, showRing && "ring-1 ring-black/10 dark:ring-white/15")}
   onLoadingStatusChange={(status) => {
     imageLoadingStatus = status;
+    if (status === "loaded" && imageUrl) loadedImageUrls.add(imageUrl);
+    if (status === "error" && imageUrl) failedImageUrls.add(imageUrl);
   }}
   {...rest}
 >
-  {#if imageUrl}
-    <Avatar.Image src={imageUrl} alt={name} class={cn("object-cover", imageClass)} />
-  {/if}
-  <Avatar.Fallback class={cn("bg-transparent", placeholderClass)}>
-    {#if fallbackVisible}
-      {#if showFacehash}
-        <Facehash {id} {initials} intensity3d="medium" interactive={false} size="100%" />
-      {:else}
-        <Skeleton class="size-full" />
-      {/if}
+  {#if imageUrl && knownLoaded}
+    <img
+      src={imageUrl}
+      alt={name}
+      class={cn("aspect-square size-full object-cover", imageClass)}
+      onerror={() => {
+        if (imageUrl) loadedImageUrls.delete(imageUrl);
+        directImageFailed = true;
+      }}
+    >
+  {:else}
+    {#if imageUrl && !knownFailed}
+      <Avatar.Image src={imageUrl} alt={name} class={cn("object-cover", imageClass)} />
     {/if}
-  </Avatar.Fallback>
+    <Avatar.Fallback class={cn("bg-transparent", placeholderClass)}>
+      {#if fallbackVisible}
+        {#if showFacehash}
+          <Facehash {id} {initials} intensity3d="medium" size="100%" />
+        {:else}
+          <Skeleton class="size-full" />
+        {/if}
+      {/if}
+    </Avatar.Fallback>
+  {/if}
 </Avatar.Root>

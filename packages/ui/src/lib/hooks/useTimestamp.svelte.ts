@@ -4,6 +4,7 @@ import { onDestroy } from "svelte";
 
 interface UseTimestampOptions {
   time: Date;
+  live?: boolean;
 }
 
 export class TimestampStore {
@@ -69,7 +70,9 @@ export class TimestampStore {
 
   #currentTime: Date = $state(new Date());
 
-  timestampInfo = $derived(this.#getDisplayTime(this.#getOptions().time, this.#currentTime));
+  #time = $derived(this.#getOptions().time);
+
+  timestampInfo = $derived(this.#getDisplayTime(this.#time, this.#currentTime));
   time = $derived(this.timestampInfo?.time);
 
   #timeout: ReturnType<typeof setTimeout> | null = null;
@@ -85,14 +88,20 @@ export class TimestampStore {
     this.#currentTime = new Date();
   }
 
+  #isLive = () => this.#getOptions().live !== false;
+
   constructor(options: () => UseTimestampOptions) {
     this.#getOptions = options;
     this.#currentTime = new Date();
 
     watch(
-      () => [this.timestampInfo?.nextUpdate],
+      () => [this.timestampInfo?.nextUpdate, this.#isLive()],
       () => {
         this.#clearTimeout();
+
+        if (!this.#isLive()) {
+          return;
+        }
 
         if (!this.timestampInfo?.nextUpdate) {
           return;

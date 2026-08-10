@@ -95,19 +95,21 @@
   });
 </script>
 
-<Dropdown.Root
-  bind:open={dropdownOpen}
-  onOpenChange={(open) => {
-    if (contextMenuOpen && exclusive) {
-      contextMenuOpen = false;
-    }
+{#if dropdownOpen}
+  <Dropdown.Root
+    bind:open={dropdownOpen}
+    onOpenChange={(open) => {
+      if (contextMenuOpen && exclusive) {
+        contextMenuOpen = false;
+      }
 
-    onDropdownOpenChange?.(open);
-  }}
-  {dir}
->
-  <DropdownMenuContext> {@render children?.()} </DropdownMenuContext>
-</Dropdown.Root>
+      onDropdownOpenChange?.(open);
+    }}
+    {dir}
+  >
+    <DropdownMenuContext> {@render children?.()} </DropdownMenuContext>
+  </Dropdown.Root>
+{/if}
 
 <ContextMenu.Root
   bind:open={contextMenuOpen}

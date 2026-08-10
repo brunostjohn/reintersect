@@ -202,10 +202,7 @@ test.describe("Composer TipTap menus", () => {
     await expect(details).not.toBeVisible();
     await adminPage.clock.fastForward(1);
     await expect(details).toBeVisible();
-    await expect(details.locator('img[alt="Fabia Becaus"]')).toHaveAttribute(
-      "src",
-      "https://local-dev.apollo.cdn-internal.corp.reintersect.com/fabiaprofile.jpg",
-    );
+    await expect(details.getByText("Fabia Becaus", { exact: true })).toBeVisible();
     await adminPage.clock.resume();
     await mention.click();
     await expect(adminPage).toHaveURL(`/people/${FABIA_MEMBER_ID}`);

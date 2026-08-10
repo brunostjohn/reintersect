@@ -1,5 +1,11 @@
 import type { createReactiveContext } from "#lib/hooks/createReactiveContext.svelte.js";
-import { IsMobile, IsPhone, IsTabletOrBelow } from "#lib/hooks/is-mobile.svelte.js";
+import {
+  IsMobile,
+  IsPhone,
+  IsTabletOrBelow,
+  setIsPhoneContext,
+  useIsPhone,
+} from "#lib/hooks/is-mobile.svelte.js";
 import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
 import {
   type ActionFeedbackOptions,
@@ -29,12 +35,14 @@ export {
   IsMobile,
   IsPhone,
   IsTabletOrBelow,
+  setIsPhoneContext,
   UseClipboard,
   useActionFeedback,
   useBlurhash,
   useDerivedWithDtor,
   useFnWithDelayedExecution,
   useInterval,
+  useIsPhone,
   useSkeleton,
   useTimeout,
   useTimestamp,

@@ -31,17 +31,11 @@
     variant?: Variant;
 
     /**
-     * 3D effect intensity.
+     * Tilt intensity. The whole face plane is projected through the pose as a
+     * single SVG-native affine so it stays paintable at any scroll depth.
      * @default "dramatic"
      */
     intensity3d?: Intensity3D;
-
-    /**
-     * Enable hover interaction.
-     * When true, face "looks straight" on hover.
-     * @default true
-     */
-    interactive?: boolean;
 
     /**
      * Hex color array for inline styles.
@@ -68,42 +62,40 @@
 <script lang="ts">
   import { DEFAULT_COLORS } from "./core/colors";
   import { stringHash } from "./core/hash";
-  import { FACES } from "./faces/index";
+  import { FACE_VIEWBOXES, FACES } from "./faces/index";
+
+  const UNITS_PER_PX = 2.5;
 
   const INTENSITY_PRESETS = {
-    none: {
-      rotateRange: 0,
-      translateZ: 0,
-      perspective: "none",
-    },
-    subtle: {
-      rotateRange: 5,
-      translateZ: 4,
-      perspective: "800px",
-    },
-    medium: {
-      rotateRange: 10,
-      translateZ: 8,
-      perspective: "500px",
-    },
-    dramatic: {
-      rotateRange: 15,
-      translateZ: 12,
-      perspective: "300px",
-    },
+    none: { rotateRange: 0, translateZ: 0, perspective: 1 },
+    subtle: { rotateRange: 5, translateZ: 4 * UNITS_PER_PX, perspective: 800 * UNITS_PER_PX },
+    medium: { rotateRange: 10, translateZ: 8 * UNITS_PER_PX, perspective: 500 * UNITS_PER_PX },
+    dramatic: { rotateRange: 15, translateZ: 12 * UNITS_PER_PX, perspective: 300 * UNITS_PER_PX },
   } as const;
 
   const SPHERE_POSITIONS = [
-    { x: -1, y: 1 }, // down-right
-    { x: 1, y: 1 }, // up-right
-    { x: 1, y: 0 }, // up
-    { x: 0, y: 1 }, // right
-    { x: -1, y: 0 }, // down
-    { x: 0, y: 0 }, // center
-    { x: 0, y: -1 }, // left
-    { x: -1, y: -1 }, // down-left
-    { x: 1, y: -1 }, // up-left
+    { x: -1, y: 1 },
+    { x: 1, y: 1 },
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    { x: -1, y: 0 },
+    { x: 0, y: 0 },
+    { x: 0, y: -1 },
+    { x: -1, y: -1 },
+    { x: 1, y: -1 },
   ] as const;
+
+  const RADIANS = Math.PI / 180;
+  const FACE_WIDTH = 60;
+  const INITIALS_GAP = 8;
+  const INITIALS_EM = 26;
+  const INITIALS_ASCENT = 21.75;
+  const CALIBRATED_FACE_Y_TRIM = [-0.96, -0.72, -0.48, -1.2] as const;
+  const CALIBRATED_BASELINE_TRIM = [-2.16, -2.64, -0.72, -1.68] as const;
+  const CALIBRATED_FACE_WEIGHT = [0.104, 0.0, 0.0] as const;
+  const CALIBRATED_TEXT_WEIGHT = [0.19, 0.036, 0.0] as const;
+  const CALIBRATED_SOFT_BASE = 0.32;
+  const CALIBRATED_SOFT_TILT = 1.4;
 
   let {
     initials,
@@ -111,7 +103,6 @@
     size = 40,
     variant = "gradient",
     intensity3d = "dramatic",
-    interactive = true,
     colors,
     colorClasses,
     gradientOverlayClass,
@@ -120,11 +111,8 @@
     ...restProps
   }: FacehashProps = $props();
 
-  let isHovered = $state(false);
-
   let resolvedColors = $derived(colors && colors.length > 0 ? colors : [...DEFAULT_COLORS]);
 
-  // deterministic values from id
   let faceData = $derived.by(() => {
     const hash = stringHash(id);
     const faceIndex = hash % FACES.length;
@@ -132,9 +120,12 @@
     const _colorIndex = hash % colorsLength;
     const positionIndex = hash % SPHERE_POSITIONS.length;
     const position = SPHERE_POSITIONS[positionIndex] ?? { x: 0, y: 0 };
+    const viewBox = FACE_VIEWBOXES[faceIndex] ?? FACE_VIEWBOXES[0];
 
     return {
       FaceComponent: FACES[faceIndex] ?? FACES[0],
+      faceIndex,
+      viewBox,
       colorIndex: _colorIndex,
       rotation: position,
     };
@@ -142,16 +133,105 @@
 
   let preset = $derived(INTENSITY_PRESETS[intensity3d]);
 
-  let transform = $derived.by(() => {
+  let layout = $derived.by(() => {
+    const faceHeight = (FACE_WIDTH * faceData.viewBox.height) / faceData.viewBox.width;
+    const blockHeight = initials ? faceHeight + INITIALS_GAP + INITIALS_EM : faceHeight;
+    const blockTop = (100 - blockHeight) / 2;
+
+    return {
+      faceHeight,
+      faceY: blockTop + (CALIBRATED_FACE_Y_TRIM[faceData.faceIndex] ?? 0),
+      textBaseline:
+        blockTop +
+        faceHeight +
+        INITIALS_GAP +
+        INITIALS_ASCENT +
+        (CALIBRATED_BASELINE_TRIM[faceData.faceIndex] ?? 0),
+    };
+  });
+
+  const TILE_GRID = 3;
+  const TILE_SPAN = 76;
+  const TILE_ORIGIN = (100 - TILE_SPAN) / 2;
+  const TILE_OVERLAP = 0.35;
+
+  let tiles = $derived.by(() => {
     if (intensity3d === "none") {
-      return undefined;
+      return [{ clip: null, transform: undefined }];
     }
 
-    const rotateX = isHovered && interactive ? 0 : faceData.rotation.x * preset.rotateRange;
-    const rotateY = isHovered && interactive ? 0 : faceData.rotation.y * preset.rotateRange;
+    const rotateX = faceData.rotation.x * preset.rotateRange * RADIANS;
+    const rotateY = faceData.rotation.y * preset.rotateRange * RADIANS;
+    const cosX = Math.cos(rotateX);
+    const sinX = Math.sin(rotateX);
+    const cosY = Math.cos(rotateY);
+    const sinY = Math.sin(rotateY);
 
-    return `rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateZ(${preset.translateZ}px)`;
+    const project = (x: number, y: number) => {
+      const rotatedX = cosY * x + sinY * preset.translateZ;
+      const depthY = -sinY * x + cosY * preset.translateZ;
+      const rotatedY = cosX * y - sinX * depthY;
+      const depth = sinX * y + cosX * depthY;
+      const w = 1 - depth / preset.perspective;
+      return [rotatedX / w, rotatedY / w];
+    };
+
+    const step = TILE_SPAN / TILE_GRID;
+    const out = [];
+    for (let row = 0; row < TILE_GRID; row++) {
+      for (let col = 0; col < TILE_GRID; col++) {
+        const clipX = TILE_ORIGIN + col * step;
+        const clipY = TILE_ORIGIN + row * step;
+        const centerU = clipX + step / 2 - 50;
+        const centerV = clipY + step / 2 - 50;
+
+        const [px, py] = project(centerU, centerV);
+        const [xx, xy] = project(centerU + 1, centerV);
+        const [yx, yy] = project(centerU, centerV + 1);
+        const a = xx - px;
+        const b = xy - py;
+        const c = yx - px;
+        const d = yy - py;
+        const e = px - (a * centerU + c * centerV);
+        const f = py - (b * centerU + d * centerV);
+
+        out.push({
+          clip: {
+            x: clipX - TILE_OVERLAP,
+            y: clipY - TILE_OVERLAP,
+            size: step + TILE_OVERLAP * 2,
+          },
+          transform: `translate(50 50) matrix(${a.toFixed(5)} ${b.toFixed(5)} ${c.toFixed(5)} ${d.toFixed(5)} ${e.toFixed(4)} ${f.toFixed(4)}) translate(-50 -50)`,
+        });
+      }
+    }
+    return out;
   });
+
+  let weight = $derived.by(() => {
+    const tiltClass =
+      intensity3d === "none" ? 0 : Math.abs(faceData.rotation.x) + Math.abs(faceData.rotation.y);
+    const faceOuter = CALIBRATED_FACE_WEIGHT[tiltClass] ?? 0;
+    return {
+      face: (faceOuter * faceData.viewBox.width) / FACE_WIDTH,
+      text: CALIBRATED_TEXT_WEIGHT[tiltClass] ?? 0,
+      softX:
+        intensity3d === "none"
+          ? 0
+          : CALIBRATED_SOFT_BASE +
+            CALIBRATED_SOFT_TILT *
+              Math.abs(Math.sin(faceData.rotation.y * preset.rotateRange * RADIANS)),
+      softY:
+        intensity3d === "none"
+          ? 0
+          : CALIBRATED_SOFT_BASE +
+            CALIBRATED_SOFT_TILT *
+              Math.abs(Math.sin(faceData.rotation.x * preset.rotateRange * RADIANS)),
+    };
+  });
+
+  const uid = $props.id();
+  const clipIdBase = `fh-tile-${uid}`;
 
   let sizeValue = $derived(typeof size === "number" ? `${size}px` : size);
 
@@ -159,26 +239,11 @@
   let bgColorHex = $derived(colorClasses ? undefined : resolvedColors[faceData.colorIndex]);
 
   let combinedClass = $derived([bgColorClass, className].filter(Boolean).join(" "));
-
-  function handleMouseEnter() {
-    if (interactive) {
-      isHovered = true;
-    }
-  }
-
-  function handleMouseLeave() {
-    if (interactive) {
-      isHovered = false;
-    }
-  }
 </script>
 
 <div
   class={combinedClass || undefined}
   data-facehash=""
-  data-interactive={interactive || undefined}
-  onmouseenter={handleMouseEnter}
-  onmouseleave={handleMouseLeave}
   style:width={sizeValue}
   style:height={sizeValue}
   style:position="relative"
@@ -186,9 +251,6 @@
   style:align-items="center"
   style:justify-content="center"
   style:overflow="hidden"
-  style:container-type="size"
-  style:perspective={intensity3d !== 'none' ? preset.perspective : undefined}
-  style:transform-style={intensity3d !== 'none' ? 'preserve-3d' : undefined}
   style:background-color={bgColorHex && !bgColorClass ? bgColorHex : undefined}
   {style}
   {...restProps}
@@ -208,37 +270,66 @@
     ></div>
   {/if}
 
-  <!-- Face container with 3D transform -->
-  <div
+  <!-- Face plane -->
+  <svg
     data-facehash-face=""
+    viewBox="0 0 100 100"
+    xmlns="http://www.w3.org/2000/svg"
     style:position="absolute"
     style:inset="0"
-    style:display="flex"
-    style:flex-direction="column"
-    style:align-items="center"
-    style:justify-content="center"
+    style:width="100%"
+    style:height="100%"
     style:z-index="2"
-    style:transform
-    style:transform-style={intensity3d !== 'none' ? 'preserve-3d' : undefined}
-    style:transition={interactive ? 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)' : undefined}
     style:color="#000000"
+    style:pointer-events="none"
+    style:user-select="none"
+    aria-hidden="true"
   >
-    <!-- Face SVG -->
-    <faceData.FaceComponent style="width: 60%; height: auto; max-width: 90%; max-height: 40%;" />
-
-    <!-- Initials -->
-    {#if initials}
-      <span
-        data-facehash-initial=""
-        style:margin-top="8%"
-        style:font-size="26cqw"
-        style:line-height="1"
-        style:font-family="monospace"
-        style:font-weight="bold"
-        style:user-select="none"
-      >
-        {initials}
-      </span>
+    {#snippet facePlane()}
+      <faceData.FaceComponent
+        x={(100 - FACE_WIDTH) / 2}
+        y={layout.faceY}
+        width={FACE_WIDTH}
+        height={layout.faceHeight}
+        weight={weight.face}
+      />
+      {#if initials}
+        <text
+          data-facehash-initial=""
+          x="50"
+          y={layout.textBaseline}
+          text-anchor="middle"
+          font-family="monospace"
+          font-weight="bold"
+          font-size={INITIALS_EM}
+          fill="currentColor"
+          stroke={weight.text ? "currentColor" : undefined}
+          stroke-width={weight.text || undefined}
+          stroke-linejoin="round"
+        >
+          {initials}
+        </text>
+      {/if}
+    {/snippet}
+    {#if weight.softX > 0 || weight.softY > 0}
+      <filter id={`${clipIdBase}-soft`} x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur stdDeviation={`${weight.softX} ${weight.softY}`} />
+      </filter>
     {/if}
-  </div>
+    <g filter={weight.softX > 0 || weight.softY > 0 ? `url(#${clipIdBase}-soft)` : undefined}>
+      {#each tiles as tile, tileIndex (tileIndex)}
+        {#if tile.clip}
+          <clipPath id={`${clipIdBase}-${tileIndex}`}>
+            <rect x={tile.clip.x} y={tile.clip.y} width={tile.clip.size} height={tile.clip.size} />
+          </clipPath>
+        {/if}
+        <g
+          transform={tile.transform}
+          clip-path={tile.clip ? `url(#${clipIdBase}-${tileIndex})` : undefined}
+        >
+          {@render facePlane()}
+        </g>
+      {/each}
+    </g>
+  </svg>
 </div>

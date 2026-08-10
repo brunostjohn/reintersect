@@ -1,3 +1,4 @@
+import { createContext } from "svelte";
 import { MediaQuery } from "svelte/reactivity";
 
 export const PHONE_BREAKPOINT = 768;
@@ -10,6 +11,12 @@ export class IsMobile extends MediaQuery {
 }
 
 export class IsPhone extends IsMobile {}
+
+const [useIsPhone, setIsPhoneStoreContext] = createContext<IsPhone>();
+
+export const setIsPhoneContext = () => setIsPhoneStoreContext(new IsPhone());
+
+export { useIsPhone };
 
 export class IsTabletOrBelow extends MediaQuery {
   constructor() {
