@@ -5,6 +5,16 @@ import { defineQuery } from "#effect/query";
 import { hasAccess, myPostSub, postReactions, topCommenters } from "#helpers/index";
 
 export const postQueries = {
+  recent: defineQuery(
+    Schema.Struct({
+      postIds: Schema.Array(Schema.String).pipe(Schema.minItems(1), Schema.maxItems(20)),
+    }),
+    ({ args: { postIds }, ctx }) =>
+      builder.teamMessageBoardPost
+        .whereExists("team", hasAccess(ctx))
+        .where("id", "IN", postIds)
+        .related("team"),
+  ),
   thisPost: defineQuery(
     Schema.Struct({
       postId: Schema.String,
@@ -33,5 +43,6 @@ export const postQueries = {
   ),
 };
 
+export type RecentPostsResult = QueryResultType<typeof postQueries.recent>;
 export type ThisPostResult = QueryResultType<typeof postQueries.thisPost>;
 export type IsSubscribedResult = QueryResultType<typeof postQueries.isSubscribed>;

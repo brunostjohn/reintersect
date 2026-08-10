@@ -60,6 +60,15 @@ const requiredSeedValue = <T>(value: T | null | undefined, label: string): T => 
 };
 
 export const seed = async (db: PrismaClient) => {
+  const sandbox = await db.organization.create({
+    data: {
+      id: SANDBOX_ORG_ID,
+      name: "Sandbox",
+      slug: "sandbox",
+      stripeCustomerId: "cus_dev_sandbox",
+    },
+  });
+
   const reintersect = await db.organization.create({
     data: {
       id: "cmanzrqqm0000slrsjhj9jy3h",
@@ -186,15 +195,6 @@ export const seed = async (db: PrismaClient) => {
       userId: bruno.id,
       subtitle: "CTO / Co-founder",
       role: "owner",
-    },
-  });
-
-  const sandbox = await db.organization.create({
-    data: {
-      id: SANDBOX_ORG_ID,
-      name: "Sandbox",
-      slug: "sandbox",
-      stripeCustomerId: "cus_dev_sandbox",
     },
   });
 
