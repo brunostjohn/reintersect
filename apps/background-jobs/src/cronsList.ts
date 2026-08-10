@@ -54,6 +54,13 @@ const NIGHTLY_TIME_ZONE = "America/Los_Angeles";
 
 export const nightlyCrons = [
   {
+    jobId: "delete-expired-notifications",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 20, minute: 45, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "delete-expired-notifications-nightly",
+  },
+  {
     jobId: "reindex-posts-in-meilisearch",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
