@@ -77,4 +77,113 @@ describe("[zero.server] message.delete", () => {
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
+
+  it.effect(
+    "decrements both conversation rows and the recipient's unread on delete",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+        const conversationId = createId();
+        const reverseConversationId = createId();
+
+        yield* runMutator(messageClientMutators.create, {
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId,
+            reverseConversationId,
+          },
+          ctx,
+        });
+
+        const recipientRow = { fromMemberId: BRUNO_MEMBER_ID, toMemberId: FABIA_MEMBER_ID };
+        const senderRow = { fromMemberId: FABIA_MEMBER_ID, toMemberId: BRUNO_MEMBER_ID };
+        const countsOf = (pair: { fromMemberId: string; toMemberId: string }) =>
+          db.memberChatConversation
+            .findFirst({
+              where: pair,
+              select: { unreadCount: true, messageCount: true, eventCount: true },
+            })
+            .pipe(Effect.andThen(Option.fromNullable));
+
+        const recipientBefore = yield* countsOf(recipientRow);
+        const senderBefore = yield* countsOf(senderRow);
+        expect(recipientBefore.unreadCount).toBeGreaterThan(0);
+
+        yield* runMutator(messageServerMutators.delete, { args: { id }, ctx });
+
+        const recipientAfter = yield* countsOf(recipientRow);
+        const senderAfter = yield* countsOf(senderRow);
+        expect(recipientAfter.messageCount).toBe(recipientBefore.messageCount - 1);
+        expect(recipientAfter.eventCount).toBe(recipientBefore.eventCount - 1);
+        expect(recipientAfter.unreadCount).toBe(recipientBefore.unreadCount - 1);
+        expect(senderAfter.messageCount).toBe(senderBefore.messageCount - 1);
+        expect(senderAfter.eventCount).toBe(senderBefore.eventCount - 1);
+        expect(senderAfter.unreadCount).toBe(senderBefore.unreadCount);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "keeps unread untouched when deleting a message the recipient already read",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const readMessageId = createId();
+        const unreadMessageId = createId();
+        const conversationId = createId();
+        const reverseConversationId = createId();
+        const baseTime = Date.now();
+
+        yield* runMutator(messageClientMutators.create, {
+          args: {
+            id: readMessageId,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: baseTime,
+            conversationId,
+            reverseConversationId,
+          },
+          ctx,
+        });
+
+        yield* db.memberChatConversation.updateMany({
+          where: { fromMemberId: BRUNO_MEMBER_ID, toMemberId: FABIA_MEMBER_ID },
+          data: { lastReadMessageId: readMessageId, unreadCount: 0 },
+        });
+
+        yield* runMutator(messageClientMutators.create, {
+          args: {
+            id: unreadMessageId,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: baseTime + 1000,
+            conversationId,
+            reverseConversationId,
+          },
+          ctx,
+        });
+
+        yield* runMutator(messageServerMutators.delete, {
+          args: { id: readMessageId },
+          ctx,
+        });
+
+        const recipient = yield* db.memberChatConversation
+          .findFirst({
+            where: { fromMemberId: BRUNO_MEMBER_ID, toMemberId: FABIA_MEMBER_ID },
+            select: { unreadCount: true },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+        expect(recipient.unreadCount).toBe(1);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
 });
