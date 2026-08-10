@@ -3,7 +3,8 @@ import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { AlreadyExistsException, NotAllowedException } from "#effect/errors";
-import { hasActiveTeamMemberBySession, isActiveTeamMemberBySession } from "#helpers/index";
+import { isActiveTeamMemberBySession } from "#helpers/index";
+import { findLockedAccessiblePost } from "#mutations/lockedEntities";
 
 export const postReactionClientMutators = {
   create: defineEffectMutator(
@@ -15,28 +16,17 @@ export const postReactionClientMutators = {
     }),
     Effect.fn("postReaction.create.client")(function* ({
       args: { emoji, postId, id, createdAt },
-      ctx: { memberId, orgId, userId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
-
-      const post = yield* tx
-        .run(
-          builder.teamMessageBoardPost
-            .where("id", "=", postId)
-            .whereExists("team", hasActiveTeamMemberBySession({ memberId, userId, orgId }))
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const post = yield* findLockedAccessiblePost({ postId, ctx });
 
       const reaction = yield* tx
         .run(
           builder.teamMessageBoardPostReaction
             .where("postId", "=", postId)
             .where("emoji", "=", emoji)
-            .whereExists(
-              "createdByTeamMember",
-              isActiveTeamMemberBySession({ memberId, userId, orgId }),
-            )
+            .whereExists("createdByTeamMember", isActiveTeamMemberBySession(ctx))
             .one(),
         )
         .pipe(Effect.map(Option.fromNullable));
@@ -49,7 +39,7 @@ export const postReactionClientMutators = {
 
       const teamMember = yield* tx
         .run(
-          isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
+          isActiveTeamMemberBySession(ctx)(builder.teamMember)
             .where("teamId", "=", post.teamId)
             .one(),
         )
@@ -70,27 +60,23 @@ export const postReactionClientMutators = {
       emoji: Schema.String,
       postId: Schema.String,
     }),
-    Effect.fn("postReaction.delete.client")(function* ({
-      args: { emoji, postId },
-      ctx: { memberId, orgId, userId },
-    }) {
+    Effect.fn("postReaction.delete.client")(function* ({ args: { emoji, postId }, ctx }) {
       const tx = yield* TransactionService;
+
+      yield* findLockedAccessiblePost({ postId, ctx });
 
       const reaction = yield* tx
         .run(
           builder.teamMessageBoardPostReaction
             .where("postId", "=", postId)
             .where("emoji", "=", emoji)
-            .whereExists(
-              "createdByTeamMember",
-              isActiveTeamMemberBySession({ memberId, userId, orgId }),
-            )
+            .whereExists("createdByTeamMember", isActiveTeamMemberBySession(ctx))
             .related("createdByTeamMember", (q) => q.related("member").one())
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      if (reaction.createdByTeamMember?.memberId !== memberId)
+      if (reaction.createdByTeamMember?.memberId !== ctx.memberId)
         return yield* new NotAllowedException({
           message: "You are not allowed to delete this reaction",
         });

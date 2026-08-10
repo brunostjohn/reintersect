@@ -2,7 +2,8 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { inAccessibleTeamBySession, isActiveTeamMemberBySession } from "#helpers/index";
+import { isActiveTeamMemberBySession } from "#helpers/index";
+import { findLockedCommentPost } from "#mutations/lockedEntities";
 
 export const commentSubscriptionClientMutators = {
   subscribeThread: defineEffectMutator(
@@ -13,43 +14,31 @@ export const commentSubscriptionClientMutators = {
     }),
     Effect.fn("comment.subscribeThread.client")(function* ({
       args: { commentId, id, receiveNotifications },
-      ctx: { memberId, userId, orgId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
 
-      const commentWithPostMaybe = yield* tx
+      const { post } = yield* findLockedCommentPost({ commentId, ctx });
+      const teamMember = yield* tx
         .run(
-          builder.teamMessageBoardPostComment
-            .where("id", "=", commentId)
-            .whereExists("post", inAccessibleTeamBySession({ memberId, userId, orgId }))
-            .related("post")
+          isActiveTeamMemberBySession(ctx)(builder.teamMember)
+            .where("teamId", "=", post.teamId)
             .one(),
         )
-        .pipe(Effect.map(Option.fromNullable));
-
-      const commentWithPost = yield* Option.match(commentWithPostMaybe, {
-        onSome: (comment) => Effect.succeed(comment),
-        onNone: () => Effect.fail(new Error("Comment not found or access denied")),
-      });
-
-      const postTeamId = commentWithPost.post!.teamId;
+        .pipe(Effect.andThen(Option.fromNullable));
 
       const subscriberMaybe = yield* tx
         .run(
           builder.teamMessageBoardPostCommentThreadSubscriber
             .where("commentId", "=", commentId)
-            .whereExists("teamMember", (q) =>
-              q.whereExists("member", (q) =>
-                q.where("userId", "=", userId).where("deactivated", "=", false),
-              ),
-            )
+            .where("teamMemberId", "=", teamMember.id)
             .one(),
         )
         .pipe(Effect.map(Option.fromNullable));
 
       yield* Option.match(subscriberMaybe, {
         onSome: Effect.fn("comment.subscribeThread.onSome.client")(function* (subscriber) {
-          if (subscriber.receiveNotifications === receiveNotifications) return Effect.succeed(true);
+          if (subscriber.receiveNotifications === receiveNotifications) return;
 
           yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.update({
             id: subscriber.id,
@@ -57,14 +46,6 @@ export const commentSubscriptionClientMutators = {
           });
         }),
         onNone: Effect.fn("comment.subscribeThread.onNone.client")(function* () {
-          const teamMember = yield* tx
-            .run(
-              isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
-                .where("teamId", "=", postTeamId)
-                .one(),
-            )
-            .pipe(Effect.andThen(Option.fromNullable));
-
           yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
             id,
             commentId,

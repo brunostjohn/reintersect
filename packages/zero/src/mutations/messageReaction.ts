@@ -3,7 +3,7 @@ import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { AlreadyExistsException } from "#effect/errors";
-import { hasName } from "#helpers/user";
+import { findLockedAccessibleMessage } from "#mutations/lockedEntities";
 
 export const messageReactionClientMutators = {
   create: defineEffectMutator(
@@ -15,40 +15,18 @@ export const messageReactionClientMutators = {
     }),
     Effect.fn("messageReaction.create.client")(function* ({
       args: { emoji, messageId, id, createdAt },
-      ctx: { memberId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
 
-      yield* tx
-        .run(
-          builder.memberChatMessage
-            .where("id", "=", messageId)
-            .where(({ or, exists }) =>
-              or(
-                exists("fromMember", (q) =>
-                  q
-                    .where("id", "=", memberId)
-                    .where("deactivated", "=", false)
-                    .whereExists("user", hasName),
-                ),
-                exists("toMember", (q) =>
-                  q
-                    .where("id", "=", memberId)
-                    .where("deactivated", "=", false)
-                    .whereExists("user", hasName),
-                ),
-              ),
-            )
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      yield* findLockedAccessibleMessage({ messageId, ctx });
 
       const reaction = yield* tx
         .run(
           builder.memberChatMessageReaction
             .where("messageId", "=", messageId)
             .where("emoji", "=", emoji)
-            .where("memberId", "=", memberId)
+            .where("memberId", "=", ctx.memberId)
             .one(),
         )
         .pipe(Effect.map(Option.fromNullable));
@@ -63,7 +41,7 @@ export const messageReactionClientMutators = {
         id,
         createdAt,
         updatedAt: createdAt,
-        memberId: memberId,
+        memberId: ctx.memberId,
         messageId,
         emoji,
       });
@@ -74,42 +52,17 @@ export const messageReactionClientMutators = {
       emoji: Schema.String,
       messageId: Schema.String,
     }),
-    Effect.fn("messageReaction.delete.client")(function* ({
-      args: { emoji, messageId },
-      ctx: { memberId },
-    }) {
+    Effect.fn("messageReaction.delete.client")(function* ({ args: { emoji, messageId }, ctx }) {
       const tx = yield* TransactionService;
 
-      yield* tx
-        .run(
-          builder.memberChatMessage
-            .where("id", "=", messageId)
-            .where(({ or, exists }) =>
-              or(
-                exists("fromMember", (q) =>
-                  q
-                    .where("id", "=", memberId)
-                    .where("deactivated", "=", false)
-                    .whereExists("user", hasName),
-                ),
-                exists("toMember", (q) =>
-                  q
-                    .where("id", "=", memberId)
-                    .where("deactivated", "=", false)
-                    .whereExists("user", hasName),
-                ),
-              ),
-            )
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      yield* findLockedAccessibleMessage({ messageId, ctx });
 
       const reaction = yield* tx
         .run(
           builder.memberChatMessageReaction
             .where("messageId", "=", messageId)
             .where("emoji", "=", emoji)
-            .where("memberId", "=", memberId)
+            .where("memberId", "=", ctx.memberId)
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));

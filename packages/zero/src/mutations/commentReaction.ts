@@ -3,7 +3,8 @@ import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { AlreadyExistsException, NotAllowedException } from "#effect/errors";
-import { inAccessibleTeamBySession, isActiveTeamMemberBySession } from "#helpers/index";
+import { isActiveTeamMemberBySession } from "#helpers/index";
+import { findLockedCommentPost } from "#mutations/lockedEntities";
 
 export const commentReactionClientMutators = {
   create: defineEffectMutator(
@@ -15,29 +16,17 @@ export const commentReactionClientMutators = {
     }),
     Effect.fn("commentReaction.create.client")(function* ({
       args: { emoji, commentId, id, createdAt },
-      ctx: { memberId, orgId, userId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
-
-      const comment = yield* tx
-        .run(
-          builder.teamMessageBoardPostComment
-            .where("id", "=", commentId)
-            .whereExists("post", inAccessibleTeamBySession({ memberId, userId, orgId }))
-            .related("post")
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const { post } = yield* findLockedCommentPost({ commentId, ctx });
 
       const reaction = yield* tx
         .run(
           builder.teamMessageBoardPostCommentReaction
             .where("commentId", "=", commentId)
             .where("emoji", "=", emoji)
-            .whereExists(
-              "createdByTeamMember",
-              isActiveTeamMemberBySession({ memberId, userId, orgId }),
-            )
+            .whereExists("createdByTeamMember", isActiveTeamMemberBySession(ctx))
             .related("createdByTeamMember", (q) => q.related("member").one())
             .one(),
         )
@@ -51,8 +40,8 @@ export const commentReactionClientMutators = {
 
       const teamMember = yield* tx
         .run(
-          isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
-            .where("teamId", "=", comment.post!.teamId)
+          isActiveTeamMemberBySession(ctx)(builder.teamMember)
+            .where("teamId", "=", post.teamId)
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
@@ -72,31 +61,19 @@ export const commentReactionClientMutators = {
       emoji: Schema.String,
       commentId: Schema.String,
     }),
-    Effect.fn("commentReaction.delete.client")(function* ({
-      args: { emoji, commentId },
-      ctx: { memberId, orgId, userId },
-    }) {
+    Effect.fn("commentReaction.delete.client")(function* ({ args: { emoji, commentId }, ctx }) {
       const tx = yield* TransactionService;
-
-      const comment = yield* tx
-        .run(
-          builder.teamMessageBoardPostComment
-            .where("id", "=", commentId)
-            .whereExists("post", inAccessibleTeamBySession({ memberId, userId, orgId }))
-            .related("post")
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      const { post } = yield* findLockedCommentPost({ commentId, ctx });
 
       const teamMember = yield* tx
         .run(
-          isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
-            .where("teamId", "=", comment.post!.teamId)
+          isActiveTeamMemberBySession(ctx)(builder.teamMember)
+            .where("teamId", "=", post.teamId)
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      if (teamMember.memberId !== memberId)
+      if (teamMember.memberId !== ctx.memberId)
         return yield* new NotAllowedException({
           message: "You are not allowed to delete this reaction",
         });
@@ -106,10 +83,7 @@ export const commentReactionClientMutators = {
           builder.teamMessageBoardPostCommentReaction
             .where("commentId", "=", commentId)
             .where("emoji", "=", emoji)
-            .whereExists(
-              "createdByTeamMember",
-              isActiveTeamMemberBySession({ memberId, userId, orgId }),
-            )
+            .whereExists("createdByTeamMember", isActiveTeamMemberBySession(ctx))
             .related("createdByTeamMember", (q) => q.related("member").one())
             .one(),
         )
