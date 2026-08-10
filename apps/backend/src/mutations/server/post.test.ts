@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { createUlid } from "@reintersect/database/ulid";
+
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   AUSTIN_MEMBER_ID,
@@ -27,6 +29,8 @@ import {
 import { commentServerMutators } from "#mutations/server/comment";
 import { postServerMutators } from "#mutations/server/post";
 
+const EVENT_TEST_TIME = Date.now();
+
 const validTitleContent = {
   type: "doc" as const,
   content: [{ type: "paragraph", content: [{ type: "text", text: "Test Post" }] }],
@@ -48,6 +52,8 @@ describe("[zero.server] post.create", () => {
       function* () {
         const result = yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
             id: TEST_POST_ID,
             title: {
               type: "doc",
@@ -86,6 +92,8 @@ describe("[zero.server] post.create", () => {
       function* () {
         const result = yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
             id: TEST_POST_ID,
             title: validTitleContent,
             content: emptyContent,
@@ -111,6 +119,8 @@ describe("[zero.server] post.create", () => {
       function* () {
         const result = yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
             id: TEST_POST_ID,
             title: validTitleContent,
             content: filePlaceholderContent,
@@ -136,6 +146,8 @@ describe("[zero.server] post.create", () => {
       function* () {
         yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
             id: TEST_POST_ID,
             title: validTitleContent,
             content: validParagraphContent,
@@ -179,6 +191,8 @@ describe("[zero.server] post.create", () => {
 
         const result = yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
             id: TEST_POST_ID,
             title: validTitleContent,
             content: createContentWithFile(fileUpload.id),
@@ -209,6 +223,8 @@ describe("[zero.server] post.create", () => {
       function* () {
         const result = yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
             // "Test & Post" slugifies to "test-and-post" (13 chars) now that entities are decoded
             id: "test-and-post-a1b2c3d4",
             title: ampersandTitleContent,
@@ -235,6 +251,8 @@ describe("[zero.server] post.create", () => {
       function* () {
         const result = yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
             // stale clients serialize "Test & Post" as "Test &amp; Post" -> "test-andamp-post" (16 chars)
             id: "test-andamp-post-a1b2c3d4",
             title: ampersandTitleContent,
@@ -261,6 +279,8 @@ describe("[zero.server] post.create", () => {
       function* () {
         const result = yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
             // "test-post-oops" is 14 chars: matches neither 13 (decoded) nor 16 (legacy)
             id: "test-post-oops-a1b2c3d4",
             title: ampersandTitleContent,
@@ -290,6 +310,8 @@ describe("[zero.server] post.create", () => {
 
         const result = yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
             id: TEST_POST_ID,
             title: validTitleContent,
             content: validParagraphContent,
@@ -327,6 +349,8 @@ describe("[zero.server] post.create", () => {
 
         yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
             id: TEST_POST_ID,
             title: validTitleContent,
             content: validParagraphContent,
@@ -364,6 +388,8 @@ describe("[zero.server] post.create", () => {
 
         yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
             id: TEST_POST_ID,
             title: validTitleContent,
             content: createContentWithPersonMention(AUSTIN_MEMBER_ID),
@@ -475,7 +501,15 @@ describe("[zero.server] post.delete", () => {
         const commentId = createId();
 
         const createCommentResult = yield* runMutator(commentServerMutators.create, {
-          args: { id: commentId, postId: testPostId(0), content: validParagraphContent },
+          args: {
+            id: commentId,
+            postId: testPostId(0),
+            content: validParagraphContent,
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+          },
           ctx,
         }).pipe(Effect.exit);
         expect(Exit.isSuccess(createCommentResult)).toBe(true);

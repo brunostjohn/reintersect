@@ -1,9 +1,10 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { UlidSchema } from "@reintersect/effect/schema";
 import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { hasName } from "#helpers/user";
-import { assertPostOwnership } from "#mutations/post.utils";
+import { adjustTeamCounters, assertPostOwnership } from "#mutations/post.utils";
 
 export const postClientMutators = {
   subscribeComments: defineEffectMutator(
@@ -67,9 +68,11 @@ export const postClientMutators = {
       content: Schema.Any,
       teamSlug: Schema.String,
       id: Schema.String,
+      createdAt: Schema.Int,
+      eventId: UlidSchema,
     }),
     Effect.fn("post.create.client")(function* ({
-      args: { title, content, teamSlug, id },
+      args: { title, content, teamSlug, id, createdAt, eventId },
       ctx: { memberId },
     }) {
       const tx = yield* TransactionService;
@@ -96,11 +99,20 @@ export const postClientMutators = {
         content,
         teamId: team.id,
         authorId: memberId,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+        createdAt,
+        updatedAt: createdAt,
         commentCount: 0,
         eventCount: 0,
       });
+
+      yield* tx.mutate.teamMessageBoardEvent.insert({
+        id: eventId,
+        teamId: team.id,
+        postId: id,
+        sortPath: eventId,
+      });
+
+      yield* adjustTeamCounters({ teamId: team.id, postDelta: 1, eventDelta: 1 });
     }),
   ),
   delete: defineEffectMutator(
@@ -137,8 +149,23 @@ export const postClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
+      const feedEventMaybe = yield* tx
+        .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
+        .pipe(Effect.map(Option.fromNullable));
+
+      yield* Option.match(feedEventMaybe, {
+        onNone: () => Effect.succeed(void 0),
+        onSome: (feedEvent) => tx.mutate.teamMessageBoardEvent.delete({ id: feedEvent.id }),
+      });
+
       yield* tx.mutate.teamMessageBoardPost.delete({
         id: postId,
+      });
+
+      yield* adjustTeamCounters({
+        teamId: team.id,
+        postDelta: -1,
+        eventDelta: Option.isSome(feedEventMaybe) ? -1 : 0,
       });
     }),
   ),

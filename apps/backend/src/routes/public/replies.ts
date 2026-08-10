@@ -3,8 +3,9 @@ import { HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { ReintersectApi } from "@reintersect/api";
 import { CurrentReintersectApiPrincipal } from "@reintersect/api/server";
+import { createUlid } from "@reintersect/database/ulid";
 import { ServerZero } from "@reintersect/zero/server";
-import { Effect, Option } from "effect";
+import { Clock, Effect, Option } from "effect";
 import { commentServerMutators } from "#mutations/server/comment";
 import {
   loadAccessibleConversation,
@@ -87,6 +88,7 @@ export const ReintersectRepliesApiLive = HttpApiBuilder.group(
 
           const prepared = yield* prepareReplyDocument(payload.content, { principal });
           const id = createId();
+          const createdAt = yield* Clock.currentTimeMillis;
 
           yield* zero
             .runServerMutator(commentServerMutators.create, {
@@ -95,6 +97,10 @@ export const ReintersectRepliesApiLive = HttpApiBuilder.group(
                 postId: path.conversationId,
                 content: prepared.document as JSONContent,
                 repliesToId: payload.parentReplyId,
+                createdAt,
+                eventId: createUlid(createdAt),
+                threadSubscriberId: createId(),
+                postSubscriberId: createId(),
               },
               ctx: replyMutationContext(principal),
             })

@@ -1,7 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema, TiptapTitleSchema } from "@reintersect/tiptap/isomorphic/validators";
@@ -20,6 +20,7 @@ import { Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
+import { clampEventArgs } from "#mutations/server/createdAt";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
@@ -40,9 +41,11 @@ export const postServerMutators = {
       content: TiptapContentSchema,
       teamSlug: Schema.String,
       id: Schema.String,
+      createdAt: Schema.Int,
+      eventId: UlidSchema,
     }),
     Effect.fn("post.create.server")(function* ({
-      args: { title, content, teamSlug, id },
+      args: { title, content, teamSlug, id, createdAt: rawCreatedAt, eventId: rawEventId },
       ctx: { memberId, userId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -61,8 +64,13 @@ export const postServerMutators = {
         ),
       );
 
+      const { createdAt, eventId } = yield* clampEventArgs({
+        eventId: rawEventId,
+        createdAt: rawCreatedAt,
+      });
+
       yield* postClientMutators.create.effect({
-        args: { title, content, teamSlug, id },
+        args: { title, content, teamSlug, id, createdAt, eventId },
         ctx: { memberId, userId, orgId },
       });
 

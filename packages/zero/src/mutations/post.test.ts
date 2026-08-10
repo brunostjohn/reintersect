@@ -12,6 +12,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
@@ -136,6 +137,8 @@ describe("[zero.client] post.create", () => {
 
         const mutatorResult = yield* runMutator(postClientMutators.create, {
           args: {
+            createdAt: Date.now(),
+            eventId: createUlid(Date.now()),
             id: postId,
             title,
             content,
@@ -173,6 +176,8 @@ describe("[zero.client] post.create", () => {
 
         const mutatorResult = yield* runMutator(postClientMutators.create, {
           args: {
+            createdAt: Date.now(),
+            eventId: createUlid(Date.now()),
             id: postId,
             title: { type: "doc", content: [] },
             content: { type: "doc", content: [] },

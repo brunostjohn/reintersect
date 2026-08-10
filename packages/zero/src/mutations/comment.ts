@@ -1,11 +1,16 @@
-import { createId } from "@paralleldrive/cuid2";
+import { subtreeRange } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { inAccessibleTeamBySession, isActiveTeamMemberBySession } from "#helpers/index";
-import { assertCommentOwnership } from "#mutations/comment.utils";
+import {
+  adjustPostCounters,
+  assertCommentOwnership,
+  autoSubscribeToThreadAndPost,
+  computeEventPlacement,
+} from "#mutations/comment.utils";
 
 export const commentCoreClientMutators = {
   create: defineEffectMutator(
@@ -14,9 +19,22 @@ export const commentCoreClientMutators = {
       postId: Schema.String,
       id: Schema.String,
       repliesToId: Schema.optional(Schema.String),
+      createdAt: Schema.Int,
+      eventId: UlidSchema,
+      threadSubscriberId: Cuid2Schema,
+      postSubscriberId: Cuid2Schema,
     }),
     Effect.fn("comment.create.client")(function* ({
-      args: { postId, content, id, repliesToId },
+      args: {
+        postId,
+        content,
+        id,
+        repliesToId,
+        createdAt,
+        eventId,
+        threadSubscriberId,
+        postSubscriberId,
+      },
       ctx: { memberId, userId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -33,22 +51,26 @@ export const commentCoreClientMutators = {
         id,
         content,
         postId,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+        createdAt,
+        updatedAt: createdAt,
         authorId: memberId,
         repliesToId,
       });
 
-      const commentCountOld = yield* tx
-        .run(builder.teamMessageBoardPost.where("id", "=", postId).one())
-        .pipe(
-          Effect.map(Option.fromNullable),
-          Effect.andThen(Option.map((post) => post.commentCount)),
-        );
+      const placement = yield* computeEventPlacement({ eventId, rootPostId: postId, repliesToId });
 
-      yield* tx.mutate.teamMessageBoardPost.update({
-        id: postId,
-        commentCount: commentCountOld + 1,
+      yield* tx.mutate.teamMessageBoardPostEvent.insert({
+        id: eventId,
+        rootPostId: postId,
+        parentId: placement.parentId,
+        sortPath: placement.sortPath,
+        replyId: id,
+      });
+
+      yield* adjustPostCounters({
+        postId,
+        commentDelta: 1,
+        eventDelta: placement.mintedParent ? 2 : 1,
       });
 
       const teamMember = yield* tx
@@ -64,54 +86,16 @@ export const commentCoreClientMutators = {
         yield* Effect.annotateCurrentSpan({ isReply: true });
       }
 
-      const threadCommentId = repliesToId ?? id;
-      const threadSubscribers = yield* tx.run(
-        builder.teamMessageBoardPostCommentThreadSubscriber
-          .where("commentId", "=", threadCommentId)
-          .whereExists("teamMember", isActiveTeamMemberBySession({ memberId, userId, orgId })),
-      );
-
-      if (threadSubscribers.length === 0) {
-        yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
-          id: createId(),
-          commentId: threadCommentId,
-          teamMemberId: teamMember.id,
-          receiveNotifications: true,
-        });
-      }
-
-      const mutedThreadSubscribers = threadSubscribers
-        .filter(({ receiveNotifications }) => !receiveNotifications)
-        .map(({ id: subscriberId }) => ({ id: subscriberId, receiveNotifications: true }));
-
-      if (mutedThreadSubscribers.length > 0) {
-        yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.updateMany(
-          mutedThreadSubscribers,
-        );
-      }
-
-      const postSubscribers = yield* tx.run(
-        builder.teamMessageBoardPostSubscriber
-          .where("postId", "=", postId)
-          .whereExists("teamMember", isActiveTeamMemberBySession({ memberId, userId, orgId })),
-      );
-
-      if (postSubscribers.length === 0) {
-        yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
-          id: createId(),
-          postId,
-          teamMemberId: teamMember.id,
-          receiveNotifications: true,
-        });
-      }
-
-      const mutedPostSubscribers = postSubscribers
-        .filter(({ receiveNotifications }) => !receiveNotifications)
-        .map(({ id: subscriberId }) => ({ id: subscriberId, receiveNotifications: true }));
-
-      if (mutedPostSubscribers.length > 0) {
-        yield* tx.mutate.teamMessageBoardPostSubscriber.updateMany(mutedPostSubscribers);
-      }
+      yield* autoSubscribeToThreadAndPost({
+        threadCommentId: repliesToId ?? id,
+        postId,
+        teamMemberId: teamMember.id,
+        threadSubscriberId,
+        postSubscriberId,
+        memberId,
+        userId,
+        orgId,
+      });
     }),
   ),
 
@@ -141,20 +125,38 @@ export const commentCoreClientMutators = {
 
       yield* Effect.annotateCurrentSpan({ commentFound: true, commentId: id, ...comment });
 
+      const eventMaybe = yield* tx
+        .run(builder.teamMessageBoardPostEvent.where("replyId", "=", id).one())
+        .pipe(Effect.map(Option.fromNullable));
+
+      const removedEventCount = yield* Option.match(eventMaybe, {
+        onNone: () => Effect.succeed(0),
+        onSome: Effect.fn("comment.delete.events.client")(function* (event) {
+          const range = subtreeRange(event.sortPath);
+          const children = yield* tx.run(
+            builder.teamMessageBoardPostEvent
+              .where("rootPostId", "=", comment.postId)
+              .where("sortPath", ">=", range.min)
+              .where("sortPath", "<=", range.max),
+          );
+
+          for (const child of children) {
+            yield* tx.mutate.teamMessageBoardPostEvent.delete({ id: child.id });
+          }
+          yield* tx.mutate.teamMessageBoardPostEvent.delete({ id: event.id });
+
+          return children.length + 1;
+        }),
+      });
+
       yield* tx.mutate.teamMessageBoardPostComment.delete({
         id,
       });
 
-      const commentCountOld = yield* tx
-        .run(builder.teamMessageBoardPost.where("id", "=", comment.postId).one())
-        .pipe(
-          Effect.map(Option.fromNullable),
-          Effect.andThen(Option.map((post) => post.commentCount)),
-        );
-
-      yield* tx.mutate.teamMessageBoardPost.update({
-        id: comment.postId,
-        commentCount: commentCountOld - 1,
+      yield* adjustPostCounters({
+        postId: comment.postId,
+        commentDelta: -Math.max(1, removedEventCount),
+        eventDelta: -removedEventCount,
       });
     }),
   ),

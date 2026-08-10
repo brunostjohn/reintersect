@@ -1,0 +1,189 @@
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  ALL_HANDS_DISCUSSION_POST_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { buildSortPath, createUlid, deterministicUlid } from "@reintersect/database/ulid";
+import { Effect, Exit, Option } from "effect";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { commentClientMutators } from "#mutations/index";
+
+const ctx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+const content = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "an event-era reply" }] }],
+};
+
+const createArgs = (overrides?: { repliesToId?: string }) => {
+  const createdAt = Date.now();
+
+  return {
+    id: createId(),
+    postId: ALL_HANDS_DISCUSSION_POST_ID,
+    content,
+    createdAt,
+    eventId: createUlid(createdAt),
+    threadSubscriberId: createId(),
+    postSubscriberId: createId(),
+    ...overrides,
+  };
+};
+
+describe("[zero.client] comment.create events", () => {
+  it.effect(
+    "writes a top-level event and bumps both counters",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const before = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+          select: { commentCount: true, eventCount: true },
+        });
+
+        const args = createArgs();
+        yield* runMutator(commentClientMutators.create, { args, ctx });
+
+        const event = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
+          where: { id: args.eventId },
+        });
+        expect(event.replyId).toBe(args.id);
+        expect(event.parentId).toBeNull();
+        expect(event.sortPath).toBe(args.eventId);
+        expect(event.rootPostId).toBe(ALL_HANDS_DISCUSSION_POST_ID);
+
+        const after = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+          select: { commentCount: true, eventCount: true },
+        });
+        expect(after.commentCount).toBe(before.commentCount + 1);
+        expect(after.eventCount).toBe(before.eventCount + 1);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "nests a subreply's event under its parent",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const parentArgs = createArgs();
+        yield* runMutator(commentClientMutators.create, { args: parentArgs, ctx });
+
+        const childArgs = createArgs({ repliesToId: parentArgs.id });
+        yield* runMutator(commentClientMutators.create, { args: childArgs, ctx });
+
+        const childEvent = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
+          where: { id: childArgs.eventId },
+        });
+        expect(childEvent.parentId).toBe(parentArgs.eventId);
+        expect(childEvent.sortPath).toBe(buildSortPath(parentArgs.eventId, childArgs.eventId));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lazily mints a deterministic event for a pre-event-era parent",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const parentArgs = createArgs();
+        yield* runMutator(commentClientMutators.create, { args: parentArgs, ctx });
+        yield* db.teamMessageBoardPostEvent.delete({ where: { id: parentArgs.eventId } });
+
+        const childArgs = createArgs({ repliesToId: parentArgs.id });
+        yield* runMutator(commentClientMutators.create, { args: childArgs, ctx });
+
+        const parentComment = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+          where: { id: parentArgs.id },
+          select: { createdAt: true },
+        });
+        const expectedParentEventId = deterministicUlid(
+          parentComment.createdAt.getTime(),
+          parentArgs.id,
+        );
+
+        const mintedParent = yield* db.teamMessageBoardPostEvent
+          .findUnique({ where: { replyId: parentArgs.id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        expect(mintedParent.id).toBe(expectedParentEventId);
+
+        const childEvent = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
+          where: { id: childArgs.eventId },
+        });
+        expect(childEvent.parentId).toBe(expectedParentEventId);
+        expect(childEvent.sortPath).toBe(buildSortPath(expectedParentEventId, childArgs.eventId));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects replies to subreplies",
+    Effect.fn(
+      function* () {
+        const parentArgs = createArgs();
+        yield* runMutator(commentClientMutators.create, { args: parentArgs, ctx });
+
+        const childArgs = createArgs({ repliesToId: parentArgs.id });
+        yield* runMutator(commentClientMutators.create, { args: childArgs, ctx });
+
+        const grandchildArgs = createArgs({ repliesToId: childArgs.id });
+        const exit = yield* runMutator(commentClientMutators.create, {
+          args: grandchildArgs,
+          ctx,
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(exit)).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "deleting a parent removes its event subtree and shrinks counters",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const parentArgs = createArgs();
+        yield* runMutator(commentClientMutators.create, { args: parentArgs, ctx });
+        const childArgs = createArgs({ repliesToId: parentArgs.id });
+        yield* runMutator(commentClientMutators.create, { args: childArgs, ctx });
+
+        const before = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+          select: { commentCount: true, eventCount: true },
+        });
+
+        yield* runMutator(commentClientMutators.delete, { args: { id: parentArgs.id }, ctx });
+
+        const after = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_DISCUSSION_POST_ID },
+          select: { commentCount: true, eventCount: true },
+        });
+        expect(after.commentCount).toBe(before.commentCount - 2);
+        expect(after.eventCount).toBe(before.eventCount - 2);
+
+        const parentEvent = yield* db.teamMessageBoardPostEvent.findUnique({
+          where: { id: parentArgs.eventId },
+        });
+        const childEvent = yield* db.teamMessageBoardPostEvent.findUnique({
+          where: { id: childArgs.eventId },
+        });
+        expect(parentEvent).toBeNull();
+        expect(childEvent).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});

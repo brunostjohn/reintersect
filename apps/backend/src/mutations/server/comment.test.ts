@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { createUlid } from "@reintersect/database/ulid";
+
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   AUSTIN_MEMBER_ID,
@@ -24,6 +26,8 @@ import {
 } from "#__test__/index";
 import { commentServerMutators } from "#mutations/server/comment";
 
+const EVENT_TEST_TIME = Date.now();
+
 describe("[zero.server] comment.create", () => {
   it.effect(
     "should fail with invalid CUID for id",
@@ -31,6 +35,10 @@ describe("[zero.server] comment.create", () => {
       function* () {
         const result = yield* runMutator(commentServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: "not-a-valid-cuid",
             postId: testPostId(0),
             content: validParagraphContent,
@@ -55,6 +63,10 @@ describe("[zero.server] comment.create", () => {
       function* () {
         const result = yield* runMutator(commentServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: createId(),
             postId: testPostId(0),
             content: emptyContent,
@@ -79,6 +91,10 @@ describe("[zero.server] comment.create", () => {
       function* () {
         const result = yield* runMutator(commentServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: createId(),
             postId: testPostId(0),
             content: filePlaceholderContent,
@@ -106,6 +122,10 @@ describe("[zero.server] comment.create", () => {
 
         yield* runMutator(commentServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id,
             postId: testPostId(0),
             content: createContentWithPersonMention(AUSTIN_MEMBER_ID),
@@ -148,6 +168,10 @@ describe("[zero.server] comment.create — top commenters scheduling", () => {
 
         yield* runMutator(commentServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: createId(),
             postId: testPostId(0),
             content: validParagraphContent,
@@ -193,6 +217,10 @@ describe("[zero.server] comment.create — top commenters scheduling", () => {
 
         yield* runMutator(commentServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: createId(),
             postId,
             content: validParagraphContent,
@@ -229,6 +257,10 @@ describe("[zero.server] comment.delete", () => {
         const commentId = createId();
         const createResult = yield* runMutator(commentServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: commentId,
             postId: testPostId(0),
             content: validParagraphContent,
@@ -387,6 +419,10 @@ describe("[zero.server] comment.create — activation milestones", () => {
 
         yield* runMutator(commentServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: createId(),
             postId: testPostId(6),
             content: validParagraphContent,
@@ -432,6 +468,10 @@ describe("[zero.server] comment.create — activation milestones", () => {
 
         yield* runMutator(commentServerMutators.create, {
           args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: createId(),
             postId: testPostId(7),
             content: validParagraphContent,

@@ -12,6 +12,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
@@ -123,6 +124,10 @@ describe("[zero.client] comment.create", () => {
 
         const mutatorResult = yield* runMutator(commentClientMutators.create, {
           args: {
+            createdAt: Date.now(),
+            eventId: createUlid(Date.now()),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: commentId,
             postId: testPostId(0),
             content,
@@ -159,6 +164,10 @@ describe("[zero.client] comment.create", () => {
 
         const mutatorResult = yield* runMutator(commentClientMutators.create, {
           args: {
+            createdAt: Date.now(),
+            eventId: createUlid(Date.now()),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: commentId,
             postId: testPostId(5),
             content: { type: "doc", content: [] },
@@ -243,6 +252,10 @@ describe("[zero.client] comment.create", () => {
         const commentId = createId();
         const mutatorResult = yield* runMutator(commentClientMutators.create, {
           args: {
+            createdAt: Date.now(),
+            eventId: createUlid(Date.now()),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: commentId,
             postId: testPostId(7),
             content: { type: "doc", content: [] },
@@ -305,6 +318,10 @@ describe("[zero.client] comment.create", () => {
 
         const mutatorResult = yield* runMutator(commentClientMutators.create, {
           args: {
+            createdAt: Date.now(),
+            eventId: createUlid(Date.now()),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: replyId,
             postId: testPostId(6),
             content: { type: "doc", content: [] },
@@ -415,6 +432,10 @@ describe("[zero.client] comment.create", () => {
         const newSubreplyId = createId();
         yield* runMutator(commentClientMutators.create, {
           args: {
+            createdAt: Date.now(),
+            eventId: createUlid(Date.now()),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: newSubreplyId,
             postId,
             content: { type: "doc", content: [] },
@@ -494,6 +515,10 @@ describe("[zero.client] comment.create", () => {
         // User with no team membership should fail
         const mutatorResult = yield* runMutator(commentClientMutators.create, {
           args: {
+            createdAt: Date.now(),
+            eventId: createUlid(Date.now()),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
             id: commentId,
             postId: testPostId(0),
             content: { type: "doc", content: [] },

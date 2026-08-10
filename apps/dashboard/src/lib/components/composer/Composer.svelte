@@ -7,6 +7,7 @@
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import X from "@lucide/svelte/icons/x";
   import { createId } from "@paralleldrive/cuid2";
+  import { createUlid } from "@reintersect/database/ulid";
   import {
     contentToPlainText,
     createTiptap,
@@ -261,6 +262,7 @@
     });
     const id = `${postTitle}-${createId().slice(0, 8)}`;
     const similarConversationsSearchOutcome = similarConversations.outcome;
+    const createdAt = Date.now();
 
     const { client, server } = z.mutate(
       mutators.post.create({
@@ -268,6 +270,8 @@
         content: trimmedContent,
         teamSlug,
         id,
+        createdAt,
+        eventId: createUlid(createdAt),
       }),
     );
 

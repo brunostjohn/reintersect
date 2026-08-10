@@ -19,3 +19,27 @@ export const assertPostOwnership = Effect.fn("post.assertOwnership.client")(func
 
   return post;
 });
+
+interface AdjustTeamCountersOptions {
+  teamId: string;
+  postDelta: number;
+  eventDelta: number;
+}
+
+export const adjustTeamCounters = Effect.fn("post.adjustTeamCounters.client")(function* ({
+  teamId,
+  postDelta,
+  eventDelta,
+}: AdjustTeamCountersOptions) {
+  const tx = yield* TransactionService;
+
+  const team = yield* tx
+    .run(builder.team.where("id", "=", teamId).one())
+    .pipe(Effect.andThen(Option.fromNullable));
+
+  yield* tx.mutate.team.update({
+    id: teamId,
+    postCount: Math.max(0, team.postCount + postDelta),
+    eventCount: Math.max(0, team.eventCount + eventDelta),
+  });
+});

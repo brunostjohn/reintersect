@@ -4,6 +4,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import type { useTyping } from "$lib/hooks";
   import { createId } from "@paralleldrive/cuid2";
+  import { createUlid } from "@reintersect/database/ulid";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
   import { cn } from "@reintersect/ui/utils";
   import { mutators } from "@reintersect/zero";
@@ -12,6 +13,7 @@
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
   import { useZero } from "$lib/components/zero";
   import { useSendKeyPreferences } from "$lib/preferences";
+  import { standardErrorHandler } from "$lib/utils";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     reply: NonNullable<QueryResultType<typeof queries.replies.replies>>[number];
@@ -48,14 +50,24 @@
   const handleSend = () => {
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
-    z.mutate(
+    const createdAt = Date.now();
+    const { server } = z.mutate(
       mutators.comment.create({
         content: trimJsonContent(tiptap.getJSON()),
         postId: reply.postId,
         id: createId(),
         repliesToId: reply.id,
+        createdAt,
+        eventId: createUlid(createdAt),
+        threadSubscriberId: createId(),
+        postSubscriberId: createId(),
       }),
     );
+    void server.then((result) => {
+      if (result.type === "error") {
+        standardErrorHandler("Failed to send reply", result.error);
+      }
+    });
 
     typing.stopTyping();
     tiptap.clear();

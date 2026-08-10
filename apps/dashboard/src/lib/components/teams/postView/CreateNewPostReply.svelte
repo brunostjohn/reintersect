@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import { createId } from "@paralleldrive/cuid2";
+  import { createUlid } from "@reintersect/database/ulid";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
   import { mutators } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -10,6 +11,7 @@
   import { useZero } from "$lib/components/zero";
   import { useTyping } from "$lib/hooks";
   import { useSendKeyPreferences } from "$lib/preferences";
+  import { standardErrorHandler } from "$lib/utils";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -37,13 +39,23 @@
   const handleSend = () => {
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
-    z.mutate(
+    const createdAt = Date.now();
+    const { server } = z.mutate(
       mutators.comment.create({
         content: trimJsonContent(tiptap.getJSON()),
         postId: post.id,
         id: createId(),
+        createdAt,
+        eventId: createUlid(createdAt),
+        threadSubscriberId: createId(),
+        postSubscriberId: createId(),
       }),
     );
+    void server.then((result) => {
+      if (result.type === "error") {
+        standardErrorHandler("Failed to send reply", result.error);
+      }
+    });
 
     typing.stopTyping();
     tiptap.clear();

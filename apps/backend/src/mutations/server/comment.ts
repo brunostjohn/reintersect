@@ -1,6 +1,7 @@
 import { BackgroundJobs, CreateReplyDeleteKey } from "@reintersect/background-jobs";
+import { decodeUlidTime } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
@@ -12,6 +13,7 @@ import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCommentSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
 import { scheduleTopCommentersRecomputation } from "#mutations/server/comment.utils";
+import { clampEventArgs } from "#mutations/server/createdAt";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
@@ -72,17 +74,57 @@ export const commentServerMutators = {
       postId: Schema.String,
       content: TiptapContentSchema,
       repliesToId: Schema.optional(Schema.String),
+      createdAt: Schema.Int,
+      eventId: UlidSchema,
+      threadSubscriberId: Cuid2Schema,
+      postSubscriberId: Cuid2Schema,
     }),
     Effect.fn("comment.create.server")(function* ({
-      args: { id, postId, content, repliesToId },
+      args: {
+        id,
+        postId,
+        content,
+        repliesToId,
+        createdAt: rawCreatedAt,
+        eventId: rawEventId,
+        threadSubscriberId,
+        postSubscriberId,
+      },
       ctx: { memberId, userId, orgId },
     }) {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
       const schedule = yield* BackgroundJobs;
 
+      const tailEvent = yield* tx
+        .run(
+          builder.teamMessageBoardPostEvent
+            .where("rootPostId", "=", postId)
+            .orderBy("id", "desc")
+            .one(),
+        )
+        .pipe(Effect.map(Option.fromNullable));
+
+      const { createdAt, eventId } = yield* clampEventArgs({
+        eventId: rawEventId,
+        createdAt: rawCreatedAt,
+        floorMs: Option.match(tailEvent, {
+          onNone: () => undefined,
+          onSome: (event) => decodeUlidTime(event.id),
+        }),
+      });
+
       yield* commentClientMutators.create.effect({
-        args: { id, postId, content, repliesToId },
+        args: {
+          id,
+          postId,
+          content,
+          repliesToId,
+          createdAt,
+          eventId,
+          threadSubscriberId,
+          postSubscriberId,
+        },
         ctx: { memberId, userId, orgId },
       });
 

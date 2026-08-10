@@ -17,6 +17,10 @@ describe("[zero.server] comment.create", () => {
       function* () {
         const mutatorResult = yield* runMutator(commentServerMutators.create, {
           args: {
+            createdAt: Date.now(),
+            eventId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            threadSubscriberId: "placeholder",
+            postSubscriberId: "placeholder",
             id: "not-a-valid-cuid",
             postId: testPostId(0),
             content: { type: "doc", content: [] },

@@ -70,6 +70,8 @@ describe("[zero.server] post.create", () => {
         // Using a plain CUID will fail the format validation
         const mutatorResult = yield* runMutator(postServerMutators.create, {
           args: {
+            createdAt: Date.now(),
+            eventId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
             id: createId(), // Valid CUID but wrong format for post
             title: { type: "doc", content: [{ type: "text", text: "Test Title" }] },
             content: { type: "doc", content: [] },
