@@ -64,7 +64,14 @@
     "./ulid": {
       "types": "./src/ulid.ts",
       "default": "./src/ulid.ts"
+    },
+    "./events": {
+      "types": "./src/events/index.ts",
+      "default": "./src/events/index.ts"
     }
+  },
+  "imports": {
+    "#*": "./src/*.ts"
   },
   "scripts": {
     "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",

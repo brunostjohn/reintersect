@@ -1,6 +1,11 @@
 import type { PrismaClient } from "@reintersect/database/generatedClient";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  materializeConversationCounts,
+  materializePostEvents,
+  materializeTeamFeedEvents,
+} from "@reintersect/database/events";
+import {
   formattedBlocksContent,
   formattedBlocksTitle,
   longFormTypographyContent,
@@ -1059,4 +1064,19 @@ export const seed = async (db: PrismaClient) => {
   );
 
   await db.notification.createMany({ data: notificationData });
+
+  const eventPosts = await db.teamMessageBoardPost.findMany({ select: { id: true } });
+  for (const { id } of eventPosts) {
+    await materializePostEvents(db, id);
+  }
+
+  const eventTeams = await db.team.findMany({ select: { id: true } });
+  for (const { id } of eventTeams) {
+    await materializeTeamFeedEvents(db, id);
+  }
+
+  const countedConversations = await db.memberChatConversation.findMany({ select: { id: true } });
+  for (const { id } of countedConversations) {
+    await materializeConversationCounts(db, id);
+  }
 };
