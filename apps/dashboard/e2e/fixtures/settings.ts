@@ -1,11 +1,6 @@
-import type { Page } from "@playwright/test";
 import { resolve } from "node:path";
-import { expect } from "@playwright/test";
-
-/** Waits for the debounced mutation to persist */
-export const waitForSave = async (page: Page) => {
-  await page.waitForTimeout(2000);
-};
+import { expect, type Page } from "@playwright/test";
+import { getTestMemberProfile } from "./db";
 
 /** Clicks the Settings button in the sidebar and returns a function to navigate back. */
 export const openSettings = async (page: Page, toPage?: string) => {
@@ -24,11 +19,25 @@ export const openSettings = async (page: Page, toPage?: string) => {
   };
 };
 
-export const setProfileNames = async (page: Page, firstName: string, lastName: string) => {
+interface SetProfileNamesOptions {
+  firstName: string;
+  lastName: string;
+  memberId: string;
+  page: Page;
+}
+
+export const setProfileNames = async ({
+  firstName,
+  lastName,
+  memberId,
+  page,
+}: SetProfileNamesOptions) => {
   const { closeSettings } = await openSettings(page);
   await page.getByLabel("First Name").fill(firstName);
   await page.getByLabel("Last Name").fill(lastName);
-  await waitForSave(page);
+  await expect
+    .poll(() => getTestMemberProfile(memberId), { timeout: 15_000 })
+    .toMatchObject({ user: { firstName, lastName } });
   await closeSettings();
   await expect(
     page.locator("[data-sidebar='footer'] p.text-sm.font-medium", {
@@ -37,7 +46,14 @@ export const setProfileNames = async (page: Page, firstName: string, lastName: s
   ).toBeVisible();
 };
 
-export const setProfileImage = async (page: Page, image: string) => {
+interface SetProfileImageOptions {
+  image: string;
+  memberId: string;
+  page: Page;
+}
+
+export const setProfileImage = async ({ image, memberId, page }: SetProfileImageOptions) => {
+  const startingProfile = await getTestMemberProfile(memberId);
   const userAvatar = page.locator("[data-sidebar='footer'] img[data-avatar-image]");
   const startingSrc = (await userAvatar.count()) > 0 ? await userAvatar.getAttribute("src") : null;
 
@@ -46,9 +62,19 @@ export const setProfileImage = async (page: Page, image: string) => {
   await fileInput.setInputFiles(resolve(image));
   const cropButton = page.getByRole("button", { name: "Crop" });
   await expect(cropButton).toBeVisible();
+  const imageUpdate = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PATCH" &&
+      new URL(response.url()).pathname === "/member/me/image",
+  );
   await cropButton.click();
   await expect(cropButton).toBeHidden();
-  await waitForSave(page);
+  expect((await imageUpdate).ok()).toBe(true);
+  await expect
+    .poll(() => getTestMemberProfile(memberId))
+    .not.toMatchObject({
+      user: { image: startingProfile.user.image },
+    });
 
   const settingsAvatar = page.locator("img[data-avatar-image]").first();
   await expect(settingsAvatar).toHaveAttribute("src", /.+/);
@@ -57,14 +83,23 @@ export const setProfileImage = async (page: Page, image: string) => {
 
   await closeSettings();
   await expect(userAvatar).toHaveAttribute("src", /.+/);
+  await expect.poll(async () => userAvatar.getAttribute("src")).not.toBe(startingSrc);
 };
 
-export const setSubTitle = async (page: Page, subtitle: string) => {
+interface SetSubtitleOptions {
+  memberId: string;
+  page: Page;
+  subtitle: string;
+}
+
+export const setSubTitle = async ({ memberId, page, subtitle }: SetSubtitleOptions) => {
   const { closeSettings } = await openSettings(page, "Workspace Profile");
   const subtitleInput = page.getByLabel("Subtitle");
   const previousSubtitle = await subtitleInput.inputValue();
   await subtitleInput.fill(subtitle);
-  await waitForSave(page);
+  await expect
+    .poll(() => getTestMemberProfile(memberId), { timeout: 15_000 })
+    .toMatchObject({ subtitle });
   await closeSettings();
 
   const sidebarSubtitle = page.locator("[data-sidebar='footer'] p.text-xs.text-muted-foreground");

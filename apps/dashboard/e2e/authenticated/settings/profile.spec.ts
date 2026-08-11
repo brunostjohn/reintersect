@@ -3,10 +3,10 @@ import { shortId, test } from "$e2e/fixtures";
 import { openSettings, setProfileImage, setProfileNames } from "$e2e/fixtures/settings";
 
 test.describe("Settings — Profile (first name, last name, profile image)", () => {
-  test("user can update their first and last name", async ({ testUserPage: page }) => {
+  test("user can update their first and last name", async ({ testUserPage: page, testUser }) => {
     const firstName = shortId();
     const lastName = shortId();
-    await setProfileNames(page, firstName, lastName);
+    await setProfileNames({ firstName, lastName, memberId: testUser.memberId, page });
   });
 
   test("user cannot set an empty first name", async ({ testUserPage: page, testUser }) => {
@@ -53,14 +53,24 @@ test.describe("Settings — Profile (first name, last name, profile image)", () 
     ).toBeVisible();
   });
 
-  test("user can upload a profile image", async ({ testUserPage: page }) => {
-    await setProfileImage(page, "e2e/assets/gooseProfile.png");
+  test("user can upload a profile image", async ({ testUserPage: page, testUser }) => {
+    await setProfileImage({
+      image: "e2e/assets/gooseProfile.png",
+      memberId: testUser.memberId,
+      page,
+    });
   });
 
   test("profile image src changes after uploading a second time", async ({
     testUserPage: page,
+    testUser,
   }) => {
-    await setProfileImage(page, "e2e/assets/gooseProfile.png");
-    await setProfileImage(page, "e2e/assets/gooseProfile.png");
+    const options = {
+      image: "e2e/assets/gooseProfile.png",
+      memberId: testUser.memberId,
+      page,
+    };
+    await setProfileImage(options);
+    await setProfileImage(options);
   });
 });

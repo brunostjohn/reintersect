@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 interface E2eServerMutationControl {
-  waitForServerMutations: () => Promise<void>;
+  waitForServerMutations: (signal?: AbortSignal) => Promise<void>;
 }
 
 type E2eWindow = Window & {
@@ -13,6 +13,6 @@ export const awaitServerMutations = async (page: Page) => {
     const control = (window as E2eWindow).__REINTERSECT_E2E_SERVER_MUTATIONS__;
     if (!control) throw new Error("E2E Zero mutation control is unavailable");
 
-    await control.waitForServerMutations();
+    await control.waitForServerMutations(AbortSignal.timeout(15_000));
   });
 };

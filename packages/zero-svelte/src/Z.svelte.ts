@@ -29,35 +29,94 @@ type ServerMutationOutcome =
   | { readonly type: "result"; readonly result: MutatorResultDetails }
   | { readonly type: "rejection"; readonly error: unknown };
 
+interface PendingServerMutation {
+  readonly id: number;
+  readonly outcome: Promise<ServerMutationOutcome>;
+}
+
+interface ServerMutationFailure {
+  readonly error: unknown;
+  readonly mutationId: number;
+}
+
 class PendingServerMutations {
-  #failure: unknown;
-  #pending = new Set<Promise<ServerMutationOutcome>>();
+  #nextMutationId = 0;
+  #pending = new Set<PendingServerMutation>();
+  #unobservedFailure: ServerMutationFailure | undefined;
 
   track(server: Promise<MutatorResultDetails>) {
-    const pending = server.then(
+    const id = this.#nextMutationId++;
+    const outcome = server.then(
       (result) => {
-        if (result.type === "error") this.#failure ??= result;
+        if (result.type === "error") {
+          this.#unobservedFailure = { error: result, mutationId: id };
+        }
         return { type: "result", result } as const;
       },
       (error: unknown) => {
-        this.#failure ??= error;
+        this.#unobservedFailure = { error, mutationId: id };
         return { type: "rejection", error } as const;
       },
     );
+    const mutation = { id, outcome };
 
-    this.#pending.add(pending);
-    void pending.finally(() => this.#pending.delete(pending));
+    this.#pending.add(mutation);
+    void outcome.finally(() => this.#pending.delete(mutation));
   }
 
-  async wait() {
-    while (this.#pending.size > 0) {
-      await Promise.all([...this.#pending]);
-    }
+  async wait(signal?: AbortSignal) {
+    const failure = this.#unobservedFailure;
+    const mutations = [...this.#pending];
+    const settlement = Promise.all(mutations.map(({ outcome }) => outcome));
+    const outcomes = signal ? await this.#withAbort(settlement, signal) : await settlement;
+    this.#clearObservedFailure(failure, mutations);
 
-    const failure = this.#failure;
-    this.#failure = undefined;
+    const outcomeFailure = outcomes.find(
+      (outcome) => outcome.type === "rejection" || outcome.result.type === "error",
+    );
+    const cause =
+      failure?.error ??
+      (outcomeFailure?.type === "rejection" ? outcomeFailure.error : outcomeFailure?.result);
+    if (cause !== undefined) throw new Error("Server mutation failed", { cause });
+  }
 
-    if (failure !== undefined) throw new Error("Server mutation failed", { cause: failure });
+  #clearObservedFailure(
+    failure: ServerMutationFailure | undefined,
+    mutations: readonly PendingServerMutation[],
+  ) {
+    queueMicrotask(() => {
+      const current = this.#unobservedFailure;
+      if (
+        current === failure ||
+        (current && mutations.some(({ id }) => id === current.mutationId))
+      ) {
+        this.#unobservedFailure = undefined;
+      }
+    });
+  }
+
+  #withAbort<T>(promise: Promise<T>, signal: AbortSignal) {
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(signal.reason);
+      const settle = (complete: (value: T) => void, value: T) => {
+        signal.removeEventListener("abort", onAbort);
+        complete(value);
+      };
+
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+
+      signal.addEventListener("abort", onAbort, { once: true });
+      void promise.then(
+        (value) => settle(resolve, value),
+        (error: unknown) => {
+          signal.removeEventListener("abort", onAbort);
+          reject(error);
+        },
+      );
+    });
   }
 }
 
@@ -161,8 +220,8 @@ export class Z<
     return this.#zero?.query;
   }
 
-  waitForServerMutations() {
-    return this.#pendingServerMutations.wait();
+  waitForServerMutations(signal?: AbortSignal) {
+    return this.#pendingServerMutations.wait(signal);
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

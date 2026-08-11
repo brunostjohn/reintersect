@@ -65,7 +65,7 @@ describe("Z server mutation settlement", () => {
     zeroMocks.subscribe.mockClear();
   });
 
-  it("waits for mutations started while a barrier is settling", async () => {
+  it("latches mutations active when the barrier starts", async () => {
     const first = new Deferred<MutatorResultDetails>();
     const second = new Deferred<MutatorResultDetails>();
     zeroMocks.mutate
@@ -79,13 +79,63 @@ describe("Z server mutation settlement", () => {
 
     first.resolve(successfulMutation);
 
-    await expect(
-      Promise.race([waiting.then(() => "settled"), Promise.resolve("pending")]),
-    ).resolves.toBe("pending");
-
-    second.resolve(successfulMutation);
-
     await expect(waiting).resolves.toBeUndefined();
+    second.resolve(successfulMutation);
+    dispose();
+  });
+
+  it("reports an already-settled failure to concurrent barriers", async () => {
+    const server = new Deferred<MutatorResultDetails>();
+    zeroMocks.mutate.mockReturnValue({
+      client: Promise.resolve(successfulMutation),
+      server: server.promise,
+    });
+    const { dispose, z } = makeZ();
+
+    const mutation = z.mutate(request);
+    server.resolve(failedMutation);
+    await mutation.server;
+
+    const first = z.waitForServerMutations();
+    const second = z.waitForServerMutations();
+
+    await expect(first).rejects.toThrow("Server mutation failed");
+    await expect(second).rejects.toThrow("Server mutation failed");
+    dispose();
+  });
+
+  it("retains a later failure that settles while a barrier is active", async () => {
+    const firstFailure = new Deferred<MutatorResultDetails>();
+    const blocker = new Deferred<MutatorResultDetails>();
+    const laterFailure = new Deferred<MutatorResultDetails>();
+    zeroMocks.mutate
+      .mockReturnValueOnce({
+        client: Promise.resolve(successfulMutation),
+        server: firstFailure.promise,
+      })
+      .mockReturnValueOnce({
+        client: Promise.resolve(successfulMutation),
+        server: blocker.promise,
+      })
+      .mockReturnValueOnce({
+        client: Promise.resolve(successfulMutation),
+        server: laterFailure.promise,
+      });
+    const { dispose, z } = makeZ();
+
+    const firstMutation = z.mutate(request);
+    firstFailure.resolve(failedMutation);
+    await firstMutation.server;
+
+    z.mutate(request);
+    const firstBarrier = z.waitForServerMutations();
+    const laterMutation = z.mutate(request);
+    laterFailure.resolve(failedMutation);
+    await laterMutation.server;
+    blocker.resolve(successfulMutation);
+
+    await expect(firstBarrier).rejects.toThrow("Server mutation failed");
+    await expect(z.waitForServerMutations()).rejects.toThrow("Server mutation failed");
     dispose();
   });
 

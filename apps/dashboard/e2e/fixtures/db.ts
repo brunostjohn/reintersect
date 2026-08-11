@@ -457,6 +457,19 @@ export const createTestUser = async ({
     };
   }).pipe(TestRuntime.runPromise);
 
+export const getTestMemberProfile = async (memberId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    return yield* db.member.findUniqueOrThrow({
+      where: { id: memberId },
+      select: {
+        subtitle: true,
+        user: { select: { firstName: true, image: true, lastName: true } },
+      },
+    });
+  }).pipe(TestRuntime.runPromise);
+
 /**
  * Creates a fresh test user and returns an authenticated Page for them.
  */
