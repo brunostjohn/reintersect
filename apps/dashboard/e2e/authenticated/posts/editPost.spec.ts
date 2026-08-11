@@ -1,54 +1,37 @@
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   awaitServerMutations,
-  createTestCircle,
-  createTestCircleMembership,
-  createTestPost,
-  openPost,
+  createCircle,
+  createCircleMembership,
+  createPost,
   shortId,
   type TestCircle,
   isolatedTest as test,
 } from "$e2e/fixtures";
-
-interface CreateEditablePostOptions {
-  page: Page;
-  postContent: string;
-  postTitle: string;
-}
 
 test.describe("Editing posts", () => {
   let circle: TestCircle;
   let ownerMemberId = "";
 
   test.beforeAll(async ({ workspaceActors }) => {
-    circle = await createTestCircle({
+    circle = await createCircle({
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
     ownerMemberId = workspaceActors.admin.memberId;
-    await createTestCircleMembership({ circle, memberId: workspaceActors.user.memberId });
+    await createCircleMembership({ circle, memberId: workspaceActors.user.memberId });
   });
 
   test.afterAll(() => circle.deleteCircle());
 
-  const makePost = async ({ page, postContent, postTitle }: CreateEditablePostOptions) => {
-    const post = await createTestPost({
+  test("post owner can edit title and content", async ({ adminPage }) => {
+    const post = await createPost({
       authorMemberId: ownerMemberId,
       circle,
-      content: postContent,
-      title: postTitle,
+      title: "Editable Post",
+      content: "Original content",
     });
-    await openPost({ page, post });
-
-    return { deletePost: post.deletePost };
-  };
-
-  test("post owner can edit title and content", async ({ adminPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      postTitle: "Editable Post",
-      postContent: "Original content",
-    });
+    await post.navigateTo({ page: adminPage });
 
     await adminPage.locator("svelte=PostActionsDropdown").click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
@@ -78,15 +61,17 @@ test.describe("Editing posts", () => {
     await expect(adminPage.getByTestId("postContent").getByText(newContent)).toBeVisible();
     await expect(adminPage.getByText("(edited)")).toBeVisible();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("Mod+Enter saves the edit", async ({ adminPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      postTitle: "Hotkey Save",
-      postContent: "Will be saved with hotkey",
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle,
+      title: "Hotkey Save",
+      content: "Will be saved with hotkey",
     });
+    await post.navigateTo({ page: adminPage });
 
     await adminPage.locator("svelte=PostActionsDropdown").click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
@@ -105,16 +90,18 @@ test.describe("Editing posts", () => {
     await expect(adminPage.getByTestId("postContent").getByText(newContent)).toBeVisible();
     await expect(adminPage.getByText("(edited)")).toBeVisible();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("Escape cancels the edit", async ({ adminPage }) => {
     const originalContent = "Should not change";
-    const { deletePost } = await makePost({
-      page: adminPage,
-      postTitle: "Cancel Edit",
-      postContent: originalContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle,
+      title: "Cancel Edit",
+      content: originalContent,
     });
+    await post.navigateTo({ page: adminPage });
 
     await adminPage.locator("svelte=PostActionsDropdown").click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
@@ -133,16 +120,18 @@ test.describe("Editing posts", () => {
     await expect(editor).not.toBeVisible();
     await expect(adminPage.getByTestId("postContent").getByText(originalContent)).toBeVisible();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("Cancel button cancels the edit", async ({ adminPage }) => {
     const originalContent = "Keep this content";
-    const { deletePost } = await makePost({
-      page: adminPage,
-      postTitle: "Cancel Button",
-      postContent: originalContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle,
+      title: "Cancel Button",
+      content: originalContent,
     });
+    await post.navigateTo({ page: adminPage });
 
     await adminPage.locator("svelte=PostActionsDropdown").click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
@@ -153,18 +142,19 @@ test.describe("Editing posts", () => {
     await expect(editor).not.toBeVisible();
     await expect(adminPage.getByTestId("postContent").getByText(originalContent)).toBeVisible();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("non-owner does not see edit option", async ({ adminPage, userPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      postTitle: "Not Editable",
-      postContent: "By other users",
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle,
+      title: "Not Editable",
+      content: "By other users",
     });
+    await post.navigateTo({ page: adminPage });
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await userPage.goto(post.url, { waitUntil: "load" });
 
     await userPage.locator("svelte=PostActionsDropdown").click();
 
@@ -172,17 +162,19 @@ test.describe("Editing posts", () => {
     await expect(userPage.getByRole("menuitem", { name: "Edit" })).not.toBeVisible();
 
     await userPage.keyboard.press("Escape");
-    await deletePost();
+    await post.deletePost();
   });
 
   test("edit mode persists after navigating away and pressing browser back", async ({
     adminPage,
   }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      postTitle: "Persist Edit",
-      postContent: "Original persisted",
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle,
+      title: "Persist Edit",
+      content: "Original persisted",
     });
+    await post.navigateTo({ page: adminPage });
 
     await adminPage.locator("svelte=PostActionsDropdown").click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
@@ -209,15 +201,17 @@ test.describe("Editing posts", () => {
     await expect(editorAfterBack.locator("[contenteditable]").last()).toContainText(draftContent);
 
     await editorAfterBack.getByRole("button", { name: "Cancel" }).click();
-    await deletePost();
+    await post.deletePost();
   });
 
   test("edited post is visible to other users", async ({ adminPage, userPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      postTitle: "Cross User Edit",
-      postContent: "Original text",
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle,
+      title: "Cross User Edit",
+      content: "Original text",
     });
+    await post.navigateTo({ page: adminPage });
 
     await adminPage.locator("svelte=PostActionsDropdown").click();
     await adminPage.getByRole("menuitem", { name: "Edit" }).click();
@@ -239,6 +233,6 @@ test.describe("Editing posts", () => {
     await expect(userPage.getByTestId("postContent").getByText(newContent)).toBeVisible();
     await expect(userPage.getByText("(edited)")).toBeVisible();
 
-    await deletePost();
+    await post.deletePost();
   });
 });

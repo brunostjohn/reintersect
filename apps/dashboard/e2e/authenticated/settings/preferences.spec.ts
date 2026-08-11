@@ -1,9 +1,8 @@
 import { type Browser, expect, type Page } from "@playwright/test";
 import {
-  deleteCircle,
+  createCircle,
+  createPost,
   fillEditor,
-  makeCircle,
-  makePost,
   navigateToPerson,
   shortId,
   test,
@@ -114,21 +113,26 @@ test.describe("Send key behavior", () => {
 
   test("replies: switching to Enter sends, while an open slash menu keeps Enter", async ({
     adminPage,
+    workspaceActors,
   }) => {
     await setSendKey(adminPage, "Send replies with", "Enter");
 
     await adminPage.goto("/", { waitUntil: "load" });
     await waitForCircleSidebar(adminPage);
 
-    const { slug, name } = await makeCircle({ page: adminPage });
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
     try {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle: slug,
-        postTitle: "Send key post",
-        postContent: "Post for send key behavior",
+      const post = await createPost({
+        authorMemberId: workspaceActors.admin.memberId,
+        circle,
+        content: "Post for send key behavior",
+        title: "Send key post",
       });
+      await post.navigateTo({ page: adminPage });
 
       try {
         const composer = adminPage.locator("svelte=CreateNewPostReply");
@@ -159,10 +163,10 @@ test.describe("Send key behavior", () => {
         await expect(reply).toBeVisible();
         await expect(editor).toHaveText("");
       } finally {
-        await deletePost();
+        await post.deletePost();
       }
     } finally {
-      await deleteCircle({ page: adminPage, name, slug });
+      await circle.deleteCircle();
     }
   });
 });

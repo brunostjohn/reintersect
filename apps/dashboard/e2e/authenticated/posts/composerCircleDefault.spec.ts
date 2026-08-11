@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { createTestCircle, test } from "$e2e/fixtures";
+import { createCircle, test } from "$e2e/fixtures";
 
 const DESKTOP_VIEWPORT = { height: 900, width: 1440 };
 const MOBILE_VIEWPORT = { height: 844, width: 390 };
@@ -38,11 +38,11 @@ test("follows the route circle while blank and preserves a draft's circle", asyn
 }) => {
   test.setTimeout(60_000);
 
-  const firstCircle = await createTestCircle({
+  const firstCircle = await createCircle({
     organizationId: workspaceActors.workspace.id,
     ownerMemberId: workspaceActors.admin.memberId,
   });
-  const secondCircle = await createTestCircle({
+  const secondCircle = await createCircle({
     organizationId: workspaceActors.workspace.id,
     ownerMemberId: workspaceActors.admin.memberId,
   });

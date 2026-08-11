@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { createReintersectClient, ReintersectApiKeyInvalidError } from "@reintersect/sdk";
-import { makeCircle, makePost, shortId, test } from "$e2e/fixtures";
+import { createCircle, createPost, shortId, test } from "$e2e/fixtures";
 
 const PUBLIC_API_BASE_URL = process.env.BACKEND_URL ?? "http://localhost:3007";
 
@@ -12,24 +12,22 @@ const replyDocument = (text: string) => ({
 test.describe("Settings — API keys", () => {
   test("uses a read-write key for a live SDK reply lifecycle, then revokes it", async ({
     adminPage: page,
+    workspaceActors,
   }) => {
-    const circle = await makeCircle({
-      page,
-      circleNamePrefix: "Public API journey",
+    const circle = await createCircle({
+      name: `Public API journey ${shortId()}`,
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
     });
 
     try {
-      const conversation = await makePost({
-        page,
-        circle: circle.slug,
-        postTitle: "Public API journey",
-        postContent: "A conversation for the public API browser journey",
+      const conversation = await createPost({
+        authorMemberId: workspaceActors.admin.memberId,
+        circle,
+        content: "A conversation for the public API browser journey",
+        title: "Public API journey",
       });
-      const conversationId = new URL(conversation.postUrl).pathname.split("/").at(-1);
-
-      if (!conversationId) {
-        throw new Error(`Expected a conversation ID in ${conversation.postUrl}`);
-      }
+      const conversationId = conversation.id;
 
       const keyName = `SDK journey ${shortId()}`;
 
@@ -74,8 +72,7 @@ test.describe("Settings — API keys", () => {
         const createdText = `Created through the SDK ${shortId()}`;
         const updatedText = `Updated through the SDK ${shortId()}`;
 
-        await page.goto(conversation.postUrl, { waitUntil: "load" });
-        await expect(page).toHaveURL(conversation.postUrl);
+        await conversation.navigateTo({ page });
 
         const created = await client.replies.create({
           content: replyDocument(createdText),

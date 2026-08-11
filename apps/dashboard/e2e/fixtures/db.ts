@@ -1,6 +1,6 @@
-import type { Browser } from "@playwright/test";
-import type { Member } from "@reintersect/database";
+import type { Member, TeamVisibility } from "@reintersect/database";
 import { createId } from "@paralleldrive/cuid2";
+import { type Browser, expect, type Page } from "@playwright/test";
 import { PrismaPg } from "@prisma/adapter-pg";
 import {
   BRUNO_USER_ID,
@@ -9,6 +9,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, ManagedRuntime, Option, Schedule } from "effect";
 import { shortId } from "$e2e/fixtures/shortId";
@@ -76,7 +77,27 @@ const deleteTestCircle = Effect.fn("deleteTestCircle")(function* (id: string) {
 const deleteTestPost = Effect.fn("deleteTestPost")(function* (id: string) {
   const db = yield* PrismaService;
 
-  yield* db.teamMessageBoardPost.deleteMany({ where: { id } });
+  yield* db
+    .$transaction(
+      Effect.gen(function* () {
+        const post = yield* db.teamMessageBoardPost.findUnique({
+          where: { id },
+          select: { feedEvent: { select: { id: true } }, teamId: true },
+        });
+
+        if (post === null) return;
+
+        yield* db.teamMessageBoardPost.delete({ where: { id } });
+        yield* db.team.update({
+          where: { id: post.teamId },
+          data: {
+            eventCount: { decrement: post.feedEvent === null ? 0 : 1 },
+            postCount: { decrement: 1 },
+          },
+        });
+      }),
+    )
+    .pipe(Effect.retry({ while: isDeadlock, schedule: CONTENDED_DELETE_RETRY }));
 });
 
 const deleteTestCircleMembership = Effect.fn("deleteTestCircleMembership")(function* (id: string) {
@@ -185,59 +206,123 @@ export const createTestWorkspace = async ({
 
 export interface TestCircle {
   deleteCircle: () => Promise<void>;
+  emoji: string;
   id: string;
   name: string;
+  navigateTo: (options: NavigateToCircleOptions) => Promise<void>;
+  navigateToSettings: (options: NavigateToCircleSettingsOptions) => Promise<void>;
   slug: string;
   url: string;
+  visibility: TeamVisibility;
 }
 
-interface CreateTestCircleOptions {
+interface NavigateToCircleSettingsOptions {
+  page: Page;
+  section?: CircleSettingsSection;
+}
+
+interface NavigateToCircleOptions {
+  page: Page;
+}
+
+type CircleSettingsSection = "access" | "general" | "members";
+
+const CIRCLE_SETTINGS_SECTION_NAMES = {
+  access: "Access",
+  general: "General",
+  members: "Members",
+} as const satisfies Record<CircleSettingsSection, string>;
+
+interface CreateCircleOptions {
+  emoji?: string;
+  members?: readonly CreateCircleMemberOptions[];
   name?: string;
   organizationId: string;
   ownerMemberId: string;
   slug?: string;
+  visibility?: TeamVisibility;
 }
 
-export const createTestCircle = async ({
+interface CreateCircleMemberOptions {
+  memberId: string;
+  role?: "admin" | "member";
+}
+
+export const createCircle = async ({
+  emoji = "🧪",
+  members = [],
   name = `E2E Circle ${shortId()}`,
   organizationId,
   ownerMemberId,
   slug = `e2e-circle-${shortId()}`,
-}: CreateTestCircleOptions): Promise<TestCircle> =>
+  visibility = "private",
+}: CreateCircleOptions): Promise<TestCircle> =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
     const circle = yield* db.team.create({
       data: {
-        emoji: "🧪",
+        emoji,
         id: createId(),
         name,
         orgId: organizationId,
         slug,
-        teamMembers: { create: { memberId: ownerMemberId, role: "owner" } },
-        visibility: "private",
+        teamMembers: {
+          create: [
+            { memberId: ownerMemberId, role: "owner" },
+            ...members.map(({ memberId, role = "member" }) => ({ memberId, role })),
+          ],
+        },
+        visibility,
       },
     });
 
     return {
       deleteCircle: () => deleteTestCircle(circle.id).pipe(TestRuntime.runPromise),
+      emoji: circle.emoji,
       id: circle.id,
       name: circle.name,
+      navigateTo: async ({ page }: NavigateToCircleOptions) => {
+        await page.goto(`/circles/${circle.slug}`, { waitUntil: "load" });
+        await expect(page).toHaveURL(`/circles/${circle.slug}`);
+        await expect(
+          page.locator("#team-wrapper").getByText(circle.name, { exact: true }),
+        ).toBeVisible({
+          timeout: 30_000,
+        });
+      },
+      navigateToSettings: async ({ page, section }: NavigateToCircleSettingsOptions) => {
+        const url = `/settings/circle/${circle.slug}${section ? `/${section}` : ""}`;
+        await page.goto(url, { waitUntil: "load" });
+        await expect(page).toHaveURL(url);
+
+        if (section === undefined) {
+          await expect(
+            page.getByRole("navigation", { name: `${circle.name} settings` }),
+          ).toBeVisible({ timeout: 30_000 });
+          return;
+        }
+
+        await expect(
+          page.getByRole("heading", { name: CIRCLE_SETTINGS_SECTION_NAMES[section], exact: true }),
+        ).toBeVisible({ timeout: 30_000 });
+      },
       slug: circle.slug,
       url: `/circles/${circle.slug}`,
+      visibility: circle.visibility,
     };
   }).pipe(TestRuntime.runPromise);
 
-interface CreateTestCircleMembershipOptions {
+interface CreateCircleMembershipOptions {
   circle: Pick<TestCircle, "id">;
   memberId: string;
   role?: "admin" | "member";
 }
 
-export const createTestCircleMembership = async ({
+export const createCircleMembership = async ({
   circle,
   memberId,
   role = "member",
-}: CreateTestCircleMembershipOptions) =>
+}: CreateCircleMembershipOptions) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
     const membership = yield* db.teamMember.create({
@@ -254,11 +339,16 @@ export const createTestCircleMembership = async ({
 export interface TestPost {
   deletePost: () => Promise<void>;
   id: string;
+  navigateTo: (options: NavigateToPostOptions) => Promise<void>;
   title: string;
   url: string;
 }
 
-interface CreateTestPostOptions {
+interface NavigateToPostOptions {
+  page: Page;
+}
+
+interface CreatePostOptions {
   authorMemberId: string;
   circle: Pick<TestCircle, "id" | "slug">;
   content?: string;
@@ -270,27 +360,56 @@ const textDocument = (text: string) => ({
   type: "doc",
 });
 
-export const createTestPost = async ({
+export const createPost = async ({
   authorMemberId,
   circle,
   content = `E2E post content ${shortId()}`,
   title = `E2E Post ${shortId()}`,
-}: CreateTestPostOptions): Promise<TestPost> =>
+}: CreatePostOptions): Promise<TestPost> =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
-    const post = yield* db.teamMessageBoardPost.create({
-      data: {
-        authorId: authorMemberId,
-        content: textDocument(content),
-        id: createId(),
-        teamId: circle.id,
-        title: textDocument(title),
-      },
-    });
+    const createdAt = new Date();
+    const id = createId();
+    const eventId = createUlid(createdAt.getTime());
+    const post = yield* db.$transaction(
+      Effect.gen(function* () {
+        const created = yield* db.teamMessageBoardPost.create({
+          data: {
+            authorId: authorMemberId,
+            commentCount: 0,
+            content: textDocument(content),
+            createdAt,
+            eventCount: 0,
+            feedEvent: {
+              create: { id: eventId, sortPath: eventId, teamId: circle.id },
+            },
+            id,
+            teamId: circle.id,
+            title: textDocument(title),
+            updatedAt: createdAt,
+          },
+        });
+
+        yield* db.team.update({
+          where: { id: circle.id },
+          data: { eventCount: { increment: 1 }, postCount: { increment: 1 } },
+        });
+
+        return created;
+      }),
+    );
 
     return {
       deletePost: () => deleteTestPost(post.id).pipe(TestRuntime.runPromise),
       id: post.id,
+      navigateTo: async ({ page }: NavigateToPostOptions) => {
+        const url = `/circles/${circle.slug}/conversation/${post.id}`;
+        await page.goto(url, { waitUntil: "load" });
+        await expect(page).toHaveURL(url);
+        await expect(page.getByTestId("postTitle").getByText(title)).toBeVisible({
+          timeout: 30_000,
+        });
+      },
       title,
       url: `/circles/${circle.slug}/conversation/${post.id}`,
     };

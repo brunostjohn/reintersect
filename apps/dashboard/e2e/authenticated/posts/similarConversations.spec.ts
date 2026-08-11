@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { deleteCircle, makeCircle, test } from "$e2e/fixtures";
+import { createCircle, type TestCircle, test } from "$e2e/fixtures";
 
 interface MockSimilarConversationOptions {
   circleName: string;
@@ -43,20 +43,21 @@ const fulfillSearch = async (page: Page, hits: Record<string, unknown>[]) => {
 };
 
 test.describe("Similar conversations in the composer", () => {
-  const circle = { name: "", slug: "" };
+  let circle: TestCircle;
 
-  test.beforeAll(async ({ adminPage }) => {
-    const createdCircle = await makeCircle({ page: adminPage });
-    circle.name = createdCircle.name;
-    circle.slug = createdCircle.slug;
+  test.beforeAll(async ({ workspaceActors }) => {
+    circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
   });
 
-  test.afterAll(async ({ adminPage }) => {
-    await deleteCircle({ page: adminPage, name: circle.name, slug: circle.slug });
+  test.afterAll(async () => {
+    await circle.deleteCircle();
   });
 
   test.beforeEach(async ({ adminPage }) => {
-    await adminPage.goto(`/circles/${circle.slug}`, { waitUntil: "load" });
+    await circle.navigateTo({ page: adminPage });
     await adminPage.evaluate(() => {
       for (const key of Object.keys(localStorage)) {
         if (key.startsWith("drafts::")) localStorage.removeItem(key);

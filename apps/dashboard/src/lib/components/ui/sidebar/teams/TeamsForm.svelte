@@ -7,6 +7,7 @@
   import { Button, Dialog, Form, Input, Label, RadioGroup } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import slugify from "slugify";
+  import { tick } from "svelte";
   import { defaults, superForm } from "sveltekit-superforms";
   import { effect, effectClient } from "sveltekit-superforms/adapters";
   import { goto } from "$app/navigation";
@@ -57,6 +58,7 @@
       server.catch(standardErrorHandlerFactory("Failed to create circle"));
 
       onCancel?.();
+      await tick();
       await goto(resolve(`/circles/${form.data.slug}`));
     },
   });

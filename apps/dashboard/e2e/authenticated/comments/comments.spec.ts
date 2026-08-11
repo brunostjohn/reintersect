@@ -1,11 +1,10 @@
 import { expect } from "@playwright/test";
 import {
-  addMemberToCircle,
-  deleteCircle,
+  createCircle,
+  createPost,
   fillEditor,
-  makeCircle,
-  makePost,
   shortId,
+  type TestCircle,
   test,
 } from "$e2e/fixtures";
 import { makeComment, makeThreadReply } from "$e2e/fixtures/comments";
@@ -16,28 +15,33 @@ const postContent = "Post for testing comments";
 test.describe
   .serial("Comments on posts", () => {
     let circle = "";
-    let circleName = "";
+    let deleteCircle = () => Promise.resolve();
+    let circleResource: TestCircle;
+    let ownerMemberId = "";
 
-    test.beforeAll(async ({ adminPage, workspaceActors }) => {
-      ({ slug: circle, name: circleName } = await makeCircle({ page: adminPage }));
-      await addMemberToCircle({
-        page: adminPage,
-        circleSlug: circle,
-        members: [workspaceActors.user],
+    test.beforeAll(async ({ workspaceActors }) => {
+      circleResource = await createCircle({
+        organizationId: workspaceActors.workspace.id,
+        ownerMemberId: workspaceActors.admin.memberId,
+        members: [{ memberId: workspaceActors.user.memberId }],
       });
+      ({ slug: circle, deleteCircle } = circleResource);
+      ownerMemberId = workspaceActors.admin.memberId;
     });
 
-    test.afterAll(async ({ adminPage }) => {
-      await deleteCircle({ page: adminPage, name: circleName, slug: circle });
+    test.afterAll(async () => {
+      await deleteCircle();
     });
 
     test("can create a top-level comment", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const { content } = await makeComment({ page: adminPage });
 
@@ -45,16 +49,18 @@ test.describe
         adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first(),
       ).toBeVisible();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("comment is visible to another user", async ({ adminPage, userPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const { content } = await makeComment({ page: adminPage });
 
@@ -65,16 +71,18 @@ test.describe
         userPage.locator('[id^="reply-"]').filter({ hasText: content }).first(),
       ).toBeVisible();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("can create a threaded sub-reply", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const { content: commentContent } = await makeComment({ page: adminPage });
 
@@ -87,16 +95,18 @@ test.describe
         adminPage.locator('[id*="-subreply-"]').filter({ hasText: replyContent }).first(),
       ).toBeVisible();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("can delete own comment", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const { content, deleteComment } = await makeComment({ page: adminPage });
 
@@ -110,16 +120,18 @@ test.describe
         adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first(),
       ).not.toBeVisible();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("can delete own sub-reply", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const { content: commentContent } = await makeComment({ page: adminPage });
 
@@ -138,16 +150,18 @@ test.describe
         adminPage.locator('[id*="-subreply-"]').filter({ hasText: replyContent }).first(),
       ).not.toBeVisible();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("cannot delete another user's comment", async ({ adminPage, userPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const { content } = await makeComment({ page: adminPage });
 
@@ -168,16 +182,18 @@ test.describe
 
       await userPage.keyboard.press("Escape");
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("reply count updates after adding a comment", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const replyCounter = adminPage.locator("svelte=ReplyCounter");
       await expect(replyCounter.getByText("0", { exact: true })).toBeVisible();
@@ -186,16 +202,18 @@ test.describe
 
       await expect(replyCounter.getByText("1", { exact: true })).toBeVisible();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test.skip("can send a comment with keyboard shortcut", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const content = `Keyboard shortcut comment ${shortId()}`;
 
@@ -212,32 +230,36 @@ test.describe
         adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first(),
       ).toBeVisible();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("cannot send an empty comment", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const composer = adminPage.locator("svelte=CreateNewPostReply");
       const sendButton = composer.getByTestId("sendReplyButton");
 
       await expect(sendButton).toBeDisabled();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("sub-reply appears under the correct parent", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const { content: commentA } = await makeComment({
         page: adminPage,
@@ -265,16 +287,18 @@ test.describe
         adminPage.locator(`[id^="${replyBId}-subreply-"]`).filter({ hasText: threadReply }),
       ).toHaveCount(0);
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("cannot send an empty thread reply", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const { content } = await makeComment({ page: adminPage });
 
@@ -286,16 +310,18 @@ test.describe
       const sendButton = threadComposer.getByTestId("sendReplyButton");
       await expect(sendButton).toBeDisabled();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("reply count updates after adding a sub-reply", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const replyCounter = adminPage.locator("svelte=ReplyCounter");
       await expect(replyCounter.getByText("0", { exact: true })).toBeVisible();
@@ -306,16 +332,18 @@ test.describe
       await makeThreadReply({ page: adminPage, parentCommentText: content });
       await expect(replyCounter.getByText("2", { exact: true })).toBeVisible();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("reply count updates after adding multiple comments", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const replyCounter = adminPage.locator("svelte=ReplyCounter");
       await expect(replyCounter.getByText("0", { exact: true })).toBeVisible();
@@ -326,16 +354,18 @@ test.describe
       await makeComment({ page: adminPage });
       await expect(replyCounter.getByText("2", { exact: true })).toBeVisible();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("reply count decrements after deleting a comment", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const replyCounter = adminPage.locator("svelte=ReplyCounter");
 
@@ -350,16 +380,18 @@ test.describe
       await deleteFirst();
       await expect(replyCounter.getByText("0", { exact: true })).toBeVisible();
 
-      await deletePost();
+      await post.deletePost();
     });
 
     test("reply count decrements after deleting a sub-reply", async ({ adminPage }) => {
-      const { deletePost } = await makePost({
-        page: adminPage,
-        circle,
-        postTitle,
-        postContent,
+      const post = await createPost({
+        authorMemberId: ownerMemberId,
+        circle: circleResource,
+        content: postContent,
+        title: postTitle,
       });
+
+      await post.navigateTo({ page: adminPage });
 
       const replyCounter = adminPage.locator("svelte=ReplyCounter");
 
@@ -374,6 +406,6 @@ test.describe
       await deleteReply();
       await expect(replyCounter.getByText("1", { exact: true })).toBeVisible();
 
-      await deletePost();
+      await post.deletePost();
     });
   });

@@ -1,20 +1,24 @@
 import { expect } from "@playwright/test";
-import { addMemberToCircle, makeCircle, shortId, test } from "$e2e/fixtures";
+import { createCircle, shortId, test } from "$e2e/fixtures";
 
 test.describe("Circle settings routes", () => {
   test("owner can navigate through circle settings and return to the circle", async ({
     adminPage,
+    workspaceActors,
   }) => {
-    const { name, slug, deleteCircle } = await makeCircle({ page: adminPage });
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
-    await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
+    await adminPage.goto(circle.url, { waitUntil: "load" });
     await adminPage.getByRole("button", { name: "More circle actions" }).click();
     await expect(adminPage.getByRole("menuitem", { name: "Add members" })).toBeVisible();
     await adminPage.getByRole("menuitem", { name: "Edit circle" }).click();
-    await expect(adminPage).toHaveURL(`/settings/circle/${slug}`);
+    await expect(adminPage).toHaveURL(`/settings/circle/${circle.slug}`);
 
     const circleSettingsNavigation = adminPage.getByRole("navigation", {
-      name: `${name} settings`,
+      name: `${circle.name} settings`,
     });
     await expect(adminPage.getByRole("link", { name: "View circle" })).toBeVisible();
     await expect(circleSettingsNavigation.getByRole("link", { name: "General" })).toBeVisible();
@@ -27,13 +31,13 @@ test.describe("Circle settings routes", () => {
     await deleteCircleButton.click();
 
     const deleteCircleConfirmButton = adminPage.getByRole("button", {
-      name: `Delete ${name}`,
+      name: `Delete ${circle.name}`,
     });
     const circleNameConfirmation = adminPage.getByLabel("Circle name");
     await expect(deleteCircleConfirmButton).toBeDisabled();
     await circleNameConfirmation.fill("Not the circle name");
     await expect(deleteCircleConfirmButton).toBeDisabled();
-    await circleNameConfirmation.fill(name);
+    await circleNameConfirmation.fill(circle.name);
     await expect(deleteCircleConfirmButton).toBeEnabled();
     await adminPage.getByRole("button", { name: "Cancel" }).click();
 
@@ -43,7 +47,7 @@ test.describe("Circle settings routes", () => {
     await adminPage.getByRole("button", { name: "Cancel" }).click();
 
     await circleSettingsNavigation.getByRole("link", { name: "General" }).click();
-    await expect(adminPage).toHaveURL(`/settings/circle/${slug}/general`);
+    await expect(adminPage).toHaveURL(`/settings/circle/${circle.slug}/general`);
     const desktopViewport = adminPage.viewportSize();
     if (!desktopViewport) throw new Error("Expected the settings page to have a viewport");
 
@@ -52,38 +56,43 @@ test.describe("Circle settings routes", () => {
       name: "Back to circle settings",
     });
     await expect(circleSettingsBackButton).toHaveCount(1);
-    await expect(circleSettingsBackButton).toContainText(name);
+    await expect(circleSettingsBackButton).toContainText(circle.name);
     await circleSettingsBackButton.click();
-    await expect(adminPage).toHaveURL(`/settings/circle/${slug}`);
+    await expect(adminPage).toHaveURL(`/settings/circle/${circle.slug}`);
     await adminPage.setViewportSize(desktopViewport);
 
     await circleSettingsNavigation.getByRole("link", { name: "Access" }).click();
-    await expect(adminPage).toHaveURL(`/settings/circle/${slug}/access`);
+    await expect(adminPage).toHaveURL(`/settings/circle/${circle.slug}/access`);
     await expect(adminPage.getByRole("heading", { name: "Access" })).toBeVisible();
     await adminPage.getByRole("button", { name: "Back to circle settings" }).click();
-    await expect(adminPage).toHaveURL(`/settings/circle/${slug}`);
+    await expect(adminPage).toHaveURL(`/settings/circle/${circle.slug}`);
 
     await adminPage.getByRole("button", { name: "Back to app" }).click();
-    await expect(adminPage).toHaveURL(`/circles/${slug}`);
+    await expect(adminPage).toHaveURL(circle.url);
 
-    await adminPage.goto(`/circles/${slug}?edit=true&editPage=members`, { waitUntil: "load" });
-    await expect(adminPage).toHaveURL(`/circles/${slug}?edit=true&editPage=members`);
-    await expect(adminPage.getByRole("dialog", { name: `${name} Settings` })).toHaveCount(0);
+    await adminPage.goto(`${circle.url}?edit=true&editPage=members`, { waitUntil: "load" });
+    await expect(adminPage).toHaveURL(`${circle.url}?edit=true&editPage=members`);
+    await expect(adminPage.getByRole("dialog", { name: `${circle.name} Settings` })).toHaveCount(0);
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 
-  test("circle settings sidebar matches complete slug segments", async ({ adminPage }) => {
+  test("circle settings sidebar matches complete slug segments", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
     const slugPrefix = `e2e-settings-${shortId()}`;
-    const prefixCircle = await makeCircle({
-      page: adminPage,
-      circleNamePrefix: "Prefix circle",
-      explicitSlug: slugPrefix,
+    const prefixCircle = await createCircle({
+      name: `Prefix circle ${shortId()}`,
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+      slug: slugPrefix,
     });
-    const extendedCircle = await makeCircle({
-      page: adminPage,
-      circleNamePrefix: "Extended circle",
-      explicitSlug: `${slugPrefix}-team`,
+    const extendedCircle = await createCircle({
+      name: `Extended circle ${shortId()}`,
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+      slug: `${slugPrefix}-team`,
       visibility: "public",
     });
 
@@ -105,26 +114,29 @@ test.describe("Circle settings routes", () => {
     browser,
     workspaceActors,
   }) => {
-    const { name, slug, emoji, deleteCircle } = await makeCircle({ page: adminPage });
-    await addMemberToCircle({ page: adminPage, circleSlug: slug, members: [workspaceActors.user] });
+    const circle = await createCircle({
+      members: [{ memberId: workspaceActors.user.memberId }],
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
     await adminPage.setViewportSize({ width: 390, height: 844 });
     await adminPage.goto("/settings", { waitUntil: "load" });
 
     await expect(adminPage.getByRole("heading", { name: "Your circles" })).toBeVisible();
-    await adminPage.getByRole("link", { name }).click();
-    await expect(adminPage).toHaveURL(`/settings/circle/${slug}`);
+    await adminPage.getByRole("link", { name: circle.name }).click();
+    await expect(adminPage).toHaveURL(`/settings/circle/${circle.slug}`);
 
     const circleSettingsNavigation = adminPage.getByRole("navigation", {
-      name: `${name} settings`,
+      name: `${circle.name} settings`,
     });
     await circleSettingsNavigation.getByRole("link", { name: /Members/ }).click();
-    await expect(adminPage).toHaveURL(`/settings/circle/${slug}/members`);
+    await expect(adminPage).toHaveURL(`/settings/circle/${circle.slug}/members`);
     const mobileCircleSettingsBackButton = adminPage.getByRole("button", {
       name: "Back to circle settings",
     });
-    await expect(mobileCircleSettingsBackButton).toContainText(emoji);
-    await expect(mobileCircleSettingsBackButton).toContainText(name);
+    await expect(mobileCircleSettingsBackButton).toContainText(circle.emoji);
+    await expect(mobileCircleSettingsBackButton).toContainText(circle.name);
     await expect(adminPage.getByRole("table")).toHaveCount(0);
 
     const addMembersButton = adminPage.getByRole("button", { name: "Add members" });
@@ -169,7 +181,7 @@ test.describe("Circle settings routes", () => {
     const touchPage = await touchContext.newPage();
 
     try {
-      await touchPage.goto(`/settings/circle/${slug}`, { waitUntil: "load" });
+      await touchPage.goto(`/settings/circle/${circle.slug}`, { waitUntil: "load" });
       await expect(touchPage.getByRole("heading", { name: "Danger zone" })).toBeVisible();
 
       const mainContent = touchPage.locator("#main-content");
@@ -187,14 +199,20 @@ test.describe("Circle settings routes", () => {
       await touchContext.close();
     }
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 
-  test("phone add-members input avoids iOS zoom and drawer shift", async ({ adminPage }) => {
-    const { slug, deleteCircle } = await makeCircle({ page: adminPage });
+  test("phone add-members input avoids iOS zoom and drawer shift", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
     await adminPage.setViewportSize({ width: 390, height: 844 });
-    await adminPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
+    await adminPage.goto(`/settings/circle/${circle.slug}/members`, { waitUntil: "load" });
     await adminPage.getByRole("button", { name: "Add members" }).click();
 
     const searchInput = adminPage
@@ -219,17 +237,20 @@ test.describe("Circle settings routes", () => {
       .poll(() => drawer.evaluate((element) => Math.round(element.getBoundingClientRect().bottom)))
       .toBe(layoutViewportHeight);
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 
   test("member emails copy from the table with inline feedback", async ({
     adminPage,
     workspaceActors,
   }) => {
-    const { slug, deleteCircle } = await makeCircle({ page: adminPage });
-    await addMemberToCircle({ page: adminPage, circleSlug: slug, members: [workspaceActors.user] });
+    const circle = await createCircle({
+      members: [{ memberId: workspaceActors.user.memberId }],
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
-    await adminPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
+    await adminPage.goto(`/settings/circle/${circle.slug}/members`, { waitUntil: "load" });
 
     const { email } = workspaceActors.user;
     const copyEmailButton = adminPage.getByRole("button", { name: `Copy ${email}` });
@@ -246,6 +267,6 @@ test.describe("Circle settings routes", () => {
     await expect(copyEmailButton.locator(".lucide-check")).toBeVisible();
     await expect(adminPage.getByText("Email copied to clipboard")).toHaveCount(0);
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 });

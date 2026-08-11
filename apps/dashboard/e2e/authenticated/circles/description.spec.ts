@@ -1,12 +1,18 @@
 import { expect } from "@playwright/test";
-import { makeCircle, test } from "$e2e/fixtures";
+import { createCircle, test } from "$e2e/fixtures";
 
 test.describe("Circle description", () => {
-  test("owner can autosave, reload, and clear a circle description", async ({ adminPage }) => {
-    const { name, slug, deleteCircle } = await makeCircle({ page: adminPage });
+  test("owner can autosave, reload, and clear a circle description", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
     const description = "Product decisions, planning, and shared context. ".repeat(9).trim();
 
-    await adminPage.goto(`/settings/circle/${slug}/general`, { waitUntil: "load" });
+    await circle.navigateToSettings({ page: adminPage, section: "general" });
 
     const descriptionField = adminPage.getByRole("textbox", { name: "Description" });
     const saveStatus = adminPage.getByRole("status");
@@ -17,7 +23,7 @@ test.describe("Circle description", () => {
     await expect(saveStatus).toHaveText("Saving…");
     await expect(saveStatus).toHaveText("Saved");
 
-    await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
+    await circle.navigateTo({ page: adminPage });
     await expect(
       adminPage.getByText("Initial circle description", { exact: true }).first(),
     ).toBeVisible();
@@ -25,7 +31,7 @@ test.describe("Circle description", () => {
       0,
     );
 
-    await adminPage.goto(`/settings/circle/${slug}/general`, { waitUntil: "load" });
+    await circle.navigateToSettings({ page: adminPage, section: "general" });
 
     await descriptionField.fill(description);
     await expect(saveStatus).not.toHaveText("Saved");
@@ -35,8 +41,8 @@ test.describe("Circle description", () => {
     await adminPage.reload({ waitUntil: "load" });
     await expect(descriptionField).toHaveValue(description);
 
-    await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
-    await expect(adminPage.getByRole("heading", { name })).toBeVisible();
+    await circle.navigateTo({ page: adminPage });
+    await expect(adminPage.getByRole("heading", { name: circle.name })).toBeVisible();
     const visibleDescription = adminPage.getByText(description, { exact: true }).first();
     await expect(visibleDescription).toBeVisible();
 
@@ -49,7 +55,7 @@ test.describe("Circle description", () => {
       adminPage.getByRole("button", { name: "Collapse circle description" }),
     ).toBeVisible();
 
-    await adminPage.goto(`/settings/circle/${slug}/general`, { waitUntil: "load" });
+    await circle.navigateToSettings({ page: adminPage, section: "general" });
 
     await descriptionField.fill("");
     await expect(saveStatus).toHaveText("Saving…");
@@ -58,6 +64,6 @@ test.describe("Circle description", () => {
     await adminPage.reload({ waitUntil: "load" });
     await expect(descriptionField).toBeEmpty();
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 });

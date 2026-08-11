@@ -1,6 +1,6 @@
 ---
 name: pr-flow
-description: Reintersect PR, merge, and deploy policy - stacked PRs under 500 source LOC, landing stacks in dev, fixing CI failures, deploying to prod by overwriting main with dev, and post-deploy verification. Use when creating or splitting PRs, merging to dev, checking deploy readiness, deploying to prod, or pushing dev to main.
+description: Reintersect PR, merge, and deploy policy - generally keep PRs under 500 source LOC, landing stacks in dev, fixing CI failures, deploying to prod by overwriting main with dev, and post-deploy verification. Use when creating or splitting PRs, merging to dev, checking deploy readiness, deploying to prod, or pushing dev to main.
 ---
 
 # Reintersect PR Flow
@@ -32,9 +32,11 @@ commands live in `running-tests`. Load those alongside this one.
 
   (`--numstat` reports `-` for binaries, so they drop out; subtract generated paths from
   the total manually when the diff includes them.)
-- Over the cap → split into a Graphite stack. Every PR in the stack must independently
-  build, typecheck, and test green — no "part 2 fixes part 1" stacks. Exceed the cap only
-  when a change is literally impossible to split, and say why in the PR body.
+- Over the cap → normally split into a Graphite stack. Every PR in the stack must independently
+  build, typecheck, and test green — no "part 2 fixes part 1" stacks. Do not split a cohesive
+  refactor when doing so would require a multi-stage partial migration or temporarily maintaining
+  two implementations solely to satisfy the size heuristic. State that reason in the PR body and
+  keep the refactor scoped to one architectural concern.
 - Branches: `<user>/<stack>/<part>`, where `<user>` is whoever the agent is working for
   (for example `bruno/pwa-fix/icons`, `austin/billing/schema`). Derive it from the local
   git identity, never hardcode.

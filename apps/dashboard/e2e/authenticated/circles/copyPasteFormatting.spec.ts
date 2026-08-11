@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { deleteCurrentPost, fillEditor, makeCircle, shortId, test } from "$e2e/fixtures";
+import { createCircle, deleteCurrentPost, fillEditor, shortId, test } from "$e2e/fixtures";
 
 const selectRenderedPostBody = () => {
   const container = document.querySelector('[data-testid="postContent"] .read-only');
@@ -19,11 +19,15 @@ test.describe("Rich text copy/paste round-trip", () => {
 
   test("copying rendered post content into the reply composer preserves formatting", async ({
     adminPage,
+    workspaceActors,
   }) => {
-    const { slug, deleteCircle } = await makeCircle({ page: adminPage });
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
     // Compose a post with heading + bold + list via editor input rules.
-    await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
+    await adminPage.goto(circle.url, { waitUntil: "load" });
     await adminPage.getByTestId("circleComposerButton").click();
     const dialog = adminPage.getByRole("dialog");
     await dialog.waitFor();
@@ -45,7 +49,7 @@ test.describe("Rich text copy/paste round-trip", () => {
 
     await dialog.getByRole("button", { name: /^Post$/ }).click();
     await dialog.waitFor({ state: "hidden" });
-    await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${slug}/conversation/.+`));
+    await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle.slug}/conversation/.+`));
 
     const postContent = adminPage.getByTestId("postContent");
     await expect(postContent.locator("h2.tiptap-heading")).toContainText("External signals");
@@ -96,8 +100,8 @@ test.describe("Rich text copy/paste round-trip", () => {
     ).toHaveCount(0);
 
     // Cleanup: delete the post, then the circle.
-    await deleteCurrentPost({ page: adminPage, circle: slug, title });
+    await deleteCurrentPost({ page: adminPage, circle: circle.slug, title });
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 });

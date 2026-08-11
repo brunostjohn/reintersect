@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { addMemberToCircle, expectCircleMemberRole, makeCircle, test } from "$e2e/fixtures";
+import { addMemberToCircle, createCircle, expectCircleMemberRole, test } from "$e2e/fixtures";
 
 test.describe("Batch add members to circle", () => {
   test("admin can batch add a member via the add members dialog", async ({
@@ -7,17 +7,26 @@ test.describe("Batch add members to circle", () => {
     userPage,
     workspaceActors,
   }) => {
-    const { name, slug, deleteCircle } = await makeCircle({ page: adminPage });
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
-    await addMemberToCircle({ page: adminPage, circleSlug: slug, members: [workspaceActors.user] });
+    await addMemberToCircle({
+      page: adminPage,
+      circleSlug: circle.slug,
+      members: [workspaceActors.user],
+    });
 
     // Verify Fabia can access the circle
-    await userPage.goto(`/circles/${slug}`, { waitUntil: "load" });
-    await expect(userPage.locator("#team-wrapper").getByText(name, { exact: true })).toBeVisible({
+    await userPage.goto(circle.url, { waitUntil: "load" });
+    await expect(
+      userPage.locator("#team-wrapper").getByText(circle.name, { exact: true }),
+    ).toBeVisible({
       timeout: 15_000,
     });
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 
   test("admin can add multiple members at once", async ({
@@ -26,11 +35,14 @@ test.describe("Batch add members to circle", () => {
     userPage,
     workspaceActors,
   }) => {
-    const { name, slug, deleteCircle } = await makeCircle({ page: adminPage });
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
     await addMemberToCircle({
       page: adminPage,
-      circleSlug: slug,
+      circleSlug: circle.slug,
       members: [
         workspaceActors.user,
         {
@@ -42,24 +54,33 @@ test.describe("Batch add members to circle", () => {
     });
 
     // Verify Fabia can access the circle
-    await userPage.goto(`/circles/${slug}`, { waitUntil: "load" });
-    await expect(userPage.locator("#team-wrapper").getByText(name, { exact: true })).toBeVisible({
+    await userPage.goto(circle.url, { waitUntil: "load" });
+    await expect(
+      userPage.locator("#team-wrapper").getByText(circle.name, { exact: true }),
+    ).toBeVisible({
       timeout: 15_000,
     });
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 
   test("admin can change member role via add members dialog", async ({
     adminPage,
     workspaceActors,
   }) => {
-    const { slug, deleteCircle } = await makeCircle({ page: adminPage });
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
-    await addMemberToCircle({ page: adminPage, circleSlug: slug, members: [workspaceActors.user] });
+    await addMemberToCircle({
+      page: adminPage,
+      circleSlug: circle.slug,
+      members: [workspaceActors.user],
+    });
 
     // Open the add members dialog
-    await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
+    await adminPage.goto(circle.url, { waitUntil: "load" });
     await expect(adminPage.locator("#team-wrapper")).toBeVisible();
     await adminPage.locator("#team-wrapper").getByRole("button", { name: "Add member" }).click();
 
@@ -78,24 +99,31 @@ test.describe("Batch add members to circle", () => {
     // Verify role changed via settings page
     await expectCircleMemberRole({
       page: adminPage,
-      circleSlug: slug,
+      circleSlug: circle.slug,
       memberEmail: workspaceActors.user.email,
       role: "admin",
     });
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 
   test("admin can remove member via add members dialog with confirmation", async ({
     adminPage,
     workspaceActors,
   }) => {
-    const { slug, deleteCircle } = await makeCircle({ page: adminPage });
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
-    await addMemberToCircle({ page: adminPage, circleSlug: slug, members: [workspaceActors.user] });
+    await addMemberToCircle({
+      page: adminPage,
+      circleSlug: circle.slug,
+      members: [workspaceActors.user],
+    });
 
     // Open the add members dialog
-    await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
+    await adminPage.goto(circle.url, { waitUntil: "load" });
     await expect(adminPage.locator("#team-wrapper")).toBeVisible();
     await adminPage.locator("#team-wrapper").getByRole("button", { name: "Add member" }).click();
 
@@ -121,9 +149,9 @@ test.describe("Batch add members to circle", () => {
     // Close dialog and verify via settings
     await dialog.getByRole("button", { name: "Close" }).click();
 
-    await adminPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
+    await adminPage.goto(`/settings/circle/${circle.slug}/members`, { waitUntil: "load" });
     const membersTable = adminPage.getByRole("table");
     await expect(membersTable.getByText(workspaceActors.user.email)).not.toBeVisible();
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 });

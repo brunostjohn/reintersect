@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import {
   fillCreateCircleDialogFields,
-  makeCircle,
+  makeCircleThroughUI,
   openCreateCircleDialog,
   test,
 } from "$e2e/fixtures";
@@ -9,7 +9,7 @@ import { shortId } from "$e2e/fixtures/shortId";
 
 test.describe("Creating circles", () => {
   test("admin can create a circle", async ({ adminPage }) => {
-    const { name, slug, emoji, deleteCircle } = await makeCircle({ page: adminPage });
+    const { name, slug, emoji, deleteCircle } = await makeCircleThroughUI({ page: adminPage });
 
     await expect(adminPage).toHaveURL(`/circles/${slug}`);
     await expect(adminPage.getByTestId("circleButton").filter({ hasText: name })).toBeVisible();
@@ -22,7 +22,7 @@ test.describe("Creating circles", () => {
 
   test("admin can create a circle with a custom slug", async ({ adminPage }) => {
     const explicitSlug = `e2e-custom-${shortId()}`;
-    const { name, slug, emoji, deleteCircle } = await makeCircle({
+    const { name, slug, emoji, deleteCircle } = await makeCircleThroughUI({
       page: adminPage,
       explicitSlug,
     });
@@ -39,7 +39,7 @@ test.describe("Creating circles", () => {
 
   test("admin cannot create a circle with a duplicate slug", async ({ adminPage }) => {
     const explicitSlug = `e2e-dup-${shortId()}`;
-    const { deleteCircle } = await makeCircle({
+    const { deleteCircle } = await makeCircleThroughUI({
       page: adminPage,
       explicitSlug,
     });
@@ -66,11 +66,11 @@ test.describe("Creating circles", () => {
   test("admin can delete a circle and recreate it with the same slug", async ({ adminPage }) => {
     const explicitSlug = `e2e-recreate-${shortId()}`;
 
-    const { slug, deleteCircle } = await makeCircle({ page: adminPage, explicitSlug });
+    const { slug, deleteCircle } = await makeCircleThroughUI({ page: adminPage, explicitSlug });
 
     await deleteCircle();
 
-    const { slug: recreatedSlug, deleteCircle: deleteRecreatedCircle } = await makeCircle({
+    const { slug: recreatedSlug, deleteCircle: deleteRecreatedCircle } = await makeCircleThroughUI({
       page: adminPage,
       explicitSlug,
     });

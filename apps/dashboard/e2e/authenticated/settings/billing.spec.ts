@@ -6,8 +6,8 @@ import {
   createTestUser,
   createTestWorkspace,
   loginAsBareUser,
-  makeCircle,
-  makePost,
+  makeCircleThroughUI,
+  makePostThroughUI,
   markWorkspaceStripeSubscriptionActive,
   setUserWorkspaceTrialDaysRemaining,
   test,
@@ -68,8 +68,8 @@ test.describe("billing trials", () => {
     await waitForCircleSidebar(page);
     await expect(page.getByText("Trial ending soon")).toBeHidden();
 
-    const circle = await makeCircle({ page });
-    const post = await makePost({
+    const circle = await makeCircleThroughUI({ page });
+    const post = await makePostThroughUI({
       page,
       circle: circle.slug,
       postTitle: "Paid trial conversion post",

@@ -3,8 +3,8 @@ import {
   addMemberToCircle,
   deleteCircle,
   getCircleSidebarBadge,
-  makeCircle,
-  makePost,
+  makeCircleThroughUI,
+  makePostThroughUI,
   subscribeToCircle,
   test,
   unsubscribeFromCircle,
@@ -22,7 +22,7 @@ test.describe
         slug: circleSlug,
         name: circleName,
         emoji: circleEmoji,
-      } = await makeCircle({ page: adminPage }));
+      } = await makeCircleThroughUI({ page: adminPage }));
     });
 
     test.afterEach(async ({ adminPage }) => {
@@ -66,7 +66,7 @@ test.describe
       await userPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
       await subscribeToCircle({ page: userPage, slug: circleSlug });
 
-      const { deletePost } = await makePost({
+      const { deletePost } = await makePostThroughUI({
         page: adminPage,
         circle: circleSlug,
         postTitle: "Notification Test",
@@ -99,7 +99,7 @@ test.describe
         timeout: 30_000,
       });
 
-      const { deletePost } = await makePost({
+      const { deletePost } = await makePostThroughUI({
         page: adminPage,
         circle: circleSlug,
         postTitle: "No Notification Test",
@@ -122,7 +122,7 @@ test.describe
       await userPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
       await subscribeToCircle({ page: userPage, slug: circleSlug });
 
-      const { title, deletePost } = await makePost({
+      const { title, deletePost } = await makePostThroughUI({
         page: adminPage,
         circle: circleSlug,
         postTitle: "Home Notification Test",
@@ -155,7 +155,7 @@ test.describe
       await userPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
       await subscribeToCircle({ page: userPage, slug: circleSlug });
 
-      const { deletePost } = await makePost({
+      const { deletePost } = await makePostThroughUI({
         page: adminPage,
         circle: circleSlug,
         postTitle: "Badge Removal Test",
@@ -197,14 +197,14 @@ test.describe
       await userPage.goto("/", { waitUntil: "load" });
       await waitForCircleSidebar(userPage);
 
-      const { deletePost: deletePost1 } = await makePost({
+      const { deletePost: deletePost1 } = await makePostThroughUI({
         page: adminPage,
         circle: circleSlug,
         postTitle: "First Post",
         postContent: "First post for badge count test",
         redirectToCircleAfterCreate: true,
       });
-      const { deletePost: deletePost2 } = await makePost({
+      const { deletePost: deletePost2 } = await makePostThroughUI({
         page: adminPage,
         circle: circleSlug,
         postTitle: "Second Post",
@@ -266,7 +266,7 @@ test.describe
         }),
       ).toBeVisible();
 
-      const { deletePost } = await makePost({
+      const { deletePost } = await makePostThroughUI({
         page: adminPage,
         circle: circleSlug,
         postTitle: "Self Post Test",

@@ -54,9 +54,6 @@
         <TeamsError onRetry={() => teamsQuery.refetch()} />
       {:else if teamsQuery.notFound}
         <TeamsEmptyState {isAdmin} onClickCreateCircle={() => (createNewOpen = true)} />
-        {#if isAdmin}
-          <CreateCircle bind:open={createNewOpen} />
-        {/if}
       {:else if teamsQuery.current?.length}
         {#each teamsQuery.current as { id, team } (id)}
           {#if team}
@@ -70,11 +67,14 @@
             />
           {/if}
         {/each}
-        {#if isAdmin}
-          <CreateCircle bind:open={createNewOpen} showMenuTrigger={true} />
-        {/if}
       {:else}
         <TeamsSkeleton />
+      {/if}
+      {#if isAdmin}
+        <CreateCircle
+          bind:open={createNewOpen}
+          showMenuTrigger={Boolean(teamsQuery.current?.length)}
+        />
       {/if}
     </Sidebar.Menu>
   </Sidebar.GroupContent>

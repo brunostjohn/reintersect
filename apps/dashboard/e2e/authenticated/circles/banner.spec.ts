@@ -1,6 +1,6 @@
 import type { Locator } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { makeCircle, test, uploadCircleBannerFromSettings } from "$e2e/fixtures";
+import { createCircle, test, uploadCircleBannerFromSettings } from "$e2e/fixtures";
 
 const expectAspectRatio = async (locator: Locator, aspectRatio: number) => {
   await expect(locator).toBeVisible();
@@ -17,12 +17,15 @@ const expectAspectRatio = async (locator: Locator, aspectRatio: number) => {
 test.describe("Circle banner", () => {
   test("settings preview matches the responsive circle banner aspect ratios", async ({
     adminPage,
+    workspaceActors,
   }) => {
-    const { slug, deleteCircle } = await makeCircle({ page: adminPage });
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
     await adminPage.setViewportSize({ width: 1440, height: 900 });
-    await adminPage.goto(`/settings/circle/${slug}/general`, { waitUntil: "load" });
-    await expect(adminPage).toHaveURL(`/settings/circle/${slug}/general`);
+    await circle.navigateToSettings({ page: adminPage, section: "general" });
 
     const bannerPreview = adminPage.getByRole("img", { name: "Circle banner" });
     await expectAspectRatio(bannerPreview, 44 / 9);
@@ -31,20 +34,23 @@ test.describe("Circle banner", () => {
     await adminPage.setViewportSize({ width: 390, height: 844 });
     await expectAspectRatio(bannerPreview, 3 / 1);
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 
-  test("admin can update a circle banner from settings", async ({ adminPage }) => {
-    const { name, slug, deleteCircle } = await makeCircle({ page: adminPage });
+  test("admin can update a circle banner from settings", async ({ adminPage, workspaceActors }) => {
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
-    await adminPage.goto(`/settings/circle/${slug}/general`, { waitUntil: "load" });
+    await circle.navigateToSettings({ page: adminPage, section: "general" });
     const settingsBanner = adminPage.getByRole("img", { name: "Circle banner" });
     const initialSettingsBannerSrc = await settingsBanner.getAttribute("src");
 
-    await uploadCircleBannerFromSettings({ page: adminPage, name, slug });
+    await uploadCircleBannerFromSettings({ page: adminPage, name: circle.name, slug: circle.slug });
     await expect.poll(() => settingsBanner.getAttribute("src")).not.toBe(initialSettingsBannerSrc);
 
-    await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
+    await circle.navigateTo({ page: adminPage });
 
     const bannerImg = adminPage.locator("#team-wrapper img").first();
     await expect(bannerImg).toHaveAttribute("src", /\/asset\/banner\//);
@@ -60,14 +66,20 @@ test.describe("Circle banner", () => {
     await expect(bannerImg).toHaveCSS("object-fit", "cover");
     await adminPage.setViewportSize({ width: 1440, height: 900 });
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 
-  test("circle banner src changes after uploading a second time", async ({ adminPage }) => {
-    const { name, slug, deleteCircle } = await makeCircle({ page: adminPage });
+  test("circle banner src changes after uploading a second time", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
 
-    await uploadCircleBannerFromSettings({ page: adminPage, name, slug });
-    await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
+    await uploadCircleBannerFromSettings({ page: adminPage, name: circle.name, slug: circle.slug });
+    await circle.navigateTo({ page: adminPage });
 
     const bannerImg = adminPage.locator("#team-wrapper img").first();
     await expect(bannerImg).toBeVisible();
@@ -75,12 +87,12 @@ test.describe("Circle banner", () => {
     const firstSrc = await bannerImg.getAttribute("src");
     expect(firstSrc).toBeTruthy();
 
-    await uploadCircleBannerFromSettings({ page: adminPage, name, slug });
-    await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
+    await uploadCircleBannerFromSettings({ page: adminPage, name: circle.name, slug: circle.slug });
+    await circle.navigateTo({ page: adminPage });
     await expect(bannerImg).toBeVisible();
     await expect.poll(() => bannerImg.getAttribute("src")).not.toBe(firstSrc);
     await expect(bannerImg).toHaveAttribute("src", /\/asset\/banner\//);
 
-    await deleteCircle();
+    await circle.deleteCircle();
   });
 });

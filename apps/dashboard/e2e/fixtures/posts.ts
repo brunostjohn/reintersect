@@ -1,9 +1,8 @@
 import { expect, type Page } from "@playwright/test";
-import type { TestPost } from "./db";
 import { shortId } from "./shortId";
 import { fillEditor } from "./tiptap";
 
-interface MakePostOptions {
+interface MakePostThroughUIOptions {
   page: Page;
   circle: string;
   postTitle: string;
@@ -16,19 +15,6 @@ interface DeleteCurrentPostOptions {
   circle: string;
   title?: string;
 }
-
-interface OpenPostOptions {
-  page: Page;
-  post: TestPost;
-}
-
-export const openPost = async ({ page, post }: OpenPostOptions) => {
-  await page.goto(post.url, { waitUntil: "load" });
-  await expect(page).toHaveURL(post.url);
-  await expect(page.getByTestId("postTitle").getByText(post.title)).toBeVisible({
-    timeout: 30_000,
-  });
-};
 
 export const deleteCurrentPost = async ({ page, circle, title }: DeleteCurrentPostOptions) => {
   const moreOptionsButton = page.getByRole("button", { name: "More options", exact: true });
@@ -51,13 +37,13 @@ export const deleteCurrentPost = async ({ page, circle, title }: DeleteCurrentPo
   }
 };
 
-export const makePost = async ({
+export const makePostThroughUI = async ({
   page,
   circle,
   postTitle,
   postContent,
   redirectToCircleAfterCreate = false,
-}: MakePostOptions) => {
+}: MakePostThroughUIOptions) => {
   const title = `${postTitle} ${shortId()}`;
 
   if (page.url() !== `/circles/${circle}`) {
@@ -98,6 +84,9 @@ export const makePost = async ({
   if (redirectToCircleAfterCreate) {
     await page.goto(`/circles/${circle}`, { waitUntil: "load" });
     await expect(page).toHaveURL(`/circles/${circle}`);
+    await expect(
+      page.locator("svelte=MessageBoardPostPreview").filter({ hasText: title }).first(),
+    ).toBeVisible({ timeout: 30_000 });
   }
 
   const postUrl = page.url();

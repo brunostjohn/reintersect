@@ -129,8 +129,9 @@ manager and pinned dependency when a rebuild is actually required.
 - Prefer existing E2E fixtures and their cleanup functions.
 - Use unique identifiers for resources created by parallel tests.
 - Never use arbitrary sleeps; wait on the relevant UI, URL, job, or durable state.
-- Prefer direct target navigation after direct fixture setup. `openPost` waits for the target
-  resource itself, so it does not require a sidebar round-trip merely to warm Zero.
+- Prefer direct target navigation after direct fixture setup. Use a direct resource handle's
+  `navigateTo({ page })`, or a circle's `navigateToSettings({ page, section })`; these wait for the
+  target resource itself and do not require a sidebar round-trip merely to warm Zero.
 - Keep optimistic UI assertions immediate. Every mutation journey must then prove completion in
   one of two ways: call `awaitServerMutations(page)` and verify durable database state, or observe
   the change through a second actor. Settle an in-flight mutation before a full page navigation,

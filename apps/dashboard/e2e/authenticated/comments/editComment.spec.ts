@@ -1,38 +1,36 @@
 import { expect } from "@playwright/test";
-import {
-  addMemberToCircle,
-  deleteCircle,
-  makeCircle,
-  makePost,
-  shortId,
-  test,
-} from "$e2e/fixtures";
+import { createCircle, createPost, shortId, type TestCircle, test } from "$e2e/fixtures";
 import { makeComment, makeThreadReply } from "$e2e/fixtures/comments";
 
 test.describe("Editing comments", () => {
   let circle = "";
-  let circleName = "";
+  let deleteCircle = () => Promise.resolve();
+  let circleResource: TestCircle;
+  let ownerMemberId = "";
 
-  test.beforeAll(async ({ adminPage, workspaceActors }) => {
-    ({ slug: circle, name: circleName } = await makeCircle({ page: adminPage }));
-    await addMemberToCircle({
-      page: adminPage,
-      circleSlug: circle,
-      members: [workspaceActors.user],
+  test.beforeAll(async ({ workspaceActors }) => {
+    circleResource = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+      members: [{ memberId: workspaceActors.user.memberId }],
     });
+    ({ slug: circle, deleteCircle } = circleResource);
+    ownerMemberId = workspaceActors.admin.memberId;
   });
 
-  test.afterAll(async ({ adminPage }) => {
-    await deleteCircle({ page: adminPage, name: circleName, slug: circle });
+  test.afterAll(async () => {
+    await deleteCircle();
   });
 
   test("comment owner can edit their comment", async ({ adminPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle: "Edit Comment Test",
-      postContent: "Post for editing comments",
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: "Post for editing comments",
+      title: "Edit Comment Test",
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -61,16 +59,18 @@ test.describe("Editing comments", () => {
     ).toBeVisible();
     await expect(adminPage.getByText("(edited)")).toBeVisible();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("Mod+Enter saves the comment edit", async ({ adminPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle: "Hotkey Comment Edit",
-      postContent: "Post for hotkey test",
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: "Post for hotkey test",
+      title: "Hotkey Comment Edit",
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -95,16 +95,18 @@ test.describe("Editing comments", () => {
       adminPage.locator('[id^="reply-"]').filter({ hasText: newContent }).first(),
     ).toBeVisible();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("Escape cancels the comment edit", async ({ adminPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle: "Cancel Comment Edit",
-      postContent: "Post for cancel test",
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: "Post for cancel test",
+      title: "Cancel Comment Edit",
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -130,18 +132,20 @@ test.describe("Editing comments", () => {
       adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first(),
     ).toBeVisible();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("edit mode persists after navigating away and pressing browser back", async ({
     adminPage,
   }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle: "Persist Comment Edit",
-      postContent: "Post for persist test",
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: "Post for persist test",
+      title: "Persist Comment Edit",
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -173,16 +177,18 @@ test.describe("Editing comments", () => {
     await expect(editorAfterBack.locator("[contenteditable]")).toContainText(draftContent);
 
     await editorAfterBack.getByRole("button", { name: "Cancel" }).click();
-    await deletePost();
+    await post.deletePost();
   });
 
   test("non-owner does not see edit option on a comment", async ({ adminPage, userPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle: "No Edit For Others",
-      postContent: "Post for permission test",
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: "Post for permission test",
+      title: "No Edit For Others",
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -201,16 +207,18 @@ test.describe("Editing comments", () => {
     await expect(userPage.getByRole("menuitem", { name: "Edit" })).not.toBeVisible();
 
     await userPage.keyboard.press("Escape");
-    await deletePost();
+    await post.deletePost();
   });
 
   test("edited comment is visible to other users", async ({ adminPage, userPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle: "Cross User Comment Edit",
-      postContent: "Post for cross-user test",
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: "Post for cross-user test",
+      title: "Cross User Comment Edit",
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -241,16 +249,18 @@ test.describe("Editing comments", () => {
     ).toBeVisible();
     await expect(userPage.getByText("(edited)")).toBeVisible();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("can edit a sub-reply", async ({ adminPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle: "Edit Sub-Reply",
-      postContent: "Post for sub-reply edit test",
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: "Post for sub-reply edit test",
+      title: "Edit Sub-Reply",
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content: commentContent } = await makeComment({ page: adminPage });
     const { content: replyContent } = await makeThreadReply({
@@ -283,6 +293,6 @@ test.describe("Editing comments", () => {
     ).toBeVisible();
     await expect(adminPage.getByText("(edited)")).toBeVisible();
 
-    await deletePost();
+    await post.deletePost();
   });
 });

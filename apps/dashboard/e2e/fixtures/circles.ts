@@ -74,19 +74,19 @@ export const fillCreateCircleDialogFields = async ({
   return { emoji };
 };
 
-interface MakeCircleProps {
+interface MakeCircleThroughUIOptions {
   page: Page;
   circleNamePrefix?: string;
   explicitSlug?: string;
   visibility?: TeamVisibility;
 }
 
-export const makeCircle = async ({
+export const makeCircleThroughUI = async ({
   page,
   circleNamePrefix = "E2E Circle",
   explicitSlug,
   visibility = "private",
-}: MakeCircleProps) => {
+}: MakeCircleThroughUIOptions) => {
   const name = `${circleNamePrefix} ${shortId()}`;
 
   await openCreateCircleDialog(page);

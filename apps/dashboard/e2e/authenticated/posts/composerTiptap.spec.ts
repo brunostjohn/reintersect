@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { deleteCircle, makeCircle, shortId, seededTest as test } from "$e2e/fixtures";
+import { deleteCircle, makeCircleThroughUI, shortId, seededTest as test } from "$e2e/fixtures";
 
 const BRUNO_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb2";
 const FABIA_MEMBER_ID = "g3fqi8eda9sbsg1jd437idum";
@@ -41,7 +41,7 @@ test.describe("Composer TipTap menus", () => {
   let circleName = "";
 
   test.beforeAll(async ({ adminPage }) => {
-    ({ slug: circle, name: circleName } = await makeCircle({ page: adminPage }));
+    ({ slug: circle, name: circleName } = await makeCircleThroughUI({ page: adminPage }));
   });
 
   test.afterAll(async ({ adminPage }) => {

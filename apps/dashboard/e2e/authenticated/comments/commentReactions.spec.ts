@@ -1,10 +1,9 @@
 import { expect } from "@playwright/test";
 import {
-  addMemberToCircle,
-  deleteCircle,
-  makeCircle,
+  createCircle,
+  createPost,
   makeCommentReaction,
-  makePost,
+  type TestCircle,
   test,
 } from "$e2e/fixtures";
 import { makeComment } from "$e2e/fixtures/comments";
@@ -14,43 +13,50 @@ const postContent = "Post for testing comment reactions";
 
 test.describe("Creating & deleting comment reactions", () => {
   let circle = "";
-  let circleName = "";
+  let deleteCircle = () => Promise.resolve();
+  let circleResource: TestCircle;
+  let ownerMemberId = "";
 
-  test.beforeAll(async ({ adminPage, workspaceActors }) => {
-    ({ slug: circle, name: circleName } = await makeCircle({ page: adminPage }));
-    await addMemberToCircle({
-      page: adminPage,
-      circleSlug: circle,
-      members: [workspaceActors.user],
+  test.beforeAll(async ({ workspaceActors }) => {
+    circleResource = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+      members: [{ memberId: workspaceActors.user.memberId }],
     });
+    ({ slug: circle, deleteCircle } = circleResource);
+    ownerMemberId = workspaceActors.admin.memberId;
   });
 
-  test.afterAll(async ({ adminPage }) => {
-    await deleteCircle({ page: adminPage, name: circleName, slug: circle });
+  test.afterAll(async () => {
+    await deleteCircle();
   });
 
   test("comment author can react to their comment", async ({ adminPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
     await makeCommentReaction({ page: adminPage, commentContent: content });
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("comment author can delete a reaction from their comment", async ({ adminPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -60,18 +66,20 @@ test.describe("Creating & deleting comment reactions", () => {
     });
     await deleteReaction();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("comment author can delete a reaction and re-react on their comment", async ({
     adminPage,
   }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -82,18 +90,20 @@ test.describe("Creating & deleting comment reactions", () => {
     await deleteReaction();
     await makeCommentReaction({ page: adminPage, commentContent: content });
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("comment author can delete a reaction, re-react, and delete the second reaction on their comment", async ({
     adminPage,
   }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -109,16 +119,18 @@ test.describe("Creating & deleting comment reactions", () => {
     });
     await deleteSecondReaction();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("non-author can react to a comment", async ({ adminPage, userPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -127,16 +139,18 @@ test.describe("Creating & deleting comment reactions", () => {
 
     await makeCommentReaction({ page: userPage, commentContent: content });
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("non-author can delete a reaction from a comment", async ({ adminPage, userPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -149,19 +163,21 @@ test.describe("Creating & deleting comment reactions", () => {
     });
     await deleteReaction();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("non-author can delete a reaction and re-react on a comment", async ({
     adminPage,
     userPage,
   }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -175,19 +191,21 @@ test.describe("Creating & deleting comment reactions", () => {
     await deleteReaction();
     await makeCommentReaction({ page: userPage, commentContent: content });
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("non-author can delete a reaction, re-react, and delete the second reaction on a comment", async ({
     adminPage,
     userPage,
   }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -206,16 +224,18 @@ test.describe("Creating & deleting comment reactions", () => {
     });
     await deleteSecondReaction();
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("two users can react with the same emoji on a comment", async ({ adminPage, userPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -239,16 +259,18 @@ test.describe("Creating & deleting comment reactions", () => {
     await reactionBadge.click();
     await expect(reactionBadge).toContainText("1");
 
-    await deletePost();
+    await post.deletePost();
   });
 
   test("same user can react with multiple different emojis on a comment", async ({ adminPage }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -270,19 +292,21 @@ test.describe("Creating & deleting comment reactions", () => {
 
     await deleteSecond();
     await deleteFirst();
-    await deletePost();
+    await post.deletePost();
   });
 
   test("two users can react with different emojis on a comment", async ({
     adminPage,
     userPage,
   }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -310,19 +334,21 @@ test.describe("Creating & deleting comment reactions", () => {
 
     await deleteUserReaction();
     await deleteAdminReaction();
-    await deletePost();
+    await post.deletePost();
   });
 
   test("admin reaction on a comment is visible to another user", async ({
     adminPage,
     userPage,
   }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -342,19 +368,21 @@ test.describe("Creating & deleting comment reactions", () => {
     await expect(userReplyElement.getByRole("button", { name: /😂/ })).toBeVisible();
 
     await deleteReaction();
-    await deletePost();
+    await post.deletePost();
   });
 
   test("reaction count updates correctly when users add and remove reactions on a comment", async ({
     adminPage,
     userPage,
   }) => {
-    const { deletePost } = await makePost({
-      page: adminPage,
-      circle,
-      postTitle,
-      postContent,
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
     });
+
+    await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
 
@@ -417,6 +445,6 @@ test.describe("Creating & deleting comment reactions", () => {
         .getByRole("button", { name: /😂/ }),
     ).not.toBeVisible();
 
-    await deletePost();
+    await post.deletePost();
   });
 });

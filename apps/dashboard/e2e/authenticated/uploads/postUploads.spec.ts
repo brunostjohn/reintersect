@@ -1,10 +1,8 @@
 import { expect } from "@playwright/test";
 import {
-  addMemberToCircle,
   attachFile,
-  deleteCircle,
+  createCircle,
   fillEditor,
-  makeCircle,
   shortId,
   test,
   testFilePath,
@@ -14,19 +12,19 @@ import {
 
 test.describe("File uploads in posts", () => {
   let circle = "";
-  let circleName = "";
+  let deleteCircle = () => Promise.resolve();
 
-  test.beforeAll(async ({ adminPage, workspaceActors }) => {
-    ({ slug: circle, name: circleName } = await makeCircle({ page: adminPage }));
-    await addMemberToCircle({
-      page: adminPage,
-      circleSlug: circle,
-      members: [workspaceActors.user],
+  test.beforeAll(async ({ workspaceActors }) => {
+    const circleResource = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+      members: [{ memberId: workspaceActors.user.memberId }],
     });
+    ({ slug: circle, deleteCircle } = circleResource);
   });
 
-  test.afterAll(async ({ adminPage }) => {
-    await deleteCircle({ page: adminPage, name: circleName, slug: circle });
+  test.afterAll(async () => {
+    await deleteCircle();
   });
 
   test("admin can create a post with an image attachment", async ({ adminPage }) => {

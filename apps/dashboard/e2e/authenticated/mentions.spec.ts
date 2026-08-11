@@ -3,7 +3,7 @@ import {
   addMemberToCircle,
   deleteCircle,
   fillEditor,
-  makeCircle,
+  makeCircleThroughUI,
   navigateToPerson,
   shortId,
   seededTest as test,
@@ -154,7 +154,7 @@ test.describe("mentions", () => {
   let circleName = "";
 
   test.beforeAll(async ({ adminPage }) => {
-    ({ slug: circleSlug, name: circleName } = await makeCircle({ page: adminPage }));
+    ({ slug: circleSlug, name: circleName } = await makeCircleThroughUI({ page: adminPage }));
     await addMemberToCircle({ page: adminPage, circleSlug });
   });
 

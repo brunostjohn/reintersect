@@ -2,8 +2,8 @@ import { expect } from "@playwright/test";
 import {
   addMemberToCircle,
   getCircleSidebarBadge,
-  makeCircle,
-  makePost,
+  makeCircleThroughUI,
+  makePostThroughUI,
   subscribeToCircle,
   seededTest as test,
   waitForCircleSidebarItem,
@@ -20,7 +20,7 @@ test.describe("Notification auto-read", () => {
       slug: circleSlug,
       name: circleName,
       deleteCircle,
-    } = await makeCircle({
+    } = await makeCircleThroughUI({
       page: adminPage,
     });
 
@@ -28,7 +28,7 @@ test.describe("Notification auto-read", () => {
     await userPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
     await subscribeToCircle({ page: userPage, slug: circleSlug });
 
-    const { deletePost, postUrl } = await makePost({
+    const { deletePost, postUrl } = await makePostThroughUI({
       page: adminPage,
       circle: circleSlug,
       postTitle: "Auto-read notification test",

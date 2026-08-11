@@ -52,10 +52,10 @@ the same Chromium projects used by dev CI.
 Import from `$e2e/fixtures`. Helpers create and clean up circles, posts, reactions, messages, members, uploads, onboarding state, workspace settings, and users.
 
 Use cleanup-returning helpers and call cleanup at the owning test or worker scope. A direct circle
-or post helper returns its target URL and an idempotent delete function; direct navigation helpers
-such as `openPost` wait for the resource on its target page instead of using sidebar navigation as
-a synchronization proxy. A deleted circle or post can clean up database children that cascade from
-it, but do not infer cleanup of unrelated external resources.
+or post handle returns an idempotent delete function plus `navigateTo({ page })`; circles also
+provide `navigateToSettings({ page, section })`. These waits require the target resource to render
+instead of using sidebar navigation as a synchronization proxy. A deleted circle or post can clean
+up database children that cascade from it, but do not infer cleanup of unrelated external resources.
 
 Authenticated specs use `test`, which creates a small per-worker workspace and distinct actors
 with normal Better Auth sessions. Use `workspaceActors.admin` and `workspaceActors.user` for
@@ -72,7 +72,11 @@ the change from an independent actor. Settle an in-flight mutation before a full
 because a non-SPA load can discard its request. Do not turn routine UI assertions into
 server-settlement waits, and do not combine the mutation barrier with a second-actor observation.
 
-Common helpers include `makeCircle`, `makePost`, `makeComment`, `makeThreadReply`, `makePostReaction`, `makeCommentReaction`, `sendMessage`, `navigateToPerson`, `addMemberToCircle`, `removeMemberFromCircle`, `setCircleMemberRole`, `createTestUser`, `createTestWorkspace`, `inviteMemberToWorkspace`, `uploadAndCropImage`, and `fillEditor`.
+Common helpers include direct `createCircle` and `createPost`, browser-journey
+`makeCircleThroughUI` and `makePostThroughUI`, `makeComment`, `makeThreadReply`,
+`makePostReaction`, `makeCommentReaction`, `sendMessage`, `navigateToPerson`,
+`addMemberToCircle`, `removeMemberFromCircle`, `setCircleMemberRole`, `createTestUser`,
+`createTestWorkspace`, `inviteMemberToWorkspace`, `uploadAndCropImage`, and `fillEditor`.
 
 ## Selector priority
 

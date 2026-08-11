@@ -2,11 +2,10 @@ import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import {
   attachFile,
-  deleteCircle,
+  createCircle,
   deleteCurrentPost,
   fillEditor,
   getDownloadLinkShareIds,
-  makeCircle,
   shortId,
   test,
   testFilePath,
@@ -16,14 +15,18 @@ test.describe("File download links", () => {
   test.describe.configure({ mode: "serial" });
 
   let circle = "";
-  let circleName = "";
+  let deleteCircle = () => Promise.resolve();
 
-  test.beforeAll(async ({ adminPage }) => {
-    ({ slug: circle, name: circleName } = await makeCircle({ page: adminPage }));
+  test.beforeAll(async ({ workspaceActors }) => {
+    const circleResource = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
+    ({ slug: circle, deleteCircle } = circleResource);
   });
 
-  test.afterAll(async ({ adminPage }) => {
-    await deleteCircle({ page: adminPage, name: circleName, slug: circle });
+  test.afterAll(async () => {
+    await deleteCircle();
   });
 
   const createPostWithFile = async (page: Page) => {

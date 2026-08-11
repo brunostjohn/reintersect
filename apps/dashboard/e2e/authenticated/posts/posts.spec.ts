@@ -1,33 +1,36 @@
 import { expect } from "@playwright/test";
-import { addMemberToCircle, deleteCircle, makeCircle, makePost, test } from "$e2e/fixtures";
+import { createCircle, createCircleMembership, makePostThroughUI, test } from "$e2e/fixtures";
 
 test.describe("Creating & deleting posts", () => {
   let circle = "";
-  let circleName = "";
   let circleUrl = "";
+  let deleteCircle = () => Promise.resolve();
 
   const postTitle = "Test Post";
   const postContent = "Test Content";
 
-  test.beforeAll(async ({ adminPage, workspaceActors }) => {
-    ({ slug: circle, name: circleName, circleUrl } = await makeCircle({ page: adminPage }));
-    await addMemberToCircle({
-      page: adminPage,
-      circleSlug: circle,
-      members: [workspaceActors.user],
+  test.beforeAll(async ({ workspaceActors }) => {
+    const circleResource = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
+    ({ slug: circle, url: circleUrl, deleteCircle } = circleResource);
+    await createCircleMembership({
+      circle: circleResource,
+      memberId: workspaceActors.user.memberId,
     });
   });
 
-  test.afterAll(async ({ adminPage }) => {
-    await deleteCircle({ page: adminPage, name: circleName, slug: circle });
+  test.afterAll(async () => {
+    await deleteCircle();
   });
 
   test("can create a post", async ({ adminPage }) => {
-    await makePost({ page: adminPage, circle, postTitle, postContent });
+    await makePostThroughUI({ page: adminPage, circle, postTitle, postContent });
   });
 
   test("post is visible to another user", async ({ adminPage, userPage }) => {
-    const { title, deletePost } = await makePost({
+    const { title, deletePost } = await makePostThroughUI({
       page: adminPage,
       circle,
       postTitle,
@@ -43,7 +46,7 @@ test.describe("Creating & deleting posts", () => {
   });
 
   test("post owner can delete a post from the post view", async ({ adminPage }) => {
-    const { title } = await makePost({
+    const { title } = await makePostThroughUI({
       page: adminPage,
       circle,
       postTitle,
@@ -79,7 +82,7 @@ test.describe("Creating & deleting posts", () => {
   });
 
   test("post owner can delete a post from the circle page", async ({ adminPage }) => {
-    const { title } = await makePost({
+    const { title } = await makePostThroughUI({
       page: adminPage,
       circle,
       postTitle,
@@ -111,7 +114,7 @@ test.describe("Creating & deleting posts", () => {
   });
 
   test("non-owner cannot delete another user's post", async ({ adminPage, userPage }) => {
-    const { deletePost } = await makePost({
+    const { deletePost } = await makePostThroughUI({
       page: adminPage,
       circle,
       postTitle,
@@ -132,7 +135,7 @@ test.describe("Creating & deleting posts", () => {
   });
 
   test("breadcrumb navigates back to circle from post view", async ({ adminPage }) => {
-    const { title, deletePost } = await makePost({
+    const { title, deletePost } = await makePostThroughUI({
       page: adminPage,
       circle,
       postTitle,

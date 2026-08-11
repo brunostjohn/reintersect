@@ -27,6 +27,7 @@ interface TestUser {
   email: string;
   firstName: string;
   lastName: string;
+  memberId: string;
 }
 
 interface TestFixtures {
