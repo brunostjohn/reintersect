@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { awaitServerMutations } from "./serverMutations";
 import { shortId } from "./shortId";
 import { fillEditor } from "./tiptap";
 
@@ -82,6 +83,7 @@ export const makePostThroughUI = async ({
   const dbPostId = await page.evaluate(() => window.location.pathname.split("/").pop() as string);
 
   if (redirectToCircleAfterCreate) {
+    await awaitServerMutations(page);
     await page.goto(`/circles/${circle}`, { waitUntil: "load" });
     await expect(page).toHaveURL(`/circles/${circle}`);
     await expect(

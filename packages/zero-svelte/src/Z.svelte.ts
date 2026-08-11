@@ -176,6 +176,27 @@ export class Z<
       return result;
     }
 
+    if (
+      dev &&
+      this.#connectionOverride &&
+      (this.#connectionOverride.name === "disconnected" ||
+        this.#connectionOverride.name === "needs-auth" ||
+        this.#connectionOverride.name === "error" ||
+        this.#connectionOverride.name === "closed")
+    ) {
+      const deets: MutatorResultDetails = {
+        type: "error",
+        error: {
+          type: "zero",
+          message: "Offline",
+        },
+      };
+
+      const result = { server: Promise.resolve(deets), client: Promise.resolve(deets) };
+      this.#pendingServerMutations.track(result.server);
+      return result;
+    }
+
     if (dev) {
       const hashery = new Hashery();
 
@@ -214,27 +235,6 @@ export class Z<
 
       this.#pendingServerMutations.track(newServer);
       return { server: newServer, client: newClient };
-    }
-
-    if (
-      dev &&
-      this.#connectionOverride &&
-      (this.#connectionOverride.name === "disconnected" ||
-        this.#connectionOverride.name === "needs-auth" ||
-        this.#connectionOverride.name === "error" ||
-        this.#connectionOverride.name === "closed")
-    ) {
-      const deets: MutatorResultDetails = {
-        type: "error",
-        error: {
-          type: "zero",
-          message: "Offline",
-        },
-      };
-
-      const result = { server: Promise.resolve(deets), client: Promise.resolve(deets) };
-      this.#pendingServerMutations.track(result.server);
-      return result;
     }
 
     const result = this.#zero.mutate(mr);

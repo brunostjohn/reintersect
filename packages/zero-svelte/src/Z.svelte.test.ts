@@ -128,4 +128,23 @@ describe("Z server mutation settlement", () => {
     await expect(z.waitForServerMutations()).rejects.toThrow("Server mutation failed");
     dispose();
   });
+
+  it("simulates offline mutations before development instrumentation", async () => {
+    const { dispose, z } = makeZ();
+    z.__setConnectionOverride({ name: "disconnected", reason: "test" });
+
+    const result = z.mutate(request);
+
+    await expect(result.client).resolves.toEqual({
+      type: "error",
+      error: { type: "zero", message: "Offline" },
+    });
+    await expect(result.server).resolves.toEqual({
+      type: "error",
+      error: { type: "zero", message: "Offline" },
+    });
+    expect(zeroMocks.mutate).not.toHaveBeenCalled();
+    await expect(z.waitForServerMutations()).rejects.toThrow("Server mutation failed");
+    dispose();
+  });
 });

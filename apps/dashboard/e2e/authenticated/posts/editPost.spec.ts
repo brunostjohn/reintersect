@@ -1,6 +1,5 @@
 import { expect } from "@playwright/test";
 import {
-  awaitServerMutations,
   createCircle,
   createCircleMembership,
   createPost,
@@ -226,7 +225,6 @@ test.describe("Editing posts", () => {
 
     await editor.getByRole("button", { name: "Save" }).click();
     await expect(adminPage.getByTestId("postContent").getByText(newContent)).toBeVisible();
-    await awaitServerMutations(adminPage);
 
     const postUrl = adminPage.url();
     await userPage.goto(postUrl, { waitUntil: "load" });
