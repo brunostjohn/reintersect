@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { RedisContainerTestLayer, runRedisCommand } from "@reintersect/effect/test";
+import { RedisTestLayer, runRedisCommand } from "@reintersect/effect/test";
 import { Duration, Effect, Option } from "effect";
 import {
   createDownloadShareId,
@@ -9,7 +9,7 @@ import {
   storeDownloadLink,
 } from "#utils/downloadLinks";
 
-const TestLayer = RedisContainerTestLayer;
+const TestLayer = RedisTestLayer;
 
 describe("createDownloadShareId", () => {
   it("should create opaque, unique share ids", () => {

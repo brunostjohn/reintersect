@@ -4,7 +4,7 @@ import type { OrgMiddlewareImpl } from "#middleware/org/implementation";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { RedisClientService, RedisKeyValueStoreLayer } from "@reintersect/effect/services";
-import { RedisContainerTestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer } from "@reintersect/effect/test";
 import { Duration, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { getPaidCacheExpiry, PaidMiddlewareImpl } from "#middleware/paid/implementation";
@@ -63,8 +63,8 @@ const secondMember = {
 };
 
 const TestLayer = Layer.mergeAll(
-  RedisContainerTestLayer,
-  RedisKeyValueStoreLayer.pipe(Layer.provide(RedisContainerTestLayer)),
+  RedisTestLayer,
+  RedisKeyValueStoreLayer.pipe(Layer.provide(RedisTestLayer)),
 );
 
 const createDb = (executeSubscriptionLookup: ReturnType<typeof vi.fn>) =>

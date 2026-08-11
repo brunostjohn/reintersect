@@ -12,7 +12,7 @@ import {
 import { RedisClientService as RedisClient } from "@reintersect/effect/services";
 import {
   observeRedisPublications,
-  RedisContainerTestLayer,
+  RedisTestLayer,
   runRedisCommand,
   S3TestLayer,
   WebPushTest,
@@ -96,7 +96,7 @@ const makePrismaLayer = ({
   } as never);
 
 const NotificationTestLayer = (prismaLayer: Layer.Layer<PrismaService>) =>
-  Layer.mergeAll(prismaLayer, RedisContainerTestLayer, S3TestLayer, WebPushTestLayer);
+  Layer.mergeAll(prismaLayer, RedisTestLayer, S3TestLayer, WebPushTestLayer);
 
 const addViewingPresence = Effect.fn("test.addViewingPresence")(function* (
   memberId: string,

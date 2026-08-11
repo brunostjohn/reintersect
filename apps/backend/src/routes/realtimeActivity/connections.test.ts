@@ -5,7 +5,7 @@ import {
   memberFocusedRedisKey,
   messageViewingRedisKey,
 } from "@reintersect/effect/schema";
-import { RedisContainerTestLayer, runRedisCommand } from "@reintersect/effect/test";
+import { RedisTestLayer, runRedisCommand } from "@reintersect/effect/test";
 import { type Context, Effect, Layer, Mailbox, Option } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
@@ -30,7 +30,7 @@ const accessCacheStub = Layer.succeed(RealtimeActivityAccessCache, {
 const brokerStub = { detach: () => Effect.void };
 
 const RegistryTestLayer = Layer.merge(
-  RealtimeActivityService.Default.pipe(Layer.provideMerge(RedisContainerTestLayer)),
+  RealtimeActivityService.Default.pipe(Layer.provideMerge(RedisTestLayer)),
   accessCacheStub,
 );
 

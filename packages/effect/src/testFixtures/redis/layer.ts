@@ -1,8 +1,6 @@
 import { ConfigProvider, Context, Effect, Layer } from "effect";
 import { inject } from "vitest";
 import { RedisClientService } from "#services/redis";
-import { RedisClientTestLayer } from "./client";
-import { RedisFixtureStateLayer, RedisTestLive } from "./state";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -17,16 +15,12 @@ const workerRedisUrl = () => {
   return url.toString();
 };
 
-const RedisContainerConfigLayer = Layer.suspend(() =>
+const RedisConfigLayer = Layer.suspend(() =>
   Layer.setConfigProvider(ConfigProvider.fromMap(new Map([["REDIS_URL", workerRedisUrl()]]))),
 );
 
-export const RedisTestLayer = Layer.merge(RedisTestLive, RedisClientTestLayer).pipe(
-  Layer.provide(RedisFixtureStateLayer),
-);
-
-export const RedisContainerTestLayer = RedisClientService.Default.pipe(
-  Layer.provide(RedisContainerConfigLayer),
+export const RedisTestLayer = RedisClientService.Default.pipe(
+  Layer.provide(RedisConfigLayer),
   Layer.tap((context) =>
     Effect.tryPromise(() => Context.get(context, RedisClientService).getConnection.flushdb()).pipe(
       Effect.orDie,

@@ -1,32 +1,7 @@
-import type { Scope } from "effect";
 import type Redis from "ioredis";
-import type { RedisTest } from "./state";
 import { randomUUID } from "node:crypto";
-import { Array, Chunk, Effect, Fiber, Mailbox, Option, Schema, Stream } from "effect";
+import { Array, Chunk, Effect, Exit, Fiber, Mailbox, Option, Schema, Stream } from "effect";
 import { RedisClientService } from "#services/redis";
-import { RedisTestLayer } from "./layer";
-
-export class RedisFixturePromiseError extends Schema.TaggedError<RedisFixturePromiseError>()(
-  "RedisFixturePromiseError",
-  { message: Schema.String },
-) {}
-
-export const runRedisConnectionCommand = Effect.fn("redis.fixture.test.runCommand")(function* <A>(
-  command: () => Promise<A>,
-) {
-  return yield* Effect.tryPromise({
-    try: command,
-    catch: (error) =>
-      new RedisFixturePromiseError({
-        message: error instanceof Error ? error.message : "The Redis command failed.",
-      }),
-  });
-});
-
-export const redisFixtureTest = Effect.fn("redis.fixture.test.provide")(
-  <A, E>(effect: Effect.Effect<A, E, RedisClientService | RedisTest | Scope.Scope>) =>
-    effect.pipe(Effect.provide(RedisTestLayer), Effect.scoped),
-);
 
 export class RedisTestCommandError extends Schema.TaggedError<RedisTestCommandError>()(
   "RedisTestCommandError",
@@ -56,6 +31,60 @@ interface MonitoredRedisCommand {
   readonly database: number;
 }
 
+const MONITOR_STARTUP_QUEUE_ERROR = "Command queue state error.";
+
+interface AcquireRedisMonitorOptions {
+  readonly onRuntimeError: (error: unknown) => void;
+  readonly redis: Redis;
+}
+
+const acquireRedisMonitor = ({ onRuntimeError, redis }: AcquireRedisMonitorOptions) =>
+  Effect.acquireRelease(
+    Effect.tryPromise({
+      try: (signal) =>
+        new Promise<Redis>((resolve, reject) => {
+          const monitor = redis.duplicate({ monitor: true });
+          const removeStartupListeners = () => {
+            monitor.off("error", onStartupError);
+            monitor.off("monitoring", onMonitoring);
+            signal.removeEventListener("abort", onAbort);
+          };
+          const onMonitoring = () => {
+            removeStartupListeners();
+            monitor.on("error", onRuntimeError);
+            resolve(monitor);
+          };
+          const onStartupError = (error: unknown) => {
+            if (error instanceof Error && error.message.startsWith(MONITOR_STARTUP_QUEUE_ERROR)) {
+              return;
+            }
+
+            removeStartupListeners();
+            monitor.disconnect();
+            reject(error);
+          };
+          const onAbort = () => {
+            removeStartupListeners();
+            monitor.disconnect();
+            reject(signal.reason);
+          };
+
+          monitor.once("monitoring", onMonitoring);
+          monitor.on("error", onStartupError);
+          signal.addEventListener("abort", onAbort, { once: true });
+        }),
+      catch: (error) =>
+        new RedisTestCommandError({
+          message: error instanceof Error ? error.message : "Redis monitor failed.",
+        }),
+    }),
+    (monitor) =>
+      Effect.sync(() => {
+        monitor.off("error", onRuntimeError);
+        monitor.disconnect();
+      }),
+  );
+
 export const observeRedisPublications = Effect.fn("redis.test.observePublications")(function* <
   A,
   E,
@@ -65,17 +94,19 @@ export const observeRedisPublications = Effect.fn("redis.test.observePublication
     Effect.gen(function* () {
       const redis = yield* RedisClientService;
 
-      const monitor = yield* Effect.acquireRelease(
-        Effect.tryPromise({
-          try: () => redis.getConnection.monitor(),
-          catch: (error) =>
+      const mailbox = yield* Mailbox.make<MonitoredRedisCommand, RedisTestCommandError>();
+      const onRuntimeError = (error: unknown) =>
+        mailbox.unsafeDone(
+          Exit.fail(
             new RedisTestCommandError({
               message: error instanceof Error ? error.message : "Redis monitor failed.",
             }),
-        }),
-        (connection) => Effect.sync(() => connection.disconnect()),
-      );
-      const mailbox = yield* Mailbox.make<MonitoredRedisCommand>();
+          ),
+        );
+      const monitor = yield* acquireRedisMonitor({
+        onRuntimeError,
+        redis: redis.getConnection,
+      });
       const database = redis.getConnection.options.db ?? 0;
       const onCommand = (
         _time: string,

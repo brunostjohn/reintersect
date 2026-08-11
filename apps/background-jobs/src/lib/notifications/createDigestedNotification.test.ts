@@ -3,7 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import {
   observeRedisPublications,
-  RedisContainerTestLayer,
+  RedisTestLayer,
   runRedisCommand,
   WebPushTestLayer,
 } from "@reintersect/effect/test";
@@ -155,9 +155,7 @@ describe("createDigestedNotification", () => {
       expect(publications).toStrictEqual([
         expect.objectContaining({ channel: notificationKey(memberId) }),
       ]);
-    }).pipe(
-      Effect.provide(Layer.mergeAll(RedisContainerTestLayer, WebPushTestLayer, prisma.layer)),
-    );
+    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prisma.layer)));
   });
 
   it.effect("treats a deleted top-level digest as empty", () => {
@@ -207,7 +205,7 @@ describe("createDigestedNotification", () => {
       expect(yield* runRedisCommand((client) => client.exists(claimKey))).toBe(0);
       expect(yield* runRedisCommand((client) => client.exists(eventsKey))).toBe(0);
       expect(publications).toStrictEqual([]);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisContainerTestLayer, WebPushTestLayer, prismaLayer)));
+    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prismaLayer)));
   });
 
   it.effect("treats a cascade-deleted subreply digest as empty", () => {
@@ -262,6 +260,6 @@ describe("createDigestedNotification", () => {
       expect(yield* runRedisCommand((client) => client.exists(claimKey))).toBe(0);
       expect(yield* runRedisCommand((client) => client.exists(eventsKey))).toBe(0);
       expect(publications).toStrictEqual([]);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisContainerTestLayer, WebPushTestLayer, prismaLayer)));
+    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prismaLayer)));
   });
 });

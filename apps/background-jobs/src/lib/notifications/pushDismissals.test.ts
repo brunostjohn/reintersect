@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { RedisContainerTestLayer, runRedisCommand } from "@reintersect/effect/test";
+import { RedisTestLayer, runRedisCommand } from "@reintersect/effect/test";
 import { Array, Effect } from "effect";
 import {
   PUSH_NOTIFICATION_DISMISSAL_BATCH_SIZE,
@@ -27,7 +27,7 @@ describe("pending push notification dismissals", () => {
       const ttl = yield* runRedisCommand((redis) => redis.pttl(key));
       expect(ttl).toBeGreaterThan(PUSH_NOTIFICATION_DISMISSAL_TTL_SECONDS * 1000 - 2000);
       expect(ttl).toBeLessThanOrEqual(PUSH_NOTIFICATION_DISMISSAL_TTL_SECONDS * 1000);
-    }).pipe(Effect.provide(RedisContainerTestLayer)),
+    }).pipe(Effect.provide(RedisTestLayer)),
   );
 
   it.effect("atomically takes no more than one delivery batch", () =>
@@ -48,6 +48,6 @@ describe("pending push notification dismissals", () => {
       expect(new Set([...first, ...second])).toStrictEqual(new Set(ids));
       expect(yield* runRedisCommand((redis) => redis.exists(key))).toBe(0);
       expect(yield* runRedisCommand((redis) => redis.pttl(key))).toBe(-2);
-    }).pipe(Effect.provide(RedisContainerTestLayer)),
+    }).pipe(Effect.provide(RedisTestLayer)),
   );
 });

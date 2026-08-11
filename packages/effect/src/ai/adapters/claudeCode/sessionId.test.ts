@@ -3,9 +3,9 @@ import { Duration, Effect, Layer, Schema } from "effect";
 import { SESSION_TTL_MAX, SESSION_TTL_MIN } from "#ai/adapters/claudeCode/constants";
 import { getSessionId } from "#ai/adapters/claudeCode/sessionId";
 import { makeRedisKeyValueStoreKey, RedisKeyValueStoreLayer } from "#services/redisKeyValueStore";
-import { RedisContainerTestLayer, runRedisCommand } from "#testFixtures/redis";
+import { RedisTestLayer, runRedisCommand } from "#testFixtures/redis";
 
-const SessionTestLayer = RedisKeyValueStoreLayer.pipe(Layer.provideMerge(RedisContainerTestLayer));
+const SessionTestLayer = RedisKeyValueStoreLayer.pipe(Layer.provideMerge(RedisTestLayer));
 
 describe("getSessionId", () => {
   it.effect("atomically stores and refreshes a session with expiry", () =>

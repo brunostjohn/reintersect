@@ -219,7 +219,7 @@ The same module exports `runAndIgnoreFailure(effect, options, runPromise)` for p
 
 ## Test layer
 
-`src/testFixtures/testLayer.ts` merges Analytics, Attio, Expo, Loops, Meilisearch, PostHog, Redis, Resend, S3, and Stripe test layers. Backend and worker tests use these layers instead of real external services.
+`src/testFixtures/testLayer.ts` merges Analytics, Attio, Expo, Loops, Meilisearch, PostHog, Redis, Resend, S3, and Stripe test layers. Redis is backed by a scoped `redis:latest` Testcontainer with worker-isolated logical databases; the other test services remain focused in-process fixtures. Backend and worker tests use these layers instead of shared external services.
 
 `LoopsTestServiceLayer` provides the complete Loops service with no network access and is used by the backend and worker during Playwright runs. `LoopsTestLayer` adds the `LoopsTest` fixture, which records contact updates and events for unit-test assertions.
 

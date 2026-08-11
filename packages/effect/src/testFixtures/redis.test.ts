@@ -1,123 +1,93 @@
-import type { RedisPubSub, RedisSchemaPubSub, RedisStringPubSub } from "#services/redis";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Exit, Queue, Schema, Stream } from "effect";
-import { expectTypeOf } from "vitest";
+import { Array, Effect, Fiber, Option, pipe, Stream } from "effect";
 import { RedisClientService } from "#services/redis";
-import { RedisTest } from "./redis";
-import { redisFixtureTest, runRedisConnectionCommand } from "./redis/testing";
+import { observeRedisPublications, RedisTestLayer, runRedisCommand } from "#testFixtures/redis";
 
-type StringPubSub = Effect.Effect.Success<ReturnType<RedisClientService["subscribe"]>>;
-type BufferPubSub = Effect.Effect.Success<ReturnType<RedisClientService["subscribeBuffer"]>>;
-type BufferPubSubHasForSchema = "forSchema" extends keyof BufferPubSub ? true : false;
-
-describe("RedisTestLayer pub/sub", () => {
-  it("exports named pub/sub contracts without schema support on Buffer channels", () => {
-    expectTypeOf<StringPubSub>().toEqualTypeOf<RedisStringPubSub>();
-    expectTypeOf<BufferPubSub>().toMatchTypeOf<RedisPubSub<Buffer<ArrayBufferLike>>>();
-    expectTypeOf<BufferPubSubHasForSchema>().toEqualTypeOf<false>();
-  });
-
-  it.effect("direct publish delivers and records the message", () =>
-    redisFixtureTest(
-      Effect.fn("redis.fixture.test.publish")(function* () {
-        const redis = yield* RedisClientService;
-        const test = yield* RedisTest;
-
-        const { publish, subscribe } = yield* redis.subscribe("activity");
-        const stream = yield* subscribe;
-        const received = yield* Stream.toQueueOfElements(stream);
-        yield* Effect.yieldNow();
-        const delivered = yield* publish("payload");
-        const message = yield* Queue.take(received);
-
-        expect(delivered).toBe(1);
-        expect(message).toStrictEqual(Exit.succeed("payload"));
-        expect(yield* test.getPublished).toStrictEqual([
-          { channel: "activity", message: "payload" },
-        ]);
-      })(),
-    ),
-  );
-
-  it.effect("MULTI publish delivers after exec", () =>
-    redisFixtureTest(
-      Effect.fn("redis.fixture.test.multiPublish")(function* () {
-        const redis = yield* RedisClientService;
-        const test = yield* RedisTest;
-
-        const { subscribe } = yield* redis.subscribe("activity");
-        const stream = yield* subscribe;
-        const received = yield* Stream.toQueueOfElements(stream);
-        yield* Effect.yieldNow();
-        yield* runRedisConnectionCommand(() =>
-          redis.getConnection.multi().publish("activity", "queued").exec(),
-        );
-        const message = yield* Queue.take(received);
-
-        expect(message).toStrictEqual(Exit.succeed("queued"));
-        expect(yield* test.getPublished).toStrictEqual([
-          { channel: "activity", message: "queued" },
-        ]);
-      })(),
-    ),
-  );
-
-  it.effect("publishAll records and delivers every message", () =>
-    redisFixtureTest(
-      Effect.fn("redis.fixture.test.publishAll")(function* () {
-        const redis = yield* RedisClientService;
-        const test = yield* RedisTest;
-
-        const { publishAll, subscribe } = yield* redis.subscribe("activity");
-        const stream = yield* subscribe;
-        const received = yield* Stream.toQueueOfElements(stream);
-        yield* Effect.yieldNow();
-        const published = yield* publishAll(["one", "two"]);
-        const first = yield* Queue.take(received);
-        const second = yield* Queue.take(received);
-
-        expect(published).toBe(true);
-        expect([first, second]).toStrictEqual([Exit.succeed("one"), Exit.succeed("two")]);
-        expect(yield* test.getPublished).toStrictEqual([
-          { channel: "activity", message: "one" },
-          { channel: "activity", message: "two" },
-        ]);
-      })(),
-    ),
-  );
-
-  it.effect("round-trips schema values and records their JSON representation", () =>
-    redisFixtureTest(
+describe("RedisTestLayer", () => {
+  it.effect("delivers publications through an isolated subscription", () =>
+    Effect.scoped(
       Effect.gen(function* () {
         const redis = yield* RedisClientService;
-        const test = yield* RedisTest;
-        const EventSchema = Schema.Struct({ id: Schema.String, occurredAt: Schema.Date });
 
-        const raw = yield* redis.subscribe("events");
-        const events = raw.forSchema(EventSchema);
-        const stream = yield* events.subscribe;
-        const received = yield* Stream.toQueueOfElements(stream);
-        yield* Effect.yieldNow();
+        const channel = `redis-test:${randomUUID()}`;
+        const pubSub = yield* redis.subscribe(channel);
+        const stream = yield* pubSub.subscribe;
+        const delivered = yield* pubSub.publish("payload");
+        const received = yield* Stream.runHead(stream);
 
-        expectTypeOf(events).toEqualTypeOf<
-          RedisSchemaPubSub<Schema.Schema.Type<typeof EventSchema>, never>
-        >();
-
-        const event = {
-          id: "event-id",
-          occurredAt: new Date("2026-07-18T12:00:00.000Z"),
-        };
-        yield* events.publish(event);
-        const message = yield* Queue.take(received);
-
-        expect(message).toStrictEqual(Exit.succeed(event));
-        expect(yield* test.getPublished).toStrictEqual([
-          {
-            channel: "events",
-            message: '{"id":"event-id","occurredAt":"2026-07-18T12:00:00.000Z"}',
-          },
-        ]);
+        expect(delivered).toBe(1);
+        expect(Option.getOrThrow(received)).toBe("payload");
       }),
-    ),
+    ).pipe(Effect.provide(RedisTestLayer)),
+  );
+
+  it.effect("preserves empty channels and messages in observed publications", () =>
+    Effect.gen(function* () {
+      const { publications } = yield* observeRedisPublications({
+        operation: Effect.gen(function* () {
+          yield* runRedisCommand((redis) => redis.publish("channel", ""));
+          yield* runRedisCommand((redis) => redis.publish("", "message"));
+        }),
+      });
+
+      expect(publications).toStrictEqual([
+        { channel: "channel", message: "" },
+        { channel: "", message: "message" },
+      ]);
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
+  it.effect("observes exact publications while Redis clients disconnect concurrently", () =>
+    Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const channels = pipe(
+        Array.range(1, 30),
+        Array.map((index) => `redis-monitor-race:${index}:${randomUUID()}`),
+      );
+      const disconnectClient = Effect.acquireUseRelease(
+        Effect.sync(() => redis.getConnection.duplicate()),
+        (connection) => Effect.tryPromise(() => connection.quit()),
+        (connection) => Effect.sync(() => connection.disconnect()),
+      );
+
+      const { publications: allPublications, result: individualObservations } =
+        yield* observeRedisPublications({
+          operation: Effect.gen(function* () {
+            const disconnectingClients = yield* Effect.forEach(
+              Array.range(1, 200),
+              () => disconnectClient,
+              { concurrency: 8 },
+            ).pipe(Effect.fork);
+
+            const observations = yield* Effect.forEach(channels, (channel) =>
+              observeRedisPublications({
+                operation: runRedisCommand((connection) => connection.publish(channel, "payload")),
+              }).pipe(
+                Effect.map(({ publications: observedPublications }) => ({
+                  channel,
+                  publications: observedPublications,
+                })),
+              ),
+            );
+
+            yield* Fiber.join(disconnectingClients);
+            return observations;
+          }),
+        });
+
+      pipe(
+        individualObservations,
+        Array.forEach(({ channel, publications: observedPublications }) => {
+          expect(observedPublications).toStrictEqual([{ channel, message: "payload" }]);
+        }),
+      );
+      expect(allPublications).toStrictEqual(
+        pipe(
+          channels,
+          Array.map((channel) => ({ channel, message: "payload" })),
+        ),
+      );
+    }).pipe(Effect.provide(RedisTestLayer)),
   );
 });

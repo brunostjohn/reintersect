@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { memberFocusedRedisKey, messageViewingRedisKey } from "@reintersect/effect/schema";
 import {
   observeRedisPublications,
-  RedisContainerTestLayer,
+  RedisTestLayer,
   runRedisCommand,
 } from "@reintersect/effect/test";
 import { Effect, Layer, TestClock } from "effect";
@@ -16,9 +16,7 @@ import {
 const ORG_ID = "realtime-activity-service-org";
 const POST_ID = "post1";
 
-const ActivityTestLayer = RealtimeActivityService.Default.pipe(
-  Layer.provideMerge(RedisContainerTestLayer),
-);
+const ActivityTestLayer = RealtimeActivityService.Default.pipe(Layer.provideMerge(RedisTestLayer));
 
 const postScope = { kind: "post", postId: POST_ID } as const;
 
