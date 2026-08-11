@@ -19,20 +19,20 @@ export const sendMessage = async ({ page, content }: SendMessageOptions) => {
   return { content };
 };
 
-interface NavigateToPersonOptions {
+interface NavigateToConversationOptions {
   page: Page;
-  personName: string;
 }
-export const navigateToPerson = async ({ page, personName }: NavigateToPersonOptions) => {
-  await page.goto("/", { waitUntil: "load" });
-  await expect(page).toHaveURL("/");
+interface ConversationOptions {
+  memberId: string;
+}
 
-  const personButton = page.getByTestId("personButton").filter({ hasText: personName }).first();
-  await expect(personButton).toBeVisible({ timeout: 15_000 });
-  await personButton.click();
-
-  await expect(page).toHaveURL(/\/people\/.+/);
-};
+export const conversationWith = ({ memberId }: ConversationOptions) => ({
+  navigateTo: async ({ page }: NavigateToConversationOptions) => {
+    await page.goto(`/people/${memberId}`, { waitUntil: "load" });
+    await expect(page).toHaveURL(`/people/${memberId}`);
+    await expect(page.getByTestId("sendMessageButton")).toBeVisible({ timeout: 15_000 });
+  },
+});
 
 export const waitForPeopleSidebar = async (page: Page) => {
   await expect(page.getByTestId("peopleSidebar")).toBeVisible({ timeout: 15_000 });

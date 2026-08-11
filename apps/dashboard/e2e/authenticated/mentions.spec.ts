@@ -1,10 +1,10 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
   awaitServerMutations,
+  conversationWith,
   createCircle,
   fillEditor,
   isolatedTest,
-  navigateToPerson,
   shortId,
   type TestCircle,
 } from "$e2e/fixtures";
@@ -500,7 +500,7 @@ test.describe("mentions", () => {
       comment.locator(`.mention-chip[data-mention-id="${mentionTarget.memberId}"]`),
     ).toBeVisible();
 
-    await navigateToPerson({ page: adminPage, personName: mentionTarget.firstName });
+    await conversationWith({ memberId: mentionTarget.memberId }).navigateTo({ page: adminPage });
     await insertMention({
       editor: adminPage.locator("body"),
       page: adminPage,

@@ -4,6 +4,7 @@ import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { waitForCircleSidebar } from "$e2e/fixtures/circles";
 import { createTestUser } from "$e2e/fixtures/db";
 import { test as base } from "$e2e/fixtures/extendedTest";
+import { awaitServerMutations } from "$e2e/fixtures/serverMutations";
 import { createWorkspaceActors, type WorkspaceActors } from "$e2e/fixtures/workspaceActors";
 
 export const loginAs = async (browser: Browser, email: string): Promise<Page> => {
@@ -139,6 +140,12 @@ export const isolatedTest = test.extend<{
     await userPage.goto("/", { waitUntil: "load" });
     await waitForCircleSidebar(userPage);
     await use(userPage);
+  },
+  testUserPage: async ({ testUserContext }, use) => {
+    const page = await testUserContext.newPage();
+    await use(page);
+    if (page.url() !== "about:blank") await awaitServerMutations(page);
+    await page.close();
   },
 });
 

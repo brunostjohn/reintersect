@@ -1,9 +1,13 @@
 import { expect } from "@playwright/test";
-import { attachFile, navigateToPerson, test, testImagePath } from "$e2e/fixtures";
+import { attachFile, conversationWith, isolatedTest, testImagePath } from "$e2e/fixtures";
+
+const test = isolatedTest;
 
 test.describe("File uploads in messages", () => {
   test("admin can send a message with an image", async ({ adminPage, workspaceActors }) => {
-    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: adminPage,
+    });
 
     const editor = adminPage.locator('[contenteditable="true"]');
     await editor.click();
@@ -21,7 +25,9 @@ test.describe("File uploads in messages", () => {
   });
 
   test("recipient can see uploaded image", async ({ adminPage, userPage, workspaceActors }) => {
-    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: adminPage,
+    });
 
     const editor = adminPage.locator('[contenteditable="true"]');
     await editor.click();
@@ -36,7 +42,9 @@ test.describe("File uploads in messages", () => {
 
     await expect(adminPage.getByRole("img", { name: "gooseProfile.png" }).last()).toBeVisible();
 
-    await navigateToPerson({ page: userPage, personName: workspaceActors.admin.firstName });
+    await conversationWith({ memberId: workspaceActors.admin.memberId }).navigateTo({
+      page: userPage,
+    });
 
     await expect(userPage.getByRole("img", { name: "gooseProfile.png" }).last()).toBeVisible();
   });

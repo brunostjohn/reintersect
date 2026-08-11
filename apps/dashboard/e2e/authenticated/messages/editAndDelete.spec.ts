@@ -1,11 +1,21 @@
 import { expect } from "@playwright/test";
-import { makeMessageReaction, navigateToPerson, sendMessage, shortId, test } from "$e2e/fixtures";
+import {
+  conversationWith,
+  isolatedTest,
+  makeMessageReaction,
+  sendMessage,
+  shortId,
+} from "$e2e/fixtures";
+
+const test = isolatedTest;
 
 const editHint = "Escape to Cancel";
 
 test.describe("Editing messages", () => {
   test("user can edit their own message", async ({ testUserPage, workspaceActors }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const original = `Original msg ${shortId()}`;
     await sendMessage({ page: testUserPage, content: original });
@@ -30,7 +40,9 @@ test.describe("Editing messages", () => {
   });
 
   test("pressing Escape cancels editing", async ({ testUserPage, workspaceActors }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `Cancel edit ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
@@ -53,7 +65,9 @@ test.describe("Editing messages", () => {
     testUserPage,
     workspaceActors,
   }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `ArrowUp edit ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
@@ -69,7 +83,9 @@ test.describe("Editing messages", () => {
 
 test.describe("Deleting messages", () => {
   test("user can delete their own message", async ({ testUserPage, workspaceActors }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `Delete me ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
@@ -88,7 +104,9 @@ test.describe("Deleting messages", () => {
     testUserPage,
     workspaceActors,
   }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `Keep me ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
@@ -110,12 +128,14 @@ test.describe("Deleting messages", () => {
     adminPage,
     workspaceActors,
   }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.admin.firstName });
+    await conversationWith({ memberId: workspaceActors.admin.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `Cross delete ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
 
-    await navigateToPerson({ page: adminPage, personName: testUser.firstName });
+    await conversationWith({ memberId: testUser.memberId }).navigateTo({ page: adminPage });
     const adminMessage = adminPage.getByTestId("messageGroup").getByText(content);
     await expect(adminMessage).toBeVisible();
 
@@ -130,7 +150,9 @@ test.describe("Deleting messages", () => {
 
 test.describe("Message reactions", () => {
   test("user can react to their own message", async ({ testUserPage, workspaceActors }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `React own ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
@@ -138,7 +160,9 @@ test.describe("Message reactions", () => {
   });
 
   test("user can remove a reaction", async ({ testUserPage, workspaceActors }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `React remove ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
@@ -151,7 +175,9 @@ test.describe("Message reactions", () => {
   });
 
   test("user can remove a reaction and re-react", async ({ testUserPage, workspaceActors }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `React toggle ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
@@ -168,7 +194,9 @@ test.describe("Message reactions", () => {
     testUserPage,
     workspaceActors,
   }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `React multi ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
@@ -186,13 +214,15 @@ test.describe("Message reactions", () => {
     adminPage,
     workspaceActors,
   }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.admin.firstName });
+    await conversationWith({ memberId: workspaceActors.admin.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `React same ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
     await makeMessageReaction({ page: testUserPage, messageContent: content });
 
-    await navigateToPerson({ page: adminPage, personName: testUser.firstName });
+    await conversationWith({ memberId: testUser.memberId }).navigateTo({ page: adminPage });
     await expect(adminPage.getByTestId("messageGroup").getByText(content)).toBeVisible();
 
     const adminBadge = adminPage.getByRole("button", { name: /😂 reaction/ });
@@ -207,13 +237,15 @@ test.describe("Message reactions", () => {
     adminPage,
     workspaceActors,
   }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.admin.firstName });
+    await conversationWith({ memberId: workspaceActors.admin.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `React diff ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
     await makeMessageReaction({ page: testUserPage, messageContent: content, emoji: "😂" });
 
-    await navigateToPerson({ page: adminPage, personName: testUser.firstName });
+    await conversationWith({ memberId: testUser.memberId }).navigateTo({ page: adminPage });
     await expect(adminPage.getByTestId("messageGroup").getByText(content)).toBeVisible();
     await makeMessageReaction({ page: adminPage, messageContent: content, emoji: "👍" });
 
@@ -227,13 +259,15 @@ test.describe("Message reactions", () => {
     adminPage,
     workspaceActors,
   }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.admin.firstName });
+    await conversationWith({ memberId: workspaceActors.admin.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `React visible ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
     await makeMessageReaction({ page: testUserPage, messageContent: content });
 
-    await navigateToPerson({ page: adminPage, personName: testUser.firstName });
+    await conversationWith({ memberId: testUser.memberId }).navigateTo({ page: adminPage });
     await expect(adminPage.getByTestId("messageGroup").getByText(content)).toBeVisible();
     await expect(adminPage.getByRole("button", { name: /😂 reaction/ })).toBeVisible();
   });
@@ -243,7 +277,9 @@ test.describe("Message reactions", () => {
     testUser,
     workspaceActors,
   }) => {
-    await navigateToPerson({ page: testUserPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: testUserPage,
+    });
 
     const content = `React tooltip ${shortId()}`;
     await sendMessage({ page: testUserPage, content });

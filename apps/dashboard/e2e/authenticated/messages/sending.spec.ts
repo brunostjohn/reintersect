@@ -1,6 +1,8 @@
 import type { WorkspaceActors } from "$e2e/fixtures/workspaceActors";
 import { type Browser, expect, type Page } from "@playwright/test";
-import { navigateToPerson, sendMessage, shortId, test } from "$e2e/fixtures";
+import { conversationWith, isolatedTest, sendMessage, shortId } from "$e2e/fixtures";
+
+const test = isolatedTest;
 
 const withMobileDmPage = async (
   browser: Browser,
@@ -17,7 +19,7 @@ const withMobileDmPage = async (
   const page = await context.newPage();
 
   try {
-    await page.goto(`/people/${workspaceActors.user.memberId}`, { waitUntil: "load" });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
     await run(page);
   } finally {
     await context.close();
@@ -26,7 +28,9 @@ const withMobileDmPage = async (
 
 test.describe("Sending messages", () => {
   test("admin can send a message to a user", async ({ adminPage, workspaceActors }) => {
-    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: adminPage,
+    });
 
     const content = `Hello from admin ${shortId()}`;
     await sendMessage({ page: adminPage, content });
@@ -39,12 +43,16 @@ test.describe("Sending messages", () => {
     userPage,
     workspaceActors,
   }) => {
-    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: adminPage,
+    });
 
     const content = `Cross-user msg ${shortId()}`;
     await sendMessage({ page: adminPage, content });
 
-    await navigateToPerson({ page: userPage, personName: workspaceActors.admin.firstName });
+    await conversationWith({ memberId: workspaceActors.admin.memberId }).navigateTo({
+      page: userPage,
+    });
 
     await expect(userPage.getByText(content)).toBeVisible();
   });
@@ -53,10 +61,14 @@ test.describe("Sending messages", () => {
     const adminMsg = `Admin says ${shortId()}`;
     const userMsg = `User says ${shortId()}`;
 
-    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: adminPage,
+    });
     await sendMessage({ page: adminPage, content: adminMsg });
 
-    await navigateToPerson({ page: userPage, personName: workspaceActors.admin.firstName });
+    await conversationWith({ memberId: workspaceActors.admin.memberId }).navigateTo({
+      page: userPage,
+    });
     await expect(userPage.getByText(adminMsg)).toBeVisible();
     await sendMessage({ page: userPage, content: userMsg });
 
@@ -64,7 +76,9 @@ test.describe("Sending messages", () => {
   });
 
   test("empty message cannot be sent", async ({ adminPage, workspaceActors }) => {
-    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: adminPage,
+    });
 
     const sendButton = adminPage.getByTestId("sendMessageButton");
     await expect(sendButton).toBeDisabled();
@@ -74,7 +88,9 @@ test.describe("Sending messages", () => {
     adminPage,
     workspaceActors,
   }) => {
-    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: adminPage,
+    });
 
     const content = `Desktop keyboard send ${shortId()}`;
     const editor = adminPage.getByRole("textbox");

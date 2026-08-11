@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { test, waitForPeopleSidebar } from "$e2e/fixtures";
 
 test.describe("Navigation", () => {
-  test("people sidebar shows conversation partners", async ({ adminPage, workspaceActors }) => {
+  test("sidebar navigation shows conversation partners", async ({ adminPage, workspaceActors }) => {
     await adminPage.goto("/", { waitUntil: "load" });
     await waitForPeopleSidebar(adminPage);
 
@@ -11,7 +11,7 @@ test.describe("Navigation", () => {
     ).toBeVisible();
   });
 
-  test("clicking a person in sidebar navigates to conversation", async ({
+  test("sidebar navigation opens a conversation when clicking a person", async ({
     adminPage,
     workspaceActors,
   }) => {
