@@ -1,17 +1,52 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
-  addMemberToCircle,
-  deleteCircle,
+  awaitServerMutations,
+  createCircle,
   fillEditor,
-  makeCircleThroughUI,
+  isolatedTest,
   navigateToPerson,
   shortId,
-  seededTest as test,
+  type TestCircle,
 } from "$e2e/fixtures";
 
-const FABIA_MEMBER_ID = "g3fqi8eda9sbsg1jd437idum";
+interface MentionTarget {
+  firstName: string;
+  memberId: string;
+  name: string;
+  subtitle: string;
+}
 
-const mockFabiaMention = async (page: Page) => {
+interface MentionFixtures {
+  circle: TestCircle;
+  mentionTarget: MentionTarget;
+}
+
+const test = isolatedTest.extend<MentionFixtures>({
+  circle: async ({ workspaceActors }, use) => {
+    const circle = await createCircle({
+      members: [{ memberId: workspaceActors.user.memberId }],
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
+    await use(circle);
+    await circle.deleteCircle();
+  },
+  mentionTarget: async ({ workspaceActors }, use) => {
+    await use({
+      firstName: workspaceActors.user.firstName,
+      memberId: workspaceActors.user.memberId,
+      name: workspaceActors.user.name,
+      subtitle: workspaceActors.user.subtitle,
+    });
+  },
+});
+
+interface MockMentionOptions {
+  page: Page;
+  target: MentionTarget;
+}
+
+const mockMention = async ({ page, target }: MockMentionOptions) => {
   await page.route("**/multi-search", (route) =>
     route.fulfill({
       contentType: "application/json",
@@ -19,9 +54,9 @@ const mockFabiaMention = async (page: Page) => {
         estimatedTotalHits: 1,
         hits: [
           {
-            id: FABIA_MEMBER_ID,
-            name: "Fabia Becaus",
-            subtitle: "CEO / Co-founder",
+            id: target.memberId,
+            name: target.name,
+            subtitle: target.subtitle,
             _federation: { indexUid: "members", queriesPosition: 0, weightedRankingScore: 1 },
           },
         ],
@@ -46,12 +81,18 @@ const moveCaretToEnd = (textbox: Locator) =>
     selection.addRange(range);
   });
 
-const insertFabiaMention = async (page: Page, editor: Locator) => {
+interface InsertMentionOptions {
+  editor: Locator;
+  page: Page;
+  target: MentionTarget;
+}
+
+const insertMention = async ({ editor, page, target }: InsertMentionOptions) => {
   const textbox = editor.getByRole("textbox");
   await textbox.focus();
-  await textbox.pressSequentially("@fabia");
+  await textbox.pressSequentially(`@${target.firstName.toLowerCase()}`);
   await expect(
-    page.getByLabel("Mention suggestions").getByText("Fabia Becaus", { exact: true }),
+    page.getByLabel("Mention suggestions").getByText(target.name, { exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Enter");
 };
@@ -60,11 +101,13 @@ const pointInText = (locator: Locator, expectedText: string, characterOffset: nu
   locator.evaluate(
     (element, { offset, text }) => {
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-      let node = walker.nextNode();
-      while (node instanceof Text && !node.data.includes(text)) {
-        node = walker.nextNode();
-      }
-      if (!(node instanceof Text)) throw new Error(`Text not found: ${text}`);
+      const findTextNode = (): Text => {
+        const node = walker.nextNode();
+        if (!(node instanceof Text)) throw new Error(`Text not found: ${text}`);
+        if (node.data.includes(text)) return node;
+        return findTextNode();
+      };
+      const node = findTextNode();
 
       const textStart = node.data.indexOf(text);
       const point = Math.min(textStart + offset, textStart + text.length - 1);
@@ -77,27 +120,36 @@ const pointInText = (locator: Locator, expectedText: string, characterOffset: nu
     { offset: characterOffset, text: expectedText },
   );
 
-const selectBackwardThroughMention = (
-  locator: Locator,
-  fromText: string,
-  characterOffset: number,
-) =>
+interface SelectBackwardThroughMentionOptions {
+  characterOffset: number;
+  fromText: string;
+  locator: Locator;
+  mentionName: string;
+}
+
+const selectBackwardThroughMention = ({
+  characterOffset,
+  fromText,
+  locator,
+  mentionName,
+}: SelectBackwardThroughMentionOptions) =>
   locator.evaluate(
-    (element, { offset, text }) => {
+    (element, { expectedMentionName, offset, text }) => {
       const findTextNode = (root: Node, expectedText: string) => {
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-        let node = walker.nextNode();
-        while (node instanceof Text && !node.data.includes(expectedText)) {
-          node = walker.nextNode();
-        }
-        if (!(node instanceof Text)) throw new Error(`Text not found: ${expectedText}`);
-        return node;
+        const findMatch = (): Text => {
+          const node = walker.nextNode();
+          if (!(node instanceof Text)) throw new Error(`Text not found: ${expectedText}`);
+          if (node.data.includes(expectedText)) return node;
+          return findMatch();
+        };
+        return findMatch();
       };
 
-      const mention = element.querySelector<HTMLElement>('[data-type="mention"]');
-      if (!mention) throw new Error("mention not found");
+      const mentionElement = element.querySelector<HTMLElement>('[data-type="mention"]');
+      if (!mentionElement) throw new Error("mention not found");
       const fromNode = findTextNode(element, text);
-      const mentionNode = findTextNode(mention, "Fabia Becaus");
+      const mentionNode = findTextNode(mentionElement, expectedMentionName);
       const selection = window.getSelection();
       if (!selection) throw new Error("selection not found");
 
@@ -105,11 +157,11 @@ const selectBackwardThroughMention = (
         fromNode,
         fromNode.data.indexOf(text) + offset,
         mentionNode,
-        mentionNode.data.indexOf("Fabia Becaus") + 2,
+        mentionNode.data.indexOf(expectedMentionName) + 2,
       );
       document.dispatchEvent(new Event("selectionchange"));
     },
-    { offset: characterOffset, text: fromText },
+    { expectedMentionName: mentionName, offset: characterOffset, text: fromText },
   );
 
 const readSelection = (locator: Locator) =>
@@ -126,9 +178,19 @@ const readSelection = (locator: Locator) =>
     };
   });
 
-const composePostWithMentionPair = async (page: Page, circleSlug: string) => {
-  await mockFabiaMention(page);
-  await page.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
+interface ComposePostWithMentionPairOptions {
+  circle: TestCircle;
+  page: Page;
+  target: MentionTarget;
+}
+
+const composePostWithMentionPair = async ({
+  circle,
+  page,
+  target,
+}: ComposePostWithMentionPairOptions) => {
+  await mockMention({ page, target });
+  await circle.navigateTo({ page });
   await page.getByTestId("circleComposerButton").click();
   await fillEditor({
     locator: page.getByTestId("titleEditor"),
@@ -141,35 +203,27 @@ const composePostWithMentionPair = async (page: Page, circleSlug: string) => {
   const middleText = ` selection middle ${shortId()} `;
   const trailingText = ` selection tail ${shortId()}`;
   await fillEditor({ locator: contentEditor, text: leadingText });
-  await insertFabiaMention(page, contentEditor);
+  await insertMention({ editor: contentEditor, page, target });
   await textbox.pressSequentially(middleText.trimStart());
-  await insertFabiaMention(page, contentEditor);
+  await insertMention({ editor: contentEditor, page, target });
   await textbox.pressSequentially(trailingText.trimStart());
 
   return { contentEditor, leadingText, middleText, textbox, trailingText };
 };
 
 test.describe("mentions", () => {
-  let circleSlug = "";
-  let circleName = "";
-
-  test.beforeAll(async ({ adminPage }) => {
-    ({ slug: circleSlug, name: circleName } = await makeCircleThroughUI({ page: adminPage }));
-    await addMemberToCircle({ page: adminPage, circleSlug });
-  });
-
-  test.afterAll(async ({ adminPage }) => {
-    await deleteCircle({ page: adminPage, name: circleName, slug: circleSlug });
-  });
-
-  test("persists a post mention", async ({ adminPage }) => {
-    await mockFabiaMention(adminPage);
-    await adminPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
+  test("persists a post mention", async ({ adminPage, circle, mentionTarget }) => {
+    await mockMention({ page: adminPage, target: mentionTarget });
+    await circle.navigateTo({ page: adminPage });
     await adminPage.getByTestId("circleComposerButton").click();
     const title = `Mention delivery ${shortId()}`;
     const trailingText = ` please review ${shortId()}`;
     await fillEditor({ locator: adminPage.getByTestId("titleEditor"), text: title });
-    await insertFabiaMention(adminPage, adminPage.getByTestId("contentEditor"));
+    await insertMention({
+      editor: adminPage.getByTestId("contentEditor"),
+      page: adminPage,
+      target: mentionTarget,
+    });
     await adminPage
       .getByTestId("contentEditor")
       .getByRole("textbox")
@@ -180,21 +234,32 @@ test.describe("mentions", () => {
       .click();
 
     const postContent = adminPage.getByTestId("postContent").filter({ hasText: trailingText });
-    const mention = postContent.getByRole("button", { name: "Person mention: Fabia Becaus" });
+    const mention = postContent.getByRole("button", {
+      name: `Person mention: ${mentionTarget.name}`,
+    });
     await expect(mention).toBeVisible();
+    await awaitServerMutations(adminPage);
     await adminPage.reload({ waitUntil: "load" });
     await expect(mention).toBeVisible();
   });
 
-  test("copies a rendered mention back into a composer", async ({ adminPage }) => {
-    await mockFabiaMention(adminPage);
-    await adminPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
+  test("copies a rendered mention back into a composer", async ({
+    adminPage,
+    circle,
+    mentionTarget,
+  }) => {
+    await mockMention({ page: adminPage, target: mentionTarget });
+    await circle.navigateTo({ page: adminPage });
     await adminPage.getByTestId("circleComposerButton").click();
     await fillEditor({
       locator: adminPage.getByTestId("titleEditor"),
       text: `Copy mention ${shortId()}`,
     });
-    await insertFabiaMention(adminPage, adminPage.getByTestId("contentEditor"));
+    await insertMention({
+      editor: adminPage.getByTestId("contentEditor"),
+      page: adminPage,
+      target: mentionTarget,
+    });
     const trailingText = ` copy destination ${shortId()}`;
     await adminPage
       .getByTestId("contentEditor")
@@ -207,7 +272,7 @@ test.describe("mentions", () => {
 
     const postContent = adminPage.getByTestId("postContent").filter({ hasText: trailingText });
     await expect(
-      postContent.getByRole("button", { name: "Person mention: Fabia Becaus" }),
+      postContent.getByRole("button", { name: `Person mention: ${mentionTarget.name}` }),
     ).toBeVisible();
     await postContent
       .locator("p")
@@ -226,19 +291,24 @@ test.describe("mentions", () => {
     await adminPage.keyboard.press("ControlOrMeta+v");
 
     await expect(
-      commentComposer.getByRole("button", { name: "Person mention: Fabia Becaus" }),
+      commentComposer.getByRole("button", { name: `Person mention: ${mentionTarget.name}` }),
     ).toBeVisible();
     await expect(
-      commentComposer.locator(`.mention-chip[data-mention-id="${FABIA_MEMBER_ID}"]`),
+      commentComposer.locator(`.mention-chip[data-mention-id="${mentionTarget.memberId}"]`),
     ).toBeVisible();
     await expect(commentComposer.getByRole("textbox")).toContainText(trailingText.trim());
   });
 
-  test("keeps editable mention selection and deletion atomic", async ({ adminPage }) => {
-    const { contentEditor, textbox, trailingText } = await composePostWithMentionPair(
-      adminPage,
-      circleSlug,
-    );
+  test("keeps editable mention selection and deletion atomic", async ({
+    adminPage,
+    circle,
+    mentionTarget,
+  }) => {
+    const { contentEditor, textbox, trailingText } = await composePostWithMentionPair({
+      circle,
+      page: adminPage,
+      target: mentionTarget,
+    });
 
     const editableMentions = contentEditor.locator(".mention-chip");
     await expect(editableMentions).toHaveCount(2);
@@ -276,7 +346,7 @@ test.describe("mentions", () => {
     );
 
     await moveCaretToEnd(textbox);
-    for (let index = 0; index < trailingText.length; index += 1) {
+    for (const _character of trailingText) {
       await textbox.press("Backspace");
     }
     await textbox.press("Backspace");
@@ -293,11 +363,14 @@ test.describe("mentions", () => {
 
   test("repairs rendered mention selection and canonicalizes partial copies", async ({
     adminPage,
+    circle,
+    mentionTarget,
   }) => {
-    const { leadingText, middleText, trailingText } = await composePostWithMentionPair(
-      adminPage,
-      circleSlug,
-    );
+    const { leadingText, middleText, trailingText } = await composePostWithMentionPair({
+      circle,
+      page: adminPage,
+      target: mentionTarget,
+    });
 
     await adminPage
       .getByRole("dialog")
@@ -306,7 +379,9 @@ test.describe("mentions", () => {
 
     const postContent = adminPage.getByTestId("postContent").filter({ hasText: trailingText });
     const paragraph = postContent.locator("p").first();
-    const mentions = postContent.getByRole("button", { name: "Person mention: Fabia Becaus" });
+    const mentions = postContent.getByRole("button", {
+      name: `Person mention: ${mentionTarget.name}`,
+    });
     await expect(mentions).toHaveCount(2);
     await expect(mentions.first()).toHaveClass(/inline-flex/);
     await expect(mentions.first()).toHaveCSS("transition-property", "box-shadow");
@@ -346,11 +421,16 @@ test.describe("mentions", () => {
 
     await adminPage.evaluate(() => window.getSelection()?.removeAllRanges());
     await expect(mentions.first()).not.toHaveAttribute("data-rei-selected");
-    await selectBackwardThroughMention(paragraph, middleText.trim(), 6);
+    await selectBackwardThroughMention({
+      characterOffset: 6,
+      fromText: middleText.trim(),
+      locator: paragraph,
+      mentionName: mentionTarget.name,
+    });
     await expect(mentions.first()).toHaveAttribute("data-rei-selected", "");
     await expect(mentions.nth(1)).not.toHaveAttribute("data-rei-selected");
     const partialSelection = await readSelection(postContent);
-    expect(partialSelection.text).toContain("Fabia Becaus");
+    expect(partialSelection.text).toContain(mentionTarget.name);
     expect(partialSelection.text).toContain(middleText.trim().slice(0, 6));
     expect(partialSelection.mentionCount).toBe(1);
 
@@ -375,7 +455,7 @@ test.describe("mentions", () => {
     expect(clipboard.html).not.toContain('role="button"');
     expect(clipboard.html).not.toContain("data-rei-selected");
     expect(clipboard.html).not.toContain("<img");
-    expect(clipboard.text).toContain("@Fabia Becaus");
+    expect(clipboard.text).toContain(`@${mentionTarget.name}`);
 
     const commentComposer = adminPage.locator("svelte=CreateNewPostReply");
     const commentTextbox = commentComposer.getByRole("textbox");
@@ -390,112 +470,18 @@ test.describe("mentions", () => {
     }, clipboard);
 
     await expect(
-      commentComposer.locator(`.mention-chip[data-mention-id="${FABIA_MEMBER_ID}"]`),
+      commentComposer.locator(`.mention-chip[data-mention-id="${mentionTarget.memberId}"]`),
     ).toHaveCount(1);
     await expect(commentTextbox).toContainText(middleText.trim().slice(0, 6));
   });
 
-  test("keeps reply drafts scoped to the post when navigating through a mention", async ({
+  test("persists comment and direct-message mentions", async ({
     adminPage,
+    circle,
+    mentionTarget,
   }) => {
-    await adminPage.goto("/", { waitUntil: "load" });
-    await adminPage.evaluate(() => {
-      for (const key of Object.keys(localStorage)) {
-        if (key.startsWith("drafts::")) {
-          localStorage.removeItem(key);
-        }
-      }
-    });
-
-    await adminPage.goto("/circles/all-hands/conversation/mentions-all-hands-customer-notes", {
-      waitUntil: "load",
-    });
-
-    const sourceComposer = adminPage.locator("svelte=CreateNewPostReply");
-    const sourceTextbox = sourceComposer.getByRole("textbox");
-    const draft = `Source post draft ${shortId()}`;
-    await sourceTextbox.click();
-    await sourceTextbox.pressSequentially(`${draft} @launch`);
-    await expect(
-      adminPage
-        .getByLabel("Mention suggestions")
-        .getByText("Launch retro: what we should keep for the next release", {
-          exact: true,
-        }),
-    ).toBeVisible();
-    await adminPage.keyboard.press("Enter");
-
-    const postMention = adminPage.getByRole("button", {
-      name: "Post mention: All Hands, Launch retro: what we should keep for the next release",
-    });
-    await postMention.hover();
-    const postDetails = adminPage.getByRole("dialog", {
-      name: "All Hands, Launch retro: what we should keep for the next release mention details",
-    });
-    await expect(postDetails).toBeVisible();
-    const postDetailsBox = await postDetails.boundingBox();
-    if (!postDetailsBox) throw new Error("Post mention details are not visible");
-    expect(postDetailsBox.width).toBeGreaterThan(384);
-    expect(postDetailsBox.width).toBeLessThanOrEqual(480);
-    const authorName = postDetails.getByText("Fabia Becaus", { exact: true });
-    const circleLabel = postDetails.getByText(/All Hands/);
-    await expect(circleLabel).toHaveCSS("white-space", "nowrap");
-    const authorBox = await authorName.boundingBox();
-    const circleBox = await circleLabel.boundingBox();
-    if (!(authorBox && circleBox)) throw new Error("Post mention header is not visible");
-    expect(circleBox.x - (authorBox.x + authorBox.width)).toBeLessThanOrEqual(12);
-    await adminPage.mouse.move(0, 0);
-    await expect(postDetails).not.toBeVisible();
-
-    await postMention.focus();
-    await adminPage.keyboard.press("Enter");
-
-    await expect(adminPage).toHaveURL(
-      "/circles/all-hands/conversation/mentions-all-hands-launch-retro",
-    );
-    await expect(adminPage.locator("svelte=CreateNewPostReply").getByRole("textbox")).toBeEmpty();
-
-    await adminPage.goBack();
-    await expect(adminPage).toHaveURL(
-      "/circles/all-hands/conversation/mentions-all-hands-customer-notes",
-    );
-    await expect(sourceComposer.getByRole("textbox")).toContainText(draft);
-  });
-
-  test("shows unavailable visuals for seeded private circle and post mentions", async ({
-    adminPage,
-  }) => {
-    await adminPage.goto("/circles/all-hands/conversation/mentions-all-hands-launch-retro", {
-      waitUntil: "load",
-    });
-
-    const circleMention = adminPage.getByLabel("Circle mention: Fabia Only", { exact: true });
-    const postMention = adminPage.getByLabel(
-      "Post mention: Fabia Only, Private launch brief for the next customer cohort",
-      { exact: true },
-    );
-
-    await expect(circleMention).not.toHaveAttribute("role", "button");
-    await expect(postMention).not.toHaveAttribute("role", "button");
-    await expect(circleMention.getByLabel("Circle mention unavailable")).toBeVisible();
-    await expect(postMention.getByLabel("Post mention unavailable")).toBeVisible();
-
-    await circleMention.hover();
-    await expect(adminPage.getByText("Circle unavailable", { exact: true })).toBeVisible();
-    await expect(
-      adminPage.getByText("This circle may have been deleted or isn’t available to you.", {
-        exact: true,
-      }),
-    ).toBeVisible();
-    await adminPage.mouse.move(0, 0);
-
-    await postMention.hover();
-    await expect(adminPage.getByText("This post isn’t available to you")).toBeVisible();
-  });
-
-  test("persists comment and direct-message mentions", async ({ adminPage }) => {
-    await mockFabiaMention(adminPage);
-    await adminPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
+    await mockMention({ page: adminPage, target: mentionTarget });
+    await circle.navigateTo({ page: adminPage });
     await adminPage.getByTestId("circleComposerButton").click();
     await fillEditor({ locator: adminPage.getByTestId("titleEditor"), text: `Reply ${shortId()}` });
     await fillEditor({ locator: adminPage.getByTestId("contentEditor"), text: "Reply target" });
@@ -505,23 +491,28 @@ test.describe("mentions", () => {
       .click();
 
     const commentComposer = adminPage.locator("svelte=CreateNewPostReply");
-    await insertFabiaMention(adminPage, commentComposer);
+    await insertMention({ editor: commentComposer, page: adminPage, target: mentionTarget });
     const commentText = ` comment mention ${shortId()}`;
     await commentComposer.getByRole("textbox").pressSequentially(commentText);
     await commentComposer.getByTestId("sendReplyButton").click();
     const comment = adminPage.locator('[id^="reply-"]').filter({ hasText: commentText }).first();
     await expect(
-      comment.locator(`.mention-chip[data-mention-id="${FABIA_MEMBER_ID}"]`),
+      comment.locator(`.mention-chip[data-mention-id="${mentionTarget.memberId}"]`),
     ).toBeVisible();
 
-    await navigateToPerson({ page: adminPage, personName: "Fabia" });
-    await insertFabiaMention(adminPage, adminPage.locator("body"));
+    await navigateToPerson({ page: adminPage, personName: mentionTarget.firstName });
+    await insertMention({
+      editor: adminPage.locator("body"),
+      page: adminPage,
+      target: mentionTarget,
+    });
     const messageText = ` message mention ${shortId()}`;
     await adminPage.locator("body").getByRole("textbox").last().pressSequentially(messageText);
     await adminPage.getByTestId("sendMessageButton").click();
     const message = adminPage.getByTestId("messageGroup").filter({ hasText: messageText });
     await expect(
-      message.getByRole("button", { name: "Person mention: Fabia Becaus" }),
+      message.getByRole("button", { name: `Person mention: ${mentionTarget.name}` }),
     ).toBeVisible();
+    await awaitServerMutations(adminPage);
   });
 });

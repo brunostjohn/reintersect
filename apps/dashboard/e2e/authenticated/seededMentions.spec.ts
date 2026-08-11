@@ -1,0 +1,99 @@
+import { expect } from "@playwright/test";
+import { shortId, seededTest as test } from "$e2e/fixtures";
+
+test.describe("seeded mentions", () => {
+  test("keeps reply drafts scoped to the post when navigating through a mention", async ({
+    adminPage,
+  }) => {
+    await adminPage.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith("drafts::")) localStorage.removeItem(key);
+      }
+    });
+
+    await adminPage.goto("/circles/all-hands/conversation/mentions-all-hands-customer-notes", {
+      waitUntil: "load",
+    });
+
+    const sourceComposer = adminPage.locator("svelte=CreateNewPostReply");
+    const sourceTextbox = sourceComposer.getByRole("textbox");
+    const draft = `Source post draft ${shortId()}`;
+    await sourceTextbox.click();
+    await sourceTextbox.pressSequentially(`${draft} @launch`);
+    await expect(
+      adminPage
+        .getByLabel("Mention suggestions")
+        .getByText("Launch retro: what we should keep for the next release", {
+          exact: true,
+        }),
+    ).toBeVisible();
+    await adminPage.keyboard.press("Enter");
+
+    const postMention = adminPage.getByRole("button", {
+      name: "Post mention: All Hands, Launch retro: what we should keep for the next release",
+    });
+    await postMention.hover();
+    const postDetails = adminPage.getByRole("dialog", {
+      name: "All Hands, Launch retro: what we should keep for the next release mention details",
+    });
+    await expect(postDetails).toBeVisible();
+    const postDetailsBox = await postDetails.boundingBox();
+    if (!postDetailsBox) throw new Error("Post mention details are not visible");
+    expect(postDetailsBox.width).toBeGreaterThan(384);
+    expect(postDetailsBox.width).toBeLessThanOrEqual(480);
+    const authorName = postDetails.getByText("Fabia Becaus", { exact: true });
+    const circleLabel = postDetails.getByText(/All Hands/);
+    await expect(circleLabel).toHaveCSS("white-space", "nowrap");
+    const authorBox = await authorName.boundingBox();
+    const circleBox = await circleLabel.boundingBox();
+    if (!(authorBox && circleBox)) throw new Error("Post mention header is not visible");
+    expect(circleBox.x - (authorBox.x + authorBox.width)).toBeLessThanOrEqual(12);
+    await adminPage.mouse.move(0, 0);
+    await expect(postDetails).not.toBeVisible();
+
+    await postMention.focus();
+    await adminPage.keyboard.press("Enter");
+
+    await expect(adminPage).toHaveURL(
+      "/circles/all-hands/conversation/mentions-all-hands-launch-retro",
+    );
+    await expect(adminPage.locator("svelte=CreateNewPostReply").getByRole("textbox")).toBeEmpty();
+
+    await adminPage.goBack();
+    await expect(adminPage).toHaveURL(
+      "/circles/all-hands/conversation/mentions-all-hands-customer-notes",
+    );
+    await expect(sourceComposer.getByRole("textbox")).toContainText(draft);
+  });
+
+  test("shows unavailable visuals for seeded private circle and post mentions", async ({
+    adminPage,
+  }) => {
+    await adminPage.goto("/circles/all-hands/conversation/mentions-all-hands-launch-retro", {
+      waitUntil: "load",
+    });
+
+    const circleMention = adminPage.getByLabel("Circle mention: Fabia Only", { exact: true });
+    const postMention = adminPage.getByLabel(
+      "Post mention: Fabia Only, Private launch brief for the next customer cohort",
+      { exact: true },
+    );
+
+    await expect(circleMention).not.toHaveAttribute("role", "button");
+    await expect(postMention).not.toHaveAttribute("role", "button");
+    await expect(circleMention.getByLabel("Circle mention unavailable")).toBeVisible();
+    await expect(postMention.getByLabel("Post mention unavailable")).toBeVisible();
+
+    await circleMention.hover();
+    await expect(adminPage.getByText("Circle unavailable", { exact: true })).toBeVisible();
+    await expect(
+      adminPage.getByText("This circle may have been deleted or isn’t available to you.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await adminPage.mouse.move(0, 0);
+
+    await postMention.hover();
+    await expect(adminPage.getByText("This post isn’t available to you")).toBeVisible();
+  });
+});

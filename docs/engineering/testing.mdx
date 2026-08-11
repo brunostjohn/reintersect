@@ -66,6 +66,19 @@ Use `seededTest` only for an assertion about the static seed corpus itself, such
 permalink or Meilisearch document. `isolatedTest` is available when a new journey should begin at a
 target route rather than loading the home sidebar first.
 
+Use direct database helpers for prerequisites whose visibility is owned by Postgres and Zero.
+Direct circle and post writes do not enqueue the production Meilisearch indexing jobs, so they are
+not valid setup for search or mention assertions that depend on indexed circle or post data. For
+those journeys, create the searchable resource through the production UI and Zero mutation path,
+then wait for the indexed result, or use an explicitly seeded and indexed document.
+
+Direct workspace helpers also bypass Better Auth organization lifecycle hooks. Tests that depend
+on hook-owned state, including the Stripe customer, trial subscription, and default General circle,
+must create the workspace through the Better Auth organization API. Use direct workspace creation
+only when those side effects are unrelated to the behavior under test. The shared helper exposes
+this path as `createTestWorkspace({ provisioning: { session, type: "better-auth" } })`; the session
+handle owns active-organization selection.
+
 For mutation behavior, always assert the optimistic UI result first. Then prove completion with one
 of two contracts: call `awaitServerMutations(page)` and verify durable database state, or observe
 the change from an independent actor. Settle an in-flight mutation before a full page navigation,

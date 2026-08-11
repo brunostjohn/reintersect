@@ -1,28 +1,17 @@
 import { expect } from "@playwright/test";
 import {
-  completeProfileSetup,
   completeStripeCheckout,
-  completeWorkspaceSetup,
-  createTestUser,
+  createTestUserWithoutWorkspace,
   createTestWorkspace,
-  loginAsBareUser,
-  makeCircleThroughUI,
   makePostThroughUI,
   markWorkspaceStripeSubscriptionActive,
-  setUserWorkspaceTrialDaysRemaining,
-  test,
-  waitForCircleSidebar,
+  isolatedTest as test,
 } from "$e2e/fixtures";
-import { loginAs } from "$e2e/fixtures/users";
+import { createAuthenticatedSession, signOutAuthenticatedSession } from "$e2e/fixtures/authSession";
+import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 
 test.describe("billing trials", () => {
-  test("trial plan card opens the subscription signup page", async ({ browser }) => {
-    const workspace = await createTestWorkspace();
-    const user = await createTestUser({ organizationId: workspace.id, role: "owner" });
-
-    const page = await loginAs(browser, user.email);
-    await waitForCircleSidebar(page);
-
+  test("trial plan card opens the subscription signup page", async ({ adminPage: page }) => {
     await page.goto("/settings/workspace/billing");
     await expect(page.getByText("Cartographer Trial")).toBeVisible();
 
@@ -31,54 +20,72 @@ test.describe("billing trials", () => {
     await expect(page).toHaveURL(/\/settings\/workspace\/billing\/subscribe/);
     await expect(page.getByText("Your workspace trial is still active")).toBeVisible();
     await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
-
-    await page.context().close();
-    await user.deleteUser();
-    await workspace.deleteWorkspace();
   });
 
-  test("trial ending warning can start a paid workspace subscription", async ({ browser }) => {
+  test("trial ending warning can start a paid workspace subscription", async ({
+    browser,
+    playwright,
+  }) => {
     test.slow();
 
-    const { page, context, email } = await loginAsBareUser(browser);
-    await completeProfileSetup({ page });
-    await completeWorkspaceSetup({ page });
-    await expect(page).toHaveURL("/");
-    await waitForCircleSidebar(page);
-    const { organizationId } = await setUserWorkspaceTrialDaysRemaining(email, 2);
-    await page.reload({ waitUntil: "load" });
-    await waitForCircleSidebar(page);
-
-    await expect(page.getByText("Trial ending soon")).toBeVisible();
-    await page.getByRole("link", { name: "Start subscription" }).click();
-
-    await expect(page).toHaveURL(/\/settings\/workspace\/billing\/subscribe/);
-    await page.getByRole("button", { name: "Continue" }).click();
-
-    await completeStripeCheckout({ page });
-    await expect(page).toHaveURL(/\/settings\/workspace\/billing\?subscribed=true/);
-    await markWorkspaceStripeSubscriptionActive(organizationId);
-    await page.reload({ waitUntil: "load" });
-
-    await expect(page.getByText("Cartographer Trial")).toBeHidden({ timeout: 20_000 });
-    await expect(page.getByText(/Billed annually/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Go to Stripe" })).toBeVisible();
-
-    await page.goto("/");
-    await waitForCircleSidebar(page);
-    await expect(page.getByText("Trial ending soon")).toBeHidden();
-
-    const circle = await makeCircleThroughUI({ page });
-    const post = await makePostThroughUI({
-      page,
-      circle: circle.slug,
-      postTitle: "Paid trial conversion post",
-      postContent: "Paid workspaces can still create conversations after subscribing from a trial.",
+    const user = await createTestUserWithoutWorkspace();
+    const session = await createAuthenticatedSession({
+      apiRequest: playwright.request,
+      email: user.email,
     });
+    const workspace = await createTestWorkspace({
+      provisioning: { session, type: "better-auth" },
+      trialDays: 2,
+    });
+    const context = await browser.newContext({
+      ...DESKTOP_CONTEXT_OPTIONS,
+      storageState: await session.requestContext.storageState(),
+    });
+    const page = await context.newPage();
 
-    await post.deletePost();
-    await circle.deleteCircle();
+    try {
+      await page.goto("/circles/general", { waitUntil: "load" });
+      await expect(page.locator("#team-wrapper").getByText("General", { exact: true })).toBeVisible(
+        {
+          timeout: 30_000,
+        },
+      );
+      await expect(page.getByText("Trial ending soon")).toBeVisible();
+      await page.getByRole("link", { name: "Start subscription" }).click();
 
-    await context.close();
+      await expect(page).toHaveURL(/\/settings\/workspace\/billing\/subscribe/);
+      await page.getByRole("button", { name: "Continue" }).click();
+
+      await completeStripeCheckout({ page });
+      await expect(page).toHaveURL(/\/settings\/workspace\/billing\?subscribed=true/);
+      await markWorkspaceStripeSubscriptionActive(workspace.id);
+      await page.reload({ waitUntil: "load" });
+
+      await expect(page.getByText("Cartographer Trial")).toBeHidden({ timeout: 20_000 });
+      await expect(page.getByText(/Billed annually/)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Go to Stripe" })).toBeVisible();
+
+      await page.goto("/circles/general", { waitUntil: "load" });
+      await expect(page.locator("#team-wrapper").getByText("General", { exact: true })).toBeVisible(
+        {
+          timeout: 30_000,
+        },
+      );
+      await expect(page.getByText("Trial ending soon")).toBeHidden();
+
+      await makePostThroughUI({
+        page,
+        circle: "general",
+        postTitle: "Paid trial conversion post",
+        postContent:
+          "Paid workspaces can still create conversations after subscribing from a trial.",
+        redirectToCircleAfterCreate: true,
+      });
+    } finally {
+      await context.close();
+      await signOutAuthenticatedSession(session.requestContext);
+      await workspace.deleteWorkspace();
+      await user.deleteUser();
+    }
   });
 });

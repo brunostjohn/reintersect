@@ -71,6 +71,19 @@ new target-route journey that should skip loading the home sidebar. Direct setup
 idempotent cleanup function; retain it at the resource's owning scope, and rely on a deleted circle
 or post only for children known to cascade with it.
 
+Choose setup by the production boundary the test must prove:
+
+- Use direct database helpers when Postgres and Zero visibility are sufficient prerequisites.
+- Do not use a direct circle or post write for a search or mention assertion that depends on
+  Meilisearch. Direct writes do not enqueue production indexing jobs and may omit indexed relation
+  metadata. Create the searchable resource through the UI and Zero mutation path and wait for its
+  indexed result, or use an explicitly seeded and indexed document.
+- Do not use a direct workspace write when the behavior depends on Better Auth organization hooks.
+  Create it through the Better Auth organization API so hook-owned Stripe customer, trial, and
+  default-circle state is real. Use
+  `createTestWorkspace({ provisioning: { session, type: "better-auth" } })`; the session handle
+  owns active-organization selection.
+
 Before running:
 
 1. Inspect `apps/dashboard/playwright.config.ts` and its setup/teardown files.

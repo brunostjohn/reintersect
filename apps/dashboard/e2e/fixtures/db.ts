@@ -1,6 +1,6 @@
 import type { Member, TeamVisibility } from "@reintersect/database";
 import { createId } from "@paralleldrive/cuid2";
-import { type Browser, expect, type Page } from "@playwright/test";
+import { type APIRequestContext, type Browser, expect, type Page } from "@playwright/test";
 import { PrismaPg } from "@prisma/adapter-pg";
 import {
   BRUNO_USER_ID,
@@ -67,6 +67,9 @@ const deleteTestWorkspace = Effect.fn("deleteTestWorkspace")(function* (organiza
     .deleteMany({ where: { id: organizationId } })
     .pipe(Effect.retry({ while: isDeadlock, schedule: CONTENDED_DELETE_RETRY }));
 });
+
+const deleteTestWorkspaceById = async (organizationId: string) =>
+  deleteTestWorkspace(organizationId).pipe(TestRuntime.runPromise);
 
 const deleteTestCircle = Effect.fn("deleteTestCircle")(function* (id: string) {
   const db = yield* PrismaService;
@@ -162,20 +165,57 @@ export const addMemberToOrganization = async (info: AddMemberToOrganizationOptio
 
 interface TestWorkspaceInfo {
   name?: string;
+  provisioning?: BetterAuthWorkspaceProvisioning;
   slug?: string;
   trialDays?: number;
 }
 
-/**
- * Creates a new Organization directly via Prisma.
- * Returns the org info and a cleanup function to delete it.
- */
+interface BetterAuthWorkspaceProvisioning {
+  session: {
+    requestContext: APIRequestContext;
+    setActiveOrganization: (organizationId: string) => Promise<void>;
+  };
+  type: "better-auth";
+}
+
 export const createTestWorkspace = async ({
   name = `E2E Workspace ${shortId()}`,
+  provisioning,
   slug = `e2e-ws-${shortId()}`.toLowerCase(),
   trialDays = DEFAULT_TRIAL_DAYS,
-}: TestWorkspaceInfo = {}) =>
-  Effect.gen(function* () {
+}: TestWorkspaceInfo = {}) => {
+  if (provisioning?.type === "better-auth") {
+    const response = await provisioning.session.requestContext.post("/auth/organization/create", {
+      data: { name, slug },
+    });
+    await expect(response).toBeOK();
+    const workspace: unknown = await response.json();
+    if (
+      typeof workspace !== "object" ||
+      workspace === null ||
+      !("id" in workspace) ||
+      typeof workspace.id !== "string"
+    ) {
+      throw new Error("Better Auth organization creation returned an invalid workspace");
+    }
+    const workspaceId = workspace.id;
+
+    try {
+      await provisioning.session.setActiveOrganization(workspaceId);
+      await setWorkspaceTrialDaysRemaining(workspaceId, trialDays);
+      return {
+        id: workspaceId,
+        name,
+        slug,
+        deleteWorkspace: () => deleteTestWorkspaceById(workspaceId),
+      };
+    } catch (error: unknown) {
+      await deleteTestWorkspaceById(workspaceId);
+      throw error;
+    }
+  }
+
+  return Effect.gen(function* () {
     const db = yield* PrismaService;
     const org = yield* db.organization.create({
       data: { id: createId(), name, slug },
@@ -200,9 +240,10 @@ export const createTestWorkspace = async ({
       id: org.id,
       name: org.name,
       slug: org.slug,
-      deleteWorkspace: () => deleteTestWorkspace(org.id).pipe(TestRuntime.runPromise),
+      deleteWorkspace: () => deleteTestWorkspaceById(org.id),
     };
   }).pipe(TestRuntime.runPromise);
+};
 
 export interface TestCircle {
   deleteCircle: () => Promise<void>;
@@ -493,6 +534,24 @@ export const getDownloadLinkShareIds = async () =>
     return keys.map((key) => key.split("::").at(-1) ?? "");
   }).pipe(TestRuntime.runPromise);
 
+const setWorkspaceTrialDaysRemainingEffect = Effect.fn("setWorkspaceTrialDaysRemaining")(function* (
+  organizationId: string,
+  days: number,
+) {
+  const db = yield* PrismaService;
+  const trialEnd = new Date(Date.now() + Duration.toMillis(Duration.days(days)));
+
+  yield* db.subscription.updateMany({
+    where: { referenceId: organizationId, status: "trialing" },
+    data: { trialEnd, periodEnd: trialEnd, updatedAt: new Date() },
+  });
+
+  return { organizationId, trialEnd };
+});
+
+const setWorkspaceTrialDaysRemaining = async (organizationId: string, days: number) =>
+  setWorkspaceTrialDaysRemainingEffect(organizationId, days).pipe(TestRuntime.runPromise);
+
 export const setUserWorkspaceTrialDaysRemaining = async (email: string, days: number) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
@@ -500,14 +559,8 @@ export const setUserWorkspaceTrialDaysRemaining = async (email: string, days: nu
       .findUnique({ where: { email }, include: { members: { orderBy: { createdAt: "desc" } } } })
       .pipe(Effect.andThen(Option.fromNullable));
     const member = yield* Option.fromNullable(user.members[0]);
-    const trialEnd = new Date(Date.now() + Duration.toMillis(Duration.days(days)));
 
-    yield* db.subscription.updateMany({
-      where: { referenceId: member.organizationId, status: "trialing" },
-      data: { trialEnd, periodEnd: trialEnd, updatedAt: new Date() },
-    });
-
-    return { organizationId: member.organizationId, trialEnd };
+    return yield* setWorkspaceTrialDaysRemainingEffect(member.organizationId, days);
   }).pipe(TestRuntime.runPromise);
 
 export const markWorkspaceStripeSubscriptionActive = async (organizationId: string) =>

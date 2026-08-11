@@ -25,6 +25,13 @@ const expectSuccessfulResponse = (response: { ok: () => boolean; status: () => n
   }
 };
 
+const setActiveOrganization = async (requestContext: APIRequestContext, organizationId: string) => {
+  const response = await requestContext.post("/auth/organization/set-active", {
+    data: { organizationId },
+  });
+  expectSuccessfulResponse(response);
+};
+
 export const createAuthenticatedSession = async ({
   apiRequest,
   email,
@@ -60,6 +67,8 @@ export const createAuthenticatedSession = async ({
 
   return {
     requestContext,
+    setActiveOrganization: (organizationId: string) =>
+      setActiveOrganization(requestContext, organizationId),
     storageState: await requestContext.storageState(),
   };
 };
