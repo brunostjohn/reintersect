@@ -13,9 +13,13 @@ test.describe("File uploads in comments", () => {
   let circle = "";
   let circleName = "";
 
-  test.beforeAll(async ({ adminPage }) => {
+  test.beforeAll(async ({ adminPage, workspaceActors }) => {
     ({ slug: circle, name: circleName } = await makeCircle({ page: adminPage }));
-    await addMemberToCircle({ page: adminPage, circleSlug: circle });
+    await addMemberToCircle({
+      page: adminPage,
+      circleSlug: circle,
+      members: [workspaceActors.user],
+    });
   });
 
   test.afterAll(async ({ adminPage }) => {

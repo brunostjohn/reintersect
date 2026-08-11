@@ -8,7 +8,10 @@ import {
 } from "$e2e/fixtures";
 
 test.describe("Circle membership", () => {
-  test("explains why public circle members cannot be removed", async ({ adminPage }) => {
+  test("explains why public circle members cannot be removed", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
     const { slug, deleteCircle } = await makeCircle({
       page: adminPage,
       visibility: "public",
@@ -16,7 +19,7 @@ test.describe("Circle membership", () => {
 
     await adminPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
 
-    const memberRow = adminPage.getByRole("row").filter({ hasText: "fabia@reintersect.com" });
+    const memberRow = adminPage.getByRole("row").filter({ hasText: workspaceActors.user.email });
     await expect(memberRow).toBeVisible();
     await memberRow.getByRole("button", { name: "Member actions unavailable" }).hover();
 
@@ -30,9 +33,13 @@ test.describe("Circle membership", () => {
     await deleteCircle();
   });
 
-  test("explains why an owner cannot be removed", async ({ adminPage }) => {
+  test("explains why an owner cannot be removed", async ({ adminPage, workspaceActors }) => {
     const { slug, deleteCircle } = await makeCircle({ page: adminPage });
-    await addMemberToCircle({ page: adminPage, circleSlug: slug });
+    await addMemberToCircle({
+      page: adminPage,
+      circleSlug: slug,
+      members: [workspaceActors.user],
+    });
 
     await adminPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
 

@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test } from "$e2e/fixtures";
+import { seededTest as test } from "$e2e/fixtures";
 
 test.describe("dashboard", () => {
   test.use({ storageState: "e2e/.auth/admin.json" });

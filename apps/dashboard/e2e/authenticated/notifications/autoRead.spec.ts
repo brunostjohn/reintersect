@@ -5,7 +5,7 @@ import {
   makeCircle,
   makePost,
   subscribeToCircle,
-  test,
+  seededTest as test,
   waitForCircleSidebarItem,
 } from "$e2e/fixtures";
 

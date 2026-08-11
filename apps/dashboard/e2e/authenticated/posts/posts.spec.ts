@@ -9,9 +9,13 @@ test.describe("Creating & deleting posts", () => {
   const postTitle = "Test Post";
   const postContent = "Test Content";
 
-  test.beforeAll(async ({ adminPage }) => {
+  test.beforeAll(async ({ adminPage, workspaceActors }) => {
     ({ slug: circle, name: circleName, circleUrl } = await makeCircle({ page: adminPage }));
-    await addMemberToCircle({ page: adminPage, circleSlug: circle });
+    await addMemberToCircle({
+      page: adminPage,
+      circleSlug: circle,
+      members: [workspaceActors.user],
+    });
   });
 
   test.afterAll(async ({ adminPage }) => {

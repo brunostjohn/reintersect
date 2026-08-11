@@ -103,9 +103,10 @@ test.describe("Circle settings routes", () => {
   test("phone settings expose managed circles and member details in a drawer", async ({
     adminPage,
     browser,
+    workspaceActors,
   }) => {
     const { name, slug, emoji, deleteCircle } = await makeCircle({ page: adminPage });
-    await addMemberToCircle({ page: adminPage, circleSlug: slug });
+    await addMemberToCircle({ page: adminPage, circleSlug: slug, members: [workspaceActors.user] });
 
     await adminPage.setViewportSize({ width: 390, height: 844 });
     await adminPage.goto("/settings", { waitUntil: "load" });
@@ -134,11 +135,11 @@ test.describe("Circle settings routes", () => {
     await adminPage.keyboard.press("Escape");
     await expect(addMembersDialog).not.toBeVisible();
 
-    await adminPage.getByRole("button", { name: "Manage Fabia Becaus" }).click();
+    await adminPage.getByRole("button", { name: `Manage ${workspaceActors.user.name}` }).click();
     const memberDrawer = adminPage.getByRole("dialog");
-    const email = "fabia@reintersect.com";
+    const { email } = workspaceActors.user;
     const copyEmailButton = memberDrawer.getByRole("button", { name: `Copy ${email}` });
-    await expect(memberDrawer.getByText("CEO / Co-founder")).toBeVisible();
+    await expect(memberDrawer.getByText(workspaceActors.user.subtitle)).toBeVisible();
     await expect(copyEmailButton.getByText(email, { exact: true })).toBeVisible();
     await expect(copyEmailButton.locator(".lucide-copy")).toBeVisible();
 
@@ -162,7 +163,7 @@ test.describe("Circle settings routes", () => {
     const touchContext = await browser.newContext({
       baseURL: process.env.DASHBOARD_URL ?? "http://localhost:5177",
       hasTouch: true,
-      storageState: "e2e/.auth/admin.json",
+      storageState: workspaceActors.adminStorageState,
       viewport: { width: 390, height: 600 },
     });
     const touchPage = await touchContext.newPage();
@@ -221,13 +222,16 @@ test.describe("Circle settings routes", () => {
     await deleteCircle();
   });
 
-  test("member emails copy from the table with inline feedback", async ({ adminPage }) => {
+  test("member emails copy from the table with inline feedback", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
     const { slug, deleteCircle } = await makeCircle({ page: adminPage });
-    await addMemberToCircle({ page: adminPage, circleSlug: slug });
+    await addMemberToCircle({ page: adminPage, circleSlug: slug, members: [workspaceActors.user] });
 
     await adminPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
 
-    const email = "fabia@reintersect.com";
+    const { email } = workspaceActors.user;
     const copyEmailButton = adminPage.getByRole("button", { name: `Copy ${email}` });
     await expect(copyEmailButton).toBeVisible();
     const copyIcon = copyEmailButton.locator('span[aria-hidden="true"]');

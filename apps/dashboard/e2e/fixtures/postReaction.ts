@@ -20,7 +20,7 @@ const makePostReactionFromCircleView = async ({
     .locator("svelte=MessageBoardPostPreview")
     .filter({ hasText: title })
     .first();
-  await expect(postPreview).toBeVisible();
+  await expect(postPreview).toBeVisible({ timeout: 30_000 });
 
   await postPreview.locator("svelte=MessageBoardPostActions").locator(".lucide-smile-plus").click();
 

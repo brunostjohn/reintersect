@@ -93,7 +93,10 @@ test.describe("Settings — Workspace Invites", () => {
     await closeSettings();
   });
 
-  test("invite form shows validation errors for staged emails", async ({ adminPage: page }) => {
+  test("invite form shows validation errors for staged emails", async ({
+    adminPage: page,
+    workspaceActors,
+  }) => {
     const pendingEmail = `invite-${shortId()}@reintersect.com`;
 
     const { closeSettings } = await openWorkspaceInvites(page);
@@ -106,10 +109,12 @@ test.describe("Settings — Workspace Invites", () => {
     await expect(page.getByText("Please provide a valid email address")).toBeVisible();
     await page.getByRole("button", { name: "Remove invalid not-an-email" }).click();
 
-    await emailInput.fill("brunost.john@icloud.com");
+    await emailInput.fill(workspaceActors.admin.email);
     await emailInput.press("Tab");
     await expect(page.getByText("You cannot invite yourself")).toBeVisible();
-    await page.getByRole("button", { name: "Remove invalid brunost.john@icloud.com" }).click();
+    await page
+      .getByRole("button", { name: `Remove invalid ${workspaceActors.admin.email}` })
+      .click();
 
     await emailInput.fill(pendingEmail);
     await page.getByRole("button", { name: "Send Invite", exact: true }).click();

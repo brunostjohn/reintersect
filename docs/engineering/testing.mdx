@@ -57,15 +57,20 @@ such as `openPost` wait for the resource on its target page instead of using sid
 a synchronization proxy. A deleted circle or post can clean up database children that cascade from
 it, but do not infer cleanup of unrelated external resources.
 
-The seeded `test` fixture remains the default for existing specs. New multi-user, permissions, and
-real-time journeys should use `isolatedTest`, which creates a small per-worker workspace and
-distinct actors with normal Better Auth sessions. It avoids repeated manual login flows and keeps
-newly-created data out of the shared seeded workspace.
+Authenticated specs use `test`, which creates a small per-worker workspace and distinct actors
+with normal Better Auth sessions. Use `workspaceActors.admin` and `workspaceActors.user` for
+names, emails, member IDs, and member-search expectations rather than seeded identities. It avoids
+repeated manual login flows and keeps newly-created data out of the shared seeded workspace.
 
-For mutation behavior, first assert the optimistic UI result. When the behavior requires proof
-that the server mutator completed, call `awaitServerMutations(page)`. Then use a durable assertion
-or a second actor to verify the collaboration or authorization outcome. Do not turn routine UI
-assertions into server-settlement waits.
+Use `seededTest` only for an assertion about the static seed corpus itself, such as a seeded
+permalink or Meilisearch document. `isolatedTest` is available when a new journey should begin at a
+target route rather than loading the home sidebar first.
+
+For mutation behavior, always assert the optimistic UI result first. Then prove completion with one
+of two contracts: call `awaitServerMutations(page)` and verify durable database state, or observe
+the change from an independent actor. Settle an in-flight mutation before a full page navigation,
+because a non-SPA load can discard its request. Do not turn routine UI assertions into
+server-settlement waits, and do not combine the mutation barrier with a second-actor observation.
 
 Common helpers include `makeCircle`, `makePost`, `makeComment`, `makeThreadReply`, `makePostReaction`, `makeCommentReaction`, `sendMessage`, `navigateToPerson`, `addMemberToCircle`, `removeMemberFromCircle`, `setCircleMemberRole`, `createTestUser`, `createTestWorkspace`, `inviteMemberToWorkspace`, `uploadAndCropImage`, and `fillEditor`.
 

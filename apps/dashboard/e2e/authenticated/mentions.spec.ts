@@ -6,7 +6,7 @@ import {
   makeCircle,
   navigateToPerson,
   shortId,
-  test,
+  seededTest as test,
 } from "$e2e/fixtures";
 
 const FABIA_MEMBER_ID = "g3fqi8eda9sbsg1jd437idum";

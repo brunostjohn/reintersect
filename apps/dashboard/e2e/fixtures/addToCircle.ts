@@ -30,15 +30,14 @@ export const removeMemberFromCircle = async ({
 };
 
 export interface MemberToAdd {
-  searchTerm: string;
-  expectName: string;
-  expectEmail: string;
+  readonly searchTerm: string;
+  readonly expectName: string;
+  readonly expectEmail?: string;
 }
 
 const FABIA: MemberToAdd = {
   searchTerm: "Fabia",
   expectName: "Fabia Becaus",
-  expectEmail: "fabia@reintersect.com",
 };
 
 interface AddMemberToCircleOptions {

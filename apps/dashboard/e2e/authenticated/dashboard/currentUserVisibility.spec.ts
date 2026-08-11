@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test } from "$e2e/fixtures";
+import { seededTest as test } from "$e2e/fixtures";
 
 test.describe("dashboard — current user visibility", () => {
   test("user does not appear in the sidebar people list", async ({ userPage: page }) => {

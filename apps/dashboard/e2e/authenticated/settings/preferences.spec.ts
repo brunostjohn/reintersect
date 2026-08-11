@@ -73,9 +73,12 @@ test.describe("Preferences settings page", () => {
 });
 
 test.describe("Send key behavior", () => {
-  test("messages: switching to mod+enter makes Enter insert a new line", async ({ adminPage }) => {
+  test("messages: switching to mod+enter makes Enter insert a new line", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
     await setSendKey(adminPage, "Send messages with", MOD_ENTER_LABEL);
-    await navigateToPerson({ page: adminPage, personName: "Fabia" });
+    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
 
     const content = `Mod enter mode ${shortId()}`;
     const editor = adminPage.getByRole("textbox");
@@ -92,8 +95,9 @@ test.describe("Send key behavior", () => {
 
   test("messages: in Enter mode Mod+Enter inserts a new line instead of sending", async ({
     adminPage,
+    workspaceActors,
   }) => {
-    await navigateToPerson({ page: adminPage, personName: "Fabia" });
+    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
 
     const content = `Enter mode flip ${shortId()}`;
     const editor = adminPage.getByRole("textbox");

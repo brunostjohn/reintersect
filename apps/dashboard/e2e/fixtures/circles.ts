@@ -125,12 +125,11 @@ export const makeCircle = async ({
   }
 
   await page.getByRole("dialog", { name: /Create new circle/i }).waitFor({ state: "hidden" });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   const teamWrapper = page.locator("#team-wrapper");
   await expect(teamWrapper.getByText(name, { exact: true })).toBeVisible();
   await expect(teamWrapper.getByText(emoji, { exact: true })).toBeVisible();
-
-  await page.waitForTimeout(1000);
 
   const circleUrl = `circles/${slug}`;
 

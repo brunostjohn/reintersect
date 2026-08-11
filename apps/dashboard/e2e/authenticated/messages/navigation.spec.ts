@@ -2,21 +2,31 @@ import { expect } from "@playwright/test";
 import { test, waitForPeopleSidebar } from "$e2e/fixtures";
 
 test.describe("Navigation", () => {
-  test("people sidebar shows conversation partners", async ({ adminPage }) => {
+  test("people sidebar shows conversation partners", async ({ adminPage, workspaceActors }) => {
     await adminPage.goto("/", { waitUntil: "load" });
     await waitForPeopleSidebar(adminPage);
 
-    await expect(adminPage.getByTestId("personButton").filter({ hasText: "Fabia" })).toBeVisible();
+    await expect(
+      adminPage.getByTestId("personButton").filter({ hasText: workspaceActors.user.firstName }),
+    ).toBeVisible();
   });
 
-  test("clicking a person in sidebar navigates to conversation", async ({ adminPage }) => {
+  test("clicking a person in sidebar navigates to conversation", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
     await adminPage.goto("/", { waitUntil: "load" });
     await waitForPeopleSidebar(adminPage);
 
-    await adminPage.getByTestId("personButton").filter({ hasText: "Fabia" }).click();
+    await adminPage
+      .getByTestId("personButton")
+      .filter({ hasText: workspaceActors.user.firstName })
+      .click();
     await expect(adminPage).toHaveURL(/\/people\/.+/);
 
-    await expect(adminPage.locator("svelte=MessagePartner").getByText("Fabia")).toBeVisible();
+    await expect(
+      adminPage.locator("svelte=MessagePartner").getByText(workspaceActors.user.firstName),
+    ).toBeVisible();
   });
 
   test("invalid person ID shows not found state", async ({ adminPage }) => {

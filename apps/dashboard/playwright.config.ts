@@ -5,7 +5,7 @@ import { defineConfig, devices } from "@playwright/test";
 // use LoopsTestServiceLayer and must never inherit a live Loops credential.
 delete process.env.LOOPS_API_KEY;
 
-const PIPE_STDIO = true;
+const PIPE_STDIO = process.env.PLAYWRIGHT_PIPE_STDIO !== "false";
 
 const require = createRequire(import.meta.url);
 

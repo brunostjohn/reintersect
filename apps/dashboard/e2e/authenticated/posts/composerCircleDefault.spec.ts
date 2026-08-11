@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { makeCircle, test } from "$e2e/fixtures";
+import { createTestCircle, test } from "$e2e/fixtures";
 
 const DESKTOP_VIEWPORT = { height: 900, width: 1440 };
 const MOBILE_VIEWPORT = { height: 844, width: 390 };
@@ -25,18 +25,27 @@ const closeComposer = async (page: Page) => {
 };
 
 const navigateToCircle = async (page: Page, circle: { name: string; slug: string }) => {
-  await page.getByRole("link", { name: circle.name }).first().click();
+  const circleLink = page.getByRole("link", { name: circle.name }).first();
+  await expect(circleLink).toBeVisible({ timeout: 30_000 });
+  await circleLink.click();
   await expect(page).toHaveURL(`/circles/${circle.slug}`);
   await expect(page.locator("#team-wrapper")).toContainText(circle.name);
 };
 
 test("follows the route circle while blank and preserves a draft's circle", async ({
   adminPage,
+  workspaceActors,
 }) => {
   test.setTimeout(60_000);
 
-  const firstCircle = await makeCircle({ page: adminPage });
-  const secondCircle = await makeCircle({ page: adminPage });
+  const firstCircle = await createTestCircle({
+    organizationId: workspaceActors.workspace.id,
+    ownerMemberId: workspaceActors.admin.memberId,
+  });
+  const secondCircle = await createTestCircle({
+    organizationId: workspaceActors.workspace.id,
+    ownerMemberId: workspaceActors.admin.memberId,
+  });
 
   try {
     await clearComposerDraft(adminPage);

@@ -176,6 +176,7 @@ test.describe("Circle roles", () => {
     adminPage,
     testUser,
     testUserPage,
+    workspaceActors,
   }) => {
     const { slug, deleteCircle } = await makeCircle({ page: adminPage });
 
@@ -202,7 +203,7 @@ test.describe("Circle roles", () => {
     await expectCircleMemberRole({
       page: adminPage,
       circleSlug: slug,
-      memberEmail: "brunost.john@icloud.com",
+      memberEmail: workspaceActors.admin.email,
       role: "admin",
     });
 

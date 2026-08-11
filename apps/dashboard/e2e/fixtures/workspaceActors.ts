@@ -15,6 +15,7 @@ export interface WorkspaceActor {
   name: string;
   organizationId: string;
   searchTerm: string;
+  subtitle: string;
   userId: string;
 }
 
@@ -89,6 +90,7 @@ export const createWorkspaceActors = async ({
     name: `${adminUser.firstName} ${adminUser.lastName}`,
     organizationId: workspace.id,
     searchTerm: adminUser.email,
+    subtitle: "CTO / Co-founder",
     userId: adminUser.userId,
   };
   const user = {
@@ -101,6 +103,7 @@ export const createWorkspaceActors = async ({
     name: `${memberUser.firstName} ${memberUser.lastName}`,
     organizationId: workspace.id,
     searchTerm: memberUser.email,
+    subtitle: "CEO / Co-founder",
     userId: memberUser.userId,
   };
 

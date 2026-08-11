@@ -1,20 +1,23 @@
+import type { WorkspaceActors } from "$e2e/fixtures/workspaceActors";
 import { type Browser, expect, type Page } from "@playwright/test";
 import { navigateToPerson, sendMessage, shortId, test } from "$e2e/fixtures";
 
-const FABIA_MEMBER_ID = "g3fqi8eda9sbsg1jd437idum";
-
-const withMobileDmPage = async (browser: Browser, run: (page: Page) => Promise<void>) => {
+const withMobileDmPage = async (
+  browser: Browser,
+  workspaceActors: WorkspaceActors,
+  run: (page: Page) => Promise<void>,
+) => {
   const context = await browser.newContext({
     baseURL: process.env.DASHBOARD_URL ?? "http://localhost:5177",
     hasTouch: true,
     isMobile: true,
-    storageState: "e2e/.auth/admin.json",
+    storageState: workspaceActors.adminStorageState,
     viewport: { width: 390, height: 844 },
   });
   const page = await context.newPage();
 
   try {
-    await page.goto(`/people/${FABIA_MEMBER_ID}`, { waitUntil: "load" });
+    await page.goto(`/people/${workspaceActors.user.memberId}`, { waitUntil: "load" });
     await run(page);
   } finally {
     await context.close();
@@ -22,8 +25,8 @@ const withMobileDmPage = async (browser: Browser, run: (page: Page) => Promise<v
 };
 
 test.describe("Sending messages", () => {
-  test("admin can send a message to a user", async ({ adminPage }) => {
-    await navigateToPerson({ page: adminPage, personName: "Fabia" });
+  test("admin can send a message to a user", async ({ adminPage, workspaceActors }) => {
+    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
 
     const content = `Hello from admin ${shortId()}`;
     await sendMessage({ page: adminPage, content });
@@ -31,40 +34,47 @@ test.describe("Sending messages", () => {
     await expect(adminPage.getByText(content)).toBeVisible();
   });
 
-  test("user receives a message sent by admin", async ({ adminPage, userPage }) => {
-    await navigateToPerson({ page: adminPage, personName: "Fabia" });
+  test("user receives a message sent by admin", async ({
+    adminPage,
+    userPage,
+    workspaceActors,
+  }) => {
+    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
 
     const content = `Cross-user msg ${shortId()}`;
     await sendMessage({ page: adminPage, content });
 
-    await navigateToPerson({ page: userPage, personName: "Bruno" });
+    await navigateToPerson({ page: userPage, personName: workspaceActors.admin.firstName });
 
     await expect(userPage.getByText(content)).toBeVisible();
   });
 
-  test("both users can exchange messages", async ({ adminPage, userPage }) => {
+  test("both users can exchange messages", async ({ adminPage, userPage, workspaceActors }) => {
     const adminMsg = `Admin says ${shortId()}`;
     const userMsg = `User says ${shortId()}`;
 
-    await navigateToPerson({ page: adminPage, personName: "Fabia" });
+    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
     await sendMessage({ page: adminPage, content: adminMsg });
 
-    await navigateToPerson({ page: userPage, personName: "Bruno" });
+    await navigateToPerson({ page: userPage, personName: workspaceActors.admin.firstName });
     await expect(userPage.getByText(adminMsg)).toBeVisible();
     await sendMessage({ page: userPage, content: userMsg });
 
     await expect(adminPage.getByText(userMsg)).toBeVisible();
   });
 
-  test("empty message cannot be sent", async ({ adminPage }) => {
-    await navigateToPerson({ page: adminPage, personName: "Fabia" });
+  test("empty message cannot be sent", async ({ adminPage, workspaceActors }) => {
+    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
 
     const sendButton = adminPage.getByTestId("sendMessageButton");
     await expect(sendButton).toBeDisabled();
   });
 
-  test("desktop Enter sends without inserting a new paragraph", async ({ adminPage }) => {
-    await navigateToPerson({ page: adminPage, personName: "Fabia" });
+  test("desktop Enter sends without inserting a new paragraph", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
+    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
 
     const content = `Desktop keyboard send ${shortId()}`;
     const editor = adminPage.getByRole("textbox");
@@ -82,8 +92,8 @@ test.describe("Sending messages", () => {
     await expect(adminPage.getByText(content)).toBeVisible();
   });
 
-  test("mobile sends on the first tap", async ({ browser }) => {
-    await withMobileDmPage(browser, async (page) => {
+  test("mobile sends on the first tap", async ({ browser, workspaceActors }) => {
+    await withMobileDmPage(browser, workspaceActors, async (page) => {
       const content = `Immediate mobile send ${shortId()}`;
       const editor = page.getByRole("textbox");
       const sendButton = page.getByTestId("sendMessageButton");
@@ -101,8 +111,11 @@ test.describe("Sending messages", () => {
     });
   });
 
-  test("mobile keeps the composer focused after tapping send", async ({ browser }) => {
-    await withMobileDmPage(browser, async (page) => {
+  test("mobile keeps the composer focused after tapping send", async ({
+    browser,
+    workspaceActors,
+  }) => {
+    await withMobileDmPage(browser, workspaceActors, async (page) => {
       const content = `Keep mobile focus ${shortId()}`;
       const editor = page.getByRole("textbox");
       const sendButton = page.getByTestId("sendMessageButton");
@@ -116,8 +129,11 @@ test.describe("Sending messages", () => {
     });
   });
 
-  test("mobile Enter adds a new paragraph instead of sending", async ({ browser }) => {
-    await withMobileDmPage(browser, async (page) => {
+  test("mobile Enter adds a new paragraph instead of sending", async ({
+    browser,
+    workspaceActors,
+  }) => {
+    await withMobileDmPage(browser, workspaceActors, async (page) => {
       const content = `Mobile multiline ${shortId()}`;
       const editor = page.getByRole("textbox");
       await editor.fill(content);

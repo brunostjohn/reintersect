@@ -5,10 +5,11 @@ test.describe("Batch add members to circle", () => {
   test("admin can batch add a member via the add members dialog", async ({
     adminPage,
     userPage,
+    workspaceActors,
   }) => {
     const { name, slug, deleteCircle } = await makeCircle({ page: adminPage });
 
-    await addMemberToCircle({ page: adminPage, circleSlug: slug });
+    await addMemberToCircle({ page: adminPage, circleSlug: slug, members: [workspaceActors.user] });
 
     // Verify Fabia can access the circle
     await userPage.goto(`/circles/${slug}`, { waitUntil: "load" });
@@ -19,18 +20,23 @@ test.describe("Batch add members to circle", () => {
     await deleteCircle();
   });
 
-  test("admin can add multiple members at once", async ({ adminPage, userPage }) => {
+  test("admin can add multiple members at once", async ({
+    adminPage,
+    testUser,
+    userPage,
+    workspaceActors,
+  }) => {
     const { name, slug, deleteCircle } = await makeCircle({ page: adminPage });
 
     await addMemberToCircle({
       page: adminPage,
       circleSlug: slug,
       members: [
-        { searchTerm: "Fabia", expectName: "Fabia Becaus", expectEmail: "fabia@reintersect.com" },
+        workspaceActors.user,
         {
-          searchTerm: "Austin",
-          expectName: "Austin Powers",
-          expectEmail: "austin@reintersect.com",
+          searchTerm: testUser.firstName,
+          expectName: `${testUser.firstName} ${testUser.lastName}`,
+          expectEmail: testUser.email,
         },
       ],
     });
@@ -44,10 +50,13 @@ test.describe("Batch add members to circle", () => {
     await deleteCircle();
   });
 
-  test("admin can change member role via add members dialog", async ({ adminPage }) => {
+  test("admin can change member role via add members dialog", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
     const { slug, deleteCircle } = await makeCircle({ page: adminPage });
 
-    await addMemberToCircle({ page: adminPage, circleSlug: slug });
+    await addMemberToCircle({ page: adminPage, circleSlug: slug, members: [workspaceActors.user] });
 
     // Open the add members dialog
     await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
@@ -58,7 +67,7 @@ test.describe("Batch add members to circle", () => {
     await expect(dialog).toBeVisible();
 
     // Wait for Fabia to appear, then change her role to Admin
-    await expect(dialog.getByText("Fabia Becaus")).toBeVisible({ timeout: 15_000 });
+    await expect(dialog.getByText(workspaceActors.user.name)).toBeVisible({ timeout: 15_000 });
     await dialog.getByRole("button", { name: "Member", exact: true }).click();
     await adminPage.getByRole("option", { name: "Admin" }).click();
 
@@ -70,7 +79,7 @@ test.describe("Batch add members to circle", () => {
     await expectCircleMemberRole({
       page: adminPage,
       circleSlug: slug,
-      memberEmail: "fabia@reintersect.com",
+      memberEmail: workspaceActors.user.email,
       role: "admin",
     });
 
@@ -79,10 +88,11 @@ test.describe("Batch add members to circle", () => {
 
   test("admin can remove member via add members dialog with confirmation", async ({
     adminPage,
+    workspaceActors,
   }) => {
     const { slug, deleteCircle } = await makeCircle({ page: adminPage });
 
-    await addMemberToCircle({ page: adminPage, circleSlug: slug });
+    await addMemberToCircle({ page: adminPage, circleSlug: slug, members: [workspaceActors.user] });
 
     // Open the add members dialog
     await adminPage.goto(`/circles/${slug}`, { waitUntil: "load" });
@@ -93,7 +103,7 @@ test.describe("Batch add members to circle", () => {
     await expect(dialog).toBeVisible();
 
     // Wait for Fabia to appear, then click her remove button
-    await expect(dialog.getByText("Fabia Becaus")).toBeVisible({ timeout: 15_000 });
+    await expect(dialog.getByText(workspaceActors.user.name)).toBeVisible({ timeout: 15_000 });
     await dialog.getByRole("button", { name: "Remove member" }).first().click();
 
     // Confirmation dialog should appear
@@ -106,14 +116,14 @@ test.describe("Batch add members to circle", () => {
     await expect(alertDialog).not.toBeVisible();
 
     // Fabia should no longer be in the existing members list
-    await expect(dialog.getByText("Fabia Becaus")).not.toBeVisible({ timeout: 10_000 });
+    await expect(dialog.getByText(workspaceActors.user.name)).not.toBeVisible({ timeout: 10_000 });
 
     // Close dialog and verify via settings
     await dialog.getByRole("button", { name: "Close" }).click();
 
     await adminPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
     const membersTable = adminPage.getByRole("table");
-    await expect(membersTable.getByText("fabia@reintersect.com")).not.toBeVisible();
+    await expect(membersTable.getByText(workspaceActors.user.email)).not.toBeVisible();
     await deleteCircle();
   });
 });
