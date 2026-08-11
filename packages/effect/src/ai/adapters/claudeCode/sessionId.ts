@@ -5,22 +5,6 @@ import { randomTTL } from "#ai/adapters/claudeCode/utils";
 import { RedisClientService } from "#services/index";
 import { makeRedisKeyValueStoreKey } from "#services/redisKeyValueStore";
 
-// export function getSessionID(apiKeyHash: string): string {
-//     const now = Date.now();
-//     const entry = sessionMap.get(apiKeyHash);
-//     if (entry && now - entry.lastUsed < entry.ttl) {
-//       entry.lastUsed = now;
-//       return entry.id;
-//     }
-//     // Clean up expired sessions
-//     for (const [key, val] of sessionMap) {
-//       if (now - val.lastUsed >= val.ttl) sessionMap.delete(key);
-//     }
-//     const id = crypto.randomUUID();
-//     sessionMap.set(apiKeyHash, { id, lastUsed: now, ttl: randomTTL() });
-//     return id;
-//   }
-
 const RedisSessionSchema = Schema.Struct({
   id: Schema.String,
   lastUsed: Schema.Number,
@@ -48,7 +32,7 @@ export const getSessionId = Effect.fn("claudeCode.getSessionId")(function* (apiK
 
   const id = randomUUID();
 
-  const ttl = Duration.seconds(Math.round(randomTTL()));
+  const ttl = randomTTL();
 
   yield* redis.set(
     makeRedisKeyValueStoreKey(key),

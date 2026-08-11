@@ -93,10 +93,8 @@ export function isPrefixBlock(block: any): boolean {
   return typeof block.text === "string" && block.text.includes("You are Claude Code");
 }
 
-export function randomTTL(): number {
-  return (
-    SESSION_TTL_MIN.pipe(Duration.toMillis) +
-    Math.random() *
-      (SESSION_TTL_MAX.pipe(Duration.toMillis) - SESSION_TTL_MIN.pipe(Duration.toMillis))
-  );
+export function randomTTL(): Duration.Duration {
+  const minimum = Duration.toSeconds(SESSION_TTL_MIN);
+  const maximum = Duration.toSeconds(SESSION_TTL_MAX);
+  return Duration.seconds(Math.round(minimum + Math.random() * (maximum - minimum)));
 }
