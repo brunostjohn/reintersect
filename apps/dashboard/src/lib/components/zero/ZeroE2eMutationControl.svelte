@@ -4,6 +4,7 @@
   const E2E_SERVER_MUTATIONS = "__REINTERSECT_E2E_SERVER_MUTATIONS__";
 
   interface E2eServerMutationControl {
+    hasOutstandingServerMutations: boolean;
     waitForServerMutations: (signal?: AbortSignal) => Promise<void>;
   }
 

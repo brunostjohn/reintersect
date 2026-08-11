@@ -44,6 +44,10 @@ class PendingServerMutations {
   #pending = new Set<PendingServerMutation>();
   #unobservedFailure: ServerMutationFailure | undefined;
 
+  get hasOutstanding() {
+    return this.#pending.size > 0 || this.#unobservedFailure !== undefined;
+  }
+
   track(server: Promise<MutatorResultDetails>) {
     const id = this.#nextMutationId++;
     const outcome = server.then(
@@ -222,6 +226,10 @@ export class Z<
 
   waitForServerMutations(signal?: AbortSignal) {
     return this.#pendingServerMutations.wait(signal);
+  }
+
+  get hasOutstandingServerMutations() {
+    return this.#pendingServerMutations.hasOutstanding;
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

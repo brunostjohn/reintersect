@@ -332,19 +332,15 @@ export const createCircle = async ({
         });
       },
       navigateToSettings: async ({ page, section }: NavigateToCircleSettingsOptions) => {
-        const url = `/settings/circle/${circle.slug}${section ? `/${section}` : ""}`;
+        const url = `/settings/circle/${circle.slug}/${section ?? "general"}`;
         await page.goto(url, { waitUntil: "load" });
         await expect(page).toHaveURL(url);
 
-        if (section === undefined) {
-          await expect(
-            page.getByRole("navigation", { name: `${circle.name} settings` }),
-          ).toBeVisible({ timeout: 30_000 });
-          return;
-        }
-
         await expect(
-          page.getByRole("heading", { name: CIRCLE_SETTINGS_SECTION_NAMES[section], exact: true }),
+          page.getByRole("heading", {
+            name: CIRCLE_SETTINGS_SECTION_NAMES[section ?? "general"],
+            exact: true,
+          }),
         ).toBeVisible({ timeout: 30_000 });
       },
       slug: circle.slug,

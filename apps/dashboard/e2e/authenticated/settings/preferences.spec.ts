@@ -1,5 +1,6 @@
 import { type Browser, expect, type Page } from "@playwright/test";
 import {
+  awaitServerMutations,
   conversationWith,
   createCircle,
   createPost,
@@ -164,6 +165,7 @@ test.describe("Send key behavior", () => {
         const reply = adminPage.locator('[id^="reply-"]').filter({ hasText: content });
         await expect(reply).toBeVisible();
         await expect(editor).toHaveText("");
+        await awaitServerMutations(adminPage);
       } finally {
         await post.deletePost();
       }

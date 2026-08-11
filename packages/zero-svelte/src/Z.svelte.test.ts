@@ -84,6 +84,29 @@ describe("Z server mutation settlement", () => {
     dispose();
   });
 
+  it("reports pending and unobserved server mutations", async () => {
+    const server = new Deferred<MutatorResultDetails>();
+    zeroMocks.mutate.mockReturnValue({
+      client: Promise.resolve(successfulMutation),
+      server: server.promise,
+    });
+    const { dispose, z } = makeZ();
+
+    expect(z.hasOutstandingServerMutations).toBe(false);
+
+    const mutation = z.mutate(request);
+    expect(z.hasOutstandingServerMutations).toBe(true);
+
+    server.resolve(failedMutation);
+    await mutation.server;
+    expect(z.hasOutstandingServerMutations).toBe(true);
+
+    await expect(z.waitForServerMutations()).rejects.toThrow("Server mutation failed");
+    await Promise.resolve();
+    expect(z.hasOutstandingServerMutations).toBe(false);
+    dispose();
+  });
+
   it("reports an already-settled failure to concurrent barriers", async () => {
     const server = new Deferred<MutatorResultDetails>();
     zeroMocks.mutate.mockReturnValue({

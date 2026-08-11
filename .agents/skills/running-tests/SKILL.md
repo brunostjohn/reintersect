@@ -150,6 +150,8 @@ manager and pinned dependency when a rebuild is actually required.
   the change through a second actor. Settle an in-flight mutation before a full page navigation,
   because a non-SPA load can discard its request. Do not make ordinary UI assertions wait for
   server settlement or combine the mutation barrier with a second-actor observation.
+- Fixture teardown may settle an outstanding mutation before closing an actor page and deleting its
+  resources. This prevents cleanup races; it is not completion evidence for a test.
 - For intentionally debounced forms, poll the expected durable database state after the input that
   schedules the save. This proves the server mutation started and committed without depending on a
   transient saving indicator. TanStack or direct HTTP mutations need their own stable response or

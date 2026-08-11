@@ -1,8 +1,8 @@
 import type { APIRequest, APIRequestContext } from "@playwright/test";
 
 const TEST_OTP = "111111";
-const E2E_BACKEND_URL = "http://localhost:3007";
-const E2E_DASHBOARD_URL = "http://localhost:5177";
+const E2E_BACKEND_URL = `http://127.0.0.1:${process.env.STACK_E2E_BACKEND_PORT ?? "3007"}`;
+const E2E_DASHBOARD_URL = `http://127.0.0.1:${process.env.STACK_E2E_DASHBOARD_PORT ?? "5177"}`;
 
 interface CreateAuthenticatedSessionOptions {
   apiRequest: APIRequest;

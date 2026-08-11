@@ -4,7 +4,7 @@ import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { waitForCircleSidebar } from "$e2e/fixtures/circles";
 import { createTestUser } from "$e2e/fixtures/db";
 import { test as base } from "$e2e/fixtures/extendedTest";
-import { awaitServerMutations } from "$e2e/fixtures/serverMutations";
+import { settlePendingServerMutations } from "$e2e/fixtures/serverMutations";
 import { createWorkspaceActors, type WorkspaceActors } from "$e2e/fixtures/workspaceActors";
 
 export const loginAs = async (browser: Browser, email: string): Promise<Page> => {
@@ -124,6 +124,7 @@ export const isolatedTest = test.extend<{
   adminPage: async ({ adminContext }, use) => {
     const page = await adminContext.newPage();
     await use(page);
+    await settlePendingServerMutations(page);
     await page.close();
   },
   adminHomePage: async ({ adminPage }, use) => {
@@ -134,6 +135,7 @@ export const isolatedTest = test.extend<{
   userPage: async ({ userContext }, use) => {
     const page = await userContext.newPage();
     await use(page);
+    await settlePendingServerMutations(page);
     await page.close();
   },
   userHomePage: async ({ userPage }, use) => {
@@ -144,7 +146,7 @@ export const isolatedTest = test.extend<{
   testUserPage: async ({ testUserContext }, use) => {
     const page = await testUserContext.newPage();
     await use(page);
-    if (page.url() !== "about:blank") await awaitServerMutations(page);
+    await settlePendingServerMutations(page);
     await page.close();
   },
 });

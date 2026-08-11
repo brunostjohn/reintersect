@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { awaitServerMutations } from "./serverMutations";
+import { awaitServerMutations, settlePendingServerMutations } from "./serverMutations";
 import { shortId } from "./shortId";
 import { fillEditor } from "./tiptap";
 
@@ -94,6 +94,7 @@ export const makePostThroughUI = async ({
   const postUrl = page.url();
 
   const deletePost = async () => {
+    await settlePendingServerMutations(page);
     await page.goto(`/circles/${circle}/conversation/${dbPostId}`, { waitUntil: "load" });
     await expect(page).toHaveURL(`/circles/${circle}/conversation/${dbPostId}`);
 

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 interface E2eServerMutationControl {
+  hasOutstandingServerMutations: boolean;
   waitForServerMutations: (signal?: AbortSignal) => Promise<void>;
 }
 
@@ -15,4 +16,23 @@ export const awaitServerMutations = async (page: Page) => {
 
     await control.waitForServerMutations(AbortSignal.timeout(15_000));
   });
+};
+
+export const settlePendingServerMutations = async (page: Page) => {
+  if (page.url() === "about:blank") return;
+
+  await page.waitForFunction(
+    () => (window as E2eWindow).__REINTERSECT_E2E_SERVER_MUTATIONS__ !== undefined,
+    undefined,
+    { timeout: 5000 },
+  );
+
+  const hasOutstandingMutation = await page.evaluate(() => {
+    const control = (window as E2eWindow).__REINTERSECT_E2E_SERVER_MUTATIONS__;
+    if (!control) throw new Error("E2E Zero mutation control is unavailable");
+
+    return control.hasOutstandingServerMutations;
+  });
+
+  if (hasOutstandingMutation) await awaitServerMutations(page);
 };

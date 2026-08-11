@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import {
+  awaitServerMutations,
   createCircle,
   createCircleMembership,
   createPost,
@@ -59,6 +60,7 @@ test.describe("Editing posts", () => {
     await expect(adminPage.getByTestId("postTitle").getByText(newTitle)).toBeVisible();
     await expect(adminPage.getByTestId("postContent").getByText(newContent)).toBeVisible();
     await expect(adminPage.getByText("(edited)")).toBeVisible();
+    await awaitServerMutations(adminPage);
 
     await post.deletePost();
   });
@@ -88,6 +90,7 @@ test.describe("Editing posts", () => {
     await expect(editor).not.toBeVisible();
     await expect(adminPage.getByTestId("postContent").getByText(newContent)).toBeVisible();
     await expect(adminPage.getByText("(edited)")).toBeVisible();
+    await awaitServerMutations(adminPage);
 
     await post.deletePost();
   });

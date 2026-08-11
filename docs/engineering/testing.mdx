@@ -84,6 +84,8 @@ of two contracts: call `awaitServerMutations(page)` and verify durable database 
 the change from an independent actor. Settle an in-flight mutation before a full page navigation,
 because a non-SPA load can discard its request. Do not turn routine UI assertions into
 server-settlement waits, and do not combine the mutation barrier with a second-actor observation.
+Fixture teardown only settles an outstanding mutation before it closes an actor page and deletes
+that actor's resources. It prevents cleanup races, but is not completion evidence for a test.
 For an intentionally debounced form, poll the expected durable database state after the input that
 schedules its save. This proves the server mutation started and committed without depending on a
 transient saving indicator. Use the actual response or visible outcome for non-Zero mutations.

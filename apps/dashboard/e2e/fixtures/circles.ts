@@ -144,8 +144,16 @@ interface DeleteCircleOptions {
 }
 
 export const deleteCircle = async ({ page, name, slug }: DeleteCircleOptions) => {
-  await page.goto(`/settings/circle/${slug}`, { waitUntil: "load" });
+  await page.goto(`/circles/${slug}`, { waitUntil: "load" });
+  await expect(page.locator("#team-wrapper").getByText(name, { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole("button", { name: "More circle actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit circle" }).click();
   await expect(page).toHaveURL(`/settings/circle/${slug}`);
+  await expect(page.getByRole("navigation", { name: `${name} settings` })).toBeVisible({
+    timeout: 30_000,
+  });
 
   const deleteCircleButton = page.getByRole("button", { name: "Delete circle…" });
   await expect(deleteCircleButton).toBeVisible({ timeout: 30_000 });
