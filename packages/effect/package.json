@@ -76,6 +76,7 @@
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/node": "catalog:",
     "@standard-schema/spec": "catalog:",
+    "@testcontainers/redis": "catalog:",
     "@types/pg": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
