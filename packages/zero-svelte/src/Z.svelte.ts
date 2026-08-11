@@ -25,6 +25,42 @@ import { createSvelteViewFactory, type SvelteView } from "./viewFactory.svelte";
 export const VIEW_KEEPALIVE_MS = 60_000;
 export const MAX_DETACHED_VIEWS = 32;
 
+type ServerMutationOutcome =
+  | { readonly type: "result"; readonly result: MutatorResultDetails }
+  | { readonly type: "rejection"; readonly error: unknown };
+
+class PendingServerMutations {
+  #failure: unknown;
+  #pending = new Set<Promise<ServerMutationOutcome>>();
+
+  track(server: Promise<MutatorResultDetails>) {
+    const pending = server.then(
+      (result) => {
+        if (result.type === "error") this.#failure ??= result;
+        return { type: "result", result } as const;
+      },
+      (error: unknown) => {
+        this.#failure ??= error;
+        return { type: "rejection", error } as const;
+      },
+    );
+
+    this.#pending.add(pending);
+    void pending.finally(() => this.#pending.delete(pending));
+  }
+
+  async wait() {
+    while (this.#pending.size > 0) {
+      await Promise.all([...this.#pending]);
+    }
+
+    const failure = this.#failure;
+    this.#failure = undefined;
+
+    if (failure !== undefined) throw new Error("Server mutation failed", { cause: failure });
+  }
+}
+
 export class Z<
   TSchema extends Schema & {
     readonly enableLegacyQueries: false;
@@ -61,6 +97,7 @@ export class Z<
       serverTime: number | null;
     }
   >();
+  #pendingServerMutations = new PendingServerMutations();
 
   get __views() {
     return this.#views;
@@ -124,13 +161,20 @@ export class Z<
     return this.#zero?.query;
   }
 
+  waitForServerMutations() {
+    return this.#pendingServerMutations.wait();
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   mutate(mr: MutateRequest<any, TSchema, C, any>) {
-    if (!this.#zero)
-      return {
+    if (!this.#zero) {
+      const result = {
         server: Promise.resolve({} as MutatorResultDetails),
         client: Promise.resolve({} as MutatorResultDetails),
       };
+      this.#pendingServerMutations.track(result.server);
+      return result;
+    }
 
     if (dev) {
       const hashery = new Hashery();
@@ -168,6 +212,7 @@ export class Z<
         return data;
       });
 
+      this.#pendingServerMutations.track(newServer);
       return { server: newServer, client: newClient };
     }
 
@@ -187,10 +232,14 @@ export class Z<
         },
       };
 
-      return { server: Promise.resolve(deets), client: Promise.resolve(deets) };
+      const result = { server: Promise.resolve(deets), client: Promise.resolve(deets) };
+      this.#pendingServerMutations.track(result.server);
+      return result;
     }
 
-    return this.#zero.mutate(mr);
+    const result = this.#zero.mutate(mr);
+    this.#pendingServerMutations.track(result.server);
+    return result;
   }
 
   get clientID(): string | undefined {

@@ -2,7 +2,7 @@
   import { Badge, Button, Separator, Table, Tabs } from "@reintersect/ui";
   import { createQuery } from "@tanstack/svelte-query";
   import { PersistedState } from "runed";
-  import { useZero } from "$lib/components/zero/useZero";
+  import { useZero } from "$lib/components/zero";
   import MutatorDetails from "$lib/devtools/MutatorDetails.svelte";
   import ViewDetails from "$lib/devtools/ViewDetails.svelte";
 

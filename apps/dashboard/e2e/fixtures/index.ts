@@ -10,6 +10,7 @@ export * from "./messages";
 export * from "./onboarding";
 export * from "./postReaction";
 export * from "./posts";
+export * from "./serverMutations";
 export * from "./settings";
 export * from "./shortId";
 export * from "./svelteLocator";

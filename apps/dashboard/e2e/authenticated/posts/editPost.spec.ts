@@ -1,12 +1,13 @@
 import { expect, type Page } from "@playwright/test";
 import {
+  awaitServerMutations,
   createTestCircle,
   createTestCircleMembership,
   createTestPost,
-  isolatedTest as test,
   openPost,
   shortId,
   type TestCircle,
+  isolatedTest as test,
 } from "$e2e/fixtures";
 
 interface CreateEditablePostOptions {
@@ -231,6 +232,7 @@ test.describe("Editing posts", () => {
 
     await editor.getByRole("button", { name: "Save" }).click();
     await expect(adminPage.getByTestId("postContent").getByText(newContent)).toBeVisible();
+    await awaitServerMutations(adminPage);
 
     const postUrl = adminPage.url();
     await userPage.goto(postUrl, { waitUntil: "load" });

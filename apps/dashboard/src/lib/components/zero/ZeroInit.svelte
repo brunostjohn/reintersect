@@ -6,6 +6,7 @@
   import { ZeroProvider } from "$lib/components/zero";
   import { ZERO_URL } from "$lib/constants";
   import { dev } from "$lib/utils";
+  import ZeroE2eMutationControl from "./ZeroE2eMutationControl.svelte";
   import ZeroWakeListener from "./ZeroWakeListener.svelte";
 
   interface Props
@@ -36,6 +37,9 @@
 </script>
 
 <ZeroProvider options={zeroOpts}>
+  {#if import.meta.env.VITE_PLAYWRIGHT}
+    <ZeroE2eMutationControl />
+  {/if}
   <ZeroWakeListener />
   {@render children?.()}
 </ZeroProvider>

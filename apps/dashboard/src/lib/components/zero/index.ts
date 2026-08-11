@@ -1,5 +1,5 @@
 export {
-  useZero as useZeroGeneric,
+  useZero,
   useZeroMutation,
   useZeroQuery,
   Z,
@@ -17,5 +17,4 @@ export {
   ZeroVirtualizerStore,
   ZeroWindowVirtualizer,
 } from "@reintersect/zero-virtual-svelte";
-export * from "./useZero";
 export { default as ZeroInit } from "./ZeroInit.svelte";
