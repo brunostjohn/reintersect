@@ -58,8 +58,10 @@ test.describe("Circle roles", () => {
       memberEmail: testUser.email,
     });
 
+    await expect(
+      testUserPage.getByTestId("circleButton").filter({ hasText: circle.name }),
+    ).toBeVisible({ timeout: 30_000 });
     await testUserPage.goto(circle.url, { waitUntil: "load" });
-    await testUserPage.reload({ waitUntil: "load" });
     await expect(testUserPage).toHaveURL(circle.url);
 
     const team = testUserPage.locator("#team-wrapper");
@@ -94,8 +96,10 @@ test.describe("Circle roles", () => {
       memberEmail: testUser.email,
     });
 
+    await expect(
+      testUserPage.getByTestId("circleButton").filter({ hasText: circle.name }),
+    ).toBeVisible({ timeout: 30_000 });
     await testUserPage.goto(circle.url, { waitUntil: "load" });
-    await testUserPage.reload({ waitUntil: "load" });
     await expect(testUserPage).toHaveURL(circle.url);
 
     const team = testUserPage.locator("#team-wrapper");
