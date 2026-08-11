@@ -1,11 +1,11 @@
 import { expect } from "@playwright/test";
 import {
-  addMemberToCircle,
+  awaitServerMutations,
+  createCircle,
   getCircleSidebarBadge,
-  makeCircleThroughUI,
   makePostThroughUI,
   subscribeToCircle,
-  seededTest as test,
+  test,
   waitForCircleSidebarItem,
 } from "$e2e/fixtures";
 
@@ -13,60 +13,61 @@ test.describe("Notification auto-read", () => {
   test("direct navigation marks only matching circle notifications read", async ({
     adminPage,
     userPage,
+    workspaceActors,
   }) => {
     test.setTimeout(90_000);
 
-    const {
-      slug: circleSlug,
-      name: circleName,
-      deleteCircle,
-    } = await makeCircleThroughUI({
-      page: adminPage,
+    const circle = await createCircle({
+      members: [{ memberId: workspaceActors.user.memberId }],
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
     });
 
-    await addMemberToCircle({ page: adminPage, circleSlug });
-    await userPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
-    await subscribeToCircle({ page: userPage, slug: circleSlug });
+    await circle.navigateTo({ page: userPage });
+    await subscribeToCircle({ page: userPage, slug: circle.slug });
+    await awaitServerMutations(userPage);
 
-    const { deletePost, postUrl } = await makePostThroughUI({
+    const { postUrl } = await makePostThroughUI({
       page: adminPage,
-      circle: circleSlug,
+      circle: circle.slug,
       postTitle: "Auto-read notification test",
       postContent: "This post should stay unread until the conversation opens",
     });
+    await awaitServerMutations(adminPage);
 
     try {
       const postPath = new URL(postUrl).pathname;
 
       await userPage.goto("/", { waitUntil: "load" });
-      await waitForCircleSidebarItem(userPage, circleName);
+      await waitForCircleSidebarItem(userPage, circle.name);
 
-      await expect(getCircleSidebarBadge(userPage, circleName)).toHaveText("1", {
+      await expect(getCircleSidebarBadge(userPage, circle.name)).toHaveText("1", {
         timeout: 30_000,
       });
 
-      await userPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
-      await waitForCircleSidebarItem(userPage, circleName);
+      await userPage.goto(`/circles/${circle.slug}`, { waitUntil: "load" });
+      await waitForCircleSidebarItem(userPage, circle.name);
 
-      await expect(getCircleSidebarBadge(userPage, circleName)).toHaveText("1", {
+      await expect(getCircleSidebarBadge(userPage, circle.name)).toHaveText("1", {
         timeout: 30_000,
       });
 
       await userPage.goto(postPath, { waitUntil: "load" });
-      await expect(userPage).toHaveURL(new RegExp(`/circles/${circleSlug}/conversation/.+`));
-      await waitForCircleSidebarItem(userPage, circleName);
-      await expect(getCircleSidebarBadge(userPage, circleName)).not.toBeVisible({
+      await expect(userPage).toHaveURL(new RegExp(`/circles/${circle.slug}/conversation/.+`));
+      await waitForCircleSidebarItem(userPage, circle.name);
+      await expect(getCircleSidebarBadge(userPage, circle.name)).not.toBeVisible({
         timeout: 30_000,
       });
+      await awaitServerMutations(userPage);
 
       await userPage.goto("/", { waitUntil: "load" });
-      await waitForCircleSidebarItem(userPage, circleName);
-      await expect(getCircleSidebarBadge(userPage, circleName)).not.toBeVisible({
+      await waitForCircleSidebarItem(userPage, circle.name);
+      await expect(getCircleSidebarBadge(userPage, circle.name)).not.toBeVisible({
         timeout: 30_000,
       });
     } finally {
-      await deletePost();
-      await deleteCircle();
+      await awaitServerMutations(adminPage);
+      await circle.deleteCircle();
     }
   });
 });

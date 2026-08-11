@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
 import {
   awaitServerMutations,
+  createCircle,
+  deleteCircle as deleteCircleThroughUI,
   fillCreateCircleDialogFields,
   makeCircleThroughUI,
   openCreateCircleDialog,
@@ -65,22 +67,33 @@ test.describe("Creating circles", () => {
     await deleteCircle();
   });
 
-  test("admin can delete a circle and recreate it with the same slug", async ({ adminPage }) => {
+  test("admin can delete a circle and recreate it with the same slug", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
     const explicitSlug = `e2e-recreate-${shortId()}`;
-
-    const { slug, deleteCircle } = await makeCircleThroughUI({ page: adminPage, explicitSlug });
-
-    await deleteCircle();
-
-    const { slug: recreatedSlug, deleteCircle: deleteRecreatedCircle } = await makeCircleThroughUI({
-      page: adminPage,
-      explicitSlug,
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+      slug: explicitSlug,
     });
 
-    expect(recreatedSlug).toBe(slug);
-    await expect(adminPage).toHaveURL(`/circles/${recreatedSlug}`);
+    try {
+      await deleteCircleThroughUI({ page: adminPage, name: circle.name, slug: circle.slug });
+      await awaitServerMutations(adminPage);
 
-    await deleteRecreatedCircle();
+      const recreatedCircle = await makeCircleThroughUI({ page: adminPage, explicitSlug });
+
+      try {
+        expect(recreatedCircle.slug).toBe(circle.slug);
+        await expect(adminPage).toHaveURL(`/circles/${recreatedCircle.slug}`);
+      } finally {
+        await recreatedCircle.deleteCircle();
+        await awaitServerMutations(adminPage);
+      }
+    } finally {
+      await circle.deleteCircle();
+    }
   });
 
   test("cannot submit with an empty name", async ({ adminPage }) => {

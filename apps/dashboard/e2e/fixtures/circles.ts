@@ -1,6 +1,7 @@
 import type { TeamVisibility } from "@reintersect/database";
 import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { awaitServerMutations } from "$e2e/fixtures/serverMutations";
 import { shortId } from "$e2e/fixtures/shortId";
 
 const CREATE_CIRCLE_EMOJI_CHOICES = [
@@ -228,10 +229,11 @@ export const subscribeToCircle = async ({ page, slug }: SubscribeToCircleOptions
 
   await expect(subscribeButton.or(unsubscribeButton)).toBeVisible({ timeout: 10_000 });
 
-  if (await subscribeButton.isVisible()) await subscribeButton.click();
-
-  // Wait for Zero to sync
-  await page.waitForTimeout(1000);
+  if (await subscribeButton.isVisible()) {
+    await subscribeButton.click();
+    await expect(unsubscribeButton).toBeVisible();
+    await awaitServerMutations(page);
+  }
 };
 
 interface UnsubscribeFromCircleOptions {
