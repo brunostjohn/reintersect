@@ -1,8 +1,13 @@
 import { expect, type Page } from "@playwright/test";
-import { deleteCircle, makeCircleThroughUI, shortId, seededTest as test } from "$e2e/fixtures";
+import { BRUNO_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
+import {
+  createCircle,
+  seededTest,
+  shortId,
+  type TestCircle,
+  isolatedTest as test,
+} from "$e2e/fixtures";
 
-const BRUNO_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb2";
-const FABIA_MEMBER_ID = "g3fqi8eda9sbsg1jd437idum";
 const FABIA_SEARCH_AVATAR_URL = "https://placehold.co/64x64.png";
 
 interface MockMemberHit {
@@ -37,19 +42,31 @@ const mockMentionMembers = async (page: Page, members: MockMemberHit[]) =>
   );
 
 test.describe("Composer TipTap menus", () => {
-  let circle = "";
-  let circleName = "";
+  let circle: TestCircle;
+  let adminMemberId = "";
+  let userMemberId = "";
+  let adminName = "";
+  let userName = "";
+  let adminSubtitle = "";
+  let userSubtitle = "";
 
-  test.beforeAll(async ({ adminPage }) => {
-    ({ slug: circle, name: circleName } = await makeCircleThroughUI({ page: adminPage }));
+  test.beforeAll(async ({ workspaceActors }) => {
+    adminMemberId = workspaceActors.admin.memberId;
+    userMemberId = workspaceActors.user.memberId;
+    adminName = workspaceActors.admin.name;
+    userName = workspaceActors.user.name;
+    adminSubtitle = workspaceActors.admin.subtitle;
+    userSubtitle = workspaceActors.user.subtitle;
+    circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: adminMemberId,
+    });
   });
 
-  test.afterAll(async ({ adminPage }) => {
-    await deleteCircle({ page: adminPage, name: circleName, slug: circle });
-  });
+  test.afterAll(() => circle.deleteCircle());
 
   test.beforeEach(async ({ adminPage }) => {
-    await adminPage.goto(`/circles/${circle}`, { waitUntil: "load" });
+    await circle.navigateTo({ page: adminPage });
     await adminPage.evaluate(() => {
       for (const key of Object.keys(localStorage)) {
         if (key.startsWith("drafts::")) {
@@ -168,12 +185,12 @@ test.describe("Composer TipTap menus", () => {
     adminPage,
   }) => {
     await mockMentionMembers(adminPage, [
-      { id: BRUNO_MEMBER_ID, name: "Bruno St John", subtitle: "CTO / Co-founder" },
+      { id: adminMemberId, name: adminName, subtitle: adminSubtitle },
       {
-        id: FABIA_MEMBER_ID,
-        name: "Fabia Becaus",
+        id: userMemberId,
+        name: userName,
         avatar: FABIA_SEARCH_AVATAR_URL,
-        subtitle: "CEO / Co-founder",
+        subtitle: userSubtitle,
       },
     ]);
     await adminPage.getByTestId("circleComposerButton").click();
@@ -182,30 +199,30 @@ test.describe("Composer TipTap menus", () => {
     await textbox.pressSequentially("@fa");
 
     const suggestions = adminPage.getByLabel("Mention suggestions");
-    await expect(suggestions.locator(`[data-mention-id="${BRUNO_MEMBER_ID}"]`)).toHaveCount(0);
-    const fabiaSuggestion = suggestions.locator(`[data-mention-id="${FABIA_MEMBER_ID}"]`);
-    await expect(fabiaSuggestion.getByText("Fabia Becaus", { exact: true })).toBeVisible();
-    await expect(fabiaSuggestion.locator('img[alt="Fabia Becaus"]')).toHaveAttribute(
+    await expect(suggestions.locator(`[data-mention-id="${adminMemberId}"]`)).toHaveCount(0);
+    const userSuggestion = suggestions.locator(`[data-mention-id="${userMemberId}"]`);
+    await expect(userSuggestion.getByText(userName, { exact: true })).toBeVisible();
+    await expect(userSuggestion.locator(`img[alt="${userName}"]`)).toHaveAttribute(
       "src",
       FABIA_SEARCH_AVATAR_URL,
     );
     await adminPage.keyboard.press("Enter");
 
-    const mention = adminPage.getByRole("button", { name: "Person mention: Fabia Becaus" });
+    const mention = adminPage.getByRole("button", { name: `Person mention: ${userName}` });
     await expect(mention).toBeVisible();
     const clockStart = new Date("2030-01-01T00:00:00Z");
     await adminPage.clock.install({ time: clockStart });
     await adminPage.clock.pauseAt(new Date(clockStart.getTime() + 60_000));
     await mention.hover();
-    const details = adminPage.getByRole("dialog", { name: "Fabia Becaus mention details" });
+    const details = adminPage.getByRole("dialog", { name: `${userName} mention details` });
     await adminPage.clock.fastForward(699);
     await expect(details).not.toBeVisible();
     await adminPage.clock.fastForward(1);
     await expect(details).toBeVisible();
-    await expect(details.getByText("Fabia Becaus", { exact: true })).toBeVisible();
+    await expect(details.getByText(userName, { exact: true })).toBeVisible();
     await adminPage.clock.resume();
     await mention.click();
-    await expect(adminPage).toHaveURL(`/people/${FABIA_MEMBER_ID}`);
+    await expect(adminPage).toHaveURL(`/people/${userMemberId}`);
   });
 
   test("mention suggestions can escape the desktop dialog without clipping", async ({
@@ -292,32 +309,32 @@ test.describe("Composer TipTap menus", () => {
     await expect(list).toBeVisible();
   });
 
-  test("mention clicks navigate from touch", async ({ browser }) => {
+  test("mention clicks navigate from touch", async ({ browser, workspaceActors }) => {
     const context = await browser.newContext({
       baseURL: process.env.DASHBOARD_URL ?? "http://localhost:5177",
       hasTouch: true,
       isMobile: true,
-      storageState: "e2e/.auth/admin.json",
+      storageState: workspaceActors.adminStorageState,
       viewport: { width: 390, height: 844 },
     });
     const page = await context.newPage();
     try {
-      await mockMentionMembers(page, [{ id: FABIA_MEMBER_ID, name: "Fabia Becaus" }]);
-      await page.goto(`/circles/${circle}`, { waitUntil: "load" });
+      await mockMentionMembers(page, [{ id: userMemberId, name: userName }]);
+      await circle.navigateTo({ page });
       await page.getByTestId("circleComposerButtonMobile").click();
       const textbox = page.getByTestId("contentEditor").getByRole("textbox");
       await textbox.click();
       await textbox.pressSequentially("@fabia");
       await expect(
-        page.getByLabel("Mention suggestions").getByText("Fabia Becaus", { exact: true }),
+        page.getByLabel("Mention suggestions").getByText(userName, { exact: true }),
       ).toBeVisible();
       await page.keyboard.press("Enter");
 
-      const mention = page.getByRole("button", { name: "Person mention: Fabia Becaus" });
+      const mention = page.getByRole("button", { name: `Person mention: ${userName}` });
       const box = await mention.boundingBox();
       if (!box) throw new Error("Mention chip has no touch target");
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-      await expect(page).toHaveURL(`/people/${FABIA_MEMBER_ID}`);
+      await expect(page).toHaveURL(`/people/${userMemberId}`);
     } finally {
       await context.close();
     }
@@ -454,7 +471,7 @@ test.describe("Composer TipTap menus", () => {
   });
 
   test("post titles do not activate mention suggestions", async ({ adminPage }) => {
-    await mockMentionMembers(adminPage, [{ id: FABIA_MEMBER_ID, name: "Fabia Becaus" }]);
+    await mockMentionMembers(adminPage, [{ id: userMemberId, name: userName }]);
     await adminPage.getByTestId("circleComposerButton").click();
     const title = adminPage.getByTestId("titleEditor").getByRole("textbox");
     await title.click();
@@ -494,17 +511,6 @@ test.describe("Composer TipTap menus", () => {
     await expect(postButton).toBeEnabled();
     await expect(dialog).toBeVisible();
     await expect(adminPage).toHaveURL(originalUrl);
-  });
-
-  test("seeded posts are searchable through Meilisearch", async ({ adminPage }) => {
-    await adminPage.getByTestId("circleComposerButton").click();
-    const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
-    await textbox.click();
-    await textbox.pressSequentially("@patterns");
-
-    await expect(
-      adminPage.getByText("Patterns from the first ten onboarding calls", { exact: true }),
-    ).toBeVisible();
   });
 
   test("bubble menu appears for selected text and handles formatting", async ({ adminPage }) => {
@@ -552,4 +558,25 @@ test.describe("Composer TipTap menus", () => {
     await adminPage.keyboard.press("ArrowRight");
     await expect(toolbar.getByRole("button", { name: "Italic" })).toBeFocused();
   });
+});
+
+seededTest("seeded posts are searchable through Meilisearch", async ({ adminPage }) => {
+  const circle = await createCircle({
+    organizationId: REINTERSECT_ORG_ID,
+    ownerMemberId: BRUNO_MEMBER_ID,
+  });
+
+  try {
+    await circle.navigateTo({ page: adminPage });
+    await adminPage.getByTestId("circleComposerButton").click();
+    const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
+    await textbox.click();
+    await textbox.pressSequentially("@patterns");
+
+    await expect(
+      adminPage.getByText("Patterns from the first ten onboarding calls", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await circle.deleteCircle();
+  }
 });
