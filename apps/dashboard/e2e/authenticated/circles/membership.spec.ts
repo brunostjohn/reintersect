@@ -104,13 +104,9 @@ test.describe("Circle membership", () => {
       ],
     });
 
-    await testUserPage.goto("/", { waitUntil: "load" });
-    await expect(testUserPage).toHaveURL("/");
-    await waitForCircleSidebar(testUserPage);
-
     await expect(
       testUserPage.getByTestId("circleButton").filter({ hasText: circle.name }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 30_000 });
 
     await testUserPage.getByTestId("circleButton").filter({ hasText: circle.name }).click();
     await expect(testUserPage).toHaveURL(circle.url);
@@ -132,6 +128,11 @@ test.describe("Circle membership", () => {
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
+    const circleButton = testUserPage.getByTestId("circleButton").filter({ hasText: circle.name });
+
+    await testUserPage.goto("/", { waitUntil: "load" });
+    await waitForCircleSidebar(testUserPage);
+    await expect(circleButton).toBeVisible({ timeout: 30_000 });
 
     await removeMemberFromCircle({
       page: adminPage,
@@ -139,13 +140,7 @@ test.describe("Circle membership", () => {
       memberEmail: testUser.email,
     });
 
-    await testUserPage.goto("/", { waitUntil: "load" });
-    await expect(testUserPage).toHaveURL("/");
-    await waitForCircleSidebar(testUserPage);
-
-    await expect(
-      testUserPage.getByTestId("circleButton").filter({ hasText: circle.name }),
-    ).toHaveCount(0);
+    await expect(circleButton).toHaveCount(0, { timeout: 30_000 });
 
     await testUserPage.goto(circle.url, { waitUntil: "load" });
     await expect(

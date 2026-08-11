@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import {
+  awaitServerMutations,
   fillCreateCircleDialogFields,
   makeCircleThroughUI,
   openCreateCircleDialog,
@@ -43,6 +44,7 @@ test.describe("Creating circles", () => {
       page: adminPage,
       explicitSlug,
     });
+    await awaitServerMutations(adminPage);
 
     await openCreateCircleDialog(adminPage);
 
