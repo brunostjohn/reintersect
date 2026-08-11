@@ -63,6 +63,13 @@ Auth setup and local development both sign in to seeded accounts with OTP `11111
 `docs/reference/test-accounts.mdx` for the seeded emails; it is the source of truth. These are
 internal development identifiers, not secrets.
 
+The seeded `test` fixture remains the compatibility default. New multi-user or permission
+journeys should opt into `isolatedTest`: it creates one small workspace with distinct actors per
+worker and obtains each storage state through Better Auth's normal OTP API. Do not repeat the UI
+login flow in every test. Direct setup helpers return an idempotent cleanup function; retain it at
+the resource's owning scope, and rely on a deleted circle or post only for children known to
+cascade with it.
+
 Before running:
 
 1. Inspect `apps/dashboard/playwright.config.ts` and its setup/teardown files.
@@ -121,6 +128,12 @@ manager and pinned dependency when a rebuild is actually required.
 - Prefer existing E2E fixtures and their cleanup functions.
 - Use unique identifiers for resources created by parallel tests.
 - Never use arbitrary sleeps; wait on the relevant UI, URL, job, or durable state.
+- Prefer direct target navigation after direct fixture setup. `openPost` waits for the target
+  resource itself, so it does not require a sidebar round-trip merely to warm Zero.
+- Keep optimistic UI assertions immediate. When a test must prove its own mutation reached the
+  server, call `awaitServerMutations(page)` after that assertion. For a consequential
+  collaboration or permission journey, then prove the durable result or observe it through a
+  second actor. Do not make ordinary UI assertions wait for server settlement.
 - The dashboard service worker can obscure raw request observation. Prefer the established fixture
   helpers or visible state when the network event is not a stable assertion boundary.
 - Avoid clipboard-content assertions in headless browsers; assert resulting UI or durable state.

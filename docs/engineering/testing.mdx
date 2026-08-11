@@ -44,11 +44,28 @@ between runs, and concurrent worktrees do not share ports, Compose projects, or 
 
 Auth setup logs in admin and user accounts with OTP `111111` and stores auth state under `apps/dashboard/e2e/.auth`.
 
+For ordinary local E2E coverage, run `pnpm --filter @reintersect/dashboard e2e:chrome`. It runs
+the same Chromium projects used by dev CI.
+
 ## E2E fixtures
 
 Import from `$e2e/fixtures`. Helpers create and clean up circles, posts, reactions, messages, members, uploads, onboarding state, workspace settings, and users.
 
-Use cleanup-returning helpers and call cleanup at the end of tests.
+Use cleanup-returning helpers and call cleanup at the owning test or worker scope. A direct circle
+or post helper returns its target URL and an idempotent delete function; direct navigation helpers
+such as `openPost` wait for the resource on its target page instead of using sidebar navigation as
+a synchronization proxy. A deleted circle or post can clean up database children that cascade from
+it, but do not infer cleanup of unrelated external resources.
+
+The seeded `test` fixture remains the default for existing specs. New multi-user, permissions, and
+real-time journeys should use `isolatedTest`, which creates a small per-worker workspace and
+distinct actors with normal Better Auth sessions. It avoids repeated manual login flows and keeps
+newly-created data out of the shared seeded workspace.
+
+For mutation behavior, first assert the optimistic UI result. When the behavior requires proof
+that the server mutator completed, call `awaitServerMutations(page)`. Then use a durable assertion
+or a second actor to verify the collaboration or authorization outcome. Do not turn routine UI
+assertions into server-settlement waits.
 
 Common helpers include `makeCircle`, `makePost`, `makeComment`, `makeThreadReply`, `makePostReaction`, `makeCommentReaction`, `sendMessage`, `navigateToPerson`, `addMemberToCircle`, `removeMemberFromCircle`, `setCircleMemberRole`, `createTestUser`, `createTestWorkspace`, `inviteMemberToWorkspace`, `uploadAndCropImage`, and `fillEditor`.
 
