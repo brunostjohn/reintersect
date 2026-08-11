@@ -8,8 +8,8 @@ import {
 } from "$e2e/fixtures/settings";
 
 test.describe("Settings — Workspace Members", () => {
-  test("admin can see the members table", async ({ adminHomePage: page }) => {
-    const { closeSettings } = await openWorkspaceMembers(page);
+  test("admin can see the members table", async ({ adminPage: page }) => {
+    await openWorkspaceMembers(page);
 
     const table = page.getByRole("table");
     await expect(table).toBeVisible();
@@ -19,12 +19,10 @@ test.describe("Settings — Workspace Members", () => {
 
     const rows = table.locator("tbody tr");
     await expect(rows.first()).toBeVisible();
-
-    await closeSettings();
   });
 
-  test("admin can search members by name", async ({ adminHomePage: page, workspaceActors }) => {
-    const { closeSettings } = await openWorkspaceMembers(page);
+  test("admin can search members by name", async ({ adminPage: page, workspaceActors }) => {
+    await openWorkspaceMembers(page);
 
     const table = page.getByRole("table");
     const rows = table.locator("tbody tr");
@@ -40,45 +38,37 @@ test.describe("Settings — Workspace Members", () => {
 
     await searchInput.fill("");
     await expect(rows).toHaveCount(initialRowCount);
-
-    await closeSettings();
   });
 
   test("admin can change a member's role and the member sees the change", async ({
-    adminHomePage,
-    userHomePage,
+    adminPage,
+    userPage,
     workspaceActors,
   }) => {
-    const { closeSettings } = await openWorkspaceMembers(adminHomePage);
+    await openWorkspaceMembers(adminPage);
 
     await setWorkspaceMemberRole({
-      page: adminHomePage,
+      page: adminPage,
       memberText: workspaceActors.user.email,
       role: "admin",
     });
 
-    await closeSettings();
+    await userPage.goto("/settings", { waitUntil: "load" });
+    await expect(userPage).toHaveURL("/settings");
 
-    await userHomePage.goto("/settings", { waitUntil: "load" });
-    await expect(userHomePage).toHaveURL("/settings");
-
-    await expect(userHomePage.getByRole("link", { name: "General", exact: true })).toBeVisible();
-    await expect(userHomePage.getByRole("link", { name: "Members", exact: true })).toBeVisible();
-    await expect(userHomePage.getByRole("link", { name: "Billing", exact: true })).toBeVisible();
-
-    const { closeSettings: closeSettings2 } = await openWorkspaceMembers(adminHomePage);
+    await expect(userPage.getByRole("link", { name: "General", exact: true })).toBeVisible();
+    await expect(userPage.getByRole("link", { name: "Members", exact: true })).toBeVisible();
+    await expect(userPage.getByRole("link", { name: "Billing", exact: true })).toBeVisible();
 
     await setWorkspaceMemberRole({
-      page: adminHomePage,
+      page: adminPage,
       memberText: workspaceActors.user.email,
       role: "member",
     });
-
-    await closeSettings2();
   });
 
-  test("admin cannot change their own role", async ({ adminHomePage: page, workspaceActors }) => {
-    const { closeSettings } = await openWorkspaceMembers(page);
+  test("admin cannot change their own role", async ({ adminPage: page, workspaceActors }) => {
+    await openWorkspaceMembers(page);
 
     await filterMembers(page, workspaceActors.admin.email);
     const ownRow = findMemberRow(page, "You");
@@ -87,12 +77,10 @@ test.describe("Settings — Workspace Members", () => {
     const roleCell = ownRow.getByRole("cell").nth(2);
     const roleTrigger = roleCell.locator("button").first();
     await expect(roleTrigger).toBeDisabled();
-
-    await closeSettings();
   });
 
-  test("admin cannot remove themselves", async ({ adminHomePage: page, workspaceActors }) => {
-    const { closeSettings } = await openWorkspaceMembers(page);
+  test("admin cannot remove themselves", async ({ adminPage: page, workspaceActors }) => {
+    await openWorkspaceMembers(page);
 
     await filterMembers(page, workspaceActors.admin.email);
     const ownRow = findMemberRow(page, "You");
@@ -100,11 +88,9 @@ test.describe("Settings — Workspace Members", () => {
 
     const actionsButton = ownRow.getByRole("button", { name: "Open menu" });
     await expect(actionsButton).toBeDisabled();
-
-    await closeSettings();
   });
 
-  test("non-admin cannot access workspace admin settings", async ({ userHomePage: page }) => {
+  test("non-admin cannot access workspace admin settings", async ({ userPage: page }) => {
     await page.goto("/settings", { waitUntil: "load" });
     await expect(page).toHaveURL("/settings");
 

@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { findInviteRow, openWorkspaceInvites, shortId, test } from "$e2e/fixtures";
+import { findInviteRow, isolatedTest, openWorkspaceInvites, shortId } from "$e2e/fixtures";
+
+const test = isolatedTest;
 
 const cancelInvite = async (page: Page, email: string) => {
   const row = findInviteRow(page, email);
@@ -31,7 +33,7 @@ test.describe("Settings — Workspace Invites", () => {
   }) => {
     const email = `invite-${shortId()}@reintersect.com`;
 
-    const { closeSettings } = await openWorkspaceInvites(page);
+    await openWorkspaceInvites(page);
 
     await page.getByRole("button", { name: "Invite member" }).click();
     await page.getByLabel("Emails").fill(email);
@@ -44,14 +46,12 @@ test.describe("Settings — Workspace Invites", () => {
     await expect(invitesLink).toContainText(/[1-9]\d*/);
 
     await cancelInvite(page, email);
-
-    await closeSettings();
   });
 
   test("admin can invite by pressing enter in the email field", async ({ adminPage: page }) => {
     const email = `invite-${shortId()}@reintersect.com`;
 
-    const { closeSettings } = await openWorkspaceInvites(page);
+    await openWorkspaceInvites(page);
 
     await page.getByRole("button", { name: "Invite member" }).click();
     await page.getByLabel("Emails").fill(email);
@@ -61,13 +61,12 @@ test.describe("Settings — Workspace Invites", () => {
     await expect(row).toBeVisible();
 
     await cancelInvite(page, email);
-    await closeSettings();
   });
 
   test("admin can invite multiple people at once", async ({ adminPage: page }) => {
     const emails = [`invite-${shortId()}@reintersect.com`, `invite-${shortId()}@reintersect.com`];
 
-    const { closeSettings } = await openWorkspaceInvites(page);
+    await openWorkspaceInvites(page);
 
     await page.getByRole("button", { name: "Invite member" }).click();
     const emailInput = page.getByLabel("Emails");
@@ -89,8 +88,6 @@ test.describe("Settings — Workspace Invites", () => {
     for (const email of emails) {
       await cancelInvite(page, email);
     }
-
-    await closeSettings();
   });
 
   test("invite form shows validation errors for staged emails", async ({
@@ -99,7 +96,7 @@ test.describe("Settings — Workspace Invites", () => {
   }) => {
     const pendingEmail = `invite-${shortId()}@reintersect.com`;
 
-    const { closeSettings } = await openWorkspaceInvites(page);
+    await openWorkspaceInvites(page);
 
     await page.getByRole("button", { name: "Invite member" }).click();
     const emailInput = page.getByLabel("Emails");
@@ -130,6 +127,5 @@ test.describe("Settings — Workspace Invites", () => {
     await page.getByRole("button", { name: "Close" }).click();
 
     await cancelInvite(page, pendingEmail);
-    await closeSettings();
   });
 });

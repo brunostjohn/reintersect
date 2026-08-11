@@ -1,13 +1,14 @@
 import { type Browser, expect, type Page } from "@playwright/test";
 import {
+  conversationWith,
   createCircle,
   createPost,
   fillEditor,
-  navigateToPerson,
+  isolatedTest,
   shortId,
-  test,
-  waitForCircleSidebar,
 } from "$e2e/fixtures";
+
+const test = isolatedTest;
 
 const MOD_ENTER_LABEL = /(?:⌘|Ctrl) Enter/;
 
@@ -64,10 +65,10 @@ test.describe("Preferences settings page", () => {
     await expect(adminPage.locator("html")).not.toHaveClass(/dark/);
   });
 
-  test("mod+comma opens settings from the app", async ({ adminPage }) => {
-    await adminPage.keyboard.press("ControlOrMeta+Comma");
+  test("keyboard navigation opens settings from the app", async ({ adminHomePage }) => {
+    await adminHomePage.keyboard.press("ControlOrMeta+Comma");
 
-    await expect(adminPage).toHaveURL("/settings");
+    await expect(adminHomePage).toHaveURL("/settings");
   });
 });
 
@@ -77,7 +78,9 @@ test.describe("Send key behavior", () => {
     workspaceActors,
   }) => {
     await setSendKey(adminPage, "Send messages with", MOD_ENTER_LABEL);
-    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: adminPage,
+    });
 
     const content = `Mod enter mode ${shortId()}`;
     const editor = adminPage.getByRole("textbox");
@@ -96,7 +99,9 @@ test.describe("Send key behavior", () => {
     adminPage,
     workspaceActors,
   }) => {
-    await navigateToPerson({ page: adminPage, personName: workspaceActors.user.firstName });
+    await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+      page: adminPage,
+    });
 
     const content = `Enter mode flip ${shortId()}`;
     const editor = adminPage.getByRole("textbox");
@@ -116,9 +121,6 @@ test.describe("Send key behavior", () => {
     workspaceActors,
   }) => {
     await setSendKey(adminPage, "Send replies with", "Enter");
-
-    await adminPage.goto("/", { waitUntil: "load" });
-    await waitForCircleSidebar(adminPage);
 
     const circle = await createCircle({
       organizationId: workspaceActors.workspace.id,

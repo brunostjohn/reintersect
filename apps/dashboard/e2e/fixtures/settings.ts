@@ -118,13 +118,6 @@ export const openWorkspaceMembers = async (page: Page) => {
 
   await expect(page.getByText("Fetching members...")).not.toBeVisible();
   await expect(page.getByRole("table")).toBeVisible();
-
-  return {
-    closeSettings: async () => {
-      await page.getByRole("button", { name: "Back to app" }).click();
-      await expect(page).toHaveURL("/");
-    },
-  };
 };
 
 /** Finds a member row in the workspace members table by matching text. */
@@ -138,13 +131,6 @@ export const openWorkspaceInvites = async (page: Page) => {
 
   await expect(page.getByText("Fetching invites...")).not.toBeVisible();
   await expect(page.getByRole("table")).toBeVisible();
-
-  return {
-    closeSettings: async () => {
-      await page.getByRole("button", { name: "Back to app" }).click();
-      await expect(page).toHaveURL("/");
-    },
-  };
 };
 
 /** Finds an invitation row in the workspace invites table by email. */
