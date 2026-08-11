@@ -1,30 +1,50 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
-  addMemberToCircle,
-  deleteCircle,
-  makeCircle,
-  makePost,
+  createTestCircle,
+  createTestCircleMembership,
+  createTestPost,
+  isolatedTest as test,
+  openPost,
   shortId,
-  test,
+  type TestCircle,
 } from "$e2e/fixtures";
 
+interface CreateEditablePostOptions {
+  page: Page;
+  postContent: string;
+  postTitle: string;
+}
+
 test.describe("Editing posts", () => {
-  let circle = "";
-  let circleName = "";
+  let circle: TestCircle;
+  let ownerMemberId = "";
 
-  test.beforeAll(async ({ adminPage }) => {
-    ({ slug: circle, name: circleName } = await makeCircle({ page: adminPage }));
-    await addMemberToCircle({ page: adminPage, circleSlug: circle });
+  test.beforeAll(async ({ workspaceActors }) => {
+    circle = await createTestCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
+    ownerMemberId = workspaceActors.admin.memberId;
+    await createTestCircleMembership({ circle, memberId: workspaceActors.user.memberId });
   });
 
-  test.afterAll(async ({ adminPage }) => {
-    await deleteCircle({ page: adminPage, name: circleName, slug: circle });
-  });
+  test.afterAll(() => circle.deleteCircle());
+
+  const makePost = async ({ page, postContent, postTitle }: CreateEditablePostOptions) => {
+    const post = await createTestPost({
+      authorMemberId: ownerMemberId,
+      circle,
+      content: postContent,
+      title: postTitle,
+    });
+    await openPost({ page, post });
+
+    return { deletePost: post.deletePost };
+  };
 
   test("post owner can edit title and content", async ({ adminPage }) => {
     const { deletePost } = await makePost({
       page: adminPage,
-      circle,
       postTitle: "Editable Post",
       postContent: "Original content",
     });
@@ -63,7 +83,6 @@ test.describe("Editing posts", () => {
   test("Mod+Enter saves the edit", async ({ adminPage }) => {
     const { deletePost } = await makePost({
       page: adminPage,
-      circle,
       postTitle: "Hotkey Save",
       postContent: "Will be saved with hotkey",
     });
@@ -92,7 +111,6 @@ test.describe("Editing posts", () => {
     const originalContent = "Should not change";
     const { deletePost } = await makePost({
       page: adminPage,
-      circle,
       postTitle: "Cancel Edit",
       postContent: originalContent,
     });
@@ -121,7 +139,6 @@ test.describe("Editing posts", () => {
     const originalContent = "Keep this content";
     const { deletePost } = await makePost({
       page: adminPage,
-      circle,
       postTitle: "Cancel Button",
       postContent: originalContent,
     });
@@ -141,7 +158,6 @@ test.describe("Editing posts", () => {
   test("non-owner does not see edit option", async ({ adminPage, userPage }) => {
     const { deletePost } = await makePost({
       page: adminPage,
-      circle,
       postTitle: "Not Editable",
       postContent: "By other users",
     });
@@ -163,7 +179,6 @@ test.describe("Editing posts", () => {
   }) => {
     const { deletePost } = await makePost({
       page: adminPage,
-      circle,
       postTitle: "Persist Edit",
       postContent: "Original persisted",
     });
@@ -199,7 +214,6 @@ test.describe("Editing posts", () => {
   test("edited post is visible to other users", async ({ adminPage, userPage }) => {
     const { deletePost } = await makePost({
       page: adminPage,
-      circle,
       postTitle: "Cross User Edit",
       postContent: "Original text",
     });

@@ -67,6 +67,24 @@ const deleteTestWorkspace = Effect.fn("deleteTestWorkspace")(function* (organiza
     .pipe(Effect.retry({ while: isDeadlock, schedule: CONTENDED_DELETE_RETRY }));
 });
 
+const deleteTestCircle = Effect.fn("deleteTestCircle")(function* (id: string) {
+  const db = yield* PrismaService;
+
+  yield* db.team.deleteMany({ where: { id } });
+});
+
+const deleteTestPost = Effect.fn("deleteTestPost")(function* (id: string) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPost.deleteMany({ where: { id } });
+});
+
+const deleteTestCircleMembership = Effect.fn("deleteTestCircleMembership")(function* (id: string) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMember.deleteMany({ where: { id } });
+});
+
 interface CreateTestUserOptions {
   email: string;
   firstName: string;
@@ -162,6 +180,119 @@ export const createTestWorkspace = async ({
       name: org.name,
       slug: org.slug,
       deleteWorkspace: () => deleteTestWorkspace(org.id).pipe(TestRuntime.runPromise),
+    };
+  }).pipe(TestRuntime.runPromise);
+
+export interface TestCircle {
+  deleteCircle: () => Promise<void>;
+  id: string;
+  name: string;
+  slug: string;
+  url: string;
+}
+
+interface CreateTestCircleOptions {
+  name?: string;
+  organizationId: string;
+  ownerMemberId: string;
+  slug?: string;
+}
+
+export const createTestCircle = async ({
+  name = `E2E Circle ${shortId()}`,
+  organizationId,
+  ownerMemberId,
+  slug = `e2e-circle-${shortId()}`,
+}: CreateTestCircleOptions): Promise<TestCircle> =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const circle = yield* db.team.create({
+      data: {
+        emoji: "🧪",
+        id: createId(),
+        name,
+        orgId: organizationId,
+        slug,
+        teamMembers: { create: { memberId: ownerMemberId, role: "owner" } },
+        visibility: "private",
+      },
+    });
+
+    return {
+      deleteCircle: () => deleteTestCircle(circle.id).pipe(TestRuntime.runPromise),
+      id: circle.id,
+      name: circle.name,
+      slug: circle.slug,
+      url: `/circles/${circle.slug}`,
+    };
+  }).pipe(TestRuntime.runPromise);
+
+interface CreateTestCircleMembershipOptions {
+  circle: Pick<TestCircle, "id">;
+  memberId: string;
+  role?: "admin" | "member";
+}
+
+export const createTestCircleMembership = async ({
+  circle,
+  memberId,
+  role = "member",
+}: CreateTestCircleMembershipOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const membership = yield* db.teamMember.create({
+      data: { id: createId(), memberId, role, teamId: circle.id },
+    });
+
+    return {
+      deleteMembership: () =>
+        deleteTestCircleMembership(membership.id).pipe(TestRuntime.runPromise),
+      id: membership.id,
+    };
+  }).pipe(TestRuntime.runPromise);
+
+export interface TestPost {
+  deletePost: () => Promise<void>;
+  id: string;
+  title: string;
+  url: string;
+}
+
+interface CreateTestPostOptions {
+  authorMemberId: string;
+  circle: Pick<TestCircle, "id" | "slug">;
+  content?: string;
+  title?: string;
+}
+
+const textDocument = (text: string) => ({
+  content: [{ content: [{ text, type: "text" }], type: "paragraph" }],
+  type: "doc",
+});
+
+export const createTestPost = async ({
+  authorMemberId,
+  circle,
+  content = `E2E post content ${shortId()}`,
+  title = `E2E Post ${shortId()}`,
+}: CreateTestPostOptions): Promise<TestPost> =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const post = yield* db.teamMessageBoardPost.create({
+      data: {
+        authorId: authorMemberId,
+        content: textDocument(content),
+        id: createId(),
+        teamId: circle.id,
+        title: textDocument(title),
+      },
+    });
+
+    return {
+      deletePost: () => deleteTestPost(post.id).pipe(TestRuntime.runPromise),
+      id: post.id,
+      title,
+      url: `/circles/${circle.slug}/conversation/${post.id}`,
     };
   }).pipe(TestRuntime.runPromise);
 

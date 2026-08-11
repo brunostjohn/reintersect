@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import type { TestPost } from "./db";
 import { shortId } from "./shortId";
 import { fillEditor } from "./tiptap";
 
@@ -15,6 +16,19 @@ interface DeleteCurrentPostOptions {
   circle: string;
   title?: string;
 }
+
+interface OpenPostOptions {
+  page: Page;
+  post: TestPost;
+}
+
+export const openPost = async ({ page, post }: OpenPostOptions) => {
+  await page.goto(post.url, { waitUntil: "load" });
+  await expect(page).toHaveURL(post.url);
+  await expect(page.getByTestId("postTitle").getByText(post.title)).toBeVisible({
+    timeout: 30_000,
+  });
+};
 
 export const deleteCurrentPost = async ({ page, circle, title }: DeleteCurrentPostOptions) => {
   const moreOptionsButton = page.getByRole("button", { name: "More options", exact: true });
