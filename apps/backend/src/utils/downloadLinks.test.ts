@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
-import { Clock, Duration, Effect, Option } from "effect";
+import { RedisContainerTestLayer, runRedisCommand } from "@reintersect/effect/test";
+import { Duration, Effect, Option } from "effect";
 import {
   createDownloadShareId,
   DOWNLOAD_LINK_EXPIRY,
@@ -9,7 +9,7 @@ import {
   storeDownloadLink,
 } from "#utils/downloadLinks";
 
-const TestLayer = RedisTestLayer;
+const TestLayer = RedisContainerTestLayer;
 
 describe("createDownloadShareId", () => {
   it("should create opaque, unique share ids", () => {
@@ -52,21 +52,14 @@ describe("storeDownloadLink / loadDownloadLink", () => {
     "should set the link expiry on the redis key",
     Effect.fn(function* () {
       const shareId = createDownloadShareId();
-      const before = yield* Clock.currentTimeMillis;
 
       yield* storeDownloadLink(shareId, entry);
 
-      const redis = yield* RedisTest;
-      const store = yield* redis.getStore;
-      const stored = store.get(downloadLinkKey(shareId));
+      const ttl = yield* runRedisCommand((redis) => redis.pttl(downloadLinkKey(shareId)));
+      const expectedTtl = Duration.toMillis(DOWNLOAD_LINK_EXPIRY);
 
-      expect(stored?.expireAt).toBeDefined();
-      expect(stored?.expireAt).toBeGreaterThanOrEqual(
-        before + Duration.toMillis(DOWNLOAD_LINK_EXPIRY),
-      );
-      expect(stored?.expireAt).toBeLessThanOrEqual(
-        (yield* Clock.currentTimeMillis) + Duration.toMillis(DOWNLOAD_LINK_EXPIRY),
-      );
+      expect(ttl).toBeGreaterThanOrEqual(expectedTtl - 2000);
+      expect(ttl).toBeLessThanOrEqual(expectedTtl);
     }, Effect.provide(TestLayer)),
   );
 });

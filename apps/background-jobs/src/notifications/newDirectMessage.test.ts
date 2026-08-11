@@ -11,8 +11,9 @@ import {
 } from "@reintersect/effect/schema";
 import { RedisClientService as RedisClient } from "@reintersect/effect/services";
 import {
-  RedisTest,
-  RedisTestLayer,
+  observeRedisPublications,
+  RedisContainerTestLayer,
+  runRedisCommand,
   S3TestLayer,
   WebPushTest,
   WebPushTestLayer,
@@ -21,6 +22,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Layer, Schema } from "effect";
 import { parse } from "superjson";
 import { vi } from "vitest";
+import { notificationKey } from "#lib/notifications/util";
 import { NewDirectMessageNotification } from "#notifications/newDirectMessage";
 
 const SENDER_ID = "sender-1";
@@ -94,7 +96,7 @@ const makePrismaLayer = ({
   } as never);
 
 const NotificationTestLayer = (prismaLayer: Layer.Layer<PrismaService>) =>
-  Layer.mergeAll(prismaLayer, RedisTestLayer, S3TestLayer, WebPushTestLayer);
+  Layer.mergeAll(prismaLayer, RedisContainerTestLayer, S3TestLayer, WebPushTestLayer);
 
 const addViewingPresence = Effect.fn("test.addViewingPresence")(function* (
   memberId: string,
@@ -122,13 +124,15 @@ describe("NewDirectMessageNotification recipients", () => {
     } as never);
 
     return Effect.gen(function* () {
-      const redis = yield* RedisTest;
-
-      yield* notification.run({ messageId: "inactive-message" }, { actorId: SENDER_ID });
-      yield* notification.run({ messageId: "self-message" }, { actorId: SENDER_ID });
+      const { publications } = yield* observeRedisPublications({
+        operation: Effect.gen(function* () {
+          yield* notification.run({ messageId: "inactive-message" }, { actorId: SENDER_ID });
+          yield* notification.run({ messageId: "self-message" }, { actorId: SENDER_ID });
+        }),
+      });
 
       expect(findFirst).toHaveBeenCalledTimes(2);
-      expect(yield* redis.getPublished).toStrictEqual([]);
+      expect(publications).toStrictEqual([]);
     }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
   });
 
@@ -139,12 +143,12 @@ describe("NewDirectMessageNotification recipients", () => {
     } as never);
 
     return Effect.gen(function* () {
-      const redis = yield* RedisTest;
-
-      yield* notification.run({ messageId: MESSAGE_ID }, {});
+      const { publications } = yield* observeRedisPublications({
+        operation: notification.run({ messageId: MESSAGE_ID }, {}),
+      });
 
       expect(findFirst).not.toHaveBeenCalled();
-      expect(yield* redis.getPublished).toStrictEqual([]);
+      expect(publications).toStrictEqual([]);
     }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
   });
 });
@@ -159,16 +163,17 @@ describe("NewDirectMessageNotification transient delivery", () => {
     });
 
     return Effect.gen(function* () {
-      const redis = yield* RedisTest;
       const webPush = yield* WebPushTest;
 
-      yield* notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID });
+      const { publications } = yield* observeRedisPublications({
+        operation: notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID }),
+      });
 
       expect(createManyAndReturn).not.toHaveBeenCalled();
-      const published = yield* redis.getPublished;
-      expect(published).toHaveLength(1);
+      expect(publications).toHaveLength(1);
+      expect(publications[0]?.channel).toBe(notificationKey(RECIPIENT_ID));
       const delivery = Schema.decodeUnknownSync(NotificationDeliverySchema)(
-        parse(published[0]?.message ?? ""),
+        parse(publications[0]?.message ?? ""),
       );
       expect(delivery.organizationId).toBe("organization-1");
       const expectedBody = `Hello Fabia ${longTail}`.slice(0, 220);
@@ -211,13 +216,14 @@ describe("NewDirectMessageNotification transient delivery", () => {
     return Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       yield* addViewingPresence(RECIPIENT_ID, now);
-      const redis = yield* RedisTest;
       const webPush = yield* WebPushTest;
 
-      yield* notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID });
+      const { publications } = yield* observeRedisPublications({
+        operation: notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID }),
+      });
 
       expect(createManyAndReturn).not.toHaveBeenCalled();
-      expect(yield* redis.getPublished).toStrictEqual([]);
+      expect(publications).toStrictEqual([]);
       expect(yield* webPush.getSentNotifications).toStrictEqual([]);
     }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
   });
@@ -228,12 +234,15 @@ describe("NewDirectMessageNotification transient delivery", () => {
     return Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       yield* addViewingPresence(SENDER_ID, now);
-      const redis = yield* RedisTest;
       const webPush = yield* WebPushTest;
 
-      yield* notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID });
+      const { publications } = yield* observeRedisPublications({
+        operation: notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID }),
+      });
 
-      expect(yield* redis.getPublished).toHaveLength(1);
+      expect(publications).toStrictEqual([
+        expect.objectContaining({ channel: notificationKey(RECIPIENT_ID) }),
+      ]);
       expect(yield* webPush.getSentNotifications).toHaveLength(1);
     }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
   });
@@ -245,15 +254,20 @@ describe("NewDirectMessageNotification transient delivery", () => {
       const now = yield* Clock.currentTimeMillis;
       const staleScore = now - Duration.toMillis(REALTIME_ACTIVITY_VIEWING_TTL) - 1;
       yield* addViewingPresence(RECIPIENT_ID, staleScore);
-      const redis = yield* RedisTest;
       const webPush = yield* WebPushTest;
 
-      yield* notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID });
+      const { publications } = yield* observeRedisPublications({
+        operation: notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID }),
+      });
 
-      expect(yield* redis.getPublished).toHaveLength(1);
+      expect(publications).toStrictEqual([
+        expect.objectContaining({ channel: notificationKey(RECIPIENT_ID) }),
+      ]);
       expect(yield* webPush.getSentNotifications).toHaveLength(1);
       expect(
-        (yield* redis.getZsets).get(messageViewingRedisKey(SENDER_ID, RECIPIENT_ID))?.size,
+        yield* runRedisCommand((redis) =>
+          redis.zcard(messageViewingRedisKey(SENDER_ID, RECIPIENT_ID)),
+        ),
       ).toBe(0);
     }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
   });

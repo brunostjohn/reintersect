@@ -1,9 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
-import { RedisTest, RedisTestLayer, WebPushTestLayer } from "@reintersect/effect/test";
+import {
+  observeRedisPublications,
+  RedisContainerTestLayer,
+  runRedisCommand,
+  WebPushTestLayer,
+} from "@reintersect/effect/test";
 import { Duration, Effect, Exit, Layer, Schema } from "effect";
 import { vi } from "vitest";
+import { notificationKey } from "#lib/notifications/util";
 import { PostReplyNotification } from "#notifications/postReply";
 import { PostSubReplyNotification } from "#notifications/postSubReply";
 import { createDigestedNotification } from "./createDigestedNotification";
@@ -122,7 +128,6 @@ describe("createDigestedNotification", () => {
 
     return Effect.gen(function* () {
       const redis = yield* RedisClientService;
-      const redisTest = yield* RedisTest;
 
       const pipeline = redis.getConnection.pipeline();
       pipeline.set(claimKey, Date.now(), "NX");
@@ -132,18 +137,27 @@ describe("createDigestedNotification", () => {
       const firstAttempt = yield* runDigest(payload).pipe(Effect.exit);
 
       expect(Exit.isFailure(firstAttempt)).toBe(true);
-      expect((yield* redisTest.getStore).has(claimKey)).toBe(true);
-      expect((yield* redisTest.getLists).get(eventsKey)).toEqual(["event-3", "event-2"]);
+      expect(yield* runRedisCommand((client) => client.exists(claimKey))).toBe(1);
+      expect(yield* runRedisCommand((client) => client.lrange(eventsKey, 0, -1))).toEqual([
+        "event-3",
+        "event-2",
+      ]);
       expect(prisma.notifications).toHaveLength(0);
 
-      yield* runDigest(payload);
+      const { publications } = yield* observeRedisPublications({
+        operation: runDigest(payload),
+      });
 
       expect(seenEventIds).toEqual([["event-2"], ["event-2"]]);
-      expect((yield* redisTest.getStore).has(claimKey)).toBe(false);
-      expect((yield* redisTest.getLists).has(eventsKey)).toBe(false);
+      expect(yield* runRedisCommand((client) => client.exists(claimKey))).toBe(0);
+      expect(yield* runRedisCommand((client) => client.exists(eventsKey))).toBe(0);
       expect(prisma.notifications).toHaveLength(1);
-      expect(yield* redisTest.getPublished).toHaveLength(1);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prisma.layer)));
+      expect(publications).toStrictEqual([
+        expect.objectContaining({ channel: notificationKey(memberId) }),
+      ]);
+    }).pipe(
+      Effect.provide(Layer.mergeAll(RedisContainerTestLayer, WebPushTestLayer, prisma.layer)),
+    );
   });
 
   it.effect("treats a deleted top-level digest as empty", () => {
@@ -178,21 +192,22 @@ describe("createDigestedNotification", () => {
 
     return Effect.gen(function* () {
       const redis = yield* RedisClientService;
-      const redisTest = yield* RedisTest;
 
       const pipeline = redis.getConnection.pipeline();
       pipeline.set(claimKey, Date.now(), "NX");
       pipeline.lpush(eventsKey, "deleted-reply");
       yield* tryPipeline(async () => await pipeline.exec(), pipeline);
 
-      yield* runDigest;
+      const { publications } = yield* observeRedisPublications({
+        operation: runDigest,
+      });
 
       expect(findMany).toHaveBeenCalledTimes(2);
       expect(findUnique).toHaveBeenCalledOnce();
-      expect((yield* redisTest.getStore).has(claimKey)).toBe(false);
-      expect((yield* redisTest.getLists).has(eventsKey)).toBe(false);
-      expect(yield* redisTest.getPublished).toHaveLength(0);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prismaLayer)));
+      expect(yield* runRedisCommand((client) => client.exists(claimKey))).toBe(0);
+      expect(yield* runRedisCommand((client) => client.exists(eventsKey))).toBe(0);
+      expect(publications).toStrictEqual([]);
+    }).pipe(Effect.provide(Layer.mergeAll(RedisContainerTestLayer, WebPushTestLayer, prismaLayer)));
   });
 
   it.effect("treats a cascade-deleted subreply digest as empty", () => {
@@ -232,20 +247,21 @@ describe("createDigestedNotification", () => {
 
     return Effect.gen(function* () {
       const redis = yield* RedisClientService;
-      const redisTest = yield* RedisTest;
 
       const pipeline = redis.getConnection.pipeline();
       pipeline.set(claimKey, Date.now(), "NX");
       pipeline.lpush(eventsKey, "deleted-subreply");
       yield* tryPipeline(async () => await pipeline.exec(), pipeline);
 
-      yield* runDigest;
+      const { publications } = yield* observeRedisPublications({
+        operation: runDigest,
+      });
 
       expect(findMany).toHaveBeenCalledTimes(2);
       expect(findFirst).toHaveBeenCalledOnce();
-      expect((yield* redisTest.getStore).has(claimKey)).toBe(false);
-      expect((yield* redisTest.getLists).has(eventsKey)).toBe(false);
-      expect(yield* redisTest.getPublished).toHaveLength(0);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prismaLayer)));
+      expect(yield* runRedisCommand((client) => client.exists(claimKey))).toBe(0);
+      expect(yield* runRedisCommand((client) => client.exists(eventsKey))).toBe(0);
+      expect(publications).toStrictEqual([]);
+    }).pipe(Effect.provide(Layer.mergeAll(RedisContainerTestLayer, WebPushTestLayer, prismaLayer)));
   });
 });

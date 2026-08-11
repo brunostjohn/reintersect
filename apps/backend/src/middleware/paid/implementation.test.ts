@@ -4,7 +4,7 @@ import type { OrgMiddlewareImpl } from "#middleware/org/implementation";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { RedisClientService, RedisKeyValueStoreLayer } from "@reintersect/effect/services";
-import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
+import { RedisContainerTestLayer } from "@reintersect/effect/test";
 import { Duration, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { getPaidCacheExpiry, PaidMiddlewareImpl } from "#middleware/paid/implementation";
@@ -63,8 +63,8 @@ const secondMember = {
 };
 
 const TestLayer = Layer.mergeAll(
-  RedisTestLayer,
-  RedisKeyValueStoreLayer.pipe(Layer.provide(RedisTestLayer)),
+  RedisContainerTestLayer,
+  RedisKeyValueStoreLayer.pipe(Layer.provide(RedisContainerTestLayer)),
 );
 
 const createDb = (executeSubscriptionLookup: ReturnType<typeof vi.fn>) =>
@@ -126,7 +126,7 @@ describe("PaidMiddlewareImpl", () => {
       const db = createDb(executeSubscriptionLookup);
       const redis = yield* RedisClientService;
       const kv = yield* KeyValueStore.KeyValueStore;
-      const redisTest = yield* RedisTest;
+
       let currentSession = session;
       let currentUser = user;
       let currentMember = member;
@@ -149,9 +149,10 @@ describe("PaidMiddlewareImpl", () => {
       currentUser = secondUser;
       currentMember = secondMember;
       const second = yield* paidMiddleware();
-      const redisStore = yield* redisTest.getStore;
-      const cachedValue = redisStore.get(cacheKey)?.value;
-      const cached = typeof cachedValue === "string" ? JSON.parse(cachedValue) : null;
+      const cachedValue = yield* redis.get(cacheKey);
+      const legacyCached = yield* redis.has(`reintersect::{paid}::${org.id}`);
+      const unscopedCached = yield* redis.has(`reintersect::paid::${org.id}`);
+      const cached = cachedValue === null ? null : JSON.parse(cachedValue);
 
       expect(first.org.id).toBe(org.id);
       expect(first.user.id).toBe(user.id);
@@ -160,9 +161,9 @@ describe("PaidMiddlewareImpl", () => {
       expect(second.user.id).toBe(secondUser.id);
       expect(second.member.id).toBe(secondMember.id);
       expect(executeSubscriptionLookup).toHaveBeenCalledTimes(1);
-      expect(redisStore.has(cacheKey)).toBe(true);
-      expect(redisStore.has(`reintersect::{paid}::${org.id}`)).toBe(false);
-      expect(redisStore.has(`reintersect::paid::${org.id}`)).toBe(false);
+      expect(yield* redis.has(cacheKey)).toBe(true);
+      expect(legacyCached).toBe(false);
+      expect(unscopedCached).toBe(false);
       expect(typeof cachedValue).toBe("string");
       expect(cached).toStrictEqual({ paid: true });
     }, Effect.provide(TestLayer)),

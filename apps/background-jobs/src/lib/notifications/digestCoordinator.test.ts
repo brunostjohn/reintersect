@@ -1,7 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { RedisTest, RedisTestLayer, WebPushTestLayer } from "@reintersect/effect/test";
+import {
+  observeRedisPublications,
+  RedisContainerTestLayer,
+  runRedisCommand,
+  WebPushTestLayer,
+} from "@reintersect/effect/test";
 import { Duration, Effect, Exit, Layer, Option } from "effect";
+import { notificationKey } from "#lib/notifications/util";
 import { AddBulkError, NotificationsOnWorker } from "#services/index";
 import {
   coordinateDigestEvent,
@@ -138,7 +144,9 @@ describe("coordinateDigestEvent", () => {
       expect(scheduledJobs[0]?.opts.delay).toBe(300_000);
       expect(prisma.notifications.size).toBe(1);
     }).pipe(
-      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+      Effect.provide(
+        Layer.mergeAll(RedisContainerTestLayer, WebPushTestLayer, queueLayer, prisma.layer),
+      ),
     );
   });
 
@@ -158,14 +166,17 @@ describe("coordinateDigestEvent", () => {
         ...makeCoordinatorOptions("member-1", "new-post-reply", "post-1", "reply-1"),
         createFirst: Effect.fail("first notification failed"),
       }).pipe(Effect.exit);
-      const redisTest = yield* RedisTest;
 
       expect(Exit.isFailure(result)).toBe(true);
-      expect((yield* redisTest.getStore).has(digestClaimKey(scope, "member-1"))).toBe(false);
+      expect(
+        yield* runRedisCommand((redis) => redis.exists(digestClaimKey(scope, "member-1"))),
+      ).toBe(0);
       expect(scheduledJobs).toHaveLength(0);
       expect(prisma.notifications.size).toBe(0);
     }).pipe(
-      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+      Effect.provide(
+        Layer.mergeAll(RedisContainerTestLayer, WebPushTestLayer, queueLayer, prisma.layer),
+      ),
     );
   });
 
@@ -182,16 +193,17 @@ describe("coordinateDigestEvent", () => {
 
     return Effect.gen(function* () {
       const result = yield* coordinateDigestEvent(options).pipe(Effect.exit);
-      const redisTest = yield* RedisTest;
 
       expect(Exit.isFailure(result)).toBe(true);
-      expect((yield* redisTest.getStore).has(digestClaimKey(options.scope, "member-1"))).toBe(
-        false,
-      );
+      expect(
+        yield* runRedisCommand((redis) => redis.exists(digestClaimKey(options.scope, "member-1"))),
+      ).toBe(0);
       expect(scheduledJobs).toHaveLength(0);
       expect(prisma.notifications.size).toBe(0);
     }).pipe(
-      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+      Effect.provide(
+        Layer.mergeAll(RedisContainerTestLayer, WebPushTestLayer, queueLayer, prisma.layer),
+      ),
     );
   });
 
@@ -208,22 +220,27 @@ describe("coordinateDigestEvent", () => {
     const options = makeCoordinatorOptions("member-1", "new-post-reply", "post-1", "reply-1");
 
     return Effect.gen(function* () {
-      const redisTest = yield* RedisTest;
-      const firstAttempt = yield* coordinateDigestEvent(options);
+      const { publications, result: firstAttempt } = yield* observeRedisPublications({
+        operation: coordinateDigestEvent(options),
+      });
 
+      expect(publications).toStrictEqual([
+        expect.objectContaining({ channel: notificationKey("member-1") }),
+      ]);
       expect(firstAttempt.membersStartingDigest).toEqual(["member-1"]);
-      expect((yield* redisTest.getStore).has(digestClaimKey(options.scope, "member-1"))).toBe(
-        false,
-      );
+      expect(
+        yield* runRedisCommand((redis) => redis.exists(digestClaimKey(options.scope, "member-1"))),
+      ).toBe(0);
       expect(prisma.notifications.size).toBe(1);
-      expect(yield* redisTest.getPublished).toHaveLength(1);
 
       const secondAttempt = yield* coordinateDigestEvent(options);
       expect(secondAttempt.membersStartingDigest).toEqual(["member-1"]);
       expect(schedulingAttempts).toBe(2);
       expect(prisma.notifications.size).toBe(2);
     }).pipe(
-      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+      Effect.provide(
+        Layer.mergeAll(RedisContainerTestLayer, WebPushTestLayer, queueLayer, prisma.layer),
+      ),
     );
   });
 
@@ -264,7 +281,9 @@ describe("coordinateDigestEvent", () => {
         digestRecipientScopeId(makeDigestScope("new-post-subreply", "post-1"), "member-1"),
       );
     }).pipe(
-      Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, queueLayer, prisma.layer)),
+      Effect.provide(
+        Layer.mergeAll(RedisContainerTestLayer, WebPushTestLayer, queueLayer, prisma.layer),
+      ),
     );
   });
 });

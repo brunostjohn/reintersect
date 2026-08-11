@@ -18,7 +18,10 @@ export default defineConfig({
     isolate: true,
     watch: false,
 
-    globalSetup: resolve(__dirname, "../../packages/zero/src/__test__/dbSetup.ts"),
+    globalSetup: [
+      resolve(__dirname, "../../packages/zero/src/__test__/dbSetup.ts"),
+      resolve(__dirname, "../../packages/effect/src/testFixtures/redis/globalSetup.ts"),
+    ],
 
     // Add the types file to be loaded automatically
     typecheck: {
@@ -26,7 +29,7 @@ export default defineConfig({
     },
 
     testTimeout: isCI ? 60_000 : 15_000,
-    hookTimeout: 10_000,
+    hookTimeout: 120_000,
 
     include: ["src/**/*.{test,spec}.{js,ts,jsx,tsx}"],
     exclude: [

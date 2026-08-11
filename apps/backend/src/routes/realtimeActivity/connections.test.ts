@@ -5,7 +5,7 @@ import {
   memberFocusedRedisKey,
   messageViewingRedisKey,
 } from "@reintersect/effect/schema";
-import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
+import { RedisContainerTestLayer, runRedisCommand } from "@reintersect/effect/test";
 import { type Context, Effect, Layer, Mailbox, Option } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
@@ -30,7 +30,7 @@ const accessCacheStub = Layer.succeed(RealtimeActivityAccessCache, {
 const brokerStub = { detach: () => Effect.void };
 
 const RegistryTestLayer = Layer.merge(
-  RealtimeActivityService.Default.pipe(Layer.provideMerge(RedisTestLayer)),
+  RealtimeActivityService.Default.pipe(Layer.provideMerge(RedisContainerTestLayer)),
   accessCacheStub,
 );
 
@@ -70,7 +70,6 @@ describe("realtime activity connection registry", () => {
     Effect.gen(function* () {
       const registry = yield* makeConnectionRegistry(brokerStub);
       const activity = yield* RealtimeActivityService;
-      const redis = yield* RedisTest;
       const state = yield* registerConnection(registry, 1, aliceSession);
 
       state.activeTyping = { scopeKey: activityScopeKey(postScope, "alice"), scope: postScope };
@@ -90,8 +89,12 @@ describe("realtime activity connection registry", () => {
       expect(state.viewingDmMemberId).toBeNull();
       expect(yield* activity.typingSnapshot(postScope, "bob")).toStrictEqual([]);
       expect(yield* activity.viewingSnapshot(POST_ID, "bob")).toStrictEqual([]);
-      expect((yield* redis.getZsets).get(messageViewingRedisKey("alice", "bob"))?.size).toBe(0);
-      expect((yield* redis.getZsets).get(memberFocusedRedisKey("alice"))?.size).toBe(0);
+      expect(
+        yield* runRedisCommand((redis) => redis.zcard(messageViewingRedisKey("alice", "bob"))),
+      ).toBe(0);
+      expect(yield* runRedisCommand((redis) => redis.zcard(memberFocusedRedisKey("alice")))).toBe(
+        0,
+      );
       expect(registry.get(1, aliceSession)).toStrictEqual(Option.none());
     }).pipe(Effect.provide(RegistryTestLayer)),
   );

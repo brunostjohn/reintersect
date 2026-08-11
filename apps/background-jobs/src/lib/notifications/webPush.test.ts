@@ -7,8 +7,13 @@ import {
   WebPushPayloadSchema,
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
-import { RedisTest, RedisTestLayer, WebPushTest, WebPushTestLayer } from "@reintersect/effect/test";
-import { Clock, Duration, Effect, Layer, Schema } from "effect";
+import {
+  RedisContainerTestLayer,
+  runRedisCommand,
+  WebPushTest,
+  WebPushTestLayer,
+} from "@reintersect/effect/test";
+import { Array, Clock, Duration, Effect, Layer, Order, pipe, Schema } from "effect";
 import { parse } from "superjson";
 import { afterEach, vi } from "vitest";
 import {
@@ -125,21 +130,16 @@ describe("web push delivery", () => {
       expect(deleteMany).toHaveBeenCalledOnce();
       expect(deleteMany).toHaveBeenCalledWith({ where: { id: "gone" } });
       expect(sentryMock.captureException).toHaveBeenCalledOnce();
-      expect(payloads).toEqual([
-        expect.objectContaining({
-          type: "newNotification",
-          dismissedNotificationIds: ["dismissed-notification-1", "dismissed-notification-2"],
-        }),
-        expect.objectContaining({
-          type: "newNotification",
-          dismissedNotificationIds: ["dismissed-notification-1", "dismissed-notification-2"],
-        }),
-        expect.objectContaining({
-          type: "newNotification",
-          dismissedNotificationIds: ["dismissed-notification-1", "dismissed-notification-2"],
-        }),
+      expect(
+        payloads.map(({ dismissedNotificationIds }) =>
+          pipe(dismissedNotificationIds ?? [], Array.sort(Order.string)),
+        ),
+      ).toEqual([
+        ["dismissed-notification-1", "dismissed-notification-2"],
+        ["dismissed-notification-1", "dismissed-notification-2"],
+        ["dismissed-notification-1", "dismissed-notification-2"],
       ]);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisContainerTestLayer, WebPushTestLayer)));
   });
 
   it.effect("does not consume pending dismissals when the user has no subscriptions", () => {
@@ -156,15 +156,15 @@ describe("web push delivery", () => {
     } as never);
 
     return Effect.gen(function* () {
-      const redis = yield* RedisTest;
-
       yield* queuePushNotificationDismissals("user-id", ["dismissed-notification"]);
       yield* sendNewNotificationPushes([delivery]);
 
-      expect([...(yield* redis.getSets).values()].map((set) => [...set])).toStrictEqual([
-        ["dismissed-notification"],
-      ]);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+      expect(
+        yield* runRedisCommand((redis) =>
+          redis.smembers("reintersect::push-notification-dismissals::{user-id}"),
+        ),
+      ).toStrictEqual(["dismissed-notification"]);
+    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisContainerTestLayer, WebPushTestLayer)));
   });
 
   it.effect("reports an envelope whose metadata cannot fit without failing delivery", () => {
@@ -197,7 +197,7 @@ describe("web push delivery", () => {
 
       expect(yield* webPush.getSentNotifications).toStrictEqual([]);
       expect(sentryMock.captureException).toHaveBeenCalledOnce();
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisContainerTestLayer, WebPushTestLayer)));
   });
 
   it.effect("skips a focused member without consuming pending dismissals", () => {
@@ -218,7 +218,6 @@ describe("web push delivery", () => {
 
     return Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
-      const redis = yield* RedisTest;
       const webPush = yield* WebPushTest;
 
       yield* addFocusedPresence(notification.memberId, now);
@@ -226,10 +225,12 @@ describe("web push delivery", () => {
       yield* sendNewNotificationPushes([delivery]);
 
       expect(yield* webPush.getSentNotifications).toStrictEqual([]);
-      expect([...(yield* redis.getSets).values()].map((set) => [...set])).toStrictEqual([
-        ["dismissed-notification"],
-      ]);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+      expect(
+        yield* runRedisCommand((redis) =>
+          redis.smembers("reintersect::push-notification-dismissals::{user-id}"),
+        ),
+      ).toStrictEqual(["dismissed-notification"]);
+    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisContainerTestLayer, WebPushTestLayer)));
   });
 
   it.effect("gates focused presence per member rather than per user", () => {
@@ -274,7 +275,7 @@ describe("web push delivery", () => {
         Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(String(sent[0]?.payload))).data
           .memberId,
       ).toBe(otherNotification.memberId);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisContainerTestLayer, WebPushTestLayer)));
   });
 
   it.effect("prunes stale focused presence and sends the notification", () => {
@@ -296,18 +297,20 @@ describe("web push delivery", () => {
 
     return Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
-      const redis = yield* RedisTest;
       const webPush = yield* WebPushTest;
+
       const staleScore = now - Duration.toMillis(REALTIME_ACTIVITY_FOCUS_TTL) - 1;
 
       yield* addFocusedPresence(notification.memberId, staleScore);
       yield* sendNewNotificationPushes([delivery]);
 
       expect(yield* webPush.getSentNotifications).toHaveLength(1);
-      expect((yield* redis.getZsets).get(memberFocusedRedisKey(notification.memberId))?.size).toBe(
-        0,
-      );
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer, WebPushTestLayer)));
+      expect(
+        yield* runRedisCommand((redis) =>
+          redis.zcard(memberFocusedRedisKey(notification.memberId)),
+        ),
+      ).toBe(0);
+    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisContainerTestLayer, WebPushTestLayer)));
   });
 
   it.effect("fails open to push when focused-presence Redis is unavailable", () => {
@@ -410,6 +413,6 @@ describe("web push delivery", () => {
       expect(yield* takePendingPushNotificationDismissals("user-2")).toStrictEqual([
         "notification-3",
       ]);
-    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer)));
+    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisContainerTestLayer)));
   });
 });
