@@ -18,7 +18,7 @@ if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is not set — is playwright.config.ts loaded?");
 }
 
-const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 1 });
 
 const TestPrismaLayer = PrismaService.Default.pipe(
   Layer.provide(Layer.succeed(PrismaClientService, new PrismaClient({ adapter }))),
@@ -53,7 +53,7 @@ const deleteTestUser = Effect.fn("deleteTestUser")(function* (userId: string) {
         yield* db.memberChatConversation.deleteMany({
           where: { OR: [{ fromMember: { userId } }, { toMember: { userId } }] },
         });
-        yield* db.user.delete({ where: { id: userId } });
+        yield* db.user.deleteMany({ where: { id: userId } });
       }),
     )
     .pipe(Effect.retry({ while: isDeadlock, schedule: CONTENDED_DELETE_RETRY }));
@@ -63,7 +63,7 @@ const deleteTestWorkspace = Effect.fn("deleteTestWorkspace")(function* (organiza
   const db = yield* PrismaService;
 
   yield* db.organization
-    .delete({ where: { id: organizationId } })
+    .deleteMany({ where: { id: organizationId } })
     .pipe(Effect.retry({ while: isDeadlock, schedule: CONTENDED_DELETE_RETRY }));
 });
 
@@ -105,15 +105,17 @@ interface AddMemberToOrganizationOptions {
   userId: string;
   organizationId: string;
   role?: Member["role"];
+  subtitle?: string;
 }
 
 const addMemberToOrganizationEffect = Effect.fn("AddMemberToOrganization")(function* ({
   userId,
   organizationId,
   role = "member",
+  subtitle,
 }: AddMemberToOrganizationOptions) {
   const db = yield* PrismaService;
-  return yield* db.member.create({ data: { userId, organizationId, role } });
+  return yield* db.member.create({ data: { userId, organizationId, role, subtitle } });
 });
 
 export const addMemberToOrganization = async (info: AddMemberToOrganizationOptions) =>
@@ -169,6 +171,7 @@ interface TestUserInfo {
   lastName?: string;
   organizationId?: string;
   role?: Member["role"];
+  subtitle?: string;
 }
 
 /**
@@ -183,11 +186,25 @@ export const createTestUser = async ({
   lastName = shortId(),
   organizationId = REINTERSECT_ORG_ID,
   role = "member",
+  subtitle,
 }: TestUserInfo = {}) =>
   Effect.gen(function* () {
     const { user, deleteUser } = yield* createTestUserDirect({ email, firstName, lastName });
-    yield* addMemberToOrganizationEffect({ userId: user.id, organizationId, role });
-    return { email: user.email, firstName, lastName, organizationId, userId: user.id, deleteUser };
+    const member = yield* addMemberToOrganizationEffect({
+      userId: user.id,
+      organizationId,
+      role,
+      subtitle,
+    });
+    return {
+      email: user.email,
+      firstName,
+      lastName,
+      memberId: member.id,
+      organizationId,
+      userId: user.id,
+      deleteUser,
+    };
   }).pipe(TestRuntime.runPromise);
 
 /**
