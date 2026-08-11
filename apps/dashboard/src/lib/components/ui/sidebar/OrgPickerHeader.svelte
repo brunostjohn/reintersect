@@ -133,7 +133,7 @@
           {/snippet}
         </Dropdown.Trigger>
         <Dropdown.Content
-          class="w-64"
+          class="max-h-[var(--bits-dropdown-menu-content-available-height)] w-64 overflow-y-auto overscroll-contain"
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
         >
