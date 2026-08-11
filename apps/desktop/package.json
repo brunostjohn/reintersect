@@ -6,6 +6,7 @@
   "main": ".vite/build/index.js",
   "type": "module",
   "scripts": {
+    "dev": "electron-forge start",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "make": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=%INFISICAL_TOKEN% -- electron-forge make",

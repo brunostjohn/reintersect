@@ -32,11 +32,14 @@ issue Markdown files. Local Markdown is only for run memory in `docs/project-kai
 
 1. Create or reuse a dedicated worktree for Project Kaizen, based on `dev`. Suggested path: `../reintersect-project-kaizen`.
 2. In that worktree, make sure the checked-out branch tracks `origin/dev` or a fresh local branch created from `origin/dev`.
-3. Read recent run memory in `docs/project-kaizen-runs/` to avoid repeated scans and duplicate findings.
-4. Pick a narrow frontier, such as `apps/backend/src/queries`, one Svelte route, one mutation family, background jobs, database access, or E2E tests.
-5. Use repo-aware skills when relevant: Zero queries/mutations, Svelte 5, background jobs, notifications, Retool RPC, Effect, Playwright, or Turborepo.
-6. Read the relevant `docs/` page for the frontier before forming hypotheses. The architecture and recipe pages frequently explain *why* something that looks suspect isn't, and the package pages document non-obvious cost models (Zero ref-counting + IndexedDB + IVM, Effect layer composition, BullMQ idempotency keys, etc).
-7. Build a short todo list with worktree verification, docs read, chosen frontier, evidence collection, Linear dedupe, issue creation, run-memory update, and any required docs updates.
+3. When evidence requires local applications or services, load `dev-stacks`, inspect and reuse the
+   dedicated worktree's stack, and leave it running. Use `pnpm stack e2e` for self-cleaning browser
+   evidence rather than sharing another worktree's services.
+4. Read recent run memory in `docs/project-kaizen-runs/` to avoid repeated scans and duplicate findings.
+5. Pick a narrow frontier, such as `apps/backend/src/queries`, one Svelte route, one mutation family, background jobs, database access, or E2E tests.
+6. Use repo-aware skills when relevant: Zero queries/mutations, Svelte 5, background jobs, notifications, Retool RPC, Effect, Playwright, or Turborepo.
+7. Read the relevant `docs/` page for the frontier before forming hypotheses. The architecture and recipe pages frequently explain *why* something that looks suspect isn't, and the package pages document non-obvious cost models (Zero ref-counting + IndexedDB + IVM, Effect layer composition, BullMQ idempotency keys, etc).
+8. Build a short todo list with worktree verification, docs read, chosen frontier, evidence collection, Linear dedupe, issue creation, run-memory update, and any required docs updates.
 
 ## What To Look For
 

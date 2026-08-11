@@ -1,0 +1,105 @@
+---
+name: dev-stacks
+description: Reintersect worktree-scoped local development stack lifecycle and diagnostics. Use whenever starting or stopping local applications, preparing Postgres, Redis, Meilisearch, Zero, or Toxiproxy, obtaining service URLs or ports, running service-backed commands, validating browser, PWA, or MCP behavior, launching Playwright, debugging tmux or containers, exposing local webhooks, or cleaning stale worktree stacks.
+---
+
+# Worktree Dev Stacks
+
+Use `pnpm stack` as the only local lifecycle entrypoint for Reintersect applications and stateful
+services. Run commands from the worktree being changed. Never invent ports, Compose project names,
+container names, volume names, or Portless aliases.
+
+## Start with status
+
+Run this before starting or inspecting local services:
+
+```sh
+pnpm stack status --json
+```
+
+Interpret the result before acting:
+
+| Status | Action |
+| --- | --- |
+| `not-running` | Start the required stack or use `up` when watchers are unnecessary. |
+| `prepared` | Reuse infrastructure; run `start` or foreground `dev` if applications are needed. |
+| `starting` | Wait and inspect status or logs; do not launch a competing supervisor. |
+| `developing` | Reuse it when profiles match. Do not restart or reseed it. |
+| `exited` | Read retained watcher output, then run matching `start` to respawn without reseeding. |
+
+An active stack with different profiles must fail rather than replace its watcher. Report the
+conflict; do not stop the stack merely to change profiles.
+
+## Choose the command
+
+| Need | Command |
+| --- | --- |
+| Dashboard, backend, and worker | `pnpm dev` |
+| HTTPS PWA development worker | `pnpm dev:portless` |
+| Optional application | `pnpm stack start --profile <name>` |
+| Infrastructure without watchers | `pnpm stack up` |
+| Foreground watchers | `pnpm stack up`, then `pnpm stack dev` |
+| Service URLs and ports | `pnpm stack urls --json` |
+| Noninteractive watcher output | `pnpm stack tail --print` |
+| Interactive watcher output | `pnpm stack tail` |
+| Container output | `pnpm stack logs` or `pnpm stack logs -f` |
+| Stack-scoped command | `pnpm stack exec -- <command>` |
+| Playwright | `pnpm stack e2e <playwright arguments>` |
+| Inbound API webhook | `pnpm stack tunnel api --provider ngrok` |
+| Preview stale leases | `pnpm stack gc` |
+
+Profiles are `mcp`, `connect`, `landing`, `desktop`, `mobile`, and `observability`. Pass every
+required profile to one `start` invocation. Do not launch package dev scripts separately to add a
+service to an active stack.
+
+## Service-backed commands
+
+Run migrations, seeds, load generators, diagnostics, and service clients through `stack exec` so
+the leased endpoints override shared Infisical values:
+
+```sh
+pnpm stack exec -- pnpm --filter @reintersect/database db:loadtest
+pnpm stack exec -- pnpm --filter @reintersect/database db:seed
+```
+
+Direct package tests, typechecks, builds, and code generation remain valid when they do not access
+local services. Mintlify preview also remains independent. If a command opens Postgres, Redis,
+Meilisearch, Zero, the backend, worker, or an application URL, use the stack.
+
+## Playwright
+
+Pass Playwright arguments directly after `e2e`; do not insert `--`:
+
+```sh
+pnpm stack e2e apps/dashboard/e2e/authenticated/feature.spec.ts \
+  --project="authenticated chromium"
+```
+
+The controller owns the worktree's E2E Compose project, ports, managed processes, seed, and final
+cleanup. Do not run the deleted shell supervisor, choose a Compose project, reuse dev ports, or
+manually tear down E2E resources.
+
+## Diagnostics and output safety
+
+- Use `status --json` and `urls --json` for machine-readable, secret-free state.
+- Use `tail --print` instead of attaching tmux from a noninteractive agent.
+- Use `tail` for host watchers and `logs` for containers; do not conflate them.
+- Treat human log streams as potentially sensitive. Do not paste credentials, tokens, cookies, or
+  signed URLs into responses.
+- Diagnose the first failed boundary before resetting anything. A watcher exit retains its pane
+  and infrastructure for inspection.
+
+## Teardown safety
+
+Persistent stacks are reusable worktree state. Leave a stack running after validation unless the
+user explicitly requests teardown or an approved task requires a fresh disposable state.
+
+- `pnpm stack stop` destroys only the current worktree's verified session, aliases, containers,
+  volumes, and lease.
+- `pnpm stack reset` performs that teardown and recreates the stack from schema and seed.
+- `pnpm stack gc --apply` is destructive and may remove only entries the controller proves stale.
+- Never run direct `docker compose down`, delete stack volumes, kill processes by guessed ports or
+  names, stop global Portless, or remove another worktree's aliases.
+
+External development integrations remain shared. Email, billing, storage, and other provider
+side effects can cross worktrees even when local state is isolated.

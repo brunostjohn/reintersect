@@ -5,6 +5,167 @@ description: "How day-to-day development works in the Reintersect monorepo."
 
 Most changes follow the same loop: understand the owning app or package, make the smallest correct change, run the narrowest useful check, then update docs if the change affects onboarding or public entrypoints.
 
+## Worktree-scoped development stacks
+
+Every Git worktree owns an isolated, disposable local stack. Run `pnpm dev` from the worktree you
+are changing. The stack controller leases a machine-wide port block, starts namespaced Postgres,
+Redis, Meilisearch, Zero, and Toxiproxy containers, applies the current schema and deterministic
+seed, registers stack-specific HTTPS routes, then runs the dashboard, backend, and worker on the
+host in a detached, worktree-owned tmux session. The command waits for readiness, prints every
+safe endpoint and log command, then returns to the shell. Watcher exit leaves infrastructure and
+the retained tmux pane available for diagnosis.
+
+```sh
+pnpm dev
+pnpm stack start --profile mcp
+pnpm stack tail
+pnpm stack tail --print
+pnpm stack status --json
+pnpm stack urls --json
+pnpm stack logs -f
+pnpm stack stop
+```
+
+`pnpm stack tail` attaches to the stack session outside tmux and switches the current client when
+already inside tmux. `pnpm stack tail --print` prints the most recent 200 watcher lines without
+attaching. Container output remains under `pnpm stack logs`.
+
+`pnpm stack up` prepares infrastructure without starting watchers. Follow it with `pnpm stack dev`
+for a foreground watcher when tmux is unavailable or undesirable. Interrupting that foreground
+watcher clears only its supervisor state and leaves the prepared infrastructure intact. Use
+`pnpm stack exec -- <command>` for migrations and diagnostics that must inherit the current stack
+environment. The optional profiles are `mcp`, `connect`, `landing`, `desktop`, `mobile`, and
+`observability`.
+
+Only `pnpm stack stop`, `pnpm stack reset`, and `pnpm stack gc --apply` destroy stack resources.
+`stop` and `reset` remove only the current worktree's aliases, exact Compose projects, volumes,
+lease, and verified tmux session. A repeated `start` with the same profiles reuses the active
+watcher; a different active profile set is rejected. An exited retained pane is respawned without
+rerunning schema or seed setup.
+
+Playwright gets a second namespace within the worktree's leased block. Run tests through
+`pnpm stack e2e <playwright arguments>` or the root `pnpm e2e` alias; the controller always tears
+down the E2E containers and managed processes. Two worktrees can therefore run Playwright at the
+same time without sharing ports, databases, Redis, Meilisearch, Zero replicas, or Compose names.
+
+One global Portless HTTPS proxy routes all stacks. Ordinary stack teardown removes only aliases
+for the current worktree and never stops the proxy. The URLs use a path-derived slug, for example:
+
+```text
+https://dashboard.feature-auth-a1b2c3.reintersect.localhost:1355
+https://api.feature-auth-a1b2c3.reintersect.localhost:1355
+https://zero.feature-auth-a1b2c3.reintersect.localhost:1355
+https://search.feature-auth-a1b2c3.reintersect.localhost:1355
+```
+
+Better Auth cookies are scoped to `<slug>.reintersect.localhost`, and the backend accepts only the
+configured dashboard web origin while that stack is active. The old unscoped
+`*.reintersect.localhost` aliases are deprecated because their cookies and browser state can
+collide between worktrees.
+
+The controller's `--json` responses are stable and contain no injected secrets. A running stack
+summary has this shape:
+
+```json
+{
+  "status": "developing",
+  "worktreePath": "/absolute/worktree/path",
+  "slug": "feature-auth-a1b2c3",
+  "slot": 2,
+  "projectName": "rei-feature-auth-a1b2c3",
+  "e2eProjectName": "rei-feature-auth-a1b2c3-e2e",
+  "urls": {
+    "dashboard": "https://dashboard.feature-auth-a1b2c3.reintersect.localhost:1355",
+    "api": "https://api.feature-auth-a1b2c3.reintersect.localhost:1355",
+    "zero": "https://zero.feature-auth-a1b2c3.reintersect.localhost:1355",
+    "search": "https://search.feature-auth-a1b2c3.reintersect.localhost:1355"
+  },
+  "endpoints": {
+    "browser": {
+      "dashboard": "https://dashboard.feature-auth-a1b2c3.reintersect.localhost:1355",
+      "api": "https://api.feature-auth-a1b2c3.reintersect.localhost:1355",
+      "zero": "https://zero.feature-auth-a1b2c3.reintersect.localhost:1355",
+      "search": "https://search.feature-auth-a1b2c3.reintersect.localhost:1355"
+    },
+    "local": {
+      "backend": "http://127.0.0.1:20200",
+      "connect": null,
+      "dashboard": "http://127.0.0.1:20202",
+      "jaeger": null,
+      "landing": null,
+      "mcp": "http://127.0.0.1:20203",
+      "meilisearch": "http://127.0.0.1:20212",
+      "mobile": null,
+      "postgres": "127.0.0.1:20210",
+      "redis": "redis://127.0.0.1:20211",
+      "toxiproxy": "http://127.0.0.1:20214",
+      "worker": "http://127.0.0.1:20201",
+      "zero": "http://127.0.0.1:20213"
+    }
+  },
+  "ports": {
+    "dev": {
+      "backend": 20200,
+      "worker": 20201,
+      "dashboard": 20202,
+      "mcp": 20203,
+      "connect": 20204,
+      "landing": 20205,
+      "mobile": 20206,
+      "postgres": 20210,
+      "redis": 20211,
+      "meilisearch": 20212,
+      "zero": 20213,
+      "toxiproxy": 20214,
+      "jaeger": 20215,
+      "otlpGrpc": 20216,
+      "otlpHttp": 20217
+    },
+    "e2e": {
+      "backend": 20250,
+      "worker": 20251,
+      "dashboard": 20252,
+      "mcp": 20253,
+      "connect": 20254,
+      "landing": 20255,
+      "mobile": 20256,
+      "postgres": 20260,
+      "redis": 20261,
+      "meilisearch": 20262,
+      "zero": 20263,
+      "toxiproxy": 20264,
+      "jaeger": 20265,
+      "otlpGrpc": 20266,
+      "otlpHttp": 20267
+    }
+  },
+  "runtime": {
+    "status": "developing",
+    "mode": "tmux",
+    "profiles": ["mcp"],
+    "sessionName": "rei-feature-auth-a1b2c3",
+    "windowName": "dev",
+    "paneState": "running"
+  }
+}
+```
+
+`status` is `prepared`, `starting`, `developing`, or `exited`; an unallocated worktree returns
+`{"status":"not-running"}`. The runtime object never includes PIDs, ownership markers, token
+paths, or injected secrets. `urls --json` returns `{ "browser": {...}, "local": {...} }` with a
+fixed local key set and `null` for disabled optional services. `logs --json` returns only
+`{"lineCount":123,"slug":"..."}` because arbitrary container output cannot be guaranteed
+secret-free. Use the human `pnpm stack logs` stream when the actual lines are needed.
+
+The isolated stack covers local state only. Infisical-backed email, billing, object storage, and
+other external development integrations remain shared and can still create cross-worktree side
+effects. Use `pnpm stack tunnel api --provider ngrok` only for inbound webhook delivery; dashboard,
+auth, and Zero origins stay local.
+
+If a worktree is deleted without teardown, `pnpm stack gc` previews leases whose worktree is gone
+and whose recorded supervisor is dead. `pnpm stack gc --apply` removes only those proven-stale
+entries, their exact Compose projects, and any verified owned tmux session.
+
 ## Default loop
 
 <Steps>

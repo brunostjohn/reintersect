@@ -1,0 +1,215 @@
+import type { ActiveStackRuntime, StackRuntime } from "#types";
+import { BunContext } from "@effect/platform-bun";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { beforeEach, vi } from "vitest";
+import { createStackLease } from "#identity";
+import {
+  attachTmuxSession,
+  captureTmuxPane,
+  createTmuxSession,
+  startTmuxPane,
+  switchTmuxClient,
+} from "#tmux";
+import {
+  inspectTmuxPane,
+  recoverClaimedTmuxSession,
+  tmuxSessionExists,
+  verifyTmuxSession,
+} from "#tmux-inspection";
+
+const processMocks = vi.hoisted(() => ({
+  commandExitCode: vi.fn(),
+  readCommand: vi.fn(),
+  runCommand: vi.fn(),
+}));
+
+vi.mock("#process", () => processMocks);
+
+const runtime: StackRuntime = {
+  cwd: "/tmp/rei-tmux-test",
+  environment: {},
+  pid: 10,
+  stateDirectory: "/tmp/rei-tmux-state",
+};
+
+const lease = createStackLease({
+  createdAt: 1,
+  ownerPid: 10,
+  slot: 2,
+  worktreePath: runtime.cwd,
+});
+
+const lifecycle: Extract<ActiveStackRuntime, { readonly _tag: "TmuxExited" }> = {
+  _tag: "TmuxExited",
+  exitCode: 0,
+  ownershipToken: "owner-token",
+  paneId: "%9",
+  profiles: ["mcp"],
+  sessionId: "$7",
+  sessionName: lease.projectName,
+  windowName: "dev",
+};
+
+beforeEach(() => {
+  processMocks.commandExitCode.mockReset().mockReturnValue(Effect.succeed(0));
+  processMocks.readCommand.mockReset();
+  processMocks.runCommand.mockReset().mockReturnValue(Effect.void);
+});
+
+describe("tmux adapter", () => {
+  it.effect("creates a retained worktree-owned pane without shell interpolation", () =>
+    Effect.gen(function* () {
+      processMocks.readCommand.mockReturnValue(Effect.succeed("$7\t%9"));
+
+      const created = yield* createTmuxSession({
+        lease,
+        ownershipToken: "owner-token",
+        runtime,
+      });
+
+      expect(created.sessionId).toBe("$7");
+      expect(created.paneId).toBe("%9");
+      const createOptions = processMocks.readCommand.mock.calls[0]?.[0];
+      expect(createOptions.args).toContain("REINTERSECT_STACK_OWNERSHIP_TOKEN=owner-token");
+      expect(createOptions.args).toContain(`REINTERSECT_STACK_WORKTREE=${runtime.cwd}`);
+      expect(createOptions.args.slice(-2)).toStrictEqual(["/bin/sleep", "86400"]);
+      expect(processMocks.runCommand.mock.calls[0]?.[0].args).toStrictEqual([
+        "set-option",
+        "-w",
+        "-t",
+        "%9",
+        "remain-on-exit",
+        "on",
+      ]);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("verifies both the ownership token and canonical worktree", () =>
+    Effect.gen(function* () {
+      processMocks.readCommand
+        .mockReturnValueOnce(Effect.succeed("REINTERSECT_STACK_OWNERSHIP_TOKEN=owner-token"))
+        .mockReturnValueOnce(Effect.succeed(`REINTERSECT_STACK_WORKTREE=${runtime.cwd}`))
+        .mockReturnValueOnce(
+          Effect.succeed(
+            `${lifecycle.sessionId}\t${lifecycle.sessionName}\t${lifecycle.windowName}\t${lifecycle.paneId}`,
+          ),
+        );
+      expect(yield* verifyTmuxSession({ lease, lifecycle, runtime })).toBe(true);
+
+      processMocks.readCommand
+        .mockReturnValueOnce(Effect.succeed("REINTERSECT_STACK_OWNERSHIP_TOKEN=other"))
+        .mockReturnValueOnce(Effect.succeed(`REINTERSECT_STACK_WORKTREE=${runtime.cwd}`))
+        .mockReturnValueOnce(
+          Effect.succeed(
+            `${lifecycle.sessionId}\t${lifecycle.sessionName}\t${lifecycle.windowName}\t${lifecycle.paneId}`,
+          ),
+        );
+      expect(yield* verifyTmuxSession({ lease, lifecycle, runtime })).toBe(false);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("uses exact session and pane targets for lifecycle commands", () =>
+    Effect.gen(function* () {
+      yield* startTmuxPane({ lifecycle, profiles: ["mcp"], runtime });
+      yield* attachTmuxSession({ lifecycle, runtime });
+      yield* switchTmuxClient({ lifecycle, runtime });
+      processMocks.readCommand.mockReturnValue(Effect.succeed("recent output"));
+      expect(yield* captureTmuxPane({ lifecycle, runtime })).toBe("recent output");
+
+      expect(processMocks.runCommand.mock.calls[0]?.[0].args).toStrictEqual([
+        "respawn-pane",
+        "-k",
+        "-c",
+        runtime.cwd,
+        "-t",
+        lifecycle.paneId,
+        "pnpm",
+        "stack",
+        "dev",
+        "--profile",
+        "mcp",
+      ]);
+      expect(processMocks.runCommand.mock.calls[1]?.[0].args).toStrictEqual([
+        "attach-session",
+        "-t",
+        lifecycle.sessionId,
+      ]);
+      expect(processMocks.runCommand.mock.calls[2]?.[0].args).toStrictEqual([
+        "switch-client",
+        "-t",
+        lifecycle.sessionId,
+      ]);
+      expect(processMocks.readCommand.mock.calls[0]?.[0].args).toStrictEqual([
+        "capture-pane",
+        "-p",
+        "-S",
+        "-200",
+        "-t",
+        lifecycle.paneId,
+      ]);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("distinguishes a missing session from tmux command failures", () =>
+    Effect.gen(function* () {
+      processMocks.commandExitCode.mockReturnValueOnce(Effect.succeed(1));
+      expect(yield* tmuxSessionExists(runtime, lifecycle.sessionId)).toBe(false);
+      processMocks.commandExitCode.mockReturnValueOnce(Effect.succeed(2));
+      const exit = yield* tmuxSessionExists(runtime, lifecycle.sessionId).pipe(Effect.exit);
+      expect(exit._tag).toBe("Failure");
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("reports retained pane death and its safe exit status", () =>
+    Effect.gen(function* () {
+      processMocks.readCommand.mockReturnValue(Effect.succeed("1\t137\tpnpm"));
+      expect(yield* inspectTmuxPane(runtime, lifecycle)).toStrictEqual({
+        command: "pnpm",
+        dead: true,
+        exitCode: 137,
+      });
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("rejects malformed retained pane exit status", () =>
+    Effect.gen(function* () {
+      processMocks.readCommand.mockReturnValue(Effect.succeed("1\tnot-a-status\tpnpm"));
+      const exit = yield* inspectTmuxPane(runtime, lifecycle).pipe(Effect.exit);
+      expect(exit._tag).toBe("Failure");
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("recovers an exact owned session left after a crashed claim", () =>
+    Effect.gen(function* () {
+      const claim = {
+        _tag: "TmuxClaimed" as const,
+        ownerPid: 999_999_999,
+        ownershipToken: lifecycle.ownershipToken,
+        profiles: lifecycle.profiles,
+        sessionName: lifecycle.sessionName,
+        windowName: lifecycle.windowName,
+      };
+      processMocks.readCommand
+        .mockReturnValueOnce(
+          Effect.succeed(
+            `${lifecycle.sessionId}\t${lifecycle.sessionName}\t${lifecycle.windowName}\t${lifecycle.paneId}`,
+          ),
+        )
+        .mockReturnValueOnce(
+          Effect.succeed(`REINTERSECT_STACK_OWNERSHIP_TOKEN=${lifecycle.ownershipToken}`),
+        )
+        .mockReturnValueOnce(Effect.succeed(`REINTERSECT_STACK_WORKTREE=${runtime.cwd}`));
+
+      expect(yield* recoverClaimedTmuxSession({ claim, lease, runtime })).toStrictEqual({
+        _tag: "TmuxStarting",
+        ownershipToken: lifecycle.ownershipToken,
+        paneId: lifecycle.paneId,
+        profiles: lifecycle.profiles,
+        sessionId: lifecycle.sessionId,
+        sessionName: lifecycle.sessionName,
+        windowName: lifecycle.windowName,
+      });
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+});

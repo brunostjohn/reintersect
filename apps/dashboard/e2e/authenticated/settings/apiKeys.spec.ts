@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { createReintersectClient, ReintersectApiKeyInvalidError } from "@reintersect/sdk";
 import { makeCircle, makePost, shortId, test } from "$e2e/fixtures";
 
-const PUBLIC_API_BASE_URL = "http://localhost:3007";
+const PUBLIC_API_BASE_URL = process.env.BACKEND_URL ?? "http://localhost:3007";
 
 const replyDocument = (text: string) => ({
   content: [{ content: [{ text, type: "text" }], type: "paragraph" }],

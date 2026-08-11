@@ -4,7 +4,7 @@
   "tasks": {
     "db:generate": {
       "dependsOn": ["^codegen"],
-      "env": ["DATABASE_URL"],
+      "env": ["DATABASE_URL", "STACK_DATABASE_URL"],
       "inputs": ["prisma/*.prisma", "prisma/sql/**/*", "prisma.config.ts"],
       "outputs": [
         "generatedClient/**",
@@ -19,11 +19,11 @@
     },
     "db:push": {
       "cache": false,
-      "env": ["DATABASE_URL"]
+      "env": ["DATABASE_URL", "STACK_DATABASE_URL"]
     },
     "db:seed": {
       "cache": false,
-      "env": ["DATABASE_URL"]
+      "env": ["DATABASE_URL", "STACK_DATABASE_URL"]
     },
     "codegen": {
       "outputs": ["dist/**"],

@@ -601,9 +601,23 @@ jobs:
       - name: Run e2e tests 🧪
         run: |
           if [ "${{ github.event.pull_request.base.ref }}" = "main" ]; then
-            pnpm --filter @reintersect/dashboard e2e:ci:sharded
+            pnpm stack e2e \
+              --project=chromium \
+              --project=firefox \
+              --project=webkit \
+              --project='authenticated chromium' \
+              --project='authenticated firefox' \
+              --project='authenticated webkit' \
+              --project='public API' \
+              --project='public API browser' \
+              --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}
           else
-            pnpm --filter @reintersect/dashboard e2e:ci:sharded:chromium
+            pnpm stack e2e \
+              --project=chromium \
+              --project='authenticated chromium' \
+              --project='public API' \
+              --project='public API browser' \
+              --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}
           fi
         env:
           GITHUB_ACTIONS: 1
@@ -612,6 +626,7 @@ jobs:
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
           PLAYWRIGHT_SHARD_INDEX: ${{ matrix.shardIndex }}
           PLAYWRIGHT_SHARD_TOTAL: ${{ needs.setup-e2e-shards.outputs.shardTotal }}
+          STACK_E2E_SCRIPT: e2e:ci
           TURBO_TELEMETRY_DISABLED: 1
       - name: Upload blob report to GitHub Actions Artifacts 📦
         if: ${{ !cancelled() }}
@@ -733,13 +748,14 @@ jobs:
         env:
           TURBO_TELEMETRY_DISABLED: 1
       - name: Run perf benches ⏱️
-        run: pnpm --filter @reintersect/dashboard e2e:perf:ci
+        run: pnpm stack e2e
         env:
           GITHUB_ACTIONS: 1
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
           PERF_BUDGET_MULTIPLIER: "3"
+          STACK_E2E_SCRIPT: e2e:perf:ci
           TURBO_TELEMETRY_DISABLED: 1
       - name: Upload perf report 📦
         if: ${{ !cancelled() }}

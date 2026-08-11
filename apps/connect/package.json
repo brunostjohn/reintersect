@@ -9,7 +9,7 @@
     "lint": "biome lint --write .",
     "test": "vitest run --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests",
-    "dev": "APP_ENV=development APP_STAGE=local-dev infisical run --env=dev -- bun run --watch src/index.ts",
+    "dev": "APP_ENV=development APP_STAGE=local-dev infisical run --env=dev -- sh -c 'env PORT=\"${STACK_CONNECT_PORT:-3002}\" DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" DASHBOARD_URL=\"${STACK_DASHBOARD_URL:-$DASHBOARD_URL}\" BACKEND_URL=\"${STACK_BACKEND_URL:-$BACKEND_URL}\" bun run --watch src/index.ts'",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit"
   },

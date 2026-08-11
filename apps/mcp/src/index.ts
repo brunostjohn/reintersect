@@ -79,6 +79,6 @@ if (!dev) {
   );
 }
 
-server.listen(4000).then(() => {
+server.listen(Number(process.env.STACK_MCP_PORT ?? process.env.PORT ?? 4000)).then(() => {
   log.info("Server running");
 });

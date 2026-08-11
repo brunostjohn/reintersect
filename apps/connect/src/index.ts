@@ -15,7 +15,11 @@ const HealthzLive = HttpLayerRouter.add(
 const AllRoutes = Layer.mergeAll(HealthzLive);
 
 const Http = HttpLayerRouter.serve(AllRoutes).pipe(
-  Layer.provide(BunHttpServer.layer({ port: 3002 })),
+  Layer.provide(
+    BunHttpServer.layer({
+      port: Number(process.env.STACK_CONNECT_PORT ?? process.env.PORT ?? 3002),
+    }),
+  ),
 );
 
 const AllLive = Layer.mergeAll(Http);

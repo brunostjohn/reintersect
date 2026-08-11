@@ -11,6 +11,14 @@ metadata:
 
 This skill provides comprehensive guidance for all aspects of Playwright test development, from writing new tests to debugging and maintaining existing test suites.
 
+## Reintersect runtime boundary
+
+In this repository, run Playwright through `pnpm stack e2e <playwright arguments>`. Pass arguments
+directly without an extra `--`. The worktree controller owns ports, Compose projects, data, Zero,
+managed processes, and cleanup. Fixed ports, direct `docker compose`, `webServer` commands, and
+manual teardown shown in generic references are illustrative only and must not replace the
+repository controller.
+
 ## Activity-Based Reference Guide
 
 Consult these references based on what you're doing:

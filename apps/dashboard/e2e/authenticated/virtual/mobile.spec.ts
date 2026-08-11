@@ -10,7 +10,7 @@ import {
 
 const withMobilePage = async (browser: Browser, run: (page: Page) => Promise<void>) => {
   const context = await browser.newContext({
-    baseURL: "http://localhost:5177",
+    baseURL: process.env.DASHBOARD_URL ?? "http://localhost:5177",
     hasTouch: true,
     isMobile: true,
     serviceWorkers: "block",

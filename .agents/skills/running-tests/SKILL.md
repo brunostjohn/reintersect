@@ -39,12 +39,17 @@ pnpm --filter @reintersect/sdk build
 Expand to root `pnpm test`, `pnpm typecheck`, or `pnpm build` only when the change crosses packages
 or the focused checks pass.
 
+Tests that open a local application or stateful service must use the worktree stack. Inspect
+`pnpm stack status --json`, reuse matching state, and run service-backed setup or diagnostics
+through `pnpm stack exec -- <command>`. Do not start package dev scripts, fixed-port services, or
+an independent Compose project for validation.
+
 ## Playwright
 
-Use the dashboard's current scripts and exact project names:
+Use the controller's isolated E2E namespace and the dashboard's exact project names:
 
 ```sh
-pnpm --filter @reintersect/dashboard e2e e2e/authenticated/feature.spec.ts \
+pnpm stack e2e apps/dashboard/e2e/authenticated/feature.spec.ts \
   --project="authenticated chromium"
 ```
 
@@ -62,7 +67,7 @@ Before running:
 
 1. Inspect `apps/dashboard/playwright.config.ts` and its setup/teardown files.
 2. Resolve the exact spec and project; do not launch the entire suite for one behavior.
-3. Treat the Playwright-managed E2E database reset, seed, and ephemeral container lifecycle as
+3. Treat the stack-managed E2E database reset, seed, and ephemeral container lifecycle as
    safe, pre-authorized test prerequisites. Do not request approval before invoking them.
 4. Check whether the relevant workspace packages need building based on their current exports and
    the Playwright frontend build, rather than following a hard-coded package list.
@@ -77,8 +82,8 @@ Use read-only evidence first:
 
 - inspect the first failing server and its complete output;
 - inspect the active Playwright configuration and package scripts;
-- check current processes and listening ports;
-- inspect `docker compose ... ps` for the exact test project;
+- inspect `pnpm stack status --json` and `pnpm stack urls --json`;
+- use `pnpm stack tail --print` for host watchers and `pnpm stack logs` for containers;
 - inspect the Zero replica path and current database/container state;
 - regenerate or build the owning contract package before downstream tests/typechecks consume its
   `dist`; do not patch consumers around stale generated output;
@@ -93,9 +98,9 @@ everything.”
 Never make database resets, volume deletion, process killing, cache removal, or native dependency
 rebuilds a default prerequisite.
 
-This policy does not apply to the reset, seed, startup, or teardown performed by the repository's
-Playwright workflow against its dedicated ephemeral E2E database and containers. Those resources
-exist to be recreated for test runs and are always safe to reset without separate approval.
+This policy does not apply to the reset, seed, startup, or teardown performed by `pnpm stack e2e`
+against its dedicated ephemeral E2E namespace. Those resources exist to be recreated for test runs
+and are always safe to reset without separate approval.
 
 If evidence identifies one of those actions as necessary:
 
@@ -106,6 +111,7 @@ If evidence identifies one of those actions as necessary:
 - rerun the smallest reproducer before escalating.
 
 Do not use broad `rm`, wildcard process kills, or commands aimed at a workspace root/home directory.
+Do not run direct Compose teardown, guess ports, or stop global Portless while diagnosing tests.
 Do not install or rebuild native packages with unpinned `npx` commands; use the workspace package
 manager and pinned dependency when a rebuild is actually required.
 

@@ -91,4 +91,5 @@ This package owns Tiptap-specific code. Keep package boundaries explicit so back
 - Run `pnpm --filter @reintersect/tiptap build` after package changes.
 - For backend/shared validation changes, run `pnpm --filter @reintersect/backend typecheck`.
 - For Effect boundary changes, run `pnpm --filter @reintersect/effect typecheck`.
-- For dashboard editor changes, run `pnpm --filter @reintersect/dashboard dev` or the relevant Svelte checks when feasible.
+- For dashboard editor runtime changes, reuse `pnpm stack start`; for static validation, run the
+  relevant dashboard or Svelte package checks directly.

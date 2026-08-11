@@ -1,0 +1,82 @@
+import { createHash } from "node:crypto";
+import { basename } from "node:path";
+import {
+  PORTLESS_PROXY_PORT,
+  type PortSet,
+  STACK_PORT_BASE,
+  STACK_PORT_BLOCK_SIZE,
+  type StackLease,
+  type StackPorts,
+  type StackUrls,
+} from "#types";
+
+const normalizeWorktreeName = (worktreePath: string) => {
+  const normalized = basename(worktreePath)
+    .toLowerCase()
+    .replace(/^(rei-|reintersect-?)/u, "")
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
+    .slice(0, 30);
+
+  return normalized || "worktree";
+};
+
+export const createStackSlug = (worktreePath: string) => {
+  const hash = createHash("sha256").update(worktreePath).digest("hex").slice(0, 6);
+  return `${normalizeWorktreeName(worktreePath)}-${hash}`;
+};
+
+const createPortSet = (base: number): PortSet => ({
+  backend: base,
+  worker: base + 1,
+  dashboard: base + 2,
+  mcp: base + 3,
+  connect: base + 4,
+  landing: base + 5,
+  mobile: base + 6,
+  postgres: base + 10,
+  redis: base + 11,
+  meilisearch: base + 12,
+  zero: base + 13,
+  toxiproxy: base + 14,
+  jaeger: base + 15,
+  otlpGrpc: base + 16,
+  otlpHttp: base + 17,
+});
+
+export const createStackPorts = (slot: number): StackPorts => {
+  const base = STACK_PORT_BASE + slot * STACK_PORT_BLOCK_SIZE;
+  return {
+    dev: createPortSet(base),
+    e2e: createPortSet(base + 50),
+  };
+};
+
+export const createStackUrls = (slug: string): StackUrls => ({
+  dashboard: `https://dashboard.${slug}.reintersect.localhost:${PORTLESS_PROXY_PORT}`,
+  api: `https://api.${slug}.reintersect.localhost:${PORTLESS_PROXY_PORT}`,
+  zero: `https://zero.${slug}.reintersect.localhost:${PORTLESS_PROXY_PORT}`,
+  search: `https://search.${slug}.reintersect.localhost:${PORTLESS_PROXY_PORT}`,
+});
+
+interface CreateStackLeaseOptions {
+  readonly createdAt: number;
+  readonly ownerPid: number;
+  readonly slot: number;
+  readonly worktreePath: string;
+}
+
+export const createStackLease = (options: CreateStackLeaseOptions): StackLease => {
+  const slug = createStackSlug(options.worktreePath);
+  return {
+    worktreePath: options.worktreePath,
+    slug,
+    slot: options.slot,
+    projectName: `rei-${slug}`,
+    e2eProjectName: `rei-${slug}-e2e`,
+    ownerPid: options.ownerPid,
+    createdAt: options.createdAt,
+    ports: createStackPorts(options.slot),
+    urls: createStackUrls(slug),
+  };
+};

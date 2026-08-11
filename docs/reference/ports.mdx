@@ -1,136 +1,69 @@
 ---
 title: "Ports"
-description: "Local development and test port reference."
+description: "Worktree-scoped local development and test port allocation."
 ---
 
-## Local infrastructure
+## Slot allocation
 
-| Service | Port |
+The stack controller atomically leases one of 16 machine-wide slots. Slot `n` owns the 100-port
+block beginning at `20000 + n × 100`. Development services use offsets `0–49`; the same
+worktree's Playwright namespace uses offsets `50–99`.
+
+The registry lives under `$XDG_STATE_HOME/reintersect/dev-stacks`, or
+`$HOME/.local/state/reintersect/dev-stacks` when `XDG_STATE_HOME` is unset. A lease is keyed by the
+canonical worktree path. The controller validates every port before committing a lease and fails
+instead of taking a port or slug owned by another stack.
+
+## Fixed offsets
+
+| Service | Dev offset | E2E offset |
+| --- | ---: | ---: |
+| Backend | `0` | `50` |
+| Background worker health server | `1` | `51` |
+| Dashboard | `2` | `52` |
+| MCP | `3` | `53` |
+| Connect | `4` | `54` |
+| Landing | `5` | `55` |
+| Expo/Metro | `6` | `56` |
+| Postgres through Toxiproxy | `10` | `60` |
+| Redis | `11` | `61` |
+| Meilisearch through Toxiproxy | `12` | `62` |
+| Zero | `13` | `63` |
+| Toxiproxy API | `14` | `64` |
+| Jaeger UI | `15` | `65` |
+| OTLP gRPC | `16` | `66` |
+| OTLP HTTP | `17` | `67` |
+
+For example, slot `3` uses backend port `20300`, Postgres port `20310`, E2E backend port
+`20350`, and E2E Postgres port `20360`. Published container ports bind only to `127.0.0.1`.
+
+## HTTPS routes
+
+Portless is one per-user proxy on port `1355`. Each worktree registers four aliases derived from
+its readable basename and a six-character canonical-path hash:
+
+| Service | URL |
 | --- | --- |
-| Postgres through Toxiproxy | `5432` |
-| Redis Stack | `6379` |
-| Redis Stack UI | `8001` |
-| Meilisearch through Toxiproxy | `7700` |
-| Toxiproxy API | `8474` |
-| Jaeger UI | `16686` |
-| Jaeger OTLP gRPC | `4317` |
-| Jaeger OTLP HTTP | `4318` |
+| Dashboard | `https://dashboard.<slug>.reintersect.localhost:1355` |
+| Backend | `https://api.<slug>.reintersect.localhost:1355` |
+| Zero | `https://zero.<slug>.reintersect.localhost:1355` |
+| Meilisearch | `https://search.<slug>.reintersect.localhost:1355` |
 
-## Local app ports
+Use `pnpm stack urls`, `pnpm stack status`, or their `--json` forms instead of calculating a
+worktree's assigned ports. `pnpm portless:list` inspects the shared proxy. `pnpm stack stop`
+removes only the current worktree's aliases; it never stops global Portless state.
 
-| Service | Port |
-| --- | --- |
-| Backend | `3000` |
-| Background worker health server | `3001` |
-| Connect service | `3002` |
-| MCP dev server | `4000` |
-| Dashboard dev server | `5173` |
-| Zero cache dev server | `4848` |
+`pnpm stack start` prints both the browser routes and every enabled loopback endpoint after the
+detached watcher becomes healthy. Use `pnpm stack tail` for watcher output and
+`pnpm stack logs -f` for container output.
 
-## Playwright and test infrastructure
+The historical fixed ports (`3000`, `5173`, `5432`, `6379`, `7700`, and related E2E ports) remain
+Compose and test fallbacks for CI and narrowly scoped package tooling. Team development should go
+through `pnpm dev` or `pnpm stack ...`; running the fallback services directly is not stack-safe.
 
-| Service | Port |
-| --- | --- |
-| Test Postgres | `5437` |
-| Test Redis | `6377` |
-| Test Meilisearch | `7707` |
-| Dashboard preview | `5177` |
-| Backend | `3007` |
-| Background worker | `3008` |
-| Zero cache | `4747` |
+## LAN and mobile caveats
 
-## Mobile local URLs
-
-| Service | Development | E2E |
-| --- | --- | --- |
-| API | `http://localhost:3000` | `http://localhost:3007` |
-| Dashboard | `http://localhost:5173` | `http://localhost:5177` |
-| Zero | `http://localhost:4848` | `http://localhost:4747` |
-| Meilisearch | `http://localhost:7700` | `http://localhost:7707` |
-
-## HTTPS with Portless
-
-Portless exposes the existing fixed-port services through separate HTTPS hostnames. It is opt-in;
-ordinary `pnpm dev`, mobile development, and Playwright keep using the URLs above.
-
-Stop any existing `pnpm dev` process, select Node 24, then start the lightweight development stack:
-
-```sh
-nvm use 24
-pnpm dev:portless
-```
-
-The first run creates a local CA and adds it to your macOS login keychain. The proxy uses
-unprivileged port `1355`, so it does not need an interactive `sudo` password. Host syncing is
-disabled because `.localhost` resolves to loopback directly in Chromium and Firefox. Portless
-also binds port `80` to redirect matching HTTP requests to HTTPS; another process using port `80`
-will prevent that redirect listener from starting.
-
-| Service | Portless URL | Target |
-| --- | --- | --- |
-| Dashboard | `https://dashboard.reintersect.localhost:1355` | `http://localhost:5173` |
-| Backend | `https://api.reintersect.localhost:1355` | `http://localhost:3000` |
-| Zero | `https://zero.reintersect.localhost:1355` | `http://localhost:4848` |
-| Meilisearch | `https://search.reintersect.localhost:1355` | `http://localhost:7700` |
-
-The four hosts share secure development auth cookies through the `reintersect.localhost` cookie
-domain. Backend CORS and Better Auth trust only the exact dashboard origin. Portless forwards
-WebSocket upgrades for Vite HMR, backend RPC, and Zero.
-
-Use `pnpm portless:list` to inspect routes, `pnpm portless:doctor` to diagnose the proxy, and
-`pnpm portless:stop` to stop it. Portless uses one per-user state directory and one shared proxy,
-so other local projects configured for port `1355` can share the listener. Stopping it also stops
-Portless routing for those projects.
-
-`dev:portless` sets `PWA_DEV=true`. This makes vite-plugin-pwa register its module development
-worker at `/dev-sw.js?dev-sw`, but the development worker has no precache or navigation fallback.
-Ordinary `pnpm dev` leaves it disabled.
-
-For production-faithful offline and update testing, stop the development stack and run:
-
-```sh
-nvm use 24
-pnpm preview:pwa
-```
-
-This runs Portless setup, performs one `PWA_PREVIEW=true` dashboard production build, starts the
-backend, background jobs, and Zero without the dashboard development task, and serves the built
-dashboard on `127.0.0.1:5173`. The public URLs and targets remain exactly those in the table above.
-Dashboard builds always emit absolute `/_app` asset paths: the SPA/navigation-fallback shell is
-served for deep routes (by the service worker's navigation route and by Vite preview), so assets
-must resolve from the origin root regardless of the current URL depth.
-It is a one-shot build, so restart `preview:pwa` after changing source. Do not rebuild the dashboard
-in place while Vite preview is serving it.
-
-With the preview running, run the PWA Playwright project against it:
-`pnpm --filter @reintersect/dashboard exec playwright test --config=playwright.pwa.config.ts`.
-It checks the installed worker, manifest, cache policy, and offline application shell in system
-Chrome. If an older broken worker survives the switch, clear site data and unregister it once in
-Chrome's Application panel. Verify the update prompt manually when changing the worker or update
-flow: load the preview, change the worker, restart `preview:pwa` (which rebuilds), reload, and
-accept the refresh prompt.
-
-<Note>
-  Safari may need `portless hosts sync`, which requires interactive administrator approval to
-  maintain Portless's managed `/etc/hosts` block.
-</Note>
-
-<Note>
-  The HTTPS dashboard is a new browser origin, so it has separate cookies, storage, IndexedDB,
-  service workers, and push subscriptions. OAuth providers may also reject `.localhost`
-  subdomains; use the ordinary localhost flow or an owned development domain for those callbacks.
-</Note>
-
-## Testing on a phone over LAN
-
-The dashboard derives its API, Zero, and Meilisearch URLs from `window.location.hostname` in dev, so opening the dashboard from a phone at `http://192.168.x.y:5173` automatically points the other services at the same host. The backend's dev CORS predicate also accepts private LAN ranges (`10.x`, `172.16–31.x`, `192.168.x`) on the dev ports, so no extra configuration is needed.
-
-To try it:
-
-```sh
-# from your laptop
-pnpm dev
-
-# on your phone, open the dashboard at your laptop's LAN address
-# e.g. http://192.168.1.42:5173
-```
+The default stack is loopback-only. iOS Simulator can normally reach the macOS loopback routes,
+but physical phones and Android emulators may require an explicit host bridge or LAN workflow.
+The stack controller does not expose stateful services on the LAN and does not add wildcard CORS
+origins. External OAuth browsing is also outside the local tunnel scope.

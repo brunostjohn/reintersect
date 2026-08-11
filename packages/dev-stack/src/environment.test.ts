@@ -1,0 +1,156 @@
+import { Effect, Exit, Schema } from "effect";
+import { describe, expect, it } from "vitest";
+import { createE2eEnvironment, createStackEnvironment } from "#environment";
+import { createStackLease } from "#identity";
+import { stackEndpoints, stackLogSummary, stackSummary } from "#output";
+import { StackLease } from "#types";
+
+const lease = createStackLease({
+  createdAt: 1,
+  ownerPid: 100,
+  slot: 2,
+  worktreePath: "/tmp/rei-environment-test",
+});
+
+describe("stack environment", () => {
+  it("overrides shared endpoints with stack-local values", () => {
+    const environment = createStackEnvironment(lease, {
+      DATABASE_URL: "postgresql://shared",
+      REDIS_URL: "redis://shared",
+    });
+
+    expect(environment.DATABASE_URL).toContain(":20210/postgres");
+    expect(environment.REDIS_URL).toBe("redis://127.0.0.1:20211");
+    expect(environment.DASHBOARD_URL).toBe(lease.urls.dashboard);
+    expect(environment.BACKEND_URL).toBe(lease.urls.api);
+  });
+
+  it("maps Playwright to the independent E2E subnamespace", () => {
+    const environment = createE2eEnvironment(lease, {});
+
+    expect(environment.STACK_BACKEND_PORT).toBe("20250");
+    expect(environment.DATABASE_URL).toContain(":20260/postgres");
+    expect(environment.STACK_DATABASE_URL).toBe(environment.DATABASE_URL);
+    expect(environment.REDIS_URL).toBe("redis://127.0.0.1:20261");
+    expect(environment.STACK_REDIS_URL).toBe(environment.REDIS_URL);
+    expect(environment.DASHBOARD_URL).toBe("http://127.0.0.1:20252");
+    expect(environment.STACK_BACKEND_URL).toBe(environment.BACKEND_URL);
+    expect(environment.ZERO_CACHE_URL).toBe("http://127.0.0.1:20263");
+    expect(environment.VITE_STACK_BACKEND_URL).toBe("http://127.0.0.1:20250");
+    expect(environment.VITE_STACK_DASHBOARD_URL).toBe("http://127.0.0.1:20252");
+    expect(environment.VITE_STACK_MEILISEARCH_URL).toBe("http://127.0.0.1:20262");
+    expect(environment.VITE_STACK_ZERO_URL).toBe("http://127.0.0.1:20263");
+  });
+
+  it("keeps the JSON status contract stable and secret-free", () => {
+    const summary = stackSummary(lease);
+
+    expect(Object.keys(summary)).toStrictEqual([
+      "status",
+      "worktreePath",
+      "slug",
+      "slot",
+      "projectName",
+      "e2eProjectName",
+      "urls",
+      "endpoints",
+      "ports",
+      "runtime",
+    ]);
+    expect(JSON.stringify(summary)).not.toContain("secret");
+    expect(JSON.stringify(summary)).not.toContain("postgresql://");
+    expect(summary.runtime).toStrictEqual({ profiles: [], status: "prepared" });
+  });
+
+  it("reports sorted runtime profiles without private ownership state", () => {
+    const summary = stackSummary({
+      ...lease,
+      lifecycle: {
+        _tag: "TmuxRunning",
+        cwd: lease.worktreePath,
+        ownershipToken: "private-owner",
+        paneId: "%8",
+        pid: 123,
+        profiles: ["observability", "connect"],
+        sessionId: "$5",
+        sessionName: lease.projectName,
+        tokenPath: "/private/token",
+        windowName: "dev",
+      },
+    });
+
+    expect(summary.runtime).toStrictEqual({
+      mode: "tmux",
+      paneState: "running",
+      profiles: ["connect", "observability"],
+      sessionName: lease.projectName,
+      status: "developing",
+      windowName: "dev",
+    });
+    expect(JSON.stringify(summary.runtime)).not.toContain("private-owner");
+    expect(JSON.stringify(summary.runtime)).not.toContain("/private/token");
+    expect(JSON.stringify(summary.runtime)).not.toContain("123");
+  });
+
+  it("returns fixed browser and local URL keys with disabled profiles as null", () => {
+    expect(stackEndpoints(lease)).toStrictEqual({
+      browser: lease.urls,
+      local: {
+        backend: "http://127.0.0.1:20200",
+        connect: null,
+        dashboard: "http://127.0.0.1:20202",
+        jaeger: null,
+        landing: null,
+        mcp: null,
+        meilisearch: "http://127.0.0.1:20212",
+        mobile: null,
+        postgres: "127.0.0.1:20210",
+        redis: "redis://127.0.0.1:20211",
+        toxiproxy: "http://127.0.0.1:20214",
+        worker: "http://127.0.0.1:20201",
+        zero: "http://127.0.0.1:20213",
+      },
+    });
+  });
+
+  it("rejects partial and legacy supervisor registry shapes", () => {
+    const partialRuntime = Effect.runSyncExit(
+      Schema.decodeUnknown(StackLease)(
+        {
+          ...lease,
+          lifecycle: {
+            _tag: "TmuxRunning",
+            ownershipToken: "owner",
+            paneId: "%1",
+            profiles: [],
+            sessionId: "$1",
+            sessionName: lease.projectName,
+            windowName: "dev",
+          },
+        },
+        { onExcessProperty: "error" },
+      ),
+    );
+    const legacyRuntime = Effect.runSyncExit(
+      Schema.decodeUnknown(StackLease)(
+        { ...lease, supervisorPid: 123 },
+        { onExcessProperty: "error" },
+      ),
+    );
+
+    expect(Exit.isFailure(partialRuntime)).toBe(true);
+    expect(Exit.isFailure(legacyRuntime)).toBe(true);
+  });
+
+  it("omits container content from machine-readable log metadata", () => {
+    const logs = stackLogSummary(
+      lease,
+      "Authorization: Bearer TOPSECRET\nredis://default:PASSWORD@host\nCookie: session=COOKIESECRET",
+    );
+
+    expect(logs).toStrictEqual({ lineCount: 3, slug: lease.slug });
+    expect(JSON.stringify(logs)).not.toContain("TOPSECRET");
+    expect(JSON.stringify(logs)).not.toContain("PASSWORD");
+    expect(JSON.stringify(logs)).not.toContain("COOKIESECRET");
+  });
+});

@@ -15,6 +15,13 @@ Inspect the current implementation before changing the contract. The main owners
 Push RPC in the backend, `UserWebPushSubscription`, notification delivery workers, dashboard push
 state, the shared browser-notification constructor, and `service-worker.js`.
 
+For live browser and PWA validation, inspect `pnpm stack status --json`, then use
+`pnpm dev:portless` and the exact dashboard origin from `pnpm stack urls --json`. Never use an
+unscoped Portless alias or a fixed development port. `pnpm preview:pwa` remains a legacy,
+non-worktree-safe workflow; do not run it concurrently from agent worktrees or stop the global
+Portless proxy to make it work. Surface that limitation when a production-mode PWA preview is
+required.
+
 ## Non-negotiable boundaries
 
 - Durable notification creation and Web Push delivery are separate failure boundaries. A push

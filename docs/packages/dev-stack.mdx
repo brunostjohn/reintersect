@@ -1,0 +1,40 @@
+---
+title: "Dev Stack"
+description: "The internal Effect CLI that owns worktree-scoped development infrastructure."
+---
+
+`@reintersect/dev-stack` is the single entrypoint for local stack lifecycle. Root scripts delegate
+to its Bun/Effect CLI rather than constructing ports, Compose names, or Portless aliases
+independently.
+
+The package owns:
+
+- canonical-path stack identity and collision detection;
+- the atomic 16-slot machine registry;
+- deterministic dev and E2E port maps;
+- exact Compose project lifecycle;
+- stack-specific environment injection after Infisical;
+- Portless alias registration without global proxy teardown;
+- strict prepared, starting, foreground, running tmux, retained-exit, and stopping states;
+- atomic supervisor ownership and fail-closed process and tmux verification;
+- detached host watchers with retained tmux output and foreground watcher support;
+- independently scoped Playwright process and Compose lifecycles;
+- secret-free status, URL, and content-free log metadata JSON.
+
+Use the root `pnpm stack` command. Other packages should consume inherited `STACK_*` variables and
+must not read or mutate the registry directly.
+
+`pnpm stack start` requires tmux, prepares the stack if needed, launches the `dev` window in the
+deterministic session named after the Compose project, waits for the supervisor and host services,
+prints the endpoints, and returns. `pnpm stack tail` attaches or switches to that verified session;
+`pnpm stack tail --print` captures its last 200 lines. A dead pane remains visible and can be
+respawned by another matching `start` without reseeding.
+
+The controller never attaches, respawns, signals, or kills from a tmux name alone. Registry state
+stores the tmux session and pane identities together with the canonical worktree and an ownership
+marker. Teardown first claims the lease atomically and verifies those identities. Ambiguous
+ownership fails closed and leaves infrastructure intact.
+
+Watcher exit is not a teardown signal. Only `stop`, `reset`, or applied GC destroys infrastructure.
+GC first proves that the worktree is gone and its recorded process is dead, then verifies any tmux
+session before touching exact-project aliases, Compose resources, volumes, or registry state.

@@ -9,6 +9,10 @@ This is a repository-specific overlay, not a generic installation guide. Start w
 implementation in `apps/backend/src/auth/better-auth.ts`, the auth helpers beside it, and the
 versions pinned in `pnpm-workspace.yaml`.
 
+For browser or live-service validation, use `pnpm stack start` and obtain the exact dashboard/API
+origins from `pnpm stack urls --json`. Never test auth against fixed localhost ports, unscoped
+Portless aliases, or another worktree's cookie domain.
+
 ## Dependency and schema policy
 
 - Use the catalog-pinned `better-auth`, `@better-auth/*`, and CLI versions. Never run `@latest` or

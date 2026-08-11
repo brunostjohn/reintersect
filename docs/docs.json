@@ -73,6 +73,7 @@
             "icon": "package",
             "pages": [
               "packages/overview",
+              "packages/dev-stack",
               "packages/database",
               "packages/effect",
               "packages/api-contract",

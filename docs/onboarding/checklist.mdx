@@ -20,16 +20,16 @@ Use this checklist when setting up a new machine or onboarding a new engineer.
 
 <Steps>
   <Step title="Install runtime tools">
-    Install Node through `nvm`, Bun, pnpm, Docker Desktop, Infisical CLI, Graphite CLI, and the Mintlify CLI.
+    Install Node through `nvm`, Bun, pnpm, Docker Desktop, tmux, Infisical CLI, Graphite CLI, and the Mintlify CLI.
   </Step>
   <Step title="Install dependencies">
     Run `pnpm install` from the repository root.
   </Step>
-  <Step title="Start infrastructure">
-    Run `pnpm containers:reset` to recreate the local infrastructure, seed the database, configure Meilisearch, and start Zero.
+  <Step title="Start the worktree stack">
+    Run `pnpm dev` to provision isolated infrastructure and launch the application watchers in tmux.
   </Step>
-  <Step title="Run the app stack">
-    Use package scripts from the root or targeted `pnpm --filter` commands. Backend tests use Infisical and PGlite; E2E starts its own test services.
+  <Step title="Inspect the stack">
+    Run `pnpm stack urls` to open the dashboard and `pnpm stack tail --print` to inspect watcher output. E2E uses its own self-cleaning subnamespace.
   </Step>
   <Step title="Validate the setup">
     Run `pnpm typecheck`, then run a targeted app or package test before starting feature work.
@@ -47,6 +47,6 @@ Use this checklist when setting up a new machine or onboarding a new engineer.
 ## Done criteria
 
 - You can run root `pnpm install` successfully.
-- You can start local infrastructure with Docker.
+- You can start an isolated worktree stack with `pnpm dev` and open its printed dashboard URL.
 - You can run a targeted package test.
 - You can preview docs with `nvm use 20.20.0 && mint dev` from `docs/`.

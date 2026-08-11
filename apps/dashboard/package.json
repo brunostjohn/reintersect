@@ -10,7 +10,7 @@
     "build": "NODE_ENV=production vite build",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --watch",
-    "dev": "vite dev --host",
+    "dev": "PORT=${STACK_DASHBOARD_PORT:-5173} vite dev --host",
     "e2e": "infisical run --env=dev -- playwright test",
     "e2e:ci": "PLAYWRIGHT_JSON_OUTPUT_NAME=e2e-report.json infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test",
     "e2e:ci:sharded": "infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test --project=chromium --project=firefox --project=webkit --project='authenticated chromium' --project='authenticated firefox' --project='authenticated webkit' --project='public API' --project='public API browser' --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}",

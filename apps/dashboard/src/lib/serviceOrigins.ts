@@ -7,8 +7,9 @@ export interface RuntimeLocation {
 
 export type ServiceName = "api" | "dashboard" | "search" | "zero";
 
-const PORTLESS_DASHBOARD_HOST = "dashboard.reintersect.localhost";
 const PORTLESS_HTTPS_PORT = "1355";
+const STACK_SERVICE_HOST =
+  /^(api|dashboard|search|zero)\.([a-z0-9]+(?:-[a-z0-9]+)*)\.reintersect\.localhost$/u;
 
 const DEPLOYED_SUBDOMAINS: Record<ServiceName, string> = {
   api: "api",
@@ -17,10 +18,16 @@ const DEPLOYED_SUBDOMAINS: Record<ServiceName, string> = {
   zero: "panopticon",
 };
 
+const resolveStackSlug = (location: RuntimeLocation) => {
+  if (location.protocol !== "https:" || location.port !== PORTLESS_HTTPS_PORT) return;
+
+  const match = STACK_SERVICE_HOST.exec(location.hostname);
+  if (match?.[1] !== "dashboard") return;
+  return match[2];
+};
+
 export const isPortlessDashboardLocation = (location: RuntimeLocation) =>
-  location.protocol === "https:" &&
-  location.hostname === PORTLESS_DASHBOARD_HOST &&
-  location.port === PORTLESS_HTTPS_PORT;
+  resolveStackSlug(location) !== undefined;
 
 interface ResolveServiceOriginOptions {
   deploymentEnvironment: string;
@@ -33,9 +40,10 @@ export const resolveServiceOrigin = ({
   location,
   service,
 }: ResolveServiceOriginOptions) => {
-  if (location && isPortlessDashboardLocation(location)) {
+  const stackSlug = location ? resolveStackSlug(location) : undefined;
+  if (location && stackSlug) {
     if (service === "dashboard") return location.origin;
-    return `https://${service}.reintersect.localhost:${location.port}`;
+    return `https://${service}.${stackSlug}.reintersect.localhost:${location.port}`;
   }
 
   if (deploymentEnvironment === "production") {

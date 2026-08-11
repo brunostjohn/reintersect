@@ -1,0 +1,106 @@
+import type { StackRuntime } from "#types";
+import { BunContext } from "@effect/platform-bun";
+import { describe, expect, it } from "@effect/vitest";
+import { Deferred, Duration, Effect, Fiber, Ref, TestClock } from "effect";
+import { beforeEach, vi } from "vitest";
+import { createStackLease } from "#identity";
+import { stopStack } from "#stop-supervisor";
+
+const mocks = vi.hoisted(() => ({
+  claimStackTeardown: vi.fn(),
+  downStackResources: vi.fn(),
+  findStackLease: vi.fn(),
+  processIsAlive: vi.fn(),
+  releaseStack: vi.fn(),
+  restoreStackLifecycle: vi.fn(),
+  signalProcess: vi.fn(),
+  verifyManagedProcess: vi.fn(),
+}));
+
+vi.mock("#development", () => ({ ownershipToken: () => Effect.succeed("teardown-owner") }));
+vi.mock("#process", () => ({
+  processIsAlive: mocks.processIsAlive,
+  signalProcess: mocks.signalProcess,
+  verifyManagedProcess: mocks.verifyManagedProcess,
+}));
+vi.mock("#registry", () => ({
+  findStackLease: mocks.findStackLease,
+  releaseStack: mocks.releaseStack,
+}));
+vi.mock("#registry-lifecycle", () => ({
+  claimStackTeardown: mocks.claimStackTeardown,
+  restoreStackLifecycle: mocks.restoreStackLifecycle,
+}));
+vi.mock("#stack", () => ({ downStackResources: mocks.downStackResources }));
+vi.mock("#tmux", () => ({ killTmuxSession: () => Effect.die("unused") }));
+vi.mock("#tmux-inspection", () => ({
+  recoverClaimedTmuxSession: () => Effect.die("unused"),
+  tmuxSessionExists: () => Effect.die("unused"),
+  verifyTmuxSession: () => Effect.die("unused"),
+}));
+
+const runtime: StackRuntime = {
+  cwd: "/tmp/rei-stop-test",
+  environment: {},
+  pid: 123,
+  stateDirectory: "/tmp/rei-stop-state",
+};
+
+const lease = {
+  ...createStackLease({
+    createdAt: 1,
+    ownerPid: runtime.pid,
+    slot: 4,
+    worktreePath: runtime.cwd,
+  }),
+  lifecycle: {
+    _tag: "Foreground" as const,
+    cwd: runtime.cwd,
+    ownershipToken: "supervisor-owner",
+    pid: 456,
+    profiles: [],
+    tokenPath: "/tmp/rei-stop-token",
+  },
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.claimStackTeardown.mockReturnValue(Effect.succeed(lease));
+  mocks.downStackResources.mockReturnValue(Effect.void);
+  mocks.findStackLease.mockReturnValue(Effect.succeed(lease));
+  mocks.releaseStack.mockReturnValue(Effect.void);
+  mocks.restoreStackLifecycle.mockReturnValue(Effect.void);
+  mocks.verifyManagedProcess.mockReturnValue(Effect.succeed({ _tag: "Verified" }));
+});
+
+describe("stack stop", () => {
+  it.effect("continues teardown after TERM timeout and successful KILL", () =>
+    Effect.gen(function* () {
+      const termSent = yield* Deferred.make<void>();
+      const killed = yield* Ref.make(false);
+
+      mocks.processIsAlive.mockImplementation(() =>
+        Ref.get(killed).pipe(Effect.map((wasKilled) => !wasKilled)),
+      );
+      mocks.signalProcess.mockImplementation(({ signal }: { readonly signal: NodeJS.Signals }) => {
+        if (signal === "SIGKILL") {
+          return Ref.set(killed, true).pipe(Effect.as(true));
+        }
+        return Deferred.succeed(termSent, undefined).pipe(Effect.as(true));
+      });
+
+      const stopping = yield* stopStack(runtime).pipe(Effect.fork);
+      yield* Deferred.await(termSent);
+      yield* TestClock.adjust(Duration.seconds(11));
+      yield* Fiber.join(stopping);
+
+      expect(mocks.signalProcess.mock.calls.map(([options]) => options.signal)).toStrictEqual([
+        "SIGTERM",
+        "SIGKILL",
+      ]);
+      expect(mocks.downStackResources).toHaveBeenCalledOnce();
+      expect(mocks.releaseStack).toHaveBeenCalledWith(runtime.stateDirectory, runtime.cwd);
+      expect(mocks.restoreStackLifecycle).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+});

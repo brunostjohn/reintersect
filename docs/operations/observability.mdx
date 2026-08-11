@@ -24,7 +24,10 @@ Backend, worker, and MCP export traces to `https://api.axiom.co/v1/traces` with 
 | Deployed development/staging | Axiom and Sentry | Sentry |
 | Production | Axiom and Sentry | Sentry |
 
-The local OTLP exporter uses the OpenTelemetry default `http://localhost:4318/v1/traces`; `compose.yml` exposes Jaeger there and its UI at `http://localhost:16686`. Local development sends traces only to Jaeger and keeps logs local, while still reporting Sentry error events through the configured `SENTRY_DSN`.
+The local OTLP exporter and Jaeger UI use the current worktree's leased observability ports. Start
+them with `pnpm stack start --profile observability` and inspect the endpoints with
+`pnpm stack urls --json`. Local development sends traces only to that Jaeger instance and keeps
+logs local, while still reporting Sentry error events through the configured `SENTRY_DSN`.
 
 Each server process registers one global OpenTelemetry provider. Effect, automatic instrumentation, and Sentry-created spans use that provider, so deployed spans are exported with identical trace and span IDs to Axiom and Sentry. In deployed environments, the provider uses Sentry's sampler, context manager, propagator, span processor, and event-context hook so Sentry errors retain their active trace link. Local development uses the standard async context manager and Jaeger exporter instead. Do not create a second tracer provider in an application entrypoint.
 

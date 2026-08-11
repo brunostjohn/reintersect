@@ -41,7 +41,15 @@ const HealthzLive = HttpLayerRouter.add(
 const AllRoutes = Layer.mergeAll(HealthzLive);
 
 const Http = HttpLayerRouter.serve(AllRoutes).pipe(
-  Layer.provide(BunHttpServer.layer({ port: process.env.IN_PLAYWRIGHT ? 3008 : 3001 })),
+  Layer.provide(
+    BunHttpServer.layer({
+      port: Number(
+        process.env.STACK_WORKER_PORT ??
+          process.env.PORT ??
+          (process.env.IN_PLAYWRIGHT ? 3008 : 3001),
+      ),
+    }),
+  ),
 );
 
 const allJobs = jobs.map((job) => job.layer) as JobLayers[];

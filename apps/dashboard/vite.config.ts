@@ -87,7 +87,7 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: Number(process.env.STACK_DASHBOARD_PORT ?? 5173),
     strictPort: true,
     fs: {
       allow: [join(__dirname, "scripts")],

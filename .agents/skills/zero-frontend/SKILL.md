@@ -315,9 +315,10 @@ spacer pixels swap to real rows with no animation.
 `loadtest-dms.ts` (heavy Bruno↔Austin messages appended after the seeded thread, conversation
 counts rematerialized), and `loadtest-notifications.ts` (avatar, mosaic, reply/subreply
 permalink, bare-avatar, and plain variants — run after `loadtest-replies`). Run all four with
-`pnpm --filter @reintersect/database db:loadtest` (dev DB; plain INSERTs, no containers:reset);
-`apps/dashboard/scripts/e2e-services.sh` runs them after `prisma db seed` so every e2e stack has
-them. Counts come from `LOADTEST_*` env vars; `LOADTEST_CLEAN=1` removes a script's rows. Images
+`pnpm stack exec -- pnpm --filter @reintersect/database db:loadtest` so the current worktree's
+database URL is inherited; the plain INSERTs do not require a stack reset. `pnpm stack e2e` runs
+the generators after seeding its isolated E2E namespace. Counts come from `LOADTEST_*` env vars;
+`LOADTEST_CLEAN=1` removes a script's rows. Images
 use `https://picsum.photos/seed/...` URLs (never `/id/...` — the id space has holes).
 
 ## API-key settings data

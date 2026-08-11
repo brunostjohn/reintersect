@@ -3,14 +3,15 @@ title: "Search"
 description: "How Meilisearch is used locally and in application flows."
 ---
 
-Reintersect uses Meilisearch for application search surfaces. Local development runs Meilisearch through Docker and test infrastructure uses a separate port.
+Reintersect uses Meilisearch for application search surfaces. The stack controller gives each
+worktree separate development and E2E instances and ports.
 
 ## Ports
 
-| Environment | URL |
+| Environment | Resolution |
 | --- | --- |
-| Local development | `http://localhost:7700` |
-| Playwright/E2E | `http://localhost:7707` |
+| Local development | `pnpm stack urls --json` under `local.meilisearch` |
+| Playwright/E2E | Injected by `pnpm stack e2e` from the worktree's E2E subnamespace |
 
 ## Environment variables
 
@@ -18,7 +19,7 @@ Reintersect uses Meilisearch for application search surfaces. Local development 
 | --- | --- |
 | `APP_STAGE` | `local-dev` permits setup to enable experimental foreign keys; managed environments skip that API call. |
 | `MEILISEARCH_MASTER_KEY` | Server-side administrative key. |
-| `MEILISEARCH_URL` | Runtime Meilisearch URL. Local dev uses `http://localhost:7700`. |
+| `MEILISEARCH_URL` | Runtime Meilisearch URL injected by the stack controller for local work. |
 | `OPENAI_API_KEY` | Used by the Meilisearch embedder setup script. |
 | `MEILISEARCH_FORCE_EMBEDDER_UPDATE` | Set to `true` only for an OpenAI embedder API-key rotation. |
 
@@ -33,7 +34,17 @@ Reintersect uses Meilisearch for application search surfaces. Local development 
 | `posts` | Post title, body, summary, and author-name search. |
 | `comments` | Comment content search. |
 
-Run `pnpm --filter @reintersect/backend meili:setup` for local development. The package command loads Infisical's `dev` environment, then forces `APP_STAGE=local-dev` so setup enables the experimental foreign-key feature before applying index settings. For a managed environment, supply its variables directly and run `pnpm --filter @reintersect/backend exec bun run scripts/meiliSetup.ts` with an `APP_STAGE` other than `local-dev`; managed staging and production instances must have foreign keys provisioned outside the script because they do not accept the experimental-features API call. The setup scripts live in `apps/backend/scripts/meiliCreateAndConfigureIndices.ts` and `apps/backend/scripts/meiliCreateEmbedders.ts`; both consume the shared registry instead of declaring settings independently. The local and test containers use Meilisearch 1.45 because foreign-key hydration requires Meilisearch 1.39 or newer.
+Run `pnpm stack exec -- pnpm --filter @reintersect/backend meili:setup` for local development so
+the command targets the current worktree's Meilisearch instance. The package command loads
+Infisical's `dev` environment, then forces `APP_STAGE=local-dev` so setup enables the experimental
+foreign-key feature before applying index settings. For a managed environment, supply its
+variables directly and run `pnpm --filter @reintersect/backend exec bun run scripts/meiliSetup.ts`
+with an `APP_STAGE` other than `local-dev`; managed staging and production instances must have
+foreign keys provisioned outside the script because they do not accept the experimental-features
+API call. The setup scripts live in `apps/backend/scripts/meiliCreateAndConfigureIndices.ts` and
+`apps/backend/scripts/meiliCreateEmbedders.ts`; both consume the shared registry instead of
+declaring settings independently. The local and test containers use Meilisearch 1.45 because
+foreign-key hydration requires Meilisearch 1.39 or newer.
 
 Meilisearch data directories are version-specific. Before moving a persisted instance from 1.16 to 1.45, create/import a dump or start with an empty Meilisearch volume and run `meili:setup`; do not mount the old 1.16 database directly into the new container.
 
@@ -79,4 +90,4 @@ Zero query group `searches` is registered from `apps/backend/src/queries/index.t
 - Keep Meilisearch writes and document extraction in `jobs/meilisearch`; mutations only schedule sync jobs.
 - Prefer background jobs for expensive reindexing.
 - Document index names, filters, and ranking rules when adding or changing search surfaces.
-- Use test ports when debugging Playwright behavior; do not point E2E at local development indexes.
+- Use `pnpm stack e2e` when debugging Playwright behavior; do not point E2E at development indexes.

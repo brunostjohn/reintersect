@@ -16,10 +16,18 @@ const isPlaywright = String(import.meta.env.VITE_PLAYWRIGHT) === "true";
 const isPortlessDev = runtimeLocation ? isPortlessDashboardLocation(runtimeLocation) : false;
 const deploymentEnvironment = import.meta.env.APP_DEPLOYMENT_ENV ?? "undeployed";
 
+const playwrightServiceUrls: Partial<Record<ServiceName, string>> = {
+  api: import.meta.env.VITE_STACK_BACKEND_URL,
+  dashboard: import.meta.env.VITE_STACK_DASHBOARD_URL,
+  search: import.meta.env.VITE_STACK_MEILISEARCH_URL,
+  zero: import.meta.env.VITE_STACK_ZERO_URL,
+};
+
 export const dev = svelteDev || isPlaywright;
 export const localRuntime = dev || isPortlessDev;
 
 const resolveServiceUrl = (service: ServiceName, devPort: string) => {
+  if (isPlaywright && playwrightServiceUrls[service]) return playwrightServiceUrls[service];
   if (dev && !isPortlessDev) return `http://${devHost}:${devPort}`;
   return resolveServiceOrigin({ deploymentEnvironment, location: runtimeLocation, service });
 };

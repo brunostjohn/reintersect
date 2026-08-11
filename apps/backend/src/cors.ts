@@ -3,20 +3,13 @@ import { dev } from "@reintersect/effect/utils";
 import { Effect } from "effect";
 
 const CORS_MAX_AGE_SECONDS = 7200;
-const PORTLESS_DASHBOARD_HOST = "dashboard.reintersect.localhost";
-const PORTLESS_HTTPS_PORT = "1355";
-
 const devAllowedOrigin = (origin: string) => {
+  if (process.env.STACK_DASHBOARD_URL) {
+    return origin === process.env.STACK_DASHBOARD_URL;
+  }
+
   try {
     const url = new URL(origin);
-    if (
-      url.protocol === "https:" &&
-      url.hostname === PORTLESS_DASHBOARD_HOST &&
-      url.port === PORTLESS_HTTPS_PORT
-    ) {
-      return true;
-    }
-
     if (url.protocol !== "http:") return false;
     if (url.hostname === "localhost") return ["5173", "5177", "4000"].includes(url.port);
 

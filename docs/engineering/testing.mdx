@@ -30,13 +30,17 @@ it.effect(
 
 ## E2E tests
 
-Playwright launches one foreground service supervisor. It starts:
+Run Playwright through `pnpm stack e2e <playwright args>` without an extra `--`. The stack
+controller allocates the worktree's independent E2E subnamespace and starts:
 
 1. Ephemeral Postgres, Redis, Meilisearch, and Zero containers from `compose.test.yml`.
-2. Prisma reset and seed plus E2E Meilisearch setup while Zero is running.
-3. The backend on `3007`, background worker on `3008`, and dashboard preview on `5177`.
+2. Prisma reset and seed plus E2E Meilisearch setup.
+3. The backend, background worker, and dashboard on controller-provided ports and URLs.
 
-All services stay attached to the supervisor. When Playwright stops it, the supervisor terminates every child process and removes the Compose project. If a managed service exits first, the supervisor prints its label, PID, and exit status before stopping the rest; use that message as the primary failure signal rather than later connection-refused test errors. E2E does not retain database, search, cache, or Zero replica state between runs.
+The controller keeps the E2E lifecycle scoped to the current worktree and always removes its E2E
+resources after the run. It reports the first managed service failure before later
+connection-refused errors. E2E does not retain database, search, cache, or Zero replica state
+between runs, and concurrent worktrees do not share ports, Compose projects, or application data.
 
 Auth setup logs in admin and user accounts with OTP `111111` and stores auth state under `apps/dashboard/e2e/.auth`.
 

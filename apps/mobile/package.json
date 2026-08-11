@@ -3,6 +3,7 @@
   "main": "entry.js",
   "version": "1.0.0",
   "scripts": {
+    "dev": "EXPO_IN_E2E=0 EXPO_APP_STAGE=development expo start --port ${STACK_MOBILE_PORT:-8081}",
     "start": "EXPO_IN_E2E=0 EXPO_APP_STAGE=development expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",

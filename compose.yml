@@ -1,8 +1,6 @@
 services:
   redis:
     image: redis/redis-stack:latest
-    ports:
-      - 8001:8001
     volumes:
       - redis-data:/data
 
@@ -28,10 +26,10 @@ services:
     image: ghcr.io/shopify/toxiproxy:latest
     command: -host=0.0.0.0 -config=/config/toxiproxy.json
     ports:
-      - 5432:5432
-      - 6379:6379
-      - 7700:7700
-      - 8474:8474
+      - "127.0.0.1:${STACK_POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${STACK_REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${STACK_MEILISEARCH_PORT:-7700}:7700"
+      - "127.0.0.1:${STACK_TOXIPROXY_PORT:-8474}:8474"
     volumes:
       - ./docker/toxiproxy/config.json:/config/toxiproxy.json:ro
     depends_on:
@@ -42,9 +40,9 @@ services:
   jaeger:
     image: jaegertracing/jaeger:latest
     ports:
-      - 16686:16686 # Jaeger UI
-      - 4317:4317 # OTLP gRPC
-      - 4318:4318 # OTLP HTTP
+      - "127.0.0.1:${STACK_JAEGER_PORT:-16686}:16686"
+      - "127.0.0.1:${STACK_OTLP_GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${STACK_OTLP_HTTP_PORT:-4318}:4318"
 
   toxiproxy-init:
     image: curlimages/curl:latest
@@ -58,7 +56,7 @@ services:
   zero-cache:
     image: ghcr.io/rocicorp/zero:1.8.0
     ports:
-      - 4848:4848
+      - "127.0.0.1:${STACK_ZERO_PORT:-4848}:4848"
     volumes:
       - zero-data:/data
     extra_hosts:
@@ -69,10 +67,10 @@ services:
       ZERO_CVR_MAX_CONNS: "6"
       ZERO_LOG_FORMAT: text
       ZERO_MUTATE_FORWARD_COOKIES: "true"
-      ZERO_MUTATE_URL: http://host.docker.internal:3000/zero/push
+      ZERO_MUTATE_URL: http://host.docker.internal:${STACK_BACKEND_PORT:-3000}/zero/push
       ZERO_NUM_SYNC_WORKERS: "1"
       ZERO_QUERY_FORWARD_COOKIES: "true"
-      ZERO_QUERY_URL: http://host.docker.internal:3000/zero/queries
+      ZERO_QUERY_URL: http://host.docker.internal:${STACK_BACKEND_PORT:-3000}/zero/queries
       ZERO_REPLICA_FILE: /data/replica.db
       ZERO_UPSTREAM_DB: postgresql://postgres:postgres@toxiproxy:5432/postgres
       ZERO_UPSTREAM_MAX_CONNS: "6"

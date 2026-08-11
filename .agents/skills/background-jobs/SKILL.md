@@ -8,6 +8,10 @@ description: Reintersect patterns for defining, registering, scheduling, running
 The worker lives in `apps/background-jobs`. It uses BullMQ only at the queue adapter and keeps job
 definitions, dependencies, retry policy, resource lifecycle, and tests Effect-native.
 
+Use isolated fixtures for unit tests. When validation needs the live worker, backend, Redis, or
+Postgres, reuse `pnpm stack start`, inspect host output with `pnpm stack tail --print`, and run
+service-backed diagnostics through `pnpm stack exec --`; do not launch a second worker directly.
+
 ## Read these sources first
 
 - `src/lib/jobs/createJob.ts` — job factory, worker stream, resource lifecycle, and defaults.

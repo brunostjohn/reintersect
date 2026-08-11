@@ -13,6 +13,9 @@ const isSharded =
   process.env.PLAYWRIGHT_SHARD_INDEX !== undefined &&
   process.env.PLAYWRIGHT_SHARD_TOTAL !== undefined;
 
+const e2ePort = (name: string, fallback: number) =>
+  process.env[`STACK_E2E_${name}_PORT`] ?? String(fallback);
+
 const getReporter = () => {
   if (isSharded) return "blob";
   if (process.env.GITHUB_ACTIONS) return "json";
@@ -21,14 +24,14 @@ const getReporter = () => {
 
 const COMMON_BACKEND_ENV = {
   APP_ENV: "development",
-  DASHBOARD_URL: "http://localhost:5177",
-  MEILISEARCH_URL: "http://localhost:7707",
+  DASHBOARD_URL: `http://127.0.0.1:${e2ePort("DASHBOARD", 5177)}`,
+  MEILISEARCH_URL: `http://127.0.0.1:${e2ePort("MEILISEARCH", 7707)}`,
   MEILISEARCH_MASTER_KEY: "masterKey",
-  REDIS_URL: "redis://localhost:6377",
-  BACKEND_URL: "http://localhost:3007",
-  WORKER_URL: "http://localhost:3008",
-  ZERO_CACHE_URL: "http://localhost:4747",
-  DATABASE_URL: "postgresql://postgres:postgres@localhost:5437/postgres",
+  REDIS_URL: `redis://127.0.0.1:${e2ePort("REDIS", 6377)}`,
+  BACKEND_URL: `http://127.0.0.1:${e2ePort("BACKEND", 3007)}`,
+  WORKER_URL: `http://127.0.0.1:${e2ePort("WORKER", 3008)}`,
+  ZERO_CACHE_URL: `http://127.0.0.1:${e2ePort("ZERO", 4747)}`,
+  DATABASE_URL: `postgresql://postgres:postgres@127.0.0.1:${e2ePort("POSTGRES", 5437)}/postgres`,
   APP_STAGE: "local-dev",
 };
 
@@ -144,11 +147,11 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: "sh scripts/e2e-services.sh",
+    command: "pnpm stack e2e-services",
     name: "e2e services",
     reuseExistingServer: false,
     timeout: 300 * 1000,
-    cwd: "./",
+    cwd: "../../",
     url: COMMON_BACKEND_ENV.DASHBOARD_URL,
     stdout: PIPE_STDIO ? "pipe" : "ignore",
     stderr: PIPE_STDIO ? "pipe" : "ignore",

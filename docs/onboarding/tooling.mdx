@@ -13,6 +13,7 @@ Reintersect is a pnpm monorepo with Bun services, SvelteKit apps, Expo mobile, E
 | `pnpm` | Workspace package manager. The repository expects pnpm 11.15.1 from the root `packageManager` field. |
 | `bun` | Runtime for backend, worker, MCP, and scripts. |
 | Docker Desktop | Local Postgres, Redis Stack, Meilisearch, Toxiproxy, and Jaeger. |
+| tmux | Detached worktree-owned application watchers started by `pnpm dev`. |
 | Infisical CLI | Inject development and build secrets. |
 | Graphite CLI `gt` | Preferred branch, stack, commit, and PR workflow. |
 | Mintlify CLI `mint` | Preview and validate `docs/`. |
@@ -29,8 +30,11 @@ Reintersect is a pnpm monorepo with Bun services, SvelteKit apps, Expo mobile, E
 | `pnpm lint:check` | Run Biome lint without writes. |
 | `pnpm format` | Format with Biome. |
 | `pnpm typecheck` | Typecheck all apps and packages. |
-| `pnpm e2e` | Run dashboard Playwright E2E tests. |
-| `pnpm dev:stripe` | Forward Stripe webhooks to `localhost:3000/auth/stripe/webhook`. |
+| `pnpm stack status --json` | Inspect this worktree's stack before starting or reusing services. |
+| `pnpm dev` | Provision this worktree's services and start detached application watchers. |
+| `pnpm stack tail --print` | Capture recent host watcher output without attaching to tmux. |
+| `pnpm e2e` | Run dashboard Playwright E2E tests in a self-cleaning worktree namespace. |
+| `pnpm dev:stripe` | Forward Stripe webhooks to the current worktree's API endpoint. |
 
 ## Notes
 
@@ -38,3 +42,6 @@ Reintersect is a pnpm monorepo with Bun services, SvelteKit apps, Expo mobile, E
 - Use `workspace:*` for local package dependencies.
 - Use `catalog:` for shared external dependency versions.
 - Use Graphite first for git workflow unless a low-level git command is required.
+- Use `pnpm stack exec -- <command>` for commands that require the worktree's database, Redis,
+  Meilisearch, or Zero environment. Direct package tests, typechecks, builds, and `mint dev` remain
+  valid when they do not require those services.

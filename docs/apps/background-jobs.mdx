@@ -111,6 +111,7 @@ The package exports root APIs, errors, services, and test helpers:
 
 ## Gotchas
 
-- The worker health server listens on `3001`, or `3008` under Playwright.
+- The worker health server inherits its worktree-specific `PORT`; inspect it with
+  `pnpm stack urls --json`. Playwright receives a separate controller-provided E2E port.
 - BullMQ queue names use braces for Redis cluster slotting.
 - Instrumentation short-circuits under `VITEST` and `IN_PLAYWRIGHT`.

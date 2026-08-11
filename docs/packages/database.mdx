@@ -54,7 +54,12 @@ The schema generates:
 
 Use package scripts for Prisma generate, migrate, deploy, seed, and studio. Root Turbo tasks depend on database generation before builds, tests, and E2E runs.
 
-Docker Compose owns the Zero runtime. Local Zero uses a named, disposable `zero-data` replica cache and enables replica auto-reset. `containers:up` preserves named volumes and starts the full stack. `containers:reset` removes the volumes, starts the backing services, runs Prisma reset and seed, then starts Zero against the initialized schema. E2E follows the same ordering with tmpfs-backed services.
+The worktree stack controller owns local Postgres, Redis, Meilisearch, and Zero lifecycles. Use
+`pnpm stack up` to prepare the current worktree or `pnpm dev` to prepare it and launch application
+watchers. Use `pnpm stack reset` only when explicitly discarding that worktree's data. Run
+service-backed database scripts through `pnpm stack exec -- <command>` so migrations, seed, studio,
+and diagnostics inherit the leased database URL. `pnpm stack e2e` follows the same initialization
+ordering in an independent tmpfs-backed namespace and removes it after the run.
 
 The main entrypoint exports Prisma model types, `PrismaClient`, `TeamRole`, generated Effect Prisma services, and seed helpers. The Zero entrypoints re-export `@rocicorp/zero` plus generated schema and React/server integrations. Drizzle entrypoints re-export `drizzle-orm`, generated schema, Redis cache helpers, `EffectCache`, `EffectLogger`, and `PgDrizzle`.
 

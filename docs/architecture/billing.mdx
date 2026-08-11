@@ -74,7 +74,8 @@ Promotion codes only apply at the moment of checkout. To discount an existing su
 
 ## Development notes
 
-- Use `pnpm dev:stripe` for local webhook forwarding to `localhost:3000/auth/stripe/webhook` when testing subscription changes.
+- Use `pnpm dev:stripe` for local webhook forwarding. It resolves the current worktree's API URL
+  through the stack controller rather than assuming a fixed port.
 - Never hardcode prices or secrets in UI code.
 - Treat webhook handlers as idempotent; Stripe can retry deliveries.
 - Update `/operations/release-runbook` if billing release steps change.

@@ -17,6 +17,8 @@ Effect; web applications use Svelte 5 and SvelteKit; Biome formats and lints the
 - Prefer the smallest coherent change that solves the requested problem.
 - Use `rg` and `rg --files` for discovery and `apply_patch` for manual edits.
 - Run narrow validation first, then widen it in proportion to risk.
+- Before starting local applications, stateful services, tunnels, or Playwright, load the
+  `dev-stacks` skill and use `pnpm stack`; never invent ports or run an independent Compose setup.
 - Never use `--ignore-scripts` for package-manager installs or related commands.
 
 ## Repository map
@@ -58,6 +60,7 @@ Load the relevant `.agents/skills/<name>/SKILL.md` before acting. Important rout
 
 | Work | Skill |
 | --- | --- |
+| Local applications, stateful services, URLs, logs, service-backed commands, and E2E infrastructure | `dev-stacks` |
 | Effect services, layers, errors, and tests | `effect-best-practices` |
 | Public API, JSX, SDK, customer handlers, and API keys | `reintersect-api-sdk` |
 | Zero query, mutation, frontend, or scalar work | `zero-queries`, `zero-mutations`, `zero-frontend`, `zero-scalar-check` |
@@ -252,8 +255,11 @@ Start with the narrowest relevant command. Use package scripts instead of invent
 | `pnpm typecheck` | Run workspace typechecks through Turbo |
 | `pnpm build` | Build the workspace through Turbo |
 | `pnpm knip` | Find unused code and dependencies |
-| `pnpm e2e` | Run Playwright through Turbo |
+| `pnpm e2e` | Run Playwright through the worktree's isolated E2E stack |
 
+- Direct package tests, typechecks, builds, and service-free codegen do not require a dev stack.
+- Any validation that opens a local application, Postgres, Redis, Meilisearch, Zero, backend, or
+  worker must use `pnpm stack`; run service-backed commands through `pnpm stack exec --`.
 - Local development and Playwright sign in to seeded accounts with OTP `111111`. See
   `docs/reference/test-accounts.mdx` for the seeded emails; it is the source of truth.
   These are internal development identifiers, not secrets.
@@ -271,6 +277,11 @@ Start with the narrowest relevant command. Use package scripts instead of invent
   or binary data.
 - Do not run destructive Git, database, container, or filesystem commands without explicit scope
   and approval.
+- Leave reusable dev stacks running after validation unless the user requests teardown. Never run
+  direct Compose teardown, stop global Portless, or remove another worktree's processes, aliases,
+  volumes, or lease; use the `dev-stacks` workflow for exact current-worktree ownership.
+- Starting or reusing the current worktree's non-destructive stack does not require separate user
+  approval. Reset, stop, and applied garbage collection retain their explicit scope requirements.
 - Prefer Graphite for stacked branch and PR workflows when it supports the required operation.
 - All PR creation, dev merges, and prod deploys follow the `pr-flow` skill: PRs stay under
   500 changed source lines (stack larger changes), every dev merge and every prod deploy

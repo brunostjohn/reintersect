@@ -5,6 +5,24 @@ description: "Reference for documented environment variables by app and service.
 
 This page documents names and purpose only. Secret values live in Infisical or provider dashboards.
 
+## Worktree stack variables
+
+The stack controller generates these values. Do not add them to Infisical or a checked-in `.env`.
+Turbo declares them on the persistent `dev` task, and package scripts apply the stack endpoint
+values after Infisical so shared secrets cannot replace local infrastructure.
+
+| Variable | Use |
+| --- | --- |
+| `STACK_ID`, `STACK_SLUG`, `STACK_SLOT` | Stable identity and leased slot for the current canonical worktree path. |
+| `STACK_PROJECT_NAME`, `STACK_E2E_PROJECT_NAME` | Exact Compose project names for dev and Playwright. |
+| `STACK_<SERVICE>_PORT` | Dev port for backend, worker, dashboard, MCP, Connect, Landing, Mobile, Postgres, Redis, Meilisearch, Zero, Toxiproxy, Jaeger, and OTLP. |
+| `STACK_E2E_<SERVICE>_PORT` | Independent E2E port for the same service map. |
+| `STACK_DATABASE_URL`, `STACK_REDIS_URL`, `STACK_MEILISEARCH_URL`, `STACK_ZERO_URL` | Stack-local stateful endpoints. |
+| `STACK_DASHBOARD_URL`, `STACK_BACKEND_URL`, `STACK_WORKER_URL` | Stack-local public or host-process endpoints. |
+
+`DATABASE_URL`, `REDIS_URL`, `MEILISEARCH_URL`, `ZERO_CACHE_URL`, `DASHBOARD_URL`, `BACKEND_URL`,
+and `WORKER_URL` are also set to the current namespace for ordinary application code.
+
 ## Backend, worker, and MCP-style services
 
 | Variable | Use |
@@ -36,8 +54,8 @@ This page documents names and purpose only. Secret values live in Infisical or p
 | `APHRODITE_BUCKET_NAME` | Private file object bucket. |
 | `APP_STAGE` | Runtime stage selector. |
 | `APP_ENV` | Runtime app environment. |
-| `DASHBOARD_URL` | Optional development dashboard URL override. `dev:portless` and `preview:pwa` set the public HTTPS dashboard origin for generated links and auth redirects. |
-| `BACKEND_URL` | Optional development backend URL override. `dev:portless` and `preview:pwa` set the public HTTPS API origin used by Better Auth. |
+| `DASHBOARD_URL` | Development dashboard origin used for generated links, CORS, and auth redirects. The stack controller sets the worktree-specific HTTPS origin. |
+| `BACKEND_URL` | Development backend origin used by Better Auth. The stack controller sets the worktree-specific HTTPS API origin. |
 | `PWA_DEV` | Enables the vite-plugin-pwa development worker. `dev:portless` sets it because the HTTPS dashboard origin is the supported service-worker debugging environment; ordinary `pnpm dev` leaves it disabled. |
 | `PWA_PREVIEW` | Internal build flag for the one-shot local production PWA preview. It participates in the dashboard Turbo build cache key and suppresses local Sentry source-map upload/deletion; it is not exposed to browser code or used to change production worker semantics. |
 | `DISABLE_WAITLIST` | Boolean. When `true`, bypasses waitlist and invitation checks during sign-in and on `POST /auth/waitlist/add`. Defaults to `false`. |

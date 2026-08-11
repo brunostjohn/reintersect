@@ -17,6 +17,10 @@ description: |
 
 # IMPORTANT: How to Use This Skill
 
+For the existing Reintersect MCP application, use `pnpm stack start --profile mcp` and resolve its
+leased endpoint with `pnpm stack urls --json`. Do not follow generic scaffolding or `npm run dev`
+instructions to start a second fixed-port MCP server inside this monorepo.
+
 This file provides a NAVIGATION GUIDE ONLY. Before implementing any MCP server features, you MUST:
 
 1. Read this overview to understand which reference files are relevant
@@ -369,5 +373,4 @@ server.listen();
 - `server.use('mcp:tools/call', fn)` - MCP middleware (tools, resources, prompts, list ops)
 - `server.use('mcp:*', fn)` - Catch-all MCP middleware
 - `server.use(fn)` - HTTP middleware (Hono)
-
 

@@ -3,6 +3,7 @@ packages:
   - apps/*
   - packages/*
 
+enableGlobalVirtualStore: false
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - '@reintersect/*'

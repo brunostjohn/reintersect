@@ -3,7 +3,9 @@ title: "Backend architecture"
 description: "Effect Platform API, auth, middleware, routes, runtime layers, RPC, and service patterns."
 ---
 
-The backend is a Bun service built around Effect Platform. `apps/backend/src/index.ts` imports Sentry first, wires API routes and middleware, exposes dev docs, and listens on port `3000` or `3007` under Playwright.
+The backend is a Bun service built around Effect Platform. `apps/backend/src/index.ts` imports
+Sentry first, wires API routes and middleware, exposes dev docs, and listens on the
+controller-provided `PORT` for development and Playwright.
 
 ## API definition
 
@@ -69,4 +71,7 @@ Wrap external async work with `Effect.tryPromise({ try, catch })`, expose depend
 - Sentry/OTel setup must stay imported before the rest of the backend.
 - Dev Scalar docs are exposed only in development at `/docs` and OpenAPI at `/docs/openapi.json`.
 - `/zero/push` requires paid org context; `/zero/queries` requires org context.
-- CORS uses predicate-based origin validation. In development it allows `http://localhost` on ports `5173`, `5177`, and `4000`, the exact Portless origins `https://dashboard.reintersect.localhost` and `https://dashboard.reintersect.localhost:1355`, plus any private LAN address (`10.x`, `172.16–31.x`, `192.168.x`). In production it allows `*.reintersect.com` subdomains and `app://*` origins. LAN allowances make it possible to load the dashboard from a phone on the same network without disabling CORS.
+- CORS uses predicate-based origin validation. A worktree stack accepts only its configured
+  dashboard origin; it does not wildcard other stack slugs. Legacy non-stack development retains
+  its established localhost and private-LAN allowances. Production allows Reintersect subdomains
+  and application origins.

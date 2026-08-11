@@ -1,6 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
 
-export const PUBLIC_API_BASE_URL = "http://localhost:3007";
+export const PUBLIC_API_BASE_URL = process.env.BACKEND_URL ?? "http://localhost:3007";
 
 export interface PublicApiKey {
   readonly access: "read" | "readWrite";

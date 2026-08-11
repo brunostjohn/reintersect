@@ -35,6 +35,7 @@ import { Cause, Duration, Effect } from "effect";
 import { parse, stringify } from "superjson";
 import { ac, adminRole, memberRole, ownerRole } from "#auth/acl/index";
 import { ReintersectAuthBeforeHook } from "#auth/apiKeyHooks";
+import { resolveDevStackCookieDomain, resolveDevStackTrustedOrigins } from "#auth/devStackOrigins";
 import { secondaryStorage } from "#auth/redisStorage";
 import { waitlistPlugin } from "#auth/waitlist";
 import { bunRedis, drizzle, prisma } from "#db";
@@ -105,13 +106,11 @@ const resolveCrossSubDomainCookies = () => {
     };
   }
 
-  if (
-    appUrl === "https://dashboard.reintersect.localhost:1355" &&
-    backendUrl === "https://api.reintersect.localhost:1355"
-  ) {
+  const domain = resolveDevStackCookieDomain({ appUrl, backendUrl });
+  if (domain) {
     return {
       enabled: true,
-      domain: "reintersect.localhost",
+      domain,
     };
   }
 
@@ -579,7 +578,7 @@ export const auth = betterAuth({
         "https://dev.panopticon-internal.corp.reintersect.com",
         "https://panopticon.reintersect.com",
       ]
-    : [
+    : (resolveDevStackTrustedOrigins({ appUrl, backendUrl }) ?? [
         appUrl,
         `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`,
         "https://app.reintersect.com",
@@ -589,7 +588,7 @@ export const auth = betterAuth({
         "exp://", // Trust all Expo URLs (prefix matching)
         "exp://**", // Trust all Expo URLs (wildcard matching)
         "exp://192.168.*.*:*/**",
-      ],
+      ]),
   user: {
     additionalFields: {
       firstName: {

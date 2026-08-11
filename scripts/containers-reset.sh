@@ -2,10 +2,4 @@
 
 set -eu
 
-pnpm clean
-docker compose up -d redis postgres meilisearch toxiproxy toxiproxy-init jaeger
-pnpm exec wait-on tcp:5432 tcp:6379 tcp:7700
-pnpm run db:seed
-docker compose up -d zero-cache
-pnpm --filter @reintersect/backend meili:setup
-pnpm exec wait-on http-get://localhost:4848/keepalive
+exec pnpm stack reset

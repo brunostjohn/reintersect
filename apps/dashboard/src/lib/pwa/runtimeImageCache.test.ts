@@ -11,9 +11,10 @@ import {
 
 const imageRequest = { destination: "image" } as const;
 const fetchRequest = { destination: "" } as const;
+const STACK_SLUG = "feature-work-a1b2c3";
 const location = {
-  hostname: "dashboard.reintersect.localhost",
-  origin: "https://dashboard.reintersect.localhost:1355",
+  hostname: `dashboard.${STACK_SLUG}.reintersect.localhost`,
+  origin: `https://dashboard.${STACK_SLUG}.reintersect.localhost:1355`,
   port: "1355",
   protocol: "https:",
 };
@@ -113,7 +114,7 @@ describe("service-worker API origin", () => {
         isPlaywright: false,
         location,
       }),
-    ).toBe("https://api.reintersect.localhost:1355");
+    ).toBe(`https://api.${STACK_SLUG}.reintersect.localhost:1355`);
     expect(
       resolveServiceWorkerApiOrigin({
         deploymentEnvironment: "production",

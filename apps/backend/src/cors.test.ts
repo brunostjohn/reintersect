@@ -1,11 +1,13 @@
 import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
-import { describe, expect, it } from "@effect/vitest";
+import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { CorsMiddleware, isPublicApiPath } from "#cors";
 
 const TestRoutes = HttpLayerRouter.add("*", "*", Effect.succeed(HttpServerResponse.empty())).pipe(
   Layer.provide(CorsMiddleware),
 );
+
+afterEach(() => vi.unstubAllEnvs());
 
 const runRequest = Effect.fn("cors.testRequest")(function* (request: Request) {
   return yield* Effect.acquireUseRelease(
@@ -77,12 +79,15 @@ describe("CORS middleware", () => {
 
   it.effect("allows only the exact Portless dashboard origin", () =>
     Effect.gen(function* () {
+      const stackOrigin = "https://dashboard.feature-a1b2c3.reintersect.localhost:1355";
+      vi.stubEnv("STACK_DASHBOARD_URL", stackOrigin);
+
       const allowedResponse = yield* runRequest(
         new Request("http://localhost/auth/get-session", {
           headers: {
             "access-control-request-headers": "content-type, x-client-version",
             "access-control-request-method": "GET",
-            origin: "https://dashboard.reintersect.localhost:1355",
+            origin: stackOrigin,
           },
           method: "OPTIONS",
         }),
@@ -91,7 +96,7 @@ describe("CORS middleware", () => {
         new Request("http://localhost/auth/get-session", {
           headers: {
             "access-control-request-method": "GET",
-            origin: "https://dashboard.reintersect.localhost.attacker.example",
+            origin: "https://dashboard.feature-a1b2c3.reintersect.localhost.attacker.example",
           },
           method: "OPTIONS",
         }),
@@ -100,7 +105,7 @@ describe("CORS middleware", () => {
         new Request("http://localhost/auth/get-session", {
           headers: {
             "access-control-request-method": "GET",
-            origin: "https://dashboard.reintersect.localhost:4433",
+            origin: "https://dashboard.feature-a1b2c3.reintersect.localhost:4433",
           },
           method: "OPTIONS",
         }),
@@ -109,15 +114,13 @@ describe("CORS middleware", () => {
         new Request("http://localhost/auth/get-session", {
           headers: {
             "access-control-request-method": "GET",
-            origin: "https://dashboard.reintersect.localhost",
+            origin: "https://dashboard.other-d4e5f6.reintersect.localhost:1355",
           },
           method: "OPTIONS",
         }),
       );
 
-      expect(allowedResponse.headers.get("access-control-allow-origin")).toBe(
-        "https://dashboard.reintersect.localhost:1355",
-      );
+      expect(allowedResponse.headers.get("access-control-allow-origin")).toBe(stackOrigin);
       expect(allowedResponse.headers.get("access-control-allow-credentials")).toBe("true");
       expect(allowedResponse.headers.get("access-control-allow-methods")).toBe(
         "GET, POST, PUT, PATCH, DELETE, OPTIONS, SUBSCRIBE, CALL",

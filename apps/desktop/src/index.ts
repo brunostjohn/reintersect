@@ -122,7 +122,7 @@ const createWindow = () => {
   windowRef.current.setVibrancy("menu");
 
   if (!app.isPackaged) {
-    windowRef.current.loadURL("http://localhost:5173");
+    windowRef.current.loadURL(process.env.DASHBOARD_URL ?? "http://localhost:5173");
     app.dock?.setIcon(join(__dirname, "..", "..", "icons", "NonProdIcon.png"));
   }
 

@@ -162,7 +162,11 @@ const AllRoutes = Layer.mergeAll(InternalRoutes, ReintersectApiRoutes).pipe(
 
 const LayersLive = Layer.mergeAll(
   BunHttpServer.layer({
-    port: process.env.IN_PLAYWRIGHT ? 3007 : 3000,
+    port: Number(
+      process.env.STACK_BACKEND_PORT ??
+        process.env.PORT ??
+        (process.env.IN_PLAYWRIGHT ? 3007 : 3000),
+    ),
   }),
   effectOpenTelemetry,
   dev && !process.env.IN_PLAYWRIGHT

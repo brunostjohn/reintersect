@@ -294,7 +294,7 @@ test.describe("Composer TipTap menus", () => {
 
   test("mention clicks navigate from touch", async ({ browser }) => {
     const context = await browser.newContext({
-      baseURL: "http://localhost:5177",
+      baseURL: process.env.DASHBOARD_URL ?? "http://localhost:5177",
       hasTouch: true,
       isMobile: true,
       storageState: "e2e/.auth/admin.json",

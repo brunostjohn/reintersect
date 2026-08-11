@@ -160,7 +160,7 @@ test.describe("Circle settings routes", () => {
     expect(hasHorizontalOverflow).toBe(false);
 
     const touchContext = await browser.newContext({
-      baseURL: "http://localhost:5177",
+      baseURL: process.env.DASHBOARD_URL ?? "http://localhost:5177",
       hasTouch: true,
       storageState: "e2e/.auth/admin.json",
       viewport: { width: 390, height: 600 },

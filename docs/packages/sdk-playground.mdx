@@ -14,21 +14,22 @@ Copy the environment template from the repository root:
 cp packages/sdk-playground/.env.example packages/sdk-playground/.env
 ```
 
-Replace `REINTERSECT_API_KEY` with a development key. The default base URL is
-`http://localhost:3000`; override `REINTERSECT_BASE_URL` to target another deployment.
+Replace `REINTERSECT_API_KEY` with a development key. For a local backend, prepare the worktree
+stack, obtain its API origin from `pnpm stack urls --json`, and set `REINTERSECT_BASE_URL` to that
+origin. Set the same variable to target a remote deployment.
 
 ## Run a client
 
-Run the Effect client:
+Run local service-backed clients through the stack environment. For the Effect client:
 
 ```sh
-pnpm --filter @reintersect/sdk-playground effect
+pnpm stack exec -- pnpm --filter @reintersect/sdk-playground effect
 ```
 
 Run the Promise result client:
 
 ```sh
-pnpm --filter @reintersect/sdk-playground promise
+pnpm stack exec -- pnpm --filter @reintersect/sdk-playground promise
 ```
 
 The corresponding `effect:watch` and `promise:watch` scripts rerun after source changes. Both

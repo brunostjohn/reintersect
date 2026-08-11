@@ -3,7 +3,7 @@ import { createPublicApiKeys, revokePublicApiKeys } from "$e2e/public-api/apiKey
 import { cleanupPublicApiGraph, createPublicApiGraph } from "$e2e/public-api/database";
 import { PUBLIC_API_BASE_URL, type PublicApiFixtures } from "$e2e/public-api/types";
 
-const DASHBOARD_ORIGIN = "http://localhost:5177";
+const DASHBOARD_ORIGIN = process.env.DASHBOARD_URL ?? "http://localhost:5177";
 
 export const test = base.extend<PublicApiFixtures>({
   authRequest: async ({ playwright }, use) => {

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$app/environment", () => ({ dev: false }));
 
-const PORTLESS_DASHBOARD_URL = "https://dashboard.reintersect.localhost:1355/";
+const STACK_SLUG = "feature-work-a1b2c3";
+const PORTLESS_DASHBOARD_URL = `https://dashboard.${STACK_SLUG}.reintersect.localhost:1355/`;
 
 describe("dashboard service origins", () => {
   beforeEach(() => {
@@ -22,15 +23,21 @@ describe("dashboard service origins", () => {
 
     expect(constants.dev).toBe(false);
     expect(constants.localRuntime).toBe(true);
-    expect(constants.DASHBOARD_URL).toBe("https://dashboard.reintersect.localhost:1355");
-    expect(constants.API_URL).toBe("https://api.reintersect.localhost:1355");
-    expect(constants.ZERO_URL).toBe("https://zero.reintersect.localhost:1355");
-    expect(constants.MEILISEARCH_URL).toBe("https://search.reintersect.localhost:1355");
+    expect(constants.DASHBOARD_URL).toBe(
+      `https://dashboard.${STACK_SLUG}.reintersect.localhost:1355`,
+    );
+    expect(constants.API_URL).toBe(`https://api.${STACK_SLUG}.reintersect.localhost:1355`);
+    expect(constants.ZERO_URL).toBe(`https://zero.${STACK_SLUG}.reintersect.localhost:1355`);
+    expect(constants.MEILISEARCH_URL).toBe(
+      `https://search.${STACK_SLUG}.reintersect.localhost:1355`,
+    );
   });
 
   it.each([
-    "https://dashboard.reintersect.localhost/",
-    "https://dashboard.reintersect.localhost:4433/",
+    `https://dashboard.${STACK_SLUG}.reintersect.localhost/`,
+    `https://dashboard.${STACK_SLUG}.reintersect.localhost:4433/`,
+    "https://dashboard.reintersect.localhost:1355/",
+    "https://dashboard.bad_slug.reintersect.localhost:1355/",
   ])("rejects the unapproved Portless origin %s", async (origin) => {
     vi.stubGlobal("location", new URL(origin));
 
@@ -38,6 +45,22 @@ describe("dashboard service origins", () => {
 
     expect(constants.localRuntime).toBe(false);
     expect(constants.API_URL).not.toContain("reintersect.localhost");
+  });
+
+  it("uses controller-provided browser URLs for a nonzero Playwright slot", async () => {
+    vi.stubEnv("VITE_PLAYWRIGHT", "true");
+    vi.stubEnv("VITE_STACK_BACKEND_URL", "http://127.0.0.1:20250");
+    vi.stubEnv("VITE_STACK_DASHBOARD_URL", "http://127.0.0.1:20252");
+    vi.stubEnv("VITE_STACK_MEILISEARCH_URL", "http://127.0.0.1:20262");
+    vi.stubEnv("VITE_STACK_ZERO_URL", "http://127.0.0.1:20263");
+    vi.stubGlobal("location", new URL("http://127.0.0.1:20252"));
+
+    const constants = await import("$lib/constants");
+
+    expect(constants.API_URL).toBe("http://127.0.0.1:20250");
+    expect(constants.DASHBOARD_URL).toBe("http://127.0.0.1:20252");
+    expect(constants.MEILISEARCH_URL).toBe("http://127.0.0.1:20262");
+    expect(constants.ZERO_URL).toBe("http://127.0.0.1:20263");
   });
 });
 

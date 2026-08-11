@@ -31,7 +31,7 @@ export default defineConfig({
       }
     : undefined,
   server: {
-    port: 5174,
+    port: Number(process.env.STACK_LANDING_PORT ?? 5174),
   },
   build: {
     sourcemap: true,
