@@ -1,12 +1,6 @@
 import type { Effect } from "effect";
 import type { GetFileOptions, UploadFileOptions } from "#services/s3/index";
 
-export type {
-  PublishedRedisMessage,
-  RedisTestService,
-  StoredRedisValue,
-} from "./redis/types";
-
 export interface StoredS3File {
   readonly bucket: "apollo" | "aphrodite";
   readonly contentLength?: number;
