@@ -142,6 +142,7 @@ export const devStack = Effect.fn("devStack.devStack")(function* (
             "turbo",
             "watch",
             "dev",
+            ...(lifecycle._tag === "TmuxRunning" ? ["--ui=stream"] : []),
             ...watcherFilters(profiles).map((filter) => `--filter=${filter}`),
           ],
           cwd: runtime.cwd,
