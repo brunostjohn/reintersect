@@ -55,7 +55,7 @@
       <a
         href={`/settings/circle/${slug}/general`}
         onclick={(event) => navigateWithinSettings(event, `/settings/circle/${slug}/general`)}
-        class="group flex items-center gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
+        class="group flex items-center gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 active:bg-muted focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
       >
         <Settings
           class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
@@ -75,7 +75,7 @@
       <a
         href={`/settings/circle/${slug}/access`}
         onclick={(event) => navigateWithinSettings(event, `/settings/circle/${slug}/access`)}
-        class="group flex items-center gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
+        class="group flex items-center gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 active:bg-muted focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
       >
         <Lock
           class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
@@ -95,7 +95,7 @@
       <a
         href={`/settings/circle/${slug}/members`}
         onclick={(event) => navigateWithinSettings(event, `/settings/circle/${slug}/members`)}
-        class="group flex items-center gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
+        class="group flex items-center gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 active:bg-muted focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
       >
         <Users
           class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"

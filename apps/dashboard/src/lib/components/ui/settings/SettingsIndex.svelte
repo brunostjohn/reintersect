@@ -49,7 +49,7 @@
                 href={subsection.mobileHref ?? subsection.href}
                 onclick={(event) =>
                   navigateWithinSettings(event, subsection.mobileHref ?? subsection.href)}
-                class="flex min-h-14 items-center gap-3 px-4 text-sm font-medium transition-colors [-webkit-tap-highlight-color:transparent] hover:text-foreground focus-visible:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                class="flex min-h-14 items-center gap-3 px-4 text-sm font-medium transition-colors [-webkit-tap-highlight-color:transparent] hover:bg-accent/40 hover:text-foreground active:bg-muted focus-visible:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 {#if subsection.icon}
                   <subsection.icon class="size-4 text-muted-foreground" />
@@ -66,7 +66,7 @@
                 {/if}
               </a>
               {#if index < group.subsections.length - 1}
-                <div class="ml-11 border-t"></div>
+                <div class="border-t border-border/70"></div>
               {/if}
             {/each}
           </div>
