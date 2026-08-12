@@ -1,0 +1,104 @@
+import { FileSystem } from "@effect/platform";
+import { Array, Effect, Order } from "effect";
+import { garbageCollectionOutput, printValue } from "#display";
+import { destroyLease, staleLeases } from "#operations";
+import { downOrphanProject, findOrphanComposeProjects } from "#orphans";
+import { processIsAlive } from "#process";
+import { listStackLeases } from "#registry";
+import { StackConfigurationError, type StackLease, type StackRuntime } from "#types";
+
+const deadPidPatterns = [
+  /^supervisor-.+-(\d+)-\d+\.lock$/u,
+  /^registry\.json\.(\d+)\.tmp$/u,
+  /^registry\.lock\.stale-(\d+)-\d+$/u,
+];
+
+const watcherLogPattern = /^watcher-(.+)\.log$/u;
+
+const entryIsLitter = (entry: string, slugs: ReadonlySet<string>) => {
+  const pid = deadPidPatterns.flatMap((pattern) => pattern.exec(entry)?.[1] ?? []).at(0);
+  if (pid !== undefined) {
+    return processIsAlive(Number(pid)).pipe(Effect.map((alive) => !alive));
+  }
+
+  const slug = watcherLogPattern.exec(entry)?.[1];
+  return Effect.succeed(slug !== undefined && !slugs.has(slug));
+};
+
+const findStateDirectoryLitter = Effect.fn("devStack.findStateDirectoryLitter")(function* (
+  runtime: StackRuntime,
+  leases: ReadonlyArray<StackLease>,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+
+  const entries = yield* fileSystem.readDirectory(runtime.stateDirectory);
+  const slugs = new Set(leases.map((lease) => lease.slug));
+  const litter = yield* Effect.filter(entries, (entry) => entryIsLitter(entry, slugs));
+  return Array.sort(litter, Order.string);
+});
+
+interface GarbageCollectionOptions {
+  readonly apply: boolean;
+  readonly json: boolean;
+}
+
+export const runGarbageCollection = Effect.fn("devStack.runGarbageCollection")(function* (
+  runtime: StackRuntime,
+  options: GarbageCollectionOptions,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+
+  const leases = yield* listStackLeases(runtime.stateDirectory);
+  const stale = yield* staleLeases(leases);
+  const litter = yield* findStateDirectoryLitter(runtime, leases);
+  const orphans = yield* findOrphanComposeProjects(runtime, leases);
+  if (!options.apply) {
+    return yield* printValue(
+      garbageCollectionOutput({
+        apply: false,
+        failures: [],
+        json: options.json,
+        litter,
+        orphans,
+        stale,
+      }),
+      options.json,
+    );
+  }
+
+  const describeFailure = (target: string) => (error: { readonly message: string }) => ({
+    message: error.message,
+    target,
+  });
+  const [staleFailures] = yield* Effect.partition(stale, (lease) =>
+    destroyLease(runtime, lease).pipe(Effect.mapError(describeFailure(lease.slug))),
+  );
+  const [litterFailures] = yield* Effect.partition(litter, (entry) =>
+    fileSystem
+      .remove(`${runtime.stateDirectory}/${entry}`, { force: true, recursive: true })
+      .pipe(Effect.mapError(describeFailure(entry))),
+  );
+  const [orphanFailures] = yield* Effect.partition(orphans, (project) =>
+    downOrphanProject(runtime, project).pipe(Effect.mapError(describeFailure(project))),
+  );
+
+  const failures = [...staleFailures, ...litterFailures, ...orphanFailures];
+  yield* printValue(
+    garbageCollectionOutput({
+      apply: true,
+      failures,
+      json: options.json,
+      litter,
+      orphans,
+      stale,
+    }),
+    options.json,
+  );
+  if (failures.length > 0) {
+    return yield* new StackConfigurationError({
+      message: `Garbage collection failed for: ${failures
+        .map((failure) => failure.target)
+        .join(", ")}`,
+    });
+  }
+});

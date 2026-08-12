@@ -170,8 +170,12 @@ effects. Use `pnpm stack tunnel api --provider ngrok` only for inbound webhook d
 auth, and Zero origins stay local.
 
 If a worktree is deleted without teardown, `pnpm stack gc` previews leases whose worktree is gone
-and whose recorded supervisor is dead. `pnpm stack gc --apply` removes only those proven-stale
-entries, their exact Compose projects, and any verified owned tmux session. Teardown — `stop`,
+and whose recorded supervisor is dead, plus state-directory litter whose recorded owner process is
+dead (orphaned supervisor locks, registry temp files, stale lock tombstones, and watcher logs with
+no lease) and `rei-*` Compose projects whose lease is gone and whose recorded compose directory no
+longer exists. `pnpm stack gc --apply` removes those proven-stale entries, the litter, and the
+orphan projects with their Portless aliases; one unreclaimable lease no longer aborts the rest,
+failures are reported per entry, and the command exits nonzero. Teardown — `stop`,
 `reset`, and applied GC — removes both the dev and E2E Compose projects, so Playwright ports are
 released with the rest of the block. A killed `stop` no longer wedges the lease in a permanent
 `Stopping` state, and a dead foreground watcher is cleared automatically by the next

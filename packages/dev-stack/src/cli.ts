@@ -1,15 +1,9 @@
 import { Console, Effect } from "effect";
-import { garbageCollectionOutput, printLease, printUrls, printValue } from "#display";
+import { printLease, printUrls, printValue } from "#display";
 import { e2eServices, runE2e } from "#e2e";
-import {
-  destroyLease,
-  execInStack,
-  stackLogs,
-  stackLogsJson,
-  staleLeases,
-  tunnelStack,
-} from "#operations";
-import { findStackLease, listStackLeases } from "#registry";
+import { runGarbageCollection } from "#gc";
+import { execInStack, stackLogs, stackLogsJson, tunnelStack } from "#operations";
+import { findStackLease } from "#registry";
 import { upStack } from "#stack";
 import { devStack, startStack, stopStack } from "#supervisor";
 import { attachStack, tailStack } from "#tail";
@@ -72,21 +66,6 @@ const showUrls = Effect.fn("devStack.showUrls")(function* (runtime: StackRuntime
   return yield* printUrls(lease, json);
 });
 
-const garbageCollect = Effect.fn("devStack.garbageCollect")(function* (
-  runtime: StackRuntime,
-  apply: boolean,
-  json: boolean,
-) {
-  const leases = yield* listStackLeases(runtime.stateDirectory);
-  const stale = yield* staleLeases(leases);
-
-  if (apply) {
-    yield* Effect.forEach(stale, (lease) => destroyLease(runtime, lease), { discard: true });
-  }
-
-  yield* printValue(garbageCollectionOutput(apply, json, stale), json);
-});
-
 const runLifecycleCommand = Effect.fn("devStack.runLifecycleCommand")(function* (
   runtime: StackRuntime,
   command: string,
@@ -145,7 +124,7 @@ const runTaskCommand = Effect.fn("devStack.runTaskCommand")(function* (
   if (command === "e2e") return yield* runE2e(runtime, args);
   if (command === "e2e-services") return yield* e2eServices(runtime);
   if (command === "gc") {
-    return yield* garbageCollect(runtime, args.includes("--apply"), json);
+    return yield* runGarbageCollection(runtime, { apply: args.includes("--apply"), json });
   }
   if (command === "tunnel") {
     if (args[0] !== "api") {

@@ -40,7 +40,10 @@ ownership fails closed and leaves infrastructure intact.
 Watcher exit is not a teardown signal. Only `stop`, `reset`, or applied GC destroys infrastructure.
 Teardown always removes both the dev and E2E Compose projects. GC first proves that the worktree
 is gone and its recorded process is dead, then verifies any tmux session before touching
-exact-project aliases, Compose resources, volumes, or registry state. Teardown ownership tokens
+exact-project aliases, Compose resources, volumes, or registry state; entries that fail
+verification are reported without blocking the rest. GC also sweeps state-directory litter whose
+recorded owner pid is dead and downs orphaned `rei-*` Compose projects whose lease is gone and
+whose recorded compose directory has been deleted, always preview-first. Teardown ownership tokens
 embed the stopping process id, so a teardown killed mid-flight is reclaimed by the next `stop`
 once that process is provably dead, and a dead foreground watcher is cleared by the next `dev` or
 `start` instead of blocking it.

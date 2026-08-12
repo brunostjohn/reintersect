@@ -49,12 +49,47 @@ export const printUrls = Effect.fn("devStack.printUrls")((lease: StackLease, jso
   printValue(json ? stackEndpoints(lease) : stackText(lease, false), json),
 );
 
-export const garbageCollectionOutput = (
-  apply: boolean,
-  json: boolean,
-  stale: ReadonlyArray<StackLease>,
-) => {
-  if (json) return { applied: apply, stale: stale.map(stackSummary) };
-  if (stale.length === 0) return "No stale stacks";
-  return `${apply ? "Destroyed" : "Stale"} stacks:\n${stale.map((lease) => `  ${lease.slug} ${lease.worktreePath}`).join("\n")}`;
+interface GarbageCollectionReport {
+  readonly apply: boolean;
+  readonly failures: ReadonlyArray<{ readonly message: string; readonly target: string }>;
+  readonly json: boolean;
+  readonly litter: ReadonlyArray<string>;
+  readonly orphans: ReadonlyArray<string>;
+  readonly stale: ReadonlyArray<StackLease>;
+}
+
+const reportSection = (title: string, entries: ReadonlyArray<string>) =>
+  entries.length === 0 ? [] : [title, ...entries.map((entry) => `  ${entry}`)];
+
+export const garbageCollectionOutput = ({
+  apply,
+  failures,
+  json,
+  litter,
+  orphans,
+  stale,
+}: GarbageCollectionReport) => {
+  if (json) {
+    return {
+      applied: apply,
+      failures,
+      litter,
+      orphans,
+      stale: stale.map(stackSummary),
+    };
+  }
+
+  const lines = [
+    ...reportSection(
+      `${apply ? "Destroyed" : "Stale"} stacks:`,
+      stale.map((lease) => `${lease.slug} ${lease.worktreePath}`),
+    ),
+    ...reportSection(`${apply ? "Swept" : "Sweepable"} state files:`, litter),
+    ...reportSection(`${apply ? "Removed" : "Orphan"} compose projects:`, orphans),
+    ...reportSection(
+      "Failed:",
+      failures.map((failure) => `${failure.target}: ${failure.message}`),
+    ),
+  ];
+  return lines.length === 0 ? "Nothing to garbage collect" : lines.join("\n");
 };

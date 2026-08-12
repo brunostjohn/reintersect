@@ -47,7 +47,7 @@ conflict; do not stop the stack merely to change profiles.
 | Stack-scoped command | `pnpm stack exec -- <command>` |
 | Playwright | `pnpm stack e2e <playwright arguments>` |
 | Inbound API webhook | `pnpm stack tunnel api --provider ngrok` |
-| Preview stale leases | `pnpm stack gc` |
+| Preview stale stacks, state litter, and orphan projects | `pnpm stack gc` |
 
 Profiles are `mcp`, `connect`, `landing`, `desktop`, `mobile`, and `observability`. Pass every
 required profile to one `start` invocation. Do not launch package dev scripts separately to add a
@@ -100,7 +100,10 @@ user explicitly requests teardown or an approved task requires a fresh disposabl
   volumes, and lease.
 - `pnpm stack reset` performs that teardown and recreates the stack from schema and seed while
   keeping the same lease, slot, ports, and aliases.
-- `pnpm stack gc --apply` is destructive and may remove only entries the controller proves stale.
+- `pnpm stack gc --apply` is destructive and may remove only entries the controller proves stale:
+  dead-worktree leases, state-directory litter with dead owner pids, and `rei-*` Compose projects
+  whose lease and compose directory are both gone. Failures are reported per entry without
+  blocking the rest.
 - Never run direct `docker compose down`, delete stack volumes, kill processes by guessed ports or
   names, stop global Portless, or remove another worktree's aliases.
 
