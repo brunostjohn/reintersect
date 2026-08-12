@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { fly } from "svelte/transition";
+  import { prefersReducedMotion } from "svelte/motion";
+  import { fade } from "svelte/transition";
   import LogoOnly from "$lib/components/LogoOnly.svelte";
   import StaggeredShow from "$lib/components/StaggeredShow.svelte";
 
@@ -41,12 +42,15 @@
   <StaggeredShow delay={500}>
     <div class="flex flex-col items-center gap-5 text-center">
       <LogoOnly class="h-10 w-fit" />
-      <div class="h-6 text-sm font-medium tracking-tight" aria-live="polite" aria-atomic="true">
+      <div
+        class="grid h-6 text-sm font-medium tracking-tight"
+        aria-live="polite"
+        aria-atomic="true"
+      >
         {#key phrase}
           <span
-            in:fly={{ y: 4, duration: 150 }}
-            out:fly={{ y: -4, duration: 150 }}
-            class="t-shimmer"
+            transition:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }}
+            class="t-shimmer col-start-1 row-start-1"
             data-text={phrase}
           >
             {phrase}
