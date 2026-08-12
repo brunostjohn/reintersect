@@ -19,16 +19,20 @@ the retained tmux pane available for diagnosis.
 pnpm dev
 pnpm stack start --profile mcp
 pnpm stack tail
-pnpm stack tail --print
+pnpm stack tail --follow
+pnpm stack attach
 pnpm stack status --json
 pnpm stack urls --json
 pnpm stack logs -f
 pnpm stack stop
 ```
 
-`pnpm stack tail` attaches to the stack session outside tmux and switches the current client when
-already inside tmux. `pnpm stack tail --print` prints the most recent 200 watcher lines without
-attaching. Container output remains under `pnpm stack logs`.
+The tmux pane pipes its full output to a per-stack watcher log in the state directory, truncated
+at each watcher respawn. `pnpm stack tail` prints that entire log to stdout, so scrollback lives in
+the invoking terminal and the log survives watcher exit and session teardown.
+`pnpm stack tail --follow` prints the log and keeps streaming new output. `pnpm stack attach`
+attaches to the verified tmux session outside tmux and switches the current client inside it.
+Container output remains under `pnpm stack logs`.
 
 `pnpm stack up` prepares infrastructure without starting watchers. Follow it with `pnpm stack dev`
 for a foreground watcher when tmux is unavailable or undesirable. Interrupting that foreground

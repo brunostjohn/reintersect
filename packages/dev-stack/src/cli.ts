@@ -12,7 +12,7 @@ import {
 import { findStackLease, listStackLeases } from "#registry";
 import { upStack } from "#stack";
 import { devStack, startStack, stopStack } from "#supervisor";
-import { tailStack } from "#tail";
+import { attachStack, tailStack } from "#tail";
 import { StackConfigurationError, type StackRuntime } from "#types";
 
 const commandHelp = `Usage: pnpm stack <command>
@@ -21,7 +21,8 @@ Commands:
   start [--profile name]       Provision and launch a detached tmux stack
   up                           Provision an isolated stack
   dev [--profile name]         Run the prepared stack in the foreground
-  tail [--print]               Attach to tmux or print recent watcher output
+  tail [--follow]              Print the full watcher log; --follow keeps streaming
+  attach                       Attach to this stack's tmux session
   stop                         Destroy this worktree's stack
   reset                        Destroy and recreate this stack
   exec -- <command>            Run a command with stack environment
@@ -33,7 +34,7 @@ Commands:
   tunnel api --provider ngrok  Expose inbound API webhooks
   gc [--apply] [--json]        Find or destroy stale worktree stacks`;
 
-const lifecycleCommands = new Set(["dev", "reset", "start", "stop", "tail", "up"]);
+const lifecycleCommands = new Set(["attach", "dev", "reset", "start", "stop", "tail", "up"]);
 const inspectionCommands = new Set(["logs", "status", "urls"]);
 const taskCommands = new Set(["e2e", "e2e-services", "exec", "gc", "tunnel"]);
 
@@ -101,7 +102,10 @@ const runLifecycleCommand = Effect.fn("devStack.runLifecycleCommand")(function* 
     return yield* printLease(lease, json, true);
   }
   if (command === "dev") return yield* devStack(runtime, parseProfiles(args));
-  if (command === "tail") return yield* tailStack(runtime, args.includes("--print"));
+  if (command === "tail") {
+    return yield* tailStack(runtime, args.includes("--follow") || args.includes("-f"));
+  }
+  if (command === "attach") return yield* attachStack(runtime);
   if (command === "stop") return yield* stopStack(runtime);
   if (command === "reset") {
     yield* stopStack(runtime);

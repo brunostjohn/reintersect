@@ -111,7 +111,7 @@ describe("tmux adapter", () => {
 
   it.effect("uses exact session and pane targets for lifecycle commands", () =>
     Effect.gen(function* () {
-      yield* startTmuxPane({ lifecycle, profiles: ["mcp"], runtime });
+      yield* startTmuxPane({ lease, lifecycle, profiles: ["mcp"], runtime });
       yield* attachTmuxSession({ lifecycle, runtime });
       yield* switchTmuxClient({ lifecycle, runtime });
       processMocks.readCommand.mockReturnValue(Effect.succeed("recent output"));
@@ -131,11 +131,17 @@ describe("tmux adapter", () => {
         "mcp",
       ]);
       expect(processMocks.runCommand.mock.calls[1]?.[0].args).toStrictEqual([
+        "pipe-pane",
+        "-t",
+        lifecycle.paneId,
+        `exec cat > '${runtime.stateDirectory}/watcher-${lease.slug}.log'`,
+      ]);
+      expect(processMocks.runCommand.mock.calls[2]?.[0].args).toStrictEqual([
         "attach-session",
         "-t",
         lifecycle.sessionId,
       ]);
-      expect(processMocks.runCommand.mock.calls[2]?.[0].args).toStrictEqual([
+      expect(processMocks.runCommand.mock.calls[3]?.[0].args).toStrictEqual([
         "switch-client",
         "-t",
         lifecycle.sessionId,
@@ -147,6 +153,21 @@ describe("tmux adapter", () => {
         "-200",
         "-t",
         lifecycle.paneId,
+      ]);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("single-quotes the watcher log pipe target against shell interpolation", () =>
+    Effect.gen(function* () {
+      const quotedRuntime = { ...runtime, stateDirectory: "/tmp/it's-state" };
+
+      yield* startTmuxPane({ lease, lifecycle, profiles: [], runtime: quotedRuntime });
+
+      expect(processMocks.runCommand.mock.calls[1]?.[0].args).toStrictEqual([
+        "pipe-pane",
+        "-t",
+        lifecycle.paneId,
+        `exec cat > '/tmp/it'\\''s-state/watcher-${lease.slug}.log'`,
       ]);
     }).pipe(Effect.provide(BunContext.layer)),
   );

@@ -14,6 +14,7 @@ import {
   type StackLease,
   type StackRuntime,
 } from "#types";
+import { removeWatcherLog } from "#watcher-log";
 
 export const execInStack = Effect.fn("devStack.execInStack")(function* (
   runtime: StackRuntime,
@@ -136,4 +137,5 @@ export const destroyLease = Effect.fn("devStack.destroyLease")(function* (
   yield* downStackResources(runtime, lease);
   if (tmux && tmuxExists) yield* killTmuxSession({ lifecycle: tmux, runtime });
   yield* releaseStack(runtime.stateDirectory, lease.worktreePath);
+  yield* removeWatcherLog(runtime, lease).pipe(Effect.ignore);
 });

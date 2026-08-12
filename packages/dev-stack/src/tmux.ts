@@ -7,6 +7,7 @@ import {
   type StackRuntime,
   StackTmuxError,
 } from "#types";
+import { shellQuotedPipeCommand, watcherLogPath } from "#watcher-log";
 
 type TmuxLifecycle = Extract<
   ActiveStackRuntime,
@@ -101,30 +102,45 @@ export const createTmuxSession = Effect.fn("devStack.createTmuxSession")(functio
 });
 
 interface StartTmuxPaneOptions {
+  readonly lease: StackLease;
   readonly lifecycle: TmuxLifecycle;
   readonly profiles: ReadonlyArray<StackProfile>;
   readonly runtime: StackRuntime;
 }
 
-export const startTmuxPane = Effect.fn("devStack.startTmuxPane")(
-  ({ lifecycle, profiles, runtime }: StartTmuxPaneOptions) =>
-    runCommand({
-      command: "tmux",
-      args: [
-        "respawn-pane",
-        "-k",
-        "-c",
-        runtime.cwd,
-        "-t",
-        lifecycle.paneId,
-        "pnpm",
-        "stack",
-        "dev",
-        ...profiles.flatMap((profile) => ["--profile", profile]),
-      ],
-      cwd: runtime.cwd,
-    }).pipe(tmuxCommandError("respawn", lifecycle.sessionId)),
-);
+export const startTmuxPane = Effect.fn("devStack.startTmuxPane")(function* ({
+  lease,
+  lifecycle,
+  profiles,
+  runtime,
+}: StartTmuxPaneOptions) {
+  yield* runCommand({
+    command: "tmux",
+    args: [
+      "respawn-pane",
+      "-k",
+      "-c",
+      runtime.cwd,
+      "-t",
+      lifecycle.paneId,
+      "pnpm",
+      "stack",
+      "dev",
+      ...profiles.flatMap((profile) => ["--profile", profile]),
+    ],
+    cwd: runtime.cwd,
+  }).pipe(tmuxCommandError("respawn", lifecycle.sessionId));
+  yield* runCommand({
+    command: "tmux",
+    args: [
+      "pipe-pane",
+      "-t",
+      lifecycle.paneId,
+      shellQuotedPipeCommand(watcherLogPath(runtime, lease)),
+    ],
+    cwd: runtime.cwd,
+  }).pipe(tmuxCommandError("respawn", lifecycle.sessionId));
+});
 
 interface TmuxTargetOptions {
   readonly lifecycle: TmuxLifecycle;

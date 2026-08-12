@@ -1,56 +1,86 @@
-import { Console, Effect } from "effect";
+import { Console, Effect, Option } from "effect";
 import { requireLease } from "#compose";
 import { attachTmuxSession, captureTmuxPane, switchTmuxClient } from "#tmux";
 import { ensureTmuxAvailable, verifyTmuxSession } from "#tmux-inspection";
 import {
   type ActiveStackRuntime,
   StackConfigurationError,
+  type StackLease,
   type StackLifecycle,
   type StackRuntime,
 } from "#types";
+import { followWatcherLog, readWatcherLog } from "#watcher-log";
 
 type TmuxLifecycle = Extract<
   ActiveStackRuntime,
   { readonly _tag: "TmuxExited" | "TmuxRunning" | "TmuxStarting" }
 >;
 
-const activeLifecycle = (lifecycle: StackLifecycle | undefined) =>
-  lifecycle?._tag === "Stopping" ? lifecycle.previous : lifecycle;
-
-const requireTmuxLifecycle = (lifecycle: StackLifecycle | undefined) => {
-  const active = activeLifecycle(lifecycle);
+const tmuxLifecycle = (lifecycle: StackLifecycle | undefined): TmuxLifecycle | undefined => {
+  const active = lifecycle?._tag === "Stopping" ? lifecycle.previous : lifecycle;
   if (
     active?._tag === "TmuxExited" ||
     active?._tag === "TmuxRunning" ||
     active?._tag === "TmuxStarting"
   ) {
-    return Effect.succeed(active satisfies TmuxLifecycle);
+    return active;
   }
 
-  return Effect.fail(
-    new StackConfigurationError({
-      message: "This stack has no tmux session. Run pnpm stack start first.",
-    }),
-  );
+  return undefined;
 };
+
+const capturedPaneOutput = Effect.fn("devStack.capturedPaneOutput")(function* (
+  runtime: StackRuntime,
+  lease: StackLease,
+) {
+  const lifecycle = tmuxLifecycle(lease.lifecycle);
+  if (!lifecycle) {
+    return yield* new StackConfigurationError({
+      message: "No watcher log for this stack. Run pnpm stack start first.",
+    });
+  }
+
+  yield* ensureTmuxAvailable(runtime);
+  const verified = yield* verifyTmuxSession({ lease, lifecycle, runtime });
+  if (!verified) {
+    return yield* new StackConfigurationError({
+      message: "Refusing to read an unverified tmux session",
+    });
+  }
+
+  return yield* captureTmuxPane({ lifecycle, runtime });
+});
 
 export const tailStack = Effect.fn("devStack.tailStack")(function* (
   runtime: StackRuntime,
-  print: boolean,
+  follow: boolean,
 ) {
+  const lease = yield* requireLease(runtime);
+
+  const log = yield* readWatcherLog(runtime, lease);
+  if (Option.isSome(log)) {
+    return yield* follow ? followWatcherLog(runtime, lease) : Console.log(log.value);
+  }
+
+  const output = yield* capturedPaneOutput(runtime, lease);
+  return yield* Console.log(output);
+});
+
+export const attachStack = Effect.fn("devStack.attachStack")(function* (runtime: StackRuntime) {
   yield* ensureTmuxAvailable(runtime);
   const lease = yield* requireLease(runtime);
-  const lifecycle = yield* requireTmuxLifecycle(lease.lifecycle);
+  const lifecycle = tmuxLifecycle(lease.lifecycle);
+  if (!lifecycle) {
+    return yield* new StackConfigurationError({
+      message: "This stack has no tmux session. Run pnpm stack start first.",
+    });
+  }
+
   const verified = yield* verifyTmuxSession({ lease, lifecycle, runtime });
   if (!verified) {
     return yield* new StackConfigurationError({
       message: "Refusing to open an unverified tmux session",
     });
-  }
-
-  if (print) {
-    const output = yield* captureTmuxPane({ lifecycle, runtime });
-    return yield* Console.log(output);
   }
 
   return yield* runtime.environment.TMUX

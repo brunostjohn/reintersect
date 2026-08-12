@@ -40,8 +40,9 @@ conflict; do not stop the stack merely to change profiles.
 | Infrastructure without watchers | `pnpm stack up` |
 | Foreground watchers | `pnpm stack up`, then `pnpm stack dev` |
 | Service URLs and ports | `pnpm stack urls --json` |
-| Noninteractive watcher output | `pnpm stack tail --print` |
-| Interactive watcher output | `pnpm stack tail` |
+| Watcher output (full log, scrollable) | `pnpm stack tail` |
+| Follow watcher output | `pnpm stack tail --follow` |
+| Interactive tmux session | `pnpm stack attach` |
 | Container output | `pnpm stack logs` or `pnpm stack logs -f` |
 | Stack-scoped command | `pnpm stack exec -- <command>` |
 | Playwright | `pnpm stack e2e <playwright arguments>` |
@@ -82,7 +83,8 @@ manually tear down E2E resources.
 ## Diagnostics and output safety
 
 - Use `status --json` and `urls --json` for machine-readable, secret-free state.
-- Use `tail --print` instead of attaching tmux from a noninteractive agent.
+- Use `tail` for watcher output; it prints the full log without attaching tmux and keeps working
+  after the watcher exits. Reserve `attach` for interactive humans.
 - Use `tail` for host watchers and `logs` for containers; do not conflate them.
 - Treat human log streams as potentially sensitive. Do not paste credentials, tokens, cookies, or
   signed URLs into responses.

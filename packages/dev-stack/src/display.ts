@@ -29,7 +29,7 @@ const stackText = (lease: StackLease, includeCommands: boolean) => {
     lines.push(
       "Tmux",
       `  session      ${summary.runtime.sessionName}`,
-      `  attach       tmux attach-session -t ${summary.runtime.sessionName}`,
+      "  attach       pnpm stack attach",
       "  watcher logs pnpm stack tail",
       "  containers   pnpm stack logs -f",
     );

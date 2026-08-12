@@ -1,14 +1,31 @@
 import type { ActiveStackRuntime, StackRuntime } from "#types";
+import { FileSystem } from "@effect/platform";
 import { BunContext } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import { createStackLease } from "#identity";
-import { tailStack } from "#tail";
+import { attachStack, tailStack } from "#tail";
 
 const mocks = vi.hoisted(() => ({
   attachTmuxSession: vi.fn(),
+  captureTmuxPane: vi.fn(),
+  requireLease: vi.fn(),
+  runCommand: vi.fn(),
   switchTmuxClient: vi.fn(),
+  verifyTmuxSession: vi.fn(),
+}));
+
+vi.mock("#compose", () => ({ requireLease: mocks.requireLease }));
+vi.mock("#process", () => ({ runCommand: mocks.runCommand }));
+vi.mock("#tmux", () => ({
+  attachTmuxSession: mocks.attachTmuxSession,
+  captureTmuxPane: mocks.captureTmuxPane,
+  switchTmuxClient: mocks.switchTmuxClient,
+}));
+vi.mock("#tmux-inspection", () => ({
+  ensureTmuxAvailable: () => Effect.void,
+  verifyTmuxSession: mocks.verifyTmuxSession,
 }));
 
 const lifecycle: Extract<ActiveStackRuntime, { readonly _tag: "TmuxRunning" }> = {
@@ -24,44 +41,122 @@ const lifecycle: Extract<ActiveStackRuntime, { readonly _tag: "TmuxRunning" }> =
   windowName: "dev",
 };
 
-const lease = {
-  ...createStackLease({
-    createdAt: 1,
-    ownerPid: 123,
-    slot: 1,
-    worktreePath: lifecycle.cwd,
-  }),
-  lifecycle,
-};
-
-vi.mock("#compose", () => ({ requireLease: () => Effect.succeed(lease) }));
-vi.mock("#tmux", () => ({
-  attachTmuxSession: mocks.attachTmuxSession,
-  captureTmuxPane: () => Effect.die("unused"),
-  switchTmuxClient: mocks.switchTmuxClient,
-}));
-vi.mock("#tmux-inspection", () => ({
-  ensureTmuxAvailable: () => Effect.void,
-  verifyTmuxSession: () => Effect.succeed(true),
-}));
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  mocks.attachTmuxSession.mockReturnValue(Effect.void);
-  mocks.switchTmuxClient.mockReturnValue(Effect.void);
+const bareLease = createStackLease({
+  createdAt: 1,
+  ownerPid: 123,
+  slot: 1,
+  worktreePath: lifecycle.cwd,
 });
 
-const runtime = (tmux: string | undefined): StackRuntime => ({
+const lease = { ...bareLease, lifecycle };
+
+const runtime = (stateDirectory: string, tmux?: string): StackRuntime => ({
   cwd: lifecycle.cwd,
   environment: { TMUX: tmux },
   pid: 456,
-  stateDirectory: "/tmp/rei-tail-state",
+  stateDirectory,
+});
+
+const watcherLog = (stateDirectory: string) => `${stateDirectory}/watcher-${lease.slug}.log`;
+
+const spyOnConsole = () => vi.spyOn(console, "log").mockImplementation(() => undefined);
+
+beforeEach(() => {
+  mocks.attachTmuxSession.mockReset().mockReturnValue(Effect.void);
+  mocks.captureTmuxPane.mockReset().mockReturnValue(Effect.succeed("captured output"));
+  mocks.requireLease.mockReset().mockReturnValue(Effect.succeed(lease));
+  mocks.runCommand.mockReset().mockReturnValue(Effect.void);
+  mocks.switchTmuxClient.mockReset().mockReturnValue(Effect.void);
+  mocks.verifyTmuxSession.mockReset().mockReturnValue(Effect.succeed(true));
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("watcher tail", () => {
+  it.effect("prints the entire watcher log", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      yield* fileSystem.writeFileString(watcherLog(stateDirectory), "one\ntwo\n");
+      const logged = spyOnConsole();
+
+      yield* tailStack(runtime(stateDirectory), false);
+
+      expect(logged).toHaveBeenCalledWith("one\ntwo\n");
+      expect(mocks.captureTmuxPane).not.toHaveBeenCalled();
+      expect(mocks.attachTmuxSession).not.toHaveBeenCalled();
+    }).pipe(Effect.scoped, Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("prints the log after the tmux session is gone", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      mocks.requireLease.mockReturnValue(Effect.succeed(bareLease));
+      const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      yield* fileSystem.writeFileString(watcherLog(stateDirectory), "exited watcher output\n");
+      const logged = spyOnConsole();
+
+      yield* tailStack(runtime(stateDirectory), false);
+
+      expect(logged).toHaveBeenCalledWith("exited watcher output\n");
+    }).pipe(Effect.scoped, Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("falls back to capture-pane when no log exists for a live session", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      const logged = spyOnConsole();
+
+      yield* tailStack(runtime(stateDirectory), false);
+
+      expect(mocks.captureTmuxPane).toHaveBeenCalledOnce();
+      expect(logged).toHaveBeenCalledWith("captured output");
+    }).pipe(Effect.scoped, Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("fails when neither a log nor a tmux session exists", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      mocks.requireLease.mockReturnValue(Effect.succeed(bareLease));
+      const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
+
+      const exit = yield* tailStack(runtime(stateDirectory), false).pipe(Effect.exit);
+
+      expect(exit._tag).toBe("Failure");
+      expect(mocks.captureTmuxPane).not.toHaveBeenCalled();
+    }).pipe(Effect.scoped, Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("follows the log with tail -f semantics", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      yield* fileSystem.writeFileString(watcherLog(stateDirectory), "streaming\n");
+
+      yield* tailStack(runtime(stateDirectory), true);
+
+      expect(mocks.runCommand).toHaveBeenCalledOnce();
+      expect(mocks.runCommand.mock.calls[0]?.[0]).toMatchObject({
+        command: "tail",
+        args: ["-n", "+1", "-f", watcherLog(stateDirectory)],
+      });
+    }).pipe(Effect.scoped, Effect.provide(BunContext.layer)),
+  );
+});
+
+describe("stack attach", () => {
   it.effect("attaches outside tmux", () =>
     Effect.gen(function* () {
-      yield* tailStack(runtime(undefined), false);
+      yield* attachStack(runtime("/tmp/rei-tail-state"));
+
       expect(mocks.attachTmuxSession).toHaveBeenCalledOnce();
       expect(mocks.switchTmuxClient).not.toHaveBeenCalled();
     }).pipe(Effect.provide(BunContext.layer)),
@@ -69,7 +164,8 @@ describe("watcher tail", () => {
 
   it.effect("switches the active client inside tmux", () =>
     Effect.gen(function* () {
-      yield* tailStack(runtime("/tmp/tmux,1,0"), false);
+      yield* attachStack(runtime("/tmp/rei-tail-state", "/tmp/tmux,1,0"));
+
       expect(mocks.switchTmuxClient).toHaveBeenCalledOnce();
       expect(mocks.attachTmuxSession).not.toHaveBeenCalled();
     }).pipe(Effect.provide(BunContext.layer)),

@@ -13,6 +13,7 @@ import {
   type StackLifecycle,
   type StackRuntime,
 } from "#types";
+import { removeWatcherLog } from "#watcher-log";
 
 type TmuxLifecycle = Extract<
   ActiveStackRuntime,
@@ -128,6 +129,7 @@ export const stopStack = Effect.fn("devStack.stopStack")(function* (runtime: Sta
     yield* downStackResources(runtime, claimed);
     if (tmux && tmuxExists) yield* killTmuxSession({ lifecycle: tmux, runtime });
     yield* releaseStack(runtime.stateDirectory, claimed.worktreePath);
+    yield* removeWatcherLog(runtime, claimed).pipe(Effect.ignore);
   });
 
   return yield* teardown.pipe(

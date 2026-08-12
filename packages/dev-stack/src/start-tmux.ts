@@ -96,7 +96,7 @@ export const launchTmux = Effect.fn("devStack.launchTmux")(function* (
       return createdStarting;
     }),
   );
-  yield* startTmuxPane({ lifecycle: starting, profiles, runtime }).pipe(
+  yield* startTmuxPane({ lease, lifecycle: starting, profiles, runtime }).pipe(
     Effect.tapError(() => markTmuxExited(runtime, starting)),
   );
   const running = yield* waitForTmuxLifecycle(runtime, token, "TmuxRunning");
@@ -115,7 +115,7 @@ export const continueStartingTmux = Effect.fn("devStack.continueStartingTmux")(f
 
   const pane = yield* inspectTmuxPane(runtime, lifecycle);
   if (pane.dead || pane.command === "sleep") {
-    yield* startTmuxPane({ lifecycle, profiles, runtime }).pipe(
+    yield* startTmuxPane({ lease, lifecycle, profiles, runtime }).pipe(
       Effect.tapError(() => markTmuxExited(runtime, lifecycle)),
     );
   }
@@ -141,7 +141,7 @@ export const resumeTmux = Effect.fn("devStack.resumeTmux")(function* (
     stateDirectory: runtime.stateDirectory,
     worktreePath: runtime.cwd,
   });
-  yield* startTmuxPane({ lifecycle: starting, profiles, runtime }).pipe(
+  yield* startTmuxPane({ lease, lifecycle: starting, profiles, runtime }).pipe(
     Effect.tapError(() => markTmuxExited(runtime, starting)),
   );
   const running = yield* waitForTmuxLifecycle(runtime, lifecycle.ownershipToken, "TmuxRunning");

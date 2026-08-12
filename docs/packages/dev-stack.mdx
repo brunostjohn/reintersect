@@ -26,9 +26,11 @@ must not read or mutate the registry directly.
 
 `pnpm stack start` requires tmux, prepares the stack if needed, launches the `dev` window in the
 deterministic session named after the Compose project, waits for the supervisor and host services,
-prints the endpoints, and returns. `pnpm stack tail` attaches or switches to that verified session;
-`pnpm stack tail --print` captures its last 200 lines. A dead pane remains visible and can be
-respawned by another matching `start` without reseeding.
+prints the endpoints, and returns. The pane pipes its full output to `watcher-<slug>.log` in the
+state directory, truncated at each respawn. `pnpm stack tail` prints that whole log;
+`pnpm stack tail --follow` streams it; `pnpm stack attach` attaches or switches to the verified
+session. A dead pane remains visible and can be respawned by another matching `start` without
+reseeding, and its log stays readable after the session is gone.
 
 The controller never attaches, respawns, signals, or kills from a tmux name alone. Registry state
 stores the tmux session and pane identities together with the canonical worktree and an ownership
