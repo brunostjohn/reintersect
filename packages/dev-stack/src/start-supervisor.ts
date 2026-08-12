@@ -1,8 +1,9 @@
 import { Effect } from "effect";
 import { registerAliases, requireLease } from "#compose";
+import { processIsAlive } from "#process";
 import { normalizeProfiles, profilesMatch, waitForHostServices } from "#profiles";
 import { findStackLease } from "#registry";
-import { replaceStackLifecycle } from "#registry-lifecycle";
+import { clearStackLifecycle, replaceStackLifecycle } from "#registry-lifecycle";
 import { stackIsPrepared, upStack } from "#stack";
 import {
   continueStartingTmux,
@@ -78,6 +79,21 @@ const startRecordedTmux = Effect.fn("devStack.startRecordedTmux")(function* (
       return yield* lifecycleFailure("Stack is already starting with different profiles");
     }
     return yield* recoverClaimedTmux(runtime, lease, lifecycle, profiles);
+  }
+  if (lifecycle._tag === "Foreground") {
+    const alive = yield* processIsAlive(lifecycle.pid);
+    if (alive) {
+      return yield* lifecycleFailure(
+        `Stack is running a foreground watcher (pid ${lifecycle.pid}); stop it first`,
+      );
+    }
+    yield* clearStackLifecycle({
+      ownershipToken: lifecycle.ownershipToken,
+      stateDirectory: runtime.stateDirectory,
+      worktreePath: runtime.cwd,
+    });
+    yield* launchTmux(runtime, lease, profiles);
+    return yield* requireLease(runtime);
   }
 
   return yield* lifecycleFailure("Stack cannot start while teardown is active");

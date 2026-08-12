@@ -4,7 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { beforeEach, vi } from "vitest";
 import { createStackLease } from "#identity";
-import { upStack } from "#stack";
+import { downStackResources, upStack } from "#stack";
 import { StackCommandError, StackPortUnavailableError } from "#types";
 
 const mocks = vi.hoisted(() => ({
@@ -139,6 +139,32 @@ describe("stack creation cleanup", () => {
 
       expect(exit._tag).toBe("Failure");
       expect(mocks.releaseStack).toHaveBeenCalledWith(runtime.stateDirectory, runtime.cwd);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+});
+
+describe("stack teardown", () => {
+  it.effect("downs both the dev and e2e compose projects", () =>
+    Effect.gen(function* () {
+      yield* downStackResources(runtime, lease);
+
+      const downCalls = mocks.compose.mock.calls.filter(([, , args]) => args[0] === "down");
+      expect(downCalls.map((call) => call[3])).toStrictEqual([undefined, true]);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("still downs the e2e project when the dev down fails", () =>
+    Effect.gen(function* () {
+      mocks.compose.mockImplementation(
+        (_runtime: StackRuntime, _lease: unknown, args: ReadonlyArray<string>, e2e?: boolean) =>
+          e2e ? Effect.void : Effect.fail(composeFailure(args)),
+      );
+
+      const exit = yield* downStackResources(runtime, lease).pipe(Effect.exit);
+
+      expect(exit._tag).toBe("Failure");
+      const downCalls = mocks.compose.mock.calls.filter(([, , args]) => args[0] === "down");
+      expect(downCalls.map((call) => call[3])).toStrictEqual([undefined, true]);
     }).pipe(Effect.provide(BunContext.layer)),
   );
 });

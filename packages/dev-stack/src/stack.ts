@@ -1,10 +1,15 @@
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Option } from "effect";
 import { compose, readCompose, registerAliases, unregisterAliases, waitFor } from "#compose";
 import { createStackEnvironment } from "#environment";
 import { validatePorts } from "#ports";
 import { runCommand } from "#process";
 import { leaseStack, releaseStack } from "#registry";
-import { StackConfigurationError, type StackLease, type StackRuntime } from "#types";
+import {
+  StackCommandError,
+  StackConfigurationError,
+  type StackLease,
+  type StackRuntime,
+} from "#types";
 
 const prepareData = Effect.fn("devStack.prepareData")(function* (
   runtime: StackRuntime,
@@ -144,7 +149,26 @@ export const downStackResources = Effect.fn("devStack.downStackResources")(funct
   lease: StackLease,
 ) {
   yield* unregisterAliases(runtime, lease);
-  yield* compose(runtime, lease, ["down", "--volumes", "--remove-orphans", "--timeout", "120"]);
+  yield* Effect.all(
+    [
+      compose(runtime, lease, ["down", "--volumes", "--remove-orphans", "--timeout", "120"]),
+      compose(runtime, lease, ["down", "--volumes", "--remove-orphans", "--timeout", "120"], true),
+    ],
+    { concurrency: 1, discard: true, mode: "validate" },
+  ).pipe(
+    Effect.mapError(([devError, e2eError]) =>
+      Option.orElse(devError, () => e2eError).pipe(
+        Option.getOrElse(
+          () =>
+            new StackCommandError({
+              command: "docker compose down",
+              exitCode: -1,
+              message: "Compose teardown failed",
+            }),
+        ),
+      ),
+    ),
+  );
 });
 
 export const destroyStackResources = Effect.fn("devStack.destroyStackResources")(function* (

@@ -1,5 +1,5 @@
 import { Duration, Effect, Schedule } from "effect";
-import { ownershipToken } from "#development";
+import { ownershipToken } from "#ownership";
 import { processIsAlive, signalProcess, verifyManagedProcess } from "#process";
 import { findStackLease, releaseStack } from "#registry";
 import {

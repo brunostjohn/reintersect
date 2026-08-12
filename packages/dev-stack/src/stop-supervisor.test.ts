@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   verifyManagedProcess: vi.fn(),
 }));
 
-vi.mock("#development", () => ({ ownershipToken: () => Effect.succeed("teardown-owner") }));
+vi.mock("#ownership", () => ({ ownershipToken: () => Effect.succeed("teardown-owner") }));
 vi.mock("#process", () => ({
   processIsAlive: mocks.processIsAlive,
   signalProcess: mocks.signalProcess,

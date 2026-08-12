@@ -1,4 +1,6 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
+import { ownershipTokenPid } from "#ownership";
+import { processIsAlive } from "#process";
 import { withRegistryLock } from "#registry-lock";
 import { readRegistry, writeRegistry } from "#registry-storage";
 import { STACK_REGISTRY_VERSION, StackConfigurationError, type StackLifecycle } from "#types";
@@ -25,9 +27,15 @@ export const claimStackLifecycle = Effect.fn("devStack.claimStackLifecycle")(fun
         });
       }
       if (lease.lifecycle) {
-        return yield* new StackConfigurationError({
-          message: `Stack already has an active ${lease.lifecycle._tag} lifecycle`,
-        });
+        const abandonedForegroundPid =
+          lease.lifecycle._tag === "Foreground" ? lease.lifecycle.pid : undefined;
+        const abandoned =
+          abandonedForegroundPid !== undefined && !(yield* processIsAlive(abandonedForegroundPid));
+        if (!abandoned) {
+          return yield* new StackConfigurationError({
+            message: `Stack already has an active ${lease.lifecycle._tag} lifecycle`,
+          });
+        }
       }
 
       const claimed = { ...lease, lifecycle };
@@ -124,15 +132,25 @@ export const claimStackTeardown = Effect.fn("devStack.claimStackTeardown")(funct
       const lease = registry.leases.find((candidate) => candidate.worktreePath === worktreePath);
       if (!lease) return undefined;
       if (lease.lifecycle?._tag === "Stopping") {
-        return yield* new StackConfigurationError({ message: "Stack teardown is already active" });
+        const stopperPid = ownershipTokenPid(lease.lifecycle.ownershipToken);
+        const stopperAlive = Option.isSome(stopperPid)
+          ? yield* processIsAlive(stopperPid.value)
+          : true;
+        if (stopperAlive) {
+          return yield* new StackConfigurationError({
+            message: "Stack teardown is already active",
+          });
+        }
       }
 
+      const previous =
+        lease.lifecycle?._tag === "Stopping" ? lease.lifecycle.previous : lease.lifecycle;
       const stopping = {
         ...lease,
         lifecycle: {
           _tag: "Stopping" as const,
           ownershipToken,
-          previous: lease.lifecycle,
+          previous,
         },
       };
       yield* writeRegistry({
@@ -144,7 +162,7 @@ export const claimStackTeardown = Effect.fn("devStack.claimStackTeardown")(funct
           ),
         },
       });
-      return lease;
+      return { ...lease, lifecycle: previous };
     }),
   );
 });

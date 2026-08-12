@@ -7,6 +7,9 @@ import { createStackLease } from "#identity";
 import { startStack } from "#start-supervisor";
 
 const mocks = vi.hoisted(() => ({
+  claimStackLifecycle: vi.fn(),
+  clearStackLifecycle: vi.fn(),
+  createTmuxSession: vi.fn(),
   ensureTmuxAvailable: vi.fn(),
   findStackLease: vi.fn(),
   inspectTmuxPane: vi.fn(),
@@ -24,8 +27,10 @@ vi.mock("#compose", () => ({
   requireLease: mocks.requireLease,
 }));
 vi.mock("#development", () => ({
-  ownershipToken: () => Effect.succeed("new-owner"),
   waitForTmuxLifecycle: mocks.waitForTmuxLifecycle,
+}));
+vi.mock("#ownership", () => ({
+  ownershipToken: () => Effect.succeed("new-owner"),
 }));
 vi.mock("#profiles", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -33,8 +38,8 @@ vi.mock("#profiles", async (importOriginal) => ({
 }));
 vi.mock("#registry", () => ({ findStackLease: mocks.findStackLease }));
 vi.mock("#registry-lifecycle", () => ({
-  claimStackLifecycle: () => Effect.die("unused"),
-  clearStackLifecycle: () => Effect.die("unused"),
+  claimStackLifecycle: mocks.claimStackLifecycle,
+  clearStackLifecycle: mocks.clearStackLifecycle,
   replaceStackLifecycle: () => Effect.void,
 }));
 vi.mock("#stack", () => ({
@@ -42,7 +47,7 @@ vi.mock("#stack", () => ({
   upStack: mocks.upStack,
 }));
 vi.mock("#tmux", () => ({
-  createTmuxSession: () => Effect.die("unused"),
+  createTmuxSession: mocks.createTmuxSession,
   killTmuxSession: () => Effect.die("unused"),
   startTmuxPane: mocks.startTmuxPane,
 }));
@@ -80,6 +85,9 @@ const tmuxIdentity = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.claimStackLifecycle.mockReturnValue(Effect.die("unused"));
+  mocks.clearStackLifecycle.mockReturnValue(Effect.die("unused"));
+  mocks.createTmuxSession.mockReturnValue(Effect.die("unused"));
   mocks.ensureTmuxAvailable.mockReturnValue(Effect.void);
   mocks.inspectTmuxPane.mockReturnValue(
     Effect.succeed({ command: "pnpm", dead: false, exitCode: undefined }),
@@ -236,6 +244,65 @@ describe("detached stack start", () => {
       expect(yield* startStack(runtime, ["mcp"])).toBe(resumedRunning);
       expect(mocks.startTmuxPane).toHaveBeenCalledOnce();
       expect(mocks.upStack).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("clears a dead foreground watcher and launches the tmux stack", () =>
+    Effect.gen(function* () {
+      const abandoned = stackLease({
+        _tag: "Foreground",
+        cwd: runtime.cwd,
+        ownershipToken: "foreground-owner",
+        pid: 999_999_999,
+        profiles: [],
+        tokenPath: "/tmp/foreground-token",
+      });
+      const running = stackLease({
+        _tag: "TmuxRunning",
+        ...tmuxIdentity,
+        cwd: runtime.cwd,
+        pid: 654,
+        profiles: [],
+        tokenPath: "/tmp/launched-token",
+      });
+      mocks.findStackLease.mockReturnValue(Effect.succeed(abandoned));
+      mocks.requireLease
+        .mockReturnValueOnce(Effect.succeed(abandoned))
+        .mockReturnValueOnce(Effect.succeed(running));
+      mocks.claimStackLifecycle.mockReturnValue(Effect.void);
+      mocks.clearStackLifecycle.mockReturnValue(Effect.void);
+      mocks.createTmuxSession.mockReturnValue(
+        Effect.succeed({ _tag: "TmuxStarting", ...tmuxIdentity, profiles: [] }),
+      );
+      mocks.waitForTmuxLifecycle.mockReturnValue(Effect.succeed(running.lifecycle));
+
+      expect(yield* startStack(runtime, [])).toBe(running);
+      expect(mocks.clearStackLifecycle).toHaveBeenCalledOnce();
+      expect(mocks.startTmuxPane).toHaveBeenCalledOnce();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("refuses to start over a live foreground watcher", () =>
+    Effect.gen(function* () {
+      const foreground = stackLease({
+        _tag: "Foreground",
+        cwd: runtime.cwd,
+        ownershipToken: "foreground-owner",
+        pid: process.pid,
+        profiles: [],
+        tokenPath: "/tmp/foreground-token",
+      });
+      mocks.findStackLease.mockReturnValue(Effect.succeed(foreground));
+      mocks.requireLease.mockReturnValue(Effect.succeed(foreground));
+
+      const error = yield* startStack(runtime, []).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "StackConfigurationError",
+        message: `Stack is running a foreground watcher (pid ${process.pid}); stop it first`,
+      });
+      expect(mocks.clearStackLifecycle).not.toHaveBeenCalled();
+      expect(mocks.startTmuxPane).not.toHaveBeenCalled();
     }).pipe(Effect.provide(BunContext.layer)),
   );
 });

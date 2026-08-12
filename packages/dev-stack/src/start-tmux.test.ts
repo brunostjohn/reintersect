@@ -17,8 +17,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("#compose", () => ({ requireLease: () => Effect.die("unused") }));
 vi.mock("#development", () => ({
-  ownershipToken: () => Effect.succeed("owner-token"),
   waitForTmuxLifecycle: () => Effect.die("unused"),
+}));
+vi.mock("#ownership", () => ({
+  ownershipToken: () => Effect.succeed("owner-token"),
 }));
 vi.mock("#profiles", () => ({ waitForHostServices: () => Effect.die("unused") }));
 vi.mock("#process", () => ({ processIsAlive: () => Effect.die("unused") }));

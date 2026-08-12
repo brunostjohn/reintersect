@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { requireLease } from "#compose";
-import { ownershipToken, waitForTmuxLifecycle } from "#development";
+import { waitForTmuxLifecycle } from "#development";
+import { ownershipToken } from "#ownership";
 import { processIsAlive } from "#process";
 import { waitForHostServices } from "#profiles";
 import {

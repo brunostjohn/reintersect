@@ -171,7 +171,11 @@ auth, and Zero origins stay local.
 
 If a worktree is deleted without teardown, `pnpm stack gc` previews leases whose worktree is gone
 and whose recorded supervisor is dead. `pnpm stack gc --apply` removes only those proven-stale
-entries, their exact Compose projects, and any verified owned tmux session.
+entries, their exact Compose projects, and any verified owned tmux session. Teardown — `stop`,
+`reset`, and applied GC — removes both the dev and E2E Compose projects, so Playwright ports are
+released with the rest of the block. A killed `stop` no longer wedges the lease in a permanent
+`Stopping` state, and a dead foreground watcher is cleared automatically by the next
+`pnpm stack dev` or `pnpm stack start`.
 
 ## Default loop
 

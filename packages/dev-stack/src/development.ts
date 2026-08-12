@@ -2,6 +2,7 @@ import { FileSystem } from "@effect/platform";
 import { Cause, Clock, Duration, Effect, Exit, Option, Schedule } from "effect";
 import { compose, requireLease } from "#compose";
 import { createStackEnvironment } from "#environment";
+import { ownershipToken } from "#ownership";
 import { runCommand } from "#process";
 import { normalizeProfiles, watcherFilters } from "#profiles";
 import { findStackLease } from "#registry";
@@ -10,22 +11,9 @@ import {
   clearStackLifecycle,
   replaceStackLifecycle,
 } from "#registry-lifecycle";
-import {
-  type ActiveStackRuntime,
-  StackConfigurationError,
-  type StackLease,
-  type StackRuntime,
-} from "#types";
+import { type ActiveStackRuntime, StackConfigurationError, type StackRuntime } from "#types";
 
 const lifecycleFailure = (message: string) => new StackConfigurationError({ message });
-
-export const ownershipToken = Effect.fn("devStack.ownershipToken")(function* (
-  runtime: StackRuntime,
-  lease: StackLease,
-) {
-  const now = yield* Clock.currentTimeMillis;
-  return `${lease.slug}-${runtime.pid}-${now}`;
-});
 
 export const waitForTmuxLifecycle = Effect.fn("devStack.waitForTmuxLifecycle")(
   function* (runtime: StackRuntime, token: string, tag: "TmuxRunning" | "TmuxStarting") {
