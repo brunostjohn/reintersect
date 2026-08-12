@@ -119,7 +119,7 @@
               autofocus: false,
             }}
             type="comments"
-            class="mb-1 mt-1 px-3 text-sm sm:px-4 sm:text-base"
+            class="mb-1 mt-1 px-3 text-base sm:px-4"
           />
         {/if}
         {#if !isEditing}

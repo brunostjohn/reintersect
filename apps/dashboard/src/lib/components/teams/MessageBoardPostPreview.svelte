@@ -179,7 +179,7 @@
             config={{
               autofocus: false,
             }}
-            class="pointer-events-none relative mb-6 overflow-hidden px-4 text-sm sm:px-6"
+            class="pointer-events-none relative mb-6 overflow-hidden px-4 text-base sm:px-6"
           />
         </div>
 

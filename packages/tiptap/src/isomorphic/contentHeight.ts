@@ -14,8 +14,8 @@ export interface ContentHeightRegime {
   headingFontSizes: readonly [number, number, number];
 }
 
-/** Measured from tiptap.css at the default (non-compact) preset with a 14px base. */
-const BODY_LINE_HEIGHT = 23.1;
+/** Measured from tiptap.css at the default (non-compact) preset with a 16px base. */
+const BODY_LINE_HEIGHT = 26.4;
 const PARAGRAPH_GAP = 12;
 const HEADING_GAP_BEFORE = 24;
 const HEADING_GAP_AFTER = 12;
@@ -29,7 +29,7 @@ const CODE_MAX_HEIGHT = 480;
 const CODE_BLOCK_GAP = 32;
 const HORIZONTAL_RULE_HEIGHT = 49;
 const FILE_CARD_HEIGHT = 72;
-const BASE_FONT_SIZE = 14;
+const BASE_FONT_SIZE = 16;
 
 export const DESKTOP_REGIME: ContentHeightRegime = {
   widthPx: 862,

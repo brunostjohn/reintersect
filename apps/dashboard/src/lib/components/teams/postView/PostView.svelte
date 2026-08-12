@@ -188,7 +188,7 @@
               autofocus: false,
             }}
             type="posts"
-            class="post-body-content text-sm sm:text-base"
+            class="post-body-content text-base"
           />
         {/if}
 

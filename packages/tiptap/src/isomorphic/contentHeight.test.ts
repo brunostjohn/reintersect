@@ -79,7 +79,7 @@ describe("estimateBlockHeight", () => {
       { first: true },
     );
 
-    expect(withMention).toBeCloseTo(23.1, 1);
+    expect(withMention).toBeCloseTo(26.4, 1);
   });
 });
 
