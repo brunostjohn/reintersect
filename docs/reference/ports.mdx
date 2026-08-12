@@ -11,8 +11,12 @@ worktree's Playwright namespace uses offsets `50–99`.
 
 The registry lives under `$XDG_STATE_HOME/reintersect/dev-stacks`, or
 `$HOME/.local/state/reintersect/dev-stacks` when `XDG_STATE_HOME` is unset. A lease is keyed by the
-canonical worktree path. The controller validates every port before committing a lease and fails
-instead of taking a port or slug owned by another stack.
+canonical worktree path. Before committing a lease the controller probes every port of a candidate
+block on both loopback and the wildcard address, skips blocks with squatted ports in favor of the
+next free slot, and fails only when no free slot has a clean block. Reusing an existing lease
+re-probes the published infrastructure ports of any Compose service that is not currently running,
+so a squatter is reported before `docker compose up` binds half a stack. `pnpm stack reset` keeps
+its lease, so a worktree's slot, ports, slug, and HTTPS aliases stay stable across resets.
 
 ## Fixed offsets
 

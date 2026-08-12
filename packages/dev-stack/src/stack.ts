@@ -1,9 +1,10 @@
-import type { StackLease, StackRuntime } from "#types";
 import { Effect, Exit } from "effect";
 import { compose, readCompose, registerAliases, unregisterAliases, waitFor } from "#compose";
 import { createStackEnvironment } from "#environment";
+import { validatePorts } from "#ports";
 import { runCommand } from "#process";
 import { leaseStack, releaseStack } from "#registry";
+import { StackConfigurationError, type StackLease, type StackRuntime } from "#types";
 
 const prepareData = Effect.fn("devStack.prepareData")(function* (
   runtime: StackRuntime,
@@ -81,18 +82,61 @@ export const stackIsPrepared = Effect.fn("devStack.stackIsPrepared")(
     ),
 );
 
+const publishedServicePorts = (lease: StackLease) => ({
+  toxiproxy: [
+    lease.ports.dev.postgres,
+    lease.ports.dev.redis,
+    lease.ports.dev.meilisearch,
+    lease.ports.dev.toxiproxy,
+  ],
+  "zero-cache": [lease.ports.dev.zero],
+});
+
+const validateReusedPorts = Effect.fn("devStack.validateReusedPorts")(function* (
+  runtime: StackRuntime,
+  lease: StackLease,
+) {
+  const output = yield* readCompose(runtime, lease, ["ps", "--status", "running", "--services"]);
+  const running = new Set(output.split("\n").filter(Boolean));
+  const expected = Object.entries(publishedServicePorts(lease))
+    .filter(([service]) => !running.has(service))
+    .flatMap(([, ports]) => ports);
+  if (expected.length === 0) return;
+
+  yield* validatePorts(expected).pipe(
+    Effect.mapError(
+      (error) =>
+        new StackConfigurationError({
+          message: `Cannot reuse stack ${lease.slug}: ${error.message}`,
+        }),
+    ),
+  );
+});
+
 const bestEffortCleanup = Effect.fn("devStack.bestEffortCleanup")(function* (
   runtime: StackRuntime,
   lease: StackLease,
 ) {
-  yield* Effect.all(
-    [
-      unregisterAliases(runtime, lease),
-      compose(runtime, lease, ["down", "--volumes", "--remove-orphans", "--timeout", "120"]),
-      releaseStack(runtime.stateDirectory, lease.worktreePath),
-    ],
-    { concurrency: 1, discard: true, mode: "validate" },
+  yield* unregisterAliases(runtime, lease).pipe(
+    Effect.catchTag("StackCommandError", (error) =>
+      Effect.logWarning(`Failed to remove Portless aliases for ${lease.slug}: ${error.message}`),
+    ),
   );
+  yield* compose(runtime, lease, [
+    "down",
+    "--volumes",
+    "--remove-orphans",
+    "--timeout",
+    "120",
+  ]).pipe(
+    Effect.mapError(
+      (error) =>
+        new StackConfigurationError({
+          message: `Stack teardown failed; lease ${lease.slug} retained for retry: ${error.message}`,
+        }),
+    ),
+  );
+  yield* releaseStack(runtime.stateDirectory, lease.worktreePath);
 });
 
 export const downStackResources = Effect.fn("devStack.downStackResources")(function* (
@@ -118,7 +162,11 @@ export const upStack = Effect.fn("devStack.upStack")((runtime: StackRuntime) =>
       stateDirectory: runtime.stateDirectory,
       worktreePath: runtime.cwd,
     }),
-    (result) => provisionStack(runtime, result.lease).pipe(Effect.as(result)),
+    (result) =>
+      (result.created ? Effect.void : validateReusedPorts(runtime, result.lease)).pipe(
+        Effect.zipRight(provisionStack(runtime, result.lease)),
+        Effect.as(result),
+      ),
     (result, exit) =>
       result.created && Exit.isFailure(exit)
         ? bestEffortCleanup(runtime, result.lease).pipe(Effect.orDie)

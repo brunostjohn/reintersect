@@ -10,8 +10,8 @@ independently.
 The package owns:
 
 - canonical-path stack identity and collision detection;
-- the atomic 16-slot machine registry;
-- deterministic dev and E2E port maps;
+- the atomic 16-slot machine registry with squatted-slot fallback;
+- deterministic dev and E2E port maps probed on loopback and wildcard before lease and reuse;
 - exact Compose project lifecycle;
 - stack-specific environment injection after Infisical;
 - Portless alias registration without global proxy teardown;

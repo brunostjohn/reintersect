@@ -3,12 +3,19 @@ import { Command, FileSystem } from "@effect/platform";
 import { BunContext } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Chunk, Effect, Stream } from "effect";
-import { vi } from "vitest";
+import { beforeEach, vi } from "vitest";
 import { leaseStack, listStackLeases, releaseStack } from "#registry";
 
-vi.mock("#ports", () => ({
-  validateStackPorts: () => Effect.void,
+const portMocks = vi.hoisted(() => ({ busyPorts: vi.fn() }));
+
+vi.mock("#ports", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#ports")>()),
+  busyPorts: portMocks.busyPorts,
 }));
+
+beforeEach(() => {
+  portMocks.busyPorts.mockReset().mockReturnValue(Effect.succeed([]));
+});
 
 interface RunRegistryFixtureOptions {
   readonly stateDirectory: string;
@@ -96,6 +103,39 @@ describe("stack registry", () => {
           ).pipe(Effect.ignore),
         ),
       );
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.scoped("skips slots whose ports are held elsewhere", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      const worktreePath = yield* fileSystem.makeTempDirectoryScoped();
+      portMocks.busyPorts.mockImplementation((ports: ReadonlyArray<number>) =>
+        Effect.succeed(ports.includes(20_010) ? [20_010] : []),
+      );
+
+      const { lease } = yield* leaseStack({ ownerPid: 1, stateDirectory, worktreePath });
+
+      expect(lease.slot).toBe(1);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.scoped("fails with the blocking ports when every slot is busy", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      const worktreePath = yield* fileSystem.makeTempDirectoryScoped();
+      portMocks.busyPorts.mockImplementation((ports: ReadonlyArray<number>) =>
+        Effect.succeed([ports[0]]),
+      );
+
+      const error = yield* leaseStack({ ownerPid: 1, stateDirectory, worktreePath }).pipe(
+        Effect.flip,
+      );
+
+      expect(error.message).toContain("No stack slot with free ports");
+      expect(error.message).toContain("slot 0 blocked by ports 20000");
     }).pipe(Effect.provide(BunContext.layer)),
   );
 

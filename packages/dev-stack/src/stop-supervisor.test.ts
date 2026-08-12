@@ -8,6 +8,7 @@ import { stopStack } from "#stop-supervisor";
 
 const mocks = vi.hoisted(() => ({
   claimStackTeardown: vi.fn(),
+  clearStackLifecycle: vi.fn(),
   downStackResources: vi.fn(),
   findStackLease: vi.fn(),
   processIsAlive: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("#registry", () => ({
 }));
 vi.mock("#registry-lifecycle", () => ({
   claimStackTeardown: mocks.claimStackTeardown,
+  clearStackLifecycle: mocks.clearStackLifecycle,
   restoreStackLifecycle: mocks.restoreStackLifecycle,
 }));
 vi.mock("#stack", () => ({ downStackResources: mocks.downStackResources }));
@@ -66,6 +68,7 @@ const lease = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.claimStackTeardown.mockReturnValue(Effect.succeed(lease));
+  mocks.clearStackLifecycle.mockReturnValue(Effect.void);
   mocks.downStackResources.mockReturnValue(Effect.void);
   mocks.findStackLease.mockReturnValue(Effect.succeed(lease));
   mocks.releaseStack.mockReturnValue(Effect.void);
@@ -101,6 +104,22 @@ describe("stack stop", () => {
       expect(mocks.downStackResources).toHaveBeenCalledOnce();
       expect(mocks.releaseStack).toHaveBeenCalledWith(runtime.stateDirectory, runtime.cwd);
       expect(mocks.restoreStackLifecycle).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("keeps the lease and clears only the lifecycle when retaining", () =>
+    Effect.gen(function* () {
+      mocks.processIsAlive.mockReturnValue(Effect.succeed(false));
+
+      yield* stopStack(runtime, { retainLease: true });
+
+      expect(mocks.downStackResources).toHaveBeenCalledOnce();
+      expect(mocks.releaseStack).not.toHaveBeenCalled();
+      expect(mocks.clearStackLifecycle).toHaveBeenCalledWith({
+        ownershipToken: "teardown-owner",
+        stateDirectory: runtime.stateDirectory,
+        worktreePath: runtime.cwd,
+      });
     }).pipe(Effect.provide(BunContext.layer)),
   );
 });

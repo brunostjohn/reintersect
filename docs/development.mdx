@@ -43,9 +43,12 @@ environment. The optional profiles are `mcp`, `connect`, `landing`, `desktop`, `
 
 Only `pnpm stack stop`, `pnpm stack reset`, and `pnpm stack gc --apply` destroy stack resources.
 `stop` and `reset` remove only the current worktree's aliases, exact Compose projects, volumes,
-lease, and verified tmux session. A repeated `start` with the same profiles reuses the active
-watcher; a different active profile set is rejected. An exited retained pane is respawned without
-rerunning schema or seed setup.
+and verified tmux session; `stop` also releases the lease, while `reset` retains it so the slot,
+ports, and slug survive the rebuild. When teardown cannot remove the containers, the lease is
+retained instead of released so the slot cannot be re-leased while its ports are still bound;
+rerun `pnpm stack stop` after fixing Docker. A repeated `start` with the same profiles reuses the
+active watcher; a different active profile set is rejected. An exited retained pane is respawned
+without rerunning schema or seed setup.
 
 Playwright gets a second namespace within the worktree's leased block. Run tests through
 `pnpm stack e2e <playwright arguments>` or the root `pnpm e2e` alias; the controller always tears

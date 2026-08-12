@@ -13,7 +13,8 @@ import {
 } from "#registry-lifecycle";
 
 vi.mock("#ports", () => ({
-  validateStackPorts: () => Effect.void,
+  busyPorts: () => Effect.succeed([]),
+  stackPortList: () => [],
 }));
 
 describe("stack lifecycle registry", () => {

@@ -1,0 +1,144 @@
+import type { StackRuntime } from "#types";
+import { BunContext } from "@effect/platform-bun";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { beforeEach, vi } from "vitest";
+import { createStackLease } from "#identity";
+import { upStack } from "#stack";
+import { StackCommandError, StackPortUnavailableError } from "#types";
+
+const mocks = vi.hoisted(() => ({
+  compose: vi.fn(),
+  leaseStack: vi.fn(),
+  readCompose: vi.fn(),
+  registerAliases: vi.fn(),
+  releaseStack: vi.fn(),
+  runCommand: vi.fn(),
+  unregisterAliases: vi.fn(),
+  validatePorts: vi.fn(),
+  waitFor: vi.fn(),
+}));
+
+vi.mock("#compose", () => ({
+  compose: mocks.compose,
+  readCompose: mocks.readCompose,
+  registerAliases: mocks.registerAliases,
+  unregisterAliases: mocks.unregisterAliases,
+  waitFor: mocks.waitFor,
+}));
+vi.mock("#ports", () => ({ validatePorts: mocks.validatePorts }));
+vi.mock("#process", () => ({ runCommand: mocks.runCommand }));
+vi.mock("#registry", () => ({ leaseStack: mocks.leaseStack, releaseStack: mocks.releaseStack }));
+
+const runtime: StackRuntime = {
+  cwd: "/tmp/rei-stack-reuse",
+  environment: {},
+  pid: 42,
+  stateDirectory: "/tmp/rei-stack-reuse-state",
+};
+
+const lease = createStackLease({
+  createdAt: 1,
+  ownerPid: runtime.pid,
+  slot: 2,
+  worktreePath: runtime.cwd,
+});
+
+const composeFailure = (args: ReadonlyArray<string>) =>
+  new StackCommandError({
+    command: `docker compose ${args.join(" ")}`,
+    exitCode: 1,
+    message: "compose unavailable",
+  });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.compose.mockReturnValue(Effect.void);
+  mocks.leaseStack.mockReturnValue(Effect.succeed({ created: false, lease }));
+  mocks.readCompose.mockReturnValue(
+    Effect.succeed("meilisearch\npostgres\nredis\ntoxiproxy\nzero-cache"),
+  );
+  mocks.registerAliases.mockReturnValue(Effect.void);
+  mocks.releaseStack.mockReturnValue(Effect.void);
+  mocks.runCommand.mockReturnValue(Effect.void);
+  mocks.unregisterAliases.mockReturnValue(Effect.void);
+  mocks.validatePorts.mockReturnValue(Effect.void);
+  mocks.waitFor.mockReturnValue(Effect.void);
+});
+
+describe("stack reuse validation", () => {
+  it.effect("skips port probing when every published service is running", () =>
+    Effect.gen(function* () {
+      yield* upStack(runtime);
+
+      expect(mocks.validatePorts).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("validates only the ports of services that are not running", () =>
+    Effect.gen(function* () {
+      mocks.readCompose.mockReturnValue(Effect.succeed("meilisearch\npostgres\nredis"));
+
+      yield* upStack(runtime);
+
+      expect(mocks.validatePorts).toHaveBeenCalledWith([
+        lease.ports.dev.postgres,
+        lease.ports.dev.redis,
+        lease.ports.dev.meilisearch,
+        lease.ports.dev.toxiproxy,
+        lease.ports.dev.zero,
+      ]);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("fails reuse and keeps the lease when the ports are squatted", () =>
+    Effect.gen(function* () {
+      mocks.readCompose.mockReturnValue(Effect.succeed(""));
+      mocks.validatePorts.mockReturnValue(
+        Effect.fail(
+          new StackPortUnavailableError({
+            port: lease.ports.dev.postgres,
+            message: `Ports unavailable: ${lease.ports.dev.postgres}`,
+          }),
+        ),
+      );
+
+      const error = yield* upStack(runtime).pipe(Effect.flip);
+
+      expect(error.message).toContain(`Cannot reuse stack ${lease.slug}`);
+      expect(mocks.releaseStack).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+});
+
+describe("stack creation cleanup", () => {
+  it.effect("keeps the lease when teardown cannot remove the containers", () =>
+    Effect.gen(function* () {
+      mocks.leaseStack.mockReturnValue(Effect.succeed({ created: true, lease }));
+      mocks.compose.mockImplementation(
+        (_runtime: StackRuntime, _lease: unknown, args: ReadonlyArray<string>) =>
+          Effect.fail(composeFailure(args)),
+      );
+
+      const exit = yield* upStack(runtime).pipe(Effect.exit);
+
+      expect(exit._tag).toBe("Failure");
+      expect(mocks.releaseStack).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("releases the lease when teardown succeeds", () =>
+    Effect.gen(function* () {
+      mocks.leaseStack.mockReturnValue(Effect.succeed({ created: true, lease }));
+      mocks.compose.mockImplementation(
+        (_runtime: StackRuntime, _lease: unknown, args: ReadonlyArray<string>) =>
+          args[0] === "down" ? Effect.void : Effect.fail(composeFailure(args)),
+      );
+
+      const exit = yield* upStack(runtime).pipe(Effect.exit);
+
+      expect(exit._tag).toBe("Failure");
+      expect(mocks.releaseStack).toHaveBeenCalledWith(runtime.stateDirectory, runtime.cwd);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+});

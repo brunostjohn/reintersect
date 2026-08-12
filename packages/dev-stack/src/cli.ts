@@ -108,7 +108,7 @@ const runLifecycleCommand = Effect.fn("devStack.runLifecycleCommand")(function* 
   if (command === "attach") return yield* attachStack(runtime);
   if (command === "stop") return yield* stopStack(runtime);
   if (command === "reset") {
-    yield* stopStack(runtime);
+    yield* stopStack(runtime, { retainLease: true });
     const { lease } = yield* upStack(runtime);
     return yield* printLease(lease, json);
   }

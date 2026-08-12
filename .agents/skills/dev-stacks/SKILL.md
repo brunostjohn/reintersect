@@ -98,7 +98,8 @@ user explicitly requests teardown or an approved task requires a fresh disposabl
 
 - `pnpm stack stop` destroys only the current worktree's verified session, aliases, containers,
   volumes, and lease.
-- `pnpm stack reset` performs that teardown and recreates the stack from schema and seed.
+- `pnpm stack reset` performs that teardown and recreates the stack from schema and seed while
+  keeping the same lease, slot, ports, and aliases.
 - `pnpm stack gc --apply` is destructive and may remove only entries the controller proves stale.
 - Never run direct `docker compose down`, delete stack volumes, kill processes by guessed ports or
   names, stop global Portless, or remove another worktree's aliases.

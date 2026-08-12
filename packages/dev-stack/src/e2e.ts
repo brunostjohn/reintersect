@@ -187,12 +187,11 @@ export const runE2e = Effect.fn("devStack.runE2e")(function* (
         environment: createE2eEnvironment(result.lease, runtime.environment),
       }),
     (result) =>
-      Effect.all(
-        [
-          teardownE2e(runtime, result.lease),
-          ...(result.created ? [releaseStack(runtime.stateDirectory, runtime.cwd)] : []),
-        ],
-        { concurrency: 1, discard: true, mode: "validate" },
-      ).pipe(Effect.orDie),
+      teardownE2e(runtime, result.lease).pipe(
+        Effect.zipRight(
+          result.created ? releaseStack(runtime.stateDirectory, runtime.cwd) : Effect.void,
+        ),
+        Effect.orDie,
+      ),
   );
 });

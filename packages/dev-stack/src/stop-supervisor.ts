@@ -2,7 +2,11 @@ import { Duration, Effect, Schedule } from "effect";
 import { ownershipToken } from "#development";
 import { processIsAlive, signalProcess, verifyManagedProcess } from "#process";
 import { findStackLease, releaseStack } from "#registry";
-import { claimStackTeardown, restoreStackLifecycle } from "#registry-lifecycle";
+import {
+  claimStackTeardown,
+  clearStackLifecycle,
+  restoreStackLifecycle,
+} from "#registry-lifecycle";
 import { downStackResources } from "#stack";
 import { killTmuxSession } from "#tmux";
 import { recoverClaimedTmuxSession, tmuxSessionExists, verifyTmuxSession } from "#tmux-inspection";
@@ -103,7 +107,14 @@ const stopManagedProcess = Effect.fn("devStack.stopManagedProcess")(function* (
   if (!killed) return yield* lifecycleFailure("Supervisor did not exit after SIGKILL");
 });
 
-export const stopStack = Effect.fn("devStack.stopStack")(function* (runtime: StackRuntime) {
+interface StopStackOptions {
+  readonly retainLease: boolean;
+}
+
+export const stopStack = Effect.fn("devStack.stopStack")(function* (
+  runtime: StackRuntime,
+  options?: StopStackOptions,
+) {
   const lease = yield* findStackLease(runtime.stateDirectory, runtime.cwd);
   if (!lease) return;
 
@@ -128,7 +139,13 @@ export const stopStack = Effect.fn("devStack.stopStack")(function* (runtime: Sta
 
     yield* downStackResources(runtime, claimed);
     if (tmux && tmuxExists) yield* killTmuxSession({ lifecycle: tmux, runtime });
-    yield* releaseStack(runtime.stateDirectory, claimed.worktreePath);
+    yield* options?.retainLease
+      ? clearStackLifecycle({
+          ownershipToken: teardownToken,
+          stateDirectory: runtime.stateDirectory,
+          worktreePath: runtime.cwd,
+        })
+      : releaseStack(runtime.stateDirectory, claimed.worktreePath);
     yield* removeWatcherLog(runtime, claimed).pipe(Effect.ignore);
   });
 

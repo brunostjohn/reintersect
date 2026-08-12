@@ -1,6 +1,6 @@
-import { Clock, Effect } from "effect";
-import { createStackLease } from "#identity";
-import { validateStackPorts } from "#ports";
+import { Clock, Effect, Option } from "effect";
+import { createStackLease, createStackPorts } from "#identity";
+import { busyPorts, stackPortList } from "#ports";
 import { withRegistryLock } from "#registry-lock";
 import { readRegistry, writeRegistry } from "#registry-storage";
 import {
@@ -44,25 +44,37 @@ export const leaseStack = Effect.fn("devStack.leaseStack")(function* ({
       if (existing) return { lease: existing, created: false } satisfies LeaseResult;
 
       const occupiedSlots = new Set(registry.leases.map((candidateLease) => candidateLease.slot));
-      const slot = Array.from({ length: STACK_SLOT_COUNT }, (_, index) => index).find(
+      const freeSlots = Array.from({ length: STACK_SLOT_COUNT }, (_, index) => index).filter(
         (candidate) => !occupiedSlots.has(candidate),
       );
-      if (slot === undefined) {
+      if (freeSlots.length === 0) {
         return yield* new StackConfigurationError({
           message: `All ${STACK_SLOT_COUNT} development stack slots are in use`,
         });
       }
 
+      const slotPorts = (candidate: number) => stackPortList(createStackPorts(candidate));
+      const slot = yield* Effect.findFirst(freeSlots, (candidate) =>
+        busyPorts(slotPorts(candidate)).pipe(Effect.map((busy) => busy.length === 0)),
+      );
+      if (Option.isNone(slot)) {
+        const blocked = yield* Effect.forEach(freeSlots, (candidate) =>
+          busyPorts(slotPorts(candidate)).pipe(
+            Effect.map((busy) => `slot ${candidate} blocked by ports ${busy.join(", ")}`),
+          ),
+        );
+        return yield* new StackConfigurationError({
+          message: `No stack slot with free ports: ${blocked.join("; ")}`,
+        });
+      }
+
       const createdAt = yield* Clock.currentTimeMillis;
-      const lease = createStackLease({ createdAt, ownerPid, slot, worktreePath });
+      const lease = createStackLease({ createdAt, ownerPid, slot: slot.value, worktreePath });
       if (registry.leases.some((candidate) => candidate.slug === lease.slug)) {
         return yield* new StackConfigurationError({
           message: `Stack slug collision for ${lease.slug}; move or rename the worktree`,
         });
       }
-      yield* validateStackPorts(lease.ports).pipe(
-        Effect.mapError((error) => new StackConfigurationError({ message: error.message })),
-      );
       yield* writeRegistry({
         stateDirectory,
         registry: {
