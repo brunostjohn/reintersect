@@ -17,7 +17,7 @@ server.app.get("/healthz", (c) => c.json({ status: "ok" }));
 if (!dev) {
   const protectedResourceMetadata = (resource: string) => ({
     resource,
-    authorization_servers: [`${API_URL}/auth`],
+    authorization_servers: [API_URL],
     bearer_methods_supported: ["header"],
     resource_documentation:
       "This resource uses direct OAuth flow. Clients communicate directly with the authorization server.",
