@@ -73,16 +73,19 @@ const trimBlockEnd = (block: JSONContent) => {
 
   const lastContent = block.content.at(-1);
   if (lastContent?.type === "text") {
-    lastContent.text = lastContent.text?.trim();
+    lastContent.text = lastContent.text?.trimEnd();
   }
 
   return block;
 };
 
+const cloneBlock = (block: JSONContent): JSONContent =>
+  block.content ? { ...block, content: block.content.map((node) => ({ ...node })) } : { ...block };
+
 export const trimJsonContent = (content: JSONContent) => {
   if (!content.content) return content;
 
-  const trimmedContent = trimContentArray(content.content.map((block) => ({ ...block })));
+  const trimmedContent = trimContentArray(content.content.map(cloneBlock));
 
   if (trimmedContent.length) {
     trimmedContent[0] = trimBlockStart(trimmedContent[0]);

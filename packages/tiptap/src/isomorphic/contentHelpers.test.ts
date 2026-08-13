@@ -123,7 +123,49 @@ describe("contentHelpers", () => {
     it("preserves non-empty interior blocks", () => {
       expect(
         trimJsonContent(doc([paragraph(" First "), paragraph("   "), paragraph(" Last ")])),
-      ).toStrictEqual(doc([paragraph("First "), paragraph("   "), paragraph("Last")]));
+      ).toStrictEqual(doc([paragraph("First "), paragraph("   "), paragraph(" Last")]));
+    });
+
+    it("keeps the space after marked text when trimming the last block", () => {
+      const linked: JSONContent = {
+        marks: [{ attrs: { href: "https://example.com" }, type: "link" }],
+        text: "embedding distribution",
+        type: "text",
+      };
+
+      expect(
+        trimJsonContent(
+          doc([
+            {
+              content: [
+                { text: "tweaking the ", type: "text" },
+                linked,
+                { text: " for Meilisearch  ", type: "text" },
+              ],
+              type: "paragraph",
+            },
+          ]),
+        ),
+      ).toStrictEqual(
+        doc([
+          {
+            content: [
+              { text: "tweaking the ", type: "text" },
+              linked,
+              { text: " for Meilisearch", type: "text" },
+            ],
+            type: "paragraph",
+          },
+        ]),
+      );
+    });
+
+    it("does not mutate the input content", () => {
+      const input = doc([paragraph("  Keep me  "), paragraph("  Trailing  ")]);
+
+      trimJsonContent(input);
+
+      expect(input).toStrictEqual(doc([paragraph("  Keep me  "), paragraph("  Trailing  ")]));
     });
   });
 });
