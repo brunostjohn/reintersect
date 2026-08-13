@@ -127,7 +127,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -185,7 +185,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -298,7 +298,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -464,7 +464,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -562,7 +562,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -662,7 +662,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -726,7 +726,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -742,7 +742,7 @@ jobs:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
       - name: Install Playwright browsers and system deps 🎭
-        run: cd apps/dashboard && pnpm playwright install --with-deps
+        run: cd apps/dashboard && pnpm playwright install --with-deps chromium
       - name: Codegen everything 🔨
         run: pnpm codegen
         env:
@@ -804,7 +804,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
