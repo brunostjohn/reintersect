@@ -1228,7 +1228,7 @@ patchedDependencies:
   '@rivetkit/framework-base': 3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb
   '@rocicorp/zero@1.8.0': 5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741
   better-auth: c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816
-  bits-ui: 31b19f7fd9dbef8e38452e8e888fbfd67c64a0d31b9400a53113eedd1b678364
+  bits-ui: 481a413dc5204b01230a41f49072ba21cdae1100de6822e369e08378b50b7019
   rivetkit: b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8
 
 importers:
@@ -4431,7 +4431,7 @@ importers:
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       bits-ui:
         specifier: 'catalog:'
-        version: 1.8.0(patch_hash=31b19f7fd9dbef8e38452e8e888fbfd67c64a0d31b9400a53113eedd1b678364)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+        version: 1.8.0(patch_hash=481a413dc5204b01230a41f49072ba21cdae1100de6822e369e08378b50b7019)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       blurhash:
         specifier: ^2.0.5
         version: 2.0.5
@@ -5117,7 +5117,7 @@ importers:
         version: 10.4.22(postcss@8.5.13)
       bits-ui:
         specifier: 'catalog:'
-        version: 1.8.0(patch_hash=31b19f7fd9dbef8e38452e8e888fbfd67c64a0d31b9400a53113eedd1b678364)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+        version: 1.8.0(patch_hash=481a413dc5204b01230a41f49072ba21cdae1100de6822e369e08378b50b7019)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
       class-validator:
         specifier: 'catalog:'
         version: 0.14.3
@@ -52527,7 +52527,7 @@ snapshots:
 
   birpc@4.0.0: {}
 
-  bits-ui@1.8.0(patch_hash=31b19f7fd9dbef8e38452e8e888fbfd67c64a0d31b9400a53113eedd1b678364)(svelte@5.56.8(@typescript-eslint/types@8.64.0)):
+  bits-ui@1.8.0(patch_hash=481a413dc5204b01230a41f49072ba21cdae1100de6822e369e08378b50b7019)(svelte@5.56.8(@typescript-eslint/types@8.64.0)):
     dependencies:
       '@floating-ui/core': 1.7.5
       '@floating-ui/dom': 1.7.6

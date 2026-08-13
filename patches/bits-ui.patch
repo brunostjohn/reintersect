@@ -18,7 +18,46 @@ diff --git a/dist/internal/floating-svelte/use-floating.svelte.js b/dist/interna
 index 3024d0c57ac55c845518496bc37b1b60bf484057..c186e7c54d8e04119c7c21e036fa97dc9d49dde8 100644
 --- a/dist/internal/floating-svelte/use-floating.svelte.js
 +++ b/dist/internal/floating-svelte/use-floating.svelte.js
-@@ -78,14 +78,8 @@ export function useFloating(options) {
+@@ -48,43 +48,44 @@ export function useFloating(options) {
+     /** Effects */
+     let whileElementsMountedCleanup;
++    let positioningRequest = 0;
+     function update() {
+-        if (reference.current === null || floating.current === null)
++        if (!openOption || reference.current === null || floating.current === null)
+             return;
++        const request = ++positioningRequest;
+         computePosition(reference.current, floating.current, {
+             middleware: middlewareOption,
+             placement: placementOption,
+             strategy: strategyOption,
+         }).then((position) => {
++            if (!openOption || request !== positioningRequest)
++                return;
+             x = position.x;
+             y = position.y;
+             strategy = position.strategy;
+             placement = position.placement;
+             middlewareData = position.middlewareData;
+             isPositioned = true;
+         });
+     }
+     function cleanup() {
++        positioningRequest += 1;
+         if (typeof whileElementsMountedCleanup === "function") {
+             whileElementsMountedCleanup();
+             whileElementsMountedCleanup = undefined;
+         }
+     }
+     function attach() {
+         cleanup();
++        if (!openOption)
++            return;
+         if (whileElementsMountedOption === undefined) {
+             update();
+             return;
+         }
+         if (reference.current === null || floating.current === null)
              return;
          whileElementsMountedCleanup = whileElementsMountedOption(reference.current, floating.current, update);
      }
@@ -31,8 +70,6 @@ index 3024d0c57ac55c845518496bc37b1b60bf484057..c186e7c54d8e04119c7c21e036fa97dc
      $effect(attach);
 -    $effect(reset);
      $effect(() => cleanup);
-     return {
-         floating,
 diff --git a/dist/internal/use-grace-area.svelte.js b/dist/internal/use-grace-area.svelte.js
 index 0a23201390ed015afad460a71ce41bff62ac7ca5..7666ca95ef1c79e011208a2fb15a532350778e28 100644
 --- a/dist/internal/use-grace-area.svelte.js
