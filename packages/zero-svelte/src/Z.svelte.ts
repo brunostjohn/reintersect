@@ -25,6 +25,9 @@ import { createSvelteViewFactory, type SvelteView } from "./viewFactory.svelte";
 export const VIEW_KEEPALIVE_MS = 60_000;
 export const MAX_DETACHED_VIEWS = 32;
 
+const RECONNECT_BASE_DELAY_MS = 1000;
+const RECONNECT_MAX_DELAY_MS = 30_000;
+
 type ServerMutationOutcome =
   | { readonly type: "result"; readonly result: MutatorResultDetails }
   | { readonly type: "rejection"; readonly error: unknown };
@@ -142,6 +145,8 @@ export class Z<
   #context = $state<C | undefined>(undefined);
 
   #connectionUnsubscribe?: () => void;
+  #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  #reconnectAttempt = 0;
   #views = new SvelteMap<
     string,
     { queryArgs: ReadonlyJSONValue | undefined; queryName: string | undefined; view: SvelteView }
@@ -204,6 +209,8 @@ export class Z<
   #teardown(): Zero<TSchema, MD, C> | null {
     const zero = this.#zero;
     if (zero) {
+      this.#cancelReconnect();
+      this.#reconnectAttempt = 0;
       this.#connectionUnsubscribe?.();
       for (const timer of this.#detachedViews.values()) clearTimeout(timer);
       this.#detachedViews.clear();
@@ -385,10 +392,16 @@ export class Z<
 
     const viewMaybe = this.#views.get(hash);
 
-    if (viewMaybe) {
+    if (viewMaybe && !this.#isDiscardable(viewMaybe.view)) {
       viewMaybe.view.ref();
       this.#cancelDeferredDestroy(hash);
       return viewMaybe.view;
+    }
+
+    if (viewMaybe) {
+      this.#cancelDeferredDestroy(hash);
+      viewMaybe.view.destroy();
+      this.#views.delete(hash);
     }
 
     const view = this.#zero?.materialize<SvelteView, TTable, TInput, TOutput, TReturn>?.(
@@ -404,6 +417,10 @@ export class Z<
     this.#views.set(hash, { queryArgs, queryName, view });
 
     return view;
+  }
+
+  #isDiscardable(view: SvelteView) {
+    return view.refCount === 0 && view.details?.type === "error";
   }
 
   destroyView(hash: string) {
@@ -454,6 +471,38 @@ export class Z<
     // Subscribe to connection status changes
     this.#connectionUnsubscribe = this.#zero.connection.state.subscribe((connection) => {
       this.#connection = connection;
+      this.#superviseReconnect(connection);
     });
+  }
+
+  #superviseReconnect(connection: ConnectionState) {
+    if (connection.name === "error") {
+      this.#armReconnect();
+      return;
+    }
+
+    this.#cancelReconnect();
+    if (connection.name === "connected") this.#reconnectAttempt = 0;
+  }
+
+  #armReconnect() {
+    if (this.#reconnectTimer !== null) return;
+
+    const cappedDelay = Math.min(
+      RECONNECT_MAX_DELAY_MS,
+      RECONNECT_BASE_DELAY_MS * 2 ** this.#reconnectAttempt,
+    );
+    this.#reconnectAttempt += 1;
+    this.#reconnectTimer = setTimeout(() => {
+      this.#reconnectTimer = null;
+      void this.#zero?.connection.connect();
+    }, Math.random() * cappedDelay);
+  }
+
+  #cancelReconnect() {
+    if (this.#reconnectTimer === null) return;
+
+    clearTimeout(this.#reconnectTimer);
+    this.#reconnectTimer = null;
   }
 }

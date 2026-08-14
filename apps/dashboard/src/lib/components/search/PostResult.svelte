@@ -3,9 +3,10 @@
   import { createId } from "@paralleldrive/cuid2";
   import { Avatar, Command } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
-  import { goto } from "$app/navigation";
+  import { goto, preloadCode } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useZero } from "$lib/components/zero";
+  import PostPrefetches from "$lib/prefetches/PostPrefetches.svelte";
 
   interface Props {
     postHit: PostsSearchDocument;
@@ -43,6 +44,7 @@
   type Tokens = Token[];
 
   const { postHit, query }: Props = $props();
+
   const postHitExt = $derived(postHit as PostsSearchDocument & MatchesPositionExt);
 
   const desiredFieldsInOrder = [
@@ -114,11 +116,23 @@
 
     await goto(resolve(`/circles/${postHit.circle.slug}/conversation/${postHit.id}`));
   };
+
+  let prefetchIntent = $state(false);
+  const latchPrefetch = () => {
+    prefetchIntent = true;
+    void preloadCode(resolve(`/circles/${postHit.circle.slug}/conversation/${postHit.id}`));
+  };
 </script>
+
+{#if prefetchIntent}
+  <PostPrefetches postId={postHit.id} />
+{/if}
 
 <Command.Item
   value={postHit.id}
   onSelect={handleSelect}
+  onpointerenter={latchPrefetch}
+  onfocusin={latchPrefetch}
   class="max-w-full flex-col items-start gap-0 overflow-x-hidden"
 >
   <div class="mb-1 flex items-center gap-1 text-xs text-muted-foreground">

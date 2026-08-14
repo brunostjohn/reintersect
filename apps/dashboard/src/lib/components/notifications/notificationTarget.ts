@@ -1,9 +1,9 @@
 import { parseReplyPermalinkHash } from "@reintersect/effect/schema";
 
-export interface NotificationPrefetchTarget {
-  postId: string;
-  replyId?: string;
-}
+export type NotificationPrefetchTarget =
+  | { kind: "post"; postId: string; replyId?: string }
+  | { kind: "dm"; memberId: string }
+  | { kind: "circle"; circleSlug: string };
 
 export const resolveNotificationPrefetchTarget = (
   redirectUrl: string | null | undefined,
@@ -14,7 +14,15 @@ export const resolveNotificationPrefetchTarget = (
   try {
     const url = new URL(redirectUrl, appUrl);
     const segments = url.pathname.split("/").filter(Boolean);
+
+    if (segments.length === 2 && segments[0] === "people" && segments[1]) {
+      return { kind: "dm", memberId: segments[1] };
+    }
+
     const [circlesSegment, circleSlug, conversationSegment, postId] = segments;
+    if (segments.length === 2 && circlesSegment === "circles" && circleSlug) {
+      return { kind: "circle", circleSlug };
+    }
 
     if (
       segments.length !== 4 ||
@@ -29,7 +37,7 @@ export const resolveNotificationPrefetchTarget = (
     const permalink = parseReplyPermalinkHash(url.hash);
     const replyId = permalink?.kind === "subreply" ? permalink.parentReplyId : permalink?.replyId;
 
-    return { postId, replyId };
+    return { kind: "post", postId, replyId };
   } catch {
     return;
   }

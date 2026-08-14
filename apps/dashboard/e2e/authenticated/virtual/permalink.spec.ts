@@ -2,10 +2,12 @@ import type { Page } from "@playwright/test";
 import {
   expect,
   expectNoBoundary,
+  headEdgeState,
   LOADTEST_THREAD_URL,
   realRowKeys,
   settleSurface,
   smoothScrollMainTo,
+  tailEdgeState,
   test,
   waitForRealRows,
 } from "$e2e/fixtures/virtualLists";
@@ -36,7 +38,7 @@ test.describe("reply permalinks", () => {
     await settleSurface(virtualPage);
     await smoothScrollMainTo(virtualPage, 0.55);
     await waitForRealRows(virtualPage);
-    const keys = await realRowKeys(virtualPage, "spacer-tiles-reply");
+    const keys = await realRowKeys(virtualPage);
     const replyId = keys[Math.floor(keys.length / 2)];
     expect(replyId).toBeTruthy();
 
@@ -83,7 +85,7 @@ test.describe("reply permalinks", () => {
     await waitForRealRows(virtualPage);
 
     await expect(virtualPage.getByText("no longer available")).toBeVisible({ timeout: 15_000 });
-    const rows = await virtualPage.locator(".spacer-tiles-reply [data-vrow-key]").count();
+    const rows = await virtualPage.locator("[data-virtual-sizer] [data-vrow-key]").count();
     expect(rows).toBeGreaterThan(0);
   });
 
@@ -95,7 +97,7 @@ test.describe("reply permalinks", () => {
     await settleSurface(virtualPage);
     await smoothScrollMainTo(virtualPage, 0.75);
     await waitForRealRows(virtualPage);
-    const keys = await realRowKeys(virtualPage, "spacer-tiles-reply");
+    const keys = await realRowKeys(virtualPage);
     const replyId = keys[Math.floor(keys.length / 2)];
     expect(replyId).toBeTruthy();
 
@@ -139,47 +141,33 @@ test.describe("reply permalinks", () => {
     expect(visibleKinds.length).toBeGreaterThan(0);
     expect(visibleKinds.every((kind) => kind === "real")).toBe(true);
 
-    await virtualPage.evaluate(() => {
-      const main = document.getElementById("main-content");
-      if (!main) throw new Error("main-content missing");
-      main.scrollTop = 0;
-    });
-    await expect
-      .poll(
-        () =>
-          virtualPage.evaluate(() => {
-            const first = document.querySelector("[data-vrow-key]");
-            const spacer = document.querySelector('[data-zero-virtual-spacer="before"]');
-            return {
-              index: Number(first?.getAttribute("data-vrow-index")),
-              real: first?.firstElementChild?.getAttribute("aria-hidden") !== "true",
-              spacer: Math.round(spacer?.getBoundingClientRect().height ?? -1),
-            };
-          }),
-        { timeout: 20_000 },
-      )
-      .toEqual({ index: 0, real: true, spacer: 0 });
+    const headConverged = { done: false };
+    for (const _ of Array.from({ length: 24 }).keys()) {
+      if (headConverged.done) break;
+      await virtualPage.evaluate(() => {
+        const main = document.getElementById("main-content");
+        if (!main) throw new Error("main-content missing");
+        main.scrollTop = 0;
+      });
+      await virtualPage.waitForTimeout(900);
+      const head = await headEdgeState(virtualPage);
+      headConverged.done = head.index === 0 && head.real && head.gap === 0;
+    }
+    expect(headConverged.done).toBe(true);
 
-    await virtualPage.evaluate(() => {
-      const main = document.getElementById("main-content");
-      if (!main) throw new Error("main-content missing");
-      main.scrollTop = main.scrollHeight;
-    });
-    await expect
-      .poll(
-        () =>
-          virtualPage.evaluate(() => {
-            const wrappers = document.querySelectorAll("[data-vrow-key]");
-            const last = wrappers[wrappers.length - 1];
-            const spacer = document.querySelector('[data-zero-virtual-spacer="after"]');
-            return {
-              real: last?.firstElementChild?.getAttribute("aria-hidden") !== "true",
-              spacer: Math.round(spacer?.getBoundingClientRect().height ?? -1),
-            };
-          }),
-        { timeout: 20_000 },
-      )
-      .toEqual({ real: true, spacer: 0 });
+    const tailConverged = { done: false };
+    for (const _ of Array.from({ length: 24 }).keys()) {
+      if (tailConverged.done) break;
+      await virtualPage.evaluate(() => {
+        const main = document.getElementById("main-content");
+        if (!main) throw new Error("main-content missing");
+        main.scrollTop = main.scrollHeight;
+      });
+      await virtualPage.waitForTimeout(900);
+      const tail = await tailEdgeState(virtualPage);
+      tailConverged.done = tail.real && tail.gap === 0;
+    }
+    expect(tailConverged.done).toBe(true);
 
     await expectNoBoundary(virtualPage);
   });

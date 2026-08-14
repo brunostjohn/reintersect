@@ -34,12 +34,6 @@ test.describe("mobile viewport", () => {
       await page.goto(FRENS_FEED_URL, { waitUntil: "load" });
       await waitForRealRows(page);
 
-      const spacerTiles = await page.evaluate(() => {
-        const spacer = document.querySelector('[data-zero-virtual-spacer="after"]');
-        return spacer ? getComputedStyle(spacer).backgroundImage !== "none" : false;
-      });
-      expect(spacerTiles).toBe(true);
-
       await page.evaluate(() => {
         const main = document.getElementById("main-content");
         if (main) main.scrollTop = main.scrollHeight * 0.4;

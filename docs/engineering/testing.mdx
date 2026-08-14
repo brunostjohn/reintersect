@@ -59,6 +59,16 @@ provide `navigateToSettings({ page, section })`. These waits require the target 
 instead of using sidebar navigation as a synchronization proxy. A deleted circle or post can clean
 up database children that cascade from it, but do not infer cleanup of unrelated external resources.
 
+Teardown deletes race background jobs that outlive the page. Creating a comment schedules
+`recompute-top-commenters`, which rewrites the post's top-commenter rows from the worker process,
+so a cascading `Team` or `TeamMessageBoardPost` delete can lose a lock-order race and abort with
+`deadlock detected`. Settling pending server mutations does not close that window, because the
+contending writer is a queued job rather than a Zero round trip. The delete helpers therefore retry
+on deadlock, and direct fixture writes must take the `Team` row before its children, matching the
+`lockTeamRow` and `lockPostRow` ordering the production mutators follow. Note that the retry has to
+inspect the whole `Cause`: a deadlock raised inside `PrismaService.$transaction` arrives as a typed
+failure, while one raised by a bare `deleteMany` arrives as a defect.
+
 Authenticated specs use `test`, which creates a small per-worker workspace and distinct actors
 with normal Better Auth sessions. Use `workspaceActors.admin` and `workspaceActors.user` for
 names, emails, member IDs, and member-search expectations rather than seeded identities. It avoids

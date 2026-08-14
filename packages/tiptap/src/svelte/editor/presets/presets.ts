@@ -22,6 +22,13 @@ export interface PresetConfig {
 export type PresetType = TiptapContentType;
 export type PresetCallback = (config: PresetConfig & { contexts: Contexts }) => Extensions;
 
+export const READ_ONLY_TITLE_CONFIG: PresetConfig = {
+  autofocus: false,
+  disableDefaultExtensions: true,
+};
+export const READ_ONLY_RICH_TEXT_CONFIG: PresetConfig = { autofocus: false };
+export const READ_ONLY_COMPACT_CONFIG: PresetConfig = { compactProse: true };
+
 const presetCallbacks = {
   messages: getMessagesPreset,
   posts: getPostsPreset,

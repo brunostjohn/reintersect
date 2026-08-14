@@ -10,6 +10,7 @@ export * from "./useEdenWebSocket.svelte";
 export * from "./useEmojiColour.svelte";
 export * from "./useFeatureFlag.svelte";
 export * from "./useHistoryNavigation.svelte";
+export * from "./useIdleArmed.svelte";
 export * from "./useIsDesktop.svelte";
 export * from "./useManagedCircles.svelte";
 export * from "./useNotificationRead.svelte";

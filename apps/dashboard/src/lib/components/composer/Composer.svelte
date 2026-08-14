@@ -22,7 +22,7 @@
   import removeMarkdown from "remove-markdown";
   import { PersistedState } from "runed";
   import slugify from "slugify";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -36,7 +36,6 @@
   import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
   import { dev, testIdProps } from "$lib/utils";
 
-  let open = $state(false);
   let hasOpenedComposer = $state(false);
   let lastHandledOpen = false;
   let ignoreNextComposerClose = false;
@@ -112,30 +111,23 @@
     }
   };
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    open = nextOpen;
-    if (composerState.open !== nextOpen) {
-      composerState.open = nextOpen;
-    }
-    handleOpenTransition(nextOpen);
-  };
+  $effect(() => {
+    const nextOpen = composerState.open;
 
-  createHotkey("Alt+N", () => {
-    const nextOpen = !open;
-    if (nextOpen) {
-      composerState.openFrom({
-        circleId: activeCircle.circleId ?? undefined,
-        entrypoint: "keyboard_shortcut",
-      });
-    } else {
-      composerState.open = false;
-    }
+    untrack(() => handleOpenTransition(nextOpen));
   });
 
-  const handleComposerStateChange = (newOpen: boolean) => {
-    open = newOpen;
-    handleOpenTransition(newOpen);
-  };
+  createHotkey("Alt+N", () => {
+    if (composerState.open) {
+      composerState.open = false;
+      return;
+    }
+
+    composerState.openFrom({
+      circleId: activeCircle.circleId ?? undefined,
+      entrypoint: "keyboard_shortcut",
+    });
+  });
 
   let keyboardInset = $state(0);
 
@@ -150,7 +142,6 @@
   };
 
   onMount(() => {
-    composerState.subscribe(handleComposerStateChange);
     updateKeyboardInset();
 
     const keyboardInsetListeners = new AbortController();
@@ -162,7 +153,6 @@
     });
 
     return () => {
-      composerState.unsubscribe(handleComposerStateChange);
       keyboardInsetListeners.abort();
     };
   });
@@ -349,7 +339,7 @@
 </script>
 
 {#if isPhone.current}
-  <Dialog.Root bind:open onOpenChange={handleOpenChange}>
+  <Dialog.Root bind:open={() => composerState.open, (value) => (composerState.open = value)}>
     <Dialog.Content
       hideClose
       onClosed={handleClosed}
@@ -383,7 +373,7 @@
     </Dialog.Content>
   </Dialog.Root>
 {:else}
-  <Dialog.Root bind:open onOpenChange={handleOpenChange}>
+  <Dialog.Root bind:open={() => composerState.open, (value) => (composerState.open = value)}>
     <Dialog.Content
       hideClose
       onClosed={handleClosed}

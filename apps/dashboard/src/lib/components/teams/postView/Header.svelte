@@ -2,7 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
+  import { MaybeStaticContent, READ_ONLY_TITLE_CONFIG } from "@reintersect/tiptap/svelte";
   import { Breadcrumb } from "@reintersect/ui";
 
   interface Props {
@@ -33,10 +33,7 @@
               content={post.title as JSONContent}
               memoKey={`${post.id}:title:${post.updatedAt}`}
               type="title"
-              config={{
-                autofocus: false,
-                disableDefaultExtensions: true,
-              }}
+              config={READ_ONLY_TITLE_CONFIG}
               class="breadcrumb-title-content min-w-0 overflow-hidden"
             />
           </Breadcrumb.Link>

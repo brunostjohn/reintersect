@@ -1,0 +1,408 @@
+import { render } from "@testing-library/svelte";
+import { flushSync } from "svelte";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { createScroller, installResizeObserver } from "#__test__/listHarness.svelte";
+import { BASE_MS, type Row, STEP_MS, sourceOf } from "#__test__/rowSource";
+import { type MockQueryMarker, pageKey, zeroQueryMock } from "#__test__/zeroQueryMock.svelte";
+import Harness from "./ZeroVirtualList.test.svelte";
+
+vi.mock("@reintersect/zero-svelte", () => import("#__test__/zeroQueryMock.svelte"));
+
+const ROW_HEIGHT = 24;
+
+const rowRect = {
+  top: 0,
+  left: 0,
+  right: 300,
+  bottom: ROW_HEIGHT,
+  width: 300,
+  height: ROW_HEIGHT,
+  x: 0,
+  y: 0,
+} as DOMRect;
+
+beforeEach(() => {
+  installResizeObserver();
+  document.body.innerHTML = "";
+  zeroQueryMock.reset();
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => rowRect);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => ROW_HEIGHT);
+});
+
+const settle = async () => {
+  for (const _ of Array.from({ length: 8 }).keys()) {
+    flushSync();
+    await Promise.resolve();
+  }
+
+  flushSync();
+};
+
+const serveFrom = (source: ReturnType<typeof sourceOf>) => {
+  zeroQueryMock.autoServe = (marker: MockQueryMarker) => {
+    if (marker.dir === "single") {
+      const { id } = marker.start as { id: string };
+      return source.rows.find((row) => row.id === id) ?? null;
+    }
+
+    return source.page({
+      dir: marker.dir === "forward" ? "forward" : "backward",
+      limit: marker.limit,
+      start: marker.start as { id: string; createdAt: number } | null,
+    });
+  };
+};
+
+const serveInitialOnly = (source: ReturnType<typeof sourceOf>) => {
+  zeroQueryMock.autoServe = (marker: MockQueryMarker) =>
+    marker.start === null ? source.rows.slice(0, marker.limit) : undefined;
+};
+
+const initialPageKey = (limit = 10) => pageKey("page", { dir: "forward", limit, start: null });
+
+const singleKey = (id: string) => pageKey("single", { dir: "single", limit: 1, start: { id } });
+
+describe("ZeroVirtualList DOM contract", () => {
+  test("renders the sizer canvas and absolutely positioned keyed row wrappers", async () => {
+    const source = sourceOf(60);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(60 * ROW_HEIGHT);
+
+    const { container } = render(Harness, {
+      scroller: scroller.element,
+      count: 60,
+      listDir: "forward",
+    });
+    await settle();
+
+    const sizer = container.querySelector("[data-virtual-sizer]") as HTMLElement;
+    expect(sizer).not.toBeNull();
+    expect(sizer.className).toContain("harness-tiles");
+    expect(sizer.style.position).toBe("relative");
+    expect(sizer.style.height).toBe(`${60 * ROW_HEIGHT}px`);
+
+    const first = container.querySelector('[data-vrow-index="0"]') as HTMLElement;
+    expect(first).not.toBeNull();
+    expect(first.dataset.vrowKey).toBe("r0");
+    expect(first.style.position).toBe("absolute");
+    expect(first.style.top).toBe("0px");
+    expect(first.querySelector('[data-testid="row-r0"]')).not.toBeNull();
+
+    const second = container.querySelector('[data-vrow-index="1"]') as HTMLElement;
+    expect(second.style.top).toBe(`${ROW_HEIGHT}px`);
+    expect(container.querySelector('[data-testid="row-r50"]')).toBeNull();
+  });
+
+  test("stamps data-permalink-target on the matching row wrapper only", async () => {
+    const source = sourceOf(30);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(30 * ROW_HEIGHT);
+
+    const { container } = render(Harness, {
+      scroller: scroller.element,
+      count: 30,
+      permalinkID: "r3",
+      listDir: "forward",
+    });
+    await settle();
+
+    const target = container.querySelectorAll("[data-permalink-target]");
+    expect(target).toHaveLength(1);
+    expect((target[0] as HTMLElement).dataset.vrowKey).toBe("r3");
+  });
+
+  test("context providers are reachable from row content under the old string keys", async () => {
+    const source = sourceOf(20);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(20 * ROW_HEIGHT);
+
+    const { getByTestId } = render(Harness, {
+      scroller: scroller.element,
+      count: 20,
+      listDir: "forward",
+    });
+    await settle();
+
+    const probe = getByTestId("context-probe");
+    expect(probe.dataset.hover).toBe("true");
+    expect(probe.dataset.upgrades).toBe("true");
+    expect(probe.dataset.visibility).toBe("true");
+  });
+
+  test("sets overflow-anchor none on the app-owned scroller and restores it on unmount", async () => {
+    const source = sourceOf(20);
+    serveFrom(source);
+    const scroller = createScroller(600);
+
+    const { unmount } = render(Harness, {
+      scroller: scroller.element,
+      count: 20,
+      listDir: "forward",
+    });
+    await settle();
+
+    expect(scroller.element.style.overflowAnchor).toBe("none");
+
+    unmount();
+
+    expect(scroller.element.style.overflowAnchor).toBe("");
+  });
+});
+
+describe("ZeroVirtualList branch precedence", () => {
+  test("the initial list skeleton appears only after the loader delay when no count is known", () => {
+    vi.useFakeTimers();
+    const scroller = createScroller(600);
+    const { queryByTestId } = render(Harness, { scroller: scroller.element, listDir: "forward" });
+    flushSync();
+
+    expect(queryByTestId("list-skeleton")).toBeNull();
+    expect(queryByTestId("empty")).toBeNull();
+
+    vi.advanceTimersByTime(250);
+    flushSync();
+
+    expect(queryByTestId("list-skeleton")).not.toBeNull();
+    vi.useRealTimers();
+  });
+
+  test("a proven-empty list renders the empty snippet without a skeleton", async () => {
+    zeroQueryMock.autoServe = () => [];
+    const scroller = createScroller(600);
+
+    const { queryByTestId } = render(Harness, { scroller: scroller.element });
+    await settle();
+
+    expect(queryByTestId("empty")).not.toBeNull();
+    expect(queryByTestId("list-skeleton")).toBeNull();
+  });
+
+  test("an erroring window renders the error snippet while no rows exist", async () => {
+    const scroller = createScroller(600);
+    const { queryByTestId } = render(Harness, {
+      scroller: scroller.element,
+      count: 100,
+      listDir: "forward",
+    });
+    await settle();
+
+    zeroQueryMock.fail(initialPageKey());
+    await settle();
+
+    expect(queryByTestId("query-error")).not.toBeNull();
+    expect(queryByTestId("empty")).toBeNull();
+  });
+
+  test("a missing permalink target banners above a normally loaded list", async () => {
+    const source = sourceOf(30);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(30 * ROW_HEIGHT);
+
+    const { container, queryByTestId } = render(Harness, {
+      scroller: scroller.element,
+      count: 30,
+      permalinkID: "gone",
+      listDir: "forward",
+    });
+    await settle();
+
+    expect(queryByTestId("permalink-not-found")).not.toBeNull();
+    expect(container.querySelector("[data-virtual-sizer]")).not.toBeNull();
+    expect(container.querySelectorAll("[data-permalink-target]")).toHaveLength(0);
+    expect(scroller.element.scrollTop).toBe(0);
+  });
+
+  test("an empty list holds off the empty snippet while a permalink is pending", async () => {
+    const scroller = createScroller(600);
+    zeroQueryMock.autoServe = (marker: MockQueryMarker) =>
+      marker.dir === "single" ? undefined : [];
+
+    const { queryByTestId } = render(Harness, {
+      scroller: scroller.element,
+      permalinkID: "gone",
+      listDir: "forward",
+    });
+    await settle();
+
+    expect(queryByTestId("empty")).toBeNull();
+    expect(queryByTestId("permalink-not-found")).toBeNull();
+
+    zeroQueryMock.complete(singleKey("gone"), null);
+    await settle();
+
+    expect(queryByTestId("permalink-not-found")).not.toBeNull();
+    expect(queryByTestId("empty")).not.toBeNull();
+  });
+
+  test("rows plus a failing extension keep the canvas and append the error snippet", async () => {
+    const source = sourceOf(100);
+    serveInitialOnly(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(100 * ROW_HEIGHT);
+
+    const { container, queryByTestId } = render(Harness, {
+      scroller: scroller.element,
+      count: 100,
+      listDir: "forward",
+    });
+    await settle();
+
+    zeroQueryMock.fail(
+      pageKey("page", { dir: "forward", limit: 10, start: { id: "r9", createdAt: 1_009_000 } }),
+    );
+    await settle();
+
+    expect(container.querySelector("[data-virtual-sizer]")).not.toBeNull();
+    expect(queryByTestId("query-error")).not.toBeNull();
+  });
+});
+
+describe("ZeroVirtualList row states", () => {
+  test("tri-state neighbours distinguish proven edges from unloaded windows", async () => {
+    const source = sourceOf(100);
+    serveInitialOnly(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(100 * ROW_HEIGHT);
+
+    const { getByTestId } = render(Harness, {
+      scroller: scroller.element,
+      count: 100,
+      listDir: "forward",
+    });
+    await settle();
+
+    expect(getByTestId("row-r0").dataset.prev).toBe("edge");
+    expect(getByTestId("row-r0").dataset.next).toBe("row");
+    expect(getByTestId("row-r9").dataset.prev).toBe("row");
+    expect(getByTestId("row-r9").dataset.next).toBe("unknown");
+  });
+
+  test("a fully proven list exposes undefined neighbours at both ends", async () => {
+    const source = sourceOf(20);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(20 * ROW_HEIGHT);
+
+    const { getByTestId } = render(Harness, {
+      scroller: scroller.element,
+      count: 20,
+      listDir: "forward",
+    });
+    await settle();
+
+    expect(getByTestId("row-r0").dataset.prev).toBe("edge");
+    expect(getByTestId("row-r19").dataset.next).toBe("edge");
+  });
+
+  test("mounted rows are always real and never render placeholder wrappers", async () => {
+    const source = sourceOf(100);
+    serveInitialOnly(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(100 * ROW_HEIGHT);
+
+    const { container } = render(Harness, {
+      scroller: scroller.element,
+      count: 100,
+      listDir: "forward",
+    });
+    await settle();
+
+    expect(container.querySelectorAll("[data-zero-virtual-placeholder]")).toHaveLength(0);
+
+    const wrappers = [...container.querySelectorAll("[data-vrow-key]")];
+    expect(wrappers.length).toBeGreaterThan(0);
+    for (const wrapper of wrappers) {
+      expect(wrapper.querySelector("[data-testid^='row-']")).not.toBeNull();
+    }
+  });
+});
+
+describe("ZeroVirtualList epochs and queries", () => {
+  test("defaults listDir to backward, flipping the initial forward page", async () => {
+    const calls: Array<{ dir: string }> = [];
+    const scroller = createScroller(600);
+    render(Harness, {
+      scroller: scroller.element,
+      count: 20,
+      listDir: undefined,
+      onPageQuery: (page) => calls.push(page),
+    });
+    await settle();
+
+    expect(calls[0]?.dir).toBe("backward");
+  });
+
+  test("a listContextParams change recreates the epoch and refetches from scratch", async () => {
+    const source = sourceOf(20);
+    serveFrom(source);
+    const calls: Array<{ start: unknown }> = [];
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(20 * ROW_HEIGHT);
+
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: 20,
+      listDir: "forward",
+      listContextParams: { list: "a" },
+      onPageQuery: (page) => calls.push(page),
+    });
+    await settle();
+
+    const firstController = rendered.component.handle();
+    expect(firstController).toBeDefined();
+    const initialCalls = calls.filter((call) => call.start === null).length;
+
+    await rendered.rerender({ listContextParams: { list: "b" } });
+    await settle();
+
+    expect(rendered.component.handle()).not.toBe(firstController);
+    expect(calls.filter((call) => call.start === null).length).toBeGreaterThan(initialCalls);
+    expect(rendered.component.handle()?.loadedRows[0]).toEqual(source.rows[0]);
+  });
+
+  test("live updates to a completed window republish rows in place", async () => {
+    const source = sourceOf(20);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(20 * ROW_HEIGHT);
+
+    const rendered = render(Harness, { scroller: scroller.element, count: 20, listDir: "forward" });
+    await settle();
+
+    const edited: Row = { ...source.rows[5], kind: "edited" };
+    zeroQueryMock.complete(initialPageKey(), [
+      ...source.rows.slice(0, 5),
+      edited,
+      ...source.rows.slice(6, 10),
+    ]);
+    await settle();
+
+    expect(rendered.component.handle()?.loadedRows[5]).toEqual(edited);
+  });
+
+  test("a live head insert on a completed window splices the new row into the list", async () => {
+    const source = sourceOf(20);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(20 * ROW_HEIGHT);
+
+    const rendered = render(Harness, { scroller: scroller.element, count: 20, listDir: "forward" });
+    await settle();
+
+    const fresh: Row = { id: "rNew", createdAt: BASE_MS - STEP_MS, kind: "fresh" };
+    zeroQueryMock.complete(initialPageKey(), [fresh, ...source.rows.slice(0, 9)]);
+    await settle();
+
+    const handle = rendered.component.handle();
+    expect(handle?.total).toBe(21);
+    expect(handle?.loadedRows[0]).toEqual(fresh);
+
+    const wrapper = rendered.container.querySelector('[data-vrow-key="rNew"]') as HTMLElement;
+    expect(wrapper.dataset.vrowIndex).toBe("0");
+    expect(rendered.getByTestId("row-r0").parentElement?.dataset.vrowIndex).toBe("1");
+  });
+});

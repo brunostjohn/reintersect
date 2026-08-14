@@ -24,7 +24,7 @@
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
   import { ZeroInit } from "$lib/components/zero";
   import DevToolsLoader from "$lib/devtools/DevToolsLoader.svelte";
-  import { useIsDesktop } from "$lib/hooks";
+  import { useIdleArmed, useIsDesktop } from "$lib/hooks";
   import { SendKeyPreferencesProvider } from "$lib/preferences";
   import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
   import { PushNotificationsProvider } from "$lib/pushNotifications";
@@ -52,6 +52,8 @@
   });
 
   const isDesktop = useIsDesktop();
+  const composerIdle = useIdleArmed();
+  const composerMounted = $derived(composerIdle.current || composerState.open);
 
   createHotkey("Mod+,", () => {
     void goto(resolve("/settings"));
@@ -103,7 +105,9 @@
             {#if isDesktop.current}
               <DesktopHistoryNavigation />
             {/if}
-            <Composer />
+            {#if composerMounted}
+              <Composer />
+            {/if}
             <CircleAddMembersDialog />
             {#if isSettingsRoute && !isTabletOrBelow.current}
               <SettingsSidebar />

@@ -4,18 +4,28 @@
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import CreateNewThreadReply from "$lib/components/teams/postView/CreateNewThreadReply.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
+  import { type RowKey, useComposerAnchor } from "$lib/components/zero";
   import { useTyping } from "$lib/hooks";
 
   interface Props {
     postId: string;
     rootReplyId: string | null;
     composerOpen: boolean;
+    anchorKey?: RowKey;
     live?: boolean;
   }
 
-  const { postId, rootReplyId, composerOpen, live = true }: Props = $props();
+  const { postId, rootReplyId, composerOpen, anchorKey, live = true }: Props = $props();
 
   const composer = useThreadComposerState();
+  const composerAnchor = useComposerAnchor();
+
+  let composerFocused = $state(false);
+  $effect(() => {
+    if (!composerFocused || composerAnchor === undefined || anchorKey === undefined) return;
+
+    return composerAnchor.hold(anchorKey);
+  });
 
   const threadScope = $derived(
     rootReplyId === null ? null : ({ kind: "reply", postId, commentId: rootReplyId } as const),
@@ -53,5 +63,6 @@
     repliesToId={rootReplyId}
     {typing}
     bind:this={composerRef}
+    bind:focused={composerFocused}
   />
 {/if}

@@ -13,11 +13,13 @@
   import { createId } from "@paralleldrive/cuid2";
   import { Command } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
-  import { goto } from "$app/navigation";
+  import { goto, preloadCode } from "$app/navigation";
   import { resolve } from "$app/paths";
   import PostResult from "$lib/components/search/PostResult.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZero } from "$lib/components/zero";
+  import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
+  import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
 
   interface Props {
     hit: Hit<MeiliSearchDocument>;
@@ -72,7 +74,33 @@
     ).client;
     await goto(resolve(`/people/${memberId}`));
   };
+
+  let prefetchIntent = $state(false);
+  const latchPrefetch = () => {
+    const memberId = memberHit?.id;
+    if (!memberId) return;
+
+    prefetchIntent = true;
+    void preloadCode(resolve(`/people/${memberId}`));
+  };
+
+  let circlePrefetchIntent = $state(false);
+  const latchCirclePrefetch = () => {
+    const slug = circleHit?.slug;
+    if (!slug) return;
+
+    circlePrefetchIntent = true;
+    void preloadCode(resolve(`/circles/${slug}`));
+  };
 </script>
+
+{#if prefetchIntent && memberHit}
+  <PersonPrefetches id={memberHit.id} />
+{/if}
+
+{#if circlePrefetchIntent && circleHit}
+  <CirclePrefetches slug={circleHit.slug} teamId={circleHit.id} />
+{/if}
 
 {#if postHit}
   <PostResult {postHit} {query} />
@@ -82,6 +110,8 @@
   <Command.Item
     value={circleHit.id}
     onSelect={() => handleCircleSelect(circleHit.slug)}
+    onpointerenter={latchCirclePrefetch}
+    onfocusin={latchCirclePrefetch}
     class="gap-1"
   >
     <div class="flex items-center gap-1 text-muted-foreground">
@@ -97,7 +127,12 @@
 {/if}
 
 {#if memberHit}
-  <Command.Item value={memberHit.id} onSelect={() => handleMemberSelect(memberHit.id)}>
+  <Command.Item
+    value={memberHit.id}
+    onSelect={() => handleMemberSelect(memberHit.id)}
+    onpointerenter={latchPrefetch}
+    onfocusin={latchPrefetch}
+  >
     <div class="flex items-center gap-1 text-muted-foreground">
       <User class="aspect-square h-full max-h-3 w-full max-w-3" />
       People

@@ -1,24 +1,22 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Sticker from "@lucide/svelte/icons/sticker";
   import {
     DM_MESSAGES_PAGE_SIZE,
-    getDmMessageCursorsPageQuery,
     getDmMessagesPageQuery,
     mutators,
     queries,
   } from "@reintersect/zero";
-  import { interpolateTimeStartRow, type TimeStartRow } from "@reintersect/zero/helpers";
   import { useDebounce, watch } from "runed";
   import MessageGroup from "$lib/components/dms/MessageGroup.svelte";
   import MessageGroupSkeleton from "$lib/components/dms/MessageGroupSkeleton.svelte";
   import {
-    useStickToBottom,
     useZero,
     useZeroQuery,
-    ZeroVirtualizer,
-    type ZeroVirtualizerStore,
+    ZeroVirtualList,
+    type ZeroVirtualListController,
   } from "$lib/components/zero";
   import { usePermalinkHash } from "$lib/hooks";
   import { useIsIdle } from "$lib/stores/idle.svelte";
@@ -40,7 +38,7 @@
   const conversationQuery = useZeroQuery(() => queries.people.conversation({ fromMemberId: id }));
 
   let containerRef = $state<HTMLDivElement | undefined>();
-  let virtualizer = $state.raw<ZeroVirtualizerStore<unknown, Message, TimeStartRow>>();
+  let controller = $state.raw<ZeroVirtualListController<Message>>();
 
   const isIdle = useIsIdle(5000);
 
@@ -51,46 +49,11 @@
     await client;
   }, 300);
 
-  const estimateRowIndex = (message: NonNullable<Message>) => {
-    const conversation = conversationQuery.current;
-    if (!conversation) return null;
-    const span = Date.now() - conversation.createdAt;
-    if (span <= 0 || conversation.messageCount <= 0) return null;
-    return Math.round(
-      (conversation.messageCount * (message.createdAt - conversation.createdAt)) / span,
-    );
-  };
-
-  const estimateStartRowAt = (index: number) => {
-    const items = virtualizer?.items ?? [];
-    const shallowest = items.find((item) => item.row !== undefined);
-    const deepest = items.findLast((item) => item.row !== undefined);
-    const count = conversationQuery.current?.messageCount;
-    if (
-      shallowest?.row === undefined ||
-      deepest?.row === undefined ||
-      deepest.index <= shallowest.index ||
-      count === undefined
-    ) {
-      return null;
-    }
-
-    const oldestMs = shallowest.row.createdAt;
-    const newestMs = deepest.row.createdAt;
-    const perRowMs = Math.max(1, (newestMs - oldestMs) / (deepest.index - shallowest.index));
-    const firstRowMs = oldestMs - shallowest.index * perRowMs;
-    return interpolateTimeStartRow({
-      index,
-      count,
-      firstRowMs,
-      lastRowMs: Math.min(Date.now(), firstRowMs + perRowMs * count),
-    });
-  };
-
-  useStickToBottom(
-    () => virtualizer,
-    () => ({ slack: 80 }),
-  );
+  let initialUnread = $state<number | null>(null);
+  $effect(() => {
+    const unread = conversationQuery.current?.unreadCount;
+    if (initialUnread === null && unread !== undefined) initialUnread = unread;
+  });
 
   const stuckToBottom = () => {
     const el = containerRef;
@@ -105,7 +68,7 @@
   };
 
   export const getLastOwnMessage = () => {
-    const rows = virtualizer?.loadedRows ?? [];
+    const rows = controller?.loadedRows ?? [];
     for (let index = rows.length - 1; index >= 0; index--) {
       const row = rows[index];
       if (row?.toMemberId === id) return row;
@@ -120,8 +83,8 @@
     markMessagesAsRead();
   };
 
-  let firstNewMessageIndex = $state<number | null>(null);
-  let scrolledToFirstNewMessage = $state(false);
+  let firstUnreadId = $state<string | null>(null);
+  let firstUnreadResolved = $state(false);
 
   watch(
     () => isIdle.current,
@@ -134,46 +97,37 @@
 
   let seenRowCount = $state(0);
   $effect(() => {
-    const rows = virtualizer?.loadedRows ?? [];
+    const rows = controller?.loadedRows ?? [];
     if (rows.length === seenRowCount) return;
     seenRowCount = rows.length;
     if (rows.length === 0) return;
 
     const lastMessageFromSelf = rows[rows.length - 1]?.toMemberId === id;
     if (lastMessageFromSelf) {
-      firstNewMessageIndex = null;
+      firstUnreadId = null;
     }
     if (stuckToBottom() && document.hasFocus()) {
       markMessagesAsRead();
     }
   });
 
-  watch(
-    () => [virtualizer?.estimatedTotal, conversationQuery.current, virtualizer?.complete],
-    () => {
-      const total = virtualizer?.estimatedTotal ?? 0;
-      const unread = conversationQuery.current?.unreadCount ?? 0;
-      if (permalink.id !== null) return;
-      if (scrolledToFirstNewMessage) return;
-      if (!(total > 0 && conversationQuery.current && virtualizer?.complete)) return;
-      if (unread === 0) {
-        firstNewMessageIndex = null;
-        scrolledToFirstNewMessage = true;
-        return;
-      }
+  $effect(() => {
+    if (firstUnreadResolved || permalink.id !== null) return;
+    const unread = initialUnread;
+    const rows = controller?.loadedRows ?? [];
+    if (unread === null || rows.length === 0) return;
+    if (rows.length < unread && controller?.complete !== true) return;
 
-      firstNewMessageIndex = total - unread;
-      scrolledToFirstNewMessage = true;
+    firstUnreadResolved = true;
+    if (unread === 0) return;
 
-      const el = containerRef;
-      const target = el?.querySelector(`[data-vrow-index="${firstNewMessageIndex}"]`);
-      if (el && target) {
-        const rect = target.getBoundingClientRect();
-        const host = el.getBoundingClientRect();
-        el.scrollTop += rect.top - host.top - el.clientHeight / 2;
-      }
-    },
-  );
+    const index = Math.max(0, rows.length - unread);
+    const row = rows[index];
+    if (row === undefined || row.fromMemberId !== id) return;
+
+    firstUnreadId = row.id;
+    controller?.scrollToIndex(index, { align: "center" });
+  });
 </script>
 
 <div class="relative h-full w-full min-w-0">
@@ -183,95 +137,78 @@
     onscroll={handleScroll}
   >
     <div class="flex-grow"></div>
-    {#if containerRef !== undefined && conversationQuery.details?.type === "complete"}
-      <ZeroVirtualizer
-        bind:virtualizer
-        getScrollElement={() => containerRef ?? null}
-        listDir="forward"
-        anchoring="manual"
-        {estimateStartRowAt}
-        {estimateRowIndex}
-        listContextParams={{ personId: id }}
-        getSingleQuery={({ id: messageId }) => ({
+    <ZeroVirtualList
+      bind:controller
+      getScrollElement={() => containerRef ?? null}
+      listDir="forward"
+      listContextParams={{ personId: id }}
+      getSingleQuery={({ id: messageId }) => ({
           query: queries.people.oneSingularMessage({ id: messageId, personId: id }),
           options: { ttl: "1m" },
         })}
-        toStartRow={(message) => ({ id: message.id, createdAt: message.createdAt })}
-        getPageQuery={({ limit, start, dir }) => ({
+      toStartRow={(message) => ({ id: message.id, createdAt: message.createdAt })}
+      getPageQuery={({ limit, start, dir }) => ({
           query: getDmMessagesPageQuery({ personId: id, limit, start, dir }),
           options: { ttl: "1m" },
         })}
-        getCursorPageQuery={({ limit, start, dir }) => ({
-          query: getDmMessageCursorsPageQuery({ personId: id, limit, start, dir }),
-          options: { ttl: "1m" },
-        })}
-        getRowKey={(message) => message.id}
-        permalinkID={permalink.id}
-        initialAnchor="end"
-        count={conversationQuery.current?.messageCount || undefined}
-        minPageSize={DM_MESSAGES_PAGE_SIZE}
-        itemSize={140}
-        class="spacer-tiles-dm"
-      >
-        {#snippet children(message, index, olderMessage, newerMessage)}
-          <MessageGroup
-            {message}
-            {createReaction}
-            {removeReaction}
-            {olderMessage}
-            {newerMessage}
-            isListStart={index === 0}
-            isFirstNewMessage={index === firstNewMessageIndex && message.fromMemberId === id}
-          />
-        {/snippet}
+      getRowKey={(message) => message.id}
+      permalinkID={permalink.id}
+      initialAnchor="end"
+      pageSize={DM_MESSAGES_PAGE_SIZE}
+      itemSize={96}
+    >
+      {#snippet children(message, _index, olderMessage, newerMessage)}
+        <MessageGroup
+          {message}
+          {createReaction}
+          {removeReaction}
+          {olderMessage}
+          {newerMessage}
+          isListStart={olderMessage === undefined}
+          isFirstNewMessage={message.id === firstUnreadId}
+        />
+      {/snippet}
 
-        {#snippet placeholder()}
-          <MessageGroupSkeleton />
-        {/snippet}
+      {#snippet listSkeleton()}
+        <div class="flex flex-col gap-4">
+          {#each Array(3) as _, i (i)}
+            <MessageGroupSkeleton />
+          {/each}
+        </div>
+      {/snippet}
 
-        {#snippet skeleton()}
-          <div class="flex flex-col gap-4">
-            {#each Array(3) as _, i (i)}
-              <MessageGroupSkeleton />
-            {/each}
-          </div>
-        {/snippet}
+      {#snippet edgeIndicator()}
+        <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
+      {/snippet}
 
-        {#snippet permalinkNotFound()}
+      {#snippet permalinkNotFound()}
+        <div class="flex h-[400px] flex-col items-center justify-center gap-2">
+          <p class="max-w-sm text-center text-muted-foreground">
+            The linked message is no longer available.
+          </p>
+        </div>
+      {/snippet}
+
+      {#snippet empty()}
+        <div
+          class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
+        >
           <div class="flex h-[400px] flex-col items-center justify-center gap-2">
+            <Sticker class="size-10 text-muted-foreground" />
             <p class="max-w-sm text-center text-muted-foreground">
-              The linked message is no longer available.
+              This is the start of your conversation with {name}. Why not send them a message?
             </p>
           </div>
-        {/snippet}
-
-        {#snippet empty()}
-          <div
-            class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
-          >
-            <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-              <Sticker class="size-10 text-muted-foreground" />
-              <p class="max-w-sm text-center text-muted-foreground">
-                This is the start of your conversation with {name}. Why not send them a message?
-              </p>
-            </div>
-          </div>
-        {/snippet}
-        {#snippet error(_error)}
-          <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-            <CircleAlert class="size-10 text-muted-foreground" />
-            <p class="max-w-sm text-center text-muted-foreground">
-              There was an error loading messages.
-            </p>
-          </div>
-        {/snippet}
-      </ZeroVirtualizer>
-    {:else}
-      <div class="flex flex-col gap-4">
-        {#each Array(3) as _, i (i)}
-          <MessageGroupSkeleton />
-        {/each}
-      </div>
-    {/if}
+        </div>
+      {/snippet}
+      {#snippet error(_error)}
+        <div class="flex h-[400px] flex-col items-center justify-center gap-2">
+          <CircleAlert class="size-10 text-muted-foreground" />
+          <p class="max-w-sm text-center text-muted-foreground">
+            There was an error loading messages.
+          </p>
+        </div>
+      {/snippet}
+    </ZeroVirtualList>
   </div>
 </div>

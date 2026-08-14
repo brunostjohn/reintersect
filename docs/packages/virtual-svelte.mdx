@@ -1,0 +1,85 @@
+---
+title: "Virtual Svelte package"
+description: "Svelte 5 runes adapter over @tanstack/virtual-core, plus the scroll-ownership machinery a paginated list needs."
+---
+
+`packages/virtual-svelte` is the framework layer under every virtualized list in the dashboard. It
+wraps stock `@tanstack/virtual-core` in Svelte 5 runes and adds the pieces the core deliberately
+leaves to its host: who currently owns `scrollTop`, how compensating writes are batched, and how a
+prepend keeps visible pixels stationary.
+
+It knows nothing about Zero. Row loading, paging, and query wiring live one layer up in
+[`@reintersect/zero-virtual-list`](/packages/zero-virtual-list).
+
+## Export surface
+
+Single entrypoint (`.`), resolved from source through the `svelte` condition. `Range`,
+`ScrollToOptions`, `VirtualItem`, `VirtualizerOptions`, and `defaultRangeExtractor` are re-exported
+from `@tanstack/virtual-core` unchanged so consumers never import it directly.
+
+| Export | Kind | Purpose |
+| --- | --- | --- |
+| `RunesVirtualizer` | class | The adapter. Owns a `Virtualizer` instance and republishes `items`, `totalSize`, and `range` as runes. |
+| `measureRow` | attachment | `{@attach measureRow(...)}` for row elements — registers them with the core's `ResizeObserver` measurement loop. |
+| `ScrollOwnership`, `createWritePaths` | class + factory | Arbitration between user gestures and programmatic scrolls. |
+| `GestureGate` | class | Holds compensating writes for the duration of a gesture and flushes them as one. |
+| `CorrectionBudget` | class | Coalesces size-correction deltas into one write per frame and counts sign alternations. |
+| `ScrollWriteLedger`, `ledgerScrollIO`, `recordedScrollTo` | class + helpers | Classifies every offset change as `programmatic` or `user`. |
+| `withPrependAnchor` | option wrapper | Keeps visible content stationary when rows are added above the viewport. |
+| `InputSensors` | class | Wheel/touch/key/track-drag sensing, the input side of ownership. |
+| `createScrollControl` | factory | Imperative scroll writes that route through the ledger and ownership. |
+| `SizeAdjustHook` | type | Hook signature for intercepting the core's per-item size adjustments. |
+
+## Why an adapter and not a fork
+
+The core is a plain observable object: it calls `onChange` and expects the host to re-render. The
+adapter's job is to make that legible to Svelte's dependency graph without re-materializing options
+on every notification.
+
+- `NotifyBridge` turns `onChange` into a subscribable rune. Each published field (`items`,
+  `totalSize`, `range`) is its own `$derived`, so a scroll that only moves the range does not
+  invalidate consumers reading `totalSize`.
+- Options are `$derived` from a thunk. Returning `null` from the thunk means "no list yet" — the
+  adapter holds the instance rather than constructing one against an empty row set.
+- `observeElementOffset` and `scrollToFn` are always wrapped by `ledgerScrollIO`, so a consumer
+  cannot accidentally bypass write classification by supplying its own.
+
+## Scroll ownership
+
+A paginated list has several parties that want to write `scrollTop`: a permalink landing, a history
+restore, a jump, an end-follow, and the browser's own anchoring. Left unarbitrated they fight, and
+the visible symptom is oscillation rather than a wrong final position.
+
+`ScrollOwnership` resolves this with a fixed priority order — `restore` > `permalink` > `jump` >
+`initialEnd` > `followEnd` — and one hard rule: **an active user gesture always wins**. `acquire`
+refuses while the user is scrolling, and a lower-priority owner cannot preempt a higher one. A
+displaced owner gets its `abort` callback so it can stop cleanly instead of racing.
+
+`GestureGate` and `CorrectionBudget` handle the writes that survive arbitration. The gate holds
+compensations while a gesture is in flight and flushes them as one delta on release, so a wheel
+fling never competes with per-row measurement corrections. The budget coalesces deltas into a single
+write per frame and tracks `signAlternations` — a rising alternation count is the signature of a
+compensation loop, and is what the park probes assert against.
+
+## Build, typecheck, test
+
+| Task | Command |
+| --- | --- |
+| Build | `svelte-package -i src -o dist` (test files stripped afterwards) |
+| Typecheck | `svelte-check --tsgo --tsconfig ./tsconfig.json` |
+| Test | `vitest` with `jsdom` |
+
+Tests are split between unit files per module and two scenario suites
+(`virtualizerScenarios.svelte.test.ts`, `scrollControlScenarios.svelte.test.ts`) that drive the
+adapter through realistic gesture/write sequences.
+
+## Dependencies
+
+| Kind | Packages |
+| --- | --- |
+| Dependencies | `@tanstack/virtual-core` |
+| Peer dependencies | `svelte` |
+
+## Consumers
+
+- `@reintersect/zero-virtual-list` — the only consumer. Apps import the list, not this package.

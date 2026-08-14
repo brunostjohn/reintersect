@@ -78,6 +78,7 @@
           postId={event.rootPostId}
           {rootReplyId}
           {composerOpen}
+          anchorKey={event.replyId ?? event.id}
           live={interactive.ready}
         />
       {/if}

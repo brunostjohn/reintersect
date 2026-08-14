@@ -15,7 +15,7 @@ class UseHoverStore {
       if (enabled?.() === false) return () => {};
 
       return (node: Element) => {
-        const reconciled = this.#scrollHover?.containsPointer(node);
+        const reconciled = this.#scrollHover?.resolvePointer(node);
         if (reconciled !== undefined) this.#hovering = reconciled;
 
         const off = on(node, "mouseenter", () => (this.#hovering = true));

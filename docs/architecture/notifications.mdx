@@ -210,8 +210,8 @@ remove legacy markers older than that window before deploying the new worker.
 - Keep Redis digest keys and BullMQ de-duplication IDs aligned to the same notification,
   recipient, and group scope.
 - Keep `readKeys` narrower than `deleteKeys` when cascade deletion is broader than the destination. Opening a circle should not mark post notifications read.
-- Build the dashboard's default notification preload and the virtualizer's initial page with the same
-  query helper so they share a Zero query hash. Preload only the initial page; filtered and expanded
-  virtualizer queries remain demand-driven.
+- Build the dashboard's default notification preload and the list's initial page with the same
+  query helper (`getInitialNotificationsPageQuery`) so they share a Zero query hash. Preload only
+  the initial page; filtered and paged queries remain demand-driven.
 - Add tests for recipient selection and visibility.
 - Update `/recipes/add-notification` when the workflow changes.

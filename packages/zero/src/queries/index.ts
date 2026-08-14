@@ -1,3 +1,4 @@
+import type { PaginationDir, TimeStartRow } from "#helpers/index";
 import { defineQueries } from "@reintersect/database/zero";
 import { aiQueries } from "#queries/ai";
 import { circleQueries } from "#queries/circles";
@@ -26,8 +27,7 @@ export const queries = defineQueries({
 export const CIRCLE_FEED_PAGE_SIZE = 50;
 export const CONVERSATION_EVENTS_PAGE_SIZE = 50;
 export const DM_MESSAGES_PAGE_SIZE = 100;
-
-const PAGE_PROBE = 1;
+export const NOTIFICATIONS_PAGE_SIZE = 100;
 
 type ConversationEventPageQuery = typeof queries.events.conversationEvents;
 type ConversationEventPageQueryOptions = Parameters<ConversationEventPageQuery>[0];
@@ -42,15 +42,6 @@ export const getConversationEventPageQuery = ({
 }: ConversationEventPageQueryOptions): ConversationEventPageQueryResult =>
   queries.events.conversationEvents({ postId, teamId, dir, limit, start });
 
-export const getConversationEventCursorPageQuery = ({
-  postId,
-  teamId,
-  dir,
-  limit,
-  start,
-}: Parameters<typeof queries.events.conversationEventCursors>[0]) =>
-  queries.events.conversationEventCursors({ postId, teamId, dir, limit, start });
-
 export const getCircleFeedPageQuery = ({
   teamId,
   dir,
@@ -58,14 +49,6 @@ export const getCircleFeedPageQuery = ({
   start,
 }: Parameters<typeof queries.events.circleFeed>[0]) =>
   queries.events.circleFeed({ teamId, dir, limit, start });
-
-export const getCircleFeedCursorPageQuery = ({
-  teamId,
-  dir,
-  limit,
-  start,
-}: Parameters<typeof queries.events.circleFeedCursors>[0]) =>
-  queries.events.circleFeedCursors({ teamId, dir, limit, start });
 
 export const getDmMessagesPageQuery = ({
   personId,
@@ -75,14 +58,6 @@ export const getDmMessagesPageQuery = ({
 }: Parameters<typeof queries.people.messagesPaginated>[0]) =>
   queries.people.messagesPaginated({ personId, dir, limit, start });
 
-export const getDmMessageCursorsPageQuery = ({
-  personId,
-  dir,
-  limit,
-  start,
-}: Parameters<typeof queries.people.messageCursorsPaginated>[0]) =>
-  queries.people.messageCursorsPaginated({ personId, dir, limit, start });
-
 export const getInitialConversationEventPageQuery = (options: {
   postId: string;
   teamId: string;
@@ -90,18 +65,7 @@ export const getInitialConversationEventPageQuery = (options: {
   getConversationEventPageQuery({
     ...options,
     dir: "forward",
-    limit: CONVERSATION_EVENTS_PAGE_SIZE + PAGE_PROBE,
-    start: null,
-  });
-
-export const getInitialConversationEventCursorQuery = (options: {
-  postId: string;
-  teamId: string;
-}) =>
-  getConversationEventCursorPageQuery({
-    ...options,
-    dir: "forward",
-    limit: CONVERSATION_EVENTS_PAGE_SIZE + PAGE_PROBE,
+    limit: CONVERSATION_EVENTS_PAGE_SIZE,
     start: null,
   });
 
@@ -109,15 +73,7 @@ export const getInitialCircleFeedQuery = (options: { teamId: string }) =>
   getCircleFeedPageQuery({
     ...options,
     dir: "backward",
-    limit: CIRCLE_FEED_PAGE_SIZE + PAGE_PROBE,
-    start: null,
-  });
-
-export const getInitialCircleFeedCursorQuery = (options: { teamId: string }) =>
-  getCircleFeedCursorPageQuery({
-    ...options,
-    dir: "backward",
-    limit: CIRCLE_FEED_PAGE_SIZE + PAGE_PROBE,
+    limit: CIRCLE_FEED_PAGE_SIZE,
     start: null,
   });
 
@@ -125,14 +81,32 @@ export const getInitialDmMessagesQuery = (options: { personId: string }) =>
   getDmMessagesPageQuery({
     ...options,
     dir: "backward",
-    limit: DM_MESSAGES_PAGE_SIZE + PAGE_PROBE,
+    limit: DM_MESSAGES_PAGE_SIZE,
     start: null,
   });
 
-export const getInitialDmMessageCursorsQuery = (options: { personId: string }) =>
-  getDmMessageCursorsPageQuery({
-    ...options,
+interface NotificationsPageQueryOptions {
+  isArchived: boolean;
+  isRead: boolean;
+  dir: PaginationDir;
+  limit: number;
+  start: TimeStartRow | null;
+}
+
+export const getNotificationsPageQuery = ({
+  isArchived,
+  isRead,
+  dir,
+  limit,
+  start,
+}: NotificationsPageQueryOptions) =>
+  queries.notifications.paginated({ isArchived, isRead, dir, limit, start });
+
+export const getInitialNotificationsPageQuery = () =>
+  getNotificationsPageQuery({
+    isArchived: false,
+    isRead: true,
     dir: "backward",
-    limit: DM_MESSAGES_PAGE_SIZE + PAGE_PROBE,
+    limit: NOTIFICATIONS_PAGE_SIZE,
     start: null,
   });

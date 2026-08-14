@@ -17,10 +17,18 @@
     postId: string;
     repliesToId: string;
     typing: ReturnType<typeof useTyping>;
+    focused?: boolean;
     class?: string;
   }
 
-  const { postId, repliesToId, typing, class: className, ...rest }: Props = $props();
+  let {
+    postId,
+    repliesToId,
+    typing,
+    focused = $bindable(false),
+    class: className,
+    ...rest
+  }: Props = $props();
 
   const auth = useAuthContext();
   const z = useZero();
@@ -37,6 +45,10 @@
     },
   });
   const readyToSend = tiptap.derived((editor) => getDocStatus(editor.state.doc).ready);
+
+  $effect(() => {
+    focused = tiptap.isFocused;
+  });
 
   export const focusEditor = (options?: { scrollIntoView?: boolean }) => {
     tiptap.focus(undefined, options);

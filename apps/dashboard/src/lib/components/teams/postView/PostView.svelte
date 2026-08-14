@@ -2,16 +2,18 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
-  import { decodeUlidTime, ULID_LENGTH } from "@reintersect/database/ulid";
-  import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import {
+    MaybeStaticContent,
+    READ_ONLY_RICH_TEXT_CONFIG,
+    READ_ONLY_TITLE_CONFIG,
+  } from "@reintersect/tiptap/svelte";
   import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
   import {
     CONVERSATION_EVENTS_PAGE_SIZE,
-    getConversationEventCursorPageQuery,
     getConversationEventPageQuery,
     queries,
   } from "@reintersect/zero";
-  import { interpolateUlidStartRow, type UlidStartRow } from "@reintersect/zero/helpers";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
@@ -32,10 +34,10 @@
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import {
-    useStickToBottom,
+    useFollowSoft,
     useZeroQuery,
-    ZeroVirtualizer,
-    type ZeroVirtualizerStore,
+    ZeroVirtualList,
+    type ZeroVirtualListController,
   } from "$lib/components/zero";
   import { usePermalinkHash, usePostPresence, usePostSubscription } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
@@ -56,7 +58,7 @@
 
   provideThreadComposerState();
 
-  let virtualizer = $state.raw<ZeroVirtualizerStore<unknown, ConversationEvent, UlidStartRow>>();
+  let controller = $state.raw<ZeroVirtualListController<ConversationEvent>>();
 
   let composerFocused = $state(false);
   let stickyIntent = $state(false);
@@ -72,34 +74,11 @@
     return () => clearTimeout(timeout);
   });
 
-  useStickToBottom(
-    () => virtualizer,
-    () => ({ enabled: stickyIntent, slack: 600 }),
-  );
-
-  const estimateStartRowAt = (index: number) => {
-    const items = virtualizer?.items ?? [];
-    const shallowest = items.find((item) => item.row !== undefined);
-    const deepest = items.findLast((item) => item.row !== undefined);
-    if (
-      shallowest?.row === undefined ||
-      deepest?.row === undefined ||
-      deepest.index <= shallowest.index
-    ) {
-      return null;
-    }
-
-    const oldestMs = decodeUlidTime(shallowest.row.sortPath.slice(0, ULID_LENGTH));
-    const newestMs = decodeUlidTime(deepest.row.sortPath.slice(0, ULID_LENGTH));
-    const perRowMs = Math.max(1, (newestMs - oldestMs) / (deepest.index - shallowest.index));
-    const firstRowMs = oldestMs - shallowest.index * perRowMs;
-    return interpolateUlidStartRow({
-      index,
-      count: post.eventCount,
-      firstRowMs,
-      lastRowMs: Math.min(Date.now(), firstRowMs + perRowMs * post.eventCount),
-    });
-  };
+  useFollowSoft({
+    getScrollElement: () => appShell.mainContent,
+    total: () => controller?.total ?? 0,
+    enabled: () => stickyIntent,
+  });
 
   const postWatermarkQuery = useZeroQuery(() => queries.posts.isSubscribed({ postId: post.id }));
   const subscription = usePostSubscription(() => ({
@@ -108,8 +87,8 @@
   }));
 
   provideCommentSubscriptionState(() => ({
-    events: virtualizer?.loadedRows ?? [],
-    complete: virtualizer?.complete ?? false,
+    events: controller?.loadedRows ?? [],
+    complete: controller?.complete ?? false,
     postWatermark: {
       lastSeenTime: postWatermarkQuery.current?.lastSeenReplyTime,
       complete: postWatermarkQuery.details?.type === "complete",
@@ -134,12 +113,35 @@
     const { client } = subscription.toggle();
     await client;
   };
+
+  const hasRows = $derived((controller?.total ?? 0) > 0);
+
+  let painted = $state(false);
+  $effect(() => {
+    if (painted || !hasRows) return;
+
+    const frames = { id: 0 };
+    frames.id = requestAnimationFrame(() => {
+      frames.id = requestAnimationFrame(() => {
+        painted = true;
+      });
+    });
+    return () => cancelAnimationFrame(frames.id);
+  });
+  const replyOverscan = $derived(painted ? 10 : 1);
+  const startCovered = $derived(hasRows && controller?.provenStart === false);
+  const endCovered = $derived(hasRows && controller?.provenEnd === false);
 </script>
+
+{#snippet edgeCover(edge: "start" | "end")}
+  <div aria-hidden="true" data-virtual-edge-cover={edge} class="absolute inset-0"></div>
+{/snippet}
 
 <Header {post} {teamSlug} />
 
 <div
-  class="mx-auto flex max-w-screen-xl flex-col gap-6 p-4 pb-3 pt-4 sm:p-6 sm:pb-3 lg:p-8 lg:pb-3 lg:pt-4"
+  class="relative mx-auto flex max-w-screen-xl flex-col gap-6 p-4 pb-3 pt-4 sm:p-6 sm:pb-3 lg:p-8 lg:pb-3 lg:pt-4"
+  inert={startCovered}
 >
   {#if deleteDialogOpen}
     <DeletePostDialog
@@ -173,10 +175,7 @@
             content={post.title as unknown as JSONContent}
             memoKey={`${post.id}:title:${post.updatedAt}`}
             type="title"
-            config={{
-              autofocus: false,
-              disableDefaultExtensions: true,
-            }}
+            config={READ_ONLY_TITLE_CONFIG}
             class="text-2xl font-semibold tracking-tight sm:text-3xl"
           />
 
@@ -184,9 +183,7 @@
             {...testIdProps("postContent")}
             content={post.content as JSONContent}
             memoKey={`${post.id}:${post.updatedAt}`}
-            config={{
-              autofocus: false,
-            }}
+            config={READ_ONLY_RICH_TEXT_CONFIG}
             type="posts"
             class="post-body-content text-base"
           />
@@ -232,13 +229,16 @@
       {/if}
     </Button>
   </div>
+
+  {#if startCovered}
+    {@render edgeCover("start")}
+  {/if}
 </div>
 
-<ZeroVirtualizer
-  bind:virtualizer
+<ZeroVirtualList
+  bind:controller
   getScrollElement={() => appShell.mainContent}
   historyKey={`post-${post.id}`}
-  scrollState={permalink.id === null ? undefined : null}
   permalinkID={permalink.id}
   listDir="forward"
   listContextParams={{ postId: post.id }}
@@ -251,7 +251,6 @@
     options: { ttl: "1m" },
   })}
   toStartRow={(row) => ({ id: row.id, sortPath: row.sortPath })}
-  {estimateStartRowAt}
   getPageQuery={({ limit, start, dir }) => ({
     query: getConversationEventPageQuery({
       limit,
@@ -262,40 +261,36 @@
     }),
     options: { ttl: "1m" },
   })}
-  getCursorPageQuery={({ limit, start, dir }) => ({
-    query: getConversationEventCursorPageQuery({
-      limit,
-      start,
-      dir,
-      postId: post.id,
-      teamId: post.teamId,
-    }),
-    options: { ttl: "1m" },
-  })}
   getRowKey={(row) => row.replyId ?? row.id}
-  minPageSize={CONVERSATION_EVENTS_PAGE_SIZE}
-  count={post.eventCount || undefined}
-  itemSize={180}
-  overscan={10}
-  class="spacer-tiles-reply mx-auto max-w-screen-xl"
+  pageSize={CONVERSATION_EVENTS_PAGE_SIZE}
+  itemSize={200}
+  overscan={replyOverscan}
+  class="mx-auto max-w-screen-xl"
 >
   {#snippet children(event, _index, _previousEvent, nextEvent)}
     <ConversationEventRow {event} {nextEvent} {teamSlug} />
-  {/snippet}
-  {#snippet placeholder()}
-    <ReplySkeleton />
   {/snippet}
   {#snippet permalinkNotFound()}
     <p class="p-8 text-center text-muted-foreground">The linked reply is no longer available.</p>
   {/snippet}
 
-  {#snippet skeleton()}
+  {#snippet listSkeleton()}
     {#if post.eventCount > 0}
       <ReplySkeleton />
       <ReplySkeleton />
       <ReplySkeleton />
     {/if}
   {/snippet}
-</ZeroVirtualizer>
 
-<CreateNewPostReply {post} bind:focused={composerFocused} />
+  {#snippet edgeIndicator()}
+    <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
+  {/snippet}
+</ZeroVirtualList>
+
+<div class="relative" inert={endCovered}>
+  <CreateNewPostReply {post} bind:focused={composerFocused} />
+
+  {#if endCovered}
+    {@render edgeCover("end")}
+  {/if}
+</div>

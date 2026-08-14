@@ -1,0 +1,90 @@
+<script lang="ts">
+  import type { Row, StartRow } from "#__test__/rowSource";
+  import type {
+    GetQueryReturnType,
+    ListDir,
+    PageQueryOptions,
+    ZeroVirtualListController,
+  } from "./props";
+  import { pageMarker } from "#__test__/zeroQueryMock.svelte";
+  import RowProbe from "./RowProbe.test.svelte";
+  import ZeroVirtualList from "./ZeroVirtualList.svelte";
+
+  interface Props {
+    scroller: HTMLElement;
+    count?: number;
+    pageSize?: number;
+    itemSize?: number;
+    listDir?: ListDir;
+    permalinkID?: string | null;
+    listContextParams?: unknown;
+    onPageQuery?: (page: PageQueryOptions<StartRow>) => void;
+  }
+
+  const {
+    scroller,
+    pageSize = 10,
+    itemSize = 24,
+    listDir,
+    permalinkID = null,
+    listContextParams = { list: "harness" },
+    onPageQuery,
+  }: Props = $props();
+
+  let controller = $state.raw<ZeroVirtualListController<Row>>();
+
+  export const handle = () => controller;
+
+  const neighbourMark = (value: Row | null | undefined) => {
+    if (value === undefined) return "edge";
+    if (value === null) return "unknown";
+    return "row";
+  };
+</script>
+
+<ZeroVirtualList
+  bind:controller
+  getScrollElement={() => scroller}
+  getPageQuery={(page: PageQueryOptions<StartRow>) => {
+    onPageQuery?.(page);
+    return { query: pageMarker("page", page) as unknown as GetQueryReturnType<Row> };
+  }}
+  getSingleQuery={({ id }) => ({
+    query: pageMarker("single", { dir: "single", limit: 1, start: { id } }) as unknown as GetQueryReturnType<
+      Row | undefined
+    >,
+  })}
+  toStartRow={(row) => ({ id: row.id, createdAt: row.createdAt })}
+  getRowKey={(row) => row.id}
+  {listContextParams}
+  {listDir}
+  {pageSize}
+  {itemSize}
+  {permalinkID}
+  class="harness-tiles"
+>
+  {#snippet children(item, index, previousItem, nextItem)}
+    <div
+      data-testid="row-{item.id}"
+      data-prev={neighbourMark(previousItem)}
+      data-next={neighbourMark(nextItem)}
+    >
+      {item.id}
+      {#if index === 0}
+        <RowProbe />
+      {/if}
+    </div>
+  {/snippet}
+  {#snippet listSkeleton()}
+    <div data-testid="list-skeleton"></div>
+  {/snippet}
+  {#snippet empty()}
+    <div data-testid="empty"></div>
+  {/snippet}
+  {#snippet permalinkNotFound()}
+    <div data-testid="permalink-not-found"></div>
+  {/snippet}
+  {#snippet error(details)}
+    <div data-testid="query-error">{details.type}</div>
+  {/snippet}
+</ZeroVirtualList>

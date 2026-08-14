@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { waitForCircleSidebar } from "$e2e/fixtures/circles";
@@ -47,11 +47,14 @@ export const expectNoBoundary = async (page: Page) => {
 export const waitForRealRows = (page: Page, minimum = 4) =>
   page.waitForFunction(
     (min) =>
-      [...document.querySelectorAll("[data-vrow-key]")].filter(
-        (wrapper) =>
-          wrapper.firstElementChild &&
-          wrapper.firstElementChild.getAttribute("aria-hidden") !== "true",
-      ).length >= min,
+      [...document.querySelectorAll("[data-vrow-key]")].filter((wrapper) => {
+        const child = wrapper.firstElementChild;
+        return (
+          child !== null &&
+          child.getAttribute("aria-hidden") !== "true" &&
+          !child.hasAttribute("data-zero-virtual-placeholder")
+        );
+      }).length >= min,
     minimum,
     { timeout: 30_000 },
   );
@@ -62,6 +65,53 @@ export const settleSurface = async (page: Page, minimumRows = 4) => {
   await waitForRealRows(page, minimumRows);
 };
 
+export const headEdgeState = (page: Page) =>
+  page.evaluate(() => {
+    const rows = [...document.querySelectorAll("[data-vrow-key]")].sort(
+      (a, b) =>
+        Number(a.getAttribute("data-vrow-index")) - Number(b.getAttribute("data-vrow-index")),
+    );
+    const [first] = rows;
+    const child = first?.firstElementChild ?? null;
+    const real =
+      child !== null &&
+      child.getAttribute("aria-hidden") !== "true" &&
+      !child.hasAttribute("data-zero-virtual-placeholder");
+    const index = Number(first?.getAttribute("data-vrow-index"));
+    const spacer = document.querySelector('[data-zero-virtual-spacer="before"]');
+    if (spacer) return { index, real, gap: Math.round(spacer.getBoundingClientRect().height) };
+    const sizer = document.querySelector("[data-virtual-sizer]");
+    if (sizer && first) {
+      const offset = first.getBoundingClientRect().top - sizer.getBoundingClientRect().top;
+      return { index, real, gap: Math.round(offset) };
+    }
+    return { index, real, gap: -1 };
+  });
+
+export const tailEdgeState = (page: Page) =>
+  page.evaluate(() => {
+    const rows = [...document.querySelectorAll("[data-vrow-key]")].sort(
+      (a, b) =>
+        Number(a.getAttribute("data-vrow-index")) - Number(b.getAttribute("data-vrow-index")),
+    );
+    const last = rows[rows.length - 1];
+    const child = last?.firstElementChild ?? null;
+    const real =
+      child !== null &&
+      child.getAttribute("aria-hidden") !== "true" &&
+      !child.hasAttribute("data-zero-virtual-placeholder");
+    const spacer = document.querySelector('[data-zero-virtual-spacer="after"]');
+    if (spacer) return { real, gap: Math.round(spacer.getBoundingClientRect().height) };
+    const sizer = document.querySelector("[data-virtual-sizer]");
+    if (!sizer) return { real, gap: -1 };
+    const rect = sizer.getBoundingClientRect();
+    const contentBottom = [...sizer.querySelectorAll("[data-vrow-key]")].reduce(
+      (max, wrapper) => Math.max(max, wrapper.getBoundingClientRect().bottom),
+      rect.top,
+    );
+    return { real, gap: Math.round(rect.bottom - contentBottom) };
+  });
+
 export const parkAtEnd = async (page: Page) => {
   let settledHeight = -1;
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -70,12 +120,12 @@ export const parkAtEnd = async (page: Page) => {
       if (!main) throw new Error("main-content missing");
       main.scrollTop = main.scrollHeight;
       const gap = main.scrollHeight - main.scrollTop - main.clientHeight;
-      const spacerAfter = document.querySelector('[data-zero-virtual-spacer="after"]');
-      const spacerHeight = spacerAfter?.getBoundingClientRect().height ?? 0;
-      return { done: gap < 120 && spacerHeight < 10, height: main.scrollHeight };
+      return { gap, height: main.scrollHeight };
     });
-    if (state.done && state.height === settledHeight) return;
-    settledHeight = state.done ? state.height : -1;
+    const tail = await tailEdgeState(page);
+    const done = state.gap < 120 && tail.gap < 10;
+    if (done && state.height === settledHeight) return;
+    settledHeight = done ? state.height : -1;
     await page.waitForTimeout(700);
   }
   throw new Error("list never parked at its end");
@@ -121,8 +171,10 @@ export const observeRowCls = (page: Page, windowMs: number): Promise<RowClsResul
         let cls = 0;
         let contentCls = 0;
         const stable = (source: ShiftSource) => {
-          const spacer =
-            source.node instanceof Element && source.node.hasAttribute("data-zero-virtual-spacer");
+          const mechanical =
+            source.node instanceof Element &&
+            (source.node.hasAttribute("data-zero-virtual-spacer") ||
+              source.node.hasAttribute("data-virtual-sizer"));
           const inserted = source.previousRect.width === 0 && source.previousRect.height === 0;
           if (inserted) return true;
           const stationary =
@@ -130,7 +182,7 @@ export const observeRowCls = (page: Page, windowMs: number): Promise<RowClsResul
             source.previousRect.y === source.currentRect.y &&
             source.previousRect.width === source.currentRect.width &&
             source.previousRect.height === source.currentRect.height;
-          return spacer || stationary;
+          return mechanical || stationary;
         };
         const absorb = (entry: ShiftEntry) => {
           if (entry.hadRecentInput) return;
@@ -242,9 +294,7 @@ export const observeParkStability = (
 
           const shiftEvents: { t: number; d: number }[] = [];
           for (let i = 1; i < hold.length; i++) {
-            const prev = new Map(
-              hold[i - 1].rows.filter((r) => r.vis).map((r) => [r.k, r.top]),
-            );
+            const prev = new Map(hold[i - 1].rows.filter((r) => r.vis).map((r) => [r.k, r.top]));
             for (const row of hold[i].rows) {
               if (!row.vis) continue;
               const before = prev.get(row.k);
@@ -332,17 +382,48 @@ export const observeParkStability = (
     options,
   );
 
-export const realRowKeys = (page: Page, containerClass: string) =>
-  page.evaluate(
-    (cls) =>
-      [...document.querySelectorAll(`.${cls} [data-vrow-key]`)]
-        .filter((wrapper) => {
-          const child = wrapper.firstElementChild;
-          return child && child.getAttribute("aria-hidden") !== "true";
-        })
-        .map((wrapper) => wrapper.getAttribute("data-vrow-key") ?? ""),
-    containerClass,
+export const realRowKeys = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("[data-virtual-sizer] [data-vrow-key]")]
+      .filter((wrapper) => {
+        const child = wrapper.firstElementChild;
+        return child !== null && child.getAttribute("aria-hidden") !== "true";
+      })
+      .sort(
+        (a, b) =>
+          Number(a.getAttribute("data-vrow-index")) - Number(b.getAttribute("data-vrow-index")),
+      )
+      .map((wrapper) => wrapper.getAttribute("data-vrow-key") ?? ""),
   );
+
+export const onscreenLinkHref = async (page: Page, selector: string) => {
+  const found = await page.waitForFunction(
+    (match) => {
+      const main = document.getElementById("main-content");
+      if (!main) return null;
+      const bounds = main.getBoundingClientRect();
+      const link = [...document.querySelectorAll(match)].find((candidate) => {
+        const row = candidate.closest("[data-vrow-key]") ?? candidate;
+        const rect = row.getBoundingClientRect();
+        return rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+      });
+      return link?.getAttribute("href") ?? null;
+    },
+    selector,
+    { timeout: 15_000 },
+  );
+  return found.jsonValue();
+};
+
+export const newVirtualContext = async (browser: Browser) => {
+  const context = await browser.newContext({
+    ...DESKTOP_CONTEXT_OPTIONS,
+    serviceWorkers: "block",
+    storageState: "e2e/.auth/admin.json",
+  });
+  await interceptPicsum(context);
+  return context;
+};
 
 interface VirtualFixtures {
   virtualContext: BrowserContext;
@@ -351,12 +432,7 @@ interface VirtualFixtures {
 
 export const test = base.extend<VirtualFixtures>({
   virtualContext: async ({ browser }, use) => {
-    const context = await browser.newContext({
-      ...DESKTOP_CONTEXT_OPTIONS,
-      serviceWorkers: "block",
-      storageState: "e2e/.auth/admin.json",
-    });
-    await interceptPicsum(context);
+    const context = await newVirtualContext(browser);
     await use(context);
     await context.close();
   },

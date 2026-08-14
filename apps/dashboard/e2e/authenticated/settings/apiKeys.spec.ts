@@ -33,7 +33,7 @@ test.describe("Settings — API keys", () => {
 
       await page.goto("/settings/developer/api-keys");
       await expect(page).toHaveURL("/settings/developer/api-keys");
-      await expect(page.getByRole("heading", { name: "API Keys" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "API Keys", exact: true })).toBeVisible();
 
       await page.getByRole("button", { name: "Create API key" }).click();
 

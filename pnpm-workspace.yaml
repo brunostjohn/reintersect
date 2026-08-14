@@ -171,6 +171,7 @@ catalog:
   '@tanstack/svelte-hotkeys': 0.10.0
   '@tanstack/svelte-store': 0.9.0
   '@tanstack/table-core': 8.21.3
+  '@tanstack/virtual-core': 3.17.7
   '@testcontainers/redis': 12.0.4
   '@testing-library/jest-dom': 6.4.7
   '@testing-library/svelte': 5.3.1

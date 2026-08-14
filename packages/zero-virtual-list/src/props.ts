@@ -1,0 +1,103 @@
+import type {
+  DefaultContext,
+  DefaultSchema,
+  QueryErrorDetails,
+  QueryOrQueryRequest,
+  TTL,
+} from "@reintersect/database/zero";
+import type {} from "@reintersect/zero";
+import type { Snippet } from "svelte";
+import type { RowKey } from "./types";
+
+export type ListDir = "forward" | "backward";
+
+export type PageDir = "forward" | "backward";
+
+export type InitialAnchor = "start" | "end";
+
+export interface QueryOptions {
+  enabled?: boolean | undefined;
+  ttl?: TTL | undefined;
+}
+
+export type GetQueryReturnType<TReturn> = QueryOrQueryRequest<
+  keyof DefaultSchema["tables"] & string,
+  // biome-ignore lint/suspicious/noExplicitAny: opaque query input generic
+  any,
+  // biome-ignore lint/suspicious/noExplicitAny: opaque query output generic
+  any,
+  DefaultSchema,
+  TReturn,
+  DefaultContext
+>;
+
+export interface QueryResult<TReturn> {
+  query: GetQueryReturnType<TReturn>;
+  options?: QueryOptions;
+}
+
+export interface PageQueryOptions<TStartRow> {
+  limit: number;
+  start: TStartRow | null;
+  dir: PageDir;
+}
+
+export type GetPageQuery<TRow, TStartRow> = (
+  options: PageQueryOptions<TStartRow>,
+) => QueryResult<TRow>;
+
+export interface SingleQueryOptions {
+  id: string;
+}
+
+export type GetSingleQuery<TRow> = (options: SingleQueryOptions) => QueryResult<TRow | undefined>;
+
+export type ScrollAlign = "start" | "center" | "end" | "auto";
+
+export interface ScrollToIndexOptions {
+  align?: ScrollAlign;
+}
+
+export interface ZeroVirtualListController<TRow> {
+  scrollToIndex(index: number, options?: ScrollToIndexOptions): void;
+  readonly loadedRows: readonly TRow[];
+  readonly complete: boolean;
+  readonly total: number;
+  readonly provenStart: boolean;
+  readonly provenEnd: boolean;
+}
+
+export interface ZeroVirtualListProps<TRow, TStartRow> {
+  getScrollElement: () => HTMLElement | null;
+  getPageQuery: GetPageQuery<TRow, TStartRow>;
+  getSingleQuery: GetSingleQuery<TRow>;
+  toStartRow: (row: TRow) => TStartRow;
+  getRowKey: (row: TRow) => RowKey;
+  listContextParams: unknown;
+  listDir?: ListDir;
+
+  pageSize?: number;
+  itemSize: number;
+  overscan?: number;
+
+  permalinkID?: string | null;
+  historyKey?: string;
+  initialAnchor?: InitialAnchor;
+
+  controller?: ZeroVirtualListController<TRow>;
+  class?: string;
+
+  children: Snippet<
+    [
+      item: TRow,
+      index: number,
+      previousItem: TRow | null | undefined,
+      nextItem: TRow | null | undefined,
+    ]
+  >;
+  listSkeleton?: Snippet;
+  edgeIndicator?: Snippet<[edge: "start" | "end"]>;
+  empty?: Snippet;
+  permalinkNotFound?: Snippet;
+  error?: Snippet<[error: QueryErrorDetails]>;
+}

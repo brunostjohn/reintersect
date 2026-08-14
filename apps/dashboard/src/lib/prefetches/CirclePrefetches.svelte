@@ -1,9 +1,5 @@
 <script lang="ts">
-  import {
-    getInitialCircleFeedCursorQuery,
-    getInitialCircleFeedQuery,
-    queries,
-  } from "@reintersect/zero";
+  import { getInitialCircleFeedQuery, queries } from "@reintersect/zero";
   import { usePrefetch } from "@reintersect/zero-svelte";
 
   interface Props {
@@ -23,9 +19,5 @@
 
   const _circleFeedPrefetch = usePrefetch(() => ({
     queries: getInitialCircleFeedQuery({ teamId }),
-  }));
-
-  const _circleFeedCursorsPrefetch = usePrefetch(() => ({
-    queries: getInitialCircleFeedCursorQuery({ teamId }),
   }));
 </script>

@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { getInitialNotificationsPageQuery } from "@reintersect/zero";
   import { usePrefetch } from "@reintersect/zero-svelte";
-  import { getInitialNotificationPageQuery } from "$lib/components/notifications/notificationQuery";
 
   const _notificationsPrefetch = usePrefetch(() => ({
-    queries: getInitialNotificationPageQuery(),
+    queries: getInitialNotificationsPageQuery(),
   }));
 </script>

@@ -1,10 +1,14 @@
 import {
   expect,
   expectNoBoundary,
+  onscreenLinkHref,
   settleSurface,
   test,
   waitForRealRows,
 } from "$e2e/fixtures/virtualLists";
+
+const REPLY_NOTIFICATION_LINK =
+  'a[href*="/conversation/loadtest-thread-post#reply-"]:not([href*="-subreply-"])';
 
 test("clicking a permalink notification lands on the highlighted reply", async ({
   virtualPage,
@@ -12,16 +16,12 @@ test("clicking a permalink notification lands on the highlighted reply", async (
   test.setTimeout(120_000);
   await settleSurface(virtualPage);
 
-  const link = virtualPage
-    .locator('a[href*="/conversation/loadtest-thread-post#reply-"]:not([href*="-subreply-"])')
-    .first();
-  await expect(link).toBeVisible({ timeout: 15_000 });
-  const href = await link.getAttribute("href");
+  const href = await onscreenLinkHref(virtualPage, REPLY_NOTIFICATION_LINK);
   const replyId = href?.split("#reply-")[1];
   expect(replyId).toBeTruthy();
   if (!replyId) return;
 
-  await link.click();
+  await virtualPage.locator(`a[href="${href}"]`).first().click();
   await virtualPage.waitForURL(`**/conversation/loadtest-thread-post#reply-${replyId}`);
   await waitForRealRows(virtualPage);
 
@@ -43,10 +43,20 @@ test("clicking a permalink notification lands on the highlighted reply", async (
 
   await virtualPage.goBack();
   await settleSurface(virtualPage);
-  await link.click();
-  await virtualPage.waitForURL(`**/conversation/loadtest-thread-post#reply-${replyId}`);
+
+  const returnHref = await onscreenLinkHref(virtualPage, REPLY_NOTIFICATION_LINK);
+  const returnReplyId = returnHref?.split("#reply-")[1];
+  expect(returnReplyId).toBeTruthy();
+  if (!returnReplyId) return;
+
+  await virtualPage.locator(`a[href="${returnHref}"]`).first().click();
+  await virtualPage.waitForURL(`**/conversation/loadtest-thread-post#reply-${returnReplyId}`);
   await waitForRealRows(virtualPage);
-  await expect(target).toHaveAttribute("data-permalink-target", "", { timeout: 15_000 });
+  await expect(virtualPage.locator(`[data-vrow-key="${returnReplyId}"]`)).toHaveAttribute(
+    "data-permalink-target",
+    "",
+    { timeout: 15_000 },
+  );
 
   await expectNoBoundary(virtualPage);
 });

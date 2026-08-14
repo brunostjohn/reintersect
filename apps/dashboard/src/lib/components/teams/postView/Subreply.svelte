@@ -1,7 +1,11 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { ConversationEventReply } from "$lib/components/teams/postView/types";
-  import { MaybeStaticContent, setRichContentInteractive } from "@reintersect/tiptap/svelte";
+  import {
+    MaybeStaticContent,
+    READ_ONLY_RICH_TEXT_CONFIG,
+    setRichContentInteractive,
+  } from "@reintersect/tiptap/svelte";
   import { DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
@@ -114,9 +118,7 @@
               <MaybeStaticContent
                 content={reply.content as JSONContent}
                 memoKey={`${reply.id}:${reply.editedAt ?? reply.createdAt}`}
-                config={{
-                  autofocus: false,
-                }}
+                config={READ_ONLY_RICH_TEXT_CONFIG}
                 type="comments"
                 class="mb-1 mt-1 pl-8 text-base"
               />

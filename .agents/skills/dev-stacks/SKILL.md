@@ -27,6 +27,11 @@ Interpret the result before acting:
 | `developing` | Reuse it when profiles match. Do not restart or reseed it. |
 | `exited` | Read retained watcher output, then run matching `start` to respawn without reseeding. |
 
+A `developing` stack whose service boundary is dead — a watcher pane still runs but its
+application no longer listens (wedged Vite restart, crashed dev server) — cannot be repaired
+with `start`: `start` fails against an active session. Diagnose the broken pane first, then run
+`pnpm stack stop` followed by `pnpm stack start`; the restart reseeds.
+
 An active stack with different profiles must fail rather than replace its watcher. Report the
 conflict; do not stop the stack merely to change profiles.
 

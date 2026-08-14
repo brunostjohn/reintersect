@@ -1,102 +1,107 @@
+import { installVirtPageCapture, readVirtPageEvents } from "$e2e/fixtures/virtPageEvents";
 import { expect, expectNoBoundary, settleSurface, test } from "$e2e/fixtures/virtualLists";
+import { MIGRATED_SURFACES } from "./migratedSurfaces";
 
-interface WindowTransition {
-  triggerRatio: number;
-  rowsBelowAtTrigger: number;
-}
+const DETAIL_MARGIN = 1.5;
+const HEADROOM_JITTER_ROWS = 2;
 
-interface StarvationResult {
-  transitions: WindowTransition[];
+interface ScrollHealth {
+  sampledFrames: number;
   starvedFrames: number;
+  placeholderFrames: number;
 }
 
-test("notification feed pages ahead of the viewport during a steady scroll", async ({
-  virtualPage,
-}) => {
-  test.setTimeout(120_000);
-  await settleSurface(virtualPage);
+for (const surface of MIGRATED_SURFACES) {
+  test(`${surface.name} pages ahead of the viewport during a steady scroll`, async ({
+    virtualContext,
+  }) => {
+    test.setTimeout(120_000);
+    const page = await virtualContext.newPage();
+    await installVirtPageCapture(page);
+    await page.goto(surface.url, { waitUntil: "load" });
+    await settleSurface(page);
 
-  const result: StarvationResult = await virtualPage.evaluate(
-    () =>
-      new Promise<{
-        transitions: { triggerRatio: number; rowsBelowAtTrigger: number }[];
-        starvedFrames: number;
-      }>((resolve) => {
-        const main = document.getElementById("main-content");
-        if (!main) throw new Error("main-content missing");
-        const transitions: { triggerRatio: number; rowsBelowAtTrigger: number }[] = [];
-        let previous: {
-          windowStart: number;
-          windowEnd: number;
-          lastVisible: number;
-          key: string;
-        } | null = null;
-        let starvedFrames = 0;
-        const start = performance.now();
+    const scrollStartCount = (await readVirtPageEvents(page)).length;
+    const health: ScrollHealth = await page.evaluate(
+      () =>
+        new Promise<{ sampledFrames: number; starvedFrames: number; placeholderFrames: number }>(
+          (resolve) => {
+            const main = document.getElementById("main-content");
+            if (!main) throw new Error("main-content missing");
+            let sampledFrames = 0;
+            let starvedFrames = 0;
+            let placeholderFrames = 0;
+            const start = performance.now();
 
-        const sample = () => {
-          const rows = [...document.querySelectorAll("[data-vrow-index]")];
-          if (rows.length === 0) return null;
-          const indexes = rows.map((row) => Number(row.getAttribute("data-vrow-index")));
-          const windowStart = Math.min(...indexes);
-          const windowEnd = Math.max(...indexes);
-          let lastVisible = -1;
-          for (const row of rows) {
-            const rect = row.getBoundingClientRect();
-            if (rect.top < innerHeight && rect.bottom > 0) {
-              lastVisible = Math.max(lastVisible, Number(row.getAttribute("data-vrow-index")));
-            }
-          }
-          return {
-            windowStart,
-            windowEnd,
-            lastVisible,
-            starved: lastVisible >= 0 && windowEnd - lastVisible <= 0,
-          };
-        };
+            const isPlaceholder = (wrapper: Element) => {
+              const child = wrapper.firstElementChild;
+              return (
+                child === null ||
+                child.getAttribute("aria-hidden") === "true" ||
+                child.hasAttribute("data-zero-virtual-placeholder")
+              );
+            };
 
-        const recordTransition = (key: string) => {
-          if (!previous || key === previous.key) return;
-          const spans = previous.lastVisible >= 0 && previous.windowEnd > previous.windowStart;
-          const ratio = spans
-            ? (previous.lastVisible - previous.windowStart) /
-              (previous.windowEnd - previous.windowStart)
-            : -1;
-          transitions.push({
-            triggerRatio: Number(ratio.toFixed(3)),
-            rowsBelowAtTrigger: previous.windowEnd - previous.lastVisible,
-          });
-        };
+            const viewportUnloaded = (wrappers: Element[]) => {
+              const bounds = main.getBoundingClientRect();
+              const intersecting = wrappers.filter((wrapper) => {
+                const rect = wrapper.getBoundingClientRect();
+                return rect.bottom > bounds.top && rect.top < bounds.bottom;
+              });
+              if (intersecting.length === 0) {
+                return document.querySelector("[data-virtual-sizer]") !== null;
+              }
+              return intersecting.some(isPlaceholder);
+            };
 
-        const absorb = (state: NonNullable<ReturnType<typeof sample>>) => {
-          if (state.lastVisible < 0) return;
-          recordTransition(`${state.windowStart}-${state.windowEnd}`);
-          previous = { ...state, key: `${state.windowStart}-${state.windowEnd}` };
-        };
+            const starved = (wrappers: Element[]) => {
+              let windowEnd = -1;
+              let lastVisible = -1;
+              for (const wrapper of wrappers) {
+                const index = Number(wrapper.getAttribute("data-vrow-index"));
+                windowEnd = Math.max(windowEnd, index);
+                const rect = wrapper.getBoundingClientRect();
+                if (rect.top < innerHeight && rect.bottom > 0) {
+                  lastVisible = Math.max(lastVisible, index);
+                }
+              }
+              return lastVisible >= 0 && windowEnd - lastVisible <= 0;
+            };
 
-        const tick = () => {
-          const state = sample();
-          if (state) {
-            if (state.starved) starvedFrames++;
-            absorb(state);
-          }
-          main.scrollTop += 14;
-          const running =
-            performance.now() - start < 30_000 &&
-            main.scrollTop < main.scrollHeight - innerHeight - 10;
-          if (running) requestAnimationFrame(tick);
-          else resolve({ transitions, starvedFrames });
-        };
-        requestAnimationFrame(tick);
-      }),
-  );
+            const sample = () => {
+              const wrappers = [...document.querySelectorAll("[data-vrow-key]")];
+              sampledFrames++;
+              if (viewportUnloaded(wrappers)) placeholderFrames++;
+              if (wrappers.length > 0 && starved(wrappers)) starvedFrames++;
+            };
 
-  expect(result.transitions.length).toBeGreaterThan(0);
-  expect(result.starvedFrames).toBeLessThanOrEqual(3);
-  for (const transition of result.transitions) {
-    expect(transition.triggerRatio).toBeLessThanOrEqual(0.92);
-    expect(transition.rowsBelowAtTrigger).toBeGreaterThanOrEqual(5);
-  }
+            const tick = () => {
+              sample();
+              main.scrollTop += 14;
+              const running =
+                performance.now() - start < 30_000 &&
+                main.scrollTop < main.scrollHeight - innerHeight - 10;
+              if (running) requestAnimationFrame(tick);
+              else resolve({ sampledFrames, starvedFrames, placeholderFrames });
+            };
+            requestAnimationFrame(tick);
+          },
+        ),
+    );
 
-  await expectNoBoundary(virtualPage);
-});
+    expect(health.sampledFrames).toBeGreaterThan(0);
+    expect(health.starvedFrames).toBeLessThanOrEqual(3);
+    expect(health.placeholderFrames).toBeLessThanOrEqual(3);
+
+    const scrollEvents = (await readVirtPageEvents(page)).slice(scrollStartCount);
+    const tailEvents = scrollEvents.filter((event) => event.role === "away");
+    expect(tailEvents.length).toBeGreaterThan(0);
+    for (const event of tailEvents) {
+      expect(event.targetFirstIndex - 1 - event.viewportEndIndex).toBeGreaterThanOrEqual(
+        Math.ceil(DETAIL_MARGIN * event.visibleRows) - HEADROOM_JITTER_ROWS,
+      );
+    }
+
+    await expectNoBoundary(page);
+  });
+}

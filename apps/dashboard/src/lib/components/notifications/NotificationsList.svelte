@@ -1,8 +1,11 @@
 <script lang="ts">
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { IsTabletOrBelow } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
+  import { getNotificationsPageQuery, NOTIFICATIONS_PAGE_SIZE, queries } from "@reintersect/zero";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { PersistedState } from "runed";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import NoPermission from "$lib/components/notifications/NoPermission.svelte";
   import NotificationDateSeparatorSkeleton from "$lib/components/notifications/NotificationDateSeparatorSkeleton.svelte";
   import NotificationFilters from "$lib/components/notifications/NotificationFilters.svelte";
@@ -10,15 +13,17 @@
   import NotificationItemSkeleton from "$lib/components/notifications/NotificationItemSkeleton.svelte";
   import NotificationsEmptyState from "$lib/components/notifications/NotificationsEmptyState.svelte";
   import NotificationsEmptyStateWithFilters from "$lib/components/notifications/NotificationsEmptyStateWithFilters.svelte";
-  import {
-    getNotificationPageQuery,
-    NOTIFICATIONS_INITIAL_PAGE_SIZE,
-  } from "$lib/components/notifications/notificationQuery";
-  import { useAuthContext } from "$lib/components/authGuard/context";
-  import { ZeroVirtualizer } from "$lib/components/zero";
-  import { usePushNotifications } from "$lib/pushNotifications";
+  import { ZeroVirtualList } from "$lib/components/zero";
   import { usePermalinkHash } from "$lib/hooks";
+  import { usePushNotifications } from "$lib/pushNotifications";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
+
+  type NotificationRow = NonNullable<QueryResultType<typeof queries.notifications.byId>>;
+
+  interface NotificationStartRow {
+    id: string;
+    createdAt: number;
+  }
 
   const appShell = useAppShellContext();
   const auth = useAuthContext();
@@ -36,6 +41,13 @@
   const unreadStore = useQueryState("unread", parseAsBoolean.withDefault(false));
 
   let filtersRef = $state<NotificationFilters>();
+
+  const toStartRow = (notification: NotificationRow): NotificationStartRow => ({
+    id: notification.id,
+    createdAt: notification.createdAt,
+  });
+
+  const getRowKey = (notification: NotificationRow) => notification.id;
 
   const pushNotifications = usePushNotifications();
   const isTabletOrBelow = new IsTabletOrBelow();
@@ -67,44 +79,42 @@
   bind:archived={archivedStore.current}
   bind:unread={unreadStore.current}
 />
-<ZeroVirtualizer
-  scrollState={permalink.id === null ? undefined : null}
+<ZeroVirtualList
   permalinkID={permalink.id}
   listContextParams={{ archived: archivedStore.current, unread: unreadStore.current }}
   getSingleQuery={({ id }) => ({ query: queries.notifications.byId({ id }), options: { ttl: "1m" } })}
-  toStartRow={(notification) => notification}
+  {toStartRow}
   getPageQuery={({ limit, start, dir }) => ({
-    query: getNotificationPageQuery({
-      archived: archivedStore.current,
-      unread: unreadStore.current,
+    query: getNotificationsPageQuery({
+      isArchived: archivedStore.current,
+      isRead: !unreadStore.current,
       limit,
       start,
       dir,
     }),
     options: { ttl: "1m" },
   })}
-  getRowKey={(notification) => notification.id}
+  {getRowKey}
   getScrollElement={() => appShell.mainContent}
   historyKey={`notifications-${auth.memberId}`}
-  minPageSize={NOTIFICATIONS_INITIAL_PAGE_SIZE}
-  itemSize={64}
-  class="spacer-tiles-notification"
+  pageSize={NOTIFICATIONS_PAGE_SIZE}
+  itemSize={72}
 >
   {#snippet children(notification, _index, previousNotification, nextNotification)}
     <NotificationItem {notification} {previousNotification} {nextNotification} />
   {/snippet}
 
-  {#snippet placeholder()}
-    <NotificationItemSkeleton />
-  {/snippet}
-
-  {#snippet skeleton()}
+  {#snippet listSkeleton()}
     <div>
       <NotificationDateSeparatorSkeleton />
       {#each Array(6) as _, i (i)}
         <NotificationItemSkeleton />
       {/each}
     </div>
+  {/snippet}
+
+  {#snippet edgeIndicator()}
+    <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
   {/snippet}
 
   {#snippet permalinkNotFound()}
@@ -120,4 +130,4 @@
       <NotificationsEmptyState />
     {/if}
   {/snippet}
-</ZeroVirtualizer>
+</ZeroVirtualList>

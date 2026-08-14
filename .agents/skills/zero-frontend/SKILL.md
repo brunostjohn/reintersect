@@ -1,11 +1,11 @@
 ---
 name: zero-frontend
-description: Reintersect Svelte Zero conventions. Use when reading synchronized data, invoking Zero mutations, building reactive query state, or using the virtualized list components with packages/zero-svelte and packages/zero-virtual-svelte.
+description: Reintersect Svelte Zero conventions. Use when reading synchronized data, invoking Zero mutations, building reactive query state, or using the virtualized list component with packages/zero-svelte and packages/zero-virtual-list.
 ---
 
 # Zero in Svelte
 
-`@reintersect/zero-svelte` owns the Svelte client, provider, reactive query wrapper, and mutation wrapper. `@reintersect/zero-virtual-svelte` owns the virtualized list stores and components. The dashboard barrel at `$lib/components/zero` reexports both.
+`@reintersect/zero-svelte` owns the Svelte client, provider, reactive query wrapper, and mutation wrapper. `@reintersect/zero-virtual-list` owns the virtualized list component and its row contexts, over the runes adapter in `@reintersect/virtual-svelte`. The dashboard barrel at `$lib/components/zero` reexports both.
 
 Do not exclude Zero reflexively. Dashboard reads and authenticated page mutations should use the
 contextual Zero client whenever its identity and mutation contract fit. Choose another boundary
@@ -70,6 +70,10 @@ Render from these states instead of maintaining a duplicate request cache. Mutat
 {/if}
 ```
 
+A dropped connection does **not** produce `error`. Zero leaves the query at `details.type ===
+"unknown"`, so recovery logic gated on the error state never fires and the surface reads as
+perpetually loading. Do not build reconnect handling on top of `error`.
+
 ## Mutations
 
 Use `useZero()` and registered `mutators`. The returned client and server promises resolve to a discriminated result; they may also reject at the adapter boundary.
@@ -121,101 +125,129 @@ service-worker message bridge or notification-delivery wake behavior.
 
 ## Virtualized lists
 
-`ZeroVirtualizer` (element scroll) and `ZeroWindowVirtualizer` (window scroll) live in
-`@reintersect/zero-virtual-svelte` and are re-exported from `$lib/components/zero`. Read
-`docs/packages/zero-virtual-svelte.mdx` before changing the package itself.
-
-The query props take the virtualizer core's object signature and return `{ query, options? }`:
+There is one virtualized list: `ZeroVirtualList` from `@reintersect/zero-virtual-list`,
+re-exported from `$lib/components/zero`. It scrolls inside an overflow element; there is no
+window-scroll variant. Read `docs/packages/zero-virtual-list.mdx` before changing the package
+itself, and `docs/packages/virtual-svelte.mdx` before touching scroll ownership.
 
 ```svelte
-<ZeroVirtualizer
-  getScrollElement={mainContentScrollElement}
-  historyKey="circle-feed"
-  listContextParams={{ circleSlug: data.slug }}
+<ZeroVirtualList
+  bind:controller
+  getScrollElement={() => appShell.mainContent}
+  historyKey={`notifications-${auth.memberId}`}
+  listContextParams={{ archived: archivedStore.current, unread: unreadStore.current }}
   getSingleQuery={({ id }) => ({
-    query: queries.events.circleEventById({ circleSlug: data.slug, id }),
+    query: queries.notifications.byId({ id }),
+    options: { ttl: "1m" },
   })}
   getPageQuery={({ limit, start, dir }) => ({
-    query: queries.events.circleFeed({ circleSlug: data.slug, limit, start, dir }),
+    query: getNotificationsPageQuery({
+      isArchived: archivedStore.current,
+      isRead: !unreadStore.current,
+      limit,
+      start,
+      dir,
+    }),
+    options: { ttl: "1m" },
   })}
-  toStartRow={(row) => row}
+  toStartRow={({ id, createdAt }) => ({ id, createdAt })}
   getRowKey={({ id }) => id}
-  count={circleQuery.current?.eventCount}
-  itemSize={240}
+  permalinkID={permalink.id}
+  pageSize={NOTIFICATIONS_PAGE_SIZE}
+  itemSize={72}
 >
-  {#snippet children(item)}
-    <MessageBoardPostPreview post={item} teamSlug={data.slug} />
+  {#snippet children(notification, _index, previousNotification, nextNotification)}
+    <NotificationItem {notification} {previousNotification} {nextNotification} />
   {/snippet}
 
-  {#snippet skeleton()}
-    <PostPreviewSkeleton />
+  {#snippet listSkeleton()}
+    <NotificationsSkeleton />
+  {/snippet}
+
+  {#snippet edgeIndicator()}
+    <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
+  {/snippet}
+
+  {#snippet permalinkNotFound()}
+    <p class="p-8 text-center text-muted-foreground">That notification is no longer available.</p>
   {/snippet}
 
   {#snippet empty()}
-    <MessageBoardEmptyState />
+    <NotificationsEmptyState />
   {/snippet}
-
-  {#snippet error(error)}
-    <ErrorState {error} />
-  {/snippet}
-</ZeroVirtualizer>
+</ZeroVirtualList>
 ```
 
 Required behavior:
 
-- `getPageQuery({ limit, start, dir, settled })` returns `{ query, options? }`. `options` is
-  forwarded to `useZeroQuery` unchanged; the binding adds nothing of its own.
-- `getSingleQuery({ id, settled })` supports permalink and anchor resolution.
-- `getCursorPageQuery` (same signature as `getPageQuery`) opts into the cursor tier: a light
-  structure query that keeps window shape while heavy detail rows stream in.
-- `toStartRow(row)` supplies the cursor shape accepted by the page query.
-- `getRowKey(row)` returns a stable unique ID.
+- `getPageQuery({ limit, start, dir })` and `getSingleQuery({ id })` both return
+  `{ query, options? }`. `options` forwards to `useZeroQuery` unchanged; the binding adds nothing.
+- `getSingleQuery` must resolve by the surface's **row key**, because permalinks and history
+  restores both go through it.
+- `toStartRow(row)` supplies the cursor shape the page query accepts; `getRowKey(row)` returns a
+  stable unique ID.
 - `listContextParams` is **required** and identity-compared. Pass the values the query closure
   captures; the component stabilizes the reference, but the content must change whenever those
   captured arguments do, or the list will not reset on a filter or sort change.
 - `listDir` is the sort order of the visible list, not a page direction. Default `"backward"`
   (newest first); use `"forward"` for chronological threads.
-- `historyKey` opts into Navigation-API scroll restoration and must be unique per list — two
-  virtualizers sharing a key overwrite each other's saved position.
-- Reach the store with `bind:virtualizer={v}` bound to `$state.raw`, then read `v.items`,
-  `v.complete`, `v.loadedRows`, `v.total`, `v.error`.
-- Use keyed snippets/blocks for nested collections and supply loading, empty, and error states.
-- Paging triggers at ~70% through the loaded window in both directions (`nearEdgeFraction`,
-  default 0.3) and the core pre-computes a warm anchor one zone ahead so the next window's
-  queries materialize before the flip. Do not add manual scroll-position paging on top.
+- `historyKey` opts into Navigation-API scroll restoration and must be unique per list — two lists
+  sharing a key overwrite each other's saved position.
+- `pageSize` comes from the surface's `*_PAGE_SIZE` constant in `@reintersect/zero`. It must be a
+  **constant**, never a `$derived` — it feeds `limit` straight into the live query, so a value that
+  flips after mount discards the warm page and re-keys the query to a cold one.
+- Reach the list with `bind:controller` bound to `$state.raw`, then read `controller.loadedRows`,
+  `.complete`, `.total`, `.provenStart`, `.provenEnd`, and call `.scrollToIndex(index, { align })`.
+- Paging is armed by **pixel distance** to a run edge, and the component pages in both directions
+  on its own. Do not add manual scroll-position paging on top.
+
+### The loaded-run model
+
+The list holds exactly one contiguous run of loaded rows, with no holes and no synthesized
+placeholder rows. `count` is the run's own length, not the collection's total. Consequences a
+surface must respect:
+
+- The list does not know a row's absolute index, so it cannot jump into an unloaded region by
+  interpolation. A permalink or restore into cold data **resets** the run to a one-row island around
+  the target and pages outward. Do not build UI that assumes a stable absolute index.
+- `provenStart` / `provenEnd` mean a page came back short, so that end of the run is the end of the
+  collection. An unproven edge carries a one-`itemSize` inset — that is the region the
+  `edgeIndicator` snippet renders into.
+- `itemSize` is load-bearing, not decorative. Freshly landed rows are unmeasured and are sized with
+  it, so one landed page buys exactly `pageSize × itemSize` pixels of runway, and the paging
+  lookahead is capped against that product. Set it to the surface's **median measured pitch**
+  (feed 340, thread 200, DMs 96, notifications 72). A surface whose rows routinely measure far
+  taller than `itemSize` has less margin before paging chains than its numbers suggest.
 
 ### The prefetch-shape law
 
-The virtualizer's first page query is always `limit = minPageSize + 1` (the has-more probe),
-`start: null`, and the boot direction. A named query's identity is
-`h64(name + ":" + JSON.stringify(args))` — raw `JSON.stringify`, no key canonicalization —
-so **caller key order is part of the hash** (and `undefined`-valued keys are dropped). A
-prefetch with the same values in a different key order, a different limit, or a missing
-`start: null` warms a parallel query and the surface still loads cold. Every surface
-therefore builds its page queries through the shared canonical builders in
+The list's first page query is always `limit = pageSize`, `start: null`, and the boot direction
+(`"backward"` for a backward list or an `initialAnchor="end"` list, `"forward"` for a forward list
+entered at the start). A named query's identity is `h64(name + ":" + JSON.stringify(args))` — raw
+`JSON.stringify`, no key canonicalization — so **caller key order is part of the hash** (and
+`undefined`-valued keys are dropped). A prefetch with the same values in a different key order, a
+different limit, or a missing `start: null` warms a parallel query and the surface still loads cold.
+
+Every surface therefore builds its page queries through the shared canonical builders in
 `packages/zero/src/queries/index.ts` (`getCircleFeedPageQuery`, `getConversationEventPageQuery`,
-`getDmMessagesPageQuery`, their cursor twins, and the `getInitial*` wrappers), and `minPageSize`
-comes from the exported `*_PAGE_SIZE` constants. Never inline a paginated query call in a surface
-or prefetch — add or reuse a builder so both sides share one construction.
+`getDmMessagesPageQuery`, `getNotificationsPageQuery`, and the `getInitial*` wrappers), and
+`pageSize` comes from the exported `*_PAGE_SIZE` constants. Never inline a paginated query call in a
+surface or a prefetch — add or reuse a builder so both sides share one construction.
 
 ### Bottom-anchored lists (DMs)
 
-The DM thread runs on the same `ZeroVirtualizer` with:
+The DM thread runs on the same component with `listDir="forward"` and `initialAnchor="end"`. It
+needs no `count` and no estimator: an end anchor seeds the run from the newest page and pages
+backward from there.
 
-- `listDir="forward"` and `initialAnchor="end"`. An end anchor **requires** `count` — a
-  count-less end anchor seeds bogus indices and wedges the renderer — so the mount is gated on
-  the conversation row being complete AND the scroll container ref being bound:
-  `{#if containerRef !== undefined && conversationQuery.details?.type === "complete"}`. Without
-  the ref gate the core measures its own content div on instant (cache-hot) mounts and ratchets
-  `pageSize` to the whole list.
-- `anchoring="manual"` — native `overflow-anchor` scroll anchoring silently fails inside
-  flex-column scrollers (the bottom-alignment filler), shifting content after prepends.
-- `estimateStartRowAt={() => null}` — edge-only teleports. The core consults the estimator's
-  value only for mid-list jumps; near-top/near-end jumps just need the option to exist. A
-  value-interpolating estimator over uneven `createdAt` density overshoots into empty pages and
-  wedges recovery.
-- Always-on `useStickToBottom(() => virtualizer, () => ({ slack: 80 }))`; the post view uses the
-  same hook gated on composer focus intent with a larger slack.
+The scroll container is a flex column with a `flex-grow` filler above the list, so short
+conversations sit at the bottom. Chat-shaped surfaces that must follow new content use
+`useFollowSoft({ getScrollElement, total, enabled })` — the post view enables it on composer-focus
+intent, the DM view pins to the bottom directly.
+
+`DM_MESSAGES_PAGE_SIZE` is 100 and fixed. A conversation with more unread than that does not
+auto-jump to the unread divider on open; the divider appears as the reader pages up. Do not
+reintroduce an unread-derived page size — it re-keys the live query mid-mount.
 
 ### Row interactivity gating
 
@@ -237,75 +269,73 @@ scrolling is calm; leaving a 1600px band downgrades them. Gate behavior on `inte
 - Static and interactive variants of the same content must occupy identical boxes (see
   `packages/tiptap/AGENTS.md` for the per-node parity rules).
 
-The visibility band uses the virtualizer's scroll element as its IntersectionObserver root — a
+The visibility band uses the list's scroll element as its IntersectionObserver root — a
 margin against the viewport does nothing inside an overflow scroller.
 
 ### Neighbour tri-state and row height stability
 
-The shell passes `previousItem`/`nextItem` as a **tri-state**: a loaded row, `undefined` at a
-proven list boundary (`index === 0`, or the last row with `atEnd`), or `null` when the
-neighbour exists but is outside the loaded window. Rows derive boundary chrome (block ends,
-group starts, day separators, footers) only from `undefined` or a *loaded* differing
-neighbour — on `null` they render the **smaller** variant. Treating a window edge as a list
-edge gives whichever row happens to be last ±9-32px of phantom chrome that flaps on every
-window slide, and those flaps feed the anchoring compensation loop.
+`children` receives `(item, index, previousItem, nextItem)` where the neighbours are a
+**tri-state**: a loaded row, `undefined` at a proven list boundary, or `null` when the neighbour
+exists but is outside the loaded run. Rows derive boundary chrome (block ends, group starts, day
+separators, footers) only from `undefined` or a *loaded* differing neighbour — on `null` they
+render the **smaller** variant. Treating a run edge as a list edge gives whichever row happens to
+be last ±9-32px of phantom chrome that flaps every time the run grows, and those flaps feed the
+scroll-compensation loop.
 
-Row heights must not depend on window position or interactivity:
+Row heights must not depend on run position or interactivity:
 
-- `itemSize` approximates the surface's **median measured pitch**, not the skeleton
-  (post view 180, feed 340, DMs 64). The core banks real measured pitches on eviction, so
-  the estimate only prices never-visited rows — but a wildly wrong estimate still distorts
-  teleport landings and permalink label estimates.
 - Vertical rhythm between rows is **padding on the row content's outermost element**, never
   margins — margins collapse through the unstyled row wrapper and under-measure the pitch
-  (the wrapper is what the core measures).
+  (the wrapper is what gets measured).
 - The park invariant for probes and e2e is **visible-content stationarity**, never raw
-  `scrollTop`: the core legitimately adjusts `scrollTop` while never-measured rows
-  materialize above the viewport (anchoring keeps visible pixels pinned), and
-  `scrollHeight` legitimately converges toward truth in either direction. Oscillation
-  (direction reversals, height flaps on visible rows) is the bug signature. Use
-  `observeParkStability` from `e2e/fixtures/virtualLists.ts` (see
-  `e2e/authenticated/virtual/park.spec.ts`).
-- Surfaces that can interpolate a row's absolute position provide `estimateRowIndex` (the
-  inverse of `estimateStartRowAt`) so a settled permalink window re-bases into absolute
-  space and `count` sizes the scrollbar immediately (DMs interpolate `createdAt` against
-  the conversation's `createdAt`/`messageCount`).
+  `scrollTop`: the list legitimately adjusts `scrollTop` while never-measured rows materialize
+  above the viewport (anchoring keeps visible pixels pinned), and `scrollHeight` legitimately
+  converges toward truth in either direction. Oscillation (direction reversals, height flaps on
+  visible rows) is the bug signature. Use `observeParkStability` from
+  `apps/dashboard/e2e/fixtures/virtualLists.ts` (see `apps/dashboard/e2e/authenticated/virtual/`).
+- Rendered is not visible. Overscan rows are ordinary absolutely-positioned wrappers outside the
+  viewport, and Playwright counts them as visible because they have a box. A DOM-order locator
+  (`.first()`) therefore picks a row the reader cannot see once a list is parked mid-list, and
+  `scrollIntoViewIfNeeded` on one shifts the range, mounts a fresh overscan band above it, and
+  re-resolves the live locator onto *another* off-screen row — an unbounded chase that burns the
+  whole test timeout instead of failing. Select by geometry with `onscreenLinkHref` and pin the
+  click to a concrete attribute. Measure the `[data-vrow-key]` wrapper, never the anchor inside
+  it: row links are `display: contents` and report an all-zero rect.
 
 ### URL-hash permalinks
 
-The four surfaces support `#reply-<id>` (and legacy
-`#reply-<parent>-subreply-<child>`), `#conversation-<postId>`, `#message-<id>`, and
-`#notification-<id>` hashes. Grammar lives in
-`packages/effect/src/schema/replyPermalink.ts`; surfaces read it through
-`usePermalinkHash(kind)` and pass the result as `permalinkID` — which must equal the
-surface's **row key**, so the single query must resolve by that key
-(`conversationEventByReplyId`, `circleEventByPostId`, `oneSingularMessage`,
-`notifications.byId`). Pass `scrollState={target ? null : undefined}` on historyKey
-surfaces — the core prefers a scroll restore over a permalink, and the explicit null
-suppresses the restore while leaving persist-on-leave intact. Provide a
-`permalinkNotFound` snippet — the shell renders it as a banner above the normally
-loaded list (the core falls back to the surface's default anchor when the target is
-missing), never as an exclusive branch. While the target row is unresolved the shell
-renders the `skeleton` snippet immediately, so an uncached permalink never flashes the
-top of the list. Landings center the target in the viewport. The shell stamps
-`data-permalink-target` on the matching row wrapper; each surface marks its card root
-with `data-permalink-ring` so the `app.css` pulse hugs the card's own border box and
-radius — a new surface must add both or the highlight silently targets the full-width
-row. The `(app)` layout's scroll-to-top skips navigations that carry a hash.
+The four surfaces support `#reply-<id>` (and legacy `#reply-<parent>-subreply-<child>`),
+`#conversation-<postId>`, `#message-<id>`, and `#notification-<id>` hashes. Grammar lives in
+`packages/effect/src/schema/replyPermalink.ts`; surfaces read it through `usePermalinkHash(kind)`
+and pass the result as `permalinkID` — which must equal the surface's **row key**, so the single
+query must resolve by that key (`conversationEventByReplyId`, `circleEventByPostId`,
+`oneSingularMessage`, `notifications.byId`).
 
-### Spacer tiles
+- A permalink takes precedence over a history restore automatically; surfaces do not suppress the
+  restore by hand.
+- Provide a `permalinkNotFound` snippet — it renders as a banner above the normally loaded list,
+  never as an exclusive branch. An unresolvable target gives up after a bounded timeout rather than
+  blocking the list forever.
+- While the target is unresolved the list is veiled and renders `listSkeleton`, so an uncached
+  permalink never flashes the top of the list. Landings center the target and unveil after a few
+  stable frames.
+- The list stamps `data-permalink-target` on the matching row wrapper; each surface marks its card
+  root with `data-permalink-ring` so the `app.css` pulse hugs the card's own border box and radius.
+  A new surface must add both or the highlight silently targets the full-width row wrapper.
+- The `(app)` layout's scroll-to-top skips navigations that carry a hash.
 
-Each surface sets a `spacer-tiles-*` class (`feed`, `reply`, `notification`, `dm`) whose CSS
-paints skeleton-shaped SVG tiles into the virtualizer's spacers at `--zero-virtual-row-height`
-pitch, so far-scroll gaps look like skeleton rows. Tile geometry must match the surface's real
-skeleton component, which must match the real row's landmarks (the DM skeleton is
-landmark-matched to `MessageGroup` — avatar 40px at (16,8), name bar at (64,8), text line at
-(64,32), 64px pitch). When a row layout changes, update skeleton and tile together
-(`app.css`; the generator script lives in session scratchpads — regenerate by hand if needed).
+### Skeletons and edge indicators
 
-Skeletons are static. A materialization fade/veil/stagger system was built and then cancelled
-(2026-08-06); do not reintroduce animated skeleton-to-content transitions — placeholder and
-spacer pixels swap to real rows with no animation.
+Two states, and only two:
+
+- `listSkeleton` renders when there is nothing to show yet — an empty run that is still loading, or
+  a veiled permalink/restore landing. It is delayed, so a warm mount never flashes it.
+- `edgeIndicator(edge)` renders inside the one-`itemSize` inset at an unproven edge, and only after
+  a delay, so ordinary paging shows nothing at all. It is a spinner, not a row skeleton.
+
+There are no in-list skeleton rows, no spacer tiles, and no unloaded-region painting — the run has
+no holes to paint. Skeletons are static: a materialization fade/veil/stagger system was built and
+then cancelled (2026-08-06); do not reintroduce animated skeleton-to-content transitions.
 
 ### Load-test data
 
@@ -318,8 +348,13 @@ permalink, bare-avatar, and plain variants — run after `loadtest-replies`). Ru
 `pnpm stack exec -- pnpm --filter @reintersect/database db:loadtest` so the current worktree's
 database URL is inherited; the plain INSERTs do not require a stack reset. `pnpm stack e2e` runs
 the generators after seeding its isolated E2E namespace. Counts come from `LOADTEST_*` env vars;
-`LOADTEST_CLEAN=1` removes a script's rows. Images
-use `https://picsum.photos/seed/...` URLs (never `/id/...` — the id space has holes).
+`LOADTEST_CLEAN=1` removes a script's rows. Images use `https://picsum.photos/seed/...` URLs
+(never `/id/...` — the id space has holes).
+
+Load-test rows are unusually uniform. Notification rows measure 64-72px there but 96-104px with a
+date separator, which a dense same-day seed rarely produces — so a real inbox can sit well above
+the seeded mean. Do not treat "fine on load-test data" as proof for anything that depends on
+measured row height.
 
 ## API-key settings data
 
@@ -336,4 +371,6 @@ manual cache or refetch loop.
 - Test loading, incomplete-with-data, complete, not-found, and error states where relevant.
 - Test both client and server mutation failure paths for consequential writes.
 - Run `pnpm --filter @reintersect/zero-svelte test` and `pnpm --filter @reintersect/zero-svelte typecheck`.
+- For list changes, run `pnpm --filter @reintersect/zero-virtual-list test` and
+  `pnpm --filter @reintersect/virtual-svelte test`.
 - For dashboard components, follow the `svelte-code-writer` and `svelte5-best-practices` skills and run the dashboard checks.

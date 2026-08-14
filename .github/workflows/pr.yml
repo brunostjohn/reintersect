@@ -686,6 +686,8 @@ jobs:
         id: playwright-report-summary
         with:
           report-file: apps/dashboard/e2e-report.json
+          comment-title: "🧪 E2E test results"
+          test-command: pnpm e2e
           create-comment: false
       - name: Create comment on PR 🔔
         if: always()
@@ -770,6 +772,12 @@ jobs:
         id: perf-report-summary
         with:
           report-file: apps/dashboard/perf-report.json
+          comment-title: "⏱️ Performance bench results"
+          icon-style: emoji
+          test-command: pnpm stack e2e --project='perf chromium'
+          footer:
+            "Budgets run at `PERF_BUDGET_MULTIPLIER=3` on CI hardware. A failure here is a mount or
+            interaction budget breach — not the E2E suite."
           create-comment: false
       - name: Create perf comment on PR 🔔
         if: ${{ !cancelled() && steps.perf-report-summary.outputs.summary != '' }}

@@ -1,24 +1,66 @@
-import type { MutatorResultDetails, ZeroOptions } from "@reintersect/database/zero";
+import type {
+  ConnectionState,
+  DefaultSchema,
+  MutatorResultDetails,
+  ZeroOptions,
+} from "@reintersect/database/zero";
 import { flushSync } from "svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 import { Z } from "./Z.svelte";
 
-const zeroMocks = vi.hoisted(() => ({
-  close: vi.fn(async () => {}),
-  mutate: vi.fn(),
-  subscribe: vi.fn(() => () => {}),
-}));
+const { MockZero, zeroMocks } = vi.hoisted(() => {
+  const mocks = {
+    close: vi.fn(async () => {}),
+    mutate: vi.fn(),
+    materialize: vi.fn(),
+  };
+
+  class MockZeroClient {
+    static instances: MockZeroClient[] = [];
+    connectCalls = 0;
+    readonly #listeners = new Set<(state: ConnectionState) => void>();
+    readonly connection = {
+      state: {
+        subscribe: (listener: (state: ConnectionState) => void) => {
+          this.#listeners.add(listener);
+          return () => this.#listeners.delete(listener);
+        },
+      },
+      connect: () => {
+        this.connectCalls += 1;
+        return Promise.resolve();
+      },
+    };
+    mutate = mocks.mutate;
+    close = mocks.close;
+    materialize = mocks.materialize;
+
+    constructor() {
+      MockZeroClient.instances.push(this);
+    }
+
+    emit(state: ConnectionState) {
+      for (const listener of [...this.#listeners]) listener(state);
+    }
+  }
+
+  return { MockZero: MockZeroClient, zeroMocks: mocks };
+});
 
 vi.mock("@reintersect/database/zero", async (importOriginal) => {
   const original = await importOriginal<typeof import("@reintersect/database/zero")>();
+  return { ...original, Zero: MockZero };
+});
 
-  class TestZero {
-    connection = { state: { subscribe: zeroMocks.subscribe } };
-    mutate = zeroMocks.mutate;
-    close = zeroMocks.close;
-  }
-
-  return { ...original, Zero: TestZero };
+vi.mock("@reintersect/database/zero/internals", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@reintersect/database/zero/internals")>();
+  return {
+    ...original,
+    asQueryInternals: (query: unknown) =>
+      typeof (query as { hash?: unknown })?.hash === "function"
+        ? (query as { hash: () => string })
+        : original.asQueryInternals(query as never),
+  };
 });
 
 const successfulMutation = { type: "success" } satisfies MutatorResultDetails;
@@ -58,11 +100,36 @@ const makeZ = () => {
   return { dispose, z: state.z };
 };
 
+interface TestContext {
+  readonly memberId: string;
+  readonly orgId: string;
+  readonly userId: string;
+}
+
+type TestOptions = ZeroOptions<DefaultSchema, undefined, TestContext>;
+
+const testOptions = (userID: string) =>
+  ({
+    userID,
+    context: { memberId: "member-1", orgId: "org-1", userId: userID },
+  }) as unknown as TestOptions;
+
+const createZ = (options: () => TestOptions) => {
+  let z: Z<DefaultSchema, undefined, TestContext> | undefined;
+  const cleanup = $effect.root(() => {
+    z = new Z(options);
+  });
+
+  flushSync();
+  const zero = MockZero.instances.at(-1);
+  if (z === undefined || zero === undefined) throw new Error("mock zero never built");
+  return { z, zero, cleanup };
+};
+
 describe("Z server mutation settlement", () => {
   beforeEach(() => {
     zeroMocks.close.mockClear();
     zeroMocks.mutate.mockReset();
-    zeroMocks.subscribe.mockClear();
   });
 
   it("latches mutations active when the barrier starts", async () => {
@@ -218,6 +285,203 @@ describe("Z server mutation settlement", () => {
     });
     expect(zeroMocks.mutate).not.toHaveBeenCalled();
     await expect(z.waitForServerMutations()).rejects.toThrow("Server mutation failed");
+    dispose();
+  });
+});
+
+describe("Z reconnect supervision", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    MockZero.instances.length = 0;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  test("a terminal error arms a retry that calls connect", () => {
+    const { zero, cleanup } = createZ(() => testOptions("user-1"));
+
+    zero.emit({ name: "error", reason: "client group killed" });
+    expect(zero.connectCalls).toBe(0);
+
+    vi.advanceTimersByTime(999);
+    expect(zero.connectCalls).toBe(0);
+
+    vi.advanceTimersByTime(1);
+    expect(zero.connectCalls).toBe(1);
+
+    cleanup();
+  });
+
+  test("needs-auth and closed never arm a retry", () => {
+    const { zero, cleanup } = createZ(() => testOptions("user-1"));
+
+    zero.emit({ name: "needs-auth", reason: { type: "zero-cache", reason: "expired" } });
+    zero.emit({ name: "closed", reason: "shut down" });
+    vi.advanceTimersByTime(120_000);
+
+    expect(zero.connectCalls).toBe(0);
+    cleanup();
+  });
+
+  test("leaving the error state cancels the pending retry", () => {
+    const { zero, cleanup } = createZ(() => testOptions("user-1"));
+
+    zero.emit({ name: "error", reason: "boom" });
+    zero.emit({ name: "connecting" });
+    vi.advanceTimersByTime(120_000);
+
+    expect(zero.connectCalls).toBe(0);
+    cleanup();
+  });
+
+  test("retry delays double per failed cycle and cap at 30s", () => {
+    const { zero, cleanup } = createZ(() => testOptions("user-1"));
+    const expectRetryAfter = (delay: number, calls: number) => {
+      vi.advanceTimersByTime(delay - 1);
+      expect(zero.connectCalls).toBe(calls - 1);
+      vi.advanceTimersByTime(1);
+      expect(zero.connectCalls).toBe(calls);
+    };
+    const failCycle = () => {
+      zero.emit({ name: "connecting" });
+      zero.emit({ name: "error", reason: "boom" });
+    };
+
+    zero.emit({ name: "error", reason: "boom" });
+    expectRetryAfter(1000, 1);
+    failCycle();
+    expectRetryAfter(2000, 2);
+    failCycle();
+    expectRetryAfter(4000, 3);
+    failCycle();
+    expectRetryAfter(8000, 4);
+    failCycle();
+    expectRetryAfter(16_000, 5);
+    failCycle();
+    expectRetryAfter(30_000, 6);
+    failCycle();
+    expectRetryAfter(30_000, 7);
+
+    cleanup();
+  });
+
+  test("a successful connection resets the backoff", () => {
+    const { zero, cleanup } = createZ(() => testOptions("user-1"));
+
+    zero.emit({ name: "error", reason: "boom" });
+    vi.advanceTimersByTime(1000);
+    expect(zero.connectCalls).toBe(1);
+
+    zero.emit({ name: "connecting" });
+    zero.emit({ name: "error", reason: "boom" });
+    vi.advanceTimersByTime(2000);
+    expect(zero.connectCalls).toBe(2);
+
+    zero.emit({ name: "connecting" });
+    zero.emit({ name: "connected" });
+    zero.emit({ name: "error", reason: "boom" });
+    vi.advanceTimersByTime(1000);
+    expect(zero.connectCalls).toBe(3);
+
+    cleanup();
+  });
+
+  test("teardown cancels the pending retry", async () => {
+    const { z, zero, cleanup } = createZ(() => testOptions("user-1"));
+
+    zero.emit({ name: "error", reason: "boom" });
+    await z.close();
+    vi.advanceTimersByTime(120_000);
+
+    expect(zero.connectCalls).toBe(0);
+    cleanup();
+  });
+
+  test("a client swap cancels the previous client's retry", () => {
+    let userID = $state("user-1");
+    const { zero: first, cleanup } = createZ(() => testOptions(userID));
+
+    first.emit({ name: "error", reason: "boom" });
+    userID = "user-2";
+    flushSync();
+
+    const second = MockZero.instances.at(-1);
+    expect(second).not.toBe(first);
+    vi.advanceTimersByTime(120_000);
+
+    expect(first.connectCalls).toBe(0);
+    expect(second?.connectCalls).toBe(0);
+    cleanup();
+  });
+});
+
+describe("Z view cache", () => {
+  const makeView = (details: unknown) => {
+    const view = {
+      refCount: 0,
+      details,
+      ref: () => {
+        view.refCount += 1;
+      },
+      unref: () => {
+        view.refCount -= 1;
+      },
+      destroy: vi.fn(),
+    };
+
+    return view;
+  };
+
+  beforeEach(() => {
+    zeroMocks.materialize.mockReset();
+  });
+
+  test("hands back a healthy cached view", () => {
+    const { dispose, z } = makeZ();
+    const healthy = makeView({ type: "complete" });
+    zeroMocks.materialize.mockReturnValue(healthy);
+    const query = { hash: () => "healthy-hash" } as never;
+
+    const first = z.materialize(query, () => {});
+    z.destroyView("healthy-hash");
+    const second = z.materialize(query, () => {});
+
+    expect(second).toBe(first);
+    expect(healthy.destroy).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  test("drops a cached view that errored instead of handing it back", () => {
+    const { dispose, z } = makeZ();
+    const errored = makeView({ type: "error", error: { message: "boom" } });
+    const replacement = makeView({ type: "complete" });
+    zeroMocks.materialize.mockReturnValueOnce(errored).mockReturnValueOnce(replacement);
+    const query = { hash: () => "errored-hash" } as never;
+
+    expect(z.materialize(query, () => {})).toBe(errored);
+
+    z.destroyView("errored-hash");
+
+    expect(z.materialize(query, () => {})).toBe(replacement);
+    expect(errored.destroy).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  test("keeps an errored view that other consumers still hold", () => {
+    const { dispose, z } = makeZ();
+    const errored = makeView({ type: "error", error: { message: "boom" } });
+    zeroMocks.materialize.mockReturnValue(errored);
+    const query = { hash: () => "held-hash" } as never;
+
+    z.materialize(query, () => {});
+    const second = z.materialize(query, () => {});
+
+    expect(second).toBe(errored);
+    expect(errored.destroy).not.toHaveBeenCalled();
     dispose();
   });
 });

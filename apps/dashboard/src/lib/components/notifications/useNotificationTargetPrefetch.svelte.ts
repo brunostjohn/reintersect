@@ -1,8 +1,9 @@
 import {
   CONVERSATION_EVENTS_PAGE_SIZE,
   getConversationEventPageQuery,
-  getInitialConversationEventCursorQuery,
+  getInitialCircleFeedQuery,
   getInitialConversationEventPageQuery,
+  getInitialDmMessagesQuery,
   queries,
 } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
@@ -25,18 +26,27 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
     prefetchedUrls.add(armedUrl);
   });
 
+  const postTarget = $derived(target?.kind === "post" ? target : undefined);
+  const dmTarget = $derived(target?.kind === "dm" ? target : undefined);
+  const circleTarget = $derived(target?.kind === "circle" ? target : undefined);
+
   const _postPrefetch = usePrefetch(() => ({
-    queries: target ? queries.posts.thisPost({ postId: target.postId }) : undefined,
+    queries: postTarget ? queries.posts.thisPost({ postId: postTarget.postId }) : undefined,
+    ttl: "1m",
+  }));
+
+  const _watermarkPrefetch = usePrefetch(() => ({
+    queries: postTarget ? queries.posts.isSubscribed({ postId: postTarget.postId }) : undefined,
     ttl: "1m",
   }));
 
   const targetPostQuery = useZeroQuery(() =>
-    target ? queries.posts.thisPost({ postId: target.postId }) : undefined,
+    postTarget ? queries.posts.thisPost({ postId: postTarget.postId }) : undefined,
   );
   const eventArgs = $derived.by(() => {
     const teamId = targetPostQuery.current?.teamId;
-    if (target === undefined || teamId === undefined) return undefined;
-    return { postId: target.postId, teamId };
+    if (postTarget === undefined || teamId === undefined) return undefined;
+    return { postId: postTarget.postId, teamId };
   });
 
   const _eventsPrefetch = usePrefetch(() => ({
@@ -44,15 +54,10 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
     ttl: "1m",
   }));
 
-  const _eventCursorsPrefetch = usePrefetch(() => ({
-    queries: eventArgs ? getInitialConversationEventCursorQuery(eventArgs) : undefined,
-    ttl: "1m",
-  }));
-
   const singleArgs = $derived.by(() => {
     const teamId = targetPostQuery.current?.teamId;
-    if (target?.replyId === undefined || teamId === undefined) return undefined;
-    return { postId: target.postId, teamId, replyId: target.replyId };
+    if (postTarget?.replyId === undefined || teamId === undefined) return undefined;
+    return { postId: postTarget.postId, teamId, replyId: postTarget.replyId };
   });
 
   const _permalinkSinglePrefetch = usePrefetch(() => ({
@@ -87,6 +92,41 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
           dir: "forward",
           limit: CONVERSATION_EVENTS_PAGE_SIZE / 2,
         })
+      : undefined,
+    ttl: "1m",
+  }));
+
+  const _dmPersonPrefetch = usePrefetch(() => ({
+    queries: dmTarget ? queries.people.person({ memberId: dmTarget.memberId }) : undefined,
+    ttl: "1m",
+  }));
+
+  const _dmConversationPrefetch = usePrefetch(() => ({
+    queries: dmTarget
+      ? queries.people.conversation({ fromMemberId: dmTarget.memberId })
+      : undefined,
+    ttl: "1m",
+  }));
+
+  const _dmMessagesPrefetch = usePrefetch(() => ({
+    queries: dmTarget ? getInitialDmMessagesQuery({ personId: dmTarget.memberId }) : undefined,
+    ttl: "1m",
+  }));
+
+  const _circlePrefetch = usePrefetch(() => ({
+    queries: circleTarget
+      ? queries.circles.thisCircle({ circleSlug: circleTarget.circleSlug })
+      : undefined,
+    ttl: "1m",
+  }));
+
+  const circleQuery = useZeroQuery(() =>
+    circleTarget ? queries.circles.thisCircle({ circleSlug: circleTarget.circleSlug }) : undefined,
+  );
+
+  const _circleFeedPrefetch = usePrefetch(() => ({
+    queries: circleQuery.current
+      ? getInitialCircleFeedQuery({ teamId: circleQuery.current.id })
       : undefined,
     ttl: "1m",
   }));

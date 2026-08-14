@@ -6,6 +6,7 @@
     contentToClipboardPayload,
     getRichContentActionRegistry,
     MaybeStaticContent,
+    READ_ONLY_COMPACT_CONFIG,
   } from "@reintersect/tiptap/svelte";
   import { DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -112,7 +113,7 @@
       content={message?.content as JSONContent}
       memoKey={`${message?.id}:${message?.editedAt ?? message?.createdAt}`}
       type="messages"
-      config={{ compactProse: true }}
+      config={READ_ONLY_COMPACT_CONFIG}
     />
   {/if}
   {#if message?.reactions?.length > 0}

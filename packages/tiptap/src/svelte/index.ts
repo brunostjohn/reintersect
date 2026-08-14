@@ -29,6 +29,11 @@ export {
   type SendSurface,
 } from "./editor/editorExtensions/sendBehaviorContext";
 export { getSvelteExtensions, type SvelteExtensionOptions } from "./editor/extensions";
+export {
+  READ_ONLY_COMPACT_CONFIG,
+  READ_ONLY_RICH_TEXT_CONFIG,
+  READ_ONLY_TITLE_CONFIG,
+} from "./editor/presets/presets";
 export { default as Tiptap } from "./editor/Tiptap.svelte";
 export { default as LinkEditBlock } from "./editor/ui/linkMenu/LinkEditBlock.svelte";
 export {

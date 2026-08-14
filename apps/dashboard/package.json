@@ -104,7 +104,7 @@
     "@reintersect/ui": "workspace:*",
     "@reintersect/zero": "workspace:*",
     "@reintersect/zero-svelte": "workspace:*",
-    "@reintersect/zero-virtual-svelte": "workspace:*",
+    "@reintersect/zero-virtual-list": "workspace:*",
     "@sentry/browser": "catalog:",
     "@sentry/effect": "catalog:",
     "@sentry/sveltekit": "catalog:",

@@ -11,7 +11,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Duration, Effect, Layer, ManagedRuntime, Option, Schedule } from "effect";
+import { Cause, Duration, Effect, Layer, ManagedRuntime, Option, Schedule } from "effect";
 import { shortId } from "$e2e/fixtures/shortId";
 import { loginAs } from "$e2e/fixtures/users";
 
@@ -39,6 +39,16 @@ const CONTENDED_DELETE_RETRY = Schedule.jittered(
   Schedule.compose(Schedule.exponential(Duration.millis(50)), Schedule.recurs(5)),
 );
 
+const retryOnDeadlock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(
+    Effect.sandbox,
+    Effect.retry({
+      while: (cause: Cause.Cause<E>) => isDeadlock(Cause.squash(cause)),
+      schedule: CONTENDED_DELETE_RETRY,
+    }),
+    Effect.unsandbox,
+  );
+
 const deleteTestUser = Effect.fn("deleteTestUser")(function* (userId: string) {
   const db = yield* PrismaService;
 
@@ -57,15 +67,13 @@ const deleteTestUser = Effect.fn("deleteTestUser")(function* (userId: string) {
         yield* db.user.deleteMany({ where: { id: userId } });
       }),
     )
-    .pipe(Effect.retry({ while: isDeadlock, schedule: CONTENDED_DELETE_RETRY }));
+    .pipe(retryOnDeadlock);
 });
 
 const deleteTestWorkspace = Effect.fn("deleteTestWorkspace")(function* (organizationId: string) {
   const db = yield* PrismaService;
 
-  yield* db.organization
-    .deleteMany({ where: { id: organizationId } })
-    .pipe(Effect.retry({ while: isDeadlock, schedule: CONTENDED_DELETE_RETRY }));
+  yield* db.organization.deleteMany({ where: { id: organizationId } }).pipe(retryOnDeadlock);
 });
 
 const deleteTestWorkspaceById = async (organizationId: string) =>
@@ -74,7 +82,7 @@ const deleteTestWorkspaceById = async (organizationId: string) =>
 const deleteTestCircle = Effect.fn("deleteTestCircle")(function* (id: string) {
   const db = yield* PrismaService;
 
-  yield* db.team.deleteMany({ where: { id } });
+  yield* db.team.deleteMany({ where: { id } }).pipe(retryOnDeadlock);
 });
 
 const deleteTestPost = Effect.fn("deleteTestPost")(function* (id: string) {
@@ -90,7 +98,6 @@ const deleteTestPost = Effect.fn("deleteTestPost")(function* (id: string) {
 
         if (post === null) return;
 
-        yield* db.teamMessageBoardPost.delete({ where: { id } });
         yield* db.team.update({
           where: { id: post.teamId },
           data: {
@@ -98,15 +105,16 @@ const deleteTestPost = Effect.fn("deleteTestPost")(function* (id: string) {
             postCount: { decrement: 1 },
           },
         });
+        yield* db.teamMessageBoardPost.delete({ where: { id } });
       }),
     )
-    .pipe(Effect.retry({ while: isDeadlock, schedule: CONTENDED_DELETE_RETRY }));
+    .pipe(retryOnDeadlock);
 });
 
 const deleteTestCircleMembership = Effect.fn("deleteTestCircleMembership")(function* (id: string) {
   const db = yield* PrismaService;
 
-  yield* db.teamMember.deleteMany({ where: { id } });
+  yield* db.teamMember.deleteMany({ where: { id } }).pipe(retryOnDeadlock);
 });
 
 interface CreateTestUserOptions {
@@ -410,7 +418,12 @@ export const createPost = async ({
     const eventId = createUlid(createdAt.getTime());
     const post = yield* db.$transaction(
       Effect.gen(function* () {
-        const created = yield* db.teamMessageBoardPost.create({
+        yield* db.team.update({
+          where: { id: circle.id },
+          data: { eventCount: { increment: 1 }, postCount: { increment: 1 } },
+        });
+
+        return yield* db.teamMessageBoardPost.create({
           data: {
             authorId: authorMemberId,
             commentCount: 0,
@@ -426,13 +439,6 @@ export const createPost = async ({
             updatedAt: createdAt,
           },
         });
-
-        yield* db.team.update({
-          where: { id: circle.id },
-          data: { eventCount: { increment: 1 }, postCount: { increment: 1 } },
-        });
-
-        return created;
       }),
     );
 

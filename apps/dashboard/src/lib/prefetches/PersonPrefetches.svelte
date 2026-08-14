@@ -1,9 +1,5 @@
 <script lang="ts">
-  import {
-    getInitialDmMessageCursorsQuery,
-    getInitialDmMessagesQuery,
-    queries,
-  } from "@reintersect/zero";
+  import { DM_MESSAGES_PAGE_SIZE, getDmMessagesPageQuery, queries } from "@reintersect/zero";
   import { usePrefetch } from "@reintersect/zero-svelte";
 
   interface Props {
@@ -21,10 +17,11 @@
   }));
 
   const _messagesWithPersonPrefetch = usePrefetch(() => ({
-    queries: getInitialDmMessagesQuery({ personId: id }),
-  }));
-
-  const _messageCursorsWithPersonPrefetch = usePrefetch(() => ({
-    queries: getInitialDmMessageCursorsQuery({ personId: id }),
+    queries: getDmMessagesPageQuery({
+      personId: id,
+      dir: "backward",
+      limit: DM_MESSAGES_PAGE_SIZE,
+      start: null,
+    }),
   }));
 </script>

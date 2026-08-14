@@ -43,6 +43,8 @@ Effect; web applications use Svelte 5 and SvelteKit; Biome formats and lints the
 - `packages/sdk-playground` — private runnable playground for both SDK client styles.
 - `packages/zero` — Zero schema, queries, mutators, and shared helpers.
 - `packages/zero-svelte` — Svelte bindings for Zero.
+- `packages/virtual-svelte` — Svelte 5 runes adapter over `@tanstack/virtual-core`.
+- `packages/zero-virtual-list` — the virtualized paginated Zero list component.
 - `packages/database` — Prisma schema, migrations, generated clients, and Zero generation.
 - `packages/effect` — shared Effect services, layers, errors, and test utilities.
 - `packages/tiptap` — internal editor integration; also read its local `AGENTS.md`.

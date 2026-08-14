@@ -6,7 +6,6 @@ const BUDGET_MULTIPLIER = Number(process.env.PERF_BUDGET_MULTIPLIER ?? 1);
 
 interface Surface {
   name: string;
-  containerClass: string;
   prepare: (page: Page) => Promise<void>;
   go: (page: Page) => Promise<void>;
   rowsCeilingMs: number;
@@ -56,7 +55,6 @@ const revealLink = async (page: Page, selector: string) => {
 const SURFACES: Surface[] = [
   {
     name: "frens feed",
-    containerClass: "spacer-tiles-feed",
     prepare: goHome,
     go: (page) => page.locator('a[href="/circles/frens"]').click(),
     rowsCeilingMs: 1500,
@@ -64,7 +62,6 @@ const SURFACES: Surface[] = [
   },
   {
     name: "discussion thread",
-    containerClass: "spacer-tiles-reply",
     prepare: async (page) => {
       await goAllHands(page);
       await revealLink(page, DISCUSSION_LINK);
@@ -75,7 +72,6 @@ const SURFACES: Surface[] = [
   },
   {
     name: "dm thread",
-    containerClass: "spacer-tiles-dm",
     prepare: goHome,
     go: (page) => page.getByRole("button", { name: "Austin Powers" }).click(),
     rowsCeilingMs: 1500,
@@ -83,7 +79,6 @@ const SURFACES: Surface[] = [
   },
   {
     name: "notifications",
-    containerClass: "spacer-tiles-notification",
     prepare: goFrens,
     go: (page) => page.getByRole("link", { name: "Home" }).click(),
     rowsCeilingMs: 1200,
@@ -91,12 +86,12 @@ const SURFACES: Surface[] = [
   },
 ];
 
-const armMountMarks = (page: Page, containerClass: string) =>
-  page.evaluate((cls) => {
+const armMountMarks = (page: Page) =>
+  page.evaluate(() => {
     const marks = { start: performance.now(), rows: 0, filled: 0 };
     Object.assign(window, { __mountMarks: marks });
     const realRows = () =>
-      [...document.querySelectorAll(`.${cls} [data-vrow-key]`)].filter((wrapper) => {
+      [...document.querySelectorAll("[data-virtual-sizer] [data-vrow-key]")].filter((wrapper) => {
         const child = wrapper.firstElementChild;
         return child && child.getAttribute("aria-hidden") !== "true";
       });
@@ -113,7 +108,7 @@ const armMountMarks = (page: Page, containerClass: string) =>
       if (!(marks.rows && marks.filled)) requestAnimationFrame(probe);
     };
     requestAnimationFrame(probe);
-  }, containerClass);
+  });
 
 const readMountMarks = async (page: Page) => {
   await page.waitForFunction(
@@ -201,7 +196,7 @@ test("warm surface mounts stay within budget", async ({ virtualPage }, testInfo)
       await surface.prepare(virtualPage);
       await virtualPage.waitForTimeout(400);
 
-      await armMountMarks(virtualPage, surface.containerClass);
+      await armMountMarks(virtualPage);
       await surface.go(virtualPage);
       const marks = await readMountMarks(virtualPage);
 

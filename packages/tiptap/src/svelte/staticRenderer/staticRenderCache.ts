@@ -10,7 +10,7 @@ import {
   type PresetType,
 } from "#svelte/editor/presets/index.ts";
 
-const HTML_CACHE_LIMIT = 256;
+const HTML_CACHE_LIMIT = 1024;
 
 interface CachedRenderer {
   extensions: Extensions;

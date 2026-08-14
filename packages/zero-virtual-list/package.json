@@ -1,0 +1,51 @@
+{
+  "name": "@reintersect/zero-virtual-list",
+  "imports": {
+    "#*": "./src/*.ts"
+  },
+  "version": "1.0.0",
+  "description": "Zero data layer for the replacement virtual list: index mapping, row publication, and paging",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "svelte": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "svelte-package -i src -o dist && rm -rf dist/*.test.*",
+    "format": "biome format --write .",
+    "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@reintersect/database": "workspace:*",
+    "@reintersect/virtual-svelte": "workspace:*",
+    "@reintersect/zero-svelte": "workspace:*"
+  },
+  "peerDependencies": {
+    "svelte": "catalog:"
+  },
+  "devDependencies": {
+    "@reintersect/typescript-config": "workspace:*",
+    "@reintersect/zero": "workspace:*",
+    "@sveltejs/package": "catalog:",
+    "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@testing-library/svelte": "catalog:",
+    "@types/node": "^20.19.43",
+    "jsdom": "catalog:",
+    "svelte": "catalog:",
+    "svelte-check": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

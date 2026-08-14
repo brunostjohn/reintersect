@@ -1,5 +1,4 @@
 import type { ComposerEntrypoint } from "$lib/analytics";
-import { SvelteSet } from "svelte/reactivity";
 import { analytics } from "$lib/analytics";
 
 interface OpenComposerOptions {
@@ -11,15 +10,10 @@ const createComposerState = () => {
   let open = $state(false);
   let resetOnNextOpen = $state(false);
   let pendingCircleId = $state<string | null>(null);
-  const subscribers = new SvelteSet<(open: boolean) => void>();
-  const setOpen = (value: boolean) => {
-    open = value;
-    subscribers.forEach((callback) => void callback(open));
-  };
 
   return {
     set open(value: boolean) {
-      setOpen(value);
+      open = value;
     },
     get open() {
       return open;
@@ -36,18 +30,12 @@ const createComposerState = () => {
         entrypoint,
         ...(openedFromShortcut ? { $set_once: { used_any_shortcut: new Date() } } : {}),
       });
-      setOpen(true);
+      open = true;
     },
     takePendingCircleId() {
       const circleId = pendingCircleId;
       pendingCircleId = null;
       return circleId;
-    },
-    subscribe(callback: (open: boolean) => void) {
-      subscribers.add(callback);
-    },
-    unsubscribe(callback: (open: boolean) => void) {
-      subscribers.delete(callback);
     },
     get resetOnNextOpen() {
       return resetOnNextOpen;

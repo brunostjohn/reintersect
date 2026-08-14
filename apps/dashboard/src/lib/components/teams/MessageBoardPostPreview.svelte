@@ -9,16 +9,12 @@
     DESKTOP_REGIME,
     MaybeStaticContent,
     PHONE_REGIME,
+    READ_ONLY_RICH_TEXT_CONFIG,
+    READ_ONLY_TITLE_CONFIG,
     setRichContentInteractive,
     takeBlocksWithinHeight,
   } from "@reintersect/tiptap/svelte";
   import { cn, DropdownContextMenu, Separator, Timestamp, useIsPhone } from "@reintersect/ui";
-  import {
-    getInitialConversationEventCursorQuery,
-    getInitialConversationEventPageQuery,
-    queries,
-  } from "@reintersect/zero";
-  import { usePrefetch } from "@reintersect/zero-svelte";
   import { useResizeObserver } from "runed";
   import { resolve } from "$app/paths";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
@@ -31,6 +27,7 @@
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { usePostPresence, useRowInteractive } from "$lib/hooks";
+  import PostPrefetches from "$lib/prefetches/PostPrefetches.svelte";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
 
   interface Props {
@@ -60,25 +57,6 @@
     prefetchedPostIds.add(post.id);
     prefetchArmed = true;
   });
-
-  const _postPrefetch = usePrefetch(() => ({
-    queries: prefetchArmed ? queries.posts.thisPost({ postId: post.id }) : undefined,
-    ttl: "1m",
-  }));
-
-  const _commentsPrefetch = usePrefetch(() => ({
-    queries: prefetchArmed
-      ? getInitialConversationEventPageQuery({ postId: post.id, teamId: post.teamId })
-      : undefined,
-    ttl: "1m",
-  }));
-
-  const _commentCursorsPrefetch = usePrefetch(() => ({
-    queries: prefetchArmed
-      ? getInitialConversationEventCursorQuery({ postId: post.id, teamId: post.teamId })
-      : undefined,
-    ttl: "1m",
-  }));
 
   const PREVIEW_HEIGHT_BUDGET_PX = 150;
   const isPhone = useIsPhone();
@@ -111,6 +89,10 @@
     },
   );
 </script>
+
+{#if prefetchArmed}
+  <PostPrefetches postId={post.id} teamId={post.teamId} />
+{/if}
 
 <a href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)} class="contents">
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
@@ -159,10 +141,7 @@
           content={post.title as unknown as JSONContent}
           memoKey={`${post.id}:title:${post.updatedAt}`}
           type="title"
-          config={{
-            autofocus: false,
-            disableDefaultExtensions: true,
-          }}
+          config={READ_ONLY_TITLE_CONFIG}
           class="mb-2 px-4 text-xl font-semibold tracking-tight sm:px-6 sm:text-2xl"
         />
         <div
@@ -176,9 +155,7 @@
             content={previewContent as JSONContent}
             memoKey={`${post.id}:${post.updatedAt}:${isPhone.current}`}
             type="posts"
-            config={{
-              autofocus: false,
-            }}
+            config={READ_ONLY_RICH_TEXT_CONFIG}
             class="pointer-events-none relative mb-6 overflow-hidden px-4 text-base sm:px-6"
           />
         </div>

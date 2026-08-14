@@ -4,9 +4,10 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import User from "@lucide/svelte/icons/user";
   import { Command } from "@reintersect/ui";
-  import { goto } from "$app/navigation";
+  import { goto, preloadCode } from "$app/navigation";
   import { resolve } from "$app/paths";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
+  import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
 
   interface Props {
     item: NonNullable<QueryResultType<typeof queries.searches>>[number];
@@ -17,11 +18,23 @@
   const handleMemberSelect = (memberId: string) => {
     goto(resolve(`/people/${memberId}`));
   };
+
+  let prefetchIntent = $state(false);
+  const latchPrefetch = () => {
+    prefetchIntent = true;
+    void preloadCode(resolve(`/people/${item.selectedMember!.id}`));
+  };
 </script>
+
+{#if prefetchIntent}
+  <PersonPrefetches id={item.selectedMember!.id} />
+{/if}
 
 <Command.Item
   value={item.selectedMember!.id}
   onSelect={() => handleMemberSelect(item.selectedMember!.id)}
+  onpointerenter={latchPrefetch}
+  onfocusin={latchPrefetch}
 >
   <div class="flex items-center gap-1 text-muted-foreground">
     <User class="aspect-square h-full max-h-3 w-full max-w-3" />

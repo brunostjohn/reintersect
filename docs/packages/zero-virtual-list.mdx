@@ -1,0 +1,161 @@
+---
+title: "Zero Virtual List package"
+description: "The virtualized paginated Zero list: one loaded run, three pagers, and pixel-based edge arming."
+---
+
+`packages/zero-virtual-list` is the component every virtualized dashboard surface renders. It owns
+the Zero side of virtualization — page queries, the loaded row set, permalink and history landings —
+on top of the framework adapter in [`@reintersect/virtual-svelte`](/packages/virtual-svelte).
+
+## The loaded-run model
+
+There is exactly one contiguous run of loaded rows. It never has holes, and the virtualizer's
+`count` is the run's own length — not the collection's total. Everything else follows from that:
+
+- **Position is relative, not absolute.** The list does not know a row's index in the underlying
+  collection, so it never synthesizes placeholder rows for unloaded regions and never interpolates a
+  scroll position from a cursor value. A jump into the middle of an unloaded collection is a
+  *reset*: resolve the target row, seed a one-row run around it, and page outward.
+- **Edges are proven or unproven.** `provenStart` / `provenEnd` mean a page query came back short,
+  so that end of the run is the end of the collection. An unproven edge carries a one-row inset so
+  the scrollbar leaves room to grow.
+- **Growth is a splice, never a replacement.** A page result is diffed against the run
+  (`pageDiff.ts`) into `absorb` (same keys, fresher values), `splice` (overlap plus new rows), or
+  `disjoint` (no overlap — treated as a reseed).
+
+This is deliberately smaller than what it replaced. A model that tracks absolute indices has to keep
+estimated and measured space reconciled across regions it has never seen, and every landing becomes
+a negotiation between two coordinate systems.
+
+## Export surface
+
+Single entrypoint (`.`), resolved from source through the `svelte` condition.
+
+| Export | Kind | Purpose |
+| --- | --- | --- |
+| `ZeroVirtualList` | component | The list. The only export a surface normally renders. |
+| `ZeroVirtualListProps`, `ZeroVirtualListController` | types | Props and the `bind:controller` handle. |
+| `GetPageQuery`, `GetSingleQuery`, `QueryResult`, `PageQueryOptions`, `ListDir`, `PageDir`, `InitialAnchor`, `RowKey`, ... | types | The query contract a surface implements. |
+| `useRowUpgrades`, `useRowVisibility`, `ROW_INTERACTIVE_OVERSCAN`, `ROW_INTERACTIVE_EXIT_OVERSCAN` | context hooks + constants | Row interactivity gating (see below). |
+| `useScrollHover`, `useComposerAnchor` | context hooks | Cross-browser hover reconciliation; composer occlusion reporting. |
+| `useFollowSoft`, `DEFAULT_FOLLOW_SLACK` | factory + constant | Bottom-following with slack, for chat-shaped surfaces. |
+| `useContentStable`, `ContentStable` | factory + class | Holds a value's identity steady while its JSON content is unchanged. |
+| `ScrollCalm` | class | Scroll-quiet detection, used to pace row upgrades. |
+| `DelayedShow` | component | Renders children only after a delay — edge indicators that must not flash. |
+| `canonicalJson` | function | Key-ordered JSON projection for stable content comparison. |
+
+## Props
+
+| Prop | Required | Notes |
+| --- | --- | --- |
+| `getScrollElement` | yes | The overflow container. There is no window-scroll variant. |
+| `getPageQuery({ limit, start, dir })` | yes | Returns `{ query, options? }`; `options` forwards to `useZeroQuery` unchanged. |
+| `getSingleQuery({ id })` | yes | Resolves one row by **row key** — permalink and history restore both go through it. |
+| `toStartRow(row)` | yes | The cursor shape the page query accepts. |
+| `getRowKey(row)` | yes | Stable unique key. |
+| `listContextParams` | yes | Identity-compared. Must change whenever the query closure's captured arguments do, or the list will not reset on a filter change. |
+| `itemSize` | yes | Estimated row pitch. Load-bearing — see the chain cap below. |
+| `pageSize` | no | Defaults to `DEFAULT_PAGE_SIZE` (50). Use the surface's `*_PAGE_SIZE` constant from `@reintersect/zero`. |
+| `listDir` | no | Sort order of the visible list, not a page direction. Default `"backward"` (newest first). |
+| `initialAnchor` | no | `"end"` starts at the bottom (DMs). |
+| `permalinkID` | no | Must equal a **row key**. |
+| `historyKey` | no | Opts into Navigation-API scroll restoration; must be unique per list. |
+| `overscan` | no | Defaults to `DEFAULT_OVERSCAN` (5), **not** `@tanstack/virtual-core`'s 1. A surface only sets it to buy more prepared rows, or to trim the first paint. |
+| `class`, `controller` | no | `controller` is a `bind:` handle exposing `scrollToIndex`, `loadedRows`, `complete`, `total`, `provenStart`, `provenEnd`. |
+
+Snippets: `children(item, index, previousItem, nextItem)`, `listSkeleton`, `edgeIndicator(edge)`,
+`empty`, `permalinkNotFound`, `error(error)`.
+
+## Source layout
+
+| File | Purpose |
+| --- | --- |
+| `ZeroVirtualList.svelte` / `ZeroVirtualListInner.svelte` | Public shell and the orchestrator that wires every collaborator below. |
+| `run.svelte.ts` | `RowRun` — the loaded rows, the key→index map, and the proven-edge flags. |
+| `pagers.svelte.ts` | `Pagers` — three concurrent page queries by role (`live`, `away`, `toward`), edge arming, and the error latch. |
+| `pageDiff.ts` | `diffLiveWindow` (absorb / splice / disjoint) and `dedupeAgainstRun`. |
+| `edgeGeometry.svelte.ts` | Distance from the viewport to each run edge, plus `pageContentPx` (measured) and `pageEstimatePx` (`pageSize × itemSize`). |
+| `lookahead.ts` | How much runway an edge arms with. |
+| `travel.svelte.ts` | `Travel` — the direction the reader is moving, from wheel/touch/key input. |
+| `effectiveViewport.svelte.ts` | The viewport minus occluding chrome (composer, headers) and `env(safe-area-inset-*)`. |
+| `target.svelte.ts` | `TargetFlow` — permalink and history-restore resolution, the landing veil, and a bounded resolve timeout. |
+| `lander.ts` | `Lander` — converges on a scroll target across frames, yields to any real gesture, and gives up rather than fighting. |
+| `history.svelte.ts` | `HistoryAnchor` — captures and restores an anchor row plus its within-row offset. |
+| `virtualizerOptions.svelte.ts` | Builds the adapter's options thunk from the run and the effective viewport. |
+| `rowVisibility.svelte.ts`, `rowUpgrades.svelte.ts`, `scrollCalm.svelte.ts`, `scrollHover.svelte.ts`, `composerAnchor.svelte.ts`, `followSoft.svelte.ts` | Context services rows consume. |
+
+## Edge arming and the chain cap
+
+An edge arms when the viewport comes within `lookaheadPx(...)` of it. The runway is the largest of a
+viewport multiple, an absolute floor, and — only while the reader is actively travelling toward that
+edge — a chased term.
+
+The chased term is capped, and the unit of the cap is the constraint that matters:
+
+<Warning>
+The cap must be expressed against `pageSize × itemSize`, **not** against the measured mean.
+</Warning>
+
+Freshly landed rows have not been measured yet, so the virtualizer sizes them with
+`estimateSize = itemSize`. A landing therefore buys exactly `pageSize × itemSize` pixels of
+distance. If the armed runway is larger than that, the edge is still within lookahead the instant
+its own page lands — it re-arms immediately, chains to the end of the collection, and pegs the tab.
+`lookahead.test.ts` asserts `lookaheadPx(...) < pageSize × itemSize` across a sweep of measured
+means for every real surface fixture, because a cap written against `pageContentPx` passes a naive
+test while the property it claims to prove is false whenever measured rows run taller than the
+estimate.
+
+The practical consequence for surfaces: `itemSize` is not decorative. It should approximate the
+median measured pitch, and a surface whose rows routinely measure far above it has less margin than
+its numbers suggest.
+
+## Recovery
+
+A list must never be terminally stuck:
+
+- A failed live query latches for `ERROR_LATCH_RETRY_MS`, then clears and calls `query.refetch()`.
+  The latch also clears on any successful live apply.
+- `Z.materialize` drops a cached view that has errored and no other consumer holds, so a remount
+  re-materializes rather than re-binding to the dead view.
+- `TargetFlow` gives up on an unresolvable target after `TARGET_RESOLVE_TIMEOUT_MS` and lets the
+  list mount normally.
+- The `error` snippet is only preferred when the run is genuinely empty; otherwise the list keeps
+  showing rows.
+
+A dropped Zero socket is **not** covered by any of this — it leaves queries at `details.type ===
+"unknown"`, never `"error"`, so nothing gated on the error state fires.
+
+Hover has its own recovery contract. When an insert pushes a row underneath a stationary pointer,
+Chromium updates its internal hover chain before the row upgrades, so once listeners attach no
+`mouseenter` ever fires — later moves only cross child boundaries. `ScrollHoverState` therefore
+exposes two reads: `containsPointer` trusts the last pointer-captured target (cheap, used on
+publish-driven re-reconciliation), while `resolvePointer` re-resolves from the live pointer
+position via `elementFromPoint` and is what a hover consumer must call when it first attaches to a
+row.
+
+`elementFromPoint` forces a synchronous layout and every row resolves on attach, so the probe is
+memoised — but only for the flush that took it, expiring on a queued microtask. That is the whole
+safety property: rows woken by one publish share one layout read, while a probe can never be
+handed to a reader in a later frame. A memo that outlives its flush wedges hover permanently,
+because the row upgrade that reflows the list runs the frame *after* the scroll-end reconcile, and
+a parked pointer produces no further `mouseenter` to correct the stale answer.
+
+## Build, typecheck, test
+
+| Task | Command |
+| --- | --- |
+| Build | `svelte-package -i src -o dist` (test files stripped afterwards) |
+| Typecheck | `svelte-check --tsgo --tsconfig ./tsconfig.json` |
+| Test | `vitest` with `jsdom`; Zero is replaced by `src/__test__/zeroQueryMock.svelte.ts` |
+
+## Dependencies
+
+| Kind | Packages |
+| --- | --- |
+| Dependencies | `@reintersect/database`, `@reintersect/virtual-svelte`, `@reintersect/zero-svelte` |
+| Peer dependencies | `svelte` |
+
+## Consumers
+
+- `apps/dashboard` — re-exported from `$lib/components/zero`, rendered by the circle feed, post
+  view, notifications, and DM surfaces. Read the `zero-frontend` skill before changing a surface.
