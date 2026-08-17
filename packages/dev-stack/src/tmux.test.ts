@@ -60,7 +60,7 @@ beforeEach(() => {
 describe("tmux adapter", () => {
   it.effect("creates a retained worktree-owned pane without shell interpolation", () =>
     Effect.gen(function* () {
-      processMocks.readCommand.mockReturnValue(Effect.succeed("$7\t%9"));
+      processMocks.readCommand.mockReturnValue(Effect.succeed("$7|%9"));
 
       const created = yield* createTmuxSession({
         lease,
@@ -92,7 +92,7 @@ describe("tmux adapter", () => {
         .mockReturnValueOnce(Effect.succeed(`REINTERSECT_STACK_WORKTREE=${runtime.cwd}`))
         .mockReturnValueOnce(
           Effect.succeed(
-            `${lifecycle.sessionId}\t${lifecycle.sessionName}\t${lifecycle.windowName}\t${lifecycle.paneId}`,
+            `${lifecycle.sessionId}|${lifecycle.sessionName}|${lifecycle.windowName}|${lifecycle.paneId}`,
           ),
         );
       expect(yield* verifyTmuxSession({ lease, lifecycle, runtime })).toBe(true);
@@ -102,7 +102,7 @@ describe("tmux adapter", () => {
         .mockReturnValueOnce(Effect.succeed(`REINTERSECT_STACK_WORKTREE=${runtime.cwd}`))
         .mockReturnValueOnce(
           Effect.succeed(
-            `${lifecycle.sessionId}\t${lifecycle.sessionName}\t${lifecycle.windowName}\t${lifecycle.paneId}`,
+            `${lifecycle.sessionId}|${lifecycle.sessionName}|${lifecycle.windowName}|${lifecycle.paneId}`,
           ),
         );
       expect(yield* verifyTmuxSession({ lease, lifecycle, runtime })).toBe(false);
@@ -184,7 +184,7 @@ describe("tmux adapter", () => {
 
   it.effect("reports retained pane death and its safe exit status", () =>
     Effect.gen(function* () {
-      processMocks.readCommand.mockReturnValue(Effect.succeed("1\t137\tpnpm"));
+      processMocks.readCommand.mockReturnValue(Effect.succeed("1|137|pnpm"));
       expect(yield* inspectTmuxPane(runtime, lifecycle)).toStrictEqual({
         command: "pnpm",
         dead: true,
@@ -195,7 +195,7 @@ describe("tmux adapter", () => {
 
   it.effect("rejects malformed retained pane exit status", () =>
     Effect.gen(function* () {
-      processMocks.readCommand.mockReturnValue(Effect.succeed("1\tnot-a-status\tpnpm"));
+      processMocks.readCommand.mockReturnValue(Effect.succeed("1|not-a-status|pnpm"));
       const exit = yield* inspectTmuxPane(runtime, lifecycle).pipe(Effect.exit);
       expect(exit._tag).toBe("Failure");
     }).pipe(Effect.provide(BunContext.layer)),
@@ -214,7 +214,7 @@ describe("tmux adapter", () => {
       processMocks.readCommand
         .mockReturnValueOnce(
           Effect.succeed(
-            `${lifecycle.sessionId}\t${lifecycle.sessionName}\t${lifecycle.windowName}\t${lifecycle.paneId}`,
+            `${lifecycle.sessionId}|${lifecycle.sessionName}|${lifecycle.windowName}|${lifecycle.paneId}`,
           ),
         )
         .mockReturnValueOnce(

@@ -53,7 +53,7 @@ export const createTmuxSession = Effect.fn("devStack.createTmuxSession")(functio
       "-d",
       "-P",
       "-F",
-      "#{session_id}\t#{pane_id}",
+      "#{session_id}|#{pane_id}",
       "-s",
       lease.projectName,
       "-n",
@@ -66,7 +66,7 @@ export const createTmuxSession = Effect.fn("devStack.createTmuxSession")(functio
     ],
     cwd: runtime.cwd,
   }).pipe(tmuxCommandError("create", lease.projectName));
-  const [sessionId, paneId] = output.split("\t");
+  const [sessionId, paneId] = output.split("|");
   if (!(sessionId?.startsWith("$") && paneId?.startsWith("%"))) {
     return yield* tmuxFailure(
       "create",

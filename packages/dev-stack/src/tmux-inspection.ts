@@ -99,7 +99,7 @@ export const verifyTmuxSession = Effect.fn("devStack.verifyTmuxSession")(functio
         "-p",
         "-t",
         lifecycle.paneId,
-        "#{session_id}\t#{session_name}\t#{window_name}\t#{pane_id}",
+        "#{session_id}|#{session_name}|#{window_name}|#{pane_id}",
       ],
       cwd: runtime.cwd,
     }),
@@ -108,7 +108,7 @@ export const verifyTmuxSession = Effect.fn("devStack.verifyTmuxSession")(functio
   return (
     sessionEnvironmentMatches(lease, lifecycle.ownershipToken, environment) &&
     identity ===
-      `${lifecycle.sessionId}\t${lifecycle.sessionName}\t${lifecycle.windowName}\t${lifecycle.paneId}`
+      `${lifecycle.sessionId}|${lifecycle.sessionName}|${lifecycle.windowName}|${lifecycle.paneId}`
   );
 });
 
@@ -121,13 +121,13 @@ export const inspectTmuxPane = Effect.fn("devStack.inspectTmuxPane")(
         "-p",
         "-t",
         lifecycle.paneId,
-        "#{pane_dead}\t#{pane_dead_status}\t#{pane_current_command}",
+        "#{pane_dead}|#{pane_dead_status}|#{pane_current_command}",
       ],
       cwd: runtime.cwd,
     }).pipe(
       tmuxCommandError(lifecycle.paneId),
       Effect.flatMap((output) => {
-        const [dead, exitCode, command] = output.split("\t");
+        const [dead, exitCode, command] = output.split("|");
         if ((dead !== "0" && dead !== "1") || command === undefined) {
           return tmuxFailure(lifecycle.paneId, `tmux returned invalid pane state: ${output}`);
         }
@@ -163,11 +163,11 @@ export const recoverClaimedTmuxSession = Effect.fn("devStack.recoverClaimedTmuxS
         "-p",
         "-t",
         exactName,
-        "#{session_id}\t#{session_name}\t#{window_name}\t#{pane_id}",
+        "#{session_id}|#{session_name}|#{window_name}|#{pane_id}",
       ],
       cwd: runtime.cwd,
     }).pipe(tmuxCommandError(claim.sessionName));
-    const [sessionId, sessionName, windowName, paneId] = identity.split("\t");
+    const [sessionId, sessionName, windowName, paneId] = identity.split("|");
     if (!(sessionId?.startsWith("$") && paneId?.startsWith("%"))) {
       return yield* tmuxFailure(claim.sessionName, `tmux returned invalid identity: ${identity}`);
     }
