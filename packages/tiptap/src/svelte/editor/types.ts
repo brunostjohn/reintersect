@@ -9,7 +9,10 @@ export interface TiptapConfig {
   type: ExtensionType;
   /** Create-time only. */
   editable?: boolean;
-  /** Create-time only. Applied when the editor is attached to the DOM. */
+  /**
+   * Create-time only. Applied by the controller exactly once, on the first attach; `true`
+   * focuses the end of the (possibly restored) content. Re-attaches never move focus.
+   */
   autofocus?: boolean | "start" | "end" | "all" | number;
   /** Create-time only. */
   placeholder?: string;

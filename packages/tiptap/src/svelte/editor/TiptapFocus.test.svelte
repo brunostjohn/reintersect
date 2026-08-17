@@ -1,13 +1,16 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
+  import type { TiptapConfig } from "./types";
+  import { Selection } from "@tiptap/pm/state";
   import { createTiptap } from "./createTiptap.svelte";
   import Tiptap from "./Tiptap.svelte";
 
   interface Props {
     saveKey?: string;
+    autofocus?: TiptapConfig["autofocus"];
   }
 
-  const { saveKey }: Props = $props();
+  const { saveKey, autofocus }: Props = $props();
 
   let json: JSONContent | null = $state(null);
   let visible = $state(true);
@@ -20,6 +23,8 @@
   const tiptap = createTiptap({
     type: "title",
     disableDefaultExtensions: true,
+    // svelte-ignore state_referenced_locally -- create-time seed, like the saveKey prop above
+    autofocus,
     saveKey: () => {
       configReads.saveKey += 1;
       return activeSaveKey;
@@ -81,6 +86,13 @@
   };
   export const boundText = () => json?.content?.[0]?.content?.[0]?.text;
   export const editorText = () => tiptap.editor.state.doc.textContent;
+  export const editorAutofocusOption = () => tiptap.editor.options.autofocus;
+  export const selectionFrom = () => tiptap.editor.state.selection.from;
+  export const selectionAtDocEnd = () => {
+    const { state } = tiptap.editor;
+    return state.selection.eq(Selection.atEnd(state.doc));
+  };
+  export const setCaret = (position: number) => tiptap.editor.commands.setTextSelection(position);
 
   let suppressTeardownBlur = false;
 

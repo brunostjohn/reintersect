@@ -13,7 +13,9 @@ vi.mock("@reintersect/ui", () => ({
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 
-const mountFocusHarness = (props: { saveKey?: string } = {}) => {
+const mountFocusHarness = (
+  props: { saveKey?: string; autofocus?: boolean | "start" | "end" | "all" | number } = {},
+) => {
   const component = mount(TiptapFocus, { props, target: document.body });
   mounted.push(component);
   flushSync();
@@ -180,5 +182,64 @@ describe("Tiptap controller", () => {
 
     second.insertText("!");
     expect(second.contentChangeCount()).toBe(1);
+  });
+});
+
+describe("Tiptap autofocus policy", () => {
+  it("never passes autofocus through to the editor options", () => {
+    const component = mountFocusHarness({ autofocus: true });
+
+    expect(component.editorAutofocusOption()).toBe(false);
+  });
+
+  it("focuses the end of a restored draft on first attach when autofocus is true", async () => {
+    const first = mountFocusHarness({ saveKey: "autofocus::draft" });
+    first.insertText("draft text");
+    await unmount(first);
+    mounted.splice(mounted.indexOf(first), 1);
+
+    const second = mountFocusHarness({ saveKey: "autofocus::draft", autofocus: true });
+
+    expect(second.editorText()).toBe("draft text");
+    expect(second.selectionAtDocEnd()).toBe(true);
+  });
+
+  it('applies "end" identically to the boolean form', async () => {
+    const first = mountFocusHarness({ saveKey: "autofocus::end" });
+    first.insertText("draft text");
+    await unmount(first);
+    mounted.splice(mounted.indexOf(first), 1);
+
+    const second = mountFocusHarness({ saveKey: "autofocus::end", autofocus: "end" });
+
+    expect(second.selectionAtDocEnd()).toBe(true);
+  });
+
+  it("does not refocus or move the selection on re-attach", async () => {
+    const component = mountFocusHarness({ autofocus: true });
+    component.insertText("hello");
+    component.setCaret(2);
+    expect(component.selectionFrom()).toBe(2);
+
+    flushSync(() => component.hideEditor());
+    flushSync(() => component.showEditor());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    flushSync();
+
+    expect(component.selectionFrom()).toBe(2);
+    expect(component.isFocused()).toBe(false);
+  });
+
+  it("does not refocus across a mount-point swap", async () => {
+    const component = mountFocusHarness({ autofocus: true });
+    component.insertText("abc");
+    component.setCaret(1);
+
+    flushSync(() => component.showReplacement());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    flushSync();
+
+    expect(component.activeMountPoint()).toBe("replacement");
+    expect(component.selectionFrom()).toBe(1);
   });
 });

@@ -23,9 +23,11 @@ export class TiptapController {
   #type: ExtensionType;
   #editable: boolean;
   #hasDefaultExtensions: boolean;
+  #autofocus: "start" | "end" | "all" | number | false;
   #persistedContent: PersistedState<JSONContent | null> | null = null;
   #onContentChangeSync: ((content: JSONContent) => void) | undefined;
   #destroyed = false;
+  #everAttached = false;
   #revision = $state(0);
   #attachedElement = $state.raw<HTMLElement | null>(null);
   #scheduler = createEditorEventScheduler(() => {
@@ -43,6 +45,7 @@ export class TiptapController {
     this.#type = config.type;
     this.#editable = config.editable ?? true;
     this.#hasDefaultExtensions = !config.disableDefaultExtensions;
+    this.#autofocus = config.autofocus === true ? "end" : (config.autofocus ?? false);
     // Captured once: callbacks close over live consumer state without making the controller's
     // operations responsible for tracking that state.
     this.#onContentChangeSync = config.onContentChangeSync;
@@ -69,7 +72,7 @@ export class TiptapController {
           },
         }),
       ],
-      autofocus: config.autofocus ?? false,
+      autofocus: false,
       editable: this.#editable,
       onUpdate: ({ editor }) => {
         // Deliberately synchronous: onUpdate never fires from teardown blur, and composers rely
@@ -204,6 +207,10 @@ export class TiptapController {
 
     this.#editor.mount(element);
     this.#attachedElement = element;
+
+    if (this.#everAttached) return;
+    this.#everAttached = true;
+    if (this.#autofocus !== false) this.#editor.commands.focus(this.#autofocus);
   }
 
   detach(element: HTMLElement): void {
