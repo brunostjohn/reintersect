@@ -9,7 +9,7 @@ export interface ThreadComposerSlot {
   rowKey: RowKey;
 }
 
-class ThreadComposerState {
+export class ThreadComposerState {
   #focusSignals = new SvelteMap<string, number>();
   #consumedSignals = new SvelteMap<string, number>();
   #slots = new SvelteMap<string, ThreadComposerSlot>();
@@ -37,6 +37,12 @@ class ThreadComposerState {
 
   open(rootReplyId: string) {
     this.#focusSignals.set(rootReplyId, (this.#focusSignals.get(rootReplyId) ?? 0) + 1);
+  }
+
+  close(rootReplyId: string) {
+    this.#focusSignals.delete(rootReplyId);
+    this.#consumedSignals.delete(rootReplyId);
+    this.#overlayHeights.delete(rootReplyId);
   }
 
   registerSlot(rootReplyId: string, slot: ThreadComposerSlot) {

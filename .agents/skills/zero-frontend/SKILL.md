@@ -355,6 +355,18 @@ Rules when touching this layer:
 - Do not wire thread-composer focus into `useFollowSoft`/sticky intent — the composer anchor
   already pins the focused thread; follow-soft would yank the viewport to the bottom on
   unrelated arrivals.
+- Every open host holds `queries.replies.replyPresenceById` on its root (`ttl: "1m"`). The
+  active query pins the root comment row in the replica — the windowed events query
+  (`ttl: "1m"`) can evict it mid-compose, and `comment.create`'s optimistic parent lookup
+  dies on a missing row with an unpushed `NoSuchElementException`. Its `notFound`
+  (`complete && empty`, still `false` on a dead socket) is the deletion signal: a
+  transition-compared `watch` runs `tiptap.clear()` (synchronously persists the empty draft;
+  editor destroy never re-persists) → `typing.stopTyping()` (clear can re-arm typing) →
+  toast → `composer.close(rootReplyId)`, and `handleSend` no-ops while `notFound`.
+  `close()` deletes the signal/height maps but never `#slots` — slot lifecycle belongs to the
+  footer attachment. The presence query is deliberately scalar-free: only the comment id is a
+  literal, so neither the post nor team level is resolvable and `{ scalar: true }` would
+  read as empty (see `zero-scalar-check`).
 
 ### URL-hash permalinks
 

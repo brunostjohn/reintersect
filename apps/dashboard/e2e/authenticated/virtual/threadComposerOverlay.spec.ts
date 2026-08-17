@@ -351,4 +351,59 @@ test.describe("thread composer overlay continuity", () => {
       await posterContext.close();
     }
   });
+
+  test("a deleted thread root closes the composer and discards the draft", async ({
+    browser,
+    virtualPage,
+  }) => {
+    test.setTimeout(240_000);
+    const marker = Date.now();
+    const rootText = `overlay deletion root ${marker}`;
+    const draftText = `overlay deletion draft ${marker}`;
+
+    const posterContext = await newVirtualContext(browser);
+    const poster = await posterContext.newPage();
+    const { postUrl } = await makePostThroughUI({
+      page: poster,
+      circle: "frens",
+      postTitle: "Overlay deletion close",
+      postContent: "Composer deletion fixture post.",
+    });
+
+    try {
+      await sendTopLevelReply(poster, rootText);
+
+      await virtualPage.goto(postUrl, { waitUntil: "load" });
+      await settleSurface(virtualPage, 1);
+
+      const { overlay, editor } = await openThreadComposer(virtualPage, rootText);
+      await editor.pressSequentially(draftText, { delay: 10 });
+
+      const posterRoot = poster.getByText(rootText, { exact: true });
+      await expect(posterRoot).toBeVisible({ timeout: 20_000 });
+      await posterRoot.hover();
+      await poster.waitForTimeout(600);
+      await posterRoot.click({ button: "right" });
+      await poster.getByRole("menuitem", { name: "Delete reply", exact: true }).click();
+      await poster.getByRole("button", { name: "Delete my reply" }).click();
+
+      await expect(overlay).toHaveCount(0, { timeout: 30_000 });
+      await expect(virtualPage.getByText("This thread is no longer available")).toBeVisible({
+        timeout: 10_000,
+      });
+
+      const draftLeaked = await virtualPage.evaluate(
+        (markerText) =>
+          Object.entries(localStorage).some(
+            ([key, value]) => key.includes("::threadReply::") && value.includes(markerText),
+          ),
+        draftText,
+      );
+      expect(draftLeaked).toBe(false);
+
+      await expectNoBoundary(virtualPage);
+    } finally {
+      await posterContext.close();
+    }
+  });
 });

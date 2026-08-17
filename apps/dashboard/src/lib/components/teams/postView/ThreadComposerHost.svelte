@@ -4,14 +4,21 @@
   import { createUlid } from "@reintersect/database/ulid";
   import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap/svelte";
   import { Separator } from "@reintersect/ui";
-  import { mutators } from "@reintersect/zero";
+  import { mutators, queries } from "@reintersect/zero";
   import { watch } from "runed";
+  import { toast } from "svelte-sonner";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import CreateNewThreadReply from "$lib/components/teams/postView/CreateNewThreadReply.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import { ThreadOverlayPlacement } from "$lib/components/teams/postView/threadOverlayPlacement.svelte";
-  import { useComposerAnchor, useOverlayPin, useRowRemeasure, useZero } from "$lib/components/zero";
+  import {
+    useComposerAnchor,
+    useOverlayPin,
+    useRowRemeasure,
+    useZero,
+    useZeroQuery,
+  } from "$lib/components/zero";
   import { useTyping } from "$lib/hooks";
   import { standardErrorHandler, testIdProps } from "$lib/utils";
 
@@ -30,6 +37,10 @@
   const composer = useThreadComposerState();
   const composerAnchor = useComposerAnchor();
   const remeasureRow = useRowRemeasure();
+
+  const rootReply = useZeroQuery(() => queries.replies.replyPresenceById({ id: rootReplyId }), {
+    ttl: "1m",
+  });
 
   const threadScope = $derived({ kind: "reply", postId, commentId: rootReplyId } as const);
   const typing = useTyping(() => threadScope);
@@ -96,7 +107,21 @@
     },
   );
 
+  watch(
+    () => rootReply.notFound,
+    (gone, wasGone) => {
+      if (gone === wasGone) return;
+      if (!gone) return;
+
+      tiptap.clear();
+      typing.stopTyping();
+      toast.info("This thread is no longer available");
+      composer.close(rootReplyId);
+    },
+  );
+
   const handleSend = () => {
+    if (rootReply.notFound) return;
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
     sendArmedAt = performance.now();
