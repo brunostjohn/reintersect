@@ -364,9 +364,11 @@ Rules when touching this layer:
   editor destroy never re-persists) → `typing.stopTyping()` (clear can re-arm typing) →
   toast → `composer.close(rootReplyId)`, and `handleSend` no-ops while `notFound`.
   `close()` deletes the signal/height maps but never `#slots` — slot lifecycle belongs to the
-  footer attachment. The presence query is deliberately scalar-free: only the comment id is a
-  literal, so neither the post nor team level is resolvable and `{ scalar: true }` would
-  read as empty (see `zero-scalar-check`).
+  footer attachment. The presence query takes literal `postId` + `teamId` args so both
+  `whereExists` levels are scalar-resolvable via `hasAccessToTeam` (see `zero-scalar-check`;
+  a bare comment id cannot prove the chain and would read as empty). The pins assume
+  post→team immutability — a post-move feature must revisit `replyPresenceById`, because a
+  drifted pin resolves empty and reads as thread deletion.
 
 ### URL-hash permalinks
 

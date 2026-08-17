@@ -1,8 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ALL_HANDS_LAUNCH_RETRO_POST_ID,
   ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  FABIA_ONLY_MENTION_VISUAL_POST_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
@@ -17,8 +20,14 @@ interface PresenceContext {
   userId: string;
 }
 
-const queryPresence = (ctx: PresenceContext, id: string) =>
-  runZQL(repliesQueries.replyPresenceById.fn({ args: { id }, ctx }));
+interface PresenceArgs {
+  id: string;
+  postId: string;
+  teamId: string;
+}
+
+const queryPresence = (ctx: PresenceContext, args: PresenceArgs) =>
+  runZQL(repliesQueries.replyPresenceById.fn({ args, ctx }));
 
 describe("replies.replyPresenceById", () => {
   it.effect(
@@ -41,13 +50,27 @@ describe("replies.replyPresenceById", () => {
           userId: BRUNO_USER_ID,
         };
 
-        const visible = yield* queryPresence(brunoContext, ALL_HANDS_MENTION_VISUAL_COMMENT_ID);
-        const foreign = yield* queryPresence(sandboxContext, ALL_HANDS_MENTION_VISUAL_COMMENT_ID);
-        const missing = yield* queryPresence(brunoContext, "missing-comment");
+        const presenceArgs = {
+          id: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+          postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+          teamId: ALL_HANDS_TEAM_ID,
+        };
+
+        const visible = yield* queryPresence(brunoContext, presenceArgs);
+        const foreign = yield* queryPresence(sandboxContext, presenceArgs);
+        const missing = yield* queryPresence(brunoContext, {
+          ...presenceArgs,
+          id: "missing-comment",
+        });
+        const mismatchedPost = yield* queryPresence(brunoContext, {
+          ...presenceArgs,
+          postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+        });
 
         expect(visible?.id).toBe(ALL_HANDS_MENTION_VISUAL_COMMENT_ID);
         expect(foreign).toBeUndefined();
         expect(missing).toBeUndefined();
+        expect(mismatchedPost).toBeUndefined();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

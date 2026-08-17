@@ -5,14 +5,15 @@
 
   interface Props {
     postId: string;
+    teamId: string;
     geometry: OverlayGeometry;
   }
 
-  const { postId, geometry }: Props = $props();
+  const { postId, teamId, geometry }: Props = $props();
 
   const composer = useThreadComposerState();
 </script>
 
 {#each composer.openIds as rootReplyId (rootReplyId)}
-  <ThreadComposerHost {postId} {rootReplyId} {geometry} />
+  <ThreadComposerHost {postId} {teamId} {rootReplyId} {geometry} />
 {/each}

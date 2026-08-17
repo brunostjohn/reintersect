@@ -1,14 +1,23 @@
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { commentReactions, hasAccess, myCommentSub } from "#helpers/index";
+import { commentReactions, hasAccess, hasAccessToTeam, myCommentSub } from "#helpers/index";
 
 export const repliesQueries = {
-  replyPresenceById: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
-    builder.teamMessageBoardPostComment
-      .where("id", "=", id)
-      .whereExists("post", (q) => q.whereExists("team", hasAccess(ctx)))
-      .one(),
+  replyPresenceById: defineQuery(
+    Schema.Struct({ id: Schema.String, postId: Schema.String, teamId: Schema.String }),
+    ({ args: { id, postId, teamId }, ctx }) =>
+      builder.teamMessageBoardPostComment
+        .where("id", "=", id)
+        .whereExists(
+          "post",
+          (q) =>
+            q.where("id", "=", postId).whereExists("team", hasAccessToTeam(ctx, teamId), {
+              scalar: true,
+            }),
+          { scalar: true },
+        )
+        .one(),
   ),
   replyById: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
     builder.teamMessageBoardPostComment

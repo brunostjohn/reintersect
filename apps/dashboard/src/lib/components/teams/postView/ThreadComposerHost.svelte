@@ -26,11 +26,12 @@
 
   interface Props {
     postId: string;
+    teamId: string;
     rootReplyId: string;
     geometry: OverlayGeometry;
   }
 
-  const { postId, rootReplyId, geometry }: Props = $props();
+  const { postId, teamId, rootReplyId, geometry }: Props = $props();
 
   const auth = useAuthContext();
   const z = useZero();
@@ -38,9 +39,10 @@
   const composerAnchor = useComposerAnchor();
   const remeasureRow = useRowRemeasure();
 
-  const rootReply = useZeroQuery(() => queries.replies.replyPresenceById({ id: rootReplyId }), {
-    ttl: "1m",
-  });
+  const rootReply = useZeroQuery(
+    () => queries.replies.replyPresenceById({ id: rootReplyId, postId, teamId }),
+    { ttl: "1m" },
+  );
 
   const threadScope = $derived({ kind: "reply", postId, commentId: rootReplyId } as const);
   const typing = useTyping(() => threadScope);

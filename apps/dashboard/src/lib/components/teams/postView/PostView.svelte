@@ -289,7 +289,7 @@
   {/snippet}
 
   {#snippet overlay(geometry: OverlayGeometry)}
-    <ThreadComposerOverlay postId={post.id} {geometry} />
+    <ThreadComposerOverlay postId={post.id} teamId={post.teamId} {geometry} />
   {/snippet}
 </ZeroVirtualList>
 
