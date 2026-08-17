@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { cn, Separator } from "@reintersect/ui";
-  import { watch } from "runed";
+  import type { RowKey } from "$lib/components/zero";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
-  import CreateNewThreadReply from "$lib/components/teams/postView/CreateNewThreadReply.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
-  import { type RowKey, useComposerAnchor } from "$lib/components/zero";
   import { useTyping } from "$lib/hooks";
+
+  const SPACER_FALLBACK_HEIGHT = 96;
 
   interface Props {
     postId: string;
@@ -18,51 +17,25 @@
   const { postId, rootReplyId, composerOpen, anchorKey, live = true }: Props = $props();
 
   const composer = useThreadComposerState();
-  const composerAnchor = useComposerAnchor();
-
-  let composerFocused = $state(false);
-  $effect(() => {
-    if (!composerFocused || composerAnchor === undefined || anchorKey === undefined) return;
-
-    return composerAnchor.hold(anchorKey);
-  });
 
   const threadScope = $derived(
     rootReplyId === null ? null : ({ kind: "reply", postId, commentId: rootReplyId } as const),
   );
+  const typing = useTyping(() => (live && !composerOpen ? threadScope : null));
 
-  const typing = useTyping(() => (live ? threadScope : null));
+  const slotAttachment = (element: HTMLElement) => {
+    if (rootReplyId === null || anchorKey === undefined) return;
 
-  let composerRef: CreateNewThreadReply | null = $state.raw(null);
-
-  watch(
-    () => (rootReplyId === null || !live ? undefined : composer.focusSignal(rootReplyId)),
-    (signal, previousSignal) => {
-      if (signal === undefined || previousSignal === undefined) return;
-      if (signal === previousSignal) return;
-
-      composerRef?.focusedScrollIntoView();
-    },
-  );
+    return composer.registerSlot(rootReplyId, { element, rowKey: anchorKey });
+  };
 </script>
 
-{#if composerOpen}
-  <Separator />
-{/if}
-
-<TypersWrapper
-  typers={typing.activeTypers}
-  containerClass={cn("px-2 pb-3 sm:px-4 sm:pb-4", composerOpen && "pt-3 sm:pt-4")}
-  separatorAfter={composerOpen}
-/>
-
 {#if composerOpen && rootReplyId !== null}
-  <CreateNewThreadReply
-    class="pt-2"
-    {postId}
-    repliesToId={rootReplyId}
-    {typing}
-    bind:this={composerRef}
-    bind:focused={composerFocused}
-  />
+  <div
+    data-thread-composer-slot=""
+    style:height="{composer.overlayHeightOf(rootReplyId) ?? SPACER_FALLBACK_HEIGHT}px"
+    {@attach slotAttachment}
+  ></div>
+{:else}
+  <TypersWrapper typers={typing.activeTypers} containerClass="px-2 pb-3 sm:px-4 sm:pb-4" />
 {/if}

@@ -12,6 +12,7 @@
     onSend?: () => void;
     onAttachFile?: () => void;
     onInsertEmoji?: (emoji: string) => void;
+    onEmojiPickerOpenChange?: (open: boolean) => void;
     readyToSend: boolean;
     sendsOnEnter?: boolean;
     class?: string;
@@ -21,6 +22,7 @@
     onSend,
     onAttachFile,
     onInsertEmoji,
+    onEmojiPickerOpenChange,
     readyToSend,
     sendsOnEnter = false,
     class: className,
@@ -55,7 +57,10 @@
     >
       <Paperclip />
     </Button>
-    <Popover.Root bind:open={emojiPickerOpen}>
+    <Popover.Root
+      bind:open={emojiPickerOpen}
+      onOpenChange={(open) => onEmojiPickerOpenChange?.(open)}
+    >
       <Popover.Trigger>
         {#snippet child({ props })}
           <Button

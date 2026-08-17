@@ -1,10 +1,23 @@
+import type { RowKey } from "$lib/components/zero";
 import { getContext, setContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
 const THREAD_COMPOSER_CTX_KEY = "threadComposerState";
 
+export interface ThreadComposerSlot {
+  element: HTMLElement;
+  rowKey: RowKey;
+}
+
 class ThreadComposerState {
   #focusSignals = new SvelteMap<string, number>();
+  #consumedSignals = new SvelteMap<string, number>();
+  #slots = new SvelteMap<string, ThreadComposerSlot>();
+  #overlayHeights = new SvelteMap<string, number>();
+
+  get openIds(): string[] {
+    return [...this.#focusSignals.keys()];
+  }
 
   isOpen(rootReplyId: string) {
     return this.#focusSignals.has(rootReplyId);
@@ -14,8 +27,35 @@ class ThreadComposerState {
     return this.#focusSignals.get(rootReplyId);
   }
 
+  consumedSignal(rootReplyId: string) {
+    return this.#consumedSignals.get(rootReplyId);
+  }
+
+  markConsumed(rootReplyId: string, signal: number) {
+    this.#consumedSignals.set(rootReplyId, signal);
+  }
+
   open(rootReplyId: string) {
     this.#focusSignals.set(rootReplyId, (this.#focusSignals.get(rootReplyId) ?? 0) + 1);
+  }
+
+  registerSlot(rootReplyId: string, slot: ThreadComposerSlot) {
+    this.#slots.set(rootReplyId, slot);
+    return () => {
+      if (this.#slots.get(rootReplyId) === slot) this.#slots.delete(rootReplyId);
+    };
+  }
+
+  slotOf(rootReplyId: string) {
+    return this.#slots.get(rootReplyId);
+  }
+
+  setOverlayHeight(rootReplyId: string, height: number) {
+    this.#overlayHeights.set(rootReplyId, height);
+  }
+
+  overlayHeightOf(rootReplyId: string) {
+    return this.#overlayHeights.get(rootReplyId);
   }
 }
 

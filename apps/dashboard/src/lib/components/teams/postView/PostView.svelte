@@ -31,9 +31,11 @@
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
+  import ThreadComposerOverlay from "$lib/components/teams/postView/ThreadComposerOverlay.svelte";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import {
+    type OverlayGeometry,
     useFollowSoft,
     useZeroQuery,
     ZeroVirtualList,
@@ -141,7 +143,7 @@
 
 <div
   class="relative mx-auto flex max-w-screen-xl flex-col gap-6 p-4 pb-3 pt-4 sm:p-6 sm:pb-3 lg:p-8 lg:pb-3 lg:pt-4"
-  inert={startCovered}
+  inert={startCovered && !isEditing}
 >
   {#if deleteDialogOpen}
     <DeletePostDialog
@@ -285,9 +287,13 @@
   {#snippet edgeIndicator()}
     <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
   {/snippet}
+
+  {#snippet overlay(geometry: OverlayGeometry)}
+    <ThreadComposerOverlay postId={post.id} {geometry} />
+  {/snippet}
 </ZeroVirtualList>
 
-<div class="relative" inert={endCovered}>
+<div class="relative" inert={endCovered && !composerFocused}>
   <CreateNewPostReply {post} bind:focused={composerFocused} />
 
   {#if endCovered}
