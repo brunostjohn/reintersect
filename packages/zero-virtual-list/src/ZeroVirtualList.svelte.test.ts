@@ -1,7 +1,7 @@
 import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { createScroller, installResizeObserver } from "#__test__/listHarness.svelte";
+import { createScroller, fireResize, installResizeObserver } from "#__test__/listHarness.svelte";
 import { BASE_MS, type Row, STEP_MS, sourceOf } from "#__test__/rowSource";
 import { type MockQueryMarker, pageKey, zeroQueryMock } from "#__test__/zeroQueryMock.svelte";
 import Harness from "./ZeroVirtualList.test.svelte";
@@ -404,5 +404,110 @@ describe("ZeroVirtualList epochs and queries", () => {
     const wrapper = rendered.container.querySelector('[data-vrow-key="rNew"]') as HTMLElement;
     expect(wrapper.dataset.vrowIndex).toBe("0");
     expect(rendered.getByTestId("row-r0").parentElement?.dataset.vrowIndex).toBe("1");
+  });
+});
+
+describe("ZeroVirtualList overlay layer", () => {
+  const renderOverlayHarness = async (options?: { rowCount?: number; viewportHeight?: number }) => {
+    const rowCount = options?.rowCount ?? 20;
+    const source = sourceOf(rowCount);
+    serveFrom(source);
+    const scroller = createScroller(options?.viewportHeight ?? 600);
+    scroller.setScrollHeight(rowCount * ROW_HEIGHT);
+
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: rowCount,
+      listDir: "forward" as const,
+      overlayEnabled: true,
+    });
+    await settle();
+    return rendered;
+  };
+
+  test("renders the overlay layer as the sizer's last child with the contract styles", async () => {
+    const { container } = await renderOverlayHarness();
+
+    const sizer = container.querySelector("[data-virtual-sizer]") as HTMLElement;
+    const layer = container.querySelector("[data-virtual-overlay]") as HTMLElement;
+    expect(layer).not.toBeNull();
+    expect(layer.parentElement).toBe(sizer);
+    expect(sizer.lastElementChild).toBe(layer);
+    expect(layer.style.position).toBe("absolute");
+    expect(layer.style.top).toBe("0px");
+    expect(layer.style.left).toBe("0px");
+    expect(layer.style.right).toBe("0px");
+    expect(layer.style.bottom).toBe("0px");
+    expect(layer.style.zIndex).toBe("2");
+    expect(layer.style.pointerEvents).toBe("none");
+    expect(layer.style.visibility).toBe("");
+  });
+
+  test("topOf and sizeOf mirror the rendered row geometry", async () => {
+    const rendered = await renderOverlayHarness();
+
+    const probe = rendered.getByTestId("overlay-probe");
+    const rowOne = rendered.container.querySelector('[data-vrow-key="r1"]') as HTMLElement;
+    expect(probe.style.top).toBe(rowOne.style.top);
+    expect(probe.style.height).toBe(`${ROW_HEIGHT}px`);
+
+    const geometry = rendered.component.overlayGeometry();
+    expect(geometry?.topOf("r0")).toBe(0);
+    expect(geometry?.sizeOf("r0")).toBe(ROW_HEIGHT);
+  });
+
+  test("a row resize above shifts the tracked probe in the same flush as the rows", async () => {
+    const rendered = await renderOverlayHarness();
+
+    const rowZero = rendered.container.querySelector('[data-vrow-index="0"]') as HTMLElement;
+    fireResize(rowZero, 48);
+    flushSync();
+
+    const rowOne = rendered.container.querySelector('[data-vrow-key="r1"]') as HTMLElement;
+    expect(rowOne.style.top).toBe("48px");
+    expect(rendered.getByTestId("overlay-probe").style.top).toBe("48px");
+  });
+
+  test("geometry returns null off-window and resolves while the key is anchor-held", async () => {
+    const rendered = await renderOverlayHarness({ rowCount: 60, viewportHeight: 120 });
+
+    const handle = rendered.component.handle();
+    const loadedRows = handle?.loadedRows ?? [];
+    const lastLoaded = loadedRows[loadedRows.length - 1] as Row;
+    const lastIndex = loadedRows.length - 1;
+    expect(rendered.container.querySelector(`[data-vrow-key="${lastLoaded.id}"]`)).toBeNull();
+
+    const geometry = rendered.component.overlayGeometry();
+    expect(geometry?.topOf(lastLoaded.id)).toBeNull();
+
+    const release = rendered.component.overlayHold(lastLoaded.id);
+    await settle();
+
+    expect(geometry?.topOf(lastLoaded.id)).toBe(lastIndex * ROW_HEIGHT);
+    expect(rendered.container.querySelector(`[data-vrow-key="${lastLoaded.id}"]`)).not.toBeNull();
+    release?.();
+  });
+
+  test("overlay content resolves the list's composer anchor context", async () => {
+    const rendered = await renderOverlayHarness();
+
+    expect(rendered.getByTestId("overlay-context-probe").dataset.anchor).toBe("true");
+  });
+
+  test("a proven-empty list renders no overlay layer", async () => {
+    const source = sourceOf(0);
+    serveFrom(source);
+    const scroller = createScroller(600);
+
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: 0,
+      listDir: "forward",
+      overlayEnabled: true,
+    });
+    await settle();
+
+    expect(rendered.queryByTestId("empty")).not.toBeNull();
+    expect(rendered.container.querySelector("[data-virtual-overlay]")).toBeNull();
   });
 });

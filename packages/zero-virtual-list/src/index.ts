@@ -4,6 +4,7 @@ export type {
   GetSingleQuery,
   InitialAnchor,
   ListDir,
+  OverlayGeometry,
   PageDir,
   PageQueryOptions,
   QueryOptions,
@@ -25,6 +26,15 @@ export {
   type FollowSoftOptions,
   useFollowSoft,
 } from "./followSoft.svelte";
+export {
+  OVERLAY_PIN_VIEW_MARGIN_PX,
+  OverlayPin,
+  type OverlayPinOptions,
+  type OverlayPinRuntime,
+  provideOverlayPin,
+  useOverlayPin,
+} from "./overlayPin.svelte";
+export { provideRowRemeasure, type RowRemeasure, useRowRemeasure } from "./rowRemeasure";
 export { provideRowUpgrades, RowUpgrades, useRowUpgrades } from "./rowUpgrades.svelte";
 export {
   provideRowVisibility,
