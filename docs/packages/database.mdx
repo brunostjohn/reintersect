@@ -39,6 +39,7 @@ Important domains:
 - `search.prisma`: searches.
 - `oauth.prisma`: OAuth and MCP auth data.
 - `fileUploads.prisma`: file uploads.
+- `postDraft.prisma`: member-owned server post drafts and their optional circle association.
 - `waitlist.prisma`: waitlist entries.
 
 ## Generators
@@ -49,6 +50,11 @@ The schema generates:
 - Zero schema in `generatedZero`
 - Effect Prisma in `generatedEffect`
 - Drizzle schema in `generatedDrizzle`
+
+`db:generate` removes all four generated directories before running Prisma so obsolete generated
+JavaScript and declarations cannot shadow current source output. Turbo treats `db:generate` as the
+sole owner of those directories; package build and codegen tasks depend on its cache key instead
+of declaring generated files as their own source inputs.
 
 ## Workflows
 

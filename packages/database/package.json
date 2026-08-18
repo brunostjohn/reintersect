@@ -86,7 +86,7 @@
     "db:backfill:events": "bun scripts/backfill-post-events.ts && bun scripts/backfill-team-feed-events.ts && bun scripts/backfill-conversation-counts.ts",
     "db:verify:events": "bun scripts/verify-event-backfill.ts",
     "db:format": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma format",
-    "db:generate": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma generate",
+    "db:generate": "rm -rf generatedClient generatedZero generatedDrizzle generatedEffect && DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma generate",
     "db:migrate": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma migrate dev",
     "db:migrate:check": "prisma migrate diff --exit-code --from-migrations ./prisma/migrations --to-schema-datamodel ./prisma/schema.prisma --shadow-database-url $DATABASE_URL",
     "db:migrate:deploy": "infisical run --env=dev -- prisma migrate deploy",
