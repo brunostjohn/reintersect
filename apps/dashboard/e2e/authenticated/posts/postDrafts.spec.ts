@@ -41,6 +41,35 @@ const typeDraft = async (page: Page, title: string, body: string) => {
   await fillEditor({ locator: page.getByTestId("contentEditor"), text: body });
 };
 
+const fulfillSimilarSearch = async (page: Page, circle: TestCircle) => {
+  await page.route("**/multi-search", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        estimatedTotalHits: 1,
+        hits: [
+          {
+            id: "saved-draft-similar-result",
+            author: { id: "author-1", name: "Test Author" },
+            betterTitle: "Related quarterly planning discussion",
+            circle: {
+              emoji: "💬",
+              id: circle.id,
+              name: circle.name,
+              slug: circle.slug,
+            },
+            titleWithoutMarkdown: "Related quarterly planning discussion",
+            _federation: { indexUid: "posts", queriesPosition: 0, weightedRankingScore: 1 },
+          },
+        ],
+        limit: 4,
+        offset: 0,
+        processingTimeMs: 1,
+      }),
+    }),
+  );
+};
+
 test.describe("Post drafts", () => {
   test.beforeEach(async ({ adminPage, circle }) => {
     await circle.navigateTo({ page: adminPage });
@@ -173,6 +202,53 @@ test.describe("Post drafts", () => {
 
     await awaitServerMutations(adminPage);
     await deleteCurrentPost({ page: adminPage, circle: circle.slug, title: publishedTitle });
+    await awaitServerMutations(adminPage);
+  });
+
+  test("saved drafts appear on the drafts page, reopen, autosave, and delete", async ({
+    adminPage,
+    circle,
+  }) => {
+    await fulfillSimilarSearch(adminPage, circle);
+    await openComposer(adminPage);
+    await typeDraft(adminPage, "Quarterly planning notes", "First pass at the roadmap.");
+    await adminPage.getByTestId("saveDraftButton").click();
+    await expect(adminPage.getByRole("dialog")).not.toBeVisible();
+    await awaitServerMutations(adminPage);
+
+    const draftsNav = adminPage.getByRole("link", { name: "Drafts" });
+    await expect(draftsNav).toBeVisible();
+    await draftsNav.click();
+    await expect(adminPage.getByRole("heading", { name: "Drafts" })).toBeVisible();
+
+    const card = adminPage.getByTestId("draftCard").filter({ hasText: "Quarterly planning notes" });
+    await expect(card).toBeVisible();
+
+    await card.click();
+    await adminPage.getByRole("dialog").waitFor();
+    await expect(adminPage.getByTestId("titleEditor")).toContainText("Quarterly planning notes");
+    await expect(adminPage.getByTestId("contentEditor")).toContainText(
+      "First pass at the roadmap.",
+    );
+    await expect(
+      adminPage.getByRole("link", { name: /Related quarterly planning discussion/ }),
+    ).toBeVisible();
+
+    await fillEditor({
+      locator: adminPage.getByTestId("contentEditor"),
+      text: " Now with a second pass.",
+    });
+    await adminPage.getByRole("button", { name: "Close composer" }).click();
+    await expect(adminPage.getByRole("dialog")).not.toBeVisible();
+    await expect(card).toContainText("Now with a second pass.");
+    await awaitServerMutations(adminPage);
+
+    await card.hover();
+    await card.locator("..").getByTestId("deleteDraftButton").click();
+    await expect(adminPage.getByTestId("deleteDraftDialog")).toBeVisible();
+    await adminPage.getByTestId("confirmDeleteDraft").click();
+
+    await expect(card).not.toBeVisible();
     await awaitServerMutations(adminPage);
   });
 

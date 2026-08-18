@@ -69,6 +69,39 @@ describe("postDrafts.byId", () => {
   );
 
   it.effect(
+    "lists only the owner's drafts, most recently edited first",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const older = yield* createBrunoDraft();
+        const newer = yield* createBrunoDraft();
+        yield* db.postDraft.update({
+          where: { id: older },
+          data: { updatedAt: new Date("2026-01-01T00:00:00.000Z") },
+        });
+        yield* db.postDraft.update({
+          where: { id: newer },
+          data: { updatedAt: new Date("2026-02-01T00:00:00.000Z") },
+        });
+        yield* db.postDraft.create({
+          data: {
+            id: createId(),
+            memberId: AUSTIN_MEMBER_ID,
+            title: doc("austins"),
+            content: doc("austins body"),
+          },
+        });
+
+        const brunoDrafts = yield* runZQL(
+          postDraftQueries.mine.fn({ args: undefined, ctx: BRUNO_CTX }),
+        );
+
+        expect(brunoDrafts.map(({ id }) => id)).toEqual([newer, older]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "hides drafts from a deactivated member",
     () =>
       Effect.gen(function* () {

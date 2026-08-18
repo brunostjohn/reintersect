@@ -8,20 +8,31 @@
     time: Date | string | number;
     size?: "sm" | "xs";
     live?: boolean;
+    format?: "verbose" | "compact";
+    tooltipPrefix?: string;
   }
 
-  const { time, size = "sm", live = true, class: className, ...rest }: Props = $props();
+  const {
+    time,
+    size = "sm",
+    live = true,
+    format = "verbose",
+    tooltipPrefix,
+    class: className,
+    ...rest
+  }: Props = $props();
 
   const dateTime = $derived(time instanceof Date ? time : new Date(time));
-  const timestamp = useTimestamp(() => ({ time: dateTime, live }));
+  const timestamp = useTimestamp(() => ({ time: dateTime, live, format }));
 
   let tooltipOpen = $state(false);
 
-  const fullTimestamp = $derived(
-    tooltipOpen
-      ? dateTime.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })
-      : "",
-  );
+  const fullTimestamp = $derived.by(() => {
+    if (!tooltipOpen) return "";
+
+    const absolute = dateTime.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
+    return tooltipPrefix === undefined ? absolute : `${tooltipPrefix} ${absolute}`;
+  });
 </script>
 
 {#snippet label(triggerProps: Record<string, unknown>)}

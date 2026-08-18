@@ -21,25 +21,42 @@ snapshot is written once when the timer fires. Pending input flushes on id/ident
 destroy — ProseMirror documents are plain immutable data, so the held reference serializes
 correctly even when the owning editor was destroyed first, which keeps virtualized thread replies
 and teardown-prone flows lossless. Circle selection in the composition persists immediately;
-`reset()` discards pending edits, clears the editors, rotates the working id, and retains the
-circle as a local preference — Save draft, Discard, and a successful publish all route through it.
-Restores go through `controller.restoreContent(content)`, which does not emit an update event and
-therefore cannot feed a capture callback its own restored value.
+discard clears pending edits, rotates the working id, and retains the circle as a local preference.
+Publishing rotates the aggregate after optimistic client acceptance so a newly opened composer is
+blank. Saving a server draft keeps the local snapshot until authoritative success. Restores go
+through `controller.restoreContent(content)`, which does not emit an update event and therefore
+cannot feed a capture callback its own restored value.
 
 ## Composer lifecycle
 
-`Composer.svelte` is a thin dialog shell that routes every close request (X, Esc, backdrop,
-`Alt+N`, programmatic `composerState.open = false`) through the active session's
-`handleCloseRequest()`. `LocalComposerSession` owns the implicit working post: meaningless work
-(blank or circle-only) closes silently, while meaningful work opens the three-way Save draft /
-Discard / Keep editing prompt (gated by `POST_DRAFTS_ENABLED` in
-`$lib/components/composer/drafts.ts` until the drafts page ships). Save promotes the composition
-under its stable working id via `postDraft.promote` and closes only after authoritative success.
-`SavedDraftSession` opens one immutable server draft id via `composerState.openSavedDraft(id)`:
-it gates rendering on `postDrafts.byId`, seeds the keyed editors exactly once, autosaves complete
-snapshots 750 ms after the last change (`usePostDraftAutosave`), flushes or idempotently deletes
-on close, and publishes by consuming its `draftId` in `post.create` after entering a terminal
-state. Opening a saved draft never touches the local working aggregate.
+`Composer.svelte` is the dialog shell. It routes X, Esc, backdrop, `Alt+N`, and programmatic close
+requests through the active `PostComposerSession`. That component resolves either the working
+composition or an owner-scoped `postDrafts.byId` row, then mounts one keyed
+`PostComposerRuntime`. The runtime is the canonical editor, circle selector, similar-conversation
+search, close prompt, and publication surface for both sources. Persistence differences live
+behind `createComposerPersistence`.
+
+For working compositions, blank or circle-only work closes silently while meaningful work opens
+the Save / Discard / Cancel prompt. Saving promotes the composition under its stable working id,
+waits for optimistic client acceptance, and closes. Authoritative settlement continues in the
+background: success removes the matching local snapshot, while failure keeps it and surfaces a
+toast. Publication also closes after client acceptance, navigates to the optimistic post, and
+rotates the local composition before another composer can open.
+
+For saved drafts, the first synchronized row seeds the editors once. `usePostDraftAutosave`
+autosaves complete snapshots 750 ms after the last change, flushes or idempotently deletes on
+close, and waits only for client acceptance before closing. Server failure reports that the latest
+changes were not saved. Publication enters a terminal autosave state and passes the saved draft id
+to `post.create`, which consumes the draft on success. Opening a saved draft never reads or mutates
+the local working composition.
+
+## Drafts page
+
+`/drafts` lists the member's saved drafts (owner-scoped `postDrafts.mine`, most recently edited
+first) as page-preview cards. Clicking a card calls `composerState.openSavedDraft(id)`; deleting
+confirms first and relies on Zero's optimistic removal and automatic rollback. The sidebar Drafts
+item renders only while at least one draft exists and shares the same synchronized query, so its
+count badge cannot disagree with the page.
 
 ## Storage format
 
@@ -58,10 +75,9 @@ than two weeks. `scheduleStaleLocalEditorDraftSweep` (called from the app layout
 and a short-timer fallback where idle callbacks are unavailable. The working post aggregate
 carries `updatedAt` but is exempt from expiry.
 
-## Legacy migrations
+## Legacy storage
 
-Two shipped storage formats migrate lazily. Both compatibility paths are owned by the post-drafts
-work and self-expire:
+Two shipped storage formats migrate lazily:
 
 - **Per-field composer keys** (`composer::title`, `composer::content`,
   `composer::selectedCircleId`): merged once into the aggregate when the aggregate key is absent,
@@ -71,6 +87,6 @@ work and self-expire:
   and envelope when their editor next opens. Never-reopened keys are stamped with a timestamp by
   the boot sweep and age out under the two-week TTL.
 
-Both conversions are removed together by the final PR of the post-drafts stack (see
-`docs/post-drafts-fable-handoff.md`, part 5), roughly one month after this code reaches
-production; by then every legacy key has either migrated on open or expired.
+Per-field composer migration must remain until production usage confirms the old keys are no
+longer present. Reply and DM compatibility naturally ages out through the two-week TTL after a
+legacy value is opened or stamped by the boot sweep.

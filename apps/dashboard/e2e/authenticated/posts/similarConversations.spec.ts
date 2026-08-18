@@ -136,7 +136,8 @@ test.describe("Similar conversations in the composer", () => {
     await title.fill("Planning stable results");
     await expect(adminPage.getByRole("link", { name: /Stable composer results/ })).toBeVisible();
 
-    await adminPage.getByRole("button", { name: "Close composer" }).click();
+    await adminPage.mouse.click(4, 4);
+    await expect(adminPage.getByRole("dialog")).toBeHidden();
     await adminPage.getByTestId("circleComposerButton").click();
 
     const result = adminPage.getByRole("link", { name: /Stable composer results/ });
@@ -150,6 +151,33 @@ test.describe("Similar conversations in the composer", () => {
         return content ? getComputedStyle(content).animationName : undefined;
       }),
     ).toBe("none");
+  });
+
+  test("keeps long similar conversations within the desktop composer", async ({ adminPage }) => {
+    const longTitle =
+      "Why was Slack the last company that reached this magnitude of explosive growth while others did not?";
+    await fulfillSearch(adminPage, [
+      mockSimilarConversation({
+        circleName: circle.name,
+        circleSlug: circle.slug,
+        id: "long-conversation",
+        title: longTitle,
+      }),
+    ]);
+
+    await adminPage.getByTestId("circleComposerButton").click();
+    await adminPage.getByTestId("titleEditor").getByRole("textbox").fill("Slack growth comparison");
+
+    const dialog = adminPage.getByRole("dialog");
+    const result = adminPage.getByRole("link", { name: /Why was Slack the last company/ });
+    await expect(result).toBeVisible();
+    await expect(async () => {
+      const dialogBox = await dialog.boundingBox();
+      const resultBox = await result.boundingBox();
+      if (!(dialogBox && resultBox)) throw new Error("Expected visible composer bounds");
+
+      expect(resultBox.x + resultBox.width).toBeLessThanOrEqual(dialogBox.x + dialogBox.width);
+    }).toPass();
   });
 
   test("keeps a long composer body scrollable", async ({ adminPage }) => {

@@ -16,10 +16,8 @@
   const ACCORDION_ITEM = "similar-conversations";
 
   let accordionValue = $state(ACCORDION_ITEM);
-  // svelte-ignore state_referenced_locally
-  const hadHitsAtMount = hits.length > 0;
   let hasUserToggled = $state(false);
-  const suppressOpenAnimation = $derived(hadHitsAtMount && !hasUserToggled);
+  const suppressOpenAnimation = $derived(!hasUserToggled);
   // Non-reactive so recording the impression does not retrigger this effect.
   const reportedShown = { current: false };
 

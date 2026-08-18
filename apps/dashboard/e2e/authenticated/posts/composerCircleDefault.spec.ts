@@ -24,6 +24,12 @@ const closeComposer = async (page: Page) => {
   await expect(dialog).toBeHidden();
 };
 
+const passivelyCloseComposer = async (page: Page) => {
+  const dialog = page.getByRole("dialog");
+  await page.mouse.click(4, 4);
+  await expect(dialog).toBeHidden();
+};
+
 const navigateToCircle = async (page: Page, circle: { name: string; slug: string }) => {
   const circleLink = page.getByRole("link", { name: circle.name }).first();
   await expect(circleLink).toBeVisible({ timeout: 30_000 });
@@ -63,13 +69,13 @@ test("follows the route circle while blank and preserves a draft's circle", asyn
     const titleEditor = adminPage.getByRole("dialog").locator("[contenteditable]").first();
     await titleEditor.click();
     await adminPage.keyboard.type("Draft for the second circle");
-    await closeComposer(adminPage);
+    await passivelyCloseComposer(adminPage);
 
     await navigateToCircle(adminPage, firstCircle);
 
     await adminPage.getByRole("button", { name: /^New Conversation/ }).click();
     await expectSelectedCircle(adminPage, secondCircle.name);
-    await closeComposer(adminPage);
+    await passivelyCloseComposer(adminPage);
 
     await clearComposerDraft(adminPage);
     await adminPage.setViewportSize(MOBILE_VIEWPORT);

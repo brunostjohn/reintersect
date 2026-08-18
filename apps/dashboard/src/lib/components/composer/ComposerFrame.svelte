@@ -93,7 +93,7 @@
     {@render editors(true)}
   </div>
 {:else}
-  <div class="grid max-h-[calc(100dvh-3.5rem)] min-h-0 gap-2 overflow-y-auto">
+  <div class="flex max-h-[calc(100dvh-3.5rem)] min-h-0 min-w-0 flex-col gap-2 overflow-y-auto">
     {@render editors(false)}
   </div>
 {/if}

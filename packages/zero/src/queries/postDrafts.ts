@@ -11,4 +11,10 @@ export const postDraftQueries = {
       .whereExists("member", isActiveMemberByUserId(ctx))
       .one(),
   ),
+  mine: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.postDraft
+      .where("memberId", "=", ctx.memberId)
+      .whereExists("member", isActiveMemberByUserId(ctx))
+      .orderBy("updatedAt", "desc"),
+  ),
 };

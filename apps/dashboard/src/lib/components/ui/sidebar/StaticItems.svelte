@@ -1,15 +1,20 @@
 <script lang="ts">
+  import FileText from "@lucide/svelte/icons/file-text";
   import House from "@lucide/svelte/icons/house";
   import Settings from "@lucide/svelte/icons/settings";
   import { Sidebar } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { useZeroQuery } from "$lib/components/zero";
   import { useUnreadCounts } from "$lib/hooks";
 
   const unread = useUnreadCounts();
   const unreadCount = $derived(unread.notifications);
   const unreadCountLabel = $derived(unreadCount >= 100 ? "99+" : String(unreadCount));
+  const draftsQuery = useZeroQuery(() => queries.postDrafts.mine());
+  const draftCount = $derived(draftsQuery.current?.length ?? 0);
   const sidebar = Sidebar.useSidebar();
 
   const closeMobileSidebar = () => {
@@ -21,8 +26,18 @@
       title: "Home",
       url: "/",
       icon: House,
-      notificationCount: unreadCountLabel,
+      badge: unreadCount > 0 ? unreadCountLabel : undefined,
     },
+    ...(draftCount > 0
+      ? [
+          {
+            title: "Drafts",
+            url: "/drafts",
+            icon: FileText,
+            badge: draftCount >= 100 ? "99+" : String(draftCount),
+          },
+        ]
+      : []),
     {
       title: "Settings",
       onclick: () => {
@@ -64,8 +79,8 @@
               {/if}
             {/snippet}
           </Sidebar.MenuButton>
-          {#if unreadCount > 0}
-            <Sidebar.MenuBadge>{item.notificationCount}</Sidebar.MenuBadge>
+          {#if item.badge}
+            <Sidebar.MenuBadge>{item.badge}</Sidebar.MenuBadge>
           {/if}
         </Sidebar.MenuItem>
       {/each}

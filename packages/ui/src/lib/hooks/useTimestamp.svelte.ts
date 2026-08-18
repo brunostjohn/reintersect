@@ -5,6 +5,7 @@ import { onDestroy } from "svelte";
 interface UseTimestampOptions {
   time: Date;
   live?: boolean;
+  format?: "verbose" | "compact";
 }
 
 export class TimestampStore {
@@ -15,7 +16,41 @@ export class TimestampStore {
       }) as UseTimestampOptions,
   );
 
-  #getDisplayTime = (date: string | Date, currentTime: Date) => {
+  #getCompactDisplayTime = (date: string | Date, currentTime: Date) => {
+    const now = momentInstance(currentTime);
+    const postDate = momentInstance(date);
+    const diffInMinutes = now.diff(postDate, "minutes");
+    const diffInHours = now.diff(postDate, "hours");
+    const diffInDays = now.diff(postDate, "days");
+    const diffInWeeks = now.diff(postDate, "weeks");
+
+    if (diffInMinutes < 1) {
+      return { time: "now", nextUpdate: now.add(1, "minute").startOf("minute") };
+    }
+
+    if (diffInMinutes < 60) {
+      return { time: `${diffInMinutes}m`, nextUpdate: now.add(1, "minute").startOf("minute") };
+    }
+
+    if (diffInHours < 24) {
+      return { time: `${diffInHours}h`, nextUpdate: now.add(1, "hour").startOf("hour") };
+    }
+
+    if (diffInDays < 7) {
+      return { time: `${diffInDays}d`, nextUpdate: now.add(1, "day").startOf("day") };
+    }
+
+    if (diffInWeeks < 5) {
+      return { time: `${diffInWeeks}w`, nextUpdate: now.add(1, "day").startOf("day") };
+    }
+
+    return {
+      time: `${now.diff(postDate, "months")}mo`,
+      nextUpdate: now.add(1, "day").startOf("day"),
+    };
+  };
+
+  #getVerboseDisplayTime = (date: string | Date, currentTime: Date) => {
     const now = momentInstance(currentTime);
     const postDate = momentInstance(date);
     const diffInMinutes = now.diff(postDate, "minutes");
@@ -71,8 +106,13 @@ export class TimestampStore {
   #currentTime: Date = $state(new Date());
 
   #time = $derived(this.#getOptions().time);
+  #format = $derived(this.#getOptions().format ?? "verbose");
 
-  timestampInfo = $derived(this.#getDisplayTime(this.#time, this.#currentTime));
+  timestampInfo = $derived(
+    this.#format === "compact"
+      ? this.#getCompactDisplayTime(this.#time, this.#currentTime)
+      : this.#getVerboseDisplayTime(this.#time, this.#currentTime),
+  );
   time = $derived(this.timestampInfo?.time);
 
   #timeout: ReturnType<typeof setTimeout> | null = null;
