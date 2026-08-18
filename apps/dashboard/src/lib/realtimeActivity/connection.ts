@@ -6,7 +6,7 @@ import type {
 import { Socket } from "@effect/platform";
 import { RpcClientError } from "@effect/rpc/RpcClientError";
 import { captureException } from "@sentry/sveltekit";
-import { Duration, Effect, Fiber, ManagedRuntime, Stream } from "effect";
+import { Cause, Duration, Effect, Fiber, Mailbox, ManagedRuntime, Stream } from "effect";
 import { RealtimeActivityRPCClient } from "$lib/effect";
 
 const RECONNECT_DELAY = Duration.seconds(1);
@@ -33,6 +33,7 @@ const reportConnectionFailure = (error: unknown) =>
   });
 
 type ActivityClient = Effect.Effect.Success<typeof RealtimeActivityRPCClient>;
+type ActivityCommand = (client: ActivityClient) => Effect.Effect<unknown, unknown>;
 
 interface RealtimeActivityConnectionOptions {
   readonly getDesiredState: () => ActivityState;
@@ -59,7 +60,8 @@ export const dispatchActivityStreamEvent = (
 };
 
 export class RealtimeActivityConnection {
-  #commandQueue: Promise<void> = Promise.resolve();
+  #commandMailbox: Mailbox.Mailbox<ActivityCommand> | null = null;
+  #disposed = false;
   #isClosing = false;
   #listenGeneration = 0;
   #listenFiber: Fiber.RuntimeFiber<void, unknown> | null = null;
@@ -73,51 +75,46 @@ export class RealtimeActivityConnection {
   }
 
   ensureConnected() {
+    if (this.#disposed) return;
+
     this.#clearReconnectTimer();
     this.#connect();
   }
 
   disconnect() {
-    this.#isClosing = true;
-    this.#listenGeneration += 1;
-    this.#listenerReady = false;
-    this.#clearReconnectTimer();
-    const fiber = this.#listenFiber;
-    this.#listenFiber = null;
+    const fiber = this.#detachConnection();
     if (fiber) Effect.runFork(Fiber.interrupt(fiber));
   }
 
   /** Disconnects and tears down the runtime (and its WebSocket protocol layer). */
   dispose() {
-    this.disconnect();
-    this.#runtime.dispose().catch((error: unknown) => captureException(error));
+    if (this.#disposed) return;
+    this.#disposed = true;
+
+    const fiber = this.#detachConnection();
+    const disposeRuntime = fiber
+      ? Fiber.interrupt(fiber).pipe(Effect.andThen(this.#runtime.disposeEffect))
+      : this.#runtime.disposeEffect;
+    Effect.runFork(
+      disposeRuntime.pipe(
+        Effect.catchAllCause((cause) => Effect.sync(() => captureException(Cause.squash(cause)))),
+      ),
+    );
   }
 
   get isReady() {
     return this.#listenerReady;
   }
 
-  runRpc<A>(effect: (client: ActivityClient) => Effect.Effect<A, unknown>) {
-    if (!this.#listenerReady) return false;
+  runRpc<A>(command: (client: ActivityClient) => Effect.Effect<A, unknown>) {
+    const mailbox = this.#commandMailbox;
+    if (this.#disposed || !this.#listenerReady || !mailbox) return false;
 
-    const runCommand = Effect.fn("realtimeActivity.connection.runCommand")(function* () {
-      const client = yield* RealtimeActivityRPCClient;
-      return yield* effect(client);
-    });
-    this.#commandQueue = this.#commandQueue
-      .then(() =>
-        runCommand().pipe(Effect.catchAll(reportConnectionFailure), this.#runtime.runPromise),
-      )
-      .then(() => undefined)
-      .catch((defect: unknown) => {
-        captureException(defect);
-      });
-
-    return true;
+    return mailbox.unsafeOffer(command);
   }
 
   #connect() {
-    if (this.#listenFiber) return;
+    if (this.#disposed || this.#listenFiber) return;
 
     this.#isClosing = false;
     const options = this.#options;
@@ -128,15 +125,39 @@ export class RealtimeActivityConnection {
       onReady: () => this.#markListenerReady(generation),
       onSnapshot: options.onSnapshot,
     };
-    const listen = Effect.fn("realtimeActivity.connection.listen")(function* () {
-      const client = yield* RealtimeActivityRPCClient;
-      const stream = client("ListenActivity", desiredState);
-      yield* Stream.runForEach(stream, (event) =>
-        Effect.sync(() => dispatchActivityStreamEvent(event, handlers)),
-      );
-    });
+    const listen = Effect.scoped(
+      Effect.gen(this, function* () {
+        const client = yield* RealtimeActivityRPCClient;
+
+        const mailbox = yield* Effect.acquireRelease(
+          Mailbox.make<ActivityCommand>(),
+          (acquiredMailbox) => acquiredMailbox.shutdown.pipe(Effect.asVoid),
+        );
+
+        if (generation !== this.#listenGeneration || this.#disposed) return;
+        this.#commandMailbox = mailbox;
+
+        yield* Mailbox.toStream(mailbox).pipe(
+          Stream.runForEach((command) =>
+            command(client).pipe(
+              Effect.catchAll(reportConnectionFailure),
+              Effect.catchAllCause((cause) => {
+                if (Cause.isInterruptedOnly(cause)) return Effect.failCause(cause);
+                return Effect.sync(() => captureException(Cause.squash(cause)));
+              }),
+            ),
+          ),
+          Effect.forkScoped,
+        );
+
+        const stream = client("ListenActivity", desiredState);
+        yield* Stream.runForEach(stream, (event) =>
+          Effect.sync(() => dispatchActivityStreamEvent(event, handlers)),
+        );
+      }),
+    );
     this.#listenFiber = this.#runtime.runFork(
-      listen().pipe(
+      listen.pipe(
         Effect.catchAll(reportConnectionFailure),
         Effect.ensuring(Effect.sync(() => this.#handleStreamClosed(generation))),
       ),
@@ -153,6 +174,7 @@ export class RealtimeActivityConnection {
     if (generation !== this.#listenGeneration) return;
 
     const shouldReconnect = !this.#isClosing && this.#options.hasDesiredState();
+    this.#commandMailbox = null;
     this.#listenFiber = null;
     this.#listenerReady = false;
     this.#options.onStreamClosed();
@@ -167,5 +189,20 @@ export class RealtimeActivityConnection {
   #clearReconnectTimer() {
     if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
     this.#reconnectTimer = null;
+  }
+
+  #detachConnection() {
+    this.#isClosing = true;
+    this.#listenGeneration += 1;
+    this.#listenerReady = false;
+    this.#clearReconnectTimer();
+
+    const mailbox = this.#commandMailbox;
+    this.#commandMailbox = null;
+    if (mailbox) Effect.runSync(mailbox.shutdown);
+
+    const fiber = this.#listenFiber;
+    this.#listenFiber = null;
+    return fiber;
   }
 }
