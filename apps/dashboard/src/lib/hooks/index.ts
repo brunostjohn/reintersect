@@ -19,6 +19,7 @@ export * from "./useNotificationRead.svelte";
 export * from "./useOfflineOrUnpaid.svelte";
 export * from "./useOrgPermissions.svelte";
 export * from "./usePermalinkHash.svelte";
+export * from "./usePostDraftAutosave.svelte";
 export * from "./usePostPresence.svelte";
 export * from "./usePostSubscription.svelte";
 export * from "./useQueryMultiToggleState.svelte";

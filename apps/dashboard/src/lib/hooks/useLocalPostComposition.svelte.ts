@@ -1,4 +1,5 @@
 import type { TiptapController } from "@reintersect/tiptap/svelte";
+import type { JSONContent } from "@tiptap/core";
 import type { PendingDocument } from "$lib/hooks/draftDebounce";
 import { createId } from "@paralleldrive/cuid2";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
@@ -146,8 +147,10 @@ class LocalPostCompositionState {
     this.#content.restoreContent(this.#persisted.current.content);
   }
 
-  #patch(changes: Partial<LocalPostComposition>): void {
-    this.#persisted.current = { ...this.#persisted.current, ...changes, updatedAt: Date.now() };
+  #patch(changes: Partial<LocalPostComposition>): LocalPostComposition {
+    const next = { ...this.#persisted.current, ...changes, updatedAt: Date.now() };
+    this.#persisted.current = next;
+    return next;
   }
 
   get id(): string {
@@ -162,13 +165,59 @@ class LocalPostCompositionState {
     this.#patch({ teamId });
   }
 
-  reset(): void {
-    this.#title.clear();
-    this.#content.clear();
+  captureSavePoint(title: JSONContent, content: JSONContent): LocalPostComposition {
     this.#debouncer.discard();
     this.#pendingTitle = null;
     this.#pendingContent = null;
-    this.#persisted.current = freshComposition();
+    return this.#patch({ title, content });
+  }
+
+  resetIfUnchanged(savePoint: LocalPostComposition): void {
+    if (this.#pendingTitle !== null || this.#pendingContent !== null) return;
+
+    const { current } = this.#persisted;
+    if (compositionSerializer.serialize(current) !== compositionSerializer.serialize(savePoint))
+      return;
+
+    this.reset();
+  }
+
+  discardIfUnchanged(savePoint: LocalPostComposition): void {
+    if (this.#pendingTitle !== null || this.#pendingContent !== null) return;
+
+    const { current } = this.#persisted;
+    if (compositionSerializer.serialize(current) !== compositionSerializer.serialize(savePoint))
+      return;
+
+    this.#discard();
+  }
+
+  restoreIfUnchanged(expected: LocalPostComposition, restored: LocalPostComposition): boolean {
+    if (this.#pendingTitle !== null || this.#pendingContent !== null) return false;
+
+    const { current } = this.#persisted;
+    if (compositionSerializer.serialize(current) !== compositionSerializer.serialize(expected))
+      return false;
+
+    this.#persisted.current = restored;
+    return true;
+  }
+
+  reset(): LocalPostComposition {
+    this.#title.clear();
+    this.#content.clear();
+    return this.rotate();
+  }
+
+  rotate(): LocalPostComposition {
+    return this.#discard();
+  }
+
+  #discard(): LocalPostComposition {
+    this.#debouncer.discard();
+    this.#pendingTitle = null;
+    this.#pendingContent = null;
+    return this.#patch({ ...freshComposition(), teamId: this.#persisted.current.teamId });
   }
 }
 

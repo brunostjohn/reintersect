@@ -95,7 +95,6 @@ export const createSimilarConversationsSearch = (options: SimilarConversationsSe
     },
     {
       debounce: SIMILAR_QUERY_DEBOUNCE_MS,
-      lazy: true,
     },
   );
 

@@ -19,6 +19,7 @@ export type ComposerEntrypoint =
   | "home_post_box"
   | "circle_post_box"
   | "circle_topbar"
+  | "saved_draft"
   | "sidebar"
   | "unknown";
 

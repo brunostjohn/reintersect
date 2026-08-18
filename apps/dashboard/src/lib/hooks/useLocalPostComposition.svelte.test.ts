@@ -149,7 +149,7 @@ describe("useLocalPostComposition", () => {
     expect(second.compositionId()).toBe(id);
   });
 
-  it("reset clears the editors and circle and rotates the id", () => {
+  it("reset clears the editors, rotates the id, and retains the circle preference", () => {
     const component = mountHarness();
     component.insertTitle("going");
     component.insertContent("away");
@@ -160,10 +160,93 @@ describe("useLocalPostComposition", () => {
 
     expect(component.titleText()).toBe("");
     expect(component.contentText()).toBe("");
-    expect(component.teamId()).toBeNull();
+    expect(component.teamId()).toBe("team3");
     expect(component.compositionId()).not.toBe(previousId);
     expect(storedComposition()?.title).toBeNull();
-    expect(storedComposition()?.teamId).toBeNull();
+    expect(storedComposition()?.teamId).toBe("team3");
+  });
+
+  it("clears a confirmed save point only when the local composition is unchanged", () => {
+    const component = mountHarness();
+    component.insertTitle("saved title");
+    component.insertContent("saved body");
+    const savePoint = component.captureSavePoint();
+
+    component.resetIfUnchanged(savePoint);
+
+    expect(component.titleText()).toBe("");
+    expect(component.contentText()).toBe("");
+    expect(component.compositionId()).not.toBe(savePoint.id);
+  });
+
+  it("returns a detached save point safe for mutation transport", () => {
+    const component = mountHarness();
+    component.insertTitle("saved title");
+    component.insertContent("saved body");
+
+    const savePoint = component.captureSavePoint();
+
+    expect(() => structuredClone(savePoint)).not.toThrow();
+  });
+
+  it("clears persisted composition after its editors are destroyed", async () => {
+    const component = mountHarness();
+    component.insertTitle("published title");
+    component.insertContent("published body");
+    const savePoint = component.captureSavePoint();
+
+    await unmount(component);
+    mounted.splice(mounted.indexOf(component), 1);
+    component.discardIfUnchanged(savePoint);
+
+    expect(storedComposition()?.title).toBeNull();
+    expect(storedComposition()?.content).toBeNull();
+    expect(storedComposition()?.id).not.toBe(savePoint.id);
+  });
+
+  it("retains edits made after a save point was captured", () => {
+    const component = mountHarness();
+    component.insertTitle("saved title");
+    const savePoint = component.captureSavePoint();
+
+    component.setTeamId("new-circle");
+    component.discardIfUnchanged(savePoint);
+
+    expect(component.titleText()).toBe("saved title");
+    expect(component.compositionId()).toBe(savePoint.id);
+    expect(component.teamId()).toBe("new-circle");
+  });
+
+  it("restores a submitted composition while its replacement remains untouched", async () => {
+    const first = mountHarness();
+    first.insertTitle("submitted title");
+    first.insertContent("submitted body");
+    const submitted = first.captureSavePoint();
+    const replacement = first.rotate();
+
+    await unmount(first);
+    mounted.splice(mounted.indexOf(first), 1);
+    expect(first.restoreIfUnchanged(replacement, submitted)).toBe(true);
+
+    const restored = mountHarness();
+    expect(restored.titleText()).toBe("submitted title");
+    expect(restored.contentText()).toBe("submitted body");
+  });
+
+  it("does not restore a submission over newer composer work", async () => {
+    const submittedComposer = mountHarness();
+    submittedComposer.insertTitle("submitted title");
+    const submitted = submittedComposer.captureSavePoint();
+    const replacement = submittedComposer.rotate();
+
+    await unmount(submittedComposer);
+    mounted.splice(mounted.indexOf(submittedComposer), 1);
+
+    const nextComposer = mountHarness();
+    nextComposer.insertTitle("new work");
+
+    expect(nextComposer.restoreIfUnchanged(replacement, submitted)).toBe(false);
+    expect(nextComposer.titleText()).toBe("new work");
   });
 
   it("keeps compositions independent across identity scopes", async () => {

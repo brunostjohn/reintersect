@@ -24,4 +24,28 @@ describe("composerState", () => {
       $set_once: { used_any_shortcut: expect.any(Date) },
     });
   });
+
+  it("opens a saved draft directly from the closed state", () => {
+    composerState.openSavedDraft("draft-1");
+
+    expect(composerState.open).toBe(true);
+    expect(composerState.source).toEqual({ type: "draft", draftId: "draft-1" });
+    expect(composerState.takePendingSavedDraftId()).toBeNull();
+
+    composerState.open = false;
+    composerState.finishWorkingSession();
+    expect(composerState.source).toEqual({ type: "working" });
+  });
+
+  it("queues a saved draft open while a session is active", () => {
+    composerState.openFrom({ entrypoint: "sidebar" });
+    expect(composerState.source).toEqual({ type: "working" });
+
+    composerState.openSavedDraft("draft-2");
+
+    expect(composerState.open).toBe(false);
+    expect(composerState.source).toEqual({ type: "working" });
+    expect(composerState.takePendingSavedDraftId()).toBe("draft-2");
+    expect(composerState.takePendingSavedDraftId()).toBeNull();
+  });
 });

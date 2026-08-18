@@ -21,9 +21,25 @@ snapshot is written once when the timer fires. Pending input flushes on id/ident
 destroy — ProseMirror documents are plain immutable data, so the held reference serializes
 correctly even when the owning editor was destroyed first, which keeps virtualized thread replies
 and teardown-prone flows lossless. Circle selection in the composition persists immediately;
-`reset()` discards pending edits. Restores go through `controller.restoreContent(content)`, which
-does not emit an update event and therefore cannot feed a capture callback its own restored
-value.
+`reset()` discards pending edits, clears the editors, rotates the working id, and retains the
+circle as a local preference — Save draft, Discard, and a successful publish all route through it.
+Restores go through `controller.restoreContent(content)`, which does not emit an update event and
+therefore cannot feed a capture callback its own restored value.
+
+## Composer lifecycle
+
+`Composer.svelte` is a thin dialog shell that routes every close request (X, Esc, backdrop,
+`Alt+N`, programmatic `composerState.open = false`) through the active session's
+`handleCloseRequest()`. `LocalComposerSession` owns the implicit working post: meaningless work
+(blank or circle-only) closes silently, while meaningful work opens the three-way Save draft /
+Discard / Keep editing prompt (gated by `POST_DRAFTS_ENABLED` in
+`$lib/components/composer/drafts.ts` until the drafts page ships). Save promotes the composition
+under its stable working id via `postDraft.promote` and closes only after authoritative success.
+`SavedDraftSession` opens one immutable server draft id via `composerState.openSavedDraft(id)`:
+it gates rendering on `postDrafts.byId`, seeds the keyed editors exactly once, autosaves complete
+snapshots 750 ms after the last change (`usePostDraftAutosave`), flushes or idempotently deletes
+on close, and publishes by consuming its `draftId` in `post.create` after entering a terminal
+state. Opening a saved draft never touches the local working aggregate.
 
 ## Storage format
 
