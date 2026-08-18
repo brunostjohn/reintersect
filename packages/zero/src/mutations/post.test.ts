@@ -17,7 +17,7 @@ import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
-import { postClientMutators } from "#mutations/index";
+import { postClientMutators, postDraftClientMutators } from "#mutations/index";
 
 describe("[zero.client] post.subscribeComments", () => {
   it.effect(
@@ -225,6 +225,78 @@ describe("[zero.client] post.create", () => {
         expect(createdPost.content).toEqual(content);
         expect(createdPost.authorId).toBe(BRUNO_MEMBER_ID);
         expect(createdPost.teamId).toBe(ALL_HANDS_TEAM_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should optimistically consume an owned draft and ignore foreign draft ids",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const textDoc = (text: string) => ({
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+        });
+        const brunoDraftId = createId();
+        const austinDraftId = createId();
+
+        yield* runMutator(postDraftClientMutators.promote, {
+          args: {
+            id: brunoDraftId,
+            title: textDoc("brunos draft"),
+            content: textDoc("body"),
+            teamId: null,
+            updatedAt: 1,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+        yield* runMutator(postDraftClientMutators.promote, {
+          args: {
+            id: austinDraftId,
+            title: textDoc("austins draft"),
+            content: textDoc("body"),
+            teamId: null,
+            updatedAt: 1,
+          },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        });
+
+        const createWithDraft = (draftId: string) => {
+          const createdAt = Date.now();
+
+          return runMutator(postClientMutators.create, {
+            args: {
+              id: createId(),
+              title: textDoc("published title"),
+              content: textDoc("published body"),
+              teamSlug: "all-hands",
+              draftId,
+              createdAt,
+              eventId: createUlid(createdAt),
+            },
+            ctx: {
+              memberId: BRUNO_MEMBER_ID,
+              orgId: REINTERSECT_ORG_ID,
+              userId: BRUNO_USER_ID,
+            },
+          }).pipe(Effect.exit);
+        };
+
+        expect(yield* createWithDraft(brunoDraftId)).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* db.postDraft.findFirst({ where: { id: brunoDraftId } })).toBeNull();
+
+        expect(yield* createWithDraft(austinDraftId)).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* db.postDraft.findFirst({ where: { id: austinDraftId } })).not.toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

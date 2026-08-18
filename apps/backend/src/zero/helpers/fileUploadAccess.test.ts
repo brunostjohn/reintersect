@@ -8,8 +8,13 @@ import {
 } from "@reintersect/database";
 import { NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
 import { Cause, Effect, Exit, Option } from "effect";
-import { createAllDbsLayer, createFileUpload, testPostId } from "#__test__/index";
-import { hasAccessToFile } from "#utils/fileUploadAccess";
+import {
+  createAllDbsLayer,
+  createFileUpload,
+  testPostId,
+  validParagraphContent,
+} from "#__test__/index";
+import { assertFileLocationAccess, hasAccessToFile } from "#utils/fileUploadAccess";
 
 const failureOf = (exit: Exit.Exit<unknown, Error>) =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.failureOption(exit.cause)) : undefined;
@@ -249,6 +254,46 @@ describe("hasAccessToFile", () => {
         }).pipe(Effect.exit);
 
         expect(result).toStrictEqual(Exit.succeed(true));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "allows only the owner to access a draft file and rejects live access",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const draftId = createId();
+        yield* db.postDraft.create({
+          data: {
+            id: draftId,
+            memberId: BRUNO_MEMBER_ID,
+            title: validParagraphContent,
+            content: validParagraphContent,
+          },
+        });
+        const file = yield* createFileUpload({
+          uploadLocation: "PostDraft",
+          locationId: draftId,
+        });
+
+        const owner = yield* hasAccessToFile({
+          fileId: file.id,
+          memberId: BRUNO_MEMBER_ID,
+        }).pipe(Effect.exit);
+        const foreign = yield* hasAccessToFile({
+          fileId: file.id,
+          memberId: FABIA_MEMBER_ID,
+        }).pipe(Effect.exit);
+        const live = yield* assertFileLocationAccess({
+          file,
+          policy: { kind: "live" },
+        }).pipe(Effect.exit);
+
+        expect(owner).toStrictEqual(Exit.succeed(true));
+        expect(failureOf(foreign)).toBeInstanceOf(NotFoundError);
+        expect(failureOf(live)).toBeInstanceOf(NotFoundError);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

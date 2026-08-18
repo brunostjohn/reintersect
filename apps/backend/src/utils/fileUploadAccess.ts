@@ -117,6 +117,32 @@ const hasAccessToComment = Effect.fn("files.hasAccessToComment")(function* ({
   return yield* hasAccessToPost({ id: comment.postId, policy });
 });
 
+const hasAccessToPostDraft = Effect.fn("files.hasAccessToPostDraft")(function* ({
+  id,
+  policy,
+}: LocationAccessOptions) {
+  if (policy.kind === "live") {
+    return yield* new NotFoundError({ message: "File not found" });
+  }
+
+  const db = yield* PrismaService;
+
+  yield* db.postDraft
+    .findFirst({
+      where: { id, memberId: policy.memberId },
+    })
+    .pipe(
+      Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
+      Effect.mapError(() => new GenericError({ message: "Internal server error" })),
+      Effect.filterOrFail(
+        (draft) => !!draft,
+        () => new NotFoundError({ message: "File not found, or you don't have access to it" }),
+      ),
+    );
+
+  return true;
+});
+
 export const assertFileLocationAccess = Effect.fn("files.assertFileLocationAccess")(function* ({
   file,
   policy,
@@ -135,6 +161,7 @@ export const assertFileLocationAccess = Effect.fn("files.assertFileLocationAcces
   return yield* Match.value(uploadLocation).pipe(
     Match.when("Message", () => hasAccessToMessage({ id: locationId, policy })),
     Match.when("Post", () => hasAccessToPost({ id: locationId, policy })),
+    Match.when("PostDraft", () => hasAccessToPostDraft({ id: locationId, policy })),
     Match.when("Comment", () => hasAccessToComment({ id: locationId, policy })),
     Match.exhaustive,
   );

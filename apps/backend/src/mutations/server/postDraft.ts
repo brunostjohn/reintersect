@@ -9,6 +9,7 @@ import { postDraftClientMutators } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { requireAccessibleTeamIfSelected, requireActiveMember } from "#zero/helpers/access";
+import { associateAddedUploads, deleteAssociatedUploads } from "#zero/helpers/files";
 
 const PostDraftSnapshotArgsSchema = Schema.Struct({
   id: Cuid2Schema,
@@ -56,6 +57,13 @@ export const postDraftServerMutators = {
         args: { id, title, content, teamId, updatedAt: now },
         ctx,
       });
+
+      yield* associateAddedUploads({
+        memberId: ctx.memberId,
+        location: "PostDraft",
+        locationId: id,
+        content,
+      });
     }),
   ),
   save: defineServerEffectMutator(
@@ -70,14 +78,32 @@ export const postDraftServerMutators = {
         args: { id, title, content, teamId, updatedAt: now },
         ctx,
       });
+
+      yield* associateAddedUploads({
+        memberId: ctx.memberId,
+        location: "PostDraft",
+        locationId: id,
+        content,
+      });
     }),
   ),
   delete: defineServerEffectMutator(
     Schema.Struct({ id: Cuid2Schema }),
     Effect.fn("postDraft.delete.server")(function* ({ args: { id }, ctx }) {
+      const tx = yield* TransactionService;
+
       yield* requireActiveMember(ctx);
 
+      const owned = yield* tx
+        .run(builder.postDraft.where("id", "=", id).where("memberId", "=", ctx.memberId).one())
+        .pipe(Effect.map(Option.fromNullable));
+
       yield* postDraftClientMutators.delete.effect({ args: { id }, ctx });
+
+      yield* Option.match(owned, {
+        onNone: () => Effect.void,
+        onSome: (draft) => deleteAssociatedUploads("PostDraft", draft.id),
+      });
     }),
   ),
 };

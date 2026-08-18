@@ -4,7 +4,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
 import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { builder } from "@reintersect/zero";
-import { Array, Effect, Match, pipe } from "effect";
+import { Array, Effect, HashSet, Match, pipe } from "effect";
 
 const extractUploadIds = (content: JSONContent) =>
   getMatchingNodes(content, ["file", "image"])
@@ -112,6 +112,96 @@ export const associateUploads = Effect.fn("utils.associateUploads")(function* (
   yield* validateAndAssociateUploadIds(memberId, location, locationId, extractUploadIds(content));
 });
 
+interface AssociateAddedUploadsOptions {
+  memberId: string;
+  location: UploadLocation;
+  locationId: string;
+  content: JSONContent;
+}
+
+export const associateAddedUploads = Effect.fn("utils.associateAddedUploads")(function* ({
+  memberId,
+  location,
+  locationId,
+  content,
+}: AssociateAddedUploadsOptions) {
+  const referencedIds = HashSet.fromIterable(extractUploadIds(content));
+  const currentUploads = yield* queryUploadedFiles(location, locationId);
+  const currentIds = pipe(
+    currentUploads,
+    Array.map(({ id }) => id),
+    HashSet.fromIterable,
+  );
+  const addedIds = pipe(referencedIds, HashSet.difference(currentIds), HashSet.toValues);
+
+  yield* validateAndAssociateUploadIds(memberId, location, locationId, addedIds);
+});
+
+interface PublishDraftUploadsOptions {
+  memberId: string;
+  draftId: string;
+  postId: string;
+  content: JSONContent;
+}
+
+const transferReferencedDraftUploadsToPost = Effect.fn(
+  "utils.transferReferencedDraftUploadsToPost",
+)(function* ({ memberId, draftId, postId, content }: PublishDraftUploadsOptions) {
+  const tx = yield* TransactionService;
+
+  const referencedIds = pipe(extractUploadIds(content), HashSet.fromIterable, HashSet.toValues);
+  if (referencedIds.length === 0) return;
+
+  yield* Effect.annotateCurrentSpan({ uploads: referencedIds });
+
+  const uploads = yield* tx.run(builder.fileUpload.where("id", "IN", referencedIds));
+
+  if (uploads.length !== referencedIds.length) {
+    return yield* new BadRequestError({ message: "File uploads not found" });
+  }
+
+  yield* pipe(
+    uploads,
+    Array.map((upload) =>
+      Match.value(upload).pipe(
+        Match.when(
+          ({ memberId: mid }) => mid !== memberId,
+          () =>
+            Effect.fail(new NotAllowedError({ message: "Upload does not belong to this member" })),
+        ),
+        Match.when(
+          ({ uploadLocation, locationId }) =>
+            !(
+              (uploadLocation === null && locationId === null) ||
+              (uploadLocation === "PostDraft" && locationId === draftId)
+            ),
+          () =>
+            Effect.fail(
+              new NotAllowedError({
+                message: "Upload is already associated with another location",
+              }),
+            ),
+        ),
+        Match.when(
+          ({ status }) => status !== "Uploaded",
+          () =>
+            Effect.fail(new BadRequestError({ message: "Upload has not completed successfully" })),
+        ),
+        Match.orElse(() => Effect.void),
+      ),
+    ),
+    Effect.all,
+  );
+
+  yield* pipe(
+    referencedIds,
+    Array.map((id) =>
+      tx.mutate.fileUpload.update({ id, uploadLocation: "Post", locationId: postId }),
+    ),
+    Effect.all,
+  );
+});
+
 export const reassociateUploads = Effect.fn("utils.reassociateUploads")(function* (
   memberId: string,
   location: UploadLocation,
@@ -140,4 +230,11 @@ export const deleteAssociatedUploads = Effect.fn("utils.deleteAssociatedUploads"
   yield* Effect.log(location, locationId, "Deleting associated uploads");
   const uploads = yield* queryUploadedFiles(location, locationId);
   yield* markFilesForDeletion(uploads);
+});
+
+export const publishDraftUploads = Effect.fn("utils.publishDraftUploads")(function* (
+  options: PublishDraftUploadsOptions,
+) {
+  yield* transferReferencedDraftUploadsToPost(options);
+  yield* deleteAssociatedUploads("PostDraft", options.draftId);
 });

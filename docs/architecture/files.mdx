@@ -33,7 +33,9 @@ Links are shareable across the workspace: `POST /files/link/:shareId/resolve` au
 | `apollo` | Public/CDN-style object URLs. |
 | `aphrodite` | Private signed S3-compatible URLs. |
 
-`hasAccessToFile` in `apps/backend/src/utils/fileUploadAccess.ts` supports files attached to `Message`, `Post`, and `Comment`. A member can also access their own unassociated uploads before attachment.
+`hasAccessToFile` in `apps/backend/src/utils/fileUploadAccess.ts` supports files attached to `Message`, `Post`, `PostDraft`, and `Comment`. A member can also access their own unassociated uploads before attachment. `PostDraft` files are owner-only and are never exposed through the customer API.
+
+Draft attachments follow the draft's lifecycle: authoritative draft saves associate newly referenced uploads with `PostDraft/<draftId>` (`associateAddedUploads`) and never release a file on autosave, so Undo can reinsert it. Publishing with a `draftId` calls `publishDraftUploads`, which moves referenced files to `Post/<postId>` when they are unassociated or owned by that exact draft and marks the draft's leftovers for deletion in the same authoritative transaction. Explicit draft deletion also marks the draft's files for deletion; physical removal stays with the existing file-cleanup worker.
 
 ## Environment variables
 

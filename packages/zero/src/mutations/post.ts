@@ -1,5 +1,5 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { UlidSchema } from "@reintersect/effect/schema";
+import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -10,6 +10,7 @@ import {
   findLockedOwnedPostByTeamSlug,
 } from "#mutations/lockedEntities";
 import { adjustLockedTeamCounters, assertPostOwnership } from "#mutations/post.utils";
+import { postDraftClientMutators } from "#mutations/postDraft";
 
 export const postClientMutators = {
   subscribeComments: defineEffectMutator(
@@ -70,9 +71,10 @@ export const postClientMutators = {
       id: Schema.String,
       createdAt: Schema.Int,
       eventId: UlidSchema,
+      draftId: Schema.optional(Cuid2Schema),
     }),
     Effect.fn("post.create.client")(function* ({
-      args: { title, content, teamSlug, id, createdAt, eventId },
+      args: { title, content, teamSlug, id, createdAt, eventId, draftId },
       ctx,
     }) {
       const tx = yield* TransactionService;
@@ -103,6 +105,12 @@ export const postClientMutators = {
       });
 
       yield* adjustLockedTeamCounters({ teamId: team.id, postDelta: 1, eventDelta: 1 });
+
+      yield* Option.match(Option.fromNullable(draftId), {
+        onNone: () => Effect.void,
+        onSome: (consumedDraftId) =>
+          postDraftClientMutators.delete.effect({ args: { id: consumedDraftId }, ctx }),
+      });
     }),
   ),
   delete: defineEffectMutator(

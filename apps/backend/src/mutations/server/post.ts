@@ -19,7 +19,12 @@ import { schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
 import { clampEventArgs } from "#mutations/server/createdAt";
 import { defineServerEffectMutator } from "#zero/effect/server";
-import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
+import {
+  associateUploads,
+  deleteAssociatedUploads,
+  publishDraftUploads,
+  reassociateUploads,
+} from "#zero/helpers/files";
 
 export const postServerMutators = {
   subscribeComments: defineServerEffectMutator(
@@ -40,9 +45,10 @@ export const postServerMutators = {
       id: Schema.String,
       createdAt: Schema.Int,
       eventId: UlidSchema,
+      draftId: Schema.optional(Cuid2Schema),
     }),
     Effect.fn("post.create.server")(function* ({
-      args: { title, content, teamSlug, id, createdAt: rawCreatedAt, eventId: rawEventId },
+      args: { title, content, teamSlug, id, createdAt: rawCreatedAt, eventId: rawEventId, draftId },
       ctx: { memberId, userId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -66,8 +72,21 @@ export const postServerMutators = {
         createdAt: rawCreatedAt,
       });
 
+      const consumedDraft = yield* Option.match(Option.fromNullable(draftId), {
+        onNone: () => Effect.succeed(Option.none<{ id: string }>()),
+        onSome: (ownedDraftId) =>
+          tx
+            .run(
+              builder.postDraft
+                .where("id", "=", ownedDraftId)
+                .where("memberId", "=", memberId)
+                .one(),
+            )
+            .pipe(Effect.map(Option.fromNullable)),
+      });
+
       yield* postClientMutators.create.effect({
-        args: { title, content, teamSlug, id, createdAt, eventId },
+        args: { title, content, teamSlug, id, createdAt, eventId, draftId },
         ctx: { memberId, userId, orgId },
       });
 
@@ -95,7 +114,11 @@ export const postServerMutators = {
         receiveNotifications: true,
       });
 
-      yield* associateUploads(memberId, "Post", id, content);
+      yield* Option.match(consumedDraft, {
+        onNone: () => associateUploads(memberId, "Post", id, content),
+        onSome: (draft) =>
+          publishDraftUploads({ memberId, draftId: draft.id, postId: id, content }),
+      });
 
       const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: team.id });
       const mentionedMemberIds = getMentionNotificationRecipientIds(content);

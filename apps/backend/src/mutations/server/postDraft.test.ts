@@ -14,6 +14,7 @@ import { AlreadyExistsException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import {
+  createFileUpload,
   createServerTestLayer,
   expectParseError,
   MockConfigProvider,
@@ -241,6 +242,139 @@ describe("[zero.server] postDraft.promote", () => {
         }).pipe(Effect.exit);
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+const docWithFile = (text: string, uploadId: string) => ({
+  type: "doc",
+  content: [
+    { type: "paragraph", content: [{ type: "text", text }] },
+    { type: "file", attrs: { id: uploadId } },
+  ],
+});
+
+describe("[zero.server] postDraft attachments", () => {
+  it.effect(
+    "should associate referenced uploads with the draft on promote",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+        const upload = yield* createFileUpload();
+
+        const mutatorResult = yield* runMutator(postDraftServerMutators.promote, {
+          args: { ...snapshot(id, "with file"), content: docWithFile("with file", upload.id) },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const associated = yield* db.fileUpload
+          .findFirst({ where: { id: upload.id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        expect(associated.uploadLocation).toBe("PostDraft");
+        expect(associated.locationId).toBe(id);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should keep a removed upload owned by the draft while associating added ones",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+        const first = yield* createFileUpload();
+        const second = yield* createFileUpload();
+
+        yield* runMutator(postDraftServerMutators.promote, {
+          args: { ...snapshot(id, "first"), content: docWithFile("first", first.id) },
+          ctx: BRUNO_CTX,
+        });
+
+        const saveResult = yield* runMutator(postDraftServerMutators.save, {
+          args: { ...snapshot(id, "second"), content: docWithFile("second", second.id) },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+        expect(saveResult).toStrictEqual(Exit.succeed(undefined));
+
+        const kept = yield* db.fileUpload
+          .findFirst({ where: { id: first.id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        expect(kept.uploadLocation).toBe("PostDraft");
+        expect(kept.locationId).toBe(id);
+        expect(kept.status).toBe("Uploaded");
+
+        const added = yield* db.fileUpload
+          .findFirst({ where: { id: second.id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        expect(added.uploadLocation).toBe("PostDraft");
+        expect(added.locationId).toBe(id);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should reject uploads owned by another member and keep the draft unwritten",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+        const foreign = yield* createFileUpload({ memberId: AUSTIN_MEMBER_ID });
+
+        const mutatorResult = yield* runMutator(postDraftServerMutators.promote, {
+          args: { ...snapshot(id, "stolen"), content: docWithFile("stolen", foreign.id) },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(mutatorResult)).toBe(true);
+
+        const draft = yield* db.postDraft.findFirst({ where: { id } });
+        expect(draft).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should mark owned uploads for deletion on delete and never foreign ones",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+        const upload = yield* createFileUpload();
+
+        yield* runMutator(postDraftServerMutators.promote, {
+          args: { ...snapshot(id, "doomed"), content: docWithFile("doomed", upload.id) },
+          ctx: BRUNO_CTX,
+        });
+
+        const foreignDelete = yield* runMutator(postDraftServerMutators.delete, {
+          args: { id },
+          ctx: AUSTIN_CTX,
+        }).pipe(Effect.exit);
+        expect(foreignDelete).toStrictEqual(Exit.succeed(undefined));
+
+        const untouched = yield* db.fileUpload
+          .findFirst({ where: { id: upload.id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        expect(untouched.status).toBe("Uploaded");
+
+        yield* runMutator(postDraftServerMutators.delete, { args: { id }, ctx: BRUNO_CTX });
+
+        const marked = yield* db.fileUpload
+          .findFirst({ where: { id: upload.id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        expect(marked.status).toBe("MarkedForDeletion");
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

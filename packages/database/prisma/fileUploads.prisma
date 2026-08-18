@@ -21,6 +21,7 @@ model FileUpload {
 
 enum UploadLocation {
   Post
+  PostDraft
   Comment
   Message
 }

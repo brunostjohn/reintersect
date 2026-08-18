@@ -114,4 +114,14 @@ describe("public file access", () => {
       expect(yield* canAccessFile(messageAsset, brunoPrincipal)).toBe(false);
     }).pipe(Effect.provide(TestLayer)),
   );
+
+  it.effect("rejects draft assets for public API principals", () =>
+    Effect.gen(function* () {
+      const draftAsset = fileRow(
+        yield* createFileUpload({ uploadLocation: "PostDraft", locationId: createId() }),
+      );
+
+      expect(yield* canAccessFile(draftAsset, brunoPrincipal)).toBe(false);
+    }).pipe(Effect.provide(TestLayer)),
+  );
 });
