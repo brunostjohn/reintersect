@@ -60,6 +60,7 @@ export interface ComposerCircle {
 
 export interface SimilarSearchOutcome {
   outcome: "failed" | "no_results" | "not_run" | "pending" | "results";
+  queryCount: number;
   resultCount: number;
 }
 

@@ -17,6 +17,7 @@ const mockSimilarConversation = ({
   id,
   author: { id: "author-1", name: "Test Author" },
   betterTitle: title,
+  _rankingScore: 1,
   circle: {
     emoji: "💬",
     id: "circle-1",
@@ -34,7 +35,7 @@ const fulfillSearch = async (page: Page, hits: Record<string, unknown>[]) => {
       body: JSON.stringify({
         estimatedTotalHits: hits.length,
         hits,
-        limit: 4,
+        limit: 3,
         offset: 0,
         processingTimeMs: 1,
       }),
@@ -44,16 +45,21 @@ const fulfillSearch = async (page: Page, hits: Record<string, unknown>[]) => {
 
 test.describe("Similar conversations in the composer", () => {
   let circle: TestCircle;
+  let otherCircle: TestCircle;
 
   test.beforeAll(async ({ workspaceActors }) => {
     circle = await createCircle({
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
+    otherCircle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
   });
 
   test.afterAll(async () => {
-    await circle.deleteCircle();
+    await Promise.all([circle.deleteCircle(), otherCircle.deleteCircle()]);
   });
 
   test.beforeEach(async ({ adminPage }) => {
@@ -63,6 +69,79 @@ test.describe("Similar conversations in the composer", () => {
         if (key.startsWith("drafts::")) localStorage.removeItem(key);
       }
     });
+  });
+
+  test("searches when the completed title loses focus and clears blank-state results", async ({
+    adminPage,
+  }) => {
+    const hit = mockSimilarConversation({
+      circleName: circle.name,
+      circleSlug: circle.slug,
+      id: "focus-triggered-conversation",
+      title: "Focus-triggered result",
+    });
+    const capturedRequest = {
+      resolve: (_body: { federation: { limit: number } }) => {},
+    };
+    const requestReceived = new Promise<{ federation: { limit: number } }>((resolve) => {
+      capturedRequest.resolve = resolve;
+    });
+    const scopedRequests: { queries: { filter?: string; q: string }[] }[] = [];
+    const scopedRequest = Promise.withResolvers<{ queries: { filter?: string; q: string }[] }>();
+    await adminPage.route("**/multi-search", async (route) => {
+      const request = route.request().postDataJSON() as {
+        federation: { limit: number };
+        queries: { filter?: string; q: string }[];
+      };
+      capturedRequest.resolve(request);
+      if (request.queries.some(({ filter }) => filter?.includes(otherCircle.id))) {
+        scopedRequests.push(request);
+        scopedRequest.resolve(request);
+      }
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          estimatedTotalHits: 1,
+          hits: [hit],
+          limit: 3,
+          offset: 0,
+          processingTimeMs: 1,
+        }),
+      });
+    });
+
+    await adminPage.getByTestId("circleComposerButton").click();
+    const title = adminPage.getByTestId("titleEditor").getByRole("textbox");
+    await title.fill("Planning focus triggered search");
+    await adminPage.getByRole("button", { name: "Select conversation circle" }).click();
+
+    await expect(requestReceived).resolves.toMatchObject({ federation: { limit: 3 } });
+    await adminPage.keyboard.press("Escape");
+    const result = adminPage.getByRole("link", { name: /Focus-triggered result/ });
+    await expect(result).toBeVisible();
+
+    const suggestions = adminPage.getByTestId("similarConversations");
+    await expect(suggestions).toBeVisible();
+
+    const content = adminPage.getByTestId("contentEditor").getByRole("textbox");
+    await content.fill("with a revised body before changing circles");
+    await adminPage.getByRole("button", { name: "Select conversation circle" }).click();
+    await adminPage.getByRole("option").filter({ hasText: otherCircle.name }).click();
+
+    const revisedScopedRequest = await scopedRequest.promise;
+    expect(revisedScopedRequest.queries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          filter: `teamId = "${otherCircle.id}"`,
+          q: expect.stringContaining("revised body"),
+        }),
+      ]),
+    );
+    expect(scopedRequests).toHaveLength(1);
+
+    await title.fill("");
+    await content.fill("");
+    await expect(suggestions).toHaveCount(0);
   });
 
   test("keeps prior results visible when a refresh fails", async ({ adminPage }) => {
@@ -98,7 +177,7 @@ test.describe("Similar conversations in the composer", () => {
         body: JSON.stringify({
           estimatedTotalHits: 1,
           hits: [staleHit],
-          limit: 4,
+          limit: 3,
           offset: 0,
           processingTimeMs: 1,
         }),

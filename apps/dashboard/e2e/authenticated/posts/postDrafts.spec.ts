@@ -59,6 +59,7 @@ const fulfillSimilarSearch = async (page: Page, circle: TestCircle) => {
               slug: circle.slug,
             },
             titleWithoutMarkdown: "Related quarterly planning discussion",
+            _rankingScore: 1,
             _federation: { indexUid: "posts", queriesPosition: 0, weightedRankingScore: 1 },
           },
         ],
@@ -212,6 +213,9 @@ test.describe("Post drafts", () => {
     await fulfillSimilarSearch(adminPage, circle);
     await openComposer(adminPage);
     await typeDraft(adminPage, "Quarterly planning notes", "First pass at the roadmap.");
+    await expect(
+      adminPage.getByRole("link", { name: /Related quarterly planning discussion/ }),
+    ).toBeVisible();
     await adminPage.getByTestId("saveDraftButton").click();
     await expect(adminPage.getByRole("dialog")).not.toBeVisible();
     await awaitServerMutations(adminPage);

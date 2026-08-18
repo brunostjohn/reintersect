@@ -51,6 +51,7 @@ export const usePostComposerPublication = (options: PostComposerPublicationOptio
           circle_id: circle.id,
           outcome: searchOutcome.outcome,
           post_id: publication.postId,
+          query_count: searchOutcome.queryCount,
           result_count: searchOutcome.resultCount,
         });
         return;

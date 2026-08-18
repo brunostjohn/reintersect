@@ -2,15 +2,15 @@ import type { PostsSearchDocument } from "@reintersect/backend/meilisearch";
 import type { Hit, MultiSearchQueryWithFederation } from "meilisearch";
 import { Schema } from "effect";
 
-export const SIMILAR_CONVERSATIONS_LIMIT = 4;
-export const SIMILAR_RANKING_SCORE_THRESHOLD = 0.4;
+export const SIMILAR_CONVERSATIONS_LIMIT = 3;
+export const SIMILAR_RANKING_SCORE_THRESHOLD = 0.45;
 // Local runtimes search keyword-only (no embedders), where even a near-duplicate title scores
 // far below the hybrid threshold (~0.29 on seed data), so the deployed bar would make the
 // accordion unreachable in development.
 export const SIMILAR_LOCAL_RANKING_SCORE_THRESHOLD = 0.2;
 export const SIMILAR_SEMANTIC_RATIO = 0.85;
 export const CROSS_CIRCLE_WEIGHT = 0.8;
-export const SIMILAR_QUERY_DEBOUNCE_MS = 2000;
+export const SIMILAR_QUERY_DEBOUNCE_MS = 1000;
 
 const MIN_TITLE_WORDS = 3;
 const CONTENT_CHAR_LIMIT = 200;
@@ -29,9 +29,10 @@ const SEARCHED_ATTRIBUTES = [
 export type SimilarConversationHit = Pick<
   Hit<PostsSearchDocument>,
   "_federation" | "betterTitle" | "id" | "titleWithoutMarkdown"
-> & {
-  circle: Pick<PostsSearchDocument["circle"], "emoji" | "id" | "name" | "slug">;
-};
+> &
+  Required<Pick<Hit<PostsSearchDocument>, "_rankingScore">> & {
+    circle: Pick<PostsSearchDocument["circle"], "emoji" | "id" | "name" | "slug">;
+  };
 
 export const SimilarConversationHitSchema: Schema.Schema<SimilarConversationHit> = Schema.Struct({
   id: Schema.String,
@@ -43,6 +44,7 @@ export const SimilarConversationHitSchema: Schema.Schema<SimilarConversationHit>
     slug: Schema.String,
   }),
   titleWithoutMarkdown: Schema.String,
+  _rankingScore: Schema.Number,
   _federation: Schema.optional(
     Schema.Struct({
       indexUid: Schema.String,
@@ -82,6 +84,7 @@ export const buildSimilarConversationQueries = ({
     indexUid: "posts",
     q: queryText,
     attributesToSearchOn: [...SEARCHED_ATTRIBUTES],
+    showRankingScore: true,
     rankingScoreThreshold: localRuntime
       ? SIMILAR_LOCAL_RANKING_SCORE_THRESHOLD
       : SIMILAR_RANKING_SCORE_THRESHOLD,

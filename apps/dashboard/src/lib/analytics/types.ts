@@ -97,6 +97,7 @@ export interface FrontendAnalyticsEventProperties {
       post_id: string;
       post_circle_id: string;
       rank: number;
+      ranking_score: number;
       weighted_ranking_score?: number;
     }[];
   };
@@ -104,6 +105,7 @@ export interface FrontendAnalyticsEventProperties {
     circle_id?: string;
     outcome: "failed" | "no_results" | "not_run" | "pending" | "results";
     post_id: string;
+    query_count: number;
     result_count: number;
   };
   similar_conversation_opened: {
@@ -111,6 +113,7 @@ export interface FrontendAnalyticsEventProperties {
     post_id: string;
     post_circle_id: string;
     rank: number;
+    ranking_score: number;
     result_count: number;
     weighted_ranking_score?: number;
   };

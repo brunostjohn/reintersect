@@ -2,7 +2,7 @@ import type { TiptapController } from "@reintersect/tiptap/svelte";
 import type { AuthContext } from "$lib/components/authGuard/types";
 import { Array, Schema } from "effect";
 import { Meilisearch } from "meilisearch";
-import { resource } from "runed";
+import { Debounced, resource, watch } from "runed";
 import {
   buildSimilarConversationQueries,
   getSimilarQueryText,
@@ -30,15 +30,42 @@ interface SearchRequestIdentity {
 export const createSimilarConversationsSearch = (options: SimilarConversationsSearchOptions) => {
   const { title, content, teamId, enabled, auth } = options;
 
-  const titleText = title.derived((editor) => editor.state.doc.textContent);
-  const contentText = content.derived((editor) => editor.state.doc.textContent);
-  const queryText = $derived(
-    getSimilarQueryText({ title: titleText.current ?? "", content: contentText.current ?? "" }),
+  const titleDocument = title.derived((editor) => editor.state.doc);
+  const contentDocument = content.derived((editor) => editor.state.doc);
+  const currentDocuments = () => [titleDocument.current, contentDocument.current] as const;
+  const debouncedDocuments = new Debounced<ReturnType<typeof currentDocuments> | null>(
+    currentDocuments,
+    SIMILAR_QUERY_DEBOUNCE_MS,
   );
+  const queryText = $derived.by(() => {
+    const documents = debouncedDocuments.current;
+    if (!documents) return null;
+
+    const [currentTitleDocument, currentContentDocument] = documents;
+    return getSimilarQueryText({
+      title: currentTitleDocument?.textContent ?? "",
+      content: currentContentDocument?.textContent ?? "",
+    });
+  });
   let attemptedRequest = $state<SearchRequestIdentity | undefined>();
+  let queryCount = $state(0);
+
+  watch([() => titleDocument.current, () => contentDocument.current], () => {
+    if (title.isBlank && content.isBlank) debouncedDocuments.setImmediately(null);
+  });
+
+  watch(
+    () => title.isFocused,
+    (titleIsFocused, wasTitleFocused) => {
+      if (!titleIsFocused && wasTitleFocused && debouncedDocuments.pending)
+        void debouncedDocuments.updateImmediately();
+    },
+    { lazy: true },
+  );
 
   const search = resource(
     [
+      () => debouncedDocuments.current,
       () => queryText,
       () => auth.meilisearchToken,
       () => auth.userId,
@@ -47,23 +74,31 @@ export const createSimilarConversationsSearch = (options: SimilarConversationsSe
       enabled,
     ],
     async (
-      [query, meilisearchToken, userId, orgId, selectedTeamId, isEnabled],
+      [documents, query, meilisearchToken, userId, orgId, selectedTeamId, isEnabled],
       _,
       { signal, data },
     ) => {
       // Keep whatever is already loaded instead of fetching (or wiping) while disabled.
-      if (!isEnabled) return data ?? null;
-      if (!query) return null;
-      if (!meilisearchToken) return null;
-      if (!userId) return null;
-      if (!orgId) return null;
+      if (!isEnabled || debouncedDocuments.pending) return data ?? null;
+      if (!(documents && query && meilisearchToken && userId && orgId)) return null;
 
-      attemptedRequest = {
+      const request = {
         accessScope: meilisearchToken,
         orgId,
         query,
         teamId: selectedTeamId,
       };
+      if (
+        data?.accessScope === request.accessScope &&
+        data.orgId === request.orgId &&
+        data.query === request.query &&
+        data.teamId === request.teamId
+      ) {
+        return data;
+      }
+
+      queryCount += 1;
+      attemptedRequest = request;
 
       const meili = new Meilisearch({
         host: MEILISEARCH_URL,
@@ -92,9 +127,6 @@ export const createSimilarConversationsSearch = (options: SimilarConversationsSe
         query,
         teamId: selectedTeamId,
       };
-    },
-    {
-      debounce: SIMILAR_QUERY_DEBOUNCE_MS,
     },
   );
 
@@ -125,7 +157,9 @@ export const createSimilarConversationsSearch = (options: SimilarConversationsSe
     );
   });
   const outcome = $derived.by(() => {
-    if (!(enabled() && queryText)) return { outcome: "not_run", resultCount: 0 } as const;
+    if (!(enabled() && queryText)) {
+      return { outcome: "not_run", queryCount, resultCount: 0 } as const;
+    }
 
     const { current } = search;
     const currentMatchesRequest =
@@ -137,13 +171,14 @@ export const createSimilarConversationsSearch = (options: SimilarConversationsSe
     if (currentMatchesRequest) {
       return {
         outcome: current.hits.length > 0 ? "results" : "no_results",
+        queryCount,
         resultCount: current.hits.length,
       } as const;
     }
 
-    if (refreshFailed) return { outcome: "failed", resultCount: 0 } as const;
+    if (refreshFailed) return { outcome: "failed", queryCount, resultCount: 0 } as const;
 
-    return { outcome: "pending", resultCount: 0 } as const;
+    return { outcome: "pending", queryCount, resultCount: 0 } as const;
   });
 
   return {

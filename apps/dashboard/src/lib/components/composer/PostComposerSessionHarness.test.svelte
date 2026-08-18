@@ -18,7 +18,7 @@
     content: contentEditor,
     persistence,
     selectedCircle: () => ({ id: "circle-id", slug: "circle-slug" }),
-    similarSearchOutcome: () => ({ outcome: "not_run", resultCount: 0 }),
+    similarSearchOutcome: () => ({ outcome: "not_run", queryCount: 0, resultCount: 0 }),
     focusCircleSelector: () => undefined,
     finalizeClose,
   });
