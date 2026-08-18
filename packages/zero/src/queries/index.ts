@@ -8,6 +8,7 @@ import { mySearches } from "#queries/mySearches";
 import { notificationQueries } from "#queries/notifications";
 import { orgQueries } from "#queries/orgs";
 import { personQueries } from "#queries/people";
+import { postDraftQueries } from "#queries/postDrafts";
 import { postQueries } from "#queries/posts";
 import { repliesQueries } from "#queries/replies";
 
@@ -16,6 +17,7 @@ export const queries = defineQueries({
   circles: circleQueries,
   orgs: orgQueries,
   people: personQueries,
+  postDrafts: postDraftQueries,
   posts: postQueries,
   searches: mySearches,
   notifications: notificationQueries,

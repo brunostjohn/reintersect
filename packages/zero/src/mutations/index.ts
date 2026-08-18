@@ -18,6 +18,7 @@ import { messageReactionClientMutators } from "#mutations/messageReaction";
 import { notificationsClientMutators } from "#mutations/notifications";
 import { orgClientMutators } from "#mutations/org";
 import { postClientMutators } from "#mutations/post";
+import { postDraftClientMutators } from "#mutations/postDraft";
 import { postReactionClientMutators } from "#mutations/postReaction";
 import { searchesClientMutators } from "#mutations/searches";
 import {
@@ -43,6 +44,7 @@ const __clientMutators = {
   notifications: notificationsClientMutators,
   org: orgClientMutators,
   post: postClientMutators,
+  postDraft: postDraftClientMutators,
   postReaction: postReactionClientMutators,
   searches: searchesClientMutators,
   team: teamClientMutators,
@@ -68,6 +70,7 @@ export {
   notificationsClientMutators,
   orgClientMutators,
   postClientMutators,
+  postDraftClientMutators,
   postReactionClientMutators,
   searchesClientMutators,
   TEAM_DESCRIPTION_MAX_LENGTH,

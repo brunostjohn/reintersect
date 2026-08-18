@@ -128,6 +128,7 @@ model Member {
   memberAgentConversations                MemberAgentConversation[]
   memberAgentConversationSystemCoreMemory MemberAgentConversationSystemCoreMemory?
   sharedMemberToMemberAgentConversations  SharedMemberToMemberAgentConversation[]
+  postDrafts                              PostDraft[]
 
   @@index([organizationId, deactivated, createdAt(sort: Desc)])
   @@index([userId, deactivated])

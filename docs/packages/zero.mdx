@@ -29,7 +29,7 @@ The root entrypoint also carries the `declare module "@reintersect/database/zero
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`circles`, `developer`, `orgs`, `people`, `posts`, `replies`, `searches`, `notifications`) |
+| `src/queries/` | `defineQueries` registry (`circles`, `developer`, `notifications`, `orgs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`) |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |

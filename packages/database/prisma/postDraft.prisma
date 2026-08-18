@@ -1,0 +1,15 @@
+model PostDraft {
+  id        String   @id
+  memberId  String
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  teamId    String?
+  team      Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  /// [TiptapDocument]
+  title     Json
+  /// [TiptapDocument]
+  content   Json
+  updatedAt DateTime @updatedAt
+
+  @@index([memberId, updatedAt(sort: Desc)])
+  @@index([teamId])
+}
