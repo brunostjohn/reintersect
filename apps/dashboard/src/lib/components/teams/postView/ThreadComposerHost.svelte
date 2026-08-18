@@ -19,7 +19,7 @@
     useZero,
     useZeroQuery,
   } from "$lib/components/zero";
-  import { useTyping } from "$lib/hooks";
+  import { useLocalEditorDraft, useTyping } from "$lib/hooks";
   import { standardErrorHandler, testIdProps } from "$lib/utils";
 
   const SEND_PIN_WINDOW_MS = 2000;
@@ -56,6 +56,7 @@
       if (tiptap.isFocused) typing.startTyping();
     },
   });
+  useLocalEditorDraft({ scope: "reply", id: () => rootReplyId, controller: tiptap });
   const readyToSend = tiptap.derived((editor) => getDocStatus(editor.state.doc).ready);
 
   let focusWithinHost = $state(false);

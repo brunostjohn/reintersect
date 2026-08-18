@@ -1,0 +1,182 @@
+import type { TiptapController } from "@reintersect/tiptap/svelte";
+import type { PendingDocument } from "$lib/hooks/draftDebounce";
+import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
+import { Duration, Option, pipe, Schema } from "effect";
+import { PersistedState, watch } from "runed";
+import { onDestroy } from "svelte";
+import { useAuthContext } from "$lib/components/authGuard/context";
+import { DraftDebouncer } from "$lib/hooks/draftDebounce";
+
+export type LocalEditorDraftScope = "reply" | "message";
+
+interface LocalEditorDraftOptions {
+  scope: LocalEditorDraftScope;
+  id: () => string;
+  controller: TiptapController;
+}
+
+interface DraftKeyParts {
+  orgId: string;
+  memberId: string;
+  id: string;
+}
+
+const PersistedEditorDraftSchema = Schema.Struct({
+  content: JsonContentSchema,
+  updatedAt: Schema.Number,
+});
+
+type PersistedEditorDraft = typeof PersistedEditorDraftSchema.Type;
+
+const LegacyEditorDraftSchema = JsonContentSchema.pipe(
+  Schema.filter((content) => content.type === "doc"),
+);
+
+const decodeEnvelope = Schema.decodeUnknownOption(Schema.parseJson(PersistedEditorDraftSchema));
+const decodeLegacyDocument = Schema.decodeUnknownOption(Schema.parseJson(LegacyEditorDraftSchema));
+
+const LOCAL_EDITOR_DRAFT_TTL = Duration.weeks(2);
+
+const LEGACY_SCOPE_SEGMENTS: Record<LocalEditorDraftScope, readonly string[]> = {
+  reply: ["postReply", "threadReply"],
+  message: ["dms"],
+};
+
+const EDITOR_DRAFT_KEY_KINDS: ReadonlySet<string> = new Set([
+  "reply",
+  "message",
+  ...Object.values(LEGACY_SCOPE_SEGMENTS).flat(),
+]);
+
+const draftKey = (segment: string, { orgId, memberId, id }: DraftKeyParts) =>
+  `drafts::${orgId}::${memberId}::${segment}::${id}`;
+
+const parseDraft = (raw: string): PersistedEditorDraft | null =>
+  pipe(
+    decodeEnvelope(raw),
+    Option.orElse(() =>
+      Option.map(decodeLegacyDocument(raw), (content) => ({ content, updatedAt: Date.now() })),
+    ),
+    Option.getOrNull,
+  );
+
+const draftSerializer = {
+  serialize: JSON.stringify,
+  deserialize: parseDraft,
+};
+
+const isEditorDraftKey = (key: string): boolean => {
+  if (!key.startsWith("drafts::")) return false;
+
+  const [, , , kind] = key.split("::");
+  return kind !== undefined && EDITOR_DRAFT_KEY_KINDS.has(kind);
+};
+
+export const sweepStaleLocalEditorDrafts = (): void => {
+  const staleBefore = Date.now() - Duration.toMillis(LOCAL_EDITOR_DRAFT_TTL);
+
+  for (const key of Object.keys(localStorage)) {
+    if (!isEditorDraftKey(key)) continue;
+    const raw = localStorage.getItem(key);
+    if (raw === null) continue;
+
+    const envelope = decodeEnvelope(raw);
+    if (Option.isSome(envelope)) {
+      if (envelope.value.updatedAt < staleBefore) localStorage.removeItem(key);
+      continue;
+    }
+
+    const legacy = decodeLegacyDocument(raw);
+    if (Option.isSome(legacy)) {
+      const stamped: PersistedEditorDraft = { content: legacy.value, updatedAt: Date.now() };
+      localStorage.setItem(key, JSON.stringify(stamped));
+      continue;
+    }
+
+    localStorage.removeItem(key);
+  }
+};
+
+export const scheduleStaleLocalEditorDraftSweep = (): (() => void) => {
+  if (typeof requestIdleCallback === "function") {
+    const handle = requestIdleCallback(() => sweepStaleLocalEditorDrafts(), { timeout: 10_000 });
+    return () => cancelIdleCallback(handle);
+  }
+
+  const handle = setTimeout(sweepStaleLocalEditorDrafts, 1000);
+  return () => clearTimeout(handle);
+};
+
+const migrateLegacyDraft = (scope: LocalEditorDraftScope, parts: DraftKeyParts): void => {
+  const key = draftKey(scope, parts);
+  if (localStorage.getItem(key) !== null) return;
+
+  for (const segment of LEGACY_SCOPE_SEGMENTS[scope]) {
+    const legacyKey = draftKey(segment, parts);
+    const raw = localStorage.getItem(legacyKey);
+    if (raw === null) continue;
+
+    const draft = parseDraft(raw);
+    localStorage.removeItem(legacyKey);
+    if (draft !== null) {
+      localStorage.setItem(key, JSON.stringify(draft));
+      return;
+    }
+  }
+};
+
+const openDraft = (
+  scope: LocalEditorDraftScope,
+  parts: DraftKeyParts,
+): PersistedState<PersistedEditorDraft | null> => {
+  migrateLegacyDraft(scope, parts);
+  return new PersistedState(draftKey(scope, parts), null, { serializer: draftSerializer, window });
+};
+
+class LocalEditorDraft {
+  #persisted: PersistedState<PersistedEditorDraft | null>;
+  #pendingDocument: PendingDocument | null = null;
+  #debouncer = new DraftDebouncer(() => {
+    if (this.#pendingDocument === null) return;
+
+    this.#persisted.current = {
+      content: this.#pendingDocument.toJSON(),
+      updatedAt: Date.now(),
+    };
+  });
+
+  constructor({ scope, id, controller }: LocalEditorDraftOptions) {
+    const auth = useAuthContext();
+    const keyParts = () => ({ orgId: auth.orgId, memberId: auth.memberId, id: id() });
+
+    this.#persisted = openDraft(scope, keyParts());
+    if (this.#persisted.current) {
+      controller.restoreContent(this.#persisted.current.content);
+    }
+
+    const capture = () => {
+      this.#pendingDocument = controller.editor.state.doc;
+      this.#debouncer.markChanged();
+    };
+    controller.editor.on("update", capture);
+    onDestroy(() => {
+      controller.editor.off("update", capture);
+      this.#debouncer.flushNow();
+    });
+
+    watch(
+      () => draftKey(scope, keyParts()),
+      (nextKey, previousKey) => {
+        if (nextKey === previousKey) return;
+
+        this.#debouncer.flushNow();
+        this.#persisted = openDraft(scope, keyParts());
+        controller.restoreContent(this.#persisted.current?.content ?? null);
+      },
+      { lazy: true },
+    );
+  }
+}
+
+export const useLocalEditorDraft = (options: LocalEditorDraftOptions): LocalEditorDraft =>
+  new LocalEditorDraft(options);

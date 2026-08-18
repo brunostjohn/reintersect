@@ -48,6 +48,7 @@
               "architecture/ai",
               "architecture/zero",
               "architecture/frontend",
+              "architecture/local-editor-drafts",
               "architecture/realtime",
               "architecture/rivet"
             ]

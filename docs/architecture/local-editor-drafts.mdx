@@ -1,0 +1,60 @@
+---
+title: "Local editor drafts"
+description: "Browser-storage persistence for the working post, replies, and DMs"
+---
+
+## Ownership
+
+`@reintersect/tiptap` owns editor mechanics only. All local draft persistence is dashboard-owned
+and lives in two hooks:
+
+- `useLocalEditorDraft` (`$lib/hooks`) persists one editor's content per reply or DM under a
+  reactive id. Scopes are the product terms `reply` (top-level and thread replies, whose ids never
+  collide) and `message` (DMs, keyed by recipient member id).
+- `useLocalPostComposition` (`$lib/hooks`) owns the implicit working post: one aggregate of stable
+  working id, title, content, selected circle, and last-edit timestamp.
+
+Both hooks read the auth context internally and scope storage keys to the active organization and
+member. Writes are debounced 500 ms (`DraftDebouncer`): each `editor.on("update")` stores only a
+reference to the immutable ProseMirror document, so nothing serializes per keystroke, and the
+snapshot is written once when the timer fires. Pending input flushes on id/identity switch and on
+destroy — ProseMirror documents are plain immutable data, so the held reference serializes
+correctly even when the owning editor was destroyed first, which keeps virtualized thread replies
+and teardown-prone flows lossless. Circle selection in the composition persists immediately;
+`reset()` discards pending edits. Restores go through `controller.restoreContent(content)`, which
+does not emit an update event and therefore cannot feed a capture callback its own restored
+value.
+
+## Storage format
+
+Reply and DM drafts are stored as `drafts::<orgId>::<memberId>::<scope>::<id>` with the envelope
+`{ content, updatedAt }`. The working post aggregate is stored as
+`drafts::<orgId>::<memberId>::composer::post` with
+`{ id, title, content, teamId, updatedAt }`. Values are validated with Effect Schema on read;
+unparseable values are treated as absent.
+
+## Expiry
+
+Reply and DM drafts accumulate one key per post, thread, and recipient, so
+`sweepStaleLocalEditorDrafts` runs once per app boot and removes drafts whose `updatedAt` is older
+than two weeks. `scheduleStaleLocalEditorDraftSweep` (called from the app layout) defers it to
+`requestIdleCallback` so it never competes with boot-time loading, with a ten-second idle timeout
+and a short-timer fallback where idle callbacks are unavailable. The working post aggregate
+carries `updatedAt` but is exempt from expiry.
+
+## Legacy migrations
+
+Two shipped storage formats migrate lazily. Both compatibility paths are owned by the post-drafts
+work and self-expire:
+
+- **Per-field composer keys** (`composer::title`, `composer::content`,
+  `composer::selectedCircleId`): merged once into the aggregate when the aggregate key is absent,
+  then removed.
+- **Reply and DM segments** (`postReply::<postId>`, `threadReply::<replyId>`,
+  `dms::<memberId>`), stored as raw timestamp-less Tiptap documents: migrated to the new segment
+  and envelope when their editor next opens. Never-reopened keys are stamped with a timestamp by
+  the boot sweep and age out under the two-week TTL.
+
+Both conversions are removed together by the final PR of the post-drafts stack (see
+`docs/post-drafts-fable-handoff.md`, part 5), roughly one month after this code reaches
+production; by then every legacy key has either migrated on open or expired.

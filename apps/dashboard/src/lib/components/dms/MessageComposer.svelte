@@ -6,12 +6,11 @@
   import { mutators } from "@reintersect/zero";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { onMount } from "svelte";
-  import { useAuthContext } from "$lib/components/authGuard/context";
   import BottomAccessories from "$lib/components/dms/BottomAccessories.svelte";
   import TopAccessories from "$lib/components/dms/TopAccessories.svelte";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import { useZero } from "$lib/components/zero";
-  import { useTyping } from "$lib/hooks";
+  import { useLocalEditorDraft, useTyping } from "$lib/hooks";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
 
@@ -27,7 +26,6 @@
 
   const { toMemberId, display }: Props = $props();
 
-  const auth = useAuthContext();
   const z = useZero();
   const typing = useTyping(() => ({ kind: "message", memberId: toMemberId }));
   const isPhone = new IsPhone();
@@ -67,11 +65,11 @@
     placeholder: "Type a message",
     disableDefaultExtensions: true,
     onSend: () => void handleSendMessage(),
-    saveKey: () => `${auth.orgId}::${auth.memberId}::dms::${toMemberId}`,
     onContentChangeSync: () => {
       if (tiptap.isFocused) typing.startTyping();
     },
   });
+  useLocalEditorDraft({ scope: "message", id: () => toMemberId, controller: tiptap });
   const readyToSend = tiptap.derived((editor) => getDocStatus(editor.state.doc).ready);
 
   const handleEditLastMessage = (event: KeyboardEvent) => {

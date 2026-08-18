@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { JSONContent } from "@tiptap/core";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import TiptapFocus from "./TiptapFocus.test.svelte";
@@ -14,7 +15,10 @@ vi.mock("@reintersect/ui", () => ({
 const mounted: Array<ReturnType<typeof mount>> = [];
 
 const mountFocusHarness = (
-  props: { saveKey?: string; autofocus?: boolean | "start" | "end" | "all" | number } = {},
+  props: {
+    autofocus?: boolean | "start" | "end" | "all" | number;
+    initialContent?: JSONContent;
+  } = {},
 ) => {
   const component = mount(TiptapFocus, { props, target: document.body });
   mounted.push(component);
@@ -136,7 +140,7 @@ describe("Tiptap controller", () => {
     expect(component.activeMountPoint()).toBe("replacement");
   });
 
-  it("tracks live config getters independently", async () => {
+  it("applies live scroll config without touching content", async () => {
     const component = mountFocusHarness();
     component.insertText("stay");
     const before = component.configReadCounts();
@@ -146,42 +150,26 @@ describe("Tiptap controller", () => {
     flushSync();
 
     expect(component.editorText()).toBe("stay");
-    expect(component.configReadCounts().saveKey).toBe(before.saveKey);
     expect(component.configReadCounts().scrollMargin).toBeGreaterThan(before.scrollMargin);
   });
 
-  it("loads the matching draft when the save key changes", async () => {
-    const component = mountFocusHarness({ saveKey: "first" });
-    component.insertText("first draft");
+  it("restores content without emitting a content change", () => {
+    const component = mountFocusHarness();
 
-    flushSync(() => component.switchSaveKey("second"));
-    await Promise.resolve();
-    flushSync();
+    component.restore({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "restored" }] }],
+    });
+
+    expect(component.editorText()).toBe("restored");
+    expect(component.contentChangeCount()).toBe(0);
+
+    component.insertText("!");
+    expect(component.contentChangeCount()).toBe(1);
+
+    component.restore(null);
     expect(component.editorText()).toBe("");
-
-    component.insertText("second draft");
-    flushSync(() => component.switchSaveKey("first"));
-    await Promise.resolve();
-    flushSync();
-
-    expect(component.editorText()).toBe("first draft");
-  });
-
-  it("restores a persisted draft for the same saveKey without emitting a content change", async () => {
-    const first = mountFocusHarness({ saveKey: "test::draft" });
-    first.insertText("draft text");
-    await unmount(first);
-    mounted.splice(mounted.indexOf(first), 1);
-
-    const second = mountFocusHarness({ saveKey: "test::draft" });
-
-    expect(second.editorText()).toBe("draft text");
-    // A restore emitting synchronously inside createTiptap() would crash consumers whose capture
-    // callbacks reference declarations below the createTiptap call (TDZ).
-    expect(second.contentChangeCount()).toBe(0);
-
-    second.insertText("!");
-    expect(second.contentChangeCount()).toBe(1);
+    expect(component.contentChangeCount()).toBe(1);
   });
 });
 
@@ -192,25 +180,27 @@ describe("Tiptap autofocus policy", () => {
     expect(component.editorAutofocusOption()).toBe(false);
   });
 
-  it("focuses the end of a restored draft on first attach when autofocus is true", async () => {
-    const first = mountFocusHarness({ saveKey: "autofocus::draft" });
-    first.insertText("draft text");
-    await unmount(first);
-    mounted.splice(mounted.indexOf(first), 1);
-
-    const second = mountFocusHarness({ saveKey: "autofocus::draft", autofocus: true });
+  it("focuses the end of restored content on first attach when autofocus is true", () => {
+    const second = mountFocusHarness({
+      autofocus: true,
+      initialContent: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "draft text" }] }],
+      },
+    });
 
     expect(second.editorText()).toBe("draft text");
     expect(second.selectionAtDocEnd()).toBe(true);
   });
 
-  it('applies "end" identically to the boolean form', async () => {
-    const first = mountFocusHarness({ saveKey: "autofocus::end" });
-    first.insertText("draft text");
-    await unmount(first);
-    mounted.splice(mounted.indexOf(first), 1);
-
-    const second = mountFocusHarness({ saveKey: "autofocus::end", autofocus: "end" });
+  it('applies "end" identically to the boolean form', () => {
+    const second = mountFocusHarness({
+      autofocus: "end",
+      initialContent: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "draft text" }] }],
+      },
+    });
 
     expect(second.selectionAtDocEnd()).toBe(true);
   });

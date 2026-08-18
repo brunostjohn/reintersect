@@ -20,7 +20,6 @@
   import { mutators, queries } from "@reintersect/zero";
   import { createHotkey, createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import removeMarkdown from "remove-markdown";
-  import { PersistedState } from "runed";
   import slugify from "slugify";
   import { onMount, tick, untrack } from "svelte";
   import { toast } from "svelte-sonner";
@@ -33,10 +32,12 @@
   import { createSimilarConversationsSearch } from "$lib/components/composer/similarConversationsSearch.svelte";
   import TeamSelector from "$lib/components/composer/TeamSelector.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { useLocalPostComposition } from "$lib/hooks";
   import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
   import { dev, testIdProps } from "$lib/utils";
 
   let hasOpenedComposer = $state(false);
+  let composerHasClosed = $state(false);
   let lastHandledOpen = false;
   let ignoreNextComposerClose = false;
   const isPhone = new IsPhone();
@@ -49,15 +50,13 @@
 
     if (composerState.resetOnNextOpen) {
       composerState.resetOnNextOpen = false;
-      titleEditor.clear();
-      contentEditor.clear();
-      selectedCircleId.current = null;
+      composition.reset();
     }
 
     const intentCircleId = composerState.takePendingCircleId();
     const composerIsBlank = titleEditor.isBlank && contentEditor.isBlank;
-    if (intentCircleId && composerIsBlank && selectedCircleId.current !== intentCircleId) {
-      selectedCircleId.current = intentCircleId;
+    if (intentCircleId && composerIsBlank && composition.teamId !== intentCircleId) {
+      composition.teamId = intentCircleId;
     }
 
     if (selectedCircle && !titleEditor.isBlank) {
@@ -88,14 +87,17 @@
     ignoreNextComposerClose = false;
   };
 
+  const resetPostedComposition = () => {
+    composerState.resetOnNextOpen = false;
+    composition.reset();
+    isPending = false;
+  };
+
   const handleClosed = () => {
+    composerHasClosed = true;
     if (!composerState.resetOnNextOpen) return;
 
-    composerState.resetOnNextOpen = false;
-    titleEditor.clear();
-    contentEditor.clear();
-    selectedCircleId.current = null;
-    isPending = false;
+    resetPostedComposition();
   };
 
   const handleOpenTransition = (nextOpen: boolean) => {
@@ -103,6 +105,7 @@
 
     lastHandledOpen = nextOpen;
     if (nextOpen) {
+      composerHasClosed = false;
       isPending = false;
       hasOpenedComposer = true;
       void handleInitTasks();
@@ -163,7 +166,6 @@
     type: "title",
     placeholder: "What is this conversation about?",
     disableDefaultExtensions: true,
-    saveKey: () => `${auth.orgId}::${auth.memberId}::composer::title`,
     onIgnoredEnter: () => contentEditor.focus(),
     onEscapeStart: () => teamSelectorRef?.focus(),
     onEscapeEnd: () => contentEditor.focus("start"),
@@ -171,23 +173,19 @@
   const contentEditor = createTiptap({
     type: "posts",
     placeholder: "/ for commands",
-    saveKey: () => `${auth.orgId}::${auth.memberId}::composer::content`,
     scrollMargin: () => (isPhone.current ? keyboardInset + 120 : undefined),
     scrollThreshold: () => (isPhone.current ? keyboardInset + 120 : undefined),
     onEscapeStart: () => titleEditor.focus("end"),
   });
+  const composition = useLocalPostComposition({ title: titleEditor, content: contentEditor });
 
-  const selectedCircleId = new PersistedState<string | null>(
-    `drafts::${auth.orgId}::${auth.memberId}::composer::selectedCircleId`,
-    null,
-  );
   const selectedCircle = $derived(
-    circlesQuery.current?.find(({ team }) => team?.id === selectedCircleId.current)?.team,
+    circlesQuery.current?.find(({ team }) => team?.id === composition.teamId)?.team,
   );
 
   let teamSelectorRef: ReturnType<typeof TeamSelector> | null = $state(null);
   const handleCircleSelect = (circleId: string) => {
-    selectedCircleId.current = circleId;
+    composition.teamId = circleId;
     if (!isPhone.current) {
       titleEditor.focus();
     }
@@ -303,9 +301,11 @@
         post_id: id,
         result_count: similarConversationsSearchOutcome.resultCount,
       });
+
+      composerState.resetOnNextOpen = true;
+      if (composerHasClosed) resetPostedComposition();
     });
 
-    composerState.resetOnNextOpen = true;
     composerState.open = false;
 
     await goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
@@ -488,7 +488,7 @@
 {#snippet teamSelector(compact: boolean)}
   <TeamSelector
     circles={circlesQuery.current ?? []}
-    selectedCircleId={selectedCircleId.current}
+    selectedCircleId={composition.teamId}
     {compact}
     bind:this={teamSelectorRef}
     onSelect={handleCircleSelect}

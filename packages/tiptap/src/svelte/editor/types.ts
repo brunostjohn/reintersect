@@ -16,22 +16,14 @@ export interface TiptapConfig {
   autofocus?: boolean | "start" | "end" | "all" | number;
   /** Create-time only. */
   placeholder?: string;
-  /** Initial document; a persisted draft under saveKey wins when this is absent. */
   content?: JSONContent | null;
-  /** Reactive getter: switching keys loads the new key's persisted draft into the editor. */
-  saveKey?: () => string | undefined;
   /** Reactive getter. */
   scrollMargin?: () => number | undefined;
   /** Reactive getter. */
   scrollThreshold?: () => number | undefined;
   /** Create-time only. */
   disableDefaultExtensions?: boolean;
-  /**
-   * Synchronous capture boundary for content: fires in the same call stack as the editor update
-   * so composers can clear and close in one turn without losing state. Reactive presentation
-   * belongs in `derived()`/`isFocused` instead. Create-time only, like all config callbacks.
-   */
-  onContentChangeSync?: (content: JSONContent) => void;
+  onContentChangeSync?: () => void;
   onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;

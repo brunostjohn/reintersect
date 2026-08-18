@@ -1,0 +1,264 @@
+import type { AuthContext } from "$lib/components/authGuard/types";
+import type { LocalEditorDraftScope } from "./useLocalEditorDraft.svelte";
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+import LocalEditorDraftHarness from "./LocalEditorDraftHarness.test.svelte";
+import {
+  scheduleStaleLocalEditorDraftSweep,
+  sweepStaleLocalEditorDrafts,
+} from "./useLocalEditorDraft.svelte";
+
+const doc = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+const createAuthStub = (initialOrgId = "org1") => {
+  const identity = $state({ orgId: initialOrgId });
+  const context = {
+    get orgId() {
+      return identity.orgId;
+    },
+    get memberId() {
+      return "member1";
+    },
+  } as AuthContext;
+  return {
+    context: new Map<string, unknown>([[AUTH_CTX_KEY, context]]),
+    switchOrg: (nextOrgId: string) => {
+      identity.orgId = nextOrgId;
+    },
+  };
+};
+
+const mounted: Array<ReturnType<typeof mount>> = [];
+
+const mountHarness = (
+  props: { scope: LocalEditorDraftScope; initialId: string },
+  auth = createAuthStub(),
+) => {
+  const component = mount(LocalEditorDraftHarness, {
+    props,
+    context: auth.context,
+    target: document.body,
+  });
+  mounted.push(component);
+  flushSync();
+  return component;
+};
+
+const unmountHarness = async (component: ReturnType<typeof mountHarness>) => {
+  await unmount(component);
+  mounted.splice(mounted.indexOf(component), 1);
+};
+
+const storedDraft = (key: string) => {
+  const raw = localStorage.getItem(`drafts::${key}`);
+  return raw === null ? undefined : (JSON.parse(raw) as { content?: unknown; updatedAt?: number });
+};
+
+const storedText = (key: string) => {
+  const content = storedDraft(key)?.content as
+    | { content?: Array<{ content?: Array<{ text?: string }> }> }
+    | undefined;
+  return content?.content?.[0]?.content?.[0]?.text;
+};
+
+afterEach(async () => {
+  await Promise.all(mounted.splice(0).map((component) => unmount(component)));
+  document.body.replaceChildren();
+  localStorage.clear();
+});
+
+describe("useLocalEditorDraft", () => {
+  it("debounces rapid edits into one write with a last-edit timestamp", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const before = Date.now();
+      const component = mountHarness({ scope: "reply", initialId: "post1" });
+
+      component.insertText("dra");
+      vi.advanceTimersByTime(400);
+      component.insertText("ft");
+      vi.advanceTimersByTime(400);
+      expect(storedText("org1::member1::reply::post1")).toBeUndefined();
+
+      vi.advanceTimersByTime(100);
+
+      expect(storedText("org1::member1::reply::post1")).toBe("draft");
+      const { updatedAt } = storedDraft("org1::member1::reply::post1") ?? {};
+      expect(updatedAt).toBeGreaterThanOrEqual(before);
+      expect(updatedAt).toBeLessThanOrEqual(Date.now());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("restores persisted content after destroy and remount", async () => {
+    const first = mountHarness({ scope: "reply", initialId: "reply1" });
+    first.insertText("kept across remount");
+    await unmountHarness(first);
+
+    const second = mountHarness({ scope: "reply", initialId: "reply1" });
+
+    expect(second.editorText()).toBe("kept across remount");
+  });
+
+  it("keeps independent content per id across switches", async () => {
+    const component = mountHarness({ scope: "message", initialId: "personA" });
+    component.insertText("for A");
+
+    flushSync(() => component.switchId("personB"));
+    await Promise.resolve();
+    flushSync();
+    expect(component.editorText()).toBe("");
+
+    component.insertText("for B");
+    flushSync(() => component.switchId("personA"));
+    await Promise.resolve();
+    flushSync();
+
+    expect(component.editorText()).toBe("for A");
+    expect(storedText("org1::member1::message::personA")).toBe("for A");
+    expect(storedText("org1::member1::message::personB")).toBe("for B");
+  });
+
+  it("flushes pending input on destroy without waiting for the debounce", async () => {
+    const component = mountHarness({ scope: "reply", initialId: "post2" });
+    component.insertText("typed then torn down");
+    await unmountHarness(component);
+
+    expect(storedText("org1::member1::reply::post2")).toBe("typed then torn down");
+  });
+
+  it("scopes drafts to the active organization", async () => {
+    const auth = createAuthStub();
+    const component = mountHarness({ scope: "message", initialId: "personA" }, auth);
+    component.insertText("org1 message");
+
+    flushSync(() => auth.switchOrg("org2"));
+    await Promise.resolve();
+    flushSync();
+    expect(component.editorText()).toBe("");
+
+    flushSync(() => auth.switchOrg("org1"));
+    await Promise.resolve();
+    flushSync();
+    expect(component.editorText()).toBe("org1 message");
+  });
+
+  it.each([
+    { legacySegment: "postReply", scope: "reply" as const },
+    { legacySegment: "threadReply", scope: "reply" as const },
+    { legacySegment: "dms", scope: "message" as const },
+  ])(
+    "migrates a shipped $legacySegment draft into the $scope scope",
+    ({ legacySegment, scope }) => {
+      localStorage.setItem(
+        `drafts::org1::member1::${legacySegment}::item1`,
+        JSON.stringify(doc("legacy draft")),
+      );
+
+      const component = mountHarness({ scope, initialId: "item1" });
+
+      expect(component.editorText()).toBe("legacy draft");
+      expect(localStorage.getItem(`drafts::org1::member1::${legacySegment}::item1`)).toBeNull();
+      expect(storedText(`org1::member1::${scope}::item1`)).toBe("legacy draft");
+    },
+  );
+
+  it("prefers an existing new-format draft over a legacy one", () => {
+    localStorage.setItem(
+      "drafts::org1::member1::reply::item2",
+      JSON.stringify({ content: doc("new format"), updatedAt: Date.now() }),
+    );
+    localStorage.setItem(
+      "drafts::org1::member1::postReply::item2",
+      JSON.stringify(doc("stale legacy")),
+    );
+
+    const component = mountHarness({ scope: "reply", initialId: "item2" });
+
+    expect(component.editorText()).toBe("new format");
+    expect(localStorage.getItem("drafts::org1::member1::postReply::item2")).not.toBeNull();
+  });
+});
+
+describe("sweepStaleLocalEditorDrafts", () => {
+  const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
+
+  it("removes drafts untouched for two weeks and keeps fresh ones", () => {
+    localStorage.setItem(
+      "drafts::org1::member1::reply::stale",
+      JSON.stringify({ content: doc("old"), updatedAt: Date.now() - FIFTEEN_DAYS_MS }),
+    );
+    localStorage.setItem(
+      "drafts::org1::member1::message::fresh",
+      JSON.stringify({ content: doc("new"), updatedAt: Date.now() }),
+    );
+
+    sweepStaleLocalEditorDrafts();
+
+    expect(localStorage.getItem("drafts::org1::member1::reply::stale")).toBeNull();
+    expect(storedText("org1::member1::message::fresh")).toBe("new");
+  });
+
+  it("stamps shipped timestamp-less drafts so they age out", () => {
+    const before = Date.now();
+    localStorage.setItem(
+      "drafts::org1::member1::postReply::unopened",
+      JSON.stringify(doc("legacy")),
+    );
+
+    sweepStaleLocalEditorDrafts();
+
+    const stamped = storedDraft("org1::member1::postReply::unopened");
+    expect(storedText("org1::member1::postReply::unopened")).toBe("legacy");
+    expect(stamped?.updatedAt).toBeGreaterThanOrEqual(before);
+  });
+
+  it("removes unparseable and null draft values", () => {
+    localStorage.setItem("drafts::org1::member1::dms::empty", "null");
+    localStorage.setItem("drafts::org1::member1::reply::corrupt", "{not json");
+
+    sweepStaleLocalEditorDrafts();
+
+    expect(localStorage.getItem("drafts::org1::member1::dms::empty")).toBeNull();
+    expect(localStorage.getItem("drafts::org1::member1::reply::corrupt")).toBeNull();
+  });
+
+  it("schedules off the mount path and supports cancellation", () => {
+    vi.useFakeTimers();
+    try {
+      localStorage.setItem("drafts::org1::member1::dms::junk", "null");
+
+      const cancelFirst = scheduleStaleLocalEditorDraftSweep();
+      cancelFirst();
+      vi.runAllTimers();
+      expect(localStorage.getItem("drafts::org1::member1::dms::junk")).not.toBeNull();
+
+      scheduleStaleLocalEditorDraftSweep();
+      expect(localStorage.getItem("drafts::org1::member1::dms::junk")).not.toBeNull();
+      vi.runAllTimers();
+      expect(localStorage.getItem("drafts::org1::member1::dms::junk")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves composer and unrecognized keys alone", () => {
+    localStorage.setItem("drafts::org1::member1::composer::post", JSON.stringify({ id: "x" }));
+    localStorage.setItem(
+      "drafts::org1::member1::composer::title",
+      JSON.stringify(doc("legacy composer title")),
+    );
+    localStorage.setItem("unrelated", "value");
+
+    sweepStaleLocalEditorDrafts();
+
+    expect(localStorage.getItem("drafts::org1::member1::composer::post")).not.toBeNull();
+    expect(localStorage.getItem("drafts::org1::member1::composer::title")).not.toBeNull();
+    expect(localStorage.getItem("unrelated")).toBe("value");
+  });
+});

@@ -2,7 +2,6 @@ import type { JSONContent } from "@tiptap/core";
 import type { EditorDerivedRef } from "./editorDerived.svelte";
 import type { ExtensionType, TiptapConfig, TiptapFocusPosition } from "./types";
 import { Editor } from "@tiptap/core";
-import { PersistedState } from "runed";
 import { getAllContexts, onDestroy } from "svelte";
 import { isDocEmpty } from "./docStatus";
 import { editorDerived } from "./editorDerived.svelte";
@@ -24,8 +23,7 @@ export class TiptapController {
   #editable: boolean;
   #hasDefaultExtensions: boolean;
   #autofocus: "start" | "end" | "all" | number | false;
-  #persistedContent: PersistedState<JSONContent | null> | null = null;
-  #onContentChangeSync: ((content: JSONContent) => void) | undefined;
+  #onContentChangeSync: (() => void) | undefined;
   #destroyed = false;
   #everAttached = false;
   #revision = $state(0);
@@ -36,7 +34,6 @@ export class TiptapController {
 
   constructor(config: TiptapConfig) {
     const contexts = getAllContexts();
-    const saveKey = config.saveKey?.();
     const scrollMargin = config.scrollMargin?.();
     const scrollThreshold = config.scrollThreshold?.();
 
@@ -74,14 +71,10 @@ export class TiptapController {
       ],
       autofocus: false,
       editable: this.#editable,
-      onUpdate: ({ editor }) => {
+      onUpdate: () => {
         // Deliberately synchronous: onUpdate never fires from teardown blur, and composers rely
         // on capture completing in the same call stack as the edit (submit -> clear -> close).
-        const content = editor.getJSON();
-        if (this.#persistedContent) {
-          this.#persistedContent.current = content;
-        }
-        this.#onContentChangeSync?.(content);
+        this.#onContentChangeSync?.();
       },
       // Focus and blur can fire synchronously while Svelte reconciles removal of the editor's
       // DOM, where rune writes throw state_unsafe_mutation. The scheduler defers the revision
@@ -94,21 +87,14 @@ export class TiptapController {
     // Restores stay silent (no update event): initialization is not a content change, and an
     // emitting restore would invoke onContentChangeSync synchronously inside createTiptap(),
     // before the consumer's script finished initializing (TDZ crashes on later declarations).
-    if (saveKey) {
-      this.#persistedContent = new PersistedState(`drafts::${saveKey}`, null);
-    }
     if (config.content) {
       this.#editor.commands.setContent(config.content, { emitUpdate: false });
-    } else if (this.#persistedContent?.current) {
-      this.#editor.commands.setContent(this.#persistedContent.current, { emitUpdate: false });
     }
 
     bindReactiveEditorOptions({
       editor: this.#editor,
-      saveKey: config.saveKey,
       scrollMargin: config.scrollMargin,
       scrollThreshold: config.scrollThreshold,
-      onSaveKeyChange: (nextSaveKey) => this.#loadPersistedContent(nextSaveKey),
     });
 
     onDestroy(() => {
@@ -187,11 +173,8 @@ export class TiptapController {
     this.#editor.commands.setContent(content);
   }
 
-  #loadPersistedContent(saveKey: string | undefined): void {
-    this.#persistedContent = saveKey ? new PersistedState(`drafts::${saveKey}`, null) : null;
-    this.#editor.commands.setContent(this.#persistedContent?.current ?? null, {
-      emitUpdate: false,
-    });
+  restoreContent(content: JSONContent | null): void {
+    this.#editor.commands.setContent(content, { emitUpdate: false });
   }
 
   attach(element: HTMLElement): void {

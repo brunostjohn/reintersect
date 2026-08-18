@@ -6,29 +6,25 @@
   import Tiptap from "./Tiptap.svelte";
 
   interface Props {
-    saveKey?: string;
     autofocus?: TiptapConfig["autofocus"];
+    initialContent?: JSONContent | null;
   }
 
-  const { saveKey, autofocus }: Props = $props();
+  const { autofocus, initialContent }: Props = $props();
 
   let json: JSONContent | null = $state(null);
   let visible = $state(true);
   let replacementVisible = $state(false);
   let scrollNoise = $state(0);
-  // svelte-ignore state_referenced_locally -- the harness changes this create-time seed explicitly
-  let activeSaveKey = $state(saveKey);
-  const configReads = { saveKey: 0, scrollMargin: 0 };
+  const configReads = { scrollMargin: 0 };
 
   const tiptap = createTiptap({
     type: "title",
     disableDefaultExtensions: true,
-    // svelte-ignore state_referenced_locally -- create-time seed, like the saveKey prop above
+    // svelte-ignore state_referenced_locally -- create-time autofocus seed
     autofocus,
-    saveKey: () => {
-      configReads.saveKey += 1;
-      return activeSaveKey;
-    },
+    // svelte-ignore state_referenced_locally -- create-time content seed
+    content: initialContent,
     scrollMargin: () => {
       configReads.scrollMargin += 1;
       return 80 + scrollNoise;
@@ -36,7 +32,7 @@
     // References a const declared below createTiptap on purpose: consumers wire capture
     // callbacks to later declarations, so an emitting restore during construction would crash
     // with a TDZ ReferenceError. Initial restores must stay silent.
-    onContentChangeSync: (content) => recordContentChange(content),
+    onContentChangeSync: () => recordContentChange(tiptap.getJSON()),
   });
 
   let contentChanges = $state(0);
@@ -50,9 +46,7 @@
     scrollNoise += 1;
   };
   export const configReadCounts = () => ({ ...configReads });
-  export const switchSaveKey = (nextSaveKey: string | undefined) => {
-    activeSaveKey = nextSaveKey;
-  };
+  export const restore = (content: JSONContent | null) => tiptap.restoreContent(content);
 
   export const focusEditor = () => tiptap.editor.view.dom.dispatchEvent(new FocusEvent("focus"));
   export const blurEditor = () => tiptap.editor.view.dom.dispatchEvent(new FocusEvent("blur"));

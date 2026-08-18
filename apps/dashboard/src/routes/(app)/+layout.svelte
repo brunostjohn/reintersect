@@ -24,7 +24,7 @@
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
   import { ZeroInit } from "$lib/components/zero";
   import DevToolsLoader from "$lib/devtools/DevToolsLoader.svelte";
-  import { useIdleArmed, useIsDesktop } from "$lib/hooks";
+  import { scheduleStaleLocalEditorDraftSweep, useIdleArmed, useIsDesktop } from "$lib/hooks";
   import { SendKeyPreferencesProvider } from "$lib/preferences";
   import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
   import { PushNotificationsProvider } from "$lib/pushNotifications";
@@ -73,6 +73,9 @@
         .invalidateQueries({ queryKey: ["authContext"] })
         .then(() => queryClient.refetchQueries({ queryKey: ["authContext"] }));
     }
+    const cancelDraftSweep = scheduleStaleLocalEditorDraftSweep();
+
+    return cancelDraftSweep;
   });
 
   createAIContext();

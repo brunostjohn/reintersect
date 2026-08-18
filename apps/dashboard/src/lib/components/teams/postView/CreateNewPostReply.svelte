@@ -5,11 +5,10 @@
   import { createUlid } from "@reintersect/database/ulid";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
   import { mutators } from "@reintersect/zero";
-  import { useAuthContext } from "$lib/components/authGuard/context";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
   import { useZero } from "$lib/components/zero";
-  import { useTyping } from "$lib/hooks";
+  import { useLocalEditorDraft, useTyping } from "$lib/hooks";
   import { useSendKeyPreferences } from "$lib/preferences";
   import { standardErrorHandler } from "$lib/utils";
 
@@ -21,7 +20,6 @@
 
   let { post, ref = $bindable(), focused = $bindable(false) }: Props = $props();
 
-  const auth = useAuthContext();
   const typing = useTyping(() => ({ kind: "post", postId: post.id }));
   const z = useZero();
   const sendKeys = useSendKeyPreferences();
@@ -29,12 +27,12 @@
   const tiptap = createTiptap({
     type: "comments",
     placeholder: "Leave a reply...",
-    saveKey: () => `${auth.orgId}::${auth.memberId}::postReply::${post.id}`,
     onSend: () => handleSend(),
     onContentChangeSync: () => {
       if (tiptap.isFocused) typing.startTyping();
     },
   });
+  useLocalEditorDraft({ scope: "reply", id: () => post.id, controller: tiptap });
   const canSend = tiptap.derived((editor) => getDocStatus(editor.state.doc).ready);
 
   $effect(() => {
