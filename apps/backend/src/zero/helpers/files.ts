@@ -74,7 +74,7 @@ const queryUploadedFiles = Effect.fn("utils.queryUploadedFiles")(function* (
   location: UploadLocation,
   locationId: string | string[],
 ) {
-  const ids = Array.isArray(locationId) ? locationId : [locationId];
+  const ids = Array.ensure(locationId);
   if (ids.length === 0) return [];
   const tx = yield* TransactionService;
   return yield* tx.run(
@@ -126,6 +126,8 @@ export const associateAddedUploads = Effect.fn("utils.associateAddedUploads")(fu
   content,
 }: AssociateAddedUploadsOptions) {
   const referencedIds = HashSet.fromIterable(extractUploadIds(content));
+  if (HashSet.size(referencedIds) === 0) return;
+
   const currentUploads = yield* queryUploadedFiles(location, locationId);
   const currentIds = pipe(
     currentUploads,

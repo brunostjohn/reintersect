@@ -7,7 +7,6 @@
   import { mutators, queries } from "@reintersect/zero";
   import { watch } from "runed";
   import { toast } from "svelte-sonner";
-  import { useAuthContext } from "$lib/components/authGuard/context";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import CreateNewThreadReply from "$lib/components/teams/postView/CreateNewThreadReply.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
@@ -33,7 +32,6 @@
 
   const { postId, teamId, rootReplyId, geometry }: Props = $props();
 
-  const auth = useAuthContext();
   const z = useZero();
   const composer = useThreadComposerState();
   const composerAnchor = useComposerAnchor();
@@ -50,7 +48,6 @@
   const tiptap = createTiptap({
     type: "comments",
     placeholder: "Leave a reply...",
-    saveKey: () => `${auth.orgId}::${auth.memberId}::threadReply::${rootReplyId}`,
     onSend: () => handleSend(),
     onContentChangeSync: () => {
       if (tiptap.isFocused) typing.startTyping();

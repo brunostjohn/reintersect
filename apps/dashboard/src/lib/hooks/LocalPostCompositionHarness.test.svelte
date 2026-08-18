@@ -23,8 +23,6 @@
   };
   export const captureSavePoint = () =>
     composition.captureSavePoint(titleEditor.getJSON(), contentEditor.getJSON());
-  export const resetIfUnchanged = (savePoint: ReturnType<typeof captureSavePoint>) =>
-    composition.resetIfUnchanged(savePoint);
   export const discardIfUnchanged = (savePoint: ReturnType<typeof captureSavePoint>) =>
     composition.discardIfUnchanged(savePoint);
   export const restoreIfUnchanged = (

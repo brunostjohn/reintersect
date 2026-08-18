@@ -16,7 +16,7 @@
     time,
     size = "sm",
     live = true,
-    format = "verbose",
+    format,
     tooltipPrefix,
     class: className,
     ...rest

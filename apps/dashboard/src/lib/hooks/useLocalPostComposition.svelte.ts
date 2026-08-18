@@ -172,16 +172,6 @@ class LocalPostCompositionState {
     return this.#patch({ title, content });
   }
 
-  resetIfUnchanged(savePoint: LocalPostComposition): void {
-    if (this.#pendingTitle !== null || this.#pendingContent !== null) return;
-
-    const { current } = this.#persisted;
-    if (compositionSerializer.serialize(current) !== compositionSerializer.serialize(savePoint))
-      return;
-
-    this.reset();
-  }
-
   discardIfUnchanged(savePoint: LocalPostComposition): void {
     if (this.#pendingTitle !== null || this.#pendingContent !== null) return;
 

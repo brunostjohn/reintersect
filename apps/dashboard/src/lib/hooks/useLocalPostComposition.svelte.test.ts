@@ -166,19 +166,6 @@ describe("useLocalPostComposition", () => {
     expect(storedComposition()?.teamId).toBe("team3");
   });
 
-  it("clears a confirmed save point only when the local composition is unchanged", () => {
-    const component = mountHarness();
-    component.insertTitle("saved title");
-    component.insertContent("saved body");
-    const savePoint = component.captureSavePoint();
-
-    component.resetIfUnchanged(savePoint);
-
-    expect(component.titleText()).toBe("");
-    expect(component.contentText()).toBe("");
-    expect(component.compositionId()).not.toBe(savePoint.id);
-  });
-
   it("returns a detached save point safe for mutation transport", () => {
     const component = mountHarness();
     component.insertTitle("saved title");

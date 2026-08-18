@@ -128,7 +128,7 @@ export const postClientMutators = {
         .pipe(Effect.map(Option.fromNullable));
 
       yield* Option.match(feedEventMaybe, {
-        onNone: () => Effect.succeed(void 0),
+        onNone: () => Effect.void,
         onSome: (feedEvent) => tx.mutate.teamMessageBoardEvent.delete({ id: feedEvent.id }),
       });
 
