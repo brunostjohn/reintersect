@@ -9,6 +9,7 @@
   "type": "module",
   "scripts": {
     "build": "bun run build.ts",
+    "evals": "bun run src/evals/evalCli.ts",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "test": "vitest run --passWithNoTests",
