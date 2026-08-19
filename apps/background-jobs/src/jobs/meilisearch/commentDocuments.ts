@@ -1,7 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
-import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
+import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Either, Option } from "effect";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
@@ -29,7 +29,7 @@ const buildCommentDocument = Effect.fn("meilisearch.buildCommentDocument")(funct
     createdAt: Math.floor(comment.createdAt.getTime() / 1000),
     content: comment.content,
     contentMarkdown: yield* convertToMarkdown("comments", content),
-    contentWithoutMarkdown: yield* convertToText("comments", content),
+    contentWithoutMarkdown: yield* convertToPlainText("comments", content),
   };
 });
 

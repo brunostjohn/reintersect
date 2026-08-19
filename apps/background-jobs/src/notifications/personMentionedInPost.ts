@@ -2,7 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { convertToText } from "@reintersect/tiptap/utils";
+import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect } from "effect";
 import { PersonMentionedInPostPayload } from "#exports/mentionNotifications";
 import { createNotification } from "#lib/notifications/index";
@@ -48,12 +48,13 @@ export const PersonMentionedInPostNotification = createNotification({
   ) {
     const db = yield* PrismaService;
     const { getFileIfKey } = yield* S3Service;
+
     const { actor, recipient } = yield* loadMentionPeople({ actorId, mentionedMemberId });
     const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
       where: { id: postId, authorId: actorId },
       include: { team: true },
     });
-    const postTitle = yield* convertToText("title", post.title as JSONContent);
+    const postTitle = yield* convertToPlainText("title", post.title as JSONContent);
     const body = yield* summarizePersonMention({
       actor,
       recipient,

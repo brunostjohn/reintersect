@@ -1,7 +1,8 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@reintersect/database";
-import { __convertToMarkdown as convertToMarkdown } from "@reintersect/tiptap/utils";
+import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
+import { Effect } from "effect";
 import { Meilisearch } from "meilisearch";
 import removeMarkdown from "remove-markdown";
 import { waitForMeilisearchTasks } from "./meiliTasks";
@@ -166,11 +167,11 @@ const postsMapped = allPosts.map(
     authorName: `${authorFirstName ?? ""} ${authorLastName ?? ""}`.trim(),
     circle: teamId,
     title,
-    titleMarkdown: convertToMarkdown(title as JSONContent, "title"),
-    titleWithoutMarkdown: removeMarkdown(convertToMarkdown(title as JSONContent, "title")),
+    titleMarkdown: Effect.runSync(convertToMarkdown("title", title as JSONContent)),
+    titleWithoutMarkdown: Effect.runSync(convertToPlainText("title", title as JSONContent)),
     content: content as JSONContent,
-    contentMarkdown: convertToMarkdown(content as JSONContent, "posts"),
-    contentWithoutMarkdown: removeMarkdown(convertToMarkdown(content as JSONContent, "posts")),
+    contentMarkdown: Effect.runSync(convertToMarkdown("posts", content as JSONContent)),
+    contentWithoutMarkdown: Effect.runSync(convertToPlainText("posts", content as JSONContent)),
     summary: aiGeneratedSummary ?? "",
     summaryWithoutMarkdown: removeMarkdown(aiGeneratedSummary ?? ""),
     betterTitle: aiGeneratedTitle ?? "",
@@ -214,8 +215,8 @@ const commentsMapped = allComments.map(
     post: postId,
     createdAt: Math.floor(new Date(createdAt).getTime() / 1000),
     content: content as JSONContent,
-    contentMarkdown: convertToMarkdown(content as JSONContent, "comments"),
-    contentWithoutMarkdown: removeMarkdown(convertToMarkdown(content as JSONContent, "comments")),
+    contentMarkdown: Effect.runSync(convertToMarkdown("comments", content as JSONContent)),
+    contentWithoutMarkdown: Effect.runSync(convertToPlainText("comments", content as JSONContent)),
   }),
 );
 indexingTaskUids.push(

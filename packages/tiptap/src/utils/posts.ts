@@ -1,43 +1,27 @@
 import type { JSONContent } from "@tiptap/core";
-import type { TiptapContentType } from "#isomorphic/index.ts";
+import { generateHTML } from "@tiptap/html/server";
 import { Effect } from "effect";
 import removeMarkdown from "remove-markdown";
 import slugifyLib from "slugify";
 import {
   AssertPostIdValidError,
   ConvertToTextError,
-  MarkdownConvertError,
   SlugifyError,
 } from "#errors/markdownConvert.ts";
-import {
-  convertToMarkdownConsistentWithBrowser,
-  convertToMarkdownConsistentWithBrowserLegacy,
-} from "#utils/markdownConvert.ts";
+import { htmlToPlainText } from "#isomorphic/index.ts";
+import { getServerExtensions } from "#server/index.ts";
 
-export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (
-  postType: TiptapContentType,
-  content: JSONContent,
+const titleHtml = (title: JSONContent) =>
+  generateHTML(title, getServerExtensions({ type: "title" }));
+
+const titleTextConsistentWithBrowser = Effect.fn("titleTextConsistentWithBrowser")(function* (
+  title: JSONContent,
 ) {
-  return yield* Effect.try(() => convertToMarkdownConsistentWithBrowser(content, postType)).pipe(
-    Effect.mapError(
-      (e) =>
-        new MarkdownConvertError({ message: "Failed to convert to markdown", originalError: e }),
-    ),
-  );
-});
-
-export const convertToText = Effect.fn("convertToText")(function* (
-  postType: TiptapContentType,
-  content: JSONContent,
-  options?: Parameters<typeof removeMarkdown>[1],
-) {
-  const markdown = yield* convertToMarkdown(postType, content);
-
-  return yield* Effect.try(() => removeMarkdown(markdown, options)).pipe(
-    Effect.mapError(
-      (e) => new ConvertToTextError({ message: "Failed to convert to text", originalError: e }),
-    ),
-  );
+  return yield* Effect.try({
+    try: () => removeMarkdown(htmlToPlainText(titleHtml(title))),
+    catch: (e) =>
+      new ConvertToTextError({ message: "Failed to convert to text", originalError: e }),
+  });
 });
 
 export const slugify = Effect.fn("slugify")(function* (
@@ -53,7 +37,7 @@ export const slugifyPostTitle = Effect.fn("slugifyPostTitle")(function* (
   title: JSONContent,
   options?: Exclude<Parameters<typeof slugifyLib>[1], string>,
 ) {
-  const text = yield* convertToText("title", title);
+  const text = yield* titleTextConsistentWithBrowser(title);
 
   return yield* slugify(text, {
     lower: true,
@@ -69,20 +53,11 @@ export const slugifyPostTitleLegacy = Effect.fn("slugifyPostTitleLegacy")(functi
   title: JSONContent,
   options?: Exclude<Parameters<typeof slugifyLib>[1], string>,
 ) {
-  const markdown = yield* Effect.try(() =>
-    convertToMarkdownConsistentWithBrowserLegacy(title, "title"),
-  ).pipe(
-    Effect.mapError(
-      (e) =>
-        new MarkdownConvertError({ message: "Failed to convert to markdown", originalError: e }),
-    ),
-  );
-
-  const text = yield* Effect.try(() => removeMarkdown(markdown)).pipe(
-    Effect.mapError(
-      (e) => new ConvertToTextError({ message: "Failed to convert to text", originalError: e }),
-    ),
-  );
+  const text = yield* Effect.try({
+    try: () => removeMarkdown(titleHtml(title).replace(/<[^>]+>/g, "")),
+    catch: (e) =>
+      new ConvertToTextError({ message: "Failed to convert to text", originalError: e }),
+  });
 
   return yield* slugify(text, {
     lower: true,

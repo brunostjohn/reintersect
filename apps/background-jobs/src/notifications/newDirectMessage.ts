@@ -3,7 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { messageViewingRedisKey, REALTIME_ACTIVITY_VIEWING_TTL } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { convertToText } from "@reintersect/tiptap/utils";
+import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
 import { readLivePresenceInstances } from "#lib/notifications/redis";
@@ -85,7 +85,7 @@ export const NewDirectMessageNotification = createNotification({
       },
     });
     const tags = ["messages"];
-    const body = (yield* convertToText("messages", message.content as JSONContent))
+    const body = (yield* convertToPlainText("messages", message.content as JSONContent))
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 220);

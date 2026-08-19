@@ -1,7 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
-import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
+import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Either, Option } from "effect";
 import removeMarkdown from "remove-markdown";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
@@ -33,10 +33,10 @@ const buildPostDocument = Effect.fn("meilisearch.buildPostDocument")(function* (
     circle: post.teamId,
     title: post.title,
     titleMarkdown: yield* convertToMarkdown("title", title),
-    titleWithoutMarkdown: yield* convertToText("title", title),
+    titleWithoutMarkdown: yield* convertToPlainText("title", title),
     content: post.content,
     contentMarkdown: yield* convertToMarkdown("posts", content),
-    contentWithoutMarkdown: yield* convertToText("posts", content),
+    contentWithoutMarkdown: yield* convertToPlainText("posts", content),
     summary,
     summaryWithoutMarkdown: removeMarkdown(summary),
     betterTitle: post.aiGeneratedTitle ?? "",

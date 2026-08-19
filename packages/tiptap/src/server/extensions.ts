@@ -26,6 +26,10 @@ const File = Node.create({
   renderHTML({ HTMLAttributes }) {
     return ["a", mergeAttributes(HTMLAttributes), HTMLAttributes.title ?? "File"];
   },
+
+  renderText({ node }) {
+    return node.attrs.title ?? "File";
+  },
 });
 
 const Image = Node.create({

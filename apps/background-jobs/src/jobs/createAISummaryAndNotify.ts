@@ -1,5 +1,5 @@
 import { PrismaService } from "@reintersect/database";
-import { convertToMarkdown } from "@reintersect/tiptap/utils";
+import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Effect, Schema } from "effect";
 import { Notifications } from "#exports/services/notifications";
 import { summarizePost } from "#jobs/createAISummaryAndNotify.utils";

@@ -239,11 +239,13 @@ Use `tiptap.derived(selector, equals?)` in application code and the internal `ed
 
 The Svelte image node view still computes container-bounded layout concerns locally because available editor width is DOM-dependent.
 
-## Plain-text extraction
+## Plain-text and Markdown extraction
 
 `@reintersect/tiptap/isomorphic` exports `htmlToPlainText(html)`, which strips tags from serialized Tiptap HTML, decodes the entities the serializer produced (`&amp;`, `&lt;`, `&gt;`, `&quot;`), and normalizes non-breaking spaces. `@reintersect/tiptap/svelte` exports `contentToPlainText(content, type, options?)`, the canonical browser pipeline that first renders Tiptap JSON with the Svelte extension set. Use it whenever client UI displays Tiptap JSON as plain text (page titles, search results, mention cards) — raw `generateHTML(...).replace(/<[^>]+>/g, "")` output still contains HTML entities and double-escapes when rendered through Svelte text interpolation.
 
-The Svelte `contentToPlainText` helper and server `convertToMarkdownConsistentWithBrowser` utility both derive plain text through `htmlToPlainText`, and this **must stay in lockstep**: post ids embed the slugified title, and `assertPostIdValid` re-derives the slug server-side and compares lengths. `convertToMarkdownConsistentWithBrowserLegacy` and `slugifyPostTitleLegacy` in `utils` preserve the pre-decoding derivation so ids minted by stale clients (bundled desktop builds) still validate; delete them once those clients have rolled out.
+`@reintersect/tiptap/server` exports the two canonical server conversions: `convertToPlainText(type, content)` derives plain text in one pass with Tiptap's `generateText` over the server extension set (mentions render as `@Label` through `renderText`, nested wrapper blocks such as decision details collapse to single blank-line separators), and `convertToMarkdown(type, content)` produces real Markdown by serializing server HTML through `node-html-markdown`. Use these for search indexing, notification text, AI prompt input, and decision `documentText`; do not hand-walk Tiptap JSON.
+
+The post-id slug path is deliberately separate and frozen: the Svelte `contentToPlainText` helper and the derivation inside `slugifyPostTitle` both go through `htmlToPlainText`, and this **must stay in lockstep** — post ids embed the slugified title, and `assertPostIdValid` re-derives the slug server-side and compares lengths. `slugifyPostTitleLegacy` in `utils` preserves the pre-decoding derivation so ids minted by stale clients (bundled desktop builds) still validate; delete it once those clients have rolled out. Do not reroute the slug functions through `convertToPlainText`: its output differs from the browser derivation (no entity round-trip, no `removeMarkdown` pass), which would break post-id length validation.
 
 ## Workflows
 

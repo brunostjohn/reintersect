@@ -1,6 +1,6 @@
 import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
-import { convertToText } from "@reintersect/tiptap/utils";
+import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Config, Effect, Option } from "effect";
 import { generateText } from "#ai";
 
@@ -71,7 +71,7 @@ export const renderRecipientMentionSource = Effect.fn("renderRecipientMentionSou
 ) {
   const marker = `REINTERSECT_RECIPIENT_MENTION_${recipient.id}`;
   const markedContent = replaceRecipientMentionText(sourceContent, recipient.id, marker);
-  const sourceText = yield* convertToText(CONTENT_TYPE_BY_SOURCE[sourceType], markedContent);
+  const sourceText = yield* convertToPlainText(CONTENT_TYPE_BY_SOURCE[sourceType], markedContent);
   const recipientName = personName(recipient, "the recipient");
 
   return sourceText.replaceAll(
@@ -121,13 +121,15 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
   postTitle,
   team,
 }: SummarizePersonMentionOptions) {
-  const sourceText = yield* convertToText(CONTENT_TYPE_BY_SOURCE[sourceType], sourceContent);
+  const sourceText = yield* convertToPlainText(CONTENT_TYPE_BY_SOURCE[sourceType], sourceContent);
   const fallback = fallbackSummary(sourceText);
   const inPlaywright = yield* Config.boolean("IN_PLAYWRIGHT").pipe(Config.withDefault(false));
+
   if (inPlaywright) return fallback;
 
   const generated = yield* Effect.gen(function* () {
     const model = yield* Config.string("AI_SUMMARY_MODEL");
+
     const location = [postTitle ? `conversation: ${postTitle}` : undefined, team?.name]
       .filter(Boolean)
       .join(" in ");

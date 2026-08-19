@@ -3,7 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
+import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Duration, Effect, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
 import { filterPostReplyDigestEvents } from "#notifications/postDigestEvents";
@@ -66,8 +66,11 @@ export const PostReplyNotification = createNotification({
       },
     });
 
-    const postTitleUnmarked = yield* convertToText("title", reply.post.title as JSONContent);
-    const replyContentUnmarked = yield* convertToText("comments", reply.content as JSONContent);
+    const postTitleUnmarked = yield* convertToPlainText("title", reply.post.title as JSONContent);
+    const replyContentUnmarked = yield* convertToPlainText(
+      "comments",
+      reply.content as JSONContent,
+    );
 
     return {
       subject: `${reply.author.user.firstName} replied to "${postTitleUnmarked}".`,
@@ -135,7 +138,7 @@ export const PostReplyNotification = createNotification({
     if (!post) return;
 
     const postTitleMarkdown = yield* convertToMarkdown("title", post.title as JSONContent);
-    const postTitleUnmarked = yield* convertToText("title", post.title as JSONContent);
+    const postTitleUnmarked = yield* convertToPlainText("title", post.title as JSONContent);
     const postContentMarkdown = yield* convertToMarkdown("posts", post.content as JSONContent);
 
     yield* Effect.logDebug({ replyCount: allReplies.length }, "Found all replies");
@@ -150,7 +153,7 @@ export const PostReplyNotification = createNotification({
               image: reply.author.user.image,
               id: reply.author.id,
             },
-            content: yield* convertToText("comments", reply.content as JSONContent),
+            content: yield* convertToPlainText("comments", reply.content as JSONContent),
           };
         }),
       ),

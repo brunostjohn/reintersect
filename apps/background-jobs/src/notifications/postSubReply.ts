@@ -3,7 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl, assert } from "@reintersect/effect/utils";
-import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
+import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Duration, Effect, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
 import { filterPostSubReplyDigestEvents } from "#notifications/postDigestEvents";
@@ -73,8 +73,11 @@ export const PostSubReplyNotification = createNotification({
 
     yield* assert(reply.repliesToId, "repliesToId is required");
 
-    const postTitleUnmarked = yield* convertToText("title", reply.post.title as JSONContent);
-    const replyContentUnmarked = yield* convertToText("comments", reply.content as JSONContent);
+    const postTitleUnmarked = yield* convertToPlainText("title", reply.post.title as JSONContent);
+    const replyContentUnmarked = yield* convertToPlainText(
+      "comments",
+      reply.content as JSONContent,
+    );
 
     return {
       subject: `${reply.author.user.firstName} replied to your comment on "${postTitleUnmarked}".`,
@@ -179,7 +182,7 @@ export const PostSubReplyNotification = createNotification({
               image: reply.author.user.image,
               id: reply.author.id,
             },
-            content: yield* convertToText("comments", reply.content as JSONContent),
+            content: yield* convertToPlainText("comments", reply.content as JSONContent),
           };
         }),
       ),
