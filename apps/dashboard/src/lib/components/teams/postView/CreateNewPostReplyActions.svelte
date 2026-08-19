@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Emoji } from "@reintersect/ui/emojiPicker";
-  import ArrowUp from "@lucide/svelte/icons/arrow-up";
+  import Gavel from "@lucide/svelte/icons/gavel";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
-  import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
+  import { Button, cn, Popover, Tooltip } from "@reintersect/ui";
   import { EmojiPicker } from "@reintersect/ui/emojiPicker";
-  import { Shortcut } from "$lib/components";
+  import ReplySendButton from "$lib/components/teams/postView/ReplySendButton.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -17,7 +17,7 @@
     class?: string;
   }
 
-  const {
+  let {
     onSend,
     onAttachFile,
     onInsertEmoji,
@@ -28,9 +28,11 @@
 
   let emojiPickerOpen = $state(false);
 
-  const handleSend = () => {
-    onSend?.();
-  };
+  const resolveTooltip = $derived(
+    resolveOnSend
+      ? "Sending this reply will resolve the conversation"
+      : "Resolve the conversation with this reply",
+  );
 
   const handleEmojiSelect = ({ skins: [{ native }] }: Emoji) => {
     onInsertEmoji?.(native);
@@ -76,25 +78,5 @@
       </Popover.Content>
     </Popover.Root>
   </div>
-  <Tooltip.Root delayDuration={700}>
-    <Tooltip.Trigger>
-      {#snippet child({ props: tooltipProps })}
-        <Button
-          {...mergeProps(tooltipProps, {
-            onclick: handleSend,
-          })}
-          {...testIdProps("sendReplyButton")}
-          class="aspect-square size-8 rounded-full border border-brand-500 bg-brand-600 text-white hover:border-brand-600 hover:bg-brand-700 md:size-6"
-          size="icon"
-          disabled={!readyToSend}
-        >
-          <ArrowUp />
-        </Button>
-      {/snippet}
-    </Tooltip.Trigger>
-    <Tooltip.Content class="flex gap-2">
-      <p>Send</p>
-      <Shortcut meta={!sendsOnEnter} enter />
-    </Tooltip.Content>
-  </Tooltip.Root>
+  <ReplySendButton onSend={() => onSend?.()} {readyToSend} {sendsOnEnter} {resolveOnSend} />
 </div>
