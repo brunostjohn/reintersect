@@ -500,6 +500,17 @@ export const createTestUser = async ({
     };
   }).pipe(TestRuntime.runPromise);
 
+export const getMessageContentText = async (messageId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const message = yield* db.memberChatMessage.findUniqueOrThrow({
+      where: { id: messageId },
+      select: { content: true },
+    });
+    return JSON.stringify(message.content);
+  }).pipe(TestRuntime.runPromise);
+
 export const getTestMemberProfile = async (memberId: string) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;

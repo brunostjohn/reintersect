@@ -41,6 +41,7 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `useScrollHover`, `useComposerAnchor` | context hooks | Cross-browser hover reconciliation; composer occlusion reporting. |
 | `useOverlayPin` | context hook | Viewport stationarity for engaged overlay content (see the overlay layer below). |
 | `useRowRemeasure` | context hook | Force a fresh DOM measure of a row (cache-bypassing) so a known same-flush size change settles in one paint. |
+| `useRowSync`, `RowSyncApi`, `RowRefreshOptions` | context hook + types | Row-sync patching from inside row content: `remove(keys)` and `refresh(key, { allowInsert })` (see row liveness below). |
 | `useFollowSoft`, `DEFAULT_FOLLOW_SLACK` | factory + constant | Bottom-following with slack, for chat-shaped surfaces. |
 | `useContentStable`, `ContentStable` | factory + class | Holds a value's identity steady while its JSON content is unchanged. |
 | `ScrollCalm` | class | Scroll-quiet detection, used to pace row upgrades. |
@@ -56,6 +57,7 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `getSingleQuery({ id })` | yes | Resolves one row by **row key** — permalink and history restore both go through it. |
 | `toStartRow(row)` | yes | The cursor shape the page query accepts. |
 | `getRowKey(row)` | yes | Stable unique key. |
+| `compareRows(a, b)` | no | Collection sort order. Required only for `refresh(key, { allowInsert: true })` to place a missing row. |
 | `listContextParams` | yes | Identity-compared. Must change whenever the query closure's captured arguments do, or the list will not reset on a filter change. |
 | `itemSize` | yes | Estimated row pitch. Load-bearing — see the chain cap below. |
 | `pageSize` | no | Defaults to `DEFAULT_PAGE_SIZE` (50). Use the surface's `*_PAGE_SIZE` constant from `@reintersect/zero`. |
@@ -64,7 +66,7 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `permalinkID` | no | Must equal a **row key**. |
 | `historyKey` | no | Opts into Navigation-API scroll restoration; must be unique per list. |
 | `overscan` | no | Defaults to `DEFAULT_OVERSCAN` (5), **not** `@tanstack/virtual-core`'s 1. A surface only sets it to buy more prepared rows, or to trim the first paint. |
-| `class`, `controller` | no | `controller` is a `bind:` handle exposing `scrollToIndex`, `loadedRows`, `complete`, `total`, `provenStart`, `provenEnd`. |
+| `class`, `controller` | no | `controller` is a `bind:` handle exposing `scrollToIndex`, `remove`, `refresh`, `loadedRows`, `complete`, `total`, `provenStart`, `provenEnd`. |
 
 Snippets: `children(item, index, previousItem, nextItem)`, `listSkeleton`, `edgeIndicator(edge)`,
 `empty`, `permalinkNotFound`, `error(error)`, `overlay(geometry)`.
@@ -115,7 +117,9 @@ the editor. Rules for overlay content:
 | `ZeroVirtualList.svelte` / `ZeroVirtualListInner.svelte` | Public shell and the orchestrator that wires every collaborator below. |
 | `run.svelte.ts` | `RowRun` — the loaded rows, the key→index map, and the proven-edge flags. |
 | `pagers.svelte.ts` | `Pagers` — three concurrent page queries by role (`live`, `away`, `toward`), edge arming, and the error latch. |
-| `pageDiff.ts` | `diffLiveWindow` (absorb / splice / disjoint) and `dedupeAgainstRun`. |
+| `parkPager.svelte.ts` | `ParkPager` — one live window over the parked viewport; arms on coverage, applies on calm, announces `virt:park`. |
+| `rowSync.svelte.ts` | `RowSync` — imperative `remove`/`refresh` patching for self-actions, with a serial revive queue over the single query. |
+| `pageDiff.ts` | `diffLiveWindow` (absorb / splice / disjoint), `diffParkWindow` (absorb / splice / noop), and `dedupeAgainstRun`. |
 | `edgeGeometry.svelte.ts` | Distance from the viewport to each run edge, plus `pageContentPx` (measured) and `pageEstimatePx` (`pageSize × itemSize`). |
 | `lookahead.ts` | How much runway an edge arms with. |
 | `travel.svelte.ts` | `Travel` — the direction the reader is moving, from wheel/touch/key input. |
@@ -125,6 +129,38 @@ the editor. Rules for overlay content:
 | `history.svelte.ts` | `HistoryAnchor` — captures and restores an anchor row plus its within-row offset. |
 | `virtualizerOptions.svelte.ts` | Builds the adapter's options thunk from the run and the effective viewport. |
 | `rowVisibility.svelte.ts`, `rowUpgrades.svelte.ts`, `scrollCalm.svelte.ts`, `scrollHover.svelte.ts`, `composerAnchor.svelte.ts`, `followSoft.svelte.ts` | Context services rows consume. |
+
+## Row liveness and the park window
+
+A row is only as live as the Zero view it came from. Rows in the live pager's entry window come
+from a permanently mounted query and re-render edits on their own. Rows paged in by the `away` /
+`toward` pagers come from transient views — each landed page swaps the query, and the old view dies
+after its keepalive — so those rows are frozen snapshots. Nothing about the run itself keeps them
+fresh. Two composing layers close that gap:
+
+- **Row sync** (`rowSync.svelte.ts`) is the imperative layer for *self*-actions. Delete flows call
+  `remove(keys)`; edit and send flows call `refresh(key, { allowInsert })`. `refresh` runs a
+  one-shot fetch through the list's `getSingleQuery`, absorbs the fresh row when present, removes
+  it on confirmed absence, and — with `allowInsert` and a `compareRows` prop — inserts a missing
+  row at its sorted position, skipping inserts that would abut an unproven edge. Reach it with
+  `useRowSync()` from row content, or through the controller from the owning surface. Tasks are
+  serialized, skipped while a landing is pending, and a concurrent `remove` cancels an in-flight
+  refresh so removed rows never resurrect.
+- **The park pager** (`parkPager.svelte.ts`) is the background layer for everything else — remote
+  edits, deletes, and interior inserts under the viewport you are looking at. It keeps one live
+  page query anchored a quarter-page above the parked viewport (`start: null` only at a proven run
+  start), holds its cursor across index shifts, and re-arms only on a coverage violation while
+  scroll is calm. Completed windows are diffed by `diffParkWindow` against the current run: absorb
+  for positionally identical windows, splice for structure changes (routed through the anchored
+  mutate with a proven-tail clamp), and noop when nothing aligns. It disarms while the run is
+  empty, a landing target is pending, or the viewport sits inside the proven entry-edge live
+  slice. Park errors latch privately and retry; they never surface through the list's `error`
+  snippet, and park announces `virt:park` — never `virt:page` — so paging-discipline assertions
+  stay unpolluted.
+
+Together: self-actions are correct immediately and everywhere via row sync, and whatever a parked
+reader is looking at converges via the park window even when the originating views are long dead —
+including after a permalink landing, where the live pager is gated until the entry edge proves.
 
 ## Edge arming and the chain cap
 
