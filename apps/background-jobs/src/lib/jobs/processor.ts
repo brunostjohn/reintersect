@@ -1,5 +1,6 @@
 import type { Notifications } from "#exports/services/notifications";
 import type { LayersProvidedByMainLive } from "#layers";
+import type { DecisionPipelineScheduler } from "#services/decisionPipeline";
 import type { SearchSyncScheduler } from "#services/searchSync";
 import type { CreateJobProcessorOptions, ProcessQueuedJobOptions, QueuedJob } from "./types";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
@@ -78,7 +79,11 @@ export const processQueuedJob = Effect.fn("worker.processQueuedJob")(function* <
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
+  Dependencies extends
+    | LayersProvidedByMainLive
+    | DecisionPipelineScheduler
+    | Notifications
+    | SearchSyncScheduler,
 >({
   definitionId,
   job,

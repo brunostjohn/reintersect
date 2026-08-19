@@ -1,6 +1,7 @@
 import type { Notifications } from "#exports/services/notifications";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { SearchSyncScheduler } from "#services/searchSync";
+import type { DecisionPipelineScheduler } from "#services/decisionPipeline";
 import type { MakeJobWorkerOptions, MakeOptions, WorkerData } from "./types";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Queue, type WorkerOptions } from "bullmq";
@@ -12,7 +13,11 @@ const makeLayer = <
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
+  Dependencies extends
+    | LayersProvidedByMainLive
+    | DecisionPipelineScheduler
+    | Notifications
+    | SearchSyncScheduler,
 >({
   id,
   payload,
@@ -26,12 +31,9 @@ const makeLayer = <
     ),
   );
 
-const makeClient = Effect.fn("worker.makeClient")(function* <
-  Id extends string,
-  Fields extends Schema.Struct.Fields,
-  Errors,
-  Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
->({
+type MakeClientOptions = { readonly id: string } & Omit<WorkerOptions, "connection" | "telemetry">;
+
+const makeClient = Effect.fn("worker.makeClient")(function* <Fields extends Schema.Struct.Fields>({
   id,
   ...options
 }: MakeOptions<Id, Fields, Errors, Dependencies> &
@@ -54,7 +56,11 @@ export const createJob = <
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
+  Dependencies extends
+    | LayersProvidedByMainLive
+    | DecisionPipelineScheduler
+    | Notifications
+    | SearchSyncScheduler,
 >({
   id,
   payload,
