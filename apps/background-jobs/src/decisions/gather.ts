@@ -1,5 +1,6 @@
 import { type Prisma, PrismaService } from "@reintersect/database";
 import { type DecisionContentSegment, DecisionConversationSchema } from "@reintersect/decisions";
+import { userDisplayName } from "@reintersect/effect/utils";
 import {
   type ProjectedSegment,
   projectDocumentSegments,
@@ -38,10 +39,8 @@ interface GatherDecisionConversationOptions {
   timezone: string;
 }
 
-const UNKNOWN_MEMBER_NAME = "Unknown member";
-
 const memberNames = (author: PostForDecision["author"]) => {
-  const displayName = author.user.name.trim() || UNKNOWN_MEMBER_NAME;
+  const displayName = userDisplayName(author.user);
 
   return { displayName, firstName: author.user.firstName?.trim() || displayName };
 };

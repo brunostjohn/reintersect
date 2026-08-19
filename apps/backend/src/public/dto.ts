@@ -7,6 +7,7 @@ import {
   ReintersectReplySchema,
 } from "@reintersect/api";
 import { S3Service } from "@reintersect/effect/services";
+import { userDisplayName } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { normalizeDocumentEmojis } from "#public/documentEmoji";
 import { internalError } from "./errors";
@@ -23,8 +24,6 @@ const storedDocument = (value: unknown) =>
       Effect.fail(internalError("A stored document is malformed.")),
     ),
   );
-
-export const publicDisplayName = (name: string) => name.trim() || "Unknown member";
 
 export const toReintersectAuthor = Effect.fn("reintersectApi.dto.author")(function* (
   row: AuthorRow | null,
@@ -47,7 +46,7 @@ export const toReintersectAuthor = Effect.fn("reintersectApi.dto.author")(functi
 
   return yield* validateResponse(ReintersectPublicAuthorSchema, {
     id: author.id,
-    displayName: publicDisplayName(author.user.name),
+    displayName: userDisplayName(author.user),
     avatarUrl: avatarUrl ?? null,
   });
 });

@@ -11,4 +11,5 @@ export * from "./logAndIgnoreFailure";
 export * from "./objectIf";
 export * from "./pkce";
 export * from "./streamTransforms";
+export * from "./userDisplayName";
 export * from "./validatedEnv";

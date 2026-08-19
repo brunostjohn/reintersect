@@ -119,6 +119,30 @@ describe("decision conversation gathering", () => {
       ),
     );
 
+  it.effect("uses profile names when the canonical user name is blank", () =>
+    Effect.gen(function* () {
+      const conversation = yield* gatherWithResolution({
+        requestedByMemberId: Option.none(),
+        post: {
+          ...resolutionPost,
+          author: {
+            ...resolutionPost.author,
+            user: {
+              ...resolutionPost.author.user,
+              name: " ",
+              firstName: "Austin",
+              lastName: "Powers",
+            },
+          },
+        },
+      });
+
+      expect(conversation.members).toEqual([
+        { memberId: "author-1", displayName: "Austin Powers", firstName: "Austin" },
+      ]);
+    }),
+  );
+
   it.effect("records a participating resolver and resolve mode without an anchor", () =>
     Effect.gen(function* () {
       const conversation = yield* gatherWithResolution({

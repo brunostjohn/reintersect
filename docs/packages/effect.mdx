@@ -213,6 +213,12 @@ For service IO, define specific cause classes with `Schema.TaggedError`, union t
 
 ## Utilities
 
+`profileName(profile, fallback?)` joins trimmed, non-empty `firstName` and `lastName` values. Use it
+when deriving the canonical stored name from profile fields. `userDisplayName(user, fallback?)`
+returns the trimmed `user.name`, then `profileName(user)`, then `UNKNOWN_MEMBER_NAME`. Pass an
+explicit fallback when the surface needs domain-specific copy. Use `userDisplayName` when a stored
+user becomes display text so a blank Better Auth `name` does not hide the profile name.
+
 `src/utils/logAndIgnoreFailure.ts` exports pipeable `logAndIgnoreFailure(options)` for non-critical side effects. It catches any failure cause, logs a structured warning with `label` and optional `context`, runs optional `onFailure` cleanup/reporting, and returns `Effect<void, never, R>`. Use it when product work should continue after a side-effect failure, such as analytics capture or deferred job scheduling.
 
 The same module exports `runAndIgnoreFailure(effect, options, runPromise)` for plain async integration points that need to start an Effect on an app runtime and return a `Promise<void>`.
