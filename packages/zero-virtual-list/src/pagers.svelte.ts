@@ -4,6 +4,7 @@ import type { RowRun, RunEdge } from "./run.svelte";
 import type { RowKey } from "./types";
 import { usePrefetch, useZeroQuery } from "@reintersect/zero-svelte";
 import { untrack } from "svelte";
+import { canonicalJson } from "./canonicalJson";
 import { lookaheadPx } from "./lookahead";
 import { dedupeAgainstRun, diffLiveWindow } from "./pageDiff";
 
@@ -54,7 +55,9 @@ interface PageArgs<TStartRow> {
 }
 
 const argsKeyOf = <TStartRow>(args: PageArgs<TStartRow> | null) =>
-  args === null ? null : `${args.role}:${args.dir}:${args.limit}:${JSON.stringify(args.startKey)}`;
+  args === null
+    ? null
+    : `${args.role}:${args.dir}:${args.limit}:${JSON.stringify(canonicalJson(args.start))}`;
 
 interface HeldArm {
   armedKey: RowKey | null;

@@ -655,6 +655,38 @@ describe("away pager", () => {
     expect(activeQueryKeys()).not.toContain(failingKey);
     mounted.dispose();
   });
+
+  test("scopes the error latch to the full cursor, not just the edge row id", async () => {
+    const source = sourceOf(60);
+    serveFrom(source);
+    const mounted = mountPagers();
+    await settle();
+
+    const edgeRow = mounted.run.rows.at(-1) as Row;
+    const failingKey = pageKey("page", {
+      dir: "backward",
+      limit: PAGE_SIZE,
+      start: { id: edgeRow.id, createdAt: edgeRow.createdAt },
+    });
+    zeroQueryMock.fail(failingKey);
+    mounted.state.distanceToEnd = NEAR_EDGE;
+    await settle();
+
+    expect(activeQueryKeys()).not.toContain(failingKey);
+
+    zeroQueryMock.autoServe = null;
+    const shifted = { ...edgeRow, createdAt: edgeRow.createdAt + 1 };
+    mounted.run.swap([...mounted.run.rows.slice(0, -1), shifted]);
+    await settle();
+
+    const shiftedKey = pageKey("page", {
+      dir: "backward",
+      limit: PAGE_SIZE,
+      start: { id: shifted.id, createdAt: shifted.createdAt },
+    });
+    expect(activeQueryKeys()).toContain(shiftedKey);
+    mounted.dispose();
+  });
 });
 
 describe("away pager linger", () => {
