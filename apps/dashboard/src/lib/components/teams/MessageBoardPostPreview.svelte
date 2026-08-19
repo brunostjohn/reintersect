@@ -5,6 +5,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { CirclePost } from "$lib/components/teams/types";
+  import Gavel from "@lucide/svelte/icons/gavel";
   import {
     DESKTOP_REGIME,
     MaybeStaticContent,
@@ -14,11 +15,19 @@
     setRichContentInteractive,
     takeBlocksWithinHeight,
   } from "@reintersect/tiptap/svelte";
-  import { cn, DropdownContextMenu, Separator, Timestamp, useIsPhone } from "@reintersect/ui";
+  import {
+    Badge,
+    cn,
+    DropdownContextMenu,
+    Separator,
+    Timestamp,
+    useIsPhone,
+  } from "@reintersect/ui";
   import { useResizeObserver } from "runed";
   import { resolve } from "$app/paths";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
+  import DecideAgainDialog from "$lib/components/teams/DecideAgainDialog.svelte";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
   import HighCommenters from "$lib/components/teams/HighCommenters.svelte";
   import MessageBoardPostActions from "$lib/components/teams/MessageBoardPostActions.svelte";
@@ -26,7 +35,7 @@
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
-  import { usePostPresence, useRowInteractive } from "$lib/hooks";
+  import { usePostPresence, useRowInteractive, useStartPostDecision } from "$lib/hooks";
   import PostPrefetches from "$lib/prefetches/PostPrefetches.svelte";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
 
@@ -38,6 +47,8 @@
   }
 
   const { post, teamSlug, fetchNextPage = () => {}, expandComments = false }: Props = $props();
+
+  const decision = $derived(post.currentDecision);
 
   let contentContainer = $state<HTMLDivElement | null>(null);
   const interactive = useRowInteractive(() => contentContainer);
@@ -71,6 +82,14 @@
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
   let deleteDialogOpen = $state(false);
+  let decideAgainDialogOpen = $state(false);
+
+  const startDecision = useStartPostDecision();
+
+  const handleDecideAgain = () => {
+    decideAgainDialogOpen = false;
+    void startDecision({ postId: post.id, anchorReplyId: null });
+  };
 
   useResizeObserver(
     () => contentContainer,
@@ -123,6 +142,12 @@
             {/if}
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+            {#if decision}
+              <Badge variant="secondary" class="gap-1.5 rounded-full font-medium">
+                <Gavel class="size-3 text-muted-foreground" />
+                Resolved
+              </Badge>
+            {/if}
             <Timestamp
               time={post.createdAt}
               live={interactive.ready}
@@ -151,13 +176,30 @@
           })}
           bind:this={contentContainer}
         >
-          <MaybeStaticContent
-            content={previewContent as JSONContent}
-            memoKey={`${post.id}:${post.updatedAt}:${isPhone.current}`}
-            type="posts"
-            config={READ_ONLY_RICH_TEXT_CONFIG}
-            class="pointer-events-none relative mb-6 overflow-hidden px-4 text-base sm:px-6"
-          />
+          {#if decision}
+            <div class="pointer-events-none relative mb-6 px-4 sm:px-6">
+              <div class="border-l-2 border-brand-600 pl-3.5">
+                <p class="text-base leading-[1.5] text-foreground [text-wrap:pretty]">
+                  {decision.titleText}
+                </p>
+                {#if decision.summaryText !== ""}
+                  <p
+                    class="mt-1.5 text-base leading-[1.5] text-muted-foreground [text-wrap:pretty]"
+                  >
+                    {decision.summaryText}
+                  </p>
+                {/if}
+              </div>
+            </div>
+          {:else}
+            <MaybeStaticContent
+              content={previewContent as JSONContent}
+              memoKey={`${post.id}:${post.updatedAt}:${isPhone.current}`}
+              type="posts"
+              config={READ_ONLY_RICH_TEXT_CONFIG}
+              class="pointer-events-none relative mb-6 overflow-hidden px-4 text-base sm:px-6"
+            />
+          {/if}
         </div>
 
         <div
@@ -184,11 +226,20 @@
       </div>
     </DropdownContextMenu.Area>
     {#if dropdownOpen || contextMenuOpen}
-      <PostPreviewDropdownActions {post} {teamSlug} onDelete={() => (deleteDialogOpen = true)} />
+      <PostPreviewDropdownActions
+        {post}
+        {teamSlug}
+        onDelete={() => (deleteDialogOpen = true)}
+        onDecideAgain={() => (decideAgainDialogOpen = true)}
+      />
     {/if}
   </DropdownContextMenu.Root>
 
   {#if deleteDialogOpen}
     <DeletePostDialog bind:open={deleteDialogOpen} postId={post.id} {teamSlug} />
+  {/if}
+
+  {#if decideAgainDialogOpen}
+    <DecideAgainDialog bind:open={decideAgainDialogOpen} onConfirm={handleDecideAgain} />
   {/if}
 </a>

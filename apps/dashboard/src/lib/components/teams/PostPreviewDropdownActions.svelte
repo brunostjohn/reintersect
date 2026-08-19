@@ -3,6 +3,7 @@
   import type { CirclePost } from "$lib/components/teams/types";
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
+  import Gavel from "@lucide/svelte/icons/gavel";
   import LinkIcon from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash from "@lucide/svelte/icons/trash";
@@ -11,20 +12,23 @@
   import removeMarkdown from "remove-markdown";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
+  import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
-  import { usePostSubscription } from "$lib/hooks";
+  import { usePostSubscription, useStartPostDecision } from "$lib/hooks";
   import { getConversationPermalink, getConversationShareData } from "$lib/sharing";
 
   interface Props {
     post: CirclePost;
     teamSlug: string;
     onDelete: () => void;
+    onDecideAgain?: () => void;
     onEdit?: () => void;
   }
 
-  const { post, teamSlug, onDelete, onEdit }: Props = $props();
+  const { post, teamSlug, onDelete, onDecideAgain = () => {}, onEdit }: Props = $props();
 
   const auth = useAuthContext();
+  const startDecision = useStartPostDecision();
 
   const isAuthor = $derived(post.author?.user?.id === auth.userId);
 
@@ -51,6 +55,15 @@
     const { client } = subscription.toggle();
     await client;
   };
+
+  const decisionState = useDecisionState(() => post);
+  const handleDecideSelect = () => {
+    if (decisionState.decided) {
+      onDecideAgain();
+      return;
+    }
+    void startDecision({ postId: post.id, anchorReplyId: null });
+  };
 </script>
 
 <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
@@ -75,6 +88,14 @@
         title: conversationTitle,
       })}
   />
+  <DropdownContextMenu.Item
+    closeOnSelect
+    disabled={decisionState.pending}
+    onSelect={handleDecideSelect}
+  >
+    <Gavel class="mr-2 size-4" />
+    {decisionState.decided ? "Resolve again" : "Resolve conversation"}
+  </DropdownContextMenu.Item>
   <DropdownContextMenu.Item closeOnSelect onSelect={handleToggleSubscription}>
     {#if subscription.isSubscribed}
       <BellOff class="mr-2 size-4" />
