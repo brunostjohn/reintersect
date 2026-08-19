@@ -11,7 +11,7 @@
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
   import { useCommentSubscription } from "$lib/hooks";
-  import { getReplyPermalink, getReplyShareData } from "$lib/sharing";
+  import { getReplyShareData } from "$lib/sharing";
 
   interface Props {
     reply: ConversationEventReply;
