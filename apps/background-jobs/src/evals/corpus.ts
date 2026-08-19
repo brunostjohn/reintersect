@@ -1,24 +1,9 @@
 import { FileSystem, Path } from "@effect/platform";
-import { Array, Config, Duration, Effect, Order, pipe, Schedule, Schema } from "effect";
+import { Array, Config, Effect, Order, pipe, Schema } from "effect";
 
 export class EvalCorpusError extends Schema.TaggedError<EvalCorpusError>()("EvalCorpusError", {
   message: Schema.String,
 }) {}
-
-const RETRY_DELAY_CAP = Duration.seconds(20);
-const RETRY_TOTAL_BUDGET = Duration.minutes(6);
-const TRANSIENT_MODEL_FAILURE =
-  /\b(429|500|502|503|504)\b|rate.?limit|too many requests|timeout|timed out|ECONNRESET|EPIPE|socket hang up|fetch failed/i;
-
-export const isTransientModelFailure = (error: unknown) =>
-  TRANSIENT_MODEL_FAILURE.test(String(error));
-
-export const EVAL_MODEL_RETRY = Schedule.exponential(Duration.seconds(2)).pipe(
-  Schedule.union(Schedule.spaced(RETRY_DELAY_CAP)),
-  Schedule.jitteredWith({ min: 0.8, max: 1.2 }),
-  Schedule.upTo(RETRY_TOTAL_BUDGET),
-  Schedule.whileInput(isTransientModelFailure),
-);
 
 export const evalCorpusConcurrency = Config.integer("DECISION_EVAL_CONCURRENCY").pipe(
   Config.withDefault(8),

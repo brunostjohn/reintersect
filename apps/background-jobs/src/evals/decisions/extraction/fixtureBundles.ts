@@ -1,0 +1,74 @@
+import type { DecisionEvalFixture } from "#evals/decisions/extraction/types";
+import { FileSystem, Path } from "@effect/platform";
+import { DecisionConversationSchema } from "@reintersect/decisions";
+import { Array, Effect, Option } from "effect";
+import {
+  EvalCorpusError,
+  readAllNumberedFixtureDirectories,
+  readJsonFixture,
+  readNumberedFixtureDirectories,
+} from "#evals/corpus";
+import { DecisionEvalExpectationsSchema } from "#evals/decisions/extraction/assertions";
+import { GoldDecisionGraphSchema } from "#evals/decisions/graph/gold";
+
+const readDecisionEvalFixture = Effect.fn("evals.decisions.extraction.readFixture")(function* (
+  fixtureDirectory: string,
+  name: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+
+  const conversation = yield* readJsonFixture(
+    path.join(fixtureDirectory, "conversation.json"),
+    DecisionConversationSchema,
+  );
+  const expectation = yield* readJsonFixture(
+    path.join(fixtureDirectory, "expectation.json"),
+    DecisionEvalExpectationsSchema.value,
+  );
+  const goldGraphPath = path.join(fixtureDirectory, "goldGraph.json");
+  const goldGraphExists = yield* fileSystem.exists(goldGraphPath);
+
+  if (expectation.expectedOutcome === "decided" && !goldGraphExists) {
+    return yield* new EvalCorpusError({
+      message: `${name}: decided fixture requires goldGraph.json`,
+    });
+  }
+  if (expectation.expectedOutcome === "insufficient" && goldGraphExists) {
+    return yield* new EvalCorpusError({
+      message: `${name}: insufficient fixture must not contain goldGraph.json`,
+    });
+  }
+
+  const goldGraph = yield* Effect.if(goldGraphExists, {
+    onFalse: () => Effect.succeed(null),
+    onTrue: () => readJsonFixture(goldGraphPath, GoldDecisionGraphSchema),
+  });
+
+  return { name, conversation, expectation, goldGraph } satisfies DecisionEvalFixture;
+});
+
+const fixtureValues = <A>(fixtures: ReadonlyArray<{ readonly value: A }>) =>
+  Array.map(fixtures, ({ value }) => value);
+
+export const readDecisionEvalFixtures = Effect.fn("evals.decisions.extraction.readFixtures")(
+  (directory: string) =>
+    readNumberedFixtureDirectories(directory, readDecisionEvalFixture).pipe(
+      Effect.map(fixtureValues),
+    ),
+);
+
+export const decisionEvalGoldGraphs = (fixtures: ReadonlyArray<DecisionEvalFixture>) =>
+  Object.fromEntries(
+    Array.filterMap(fixtures, ({ name, goldGraph }) =>
+      Option.fromNullable(goldGraph).pipe(Option.map((graph) => [name, graph] as const)),
+    ),
+  );
+
+export const readDecisionEvalGoldGraphs = Effect.fn("evals.decisions.extraction.readGoldGraphs")(
+  (directory: string) =>
+    readAllNumberedFixtureDirectories(directory, readDecisionEvalFixture).pipe(
+      Effect.map(fixtureValues),
+      Effect.map(decisionEvalGoldGraphs),
+    ),
+);

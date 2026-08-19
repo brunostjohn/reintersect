@@ -1,20 +1,24 @@
-import { Path } from "@effect/platform";
 import { Array, Effect, Either, Option } from "effect";
+import { DECISION_MODEL_RETRY } from "#decisions/model";
 import { combineDecisionModelUsage, type DecisionModelUsage } from "#decisions/modelUsage";
-import { EVAL_MODEL_RETRY, readJsonFixture } from "#evals/corpus";
-import { evaluateDecisionExtractionCorpus } from "#evals/decisions/extractionCorpus";
-import { GoldDecisionGraphsSchema } from "#evals/decisions/goldGraph";
+import { evaluateDecisionExtractionFixtures } from "#evals/decisions/extraction/corpus";
+import {
+  decisionEvalGoldGraphs,
+  readDecisionEvalFixtures,
+} from "#evals/decisions/extraction/fixtureBundles";
+import { JUDGE_PROMPT_VERSION, matchDecisionGraph } from "#evals/decisions/graph/judge";
 import {
   type DecisionGraphScore,
   scoreDecisionGraph,
   summarizeGraphScores,
-} from "#evals/decisions/graphScore";
-import { matchDecisionGraph } from "#evals/decisions/judge";
+} from "#evals/decisions/graph/score";
 
 type GradedGraph =
   | {
       status: "scored";
       judgeModel: string;
+      judgePromptVersion: string;
+      judgeReasoningEffort: string;
       judgeUsage: DecisionModelUsage;
       score: DecisionGraphScore;
     }
@@ -24,13 +28,9 @@ type GradedGraph =
 export const evaluateDecisionExtractionCorpusGraded = Effect.fn(
   "evals.decisions.extraction.graded",
 )(function* (directory: string) {
-  const path = yield* Path.Path;
-
-  const goldGraphs = yield* readJsonFixture(
-    path.join(directory, "goldGraphs.json"),
-    GoldDecisionGraphsSchema,
-  );
-  const corpus = yield* evaluateDecisionExtractionCorpus(directory);
+  const fixtures = yield* readDecisionEvalFixtures(directory);
+  const goldGraphs = decisionEvalGoldGraphs(fixtures);
+  const corpus = yield* evaluateDecisionExtractionFixtures(fixtures);
   const results = yield* Effect.forEach(
     corpus.results,
     (result) =>
@@ -46,7 +46,7 @@ export const evaluateDecisionExtractionCorpusGraded = Effect.fn(
 
         const predicted = result.extraction;
         const judged = yield* matchDecisionGraph({ gold, predicted }).pipe(
-          Effect.retry(EVAL_MODEL_RETRY),
+          Effect.retry(DECISION_MODEL_RETRY),
           Effect.either,
         );
 
@@ -60,6 +60,8 @@ export const evaluateDecisionExtractionCorpusGraded = Effect.fn(
             graph: {
               status: "scored",
               judgeModel: match.model,
+              judgePromptVersion: match.promptVersion,
+              judgeReasoningEffort: match.reasoningEffort,
               judgeUsage: match.usage,
               score: scoreDecisionGraph({ gold, predicted, matches: match.matches }),
             } as GradedGraph,
@@ -74,6 +76,8 @@ export const evaluateDecisionExtractionCorpusGraded = Effect.fn(
       ? Option.some({
           fixture: result.fixture,
           score: result.graph.score,
+          judgeModel: result.graph.judgeModel,
+          judgeReasoningEffort: result.graph.judgeReasoningEffort,
           judgeUsage: result.graph.judgeUsage,
         })
       : Option.none(),
@@ -85,6 +89,11 @@ export const evaluateDecisionExtractionCorpusGraded = Effect.fn(
         goldFixtures: Object.keys(goldGraphs).length,
         judgeFailures: Array.filter(results, (result) => result.graph?.status === "judgeFailed")
           .length,
+        judgeModel: Option.getOrNull(Array.head(Array.map(scored, (item) => item.judgeModel))),
+        judgePromptVersion: JUDGE_PROMPT_VERSION,
+        judgeReasoningEffort: Option.getOrNull(
+          Array.head(Array.map(scored, (item) => item.judgeReasoningEffort)),
+        ),
         ...summarizeGraphScores(Array.map(scored, (item) => item.score)),
         judgeUsage: combineDecisionModelUsage(Array.map(scored, (item) => item.judgeUsage)),
       },

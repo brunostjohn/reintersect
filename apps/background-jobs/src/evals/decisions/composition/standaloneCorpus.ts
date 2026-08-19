@@ -1,0 +1,123 @@
+import { Path } from "@effect/platform";
+import { Array, Effect, Option, Schema } from "effect";
+import { DECISION_MODEL_RETRY } from "#decisions/model";
+import { combineDecisionModelUsage } from "#decisions/modelUsage";
+import { EvalCorpusError, readJsonFixture } from "#evals/corpus";
+import { readDecisionCompositionFixtures } from "#evals/decisions/composition/corpus";
+import { JUDGE_PROMPT_VERSION, judgeStandaloneQuestion } from "#evals/decisions/graph/judge";
+import {
+  evaluateDecisionComposition,
+  evaluateDecisionRender,
+} from "#evals/decisions/pipeline/evaluate";
+
+const StandaloneQuestionSchema = Schema.Struct({
+  question: Schema.String.pipe(Schema.nonEmptyString()),
+  requiredConcepts: Schema.Array(Schema.String.pipe(Schema.nonEmptyString())).pipe(
+    Schema.minItems(1),
+  ),
+  forbiddenConcepts: Schema.optionalWith(
+    Schema.Array(Schema.String.pipe(Schema.nonEmptyString())),
+    {
+      default: () => [],
+    },
+  ),
+});
+
+export const StandaloneQuestionsSchema = Schema.Record({
+  key: Schema.String,
+  value: Schema.Array(StandaloneQuestionSchema).pipe(Schema.minItems(1)),
+});
+
+export const evaluateDecisionStandaloneCorpus = Effect.fn("evals.decisions.standalone.corpus")(
+  function* (directory: string) {
+    const path = yield* Path.Path;
+
+    const questionsByFixture = yield* readJsonFixture(
+      path.join(directory, "standaloneQuestions.json"),
+      StandaloneQuestionsSchema,
+    );
+    const fixtures = yield* readDecisionCompositionFixtures(directory);
+    const results = yield* Effect.forEach(fixtures, ({ name, extraction }) =>
+      Effect.gen(function* () {
+        const questions = questionsByFixture[name];
+        if (questions === undefined) {
+          return yield* new EvalCorpusError({
+            message: `Missing standalone questions for ${name}`,
+          });
+        }
+
+        const composed = yield* evaluateDecisionComposition(extraction);
+        const artifact = yield* evaluateDecisionRender(extraction, composed.composition);
+        const verdicts = yield* Effect.forEach(
+          questions,
+          (item) =>
+            judgeStandaloneQuestion({
+              record: artifact.documentText,
+              question: item.question,
+              requiredConcepts: item.requiredConcepts,
+              forbiddenConcepts: item.forbiddenConcepts,
+            }).pipe(
+              Effect.retry(DECISION_MODEL_RETRY),
+              Effect.map((judged) => ({
+                question: item.question,
+                passed:
+                  judged.verdict.answerable &&
+                  judged.verdict.missingConcepts.length === 0 &&
+                  judged.verdict.forbiddenPresent.length === 0,
+                verdict: judged.verdict,
+                judgePromptVersion: judged.promptVersion,
+                judgeReasoningEffort: judged.reasoningEffort,
+                judgeUsage: judged.usage,
+              })),
+            ),
+          { concurrency: 4 },
+        );
+
+        return {
+          fixture: name,
+          compositionModel: composed.model,
+          compositionPromptVersion: composed.promptVersion,
+          compositionReasoningEffort: composed.reasoningEffort,
+          compositionUsage: composed.usage,
+          documentText: artifact.documentText,
+          questions: verdicts,
+          passed: Array.filter(verdicts, (item) => item.passed).length,
+          total: verdicts.length,
+        };
+      }),
+    );
+
+    const passed = Array.reduce(results, 0, (count, result) => count + result.passed);
+    const total = Array.reduce(results, 0, (count, result) => count + result.total);
+
+    return {
+      summary: {
+        fixtures: results.length,
+        questionsPassed: passed,
+        questionsTotal: total,
+        standaloneRecall: total === 0 ? 0 : passed / total,
+        compositionPromptVersion: Option.getOrNull(
+          Array.head(Array.map(results, (result) => result.compositionPromptVersion)),
+        ),
+        compositionReasoningEffort: Option.getOrNull(
+          Array.head(Array.map(results, (result) => result.compositionReasoningEffort)),
+        ),
+        judgePromptVersion: JUDGE_PROMPT_VERSION,
+        judgeReasoningEffort: Option.getOrNull(
+          Array.head(
+            Array.flatMap(results, (result) =>
+              Array.map(result.questions, (question) => question.judgeReasoningEffort),
+            ),
+          ),
+        ),
+        compositionUsage: combineDecisionModelUsage(
+          Array.map(results, (result) => result.compositionUsage),
+        ),
+        judgeUsage: combineDecisionModelUsage(
+          Array.flatMap(results, (result) => Array.map(result.questions, (q) => q.judgeUsage)),
+        ),
+      },
+      results,
+    };
+  },
+);
