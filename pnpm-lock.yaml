@@ -1773,6 +1773,9 @@ importers:
 
   apps/background-jobs:
     dependencies:
+      '@reintersect/decisions':
+        specifier: workspace:*
+        version: link:../../packages/decisions
       '@reintersect/tiptap':
         specifier: workspace:*
         version: link:../../packages/tiptap

@@ -1,7 +1,7 @@
 import { LanguageModel } from "@effect/ai";
 import { OpenRouterClient, OpenRouterLanguageModel } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
-import { Config, Effect, Layer, Schema } from "effect";
+import { Array, Config, Effect, Layer, Option, pipe, Schema } from "effect";
 
 /**
  * Summaries and notification copy run through OpenRouter's Effect client. Only
@@ -41,4 +41,48 @@ export const generateText = Effect.fn("generateText")(function* ({
     Effect.provide(OpenRouterLanguageModel.model(model)),
     Effect.mapError((error) => new GenerateTextError({ originalError: error })),
   );
+});
+
+export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh";
+
+export const REASONING_EFFORTS = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+] as const satisfies readonly ReasoningEffort[];
+
+interface GenerateObjectOptions<A, I extends Record<string, unknown>, R> {
+  model: string;
+  prompt: string;
+  schema: Schema.Schema<A, I, R>;
+  reasoningEffort?: ReasoningEffort;
+}
+
+export const generateObject = Effect.fn("generateObject")(function* <
+  A,
+  I extends Record<string, unknown>,
+  R,
+>({ model, prompt, schema, reasoningEffort }: GenerateObjectOptions<A, I, R>) {
+  const config =
+    reasoningEffort === undefined ? undefined : { reasoning: { effort: reasoningEffort } };
+
+  const response = yield* LanguageModel.generateObject({ prompt, schema }).pipe(
+    Effect.provide(OpenRouterLanguageModel.model(model, config)),
+  );
+
+  const costUsd = pipe(
+    response.content,
+    Array.findFirst((part) => part.type === "finish"),
+    Option.flatMap((part) => Option.fromNullable(part.metadata.openrouter?.usage?.cost)),
+    Option.getOrNull,
+  );
+
+  return {
+    value: response.value,
+    usage: response.usage,
+    costUsd,
+  };
 });

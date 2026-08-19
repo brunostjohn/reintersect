@@ -148,6 +148,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@reintersect/decisions": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "ioredis": "catalog:"
   }
