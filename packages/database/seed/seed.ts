@@ -12,6 +12,8 @@ import {
   longFormTypographyTitle,
 } from "./tiptapFixtures";
 
+export * from "./conversations";
+
 export const BRUNO_USER_ID = "cmao5r0yt0000sldml15grfup";
 export const BRUNO_RE_USER_ID = "cmao46f7y0000slj3wzgzqbb3";
 export const FABIA_USER_ID = "cip2h67zdjue6z1hpm229ilo";
@@ -40,17 +42,13 @@ export const AUSTIN_FAKE_FILE_ID = "y9u6f0a1b2c3d4e5f6g7h8i9";
 export const AUSTIN_PLACEHOLDER_IMAGE_ID = "z9u6f0a1b2c3d4e5f6g7h8i9";
 export const ALL_HANDS_LAUNCH_RETRO_POST_ID = "mentions-all-hands-launch-retro";
 export const FABIA_ONLY_MENTION_VISUAL_POST_ID = "mentions-fabia-only-launch-brief";
+export const DECISION_DEMO_POST_ID = "mentions-all-hands-customer-notes";
+export const DECISION_DEMO_LET_IT_RIDE_REPLY_ID = "decision-demo-let-it-ride";
+export const DECISION_DEMO_PUSHBACK_REPLY_ID = "decision-demo-pushback";
+export const DECISION_DEMO_ACTIVATION_REPLY_ID = "decision-demo-activation-metric";
 export const ALL_HANDS_MENTION_VISUAL_COMMENT_ID = "m3nt10nvisualreference01";
 
 export const testPostId = (number: number) => `cmdofvr28000rslkayemretc8-${number}`;
-
-const textDocument = (paragraphs: string[]) => ({
-  type: "doc",
-  content: paragraphs.map((text) => ({
-    type: "paragraph",
-    content: [{ type: "text", text }],
-  })),
-});
 
 const requiredSeedValue = <T>(value: T | null | undefined, label: string): T => {
   if (value === null || value === undefined) {
@@ -383,7 +381,7 @@ export const seed = async (db: PrismaClient) => {
         createdAt: new Date("2026-06-18T16:20:00.000Z"),
       },
       {
-        id: "mentions-all-hands-customer-notes",
+        id: DECISION_DEMO_POST_ID,
         title: textDocument(["Patterns from the first ten onboarding calls"]),
         content: textDocument([
           "A repeated theme: teams understand circles quickly, but they hesitate when deciding whether a discussion belongs in a post or a direct message.",
@@ -394,6 +392,7 @@ export const seed = async (db: PrismaClient) => {
         aiGeneratedTitle: "Patterns from the first ten onboarding calls",
         teamId: ALL_HANDS_TEAM_ID,
         authorId: brunoMember.id,
+        commentCount: 3,
         createdAt: new Date("2026-06-20T11:40:00.000Z"),
       },
       {
@@ -508,6 +507,50 @@ export const seed = async (db: PrismaClient) => {
       createdAt: new Date("2026-06-25T15:00:00.000Z"),
       updatedAt: new Date("2026-06-25T15:00:00.000Z"),
     },
+  });
+
+  await db.teamMessageBoardPostComment.createMany({
+    data: [
+      {
+        id: DECISION_DEMO_LET_IT_RIDE_REPLY_ID,
+        postId: DECISION_DEMO_POST_ID,
+        authorId: austinMember.id,
+        content: textDocument([
+          "I think the most important thing given how short we are on man-hours is that we just let it ride and ignore this. I think it'll sort itself out.",
+        ]),
+        createdAt: new Date("2026-06-20T12:05:00.000Z"),
+      },
+      {
+        id: DECISION_DEMO_PUSHBACK_REPLY_ID,
+        postId: DECISION_DEMO_POST_ID,
+        authorId: brunoMember.id,
+        repliesToId: DECISION_DEMO_LET_IT_RIDE_REPLY_ID,
+        content: textDocument([
+          "Are you sure? Knowing if something is important enough to be a full post for everything rather then a small ask dm is a core behavioral change compared to how they use slack.",
+        ]),
+        createdAt: new Date("2026-06-20T12:20:00.000Z"),
+      },
+      {
+        id: DECISION_DEMO_ACTIVATION_REPLY_ID,
+        postId: DECISION_DEMO_POST_ID,
+        authorId: austinMember.id,
+        repliesToId: DECISION_DEMO_LET_IT_RIDE_REPLY_ID,
+        content: textDocument([
+          "Our activation metric for new teams is their usage after 4 days. The initial worry might be an issue for them but it should resolve itself with time, and just adding more documentation and things to read could make it even worse for them on day 1.",
+        ]),
+        createdAt: new Date("2026-06-20T12:35:00.000Z"),
+      },
+    ],
+  });
+
+  await seedConversationFixtures({
+    db,
+    teamId: ALL_HANDS_TEAM_ID,
+    austin: austinMember.id,
+    bruno: brunoMember.id,
+    fabia: fabiaMember.id,
+    launchRetroPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+    summerPlanningPostId: "mentions-all-hands-summer-planning",
   });
 
   await db.teamMessageBoardPost.create({
