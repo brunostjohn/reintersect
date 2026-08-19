@@ -1,9 +1,10 @@
-import type { RedisClientService, WebPush } from "@reintersect/effect/services";
+import type { RedisClientService, S3Service, WebPush } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import {
   observeRedisPublications,
   RedisTestLayer,
+  S3TestLayer,
   WebPushTestLayer,
 } from "@reintersect/effect/test";
 import { Effect, Exit, Layer } from "effect";
@@ -18,12 +19,62 @@ interface RunnablePostDecidedNotification {
   run: (
     payload: { postId: string; decisionId: string },
     context: { actorId?: string },
-  ) => Effect.Effect<void, unknown, PrismaService | RedisClientService | WebPush>;
+  ) => Effect.Effect<void, unknown, PrismaService | RedisClientService | S3Service | WebPush>;
 }
 
 const notification = PostDecidedNotification as unknown as RunnablePostDecidedNotification;
 
+const notificationTestLayer = (prismaLayer: Layer.Layer<PrismaService>) =>
+  Layer.mergeAll(prismaLayer, RedisTestLayer, S3TestLayer, WebPushTestLayer);
+
 describe("PostDecidedNotification", () => {
+  it.effect("uses the resolver's first name and profile image", () => {
+    const createManyAndReturn = vi.fn(() => Effect.succeed([]));
+    const prismaLayer = Layer.succeed(PrismaService, {
+      teamMessageBoardPostSubscriber: {
+        findMany: () => Effect.succeed([{ teamMember: { memberId: "recipient-1" } }]),
+      },
+      teamMessageBoardPostDecision: {
+        findFirstOrThrow: () =>
+          Effect.succeed({
+            titleText: "Weight customer feedback by real-world impact",
+            resolvedBy: {
+              user: {
+                firstName: "Austin",
+                image: "avatars/austin.png",
+              },
+            },
+            post: {
+              team: {
+                id: "team-1",
+                name: "Customer Support",
+                emoji: "🤵🏽‍♀️",
+                slug: "customer-support",
+              },
+            },
+          }),
+      },
+      member: { findMany: () => Effect.succeed([]) },
+      notification: { createManyAndReturn },
+    } as never);
+
+    return Effect.gen(function* () {
+      yield* notification.run(
+        { postId: POST_ID, decisionId: DECISION_ID },
+        { actorId: RESOLVER_ID },
+      );
+
+      expect(createManyAndReturn).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            subject: "Austin resolved a conversation in 🤵🏽‍♀️Customer Support.",
+            avatar: "https://apollo.cdn.reintersect.com/avatars/austin.png",
+          }),
+        ],
+      });
+    }).pipe(Effect.provide(notificationTestLayer(prismaLayer)));
+  });
+
   it.effect("does not fan out when the decision belongs to another post", () => {
     const findFirstOrThrow = vi.fn(() => Effect.fail({ _tag: "DecisionPostMismatch" as const }));
     const createManyAndReturn = vi.fn();
@@ -48,6 +99,6 @@ describe("PostDecidedNotification", () => {
       );
       expect(createManyAndReturn).not.toHaveBeenCalled();
       expect(publications).toStrictEqual([]);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prismaLayer)));
+    }).pipe(Effect.provide(notificationTestLayer(prismaLayer)));
   });
 });

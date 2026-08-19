@@ -1,5 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
+import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
@@ -31,6 +32,7 @@ export const PostDecidedNotification = createNotification({
   }),
   create: Effect.fn("PostDecidedNotification.create")(function* ({ postId, decisionId }) {
     const db = yield* PrismaService;
+    const { getFileIfKey } = yield* S3Service;
 
     const decision = yield* db.teamMessageBoardPostDecision.findFirstOrThrow({
       where: { id: decisionId, postId },
@@ -40,7 +42,7 @@ export const PostDecidedNotification = createNotification({
       },
     });
 
-    const resolverName = decision.resolvedBy?.user.name ?? "A member";
+    const resolverName = decision.resolvedBy?.user.firstName?.trim() || "A member";
     const { team } = decision.post;
 
     return {
@@ -49,6 +51,7 @@ export const PostDecidedNotification = createNotification({
       readKeys: [NotificationKeys.post(postId)],
       subject: `${resolverName} resolved a conversation in ${team.emoji}${team.name}.`,
       body: decision.titleText,
+      avatar: yield* getFileIfKey({ key: decision.resolvedBy?.user.image }),
       data: {
         circleId: team.id,
         circleName: team.name,
