@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
+  import Gavel from "@lucide/svelte/icons/gavel";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
@@ -10,6 +11,7 @@
   import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
   import MessageBoardPostReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
+  import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import { useZero } from "$lib/components/zero";
   import { createNonPropagatingHandler } from "$lib/utils";
 
@@ -41,6 +43,13 @@
   };
 
   const z = useZero();
+  const decisionState = useDecisionState(() => post);
+
+  let resolveDialogOpen = $state(false);
+  const handleDecide = () => {
+    resolveDialogOpen = true;
+  };
+
   const handleSubmitReaction = (e: Emoji) => {
     const emoji = e.skins[0].native;
     reactionPickerOpen = false;
@@ -129,6 +138,28 @@
       {@render reactionContent()}
     {/if}
   </Tooltip.Root>
+  {#if !decisionState.decided}
+    <Tooltip.Root delayDuration={700}>
+      <Tooltip.Trigger>
+        {#snippet child({ props })}
+          <Button
+            {...mergeProps(props, {
+              onclick: createNonPropagatingHandler(handleDecide),
+            })}
+            variant="ghost"
+            disabled={decisionState.pending}
+            class="aspect-square size-10 rounded-full p-0 text-muted-foreground transition-colors hover:text-primary md:size-auto md:p-2"
+            aria-label="Resolve this conversation"
+          >
+            <Gavel class="!size-5 md:!size-4" />
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
+        <p>{decisionState.pending ? "Working on it…" : "Resolve this conversation"}</p>
+      </Tooltip.Content>
+    </Tooltip.Root>
+  {/if}
 </div>
 
 {#snippet reactionContent()}

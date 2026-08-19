@@ -6,3 +6,7 @@ export type ConversationEvent = NonNullable<
 >[number];
 
 export type ConversationEventReply = NonNullable<ConversationEvent["reply"]>;
+
+export type DecisionPost = NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
+
+export type PublishedDecisionRecord = NonNullable<DecisionPost["currentDecision"]>;

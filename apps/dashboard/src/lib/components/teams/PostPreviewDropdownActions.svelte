@@ -21,11 +21,11 @@
     post: CirclePost;
     teamSlug: string;
     onDelete: () => void;
-    onDecideAgain?: () => void;
+    onDecideAgain: () => void;
     onEdit?: () => void;
   }
 
-  const { post, teamSlug, onDelete, onDecideAgain = () => {}, onEdit }: Props = $props();
+  const { post, teamSlug, onDelete, onDecideAgain, onEdit }: Props = $props();
 
   const auth = useAuthContext();
   const startDecision = useStartPostDecision();

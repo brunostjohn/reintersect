@@ -17,6 +17,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
+  import DecideAgainDialog from "$lib/components/teams/DecideAgainDialog.svelte";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
@@ -26,6 +27,7 @@
   import ConversationEventRow from "$lib/components/teams/postView/ConversationEventRow.svelte";
   import CreateNewPostReply from "$lib/components/teams/postView/CreateNewPostReply.svelte";
   import { provideCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
+  import DecisionBlock from "$lib/components/teams/postView/DecisionBlock.svelte";
   import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
   import Header from "$lib/components/teams/postView/Header.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
@@ -41,7 +43,12 @@
     ZeroVirtualList,
     type ZeroVirtualListController,
   } from "$lib/components/zero";
-  import { usePermalinkHash, usePostPresence, usePostSubscription } from "$lib/hooks";
+  import {
+    usePermalinkHash,
+    usePostPresence,
+    usePostSubscription,
+    useStartPostDecision,
+  } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
@@ -105,6 +112,14 @@
   const isOwnPost = $derived(post.author?.user?.id === auth.userId);
   const presence = usePostPresence(() => post.id, { viewing: true });
   let deleteDialogOpen = $state(false);
+  let decideAgainDialogOpen = $state(false);
+
+  const startDecision = useStartPostDecision();
+
+  const handleDecideAgain = () => {
+    decideAgainDialogOpen = false;
+    void startDecision({ postId: post.id, anchorReplyId: null });
+  };
 
   const handleEdit = () => {
     editDrafts.start(titleEditKey, post.title as unknown as JSONContent);
@@ -150,6 +165,9 @@
   class="relative mx-auto flex max-w-screen-xl flex-col gap-6 p-4 pb-3 pt-4 sm:p-6 sm:pb-3 lg:p-8 lg:pb-3 lg:pt-4"
   inert={startCovered && !isEditing}
 >
+  {#if decideAgainDialogOpen}
+    <DecideAgainDialog bind:open={decideAgainDialogOpen} onConfirm={handleDecideAgain} />
+  {/if}
   {#if deleteDialogOpen}
     <DeletePostDialog
       bind:open={deleteDialogOpen}
@@ -186,6 +204,8 @@
             class="text-2xl font-semibold tracking-tight sm:text-3xl"
           />
 
+          <DecisionBlock {post} />
+
           <MaybeStaticContent
             {...testIdProps("postContent")}
             content={post.content as JSONContent}
@@ -208,6 +228,7 @@
       {post}
       {teamSlug}
       onDelete={() => (deleteDialogOpen = true)}
+      onDecideAgain={() => (decideAgainDialogOpen = true)}
       onEdit={isOwnPost ? handleEdit : undefined}
     />
   </DropdownContextMenu.Root>
