@@ -8,6 +8,7 @@
   import CircleMentionCard from "./cards/CircleMentionCard.svelte";
   import MentionCardSkeleton from "./cards/MentionCardSkeleton.svelte";
   import MentionErrorCard from "./cards/MentionErrorCard.svelte";
+  import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
 
   interface Props {
@@ -23,6 +24,7 @@
 
   const circleQuery = useZeroQuery(() => queries.circles.byId({ circleId: id }));
   const circle = $derived(circleQuery.current);
+  const displayLabel = $derived(getMentionDisplayLabel(circle?.name, label));
   const circleEmoji = $derived(circle?.emoji ?? emoji ?? "#");
   const status = $derived.by<MentionStatus>(() => {
     if (circleQuery.error) return "error";
@@ -42,6 +44,7 @@
   {label}
   {serializedType}
   typeLabel="Circle"
+  accessibleLabel={displayLabel}
   {emoji}
   {contextLabel}
   {status}
@@ -54,7 +57,7 @@
       class="flex size-3.5 shrink-0 select-none items-center justify-center bg-transparent text-[0.9em] leading-none"
       >{circleEmoji}</span
     >
-    <span class="truncate no-underline decoration-transparent">{label}</span>
+    <span class="truncate no-underline decoration-transparent">{displayLabel}</span>
   {/snippet}
   {#snippet details()}
     {#if status === "error"}

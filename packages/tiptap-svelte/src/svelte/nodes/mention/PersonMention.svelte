@@ -9,6 +9,7 @@
   import MentionCardSkeleton from "./cards/MentionCardSkeleton.svelte";
   import MentionErrorCard from "./cards/MentionErrorCard.svelte";
   import PersonMentionCard from "./cards/PersonMentionCard.svelte";
+  import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
   import { useMentionAdapter } from "./searchContext";
 
@@ -27,7 +28,7 @@
   const { imageResolver } = useMentionAdapter();
   const personQuery = useZeroQuery(() => queries.people.person({ memberId: id }));
   const person = $derived(personQuery.current);
-  const personName = $derived(person?.user?.name ?? label);
+  const displayLabel = $derived(getMentionDisplayLabel(person?.user?.name, label));
   const imageUrl = $derived(imageResolver(person?.user?.image));
   const isSelf = $derived(id === z.context?.memberId);
   const status = $derived.by<MentionStatus>(() => {
@@ -48,6 +49,7 @@
   {label}
   {serializedType}
   typeLabel="Person"
+  accessibleLabel={displayLabel}
   {emoji}
   {contextLabel}
   highlighted={isSelf}
@@ -61,13 +63,13 @@
       <span class="absolute inset-0 flex items-center justify-center bg-muted"></span>
       <FacehashAvatar
         {id}
-        name={personName}
+        name={displayLabel}
         {imageUrl}
         loading={status === "loading"}
         class="relative size-full"
       />
     </span>
-    <span class="truncate no-underline decoration-transparent">{label}</span>
+    <span class="truncate no-underline decoration-transparent">{displayLabel}</span>
   {/snippet}
   {#snippet details()}
     {#if status === "error"}
@@ -75,7 +77,7 @@
     {:else if person}
       <PersonMentionCard
         {id}
-        name={personName}
+        name={displayLabel}
         subtitle={person.subtitle}
         {imageUrl}
         {isSelf}

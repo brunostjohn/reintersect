@@ -16,9 +16,8 @@
     circleName?: string | null;
     circleEmoji?: string | null;
     createdAt?: number | string | null;
-    title?: unknown;
+    postTitle: string;
     content?: unknown;
-    fallbackTitle: string;
     commentCount?: number | null;
     reactions?: readonly Reaction[];
     onActivate: () => void;
@@ -31,16 +30,13 @@
     circleName,
     circleEmoji,
     createdAt,
-    title,
+    postTitle,
     content,
-    fallbackTitle,
     commentCount = 0,
     reactions: postReactions = [],
     onActivate,
   }: Props = $props();
-  const postTitle = $derived(
-    title ? removeMarkdown(contentToPlainText(title as JSONContent, "title")) : fallbackTitle,
-  );
+
   const excerpt = $derived(
     content ? removeMarkdown(contentToPlainText(content as JSONContent, "posts")) : "",
   );

@@ -12,6 +12,7 @@
   import MentionCardSkeleton from "./cards/MentionCardSkeleton.svelte";
   import MentionErrorCard from "./cards/MentionErrorCard.svelte";
   import PostMentionCard from "./cards/PostMentionCard.svelte";
+  import { getMentionDisplayLabel, getPostMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
   import { useMentionAdapter } from "./searchContext";
 
@@ -36,6 +37,8 @@
   }));
   const circleEmoji = $derived(post?.team?.emoji ?? emoji ?? "#");
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
+  const displayLabel = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
+  const circleLabel = $derived(getMentionDisplayLabel(post?.team?.name, contextLabel ?? ""));
   const authorName = $derived(
     [post?.author?.user?.firstName, post?.author?.user?.lastName]
       .filter(Boolean)
@@ -48,7 +51,9 @@
     if (post?.team?.slug) return "available";
     return "loading";
   });
-  const accessibleLabel = $derived(contextLabel ? `${contextLabel}, ${label}` : label);
+  const accessibleLabel = $derived(
+    circleLabel ? `${circleLabel}, ${displayLabel}` : displayLabel,
+  );
 
   const activate = () => {
     if (!post?.team?.slug) return;
@@ -76,14 +81,14 @@
       class="flex size-3.5 shrink-0 select-none items-center justify-center bg-transparent text-[0.9em] leading-none"
       >{circleEmoji}</span
     >
-    {#if contextLabel}
+    {#if circleLabel}
       <span class="max-w-40 shrink truncate no-underline decoration-transparent"
-        >{contextLabel}</span
+        >{circleLabel}</span
       >
       <ChevronRight class="text-muted-foreground size-3 shrink-0" aria-hidden="true" />
     {/if}
     <FileText class="size-3 shrink-0 opacity-75" aria-hidden="true" />
-    <span class="truncate no-underline decoration-transparent">{label}</span>
+    <span class="truncate no-underline decoration-transparent">{displayLabel}</span>
   {/snippet}
   {#snippet details()}
     {#if status === "error"}
@@ -93,12 +98,11 @@
         authorId={post.author?.id}
         {authorName}
         authorImageUrl={imageResolver(post.author?.user?.image)}
-        circleName={post.team.name}
+        circleName={circleLabel}
         circleEmoji={post.team.emoji}
         createdAt={post.createdAt}
-        title={post.title}
+        postTitle={displayLabel}
         content={post.content}
-        {fallbackTitle}
         commentCount={post.commentCount}
         reactions={post.reactions}
         onActivate={activate}
