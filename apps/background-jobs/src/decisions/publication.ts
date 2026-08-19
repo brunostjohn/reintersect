@@ -1,0 +1,74 @@
+import { PrismaService } from "@reintersect/database";
+import { Clock, Effect } from "effect";
+import { Notifications } from "#exports/services/notifications";
+import { SearchSyncScheduler } from "#services/searchSync";
+
+interface PublishCurrentDecisionRunOptions {
+  decisionRunId: string;
+  failureCode: "publication-delivery-incomplete" | null;
+}
+
+interface DeliverPublishedDecisionOptions {
+  decisionId: string;
+  decisionRunId: string;
+  postId: string;
+  requestedByMemberId: string | null;
+}
+
+export const publishCurrentDecisionRun = Effect.fn("decision.publishCurrentRun")(function* ({
+  decisionRunId,
+  failureCode,
+}: PublishCurrentDecisionRunOptions) {
+  const db = yield* PrismaService;
+  const now = yield* Clock.currentTimeMillis;
+
+  yield* Effect.annotateCurrentSpan({
+    "decision.run_id": decisionRunId,
+    "decision.stage": "publish",
+  });
+
+  const published = yield* db.teamMessageBoardPostDecisionRun.updateMany({
+    where: {
+      id: decisionRunId,
+      status: "publishing",
+      post: { latestDecisionRunId: decisionRunId },
+    },
+    data: {
+      status: "published",
+      failureReason: null,
+      completedAt: new Date(now),
+    },
+  });
+  yield* db.teamMessageBoardPostDecisionRunPrivate
+    .update({
+      where: { runId: decisionRunId },
+      data: { failureCode },
+    })
+    .pipe(Effect.when(() => published.count > 0));
+});
+
+export const deliverPublishedDecision = Effect.fn("decision.deliverPublishedDecision")(function* ({
+  decisionId,
+  decisionRunId,
+  postId,
+  requestedByMemberId,
+}: DeliverPublishedDecisionOptions) {
+  const notify = yield* Notifications;
+  const searchSync = yield* SearchSyncScheduler;
+
+  yield* Effect.annotateCurrentSpan({
+    "decision.id": decisionId,
+    "decision.post_id": postId,
+    "decision.run_id": decisionRunId,
+    "decision.stage": "deliver",
+  });
+
+  yield* notify("post-decided", {
+    payload: { postId, decisionId },
+    actorId: requestedByMemberId ?? undefined,
+    idempotencyKey: decisionId,
+  });
+  yield* searchSync.schedulePostSync(postId);
+  yield* searchSync.schedulePostDecisionSync(postId);
+  yield* publishCurrentDecisionRun({ decisionRunId, failureCode: null });
+});

@@ -1,0 +1,67 @@
+import { PrismaService } from "@reintersect/database";
+import { getConversationPermalink } from "@reintersect/effect/schema";
+import { appUrl } from "@reintersect/effect/utils";
+import { Array, Effect, pipe, Schema } from "effect";
+import { createNotification } from "#lib/notifications/index";
+import { NotificationKeys } from "#notifications/utils";
+
+export const PostDecidedNotification = createNotification({
+  id: "post-decided",
+  payload: Schema.Struct({
+    postId: Schema.String,
+    decisionId: Schema.String,
+  }),
+  membersToNotify: Effect.fn("PostDecidedNotification.membersToNotify")(function* ({ postId }) {
+    const db = yield* PrismaService;
+
+    const subscribers = yield* db.teamMessageBoardPostSubscriber.findMany({
+      where: {
+        postId,
+        receiveNotifications: true,
+        teamMember: { disabled: false, member: { deactivated: false } },
+      },
+      select: { teamMember: { select: { memberId: true } } },
+    });
+
+    return pipe(
+      subscribers,
+      Array.map(({ teamMember }) => teamMember.memberId),
+      Array.dedupe,
+    );
+  }),
+  create: Effect.fn("PostDecidedNotification.create")(function* ({ postId, decisionId }) {
+    const db = yield* PrismaService;
+
+    const decision = yield* db.teamMessageBoardPostDecision.findFirstOrThrow({
+      where: { id: decisionId, postId },
+      include: {
+        resolvedBy: { include: { user: true } },
+        post: { include: { team: true } },
+      },
+    });
+
+    const resolverName = decision.resolvedBy?.user.name ?? "A member";
+    const { team } = decision.post;
+
+    return {
+      tags: ["circles", "posts", "decisions"],
+      deleteKeys: [NotificationKeys.team(team.id), NotificationKeys.post(postId)],
+      readKeys: [NotificationKeys.post(postId)],
+      subject: `${resolverName} resolved a conversation in ${team.emoji}${team.name}.`,
+      body: decision.titleText,
+      data: {
+        circleId: team.id,
+        circleName: team.name,
+        circleEmoji: team.emoji,
+        postId,
+        workflow: "post-decided",
+        tags: ["circles", "posts", "decisions"],
+      },
+      redirectUrl: getConversationPermalink({
+        origin: appUrl,
+        postId,
+        teamSlug: team.slug,
+      }),
+    };
+  }),
+});

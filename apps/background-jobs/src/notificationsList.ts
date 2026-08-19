@@ -9,6 +9,7 @@ import {
   NewPostNotification,
   PersonMentionedInCommentNotification,
   PersonMentionedInPostNotification,
+  PostDecidedNotification,
   PostReplyNotification,
   PostSubReplyNotification,
 } from "#notifications/index";
@@ -19,6 +20,7 @@ export const notifications = [
   NewPostNotification,
   PersonMentionedInPostNotification,
   PersonMentionedInCommentNotification,
+  PostDecidedNotification,
   PostReplyNotification,
   PostSubReplyNotification,
 ] as const;
