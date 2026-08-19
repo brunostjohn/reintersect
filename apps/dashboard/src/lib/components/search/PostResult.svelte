@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { PostsSearchDocument } from "@reintersect/backend/meilisearch";
+  import CheckCheck from "@lucide/svelte/icons/check-check";
   import { createId } from "@paralleldrive/cuid2";
-  import { Avatar, Command } from "@reintersect/ui";
+  import { Avatar, Badge, Command } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { goto, preloadCode } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -48,6 +49,8 @@
   const postHitExt = $derived(postHit as PostsSearchDocument & MatchesPositionExt);
 
   const desiredFieldsInOrder = [
+    "decisionTitle",
+    "decisionDocumentText",
     "contentWithoutMarkdown",
     "summaryWithoutMarkdown",
   ] as const satisfies (keyof PostsSearchDocument)[];
@@ -55,8 +58,9 @@
   const matchedField = $derived.by(() => {
     for (const field of desiredFieldsInOrder) {
       const matches = postHitExt._matchesPosition[field];
-      if (matches) {
-        return { matches, field, text: postHitExt[field] };
+      const text = postHitExt[field];
+      if (matches && text !== undefined) {
+        return { matches, field, text };
       }
     }
 
@@ -147,7 +151,15 @@
     </Avatar.Root>
     <p>{postHit.author.firstName} in {postHit.circle.emoji}{postHit.circle.name}</p>
   </div>
-  <p class="mb-0.5">{postHit.titleWithoutMarkdown}</p>
+  <div class="mb-0.5 flex items-center gap-1.5">
+    <p>{postHit.titleWithoutMarkdown}</p>
+    {#if postHit.decidedAt !== undefined}
+      <Badge variant="secondary" class="gap-1 rounded-full px-1.5 py-0 text-[10px] font-medium">
+        <CheckCheck class="size-2.5 text-muted-foreground" />
+        Decided
+      </Badge>
+    {/if}
+  </div>
   {#if matchedText}
     <div class="w-full max-w-full overflow-x-hidden">
       <p
