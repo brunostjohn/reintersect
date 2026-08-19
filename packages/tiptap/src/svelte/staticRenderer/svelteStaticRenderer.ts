@@ -1,11 +1,12 @@
 import type { Extensions, JSONContent, MarkType, Node, NodeType } from "@tiptap/core";
 import type { TiptapStaticRendererOptions } from "@tiptap/static-renderer";
-import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
+import type { PresetConfig } from "#svelte/editor/presets/index.ts";
 import { createRender } from "@humanspeak/svelte-render";
 import { renderToElement, TiptapStaticRenderer } from "@tiptap/static-renderer";
 import { Document } from "./components";
 import { domOutputSpecToComponent } from "./domOutputSpecRenderer";
 import { escapeHtml } from "./htmlSerialization";
+import { interactiveMarkRenderers } from "./interactiveMarkRenderers";
 import { interactiveNodeRenderers } from "./interactiveNodeRenderers";
 import {
   createHtmlComponent,
@@ -32,7 +33,6 @@ export function renderJSONContentToSvelteComponent<
 interface RenderToSvelteComponentOptions {
   content: Node | JSONContent;
   extensions: Extensions;
-  type: PresetType;
   options?: PresetConfig;
 }
 
@@ -65,5 +65,5 @@ export const renderToSvelteComponent = ({
     content,
     extensions,
     // @ts-expect-error - static-renderer accepts runtime-specific renderer options.
-    options,
+    options: { ...options, markMapping: interactiveMarkRenderers },
   });

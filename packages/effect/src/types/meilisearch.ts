@@ -56,6 +56,21 @@ export interface PostsIndexDocument {
   decidedAt?: number;
 }
 
+export interface DecisionsIndexDocument {
+  id: string;
+  orgId: string;
+  teamId: string;
+  postId: string;
+  author: string;
+  circle: string;
+  post: string;
+  title: string;
+  summary: string;
+  context: string;
+  entityNames: ReadonlyArray<string>;
+  decidedAt: number;
+}
+
 export interface CommentsIndexDocument {
   id: string;
   orgId: string;
@@ -87,7 +102,8 @@ export type MeiliIndexDocument =
   | MembersIndexDocument
   | CirclesIndexDocument
   | PostsIndexDocument
-  | CommentsIndexDocument;
+  | CommentsIndexDocument
+  | DecisionsIndexDocument;
 
 export type MeiliSearchDocument =
   | MembersIndexDocument
@@ -100,6 +116,7 @@ export type MeiliIndexByName = {
   circles: CirclesIndexDocument;
   posts: PostsIndexDocument;
   comments: CommentsIndexDocument;
+  decisions: DecisionsIndexDocument;
 };
 
 export const MEILISEARCH_INDEX_DEFINITIONS = Schema.decodeUnknownSync(

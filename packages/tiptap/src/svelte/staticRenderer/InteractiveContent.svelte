@@ -23,7 +23,6 @@
     content
       ? renderToSvelteComponent({
           content,
-          type,
           extensions: getPresetExtensions(type, contexts, readOnlyConfig),
           options: readOnlyConfig,
         })

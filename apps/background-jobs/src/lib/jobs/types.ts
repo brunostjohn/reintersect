@@ -1,19 +1,12 @@
 import type { Job, WorkerOptions } from "bullmq";
 import type { Cause, Effect, Option, Runtime, Schema } from "effect";
-import type { Notifications } from "#exports/services/notifications";
-import type { LayersProvidedByMainLive } from "#layers";
-import type { SearchSyncScheduler } from "#services/searchSync";
-import type { DecisionPipelineScheduler } from "#services/decisionPipeline";
+import type { JobTraceContext } from "./traceContext";
 
 export interface MakeOptions<
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends
-    | LayersProvidedByMainLive
-    | DecisionPipelineScheduler
-    | Notifications
-    | SearchSyncScheduler,
+  Dependencies,
 > {
   id: Id;
   payload: Schema.Struct<Fields>;
@@ -32,6 +25,7 @@ export interface WorkerData<Fields extends Schema.Struct.Fields> {
   id: string;
   timestamp: number;
   jobId: string;
+  traceContext?: JobTraceContext;
   mutationId?: number;
   cron?: CronJobMetadata;
   cronCheckInId?: string;
@@ -50,22 +44,14 @@ export type MakeJobWorkerOptions<
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends
-    | LayersProvidedByMainLive
-    | DecisionPipelineScheduler
-    | Notifications
-    | SearchSyncScheduler,
+  Dependencies,
 > = MakeOptions<Id, Fields, Errors, Dependencies> & Omit<WorkerOptions, "connection" | "telemetry">;
 
 export interface ProcessQueuedJobOptions<
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends
-    | LayersProvidedByMainLive
-    | DecisionPipelineScheduler
-    | Notifications
-    | SearchSyncScheduler,
+  Dependencies,
 > {
   readonly definitionId: Id;
   readonly job: QueuedJob<Fields>;

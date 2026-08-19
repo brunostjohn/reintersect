@@ -2,6 +2,7 @@ import type { Key, KeysQuery, KeysResults } from "meilisearch";
 import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
+  DecisionsIndexDocument,
   MeiliIndexName,
   MembersIndexDocument,
   PostsIndexDocument,
@@ -34,6 +35,7 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
     getCircles: Effect.Effect<MeilisearchTestIndexDocuments<CirclesIndexDocument>>;
     getPosts: Effect.Effect<MeilisearchTestIndexDocuments<PostsIndexDocument>>;
     getComments: Effect.Effect<MeilisearchTestIndexDocuments<CommentsIndexDocument>>;
+    getDecisions: Effect.Effect<MeilisearchTestIndexDocuments<DecisionsIndexDocument>>;
     getWaitedTaskUids: Effect.Effect<number[]>;
     getWaitedTaskTimeouts: Effect.Effect<Array<Duration.DurationInput | undefined>>;
     getDocumentIds: (indexName: MeiliIndexName) => Effect.Effect<ReadonlyArray<string>>;
@@ -62,6 +64,7 @@ const MeilisearchTestStateLive = Layer.effect(
     const circles = createMeilisearchTestIndexDocuments<CirclesIndexDocument>();
     const posts = createMeilisearchTestIndexDocuments<PostsIndexDocument>();
     const comments = createMeilisearchTestIndexDocuments<CommentsIndexDocument>();
+    const decisions = createMeilisearchTestIndexDocuments<DecisionsIndexDocument>();
     const waitedTaskUids: number[] = [];
     const waitedTaskTimeouts: Array<Duration.DurationInput | undefined> = [];
     const documentIds = yield* Ref.make(
@@ -70,6 +73,7 @@ const MeilisearchTestStateLive = Layer.effect(
         emptyDocumentIdsEntry("circles"),
         emptyDocumentIdsEntry("posts"),
         emptyDocumentIdsEntry("comments"),
+        emptyDocumentIdsEntry("decisions"),
       ),
     );
 
@@ -102,6 +106,7 @@ const MeilisearchTestStateLive = Layer.effect(
       getCircles: Effect.succeed(circles),
       getPosts: Effect.succeed(posts),
       getComments: Effect.succeed(comments),
+      getDecisions: Effect.succeed(decisions),
       getWaitedTaskUids: Effect.succeed(waitedTaskUids),
       getWaitedTaskTimeouts: Effect.succeed(waitedTaskTimeouts),
       getDocumentIds,
@@ -169,6 +174,11 @@ const MeilisearchTestService = Layer.effect(
       comments: createMeilisearchTestIndexEffects({
         getDocs: meili.getComments,
         indexName: "comments",
+        state,
+      }),
+      decisions: createMeilisearchTestIndexEffects({
+        getDocs: meili.getDecisions,
+        indexName: "decisions",
         state,
       }),
     };

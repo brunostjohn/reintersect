@@ -11,4 +11,5 @@ export * from "./memoExtension";
 export * from "./mention";
 export * from "./nodes";
 export * from "./plainText";
+export * from "./provenance";
 export * from "./validators";

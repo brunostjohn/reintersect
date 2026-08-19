@@ -88,6 +88,13 @@ export const nightlyCrons = [
     schedule: dailyAt({ hour: 21, minute: 45, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "reindex-members-in-meilisearch-nightly",
   },
+  {
+    jobId: "reindex-decisions-in-meilisearch",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 0, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reindex-decisions-in-meilisearch-nightly",
+  },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const localDevelopmentCrons = [] as const satisfies ReadonlyArray<CronJobEntry>;

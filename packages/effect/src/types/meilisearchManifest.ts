@@ -1,6 +1,12 @@
 import { Schema } from "effect";
 
-export const MeiliIndexNameSchema = Schema.Literal("members", "circles", "posts", "comments");
+export const MeiliIndexNameSchema = Schema.Literal(
+  "members",
+  "circles",
+  "posts",
+  "comments",
+  "decisions",
+);
 
 const StringArraySchema = Schema.mutable(Schema.Array(Schema.String));
 
@@ -25,6 +31,7 @@ const MeilisearchIndexSettingsSchema = Schema.Struct({
 
 const OpenAiEmbedderSettingsSchema = Schema.Struct({
   documentTemplate: Schema.String,
+  documentTemplateMaxBytes: Schema.Number,
   model: Schema.Literal("text-embedding-3-small", "text-embedding-3-large"),
   source: Schema.Literal("openAi"),
 });
@@ -51,5 +58,6 @@ export const MeilisearchIndexDefinitionsSchema = Schema.mutable(
     makeMeilisearchIndexDefinitionSchema("circles", "circles-openai"),
     makeMeilisearchIndexDefinitionSchema("posts", "posts-openai"),
     makeMeilisearchIndexDefinitionSchema("comments", "comments-openai"),
+    makeMeilisearchIndexDefinitionSchema("decisions", "decisions-openai"),
   ),
 );

@@ -2,18 +2,14 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { bySlug, hasName, isMember, isTeamMember } from "#helpers/index";
+import { bySlug, hasAccessToTeam, hasName, isMember, isTeamMember } from "#helpers/index";
 
 export const circleQueries = {
   byId: defineQuery(
     Schema.Struct({
       circleId: Schema.String,
     }),
-    ({ args: { circleId }, ctx }) =>
-      builder.team
-        .where("id", "=", circleId)
-        .whereExists("teamMembers", isTeamMember(ctx), { scalar: true })
-        .one(),
+    ({ args: { circleId }, ctx }) => hasAccessToTeam(ctx, circleId)(builder.team).one(),
   ),
   members: defineQuery(
     Schema.Struct({

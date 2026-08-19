@@ -5,6 +5,7 @@ import { getDecisionDetailsExtensions } from "./decisionDetails";
 import { Emoji } from "./emoji";
 import { Mention } from "./mention";
 import { File, FilePlaceholder, Image, ImagePlaceholder } from "./nodes";
+import { Provenance } from "./provenance";
 
 export interface BaseExtensionOptions {
   type: TiptapContentType;

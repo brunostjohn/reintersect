@@ -23,7 +23,8 @@
       "settings": {
         "model": "text-embedding-3-large",
         "source": "openAi",
-        "documentTemplate": "A workspace member named {{doc.name}}{% if doc.subtitle %}. Profile: {{doc.subtitle}}{% endif %}"
+        "documentTemplate": "A workspace member named {{doc.name}}{% if doc.subtitle %}. Profile: {{doc.subtitle}}{% endif %}",
+        "documentTemplateMaxBytes": 4000
       }
     }
   },
@@ -40,7 +41,8 @@
       "settings": {
         "model": "text-embedding-3-large",
         "source": "openAi",
-        "documentTemplate": "A workspace circle named {{doc.name}}{% if doc.description %}: {{doc.description}}{% endif %}"
+        "documentTemplate": "A workspace circle named {{doc.name}}{% if doc.description %}: {{doc.description}}{% endif %}",
+        "documentTemplateMaxBytes": 4000
       }
     }
   },
@@ -48,8 +50,14 @@
     "name": "posts",
     "settings": {
       "foreignKeys": [
-        { "fieldName": "author", "foreignIndexUid": "members" },
-        { "fieldName": "circle", "foreignIndexUid": "circles" }
+        {
+          "fieldName": "author",
+          "foreignIndexUid": "members"
+        },
+        {
+          "fieldName": "circle",
+          "foreignIndexUid": "circles"
+        }
       ],
       "filterableAttributes": ["id", "orgId", "createdAt", "teamId", "decidedAt"],
       "searchableAttributes": [
@@ -97,9 +105,18 @@
     "name": "comments",
     "settings": {
       "foreignKeys": [
-        { "fieldName": "author", "foreignIndexUid": "members" },
-        { "fieldName": "circle", "foreignIndexUid": "circles" },
-        { "fieldName": "post", "foreignIndexUid": "posts" }
+        {
+          "fieldName": "author",
+          "foreignIndexUid": "members"
+        },
+        {
+          "fieldName": "circle",
+          "foreignIndexUid": "circles"
+        },
+        {
+          "fieldName": "post",
+          "foreignIndexUid": "posts"
+        }
       ],
       "filterableAttributes": ["id", "orgId", "teamId", "postId", "createdAt"],
       "searchableAttributes": ["contentWithoutMarkdown"],
@@ -123,7 +140,52 @@
       "settings": {
         "model": "text-embedding-3-large",
         "source": "openAi",
-        "documentTemplate": "A conversation reply: {{doc.contentWithoutMarkdown | truncatewords: 100}}"
+        "documentTemplate": "A conversation reply: {{doc.contentWithoutMarkdown | truncatewords: 100}}",
+        "documentTemplateMaxBytes": 4000
+      }
+    }
+  },
+  {
+    "name": "decisions",
+    "settings": {
+      "foreignKeys": [
+        {
+          "fieldName": "author",
+          "foreignIndexUid": "members"
+        },
+        {
+          "fieldName": "circle",
+          "foreignIndexUid": "circles"
+        },
+        {
+          "fieldName": "post",
+          "foreignIndexUid": "posts"
+        }
+      ],
+      "filterableAttributes": ["id", "orgId", "teamId", "postId", "decidedAt"],
+      "searchableAttributes": ["title", "summary", "entityNames", "context"],
+      "sortableAttributes": ["decidedAt"],
+      "displayedAttributes": [
+        "author",
+        "circle",
+        "context",
+        "decidedAt",
+        "id",
+        "orgId",
+        "post",
+        "postId",
+        "summary",
+        "teamId",
+        "title"
+      ]
+    },
+    "embedder": {
+      "name": "decisions-openai",
+      "settings": {
+        "model": "text-embedding-3-large",
+        "source": "openAi",
+        "documentTemplate": "A decision titled {{doc.title}}. {{doc.summary}}{% if doc.context != \"\" %} Context: {{doc.context}}{% endif %}",
+        "documentTemplateMaxBytes": 4000
       }
     }
   }

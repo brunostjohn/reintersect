@@ -1,7 +1,3 @@
-import type { Notifications } from "#exports/services/notifications";
-import type { LayersProvidedByMainLive } from "#layers";
-import type { SearchSyncScheduler } from "#services/searchSync";
-import type { DecisionPipelineScheduler } from "#services/decisionPipeline";
 import type { MakeJobWorkerOptions, QueuedJob } from "./types";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Worker } from "bullmq";
@@ -15,11 +11,7 @@ export const makeJobWorker = Effect.fn("worker.make")(function* <
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends
-    | LayersProvidedByMainLive
-    | DecisionPipelineScheduler
-    | Notifications
-    | SearchSyncScheduler,
+  Dependencies,
 >({
   id,
   payload,

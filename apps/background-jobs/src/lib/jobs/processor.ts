@@ -1,7 +1,3 @@
-import type { Notifications } from "#exports/services/notifications";
-import type { LayersProvidedByMainLive } from "#layers";
-import type { DecisionPipelineScheduler } from "#services/decisionPipeline";
-import type { SearchSyncScheduler } from "#services/searchSync";
 import type { CreateJobProcessorOptions, ProcessQueuedJobOptions, QueuedJob } from "./types";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import * as Sentry from "@sentry/node";
@@ -10,6 +6,7 @@ import { Cause, Clock, Duration, Effect, Option, Runtime, Schedule, Schema } fro
 import { PersistCronCheckInError } from "#exports/errors/index";
 import { withActiveOtelSpanContext } from "#lib/telemetry/withActiveOtelSpanContext";
 import { withCronCheckIn } from "./cronCheckIn";
+import { jobTraceLinks } from "./traceContext";
 
 const RECORD_TERMINAL_FAILURE_RETRY = Schedule.exponential(Duration.seconds(1)).pipe(
   Schedule.intersect(Schedule.recurs(4)),
@@ -79,11 +76,7 @@ export const processQueuedJob = Effect.fn("worker.processQueuedJob")(function* <
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,
-  Dependencies extends
-    | LayersProvidedByMainLive
-    | DecisionPipelineScheduler
-    | Notifications
-    | SearchSyncScheduler,
+  Dependencies,
 >({
   definitionId,
   job,
@@ -165,6 +158,7 @@ export const createJobProcessor =
           Effect.withSpan(`worker.${definitionId}.process`, {
             attributes: { "sentry.op": "queue.process" },
             kind: "consumer",
+            links: jobTraceLinks(job.data.traceContext),
           }),
         ),
       ),

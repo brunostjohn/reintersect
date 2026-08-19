@@ -2,6 +2,7 @@ import type { PaginationDir, TimeStartRow } from "#helpers/index";
 import { defineQueries } from "@reintersect/database/zero";
 import { aiQueries } from "#queries/ai";
 import { circleQueries } from "#queries/circles";
+import { citationQueries } from "#queries/citations";
 import { developerQueries } from "#queries/developer";
 import { eventQueries } from "#queries/events";
 import { mySearches } from "#queries/mySearches";
@@ -14,6 +15,7 @@ import { repliesQueries } from "#queries/replies";
 
 export const queries = defineQueries({
   ai: aiQueries,
+  citations: citationQueries,
   circles: circleQueries,
   orgs: orgQueries,
   people: personQueries,

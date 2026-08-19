@@ -267,6 +267,7 @@ describe("crons", () => {
       "reindex-comments-in-meilisearch",
       "reindex-circles-in-meilisearch",
       "reindex-members-in-meilisearch",
+      "reindex-decisions-in-meilisearch",
     ]);
   });
 
@@ -277,6 +278,7 @@ describe("crons", () => {
       "15 21 * * *",
       "30 21 * * *",
       "45 21 * * *",
+      "0 22 * * *",
     ]);
     expect(nightlyCrons.every(({ opts }) => opts.attempts === 6)).toBe(true);
     expect(nightlyCrons.every(({ opts }) => opts.backoff?.delay === 60_000)).toBe(true);

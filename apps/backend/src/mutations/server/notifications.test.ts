@@ -95,16 +95,14 @@ describe("[zero.server] notifications.markReadByReadKey", () => {
           },
         });
 
-        const result = yield* notificationsServerMutators.markReadByReadKey
-          .effect({
-            args: { readKey },
-            ctx: {
-              memberId: BRUNO_MEMBER_ID,
-              orgId: REINTERSECT_ORG_ID,
-              userId: BRUNO_USER_ID,
-            },
-          })
-          .pipe(Effect.exit);
+        const result = yield* runMutator(notificationsServerMutators.markReadByReadKey, {
+          args: { readKey },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
@@ -145,7 +143,7 @@ describe("[zero.server] notifications.markReadByReadKey", () => {
           }),
         );
 
-        yield* notificationsServerMutators.markReadByReadKey.effect({
+        yield* runMutator(notificationsServerMutators.markReadByReadKey, {
           args: { readKey },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -167,6 +165,7 @@ describe("[zero.server] notifications push dismissal scheduling", () => {
       function* () {
         const db = yield* PrismaService;
         const backgroundJobs = yield* BackgroundJobsTest;
+
         const notification = yield* db.notification.create({
           data: {
             memberId: BRUNO_MEMBER_ID,
@@ -208,6 +207,7 @@ describe("[zero.server] notifications push dismissal scheduling", () => {
       function* () {
         const db = yield* PrismaService;
         const backgroundJobs = yield* BackgroundJobsTest;
+
         const notification = yield* db.notification.create({
           data: {
             memberId: BRUNO_MEMBER_ID,

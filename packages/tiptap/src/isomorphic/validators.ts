@@ -2,6 +2,7 @@ import { getSchema, type JSONContent } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import { Array, Effect, Either, HashMap, ParseResult, Schema } from "effect";
 import { decodeMentionAttrs } from "#isomorphic/mention/attrs.ts";
+import { decodeProvenanceAttrs } from "#isomorphic/provenance/attrs.ts";
 import { getContentStatus, hasNode } from "./contentHelpers";
 import { type TiptapContentType, TiptapContentTypeSchema } from "./contentTypes";
 import { getBaseExtensions } from "./extensions";

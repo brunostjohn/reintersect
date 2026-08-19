@@ -2,40 +2,23 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
   import Gavel from "@lucide/svelte/icons/gavel";
-  import MessageCircle from "@lucide/svelte/icons/message-circle";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
-  import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
   import MessageBoardPostReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
+  import ResolveConversationDialog from "$lib/components/teams/postView/ResolveConversationDialog.svelte";
   import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import { useZero } from "$lib/components/zero";
   import { createNonPropagatingHandler } from "$lib/utils";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
-    teamSlug: string;
     onSubmitReaction?: (e: Emoji) => void;
   }
 
-  const { post, teamSlug, onSubmitReaction }: Props = $props();
-
-  const viewingInfinite = false;
-  const hideReply = true;
-
-  let replyTooltipTrigger = $state<HTMLElement | null>(null);
-  let reactionTooltipTrigger = $state<HTMLElement | null>(null);
-
-  const handlePressAddReply = async () => {
-    await goto(resolve(`/circles/${teamSlug}/conversation/${post.id}`), {
-      state: {
-        focusReply: true,
-      },
-    });
-  };
+  const { post, onSubmitReaction }: Props = $props();
 
   let reactionPickerOpen = $state(false);
   const handlePressAddReaction = () => {
@@ -72,39 +55,7 @@
   };
 </script>
 
-{#snippet replyContent()}
-  <Tooltip.Content
-    customAnchor={viewingInfinite ? replyTooltipTrigger : undefined}
-    class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150"
-  >
-    <p>Add a reply</p>
-  </Tooltip.Content>
-{/snippet}
-
 <div class="mr-1 flex items-center">
-  <Tooltip.Root delayDuration={700}>
-    {#if !hideReply}
-      <Tooltip.Trigger>
-        {#snippet child({ props })}
-          <Button
-            {...mergeProps(props, {
-              onclick: createNonPropagatingHandler(handlePressAddReply),
-            })}
-            variant="ghost"
-            bind:ref={replyTooltipTrigger}
-            class="aspect-square size-10 rounded-full p-0 text-muted-foreground transition-colors hover:text-primary md:size-auto md:p-2"
-          >
-            <MessageCircle class="!size-5 md:!size-4" />
-          </Button>
-        {/snippet}
-      </Tooltip.Trigger>
-    {/if}
-    {#if viewingInfinite}
-      <Tooltip.Portal to={document.body}> {@render replyContent()} </Tooltip.Portal>
-    {:else if !hideReply}
-      {@render replyContent()}
-    {/if}
-  </Tooltip.Root>
   <Tooltip.Root delayDuration={700}>
     <Tooltip.Trigger>
       {#snippet child({ props: tooltipProps })}
@@ -119,7 +70,7 @@
                   onclick: createNonPropagatingHandler(handlePressAddReaction),
                 })}
                 variant="ghost"
-                bind:ref={reactionTooltipTrigger}
+                aria-label="Add reaction"
                 class={cn(
                   "aspect-square size-10 rounded-full p-0 transition-colors hover:text-primary md:size-auto md:p-2",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
@@ -132,11 +83,9 @@
         </MessageBoardPostReactionPicker>
       {/snippet}
     </Tooltip.Trigger>
-    {#if viewingInfinite}
-      <Tooltip.Portal to={document.body}> {@render reactionContent()} </Tooltip.Portal>
-    {:else}
-      {@render reactionContent()}
-    {/if}
+    <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
+      <p>Add a reaction</p>
+    </Tooltip.Content>
   </Tooltip.Root>
   {#if !decisionState.decided}
     <Tooltip.Root delayDuration={700}>
@@ -162,11 +111,4 @@
   {/if}
 </div>
 
-{#snippet reactionContent()}
-  <Tooltip.Content
-    customAnchor={viewingInfinite ? reactionTooltipTrigger : undefined}
-    class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150"
-  >
-    <p>Add a reaction</p>
-  </Tooltip.Content>
-{/snippet}
+<ResolveConversationDialog bind:open={resolveDialogOpen} postId={post.id} />

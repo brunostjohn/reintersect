@@ -166,9 +166,15 @@ still reset on close.
 
 ### Hooks
 
-`src/lib/hooks/index.ts` exports `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useFnWithDelayedExecution`, `useInterval`, `useSkeleton`, `useTimeout`, `useTimestamp`, and `createReactiveContext` types.
+`src/lib/hooks/index.ts` exports `KeyboardInset`, `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useFnWithDelayedExecution`, `useInterval`, `useSkeleton`, `useTimeout`, `useTimestamp`, and `createReactiveContext` types.
 
 `useActionFeedback` owns inline async action states (`idle`, `running`, `completed`, `failed`). Use `tooltips` as the state copy source, `runningMinDuration` to keep short async actions from flickering, and `completedDuration` / `failedDuration` for transient end-state dwell times.
+
+`KeyboardInset` exposes a reactive `current` getter for the part of the layout viewport obscured by
+the on-screen keyboard. It listens to visual-viewport resize and scroll events, accounts for
+browser panning, ignores pinch zoom, and returns zero when the Visual Viewport API is
+unavailable. Use it to add keyboard-dependent space at a scroll or dialog boundary rather than
+configuring individual editors.
 
 ### Timer hooks
 

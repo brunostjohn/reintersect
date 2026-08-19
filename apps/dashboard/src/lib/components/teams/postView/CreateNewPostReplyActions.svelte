@@ -14,6 +14,8 @@
     onInsertEmoji?: (emoji: string) => void;
     readyToSend: boolean;
     sendsOnEnter?: boolean;
+    resolveOnSend?: boolean;
+    canResolve?: boolean;
     class?: string;
   }
 
@@ -23,6 +25,8 @@
     onInsertEmoji,
     readyToSend,
     sendsOnEnter = false,
+    resolveOnSend = $bindable(false),
+    canResolve = false,
     class: className,
   }: Props = $props();
 
@@ -77,6 +81,42 @@
         <EmojiPicker onSelect={handleEmojiSelect} />
       </Popover.Content>
     </Popover.Root>
+    {#if canResolve}
+      <Tooltip.Root delayDuration={700}>
+        <Tooltip.Trigger>
+          {#snippet child({ props })}
+            <Button
+              {...props}
+              {...testIdProps("replyAndResolveToggle")}
+              variant="ghost"
+              size="icon"
+              aria-pressed={resolveOnSend}
+              aria-label="Resolve the conversation with this reply"
+              class={cn(
+                "h-8 gap-0 rounded-full transition-[background-color,color,padding] duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none md:h-6",
+                resolveOnSend
+                  ? "w-auto bg-muted px-2.5 text-brand-400 hover:bg-muted/70 md:px-2"
+                  : "w-8 px-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground md:w-6",
+              )}
+              onclick={() => (resolveOnSend = !resolveOnSend)}
+            >
+              <Gavel class="shrink-0" />
+              <span
+                class={cn(
+                  "overflow-hidden whitespace-nowrap text-xs font-medium text-foreground transition-all duration-200 ease-in-out motion-reduce:transition-none",
+                  resolveOnSend ? "ml-1.5 max-w-40 opacity-100" : "ml-0 max-w-0 opacity-0",
+                )}
+              >
+                Reply &amp; resolve
+              </span>
+            </Button>
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
+          <p>{resolveTooltip}</p>
+        </Tooltip.Content>
+      </Tooltip.Root>
+    {/if}
   </div>
   <ReplySendButton onSend={() => onSend?.()} {readyToSend} {sendsOnEnter} {resolveOnSend} />
 </div>

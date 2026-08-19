@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { Array, Option, pipe } from "effect";
-import { isPlaceholderContentNode, isPotentiallyEmptyContentNode } from "./contentSemantics.ts";
 import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
+import { isPlaceholderContentNode, isPotentiallyEmptyContentNode } from "./contentSemantics.ts";
 
 const isEmptyBlock = (block: JSONContent) => {
   if (!isPotentiallyEmptyContentNode(block.type)) return false;
@@ -114,6 +114,7 @@ export const takeTopLevelBlocks = (content: JSONContent | null | undefined, max:
 };
 
 const INTERACTIVE_NODES = ["image", "codeBlock", "file", "mention"] as const;
+const INTERACTIVE_MARKS = ["provenance"] as const;
 
 export const hasNode = (
   content: JSONContent | null | undefined,
@@ -121,13 +122,11 @@ export const hasNode = (
 ): boolean => {
   if (!content?.content) return false;
 
+  const types = Array.ensure(type);
+
   for (const node of content.content) {
-    if (node.type && (Array.isArray(type) ? type.includes(node.type) : node.type === type)) {
-      return true;
-    }
-    if (hasNode(node, type)) {
-      return true;
-    }
+    if (node.type && types.includes(node.type)) return true;
+    if (hasNode(node, types)) return true;
   }
 
   return false;
@@ -141,7 +140,7 @@ export const hasInteractiveNode = (content: JSONContent | null | undefined) => {
   const cached = interactiveNodeCache.get(content);
   if (cached !== undefined) return cached;
 
-  const result = hasNode(content, INTERACTIVE_NODES);
+  const result = hasNode(content, INTERACTIVE_NODES) || hasMarks(content, INTERACTIVE_MARKS);
   interactiveNodeCache.set(content, result);
 
   return result;
@@ -191,8 +190,10 @@ export const getMatchingNodes = (
 ): JSONContent[] => {
   if (!node) return [];
 
-  const nodes = node.content?.flatMap((child) => getMatchingNodes(child, type)) ?? [];
-  if (node.type && (Array.isArray(type) ? type.includes(node.type) : node.type === type)) {
+  const types = Array.ensure(type);
+  const nodes = node.content?.flatMap((child) => getMatchingNodes(child, types)) ?? [];
+
+  if (node.type && types.includes(node.type)) {
     nodes.push(node);
   }
 
@@ -210,6 +211,7 @@ export const getMentionedPersonIds = (
           Option.filter((attrs) => attrs.itemType === "person"),
           Option.map((attrs) => attrs.id),
         ),
+      ),
     ),
   ),
 ];

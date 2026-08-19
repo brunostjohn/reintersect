@@ -16,6 +16,15 @@ export const SearchSyncSchedulerLive = Layer.effect(
           deduplication: searchSyncDeduplication(`post:${postId}`),
         });
       }),
+      schedulePostDecisionSync: Effect.fn("search.schedulePostDecisionSync")(function* (
+        postId: string,
+      ) {
+        yield* schedule("sync-post-decision-to-meilisearch", {
+          payload: { postId },
+          ...SEARCH_SYNC_JOB_OPTIONS,
+          deduplication: searchSyncDeduplication(`post-decision:${postId}`),
+        });
+      }),
     };
   }),
 );

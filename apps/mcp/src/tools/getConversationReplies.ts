@@ -10,6 +10,34 @@ import { returnWidget } from "@/utils";
 
 const PAGE_SIZE = 20;
 
+const resolveReplyAuthorAndContent = Effect.fn("tool.getConversationReplies.resolveReply")(
+  function* <Author extends { user: { image: string | null } }>(reply: {
+    author: Author;
+    content: unknown;
+  }) {
+    const { getFile } = yield* S3Service;
+
+    const [imageUrl, contentText] = yield* Effect.all([
+      Effect.if(!!reply.author.user.image, {
+        onTrue: () => getFile({ key: reply.author.user.image }),
+        onFalse: () => Effect.succeed(null),
+      }),
+      convertToPlainText("comments", reply.content as JSONContent),
+    ]);
+
+    return {
+      author: {
+        ...reply.author,
+        user: {
+          ...reply.author.user,
+          image: imageUrl,
+        },
+      },
+      content: contentText,
+    };
+  },
+);
+
 export const GetConversationReplies = createEffectTool(
   {
     name: "get-conversation-replies",
@@ -38,7 +66,6 @@ export const GetConversationReplies = createEffectTool(
     { auth },
   ) {
     const db = yield* PrismaService;
-    const { getFile } = yield* S3Service;
 
     const { userId } = auth.user;
 
@@ -143,9 +170,9 @@ export const GetConversationReplies = createEffectTool(
                 ),
               ),
               Effect.all,
-              Effect.andThen((replies) => ({
+              Effect.andThen((resolvedReplies) => ({
                 ...rest,
-                replies,
+                replies: resolvedReplies,
               })),
             ),
           ),

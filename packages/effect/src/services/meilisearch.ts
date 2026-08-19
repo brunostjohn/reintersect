@@ -1,6 +1,7 @@
 import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
+  DecisionsIndexDocument,
   MembersIndexDocument,
   PostsIndexDocument,
 } from "#types/index";
@@ -40,6 +41,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const circlesIndex = meilisearch.index<CirclesIndexDocument>("circles");
       const postsIndex = meilisearch.index<PostsIndexDocument>("posts");
       const commentsIndex = meilisearch.index<CommentsIndexDocument>("comments");
+      const decisionsIndex = meilisearch.index<DecisionsIndexDocument>("decisions");
 
       const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(
         membersIndex,
@@ -56,6 +58,10 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const commentsIndexEffects = createMeilisearchIndexEffects<CommentsIndexDocument>(
         commentsIndex,
         "comments",
+      );
+      const decisionsIndexEffects = createMeilisearchIndexEffects<DecisionsIndexDocument>(
+        decisionsIndex,
+        "decisions",
       );
       return {
         getKeys: Effect.fn("meilisearch.getKeys")(function* (params: KeysQuery) {
@@ -126,6 +132,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         circles: circlesIndexEffects,
         posts: postsIndexEffects,
         comments: commentsIndexEffects,
+        decisions: decisionsIndexEffects,
       };
     }),
   },

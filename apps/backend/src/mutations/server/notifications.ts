@@ -1,9 +1,8 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
-import { PrismaService } from "@reintersect/database";
 import { NotificationKeySchema } from "@reintersect/effect/schema";
 import { defer } from "@reintersect/effect/utils";
 import { notificationsClientMutators } from "@reintersect/zero/mutations";
-import { Array, Clock, Effect, pipe, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const notificationsServerMutators = {
@@ -30,37 +29,21 @@ export const notificationsServerMutators = {
       readKey: NotificationKeySchema,
     }),
     Effect.fn("notifications.markReadByReadKey.server")(function* ({ args: { readKey }, ctx }) {
-      const db = yield* PrismaService;
       const schedule = yield* BackgroundJobs;
 
-      const now = yield* Clock.currentTimeMillis;
-
-      const notifications = yield* db.notification.updateManyAndReturn({
-        where: {
-          memberId: ctx.memberId,
-          isRead: false,
-          isArchived: false,
-          isSnoozed: false,
-          readKeys: { has: readKey },
-        },
-        data: {
-          isRead: true,
-          readAt: new Date(now),
-        },
-        select: { id: true },
+      const notificationIds = yield* notificationsClientMutators.markReadByReadKey.effect({
+        args: { readKey },
+        ctx,
       });
 
       yield* schedule("queue-push-notification-dismissals", {
         payload: {
           userId: ctx.userId,
-          ids: pipe(
-            notifications,
-            Array.map(({ id }) => id),
-          ),
+          ids: notificationIds,
         },
       }).pipe(
         defer,
-        Effect.when(() => notifications.length > 0),
+        Effect.when(() => notificationIds.length > 0),
       );
     }),
   ),

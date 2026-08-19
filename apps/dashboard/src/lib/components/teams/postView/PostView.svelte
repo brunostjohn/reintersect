@@ -219,7 +219,7 @@
         {#if !isEditing}
           <div class="flex flex-wrap items-center gap-0">
             <PostReactionList {post} hideTooltipOnPhone />
-            <Actions {post} {teamSlug} />
+            <Actions {post} />
           </div>
         {/if}
       </div>

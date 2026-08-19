@@ -1,6 +1,6 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { NotificationKeySchema } from "@reintersect/effect/schema";
-import { Array, Effect, Option, pipe, Schema } from "effect";
+import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 
@@ -29,6 +29,7 @@ export const notificationsClientMutators = {
     }),
     Effect.fn("notifications.markReadByReadKey.client")(function* ({ args: { readKey }, ctx }) {
       const tx = yield* TransactionService;
+      const readAt = yield* Clock.currentTimeMillis;
 
       const notifications = yield* tx.run(
         builder.notification
@@ -38,7 +39,6 @@ export const notificationsClientMutators = {
           .where("isSnoozed", "=", false),
       );
 
-      const readAt = Date.now();
       const matchingNotifications = pipe(
         notifications,
         Array.filter((notification) => notification.readKeys.includes(readKey)),
@@ -48,6 +48,11 @@ export const notificationsClientMutators = {
       if (matchingNotifications.length > 0) {
         yield* tx.mutate.notification.updateMany(matchingNotifications);
       }
+
+      return pipe(
+        matchingNotifications,
+        Array.map(({ id }) => id),
+      );
     }),
   ),
   changeArchivedStatus: defineEffectMutator(

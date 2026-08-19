@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { clickEmojiPickerButton } from "./emojiPicker";
+import { awaitServerMutations } from "./serverMutations";
 
 const DEFAULT_EMOJI = "😂";
 
@@ -28,12 +29,14 @@ const makePostReactionFromCircleView = async ({
 
   const reactionButton = postPreview.getByRole("button", { name: new RegExp(emoji) });
   await expect(reactionButton).toBeVisible();
+  await awaitServerMutations(page);
 
   return {
     deleteReaction: async () => {
       await postPreview.getByRole("button", { name: new RegExp(emoji) }).click();
 
       await expect(postPreview.getByRole("button", { name: new RegExp(emoji) })).not.toBeVisible();
+      await awaitServerMutations(page);
     },
   };
 };
@@ -69,13 +72,14 @@ export const makePostReaction = async ({
   if (!href) throw new Error("Expected post preview link to have an href attribute");
   await page.goto(href, { waitUntil: "load" });
 
-  await page.locator("svelte=Actions").click();
+  await page.locator("svelte=Actions").getByRole("button", { name: "Add reaction" }).click();
 
   await clickEmojiPickerButton(page, emoji);
 
   await expect(
     page.locator("svelte=PostView").getByRole("button", { name: new RegExp(emoji) }),
   ).toBeVisible();
+  await awaitServerMutations(page);
 
   return {
     deleteReaction: async () => {
@@ -86,6 +90,7 @@ export const makePostReaction = async ({
       await expect(
         page.locator("svelte=PostView").getByRole("button", { name: new RegExp(emoji) }),
       ).not.toBeVisible();
+      await awaitServerMutations(page);
     },
   };
 };

@@ -5,12 +5,14 @@ import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { syncCircleToMeilisearch } from "./syncCircleToMeilisearch";
 import { syncCommentToMeilisearch } from "./syncCommentToMeilisearch";
+import { syncPostDecisionToMeilisearch } from "./syncPostDecisionToMeilisearch";
 import { syncPostToMeilisearch } from "./syncPostToMeilisearch";
 
 const MissingRowsLayer = Layer.succeed(PrismaService, {
   team: { findUnique: vi.fn(() => Effect.succeed(null)) },
   teamMessageBoardPost: { findUnique: vi.fn(() => Effect.succeed(null)) },
   teamMessageBoardPostComment: { findUnique: vi.fn(() => Effect.succeed(null)) },
+  teamMessageBoardPostDecision: { findFirst: vi.fn(() => Effect.succeed(null)) },
 } as never);
 
 const TestLayer = Layer.mergeAll(MissingRowsLayer, MeilisearchTestLayer, S3TestLayer);
@@ -217,7 +219,7 @@ describe("Meilisearch deletion sync", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
-  it.effect("removes a missing post and its comments", () =>
+  it.effect("removes a missing post with its comments and decision", () =>
     Effect.gen(function* () {
       const meilisearch = yield* MeilisearchTest;
 
@@ -227,7 +229,124 @@ describe("Meilisearch deletion sync", () => {
       expect((yield* meilisearch.getComments).deletedByFilter).toEqual([
         { filter: 'postId = "post-1"' },
       ]);
-      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0]);
+      expect((yield* meilisearch.getDecisions).deletedByFilter).toEqual([
+        { filter: 'postId = "post-1"' },
+      ]);
+      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("indexes the current decision and drops superseded records for its post", () => {
+    const DecisionLayer = Layer.succeed(PrismaService, {
+      teamMessageBoardPostDecision: {
+        findFirst: vi.fn(() =>
+          Effect.succeed({
+            id: "decision-2",
+            postId: "post-1",
+            titleText: "Alert on replica lag",
+            summaryText: "Fabia proposed alerting on replica lag.",
+            document: {
+              type: "doc",
+              content: [
+                {
+                  type: "details",
+                  content: [
+                    {
+                      type: "detailsSummary",
+                      content: [{ type: "text", text: "Context" }],
+                    },
+                    {
+                      type: "detailsContent",
+                      content: [
+                        {
+                          type: "paragraph",
+                          content: [{ type: "text", text: "Missing signal" }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+            createdAt: new Date("2026-07-28T00:00:00.000Z"),
+            post: { authorId: "member-1", teamId: "circle-1", team: { orgId: "org-1" } },
+            sourceRun: {
+              privateData: {
+                extraction: {
+                  schemaVersion: "1",
+                  outcome: "decided",
+                  members: [{ memberId: "member-1", displayName: "Fabia" }],
+                  decision: {
+                    id: "decision-node-1",
+                    statement: "Alert on replica lag.",
+                    sources: [{ messageId: "msg_1", quote: "replica lag went unnoticed" }],
+                    contributors: [],
+                    category: "architecture",
+                    impactDomains: ["operations"],
+                    evidenceIds: [],
+                    goalIds: [],
+                  },
+                  goals: [],
+                  entities: [
+                    {
+                      id: "ent_1",
+                      name: "Zero replica",
+                      kind: "system",
+                      sources: [{ messageId: "msg_1", quote: "replica lag went unnoticed" }],
+                    },
+                  ],
+                  evidence: [],
+                  options: [],
+                  actionItems: [],
+                  reviewTriggers: [],
+                  unresolvedQuestions: [],
+                  relatedMembers: [],
+                },
+              },
+            },
+          }),
+        ),
+      },
+    } as never);
+
+    return Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchTest;
+
+      yield* syncPostDecisionToMeilisearch({ postId: "post-1" });
+
+      expect((yield* meilisearch.getDecisions).added).toEqual([
+        {
+          id: "decision-2",
+          orgId: "org-1",
+          teamId: "circle-1",
+          postId: "post-1",
+          author: "member-1",
+          circle: "circle-1",
+          post: "post-1",
+          title: "Alert on replica lag",
+          summary: "Fabia proposed alerting on replica lag.",
+          context: "Missing signal",
+          entityNames: ["Zero replica"],
+          decidedAt: 1_785_196_800,
+        },
+      ]);
+      expect((yield* meilisearch.getDecisions).deletedByFilter).toEqual([
+        { filter: 'postId = "post-1" AND id NOT IN ["decision-2"]' },
+      ]);
+    }).pipe(Effect.provide(Layer.mergeAll(DecisionLayer, MeilisearchTestLayer)));
+  });
+
+  it.effect("removes every decision document when a post no longer has one", () =>
+    Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchTest;
+
+      yield* syncPostDecisionToMeilisearch({ postId: "post-1" });
+
+      expect((yield* meilisearch.getDecisions).added).toEqual([]);
+      expect((yield* meilisearch.getDecisions).deletedByFilter).toEqual([
+        { filter: 'postId = "post-1"' },
+      ]);
+      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0]);
     }).pipe(Effect.provide(TestLayer)),
   );
 
@@ -244,7 +363,10 @@ describe("Meilisearch deletion sync", () => {
       expect((yield* meilisearch.getComments).deletedByFilter).toEqual([
         { filter: 'teamId = "circle-1"' },
       ]);
-      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0]);
+      expect((yield* meilisearch.getDecisions).deletedByFilter).toEqual([
+        { filter: 'teamId = "circle-1"' },
+      ]);
+      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0, 0]);
     }).pipe(Effect.provide(TestLayer)),
   );
 });

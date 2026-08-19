@@ -11,6 +11,7 @@ const DEFINITION_PATH = "packages/effect/src/types/meilisearch-index-definitions
 const DOCUMENT_BUILDER_PATHS = {
   circles: "apps/background-jobs/src/jobs/meilisearch/circleDocuments.ts",
   comments: "apps/background-jobs/src/jobs/meilisearch/commentDocuments.ts",
+  decisions: "apps/background-jobs/src/jobs/meilisearch/decisionDocuments.ts",
   members: "apps/background-jobs/src/jobs/meilisearch/memberDocuments.ts",
   posts: "apps/background-jobs/src/jobs/meilisearch/postDocuments.ts",
 };
@@ -22,9 +23,6 @@ const fail = (message) => {
 const assertGitSha = (sha, label) => {
   if (!/^[0-9a-f]{40,64}$/u.test(sha)) fail(`${label} must be a full Git commit SHA.`);
 };
-
-const readFileAt = (sha, path) =>
-  execFileSync("git", ["show", `${sha}:${path}`], { encoding: "utf8" });
 
 const readOptionalFileAt = (sha, path) => {
   try {
@@ -44,7 +42,7 @@ const readDocumentBuilderSourcesAt = (sha) =>
   Object.fromEntries(
     Object.entries(DOCUMENT_BUILDER_PATHS).map(([indexName, path]) => [
       indexName,
-      readFileAt(sha, path),
+      readOptionalFileAt(sha, path),
     ]),
   );
 

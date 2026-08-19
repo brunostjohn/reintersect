@@ -9,7 +9,7 @@ const STRICT_PARSE_OPTIONS = { onExcessProperty: "error" } as const;
 test("the checked-in Meilisearch manifest passes Effect validation", () => {
   assert.deepEqual(
     MEILISEARCH_INDEX_DEFINITIONS.map(({ name }) => name),
-    ["members", "circles", "posts", "comments"],
+    ["members", "circles", "posts", "comments", "decisions"],
   );
 });
 
