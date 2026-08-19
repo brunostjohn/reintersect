@@ -6,9 +6,11 @@
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
   import { mutators } from "@reintersect/zero";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
+  import DecideAgainDialog from "$lib/components/teams/DecideAgainDialog.svelte";
   import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
+  import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import { useZero } from "$lib/components/zero";
-  import { useLocalEditorDraft, useTyping } from "$lib/hooks";
+  import { useLocalEditorDraft, useStartPostDecision, useTyping } from "$lib/hooks";
   import { useSendKeyPreferences } from "$lib/preferences";
   import { standardErrorHandler } from "$lib/utils";
 
@@ -23,6 +25,11 @@
   const typing = useTyping(() => ({ kind: "post", postId: post.id }));
   const z = useZero();
   const sendKeys = useSendKeyPreferences();
+  const startDecision = useStartPostDecision();
+  const decisionState = useDecisionState(() => post);
+
+  let resolveOnSend = $state(false);
+  let decideAgainOpen = $state(false);
 
   const tiptap = createTiptap({
     type: "comments",
@@ -39,32 +46,76 @@
     focused = tiptap.isFocused;
   });
 
-  const handleSend = () => {
-    if (!getDocStatus(tiptap.editor.state.doc).ready) return;
-
+  const sendReply = () => {
     const createdAt = Date.now();
+    const replyId = createId();
     const content = trimJsonContent(tiptap.getJSON());
     const { server } = z.mutate(
       mutators.comment.create({
         content,
         postId: post.id,
-        id: createId(),
+        id: replyId,
         createdAt,
         eventId: createUlid(createdAt),
         threadSubscriberId: createId(),
         postSubscriberId: createId(),
       }),
     );
-    void server.then((result) => {
-      if (result.type === "error") {
-        standardErrorHandler("Failed to send reply", result.error);
-        if (!getDocStatus(tiptap.editor.state.doc).ready) tiptap.setContent(content);
-      }
-    });
 
     typing.stopTyping();
     tiptap.clear();
     tiptap.editor.commands.blur();
+
+    return { replyId, content, server };
+  };
+
+  const restoreFailedReply = (content: ReturnType<typeof trimJsonContent>) => {
+    if (!getDocStatus(tiptap.editor.state.doc).ready) tiptap.setContent(content);
+  };
+
+  const performSendAndResolve = async () => {
+    const { replyId, content, server } = sendReply();
+    const authoritative = await server.catch((error) => ({ type: "error" as const, error }));
+
+    if (authoritative.type === "error") {
+      standardErrorHandler("Failed to send reply", authoritative.error);
+      restoreFailedReply(content);
+      return;
+    }
+
+    resolveOnSend = false;
+    await startDecision({ postId: post.id, anchorReplyId: replyId });
+  };
+
+  const sendWithoutResolving = () => {
+    const { content, server } = sendReply();
+    void server.then((result) => {
+      if (result.type === "error") {
+        standardErrorHandler("Failed to send reply", result.error);
+        restoreFailedReply(content);
+      }
+    });
+  };
+
+  const handleSend = () => {
+    if (!getDocStatus(tiptap.editor.state.doc).ready) return;
+
+    if (!resolveOnSend) {
+      sendWithoutResolving();
+      return;
+    }
+
+    if (decisionState.decided) {
+      decideAgainOpen = true;
+      return;
+    }
+
+    void performSendAndResolve();
+  };
+
+  const handleDecideAgainConfirm = () => {
+    decideAgainOpen = false;
+    void performSendAndResolve();
   };
 
   const attachFile = () => {
@@ -90,6 +141,10 @@
       onInsertEmoji={insertEmoji}
       readyToSend={canSend.current}
       sendsOnEnter={sendKeys.repliesSendOnEnter}
+      bind:resolveOnSend
+      canResolve
     />
   </div>
 </div>
+
+<DecideAgainDialog bind:open={decideAgainOpen} onConfirm={handleDecideAgainConfirm} />
