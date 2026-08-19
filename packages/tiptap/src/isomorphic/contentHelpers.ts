@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
+import { Array, Option, pipe } from "effect";
 import { isPlaceholderContentNode, isPotentiallyEmptyContentNode } from "./contentSemantics.ts";
+import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 
 const isEmptyBlock = (block: JSONContent) => {
   if (!isPotentiallyEmptyContentNode(block.type)) return false;
@@ -202,10 +204,12 @@ export const getMentionedPersonIds = (
 ): string[] => [
   ...new Set(
     contents.flatMap((content) =>
-      getMatchingNodes(content, "mention")
-        .filter((node) => node.attrs?.itemType === "person")
-        .map((node) => node.attrs?.id)
-        .filter((id): id is string => typeof id === "string" && id.length > 0),
+      Array.filterMap(getMatchingNodes(content, "mention"), (node) =>
+        pipe(
+          mentionAttrsOption(node.attrs),
+          Option.filter((attrs) => attrs.itemType === "person"),
+          Option.map((attrs) => attrs.id),
+        ),
     ),
   ),
 ];

@@ -53,6 +53,10 @@
       "types": "./src/isomorphic/validators.ts",
       "default": "./src/isomorphic/validators.ts"
     },
+    "./isomorphic/projection": {
+      "types": "./src/isomorphic/projection.ts",
+      "default": "./src/isomorphic/projection.ts"
+    },
     "./react-native": {
       "types": "./src/react-native/index.ts",
       "default": "./src/react-native/index.ts"

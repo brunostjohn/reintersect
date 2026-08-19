@@ -1,6 +1,7 @@
 import type { Suggestion } from "@tiptap/suggestion";
+import type { Mentionable } from "./attrs";
 
-export type Mentionable = "person" | "circle" | "post";
+export type { Mentionable } from "./attrs";
 
 /** Svelte contexts map forwarded from the editor into the mention node + popup. */
 export type MentionContexts = Map<unknown, unknown>;
