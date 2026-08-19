@@ -24,6 +24,7 @@ export const DecisionRunFailureCodeSchema = Schema.Literal(
   "scheduling-failed",
   "gathering-failed",
   "conversation-too-large",
+  "pipeline-version-mismatch",
   "extraction-failed",
   "insufficient-context",
   "composition-failed",

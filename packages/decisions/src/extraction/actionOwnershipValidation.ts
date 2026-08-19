@@ -1,8 +1,8 @@
-import type { DecisionExtractionWire, DecisionMember, DecisionMessage } from "./schemas";
+import type { DecisionExtractionWire, DecisionMember, DecisionMessage } from "#schemas";
 import { Array, Effect, HashMap, HashSet, Option, Order, pipe } from "effect";
-import { validateSourceQuotes, validateSources } from "./extractionFieldValidation";
-import { requireDecisionReference } from "./referenceValidation";
-import { DecisionExtractionShapeError } from "./validationError";
+import { requireDecisionReference } from "#shared/referenceValidation";
+import { DecisionExtractionShapeError } from "#shared/validationError";
+import { validateSourceQuotes, validateSources } from "./fieldValidation";
 
 type ActionItem = Extract<DecisionExtractionWire, { outcome: "decided" }>["actionItems"][number];
 type OwnershipRole = ActionItem["ownershipSources"][number]["role"];

@@ -1,0 +1,1316 @@
+import type { JSONContent } from "@tiptap/core";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, JSONSchema, ParseResult, Schema } from "effect";
+import { normalizeDecisionComposition } from "#composition/validation";
+import { decodeDecisionExtraction } from "#extraction/decode";
+import { renderDecisionDocument } from "#rendering/document";
+import {
+  type DecisionComposition,
+  type DecisionConversation,
+  DecisionConversationSchema,
+  DecisionExtractionModelResponseSchema,
+  DecisionExtractionSchema,
+  type DecisionExtractionWire,
+  DecisionExtractionWireSchema,
+} from "#schemas";
+import { createCompositionPrompt } from "./prompts";
+
+const conversation = {
+  schemaVersion: "1",
+  conversationId: "conversation-1",
+  referenceTime: "2026-08-13T18:00:00.000Z",
+  timezone: "UTC",
+  anchorMessageId: null,
+  title: [{ type: "text", text: "Replica lag" }],
+  members: [
+    { memberId: "member-1", displayName: "Fabia" },
+    { memberId: "member-2", displayName: "Bruno" },
+  ],
+  messages: [
+    {
+      messageId: "message-1",
+      kind: "post",
+      authorMemberId: "member-1",
+      parentMessageId: null,
+      createdAt: "2026-08-13T17:00:00.000Z",
+      content: [
+        {
+          type: "text",
+          text: "A customer found stale data before we did. Replica lag stayed high for two minutes.",
+        },
+      ],
+    },
+    {
+      messageId: "message-2",
+      kind: "reply",
+      authorMemberId: "member-2",
+      parentMessageId: "message-1",
+      createdAt: "2026-08-13T17:15:00.000Z",
+      content: [{ type: "text", text: "I will document the replica reset process." }],
+    },
+    {
+      messageId: "message-3",
+      kind: "reply",
+      authorMemberId: "member-1",
+      parentMessageId: "message-1",
+      createdAt: "2026-08-13T17:20:00.000Z",
+      content: [{ type: "text", text: "Bruno, update the incident guide." }],
+    },
+    {
+      messageId: "message-4",
+      kind: "reply",
+      authorMemberId: "member-1",
+      parentMessageId: "message-1",
+      createdAt: "2026-08-13T17:25:00.000Z",
+      content: [{ type: "text", text: "Bruno, can you add the support response?" }],
+    },
+    {
+      messageId: "message-5",
+      kind: "reply",
+      authorMemberId: "member-2",
+      parentMessageId: "message-1",
+      createdAt: "2026-08-13T17:30:00.000Z",
+      content: [{ type: "text", text: "Yep, I will add the support response." }],
+    },
+  ],
+} satisfies DecisionConversation;
+
+const decisionSource = { messageId: "message-1", quote: null } as const;
+const incidentSource = {
+  messageId: "message-1",
+  quote: "A customer found stale data before we did.",
+} as const;
+const requirementSource = {
+  messageId: "message-1",
+  quote: "Replica lag stayed high for two minutes.",
+} as const;
+
+const extractionWire = {
+  outcome: "decided",
+  decision: {
+    statement: "Monitor replica lag and alert before customers find stale data.",
+    contributors: [{ memberId: "member-1", kind: "proposed" }],
+    sources: [decisionSource],
+    category: "architecture",
+    impactDomains: ["operations"],
+    evidenceIds: ["evidence-1", "evidence-2"],
+    goalIds: [],
+  },
+  goals: [],
+  entities: [
+    {
+      id: "entity-1",
+      name: "the replica",
+      kind: "system",
+      sources: [{ messageId: "message-1", quote: null }],
+    },
+  ],
+  evidence: [
+    {
+      id: "evidence-1",
+      kind: "incident",
+      statement: "A customer found stale data before the team did.",
+      contributors: [{ memberId: "member-1", kind: "reported" }],
+      sources: [incidentSource],
+    },
+    {
+      id: "evidence-2",
+      kind: "requirement",
+      statement: "Replica drift must be detected before customers report it.",
+      contributors: [{ memberId: "member-1", kind: "raised" }],
+      sources: [requirementSource],
+    },
+  ],
+  options: [
+    {
+      id: "option-1",
+      disposition: "chosen",
+      statement: "Alert on sustained replica lag.",
+      contributors: [{ memberId: "member-1", kind: "proposed" }],
+      sources: [decisionSource],
+    },
+  ],
+  actionItems: [
+    {
+      statement: "document the replica reset process",
+      ownerMemberId: "member-2",
+      ownershipKind: "self_committed",
+      assignedByMemberId: null,
+      dueText: null,
+      ownershipSources: [{ messageId: "message-2", quote: null, role: "commitment" }],
+    },
+  ],
+  reviewTriggers: [
+    {
+      kind: "condition",
+      statement: "median time-to-first-reply crosses 90 minutes",
+      sources: [{ messageId: "message-1", quote: null }],
+    },
+  ],
+  unresolvedQuestions: [],
+} satisfies DecisionExtractionWire;
+
+describe("decision pipeline contracts", () => {
+  it("wraps the discriminated extraction in a provider-compatible object", () => {
+    const providerSchema = JSONSchema.make(DecisionExtractionModelResponseSchema);
+
+    expect(providerSchema).toMatchObject({
+      type: "object",
+      required: ["extraction"],
+      properties: { extraction: { $ref: "#/$defs/DecisionExtractionModelResponse" } },
+    });
+    const serialized = JSON.stringify(providerSchema);
+
+    expect(serialized).toContain(
+      '"disposition":{"type":"string","enum":["chosen","rejected","superseded","deferred"]}',
+    );
+    expect(serialized).not.toContain('"maxItems":0');
+  });
+
+  it("decodes provider-compatible chosen options into the strict domain shape", () => {
+    const decoded = Schema.decodeUnknownSync(DecisionExtractionModelResponseSchema)({
+      extraction: {
+        ...extractionWire,
+        options: [
+          {
+            ...extractionWire.options[0],
+            reasonEvidenceIds: [],
+            dispositionReason: null,
+            dispositionSources: [],
+          },
+        ],
+      },
+    });
+
+    if (decoded.extraction.outcome === "insufficient") return;
+
+    expect(decoded.extraction.options[0]).toEqual(extractionWire.options[0]);
+  });
+
+  it("rejects a disposition reason without sources", () => {
+    const invalid = {
+      ...extractionWire,
+      options: [
+        {
+          ...extractionWire.options[0],
+          disposition: "rejected",
+          dispositionReason: "The team rejected it.",
+          dispositionSources: [],
+        },
+      ],
+    };
+
+    expect(Schema.decodeUnknownEither(DecisionExtractionWireSchema)(invalid)._tag).toBe("Left");
+  });
+
+  it("rejects disposition details on a chosen option", () => {
+    const invalid = {
+      ...extractionWire,
+      options: [
+        {
+          ...extractionWire.options[0],
+          dispositionReason: "The team chose it.",
+          dispositionSources: [{ messageId: "message-1", quote: null }],
+        },
+      ],
+    };
+
+    expect(Schema.decodeUnknownEither(DecisionExtractionWireSchema)(invalid)._tag).toBe("Left");
+  });
+
+  it.effect("rejects dangling member references in synthetic conversations", () =>
+    Effect.gen(function* () {
+      const invalidConversation = {
+        ...conversation,
+        messages: [{ ...conversation.messages[0], authorMemberId: "missing-member" }],
+      };
+
+      const error = yield* Schema.decodeUnknown(DecisionConversationSchema, { errors: "all" })(
+        invalidConversation,
+      ).pipe(Effect.flip);
+
+      expect(ParseResult.ArrayFormatter.formatErrorSync(error)).toContainEqual(
+        expect.objectContaining({
+          path: ["messages", 0, "authorMemberId"],
+          message: 'Unknown reference "missing-member"',
+        }),
+      );
+    }),
+  );
+
+  it.effect("rejects unvalidated conversations at the decode boundary", () =>
+    Effect.gen(function* () {
+      const invalidConversation = {
+        ...conversation,
+        messages: conversation.messages.map((message) => ({
+          ...message,
+          authorMemberId: "missing-member",
+        })),
+      };
+
+      const error = yield* decodeDecisionExtraction(invalidConversation, extractionWire).pipe(
+        Effect.flip,
+      );
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain(
+        'conversation.messages.0.authorMemberId: Unknown reference "missing-member"',
+      );
+    }),
+  );
+
+  it.effect("enforces extraction invariants when decoding stored checkpoints", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const duplicated = {
+        ...extraction,
+        evidence: [...extraction.evidence, ...extraction.evidence],
+      };
+      const error = yield* Schema.decodeUnknown(DecisionExtractionSchema)(duplicated).pipe(
+        Effect.flip,
+      );
+
+      expect(String(error)).toContain("Item IDs must be unique");
+    }),
+  );
+
+  it.effect("accepts above-wire-cap collections in the domain schema", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const [item] = extraction.evidence;
+      if (item === undefined) return;
+
+      const expanded = {
+        ...extraction,
+        evidence: [
+          ...extraction.evidence,
+          ...Array.from({ length: 11 - extraction.evidence.length }, (_, index) => ({
+            ...item,
+            id: `padding-evidence-${index + 1}`,
+          })),
+        ],
+      };
+      const decoded = yield* Schema.decodeUnknown(DecisionExtractionSchema)(expanded);
+
+      expect(decoded.outcome).toBe("decided");
+      if (decoded.outcome === "decided") {
+        expect(decoded.evidence).toHaveLength(11);
+      }
+    }),
+  );
+
+  it.effect("rejects source references outside the conversation", () => {
+    const invalid = {
+      ...extractionWire,
+      decision: {
+        ...extractionWire.decision,
+        sources: [{ messageId: "missing-message", quote: null }],
+      },
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues).toHaveLength(1);
+      expect(error.issues.join("\n")).toContain(
+        'decision.sources: Unknown reference "missing-message"',
+      );
+    });
+  });
+
+  it.effect("collects every deterministic issue for one semantic repair", () => {
+    const invalid = {
+      ...extractionWire,
+      decision: {
+        ...extractionWire.decision,
+        sources: [{ messageId: "missing-message", quote: null }],
+      },
+      actionItems: [
+        {
+          statement: "add the support response",
+          ownerMemberId: "member-2",
+          ownershipKind: "requested_and_accepted",
+          assignedByMemberId: "member-1",
+          dueText: null,
+          ownershipSources: [{ messageId: "message-4", quote: null, role: "request" }],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues).toHaveLength(2);
+      expect(error.issues.join("\n")).toContain("decision.sources");
+      expect(error.issues.join("\n")).toContain("actionItems.0.ownershipSources");
+    });
+  });
+
+  it.effect("rejects decision links to unknown evidence", () => {
+    const invalid = {
+      ...extractionWire,
+      decision: { ...extractionWire.decision, evidenceIds: ["missing-evidence"] },
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain(
+        'decision.evidenceIds: Unknown reference "missing-evidence"',
+      );
+    });
+  });
+
+  const goalWire = {
+    ...extractionWire,
+    decision: { ...extractionWire.decision, goalIds: ["goal-1"] },
+    goals: [
+      {
+        id: "goal-1",
+        statement: "Detect replica drift before a customer does.",
+        contributors: [{ memberId: "member-1", kind: "proposed" }],
+        sources: [decisionSource],
+        successCriteria: null,
+        successCriteriaSources: null,
+      },
+    ],
+  } satisfies DecisionExtractionWire;
+
+  it.effect("replaces every wire node id with a distinct opaque stored id", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, goalWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const storedIds = [
+        extraction.decision.id,
+        ...extraction.goals.map((item) => item.id),
+        ...extraction.entities.map((item) => item.id),
+        ...extraction.evidence.map((item) => item.id),
+        ...extraction.options.map((item) => item.id),
+        ...extraction.actionItems.map((item) => item.id),
+        ...extraction.reviewTriggers.map((item) => item.id),
+      ];
+      const wireIds = [
+        "decision",
+        "goal-1",
+        "entity-1",
+        "evidence-1",
+        "evidence-2",
+        "option-1",
+        "action-item-1",
+        "review-trigger-1",
+      ];
+
+      expect(storedIds).toHaveLength(8);
+      expect(storedIds.filter((id) => wireIds.includes(id))).toEqual([]);
+      expect(new Set(storedIds).size).toBe(storedIds.length);
+    }),
+  );
+
+  it.effect("rewrites decision and option references onto the stored ids", () =>
+    Effect.gen(function* () {
+      const withAlternative = {
+        ...goalWire,
+        options: [
+          ...goalWire.options,
+          {
+            id: "option-2",
+            disposition: "rejected",
+            statement: "Rely on customer reports for stale replicas.",
+            contributors: [{ memberId: "member-1", kind: "proposed" }],
+            dispositionReason: "Customers found the outage before the team did.",
+            dispositionSources: [decisionSource],
+            sources: [decisionSource],
+            reasonEvidenceIds: ["evidence-1", "evidence-2"],
+          },
+        ],
+      } satisfies DecisionExtractionWire;
+      const extraction = yield* decodeDecisionExtraction(conversation, withAlternative);
+      if (extraction.outcome === "insufficient") return;
+
+      const evidenceIds = extraction.evidence.map((item) => item.id);
+      const goalIds = extraction.goals.map((item) => item.id);
+      const alternative = extraction.options.find((option) => option.disposition !== "chosen");
+
+      expect(extraction.decision.evidenceIds).toEqual(evidenceIds);
+      expect(extraction.decision.goalIds).toEqual(goalIds);
+      expect(alternative?.reasonEvidenceIds).toEqual(evidenceIds);
+    }),
+  );
+
+  it.effect("assigns fresh ids on every decode of the same wire", () =>
+    Effect.gen(function* () {
+      const first = yield* decodeDecisionExtraction(conversation, goalWire);
+      const second = yield* decodeDecisionExtraction(conversation, goalWire);
+      if (first.outcome === "insufficient" || second.outcome === "insufficient") return;
+
+      expect(second.decision.id).not.toBe(first.decision.id);
+      expect(second.evidence.map((item) => item.id)).not.toEqual(
+        first.evidence.map((item) => item.id),
+      );
+      expect(second.decision.evidenceIds).toEqual(second.evidence.map((item) => item.id));
+    }),
+  );
+
+  it.effect("keeps a wire reference to a missing node failing validation", () => {
+    const invalid = {
+      ...goalWire,
+      decision: { ...goalWire.decision, goalIds: ["goal-404"] },
+      options: [
+        {
+          id: "option-2",
+          disposition: "deferred",
+          statement: "Replace the replica reset automation.",
+          contributors: [{ memberId: "member-1", kind: "proposed" }],
+          dispositionReason: null,
+          dispositionSources: [],
+          sources: [decisionSource],
+          reasonEvidenceIds: ["evidence-404"],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain('decision.goalIds: Unknown reference "goal-404"');
+      expect(error.issues.join("\n")).toContain(
+        'options.0.reasonEvidenceIds: Unknown reference "evidence-404"',
+      );
+    });
+  });
+
+  it.effect("rejects an evidence quote absent from its cited message", () => {
+    const invalid = {
+      ...extractionWire,
+      evidence: [
+        {
+          ...extractionWire.evidence[0],
+          sources: [{ messageId: "message-2", quote: "Replica lag stayed high for two minutes." }],
+        },
+        ...extractionWire.evidence.slice(1),
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain(
+        "evidence.0.sources.0.quote: Quote does not appear verbatim in its cited message",
+      );
+    });
+  });
+
+  it.effect("rejects an entity quote absent from its cited message", () => {
+    const invalid = {
+      ...extractionWire,
+      entities: [
+        {
+          ...extractionWire.entities[0],
+          sources: [{ messageId: "message-2", quote: "Replica lag stayed high for two minutes." }],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain(
+        "entities.0.sources.0.quote: Quote does not appear verbatim in its cited message",
+      );
+    });
+  });
+
+  it.effect("drops a contributor who authored none of the node sources", () => {
+    const invalid = {
+      ...extractionWire,
+      decision: {
+        ...extractionWire.decision,
+        contributors: [{ memberId: "member-2", kind: "proposed" }],
+      },
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const result = yield* decodeDecisionExtraction(conversation, invalid);
+
+      expect(result.outcome).toBe("decided");
+      if (result.outcome !== "decided") return;
+      expect(result.decision.contributors).toEqual([]);
+    });
+  });
+
+  it.effect("validates a settled direct assignment", () => {
+    const directAssignment = {
+      ...extractionWire,
+      actionItems: [
+        {
+          statement: "update the incident guide",
+          ownerMemberId: "member-2",
+          ownershipKind: "directly_assigned",
+          assignedByMemberId: "member-1",
+          dueText: null,
+          ownershipSources: [{ messageId: "message-3", quote: null, role: "assignment" }],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const result = yield* decodeDecisionExtraction(conversation, directAssignment);
+
+      if (result.outcome === "insufficient") return;
+      expect(result.actionItems[0]).toMatchObject({
+        ownerMemberId: "member-2",
+        ownershipKind: "directly_assigned",
+        assignedByMemberId: "member-1",
+      });
+    });
+  });
+
+  it.effect("validates an ownership quote spanning a person mention", () => {
+    const mentionConversation = {
+      ...conversation,
+      messages: conversation.messages.map((message) =>
+        message.messageId === "message-3"
+          ? {
+              ...message,
+              content: [
+                { type: "personMention", memberId: "member-2" },
+                { type: "text", text: ", update the incident guide." },
+              ],
+            }
+          : message,
+      ),
+    } satisfies DecisionConversation;
+    const directAssignment = {
+      ...extractionWire,
+      actionItems: [
+        {
+          statement: "update the incident guide",
+          ownerMemberId: "member-2",
+          ownershipKind: "directly_assigned",
+          assignedByMemberId: "member-1",
+          dueText: null,
+          ownershipSources: [
+            {
+              messageId: "message-3",
+              quote: "@Bruno, update the incident guide.",
+              role: "assignment",
+            },
+          ],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const result = yield* decodeDecisionExtraction(mentionConversation, directAssignment);
+
+      if (result.outcome === "insufficient") return;
+      expect(result.actionItems[0]?.ownershipSources[0]?.quote).toBe(
+        "@Bruno, update the incident guide.",
+      );
+    });
+  });
+
+  it.effect("rejects a direct-assignment confirmation not authored by the owner", () => {
+    const invalid = {
+      ...extractionWire,
+      actionItems: [
+        {
+          statement: "update the incident guide",
+          ownerMemberId: "member-2",
+          ownershipKind: "directly_assigned",
+          assignedByMemberId: "member-1",
+          dueText: null,
+          ownershipSources: [
+            { messageId: "message-3", quote: null, role: "assignment" },
+            { messageId: "message-1", quote: null, role: "confirmation" },
+          ],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain(
+        "directly_assigned ownership source roles and authors must match the ownership kind",
+      );
+    });
+  });
+
+  it.effect("rejects ownership source roles from a different ownership kind", () => {
+    const invalid = {
+      ...extractionWire,
+      actionItems: [
+        {
+          statement: "update the incident guide",
+          ownerMemberId: "member-2",
+          ownershipKind: "directly_assigned",
+          assignedByMemberId: "member-1",
+          dueText: null,
+          ownershipSources: [
+            { messageId: "message-3", quote: null, role: "assignment" },
+            { messageId: "message-2", quote: null, role: "commitment" },
+          ],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain(
+        "directly_assigned ownership source roles and authors must match the ownership kind",
+      );
+    });
+  });
+
+  it.effect("rejects self-committed work without an owner-authored source", () => {
+    const invalid = {
+      ...extractionWire,
+      actionItems: [
+        {
+          statement: "update the incident guide",
+          ownerMemberId: "member-2",
+          ownershipKind: "self_committed",
+          assignedByMemberId: null,
+          dueText: null,
+          ownershipSources: [{ messageId: "message-3", quote: null, role: "commitment" }],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain("actionItems.0.ownershipKind");
+    });
+  });
+
+  it.effect("validates request-and-acceptance ownership", () => {
+    const acceptedRequest = {
+      ...extractionWire,
+      actionItems: [
+        {
+          statement: "add the support response",
+          ownerMemberId: "member-2",
+          ownershipKind: "requested_and_accepted",
+          assignedByMemberId: "member-1",
+          dueText: null,
+          ownershipSources: [
+            { messageId: "message-4", quote: null, role: "request" },
+            { messageId: "message-5", quote: null, role: "acceptance" },
+          ],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const result = yield* decodeDecisionExtraction(conversation, acceptedRequest);
+
+      if (result.outcome === "insufficient") return;
+      expect(result.actionItems[0]?.ownerMemberId).toBe("member-2");
+    });
+  });
+
+  it.effect("rejects a request that the proposed owner never accepted", () => {
+    const unansweredRequest = {
+      ...extractionWire,
+      actionItems: [
+        {
+          statement: "add the support response",
+          ownerMemberId: "member-2",
+          ownershipKind: "requested_and_accepted",
+          assignedByMemberId: "member-1",
+          dueText: null,
+          ownershipSources: [{ messageId: "message-4", quote: null, role: "request" }],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, unansweredRequest).pipe(
+        Effect.flip,
+      );
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain("actionItems.0.ownershipSources");
+    });
+  });
+
+  it.effect("rejects an acceptance that predates the request", () => {
+    const prematureAcceptance = {
+      ...extractionWire,
+      actionItems: [
+        {
+          statement: "add the support response",
+          ownerMemberId: "member-2",
+          ownershipKind: "requested_and_accepted",
+          assignedByMemberId: "member-1",
+          dueText: null,
+          ownershipSources: [
+            { messageId: "message-2", quote: null, role: "acceptance" },
+            { messageId: "message-4", quote: null, role: "request" },
+          ],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, prematureAcceptance).pipe(
+        Effect.flip,
+      );
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain(
+        "Requested work requires the owner's acceptance after the request",
+      );
+    });
+  });
+
+  it.effect("compares request and acceptance timestamps as instants across offsets", () => {
+    const offsetConversation = {
+      ...conversation,
+      messages: conversation.messages.map((message) => {
+        if (message.messageId === "message-4") {
+          return { ...message, createdAt: "2026-08-13T10:00:00-05:00" };
+        }
+        if (message.messageId === "message-5") {
+          return { ...message, createdAt: "2026-08-13T14:00:00.000Z" };
+        }
+        return message;
+      }),
+    } satisfies DecisionConversation;
+    const prematureAcceptance = {
+      ...extractionWire,
+      actionItems: [
+        {
+          statement: "add the support response",
+          ownerMemberId: "member-2",
+          ownershipKind: "requested_and_accepted",
+          assignedByMemberId: "member-1",
+          dueText: null,
+          ownershipSources: [
+            { messageId: "message-4", quote: null, role: "request" },
+            { messageId: "message-5", quote: null, role: "acceptance" },
+          ],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(offsetConversation, prematureAcceptance).pipe(
+        Effect.flip,
+      );
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain(
+        "Requested work requires the owner's acceptance after the request",
+      );
+    });
+  });
+
+  it.effect(
+    "anchors relative deadlines to the deadline evidence, not the ownership sources",
+    () => {
+      const deadline = {
+        ...extractionWire,
+        actionItems: [
+          {
+            ...extractionWire.actionItems[0],
+            ownershipSources: [{ messageId: "message-2", quote: null, role: "commitment" }],
+            dueText: "tomorrow",
+          },
+        ],
+      } satisfies DecisionExtractionWire;
+
+      return Effect.gen(function* () {
+        const result = yield* decodeDecisionExtraction(conversation, deadline);
+
+        if (result.outcome === "insufficient") return;
+        expect(result.actionItems[0]).toMatchObject({
+          dueText: "tomorrow",
+        });
+      });
+    },
+  );
+
+  it.effect("derives related members from contributors and action ownership", () =>
+    Effect.gen(function* () {
+      const result = yield* decodeDecisionExtraction(conversation, extractionWire);
+
+      if (result.outcome === "insufficient") return;
+      expect(result.relatedMembers).toEqual([
+        {
+          memberId: "member-1",
+          role: "contributor",
+          sourceMessageIds: ["message-1"],
+        },
+        {
+          memberId: "member-2",
+          role: "action_owner",
+          sourceMessageIds: ["message-2"],
+        },
+      ]);
+    }),
+  );
+
+  it.effect("labels decision references while keeping actions out of composition", () => {
+    const expanded = {
+      ...extractionWire,
+      evidence: [
+        ...extractionWire.evidence,
+        {
+          id: "evidence-3",
+          kind: "metric",
+          statement: "An unreferenced metric should stay private.",
+          contributors: [],
+          sources: [{ messageId: "message-1", quote: null }],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, expanded);
+      if (extraction.outcome === "insufficient") return;
+
+      const prompt = createCompositionPrompt(extraction);
+
+      expect(prompt).toContain("A customer found stale data before the team did.");
+      expect(prompt).toContain("A customer found stale data before we did.");
+      expect(prompt).toContain('"coreEvidence"');
+      expect(prompt).toContain('"optionalContext"');
+      expect(prompt).toContain("An unreferenced metric should stay private.");
+      expect(prompt).toContain('"text":" and ","evidence":[]');
+      expect(prompt).toContain('{"type":"evidence","id":"evidence-1"}');
+      expect(prompt).toContain('{"type":"option","id":"option-1"}');
+      expect(prompt).not.toContain("document the replica reset process");
+    });
+  });
+
+  it.effect("accepts evidence references that name nodes in the projection", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const composition = yield* normalizeDecisionComposition(extraction, {
+        title: "Alert on replica lag",
+        summary: [
+          {
+            type: "text",
+            text: "A customer found stale data first, so sustained lag now pages the on-call.",
+            evidence: [
+              { type: "evidence", id: extraction.evidence[0]?.id ?? "" },
+              { type: "decision", id: extraction.decision.id },
+            ],
+          },
+        ],
+        context: [],
+      });
+
+      expect(composition.summary).toHaveLength(1);
+    }),
+  );
+
+  it.effect("rejects an evidence reference that names no supplied node", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const error = yield* normalizeDecisionComposition(extraction, {
+        title: "Alert on replica lag",
+        summary: [
+          {
+            type: "text",
+            text: "Sustained lag now pages the on-call.",
+            evidence: [{ type: "evidence", id: "evidence-404" }],
+          },
+        ],
+        context: [],
+      }).pipe(Effect.flip);
+
+      expect(String(error)).toContain("evidence:evidence-404");
+    }),
+  );
+
+  it.effect("rejects a reference whose declared type does not match the node", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const error = yield* normalizeDecisionComposition(extraction, {
+        title: "Alert on replica lag",
+        summary: [
+          {
+            type: "text",
+            text: "Sustained lag now pages the on-call.",
+            evidence: [{ type: "goal", id: extraction.evidence[0]?.id ?? "" }],
+          },
+        ],
+        context: [],
+      }).pipe(Effect.flip);
+
+      expect(String(error)).toContain(`goal:${extraction.evidence[0]?.id}`);
+    }),
+  );
+
+  it.effect("rejects a segment that repeats the same evidence reference", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const error = yield* normalizeDecisionComposition(extraction, {
+        title: "Alert on replica lag",
+        summary: [
+          {
+            type: "text",
+            text: "Sustained lag now pages the on-call.",
+            evidence: [
+              { type: "evidence", id: extraction.evidence[0]?.id ?? "" },
+              { type: "evidence", id: extraction.evidence[0]?.id ?? "" },
+            ],
+          },
+        ],
+        context: [],
+      }).pipe(Effect.flip);
+
+      expect(String(error)).toContain("repeats the same evidence reference");
+    }),
+  );
+
+  it.effect("renders member segments and owned actions without deadlines", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const composition = {
+        schemaVersion: "1",
+        title: "Catch replica drift before customers do",
+        summary: [
+          { type: "text", text: "Replica drift went undetected.", evidence: [] },
+          { type: "member", memberId: "member-1" },
+          {
+            type: "text",
+            text: " identified replica staleness as the missing signal.",
+            evidence: [],
+          },
+        ],
+        context: [
+          {
+            title: "Missing signal",
+            content: [
+              { type: "member", memberId: "member-1" },
+              {
+                type: "text",
+                text: " identified replica staleness as the missing signal.",
+                evidence: [],
+              },
+            ],
+          },
+        ],
+      } satisfies DecisionComposition;
+      const document = yield* renderDecisionDocument(extraction, composition);
+      const documentJson = JSON.stringify(document);
+
+      expect(documentJson).toContain(
+        JSON.stringify({
+          type: "mention",
+          attrs: { id: "member-1", text: "Fabia", itemType: "person" },
+        }),
+      );
+      expect(documentJson).toContain(
+        JSON.stringify({
+          type: "mention",
+          attrs: { id: "member-2", text: "Bruno", itemType: "person" },
+        }),
+      );
+      expect(documentJson).toContain('"text":" will document the replica reset process"');
+      expect(documentJson).not.toMatch(/due|deadline|2026-08-14/i);
+      expect(document.content?.[1]).toMatchObject({
+        type: "heading",
+        attrs: { level: 2 },
+      });
+      expect(document.content?.[3]).toMatchObject({
+        type: "details",
+        attrs: { open: false },
+      });
+      expect(document.content?.[3]?.content?.[0]).toMatchObject({
+        type: "detailsSummary",
+        content: [{ type: "text", text: "Context" }],
+      });
+      expect(documentJson).not.toContain('"type":"bulletList"');
+      expect(documentJson).not.toContain("Alternatives considered");
+    }),
+  );
+
+  const namedComposition = (evidenceId: string) =>
+    ({
+      schemaVersion: "1",
+      title: "Catch replica drift before customers do",
+      summary: [
+        { type: "member", memberId: "member-1" },
+        { type: "text", text: " identified the missing signal.", evidence: [] },
+      ],
+      context: [
+        {
+          title: "Missing signal",
+          content: [
+            { type: "member", memberId: "member-1" },
+            {
+              type: "text",
+              text: " identified replica staleness as the missing signal.",
+              evidence: [{ type: "evidence", id: evidenceId }],
+            },
+          ],
+        },
+      ],
+    }) satisfies DecisionComposition;
+
+  const mentionLabels = (document: unknown) =>
+    Array.from(JSON.stringify(document).matchAll(/"itemType":"person"/g)).length === 0
+      ? []
+      : Array.from(
+          JSON.stringify(document).matchAll(/"text":"([^"]+)","itemType":"person"/g),
+          (match) => match[1],
+        );
+
+  it.effect("shortens a member to their first name after the first mention", () =>
+    Effect.gen(function* () {
+      const decoded = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (decoded.outcome === "insufficient") return;
+
+      const extraction = {
+        ...decoded,
+        members: [
+          { memberId: "member-1", displayName: "Fabia Becaus", firstName: "Fabia" },
+          { memberId: "member-2", displayName: "Bruno St John", firstName: "Bruno" },
+        ],
+      };
+      const document = yield* renderDecisionDocument(
+        extraction,
+        namedComposition(decoded.evidence[0]?.id ?? ""),
+      );
+
+      expect(mentionLabels(document)).toEqual(["Fabia Becaus", "Bruno St John"]);
+      expect(JSON.stringify(document)).toContain(
+        '{"type":"text","text":"Fabia identified replica staleness as the missing signal.","marks":[{"type":"provenance"',
+      );
+    }),
+  );
+
+  it.effect("leaves no adjacent text sharing one citation split into separate nodes", () =>
+    Effect.gen(function* () {
+      const decoded = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (decoded.outcome === "insufficient") return;
+
+      const extraction = {
+        ...decoded,
+        members: [
+          { memberId: "member-1", displayName: "Fabia Becaus", firstName: "Fabia" },
+          { memberId: "member-2", displayName: "Bruno St John", firstName: "Bruno" },
+        ],
+      };
+      const document = yield* renderDecisionDocument(
+        extraction,
+        namedComposition(decoded.evidence[0]?.id ?? ""),
+      );
+
+      const splitRuns: string[] = [];
+      const visit = (node: JSONContent) => {
+        const children = node.content ?? [];
+        children.forEach((child: JSONContent, index: number) => {
+          const next = children[index + 1];
+          const bothText = child.type === "text" && next?.type === "text";
+          const sameMarks = JSON.stringify(child.marks ?? []) === JSON.stringify(next?.marks ?? []);
+          if (bothText && sameMarks) splitRuns.push(`${child.text} | ${next?.text}`);
+          visit(child);
+        });
+      };
+      visit(document as JSONContent);
+
+      expect(splitRuns).toEqual([]);
+    }),
+  );
+
+  it.effect("keeps full names when two members share a first name", () =>
+    Effect.gen(function* () {
+      const decoded = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (decoded.outcome === "insufficient") return;
+
+      const extraction = {
+        ...decoded,
+        members: [
+          { memberId: "member-1", displayName: "Fabia Becaus", firstName: "Fabia" },
+          { memberId: "member-2", displayName: "Fabia St John", firstName: "Fabia" },
+        ],
+      };
+      const document = yield* renderDecisionDocument(
+        extraction,
+        namedComposition(decoded.evidence[0]?.id ?? ""),
+      );
+
+      expect(mentionLabels(document)).toEqual(["Fabia Becaus", "Fabia St John", "Fabia Becaus"]);
+    }),
+  );
+
+  it.effect("marks cited context spans with their source quotes and leaves the summary clean", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const document = yield* renderDecisionDocument(
+        extraction,
+        namedComposition(extraction.evidence[0]?.id ?? ""),
+        conversation,
+      );
+      const summaryJson = JSON.stringify(document.content?.[0]);
+      const documentJson = JSON.stringify(document);
+
+      expect(summaryJson).not.toContain("provenance");
+      expect(documentJson).toContain(
+        JSON.stringify({
+          type: "provenance",
+          attrs: {
+            sources: [
+              {
+                kind: "post",
+                ref: "message-1",
+                quote: "A customer found stale data before we did.",
+              },
+            ],
+          },
+        }),
+      );
+    }),
+  );
+
+  it.effect("normalizes semicolon titles to headline commas", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const composition = yield* normalizeDecisionComposition(extraction, {
+        title: "Alert on replica lag; page the on-call",
+        summary: [{ type: "text", text: "The team will alert on replica lag.", evidence: [] }],
+        context: [],
+      });
+
+      expect(composition.title).toBe("Alert on replica lag, page the on-call");
+    }),
+  );
+
+  it.effect("renders non-chosen alternatives in extraction order", () =>
+    Effect.gen(function* () {
+      const expanded = {
+        ...extractionWire,
+        options: [
+          ...extractionWire.options,
+          {
+            id: "option-2",
+            disposition: "rejected",
+            statement: "Rely on customer reports for stale replicas.",
+            contributors: [{ memberId: "member-1", kind: "proposed" }],
+            dispositionReason: "Customers found the outage before the team did.",
+            dispositionSources: [{ messageId: "message-1", quote: null }],
+            sources: [{ messageId: "message-1", quote: null }],
+            reasonEvidenceIds: ["evidence-1"],
+          },
+          {
+            id: "option-3",
+            disposition: "superseded",
+            statement: "Alert on every brief replica lag spike.",
+            contributors: [{ memberId: "member-1", kind: "proposed" }],
+            dispositionReason: null,
+            dispositionSources: [],
+            sources: [{ messageId: "message-1", quote: null }],
+            reasonEvidenceIds: ["evidence-2"],
+          },
+          {
+            id: "option-4",
+            disposition: "deferred",
+            statement: "Replace the replica reset automation.",
+            contributors: [{ memberId: "member-1", kind: "proposed" }],
+            dispositionReason: null,
+            dispositionSources: [],
+            sources: [{ messageId: "message-1", quote: null }],
+            reasonEvidenceIds: [],
+          },
+        ],
+      } satisfies DecisionExtractionWire;
+      const extraction = yield* decodeDecisionExtraction(conversation, expanded);
+      if (extraction.outcome === "insufficient") return;
+
+      const composition = {
+        schemaVersion: "1",
+        title: "Catch replica drift before customers do",
+        summary: [
+          { type: "text", text: "Sustained replica lag now triggers an alert.", evidence: [] },
+        ],
+        context: [],
+      } satisfies DecisionComposition;
+      const document = yield* renderDecisionDocument(extraction, composition);
+      const documentJson = JSON.stringify(document);
+      const rejectedIndex = documentJson.indexOf("Rely on customer reports for stale replicas.");
+      const supersededIndex = documentJson.indexOf("Alert on every brief replica lag spike.");
+      const deferredIndex = documentJson.indexOf("Replace the replica reset automation.");
+
+      expect(documentJson).toContain("Alternatives considered");
+      expect(documentJson).toContain('"text":"Rejected"');
+      expect(documentJson).toContain('"text":"Superseded"');
+      expect(documentJson).toContain('"text":"Deferred"');
+      expect(rejectedIndex).toBeGreaterThan(-1);
+      expect(rejectedIndex).toBeLessThan(supersededIndex);
+      expect(supersededIndex).toBeLessThan(deferredIndex);
+      expect(documentJson).toContain('{"type":"italic"},{"type":"provenance"');
+      expect(documentJson).toContain('"text":" Customers found the outage before the team did."');
+      expect(documentJson).toContain('"ref":"message-1"');
+    }),
+  );
+
+  it.effect("normalizes sentence and mention punctuation spacing", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const composition = {
+        schemaVersion: "1",
+        title: "Catch replica drift before customers do",
+        summary: [
+          { type: "text", text: "Deploy ordering is brittle.", evidence: [] },
+          { type: "text", text: "The manual recovery path remains necessary.", evidence: [] },
+          { type: "member", memberId: "member-1" },
+          {
+            type: "text",
+            text: " , who clarified the missing signal. The reset lived in ",
+            evidence: [],
+          },
+          { type: "member", memberId: "member-1" },
+          { type: "text", text: " 's shell history.", evidence: [] },
+        ],
+        context: [],
+      } satisfies DecisionComposition;
+      const document = yield* renderDecisionDocument(extraction, composition);
+      const documentJson = JSON.stringify(document);
+
+      expect(documentJson).toContain(
+        '"text":"Deploy ordering is brittle. The manual recovery path remains necessary. "',
+      );
+      expect(documentJson).toContain(
+        '"text":", who clarified the missing signal. The reset lived in Fabia\'s shell history."',
+      );
+    }),
+  );
+});

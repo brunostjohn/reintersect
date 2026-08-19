@@ -1,52 +1,37 @@
-import type { DecisionCompositionProjection } from "./compositionProjection";
-import type {
-  DecisionComposition,
-  DecisionCompositionWire,
-  DecisionEvidenceRef,
-  DecisionExtraction,
-} from "./schemas";
-import { Array, Effect, HashSet, pipe } from "effect";
-import { buildCompositionProjection } from "./compositionProjection";
-import { requireDecisionReference } from "./referenceValidation";
-import { COMPOSITION_TITLE_MAX_LENGTH } from "./schemas";
-import { DecisionExtractionShapeError } from "./validationError";
-
-export const evidenceRefKey = (ref: DecisionEvidenceRef) => `${ref.type}:${ref.id}`;
+import type { DecisionComposition, DecisionCompositionWire, DecisionExtraction } from "#schemas";
+import type { DecisionCompositionProjection } from "./projection";
+import { Array, Effect, HashSet, pipe, Schema } from "effect";
+import { requireDecisionReference } from "#shared/referenceValidation";
+import { DecisionExtractionShapeError } from "#shared/validationError";
+import { decisionEvidenceRefKey } from "./evidenceReference";
+import { buildCompositionProjection } from "./projection";
+import { CompositionTitleSchema } from "./schemas";
 
 const projectedEvidenceRefs = (projection: DecisionCompositionProjection) =>
   HashSet.fromIterable([
-    evidenceRefKey({ type: "decision", id: projection.governingDecision.id }),
+    decisionEvidenceRefKey({ type: "decision", id: projection.governingDecision.id }),
     ...Array.map(projection.coreEvidence.goals, (item) =>
-      evidenceRefKey({ type: "goal", id: item.id }),
+      decisionEvidenceRefKey({ type: "goal", id: item.id }),
     ),
     ...Array.map(projection.coreEvidence.evidence, (item) =>
-      evidenceRefKey({ type: "evidence", id: item.id }),
+      decisionEvidenceRefKey({ type: "evidence", id: item.id }),
     ),
     ...pipe(
       projection.alternatives,
       Array.flatMap((alternative) => [
-        evidenceRefKey({ type: "option", id: alternative.option.id }),
+        decisionEvidenceRefKey({ type: "option", id: alternative.option.id }),
         ...Array.map(alternative.reasonEvidence, (item) =>
-          evidenceRefKey({ type: "evidence", id: item.id }),
+          decisionEvidenceRefKey({ type: "evidence", id: item.id }),
         ),
       ]),
     ),
     ...Array.map(projection.scope.unresolvedQuestions, (item) =>
-      evidenceRefKey({ type: "unresolved_question", id: item.id }),
+      decisionEvidenceRefKey({ type: "unresolved_question", id: item.id }),
     ),
     ...Array.map(projection.optionalContext, (item) =>
-      evidenceRefKey({ type: "evidence", id: item.id }),
+      decisionEvidenceRefKey({ type: "evidence", id: item.id }),
     ),
   ]);
-
-const normalizeCompositionTitle = (title: string) => {
-  const stripped = title.trim().replace(/\s*;+\s*$/u, "");
-  const spaced = stripped.replace(/\s*;+\s*/gu, ", ");
-  const normalized =
-    spaced.length <= COMPOSITION_TITLE_MAX_LENGTH ? spaced : stripped.replace(/\s*;+\s*/gu, ",");
-
-  return normalized.length === 0 ? title : normalized;
-};
 
 export const normalizeDecisionComposition = Effect.fn("decision.normalizeComposition")(function* (
   extraction: Extract<DecisionExtraction, { outcome: "decided" }>,
@@ -91,7 +76,7 @@ export const normalizeDecisionComposition = Effect.fn("decision.normalizeComposi
 
   yield* Effect.forEach(textSegments, (segment, index) =>
     Effect.gen(function* () {
-      const keys = Array.map(segment.evidence, evidenceRefKey);
+      const keys = Array.map(segment.evidence, decisionEvidenceRefKey);
 
       if (HashSet.size(HashSet.fromIterable(keys)) !== keys.length) {
         return yield* new DecisionExtractionShapeError({
@@ -110,7 +95,16 @@ export const normalizeDecisionComposition = Effect.fn("decision.normalizeComposi
     }),
   );
 
-  const title = normalizeCompositionTitle(wire.title);
+  const title = yield* Schema.decode(CompositionTitleSchema)(wire.title).pipe(
+    Effect.catchTag(
+      "ParseError",
+      () =>
+        new DecisionExtractionShapeError({
+          field: "composition.title",
+          reason: "The title must contain text and fit the composition title limit",
+        }),
+    ),
+  );
 
   if (title !== wire.title) {
     yield* Effect.annotateCurrentSpan({ compositionTitleNormalized: true });

@@ -1,6 +1,6 @@
-import type { DecidedDecisionExtraction } from "./schemas";
+import type { DecidedDecisionExtraction } from "#schemas";
 import { describe, expect, it } from "vitest";
-import { buildCompositionProjection, COMPOSITION_BUDGET } from "./compositionProjection";
+import { buildCompositionProjection, COMPOSITION_BUDGET } from "./projection";
 
 const evidence = (id: string, statement: string) => ({
   id,

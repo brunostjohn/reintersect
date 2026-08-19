@@ -1,4 +1,4 @@
-import type { DecidedDecisionExtraction } from "./schemas";
+import type { DecidedDecisionExtraction } from "#schemas";
 import { Array, HashMap, HashSet, pipe } from "effect";
 
 export const COMPOSITION_BUDGET = {

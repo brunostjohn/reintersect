@@ -72,29 +72,15 @@ export const decidedExtractionInvariants = (extraction: DecidedDecisionExtractio
     ...uniqueIdIssue("unresolvedQuestions", extraction.unresolvedQuestions),
     ...subsetIssues(["decision", "evidenceIds"], extraction.decision.evidenceIds, evidenceIds),
     ...subsetIssues(["decision", "goalIds"], extraction.decision.goalIds, goalIds),
-    ...Array.flatMap(extraction.options, (option, index) => [
-      ...subsetIssues(
-        ["options", index, "reasonEvidenceIds"],
-        option.reasonEvidenceIds,
-        evidenceIds,
-      ),
-      ...(option.dispositionReason !== null && option.dispositionSources.length === 0
-        ? [
-            issue(
-              ["options", index, "dispositionSources"],
-              "A disposition reason requires the messages that state it",
-            ),
-          ]
-        : []),
-      ...(option.dispositionReason === null && option.dispositionSources.length > 0
-        ? [
-            issue(
-              ["options", index, "dispositionSources"],
-              "Disposition sources require a disposition reason",
-            ),
-          ]
-        : []),
-    ]),
+    ...Array.flatMap(extraction.options, (option, index) =>
+      option.disposition === "chosen"
+        ? []
+        : subsetIssues(
+            ["options", index, "reasonEvidenceIds"],
+            option.reasonEvidenceIds,
+            evidenceIds,
+          ),
+    ),
     ...Array.flatMap(extraction.goals, (goal, index) => [
       ...(goal.successCriteria !== null && goal.successCriteriaSources === null
         ? [

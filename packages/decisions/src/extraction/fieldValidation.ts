@@ -1,7 +1,8 @@
-import type { DecisionExtractionWire } from "./schemas";
-import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
-import { requireDecisionReference } from "./referenceValidation";
-import { DecisionExtractionShapeError } from "./validationError";
+import type { DecisionExtractionWire } from "#schemas";
+import type { DecisionSource } from "./nodeSchemas";
+import { Array, Effect, HashMap, type HashSet, Option, pipe } from "effect";
+import { requireDecisionReference } from "#shared/referenceValidation";
+import { DecisionExtractionShapeError } from "#shared/validationError";
 
 type DecidedWire = Extract<DecisionExtractionWire, { outcome: "decided" }>;
 
@@ -35,18 +36,16 @@ export const validateSources = Effect.fn("decision.validateSources")(function* (
 });
 
 interface NormalizeContributorsOptions {
-  contributors: readonly { readonly memberId: string; readonly kind: string }[];
+  contributors: readonly {
+    readonly memberId: string;
+    readonly kind: string;
+  }[];
   field: string;
   memberIds: HashSet.HashSet<string>;
   messageAuthors: HashMap.HashMap<string, string>;
-  sourceMessageIds: readonly string[];
+  sources: readonly DecisionSource[];
 }
 
-/**
- * A contributor is kept when they authored at least one cited source. Unlike the single-attribution
- * rule it replaces, a node whose sources span several members keeps every member who spoke rather
- * than collapsing to nobody — decisions and options are multi-party by nature.
- */
 export const normalizeContributors = Effect.fn("decision.normalizeContributors")(function* (
   options: NormalizeContributorsOptions,
 ) {
@@ -58,15 +57,15 @@ export const normalizeContributors = Effect.fn("decision.normalizeContributors")
     }),
   );
 
-  const sourceAuthors = HashSet.fromIterable(
-    Array.filterMap(options.sourceMessageIds, (messageId) =>
-      HashMap.get(options.messageAuthors, messageId),
-    ),
-  );
-
   return pipe(
     options.contributors,
-    Array.filter((contributor) => HashSet.has(sourceAuthors, contributor.memberId)),
+    Array.filter((contributor) =>
+      Array.some(options.sources, (source) =>
+        HashMap.get(options.messageAuthors, source.messageId).pipe(
+          Option.contains(contributor.memberId),
+        ),
+      ),
+    ),
     Array.dedupeWith((left, right) => left.memberId === right.memberId),
   );
 });
@@ -96,8 +95,11 @@ export const validateReviewTrigger = Effect.fn("decision.validateReviewTrigger")
 const normalizeQuoteText = (text: string) => text.replace(/\s+/gu, " ").trim().toLocaleLowerCase();
 
 interface QuotedStatementWire {
-  readonly contributors: readonly { readonly memberId: string; readonly kind: string }[];
-  readonly sources: readonly { readonly messageId: string; readonly quote: string | null }[];
+  readonly contributors: readonly {
+    readonly memberId: string;
+    readonly kind: string;
+  }[];
+  readonly sources: readonly DecisionSource[];
 }
 
 interface ValidateQuotedStatementOptions {
@@ -109,15 +111,10 @@ interface ValidateQuotedStatementOptions {
   statement: QuotedStatementWire;
 }
 
-/**
- * Grounding for any node citing `sources`: every cited message must exist, every quote must appear
- * verbatim in the message it is attributed to, and every contributor must have authored one of
- * those messages. Decision, options and evidence all carry this shape.
- */
 interface ValidateSourceQuotesOptions {
   field: string;
   messageText: HashMap.HashMap<string, string>;
-  sources: readonly { readonly messageId: string; readonly quote: string | null }[];
+  sources: readonly DecisionSource[];
 }
 
 export const validateSourceQuotes = Effect.fn("decision.validateSourceQuotes")(function* (
@@ -166,6 +163,6 @@ export const normalizeQuotedStatement = Effect.fn("decision.normalizeQuotedState
     field: options.field,
     memberIds: options.memberIds,
     messageAuthors: options.messageAuthors,
-    sourceMessageIds,
+    sources: options.statement.sources,
   }).pipe(Effect.map((contributors) => ({ ...options.statement, contributors })));
 });
