@@ -1,0 +1,48 @@
+{
+  "name": "@reintersect/decisions",
+  "version": "0.0.1",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit",
+    "test": "vitest run --config vitest.config.ts --passWithNoTests",
+    "test:ci": "vitest run --config vitest.config.ts --passWithNoTests"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./pipelineVersion": {
+      "types": "./src/pipelineVersion.ts",
+      "default": "./src/pipelineVersion.ts"
+    },
+    "./runStatus": {
+      "types": "./src/runStatus.ts",
+      "default": "./src/runStatus.ts"
+    }
+  },
+  "peerDependencies": {
+    "@tiptap/core": "catalog:",
+    "effect": "catalog:"
+  },
+  "dependencies": {
+    "@paralleldrive/cuid2": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@reintersect/effect-tsgo": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "@tiptap/core": "catalog:",
+    "effect": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
