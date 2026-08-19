@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
-import { convertToText } from "@reintersect/tiptap/utils";
+import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, pipe } from "effect";
 import { object, widget } from "mcp-use/server";
 import { z } from "zod";
@@ -39,6 +39,7 @@ export const GetConversationReplies = createEffectTool(
   ) {
     const db = yield* PrismaService;
     const { getFile } = yield* S3Service;
+
     const { userId } = auth.user;
 
     const circle = yield* db.team.findUniqueOrThrow({
@@ -126,24 +127,8 @@ export const GetConversationReplies = createEffectTool(
       .pipe(
         Effect.map(
           Array.map((reply) =>
-            Effect.all([
-              Effect.if(!!reply.author.user.image, {
-                onTrue: () => getFile({ key: reply.author.user.image }),
-                onFalse: () => Effect.succeed(null),
-              }),
-              convertToText("comments", reply.content as JSONContent),
-            ]).pipe(
-              Effect.andThen(([imageUrl, contentText]) => ({
-                ...reply,
-                author: {
-                  ...reply.author,
-                  user: {
-                    ...reply.author.user,
-                    image: imageUrl,
-                  },
-                },
-                content: contentText,
-              })),
+            resolveReplyAuthorAndContent(reply).pipe(
+              Effect.andThen((resolved) => ({ ...reply, ...resolved })),
             ),
           ),
         ),
@@ -153,24 +138,8 @@ export const GetConversationReplies = createEffectTool(
             pipe(
               replies,
               Array.map((reply) =>
-                Effect.all([
-                  Effect.if(!!reply.author.user.image, {
-                    onTrue: () => getFile({ key: reply.author.user.image }),
-                    onFalse: () => Effect.succeed(null),
-                  }),
-                  convertToText("comments", reply.content as JSONContent),
-                ]).pipe(
-                  Effect.andThen(([imageUrl, contentText]) => ({
-                    ...reply,
-                    author: {
-                      ...reply.author,
-                      user: {
-                        ...reply.author.user,
-                        image: imageUrl,
-                      },
-                    },
-                    content: contentText,
-                  })),
+                resolveReplyAuthorAndContent(reply).pipe(
+                  Effect.andThen((resolved) => ({ ...reply, ...resolved })),
                 ),
               ),
               Effect.all,

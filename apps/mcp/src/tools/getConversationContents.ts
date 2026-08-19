@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
-import { convertToText } from "@reintersect/tiptap/utils";
+import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect } from "effect";
 import { object, widget } from "mcp-use/server";
 import { z } from "zod";
@@ -31,6 +31,7 @@ export const GetConversationContents = createEffectTool(
   ) {
     const db = yield* PrismaService;
     const { getFile } = yield* S3Service;
+
     const { userId } = auth.user;
 
     const circle = yield* db.team.findUniqueOrThrow({
@@ -86,8 +87,8 @@ export const GetConversationContents = createEffectTool(
               onTrue: () => getFile({ key: conversation.author.user.image }),
               onFalse: () => Effect.succeed(null),
             }),
-            convertToText("title", conversation.title as JSONContent),
-            convertToText("posts", conversation.content as JSONContent),
+            convertToPlainText("title", conversation.title as JSONContent),
+            convertToPlainText("posts", conversation.content as JSONContent),
           ]).pipe(
             Effect.andThen(([imageUrl, titleText, contentText]) => ({
               ...conversation,
