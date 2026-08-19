@@ -1,0 +1,210 @@
+import { type Prisma, PrismaService } from "@reintersect/database";
+import { type DecisionContentSegment, DecisionConversationSchema } from "@reintersect/decisions";
+import {
+  type ProjectedSegment,
+  projectDocumentSegments,
+} from "@reintersect/tiptap/isomorphic/projection";
+import { Array, Effect, HashSet, Option, pipe, Schema } from "effect";
+
+const DECISION_CONVERSATION_MAX_LENGTH = 200_000;
+
+class DecisionConversationTooLargeError extends Schema.TaggedError<DecisionConversationTooLargeError>()(
+  "DecisionConversationTooLargeError",
+  {
+    conversationId: Schema.String,
+    length: Schema.Number,
+  },
+) {}
+
+type PostForDecision = Prisma.TeamMessageBoardPostGetPayload<{
+  include: { author: { include: { user: true } }; team: true };
+}>;
+
+type CommentForDecision = Prisma.TeamMessageBoardPostCommentGetPayload<{
+  include: { author: { include: { user: true } } };
+}>;
+
+interface MemberReference {
+  memberId: string;
+  displayName: string;
+}
+
+interface GatherDecisionConversationOptions {
+  post: PostForDecision;
+  comments: readonly CommentForDecision[];
+  anchorReplyId: Option.Option<string>;
+  requestedByMemberId: Option.Option<string>;
+  referenceTime: string;
+  timezone: string;
+}
+
+const UNKNOWN_MEMBER_NAME = "Unknown member";
+
+const memberNames = (author: PostForDecision["author"]) => {
+  const displayName = author.user.name.trim() || UNKNOWN_MEMBER_NAME;
+
+  return { displayName, firstName: author.user.firstName?.trim() || displayName };
+};
+
+const isMissingName = (author: PostForDecision["author"]) =>
+  author.user.name.trim() === "" || (author.user.firstName?.trim() ?? "") === "";
+
+const mentionedMemberId = (segment: ProjectedSegment): Option.Option<string> =>
+  segment.type === "mention" && segment.attrs.itemType === "person"
+    ? Option.some(segment.attrs.id)
+    : Option.none();
+
+const uniqueMembers = (members: readonly MemberReference[]) =>
+  Array.dedupeWith(members, (left, right) => left.memberId === right.memberId);
+
+const mergeTextSegments = (segments: readonly DecisionContentSegment[]) =>
+  Array.reduce(segments, [] as readonly DecisionContentSegment[], (merged, segment) => {
+    const previous = Array.last(merged);
+    if (segment.type !== "text" || Option.isNone(previous) || previous.value.type !== "text") {
+      return [...merged, segment];
+    }
+
+    return [
+      ...Array.dropRight(merged, 1),
+      { type: "text" as const, text: `${previous.value.text}${segment.text}` },
+    ];
+  });
+
+const decisionSegments = (
+  segments: readonly ProjectedSegment[],
+  memberIds: HashSet.HashSet<string>,
+) => {
+  const mapped = pipe(
+    segments,
+    Array.filterMap((segment): Option.Option<DecisionContentSegment> => {
+      if (segment.type === "text") {
+        const text = segment.text.replace(/\n{3,}/g, "\n\n");
+
+        return text.length === 0 ? Option.none() : Option.some({ type: "text", text } as const);
+      }
+
+      if (segment.attrs.itemType === "person") {
+        return HashSet.has(memberIds, segment.attrs.id)
+          ? Option.some({ type: "personMention", memberId: segment.attrs.id } as const)
+          : Option.none();
+      }
+
+      return Option.some({ type: "text" as const, text: `@${segment.attrs.text ?? "mention"}` });
+    }),
+    mergeTextSegments,
+  );
+
+  return mapped.length === 0 ? ([{ type: "text", text: "(no written content)" }] as const) : mapped;
+};
+
+export const gatherDecisionConversation = Effect.fn("decision.gatherConversation")(function* ({
+  post,
+  comments,
+  anchorReplyId,
+  requestedByMemberId,
+  referenceTime,
+  timezone,
+}: GatherDecisionConversationOptions) {
+  const db = yield* PrismaService;
+
+  const authorMembers = [
+    { memberId: post.author.id, ...memberNames(post.author) },
+    ...Array.map(comments, (comment) => ({
+      memberId: comment.author.id,
+      ...memberNames(comment.author),
+    })),
+  ];
+  const projectedTitle = projectDocumentSegments(post.title);
+  const projectedPost = projectDocumentSegments(post.content);
+  const projectedComments = Array.map(comments, (comment) => ({
+    comment,
+    segments: projectDocumentSegments(comment.content),
+  }));
+  const lookupMemberIds = pipe(
+    [projectedTitle, projectedPost, ...Array.map(projectedComments, (item) => item.segments)],
+    Array.flatten,
+    Array.filterMap(mentionedMemberId),
+    Array.appendAll(Option.toArray(requestedByMemberId)),
+    HashSet.fromIterable,
+    Array.fromIterable,
+  );
+  const fetchedMembers = yield* Effect.if(lookupMemberIds.length === 0, {
+    onTrue: () => Effect.succeed([]),
+    onFalse: () =>
+      db.member.findMany({
+        where: {
+          id: { in: lookupMemberIds },
+          organizationId: post.team.orgId,
+        },
+        include: { user: true },
+      }),
+  });
+  const members = uniqueMembers([
+    ...authorMembers,
+    ...Array.map(fetchedMembers, (member) => ({
+      memberId: member.id,
+      ...memberNames(member),
+    })),
+  ]);
+  const membersMissingNames = pipe(
+    [post.author, ...Array.map(comments, (comment) => comment.author), ...fetchedMembers],
+    Array.filter(isMissingName),
+    Array.map((author) => author.id),
+    Array.dedupe,
+  );
+
+  if (Array.isNonEmptyReadonlyArray(membersMissingNames)) {
+    yield* Effect.logWarning("Decision conversation member is missing a name").pipe(
+      Effect.annotateLogs({ memberIds: membersMissingNames, postId: post.id }),
+    );
+  }
+
+  const memberIds = HashSet.fromIterable(Array.map(members, (member) => member.memberId));
+  const messages = [
+    {
+      messageId: post.id,
+      kind: "post" as const,
+      authorMemberId: post.author.id,
+      parentMessageId: null,
+      createdAt: post.createdAt.toISOString(),
+      content: decisionSegments(projectedPost, memberIds),
+    },
+    ...Array.map(projectedComments, ({ comment, segments }) => ({
+      messageId: comment.id,
+      kind: "reply" as const,
+      authorMemberId: comment.author.id,
+      parentMessageId: comment.repliesToId ?? post.id,
+      createdAt: comment.createdAt.toISOString(),
+      content: decisionSegments(segments, memberIds),
+    })),
+  ];
+  const resolverMemberId = pipe(
+    requestedByMemberId,
+    Option.filter((memberId) => HashSet.has(memberIds, memberId)),
+    Option.getOrNull,
+  );
+  const unvalidatedConversation = {
+    schemaVersion: "1",
+    conversationId: post.id,
+    referenceTime,
+    timezone,
+    anchorMessageId: Option.getOrNull(anchorReplyId),
+    resolution: {
+      resolverMemberId,
+      mode: Option.isSome(anchorReplyId) ? "reply_and_resolve" : "resolve",
+    },
+    title: decisionSegments(projectedTitle, memberIds),
+    members,
+    messages,
+  };
+  const encodedLength = JSON.stringify(unvalidatedConversation).length;
+
+  if (encodedLength > DECISION_CONVERSATION_MAX_LENGTH) {
+    return yield* new DecisionConversationTooLargeError({
+      conversationId: post.id,
+      length: encodedLength,
+    });
+  }
+
+  return yield* Schema.decodeUnknown(DecisionConversationSchema)(unvalidatedConversation);
+});
