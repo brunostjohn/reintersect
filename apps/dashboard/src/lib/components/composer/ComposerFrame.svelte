@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import type { TiptapController } from "@reintersect/tiptap/svelte";
+  import type { TiptapController } from "@reintersect/tiptap-svelte";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
   import type { queries } from "@reintersect/zero";
   import type { Snippet } from "svelte";
@@ -9,7 +9,7 @@
   import Send from "@lucide/svelte/icons/send";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import X from "@lucide/svelte/icons/x";
-  import { Tiptap } from "@reintersect/tiptap/svelte";
+  import { Tiptap } from "@reintersect/tiptap-svelte";
   import { Button, Dialog, Popover, ScrollArea } from "@reintersect/ui";
   import { EmojiPicker } from "@reintersect/ui/emojiPicker";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";

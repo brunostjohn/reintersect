@@ -1,7 +1,7 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
-import { contentToPlainText } from "@reintersect/tiptap/svelte";
+import { contentToPlainText } from "@reintersect/tiptap-svelte";
 import { Schema } from "effect";
 
 export type SavedDraftRow = NonNullable<QueryResultType<typeof queries.postDrafts.mine>>[number];

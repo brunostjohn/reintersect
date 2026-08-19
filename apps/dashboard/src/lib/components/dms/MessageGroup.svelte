@@ -7,7 +7,7 @@
     getRichContentActionRegistry,
     MaybeStaticContent,
     READ_ONLY_COMPACT_CONFIG,
-  } from "@reintersect/tiptap/svelte";
+  } from "@reintersect/tiptap-svelte";
   import { DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteMessageDialog from "$lib/components/dms/DeleteMessageDialog.svelte";

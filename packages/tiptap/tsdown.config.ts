@@ -139,6 +139,26 @@ export default defineConfig([
     }),
   },
   {
+    entry: ["src/isomorphic/codeBlock/index.ts"],
+    clean: false,
+    dts: { enabled: true, sourcemap: false },
+    sourcemap: true,
+    format: "esm",
+    shims: false,
+    platform: "browser",
+    tsconfig: "./tsconfig.build.json",
+    outDir: "dist/isomorphic/codeBlock",
+    outExtensions: () => ({ js: ".js", dts: ".d.ts" }),
+    treeshake: {
+      propertyReadSideEffects: false,
+      propertyWriteSideEffects: false,
+    },
+    outputOptions: (opts) => ({
+      ...opts,
+      codeSplitting: false,
+    }),
+  },
+  {
     entry: ["src/errors/index.ts"],
     clean: false,
     dts: { enabled: true, sourcemap: false },

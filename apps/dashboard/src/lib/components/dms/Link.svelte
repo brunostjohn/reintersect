@@ -1,6 +1,6 @@
 <script lang="ts">
   import Link from "@lucide/svelte/icons/link";
-  import { LinkEditBlock, type TiptapController } from "@reintersect/tiptap/svelte";
+  import { LinkEditBlock, type TiptapController } from "@reintersect/tiptap-svelte";
   import { mergeProps, Popover, Toggle, Tooltip } from "@reintersect/ui";
   import { getMarkRange } from "@tiptap/core";
   import { TextSelection } from "@tiptap/pm/state";

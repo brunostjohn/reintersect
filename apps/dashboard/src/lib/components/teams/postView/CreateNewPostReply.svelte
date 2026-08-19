@@ -3,14 +3,14 @@
   import type { queries } from "@reintersect/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { createUlid } from "@reintersect/database/ulid";
-  import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
+  import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { mutators } from "@reintersect/zero";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import DecideAgainDialog from "$lib/components/teams/DecideAgainDialog.svelte";
   import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
   import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import { useZero } from "$lib/components/zero";
-  import { useLocalEditorDraft, useStartPostDecision, useTyping } from "$lib/hooks";
+  import { useFeatureFlag, useLocalEditorDraft, useStartPostDecision, useTyping } from "$lib/hooks";
   import { useSendKeyPreferences } from "$lib/preferences";
   import { standardErrorHandler } from "$lib/utils";
 
@@ -27,6 +27,10 @@
   const sendKeys = useSendKeyPreferences();
   const startDecision = useStartPostDecision();
   const decisionState = useDecisionState(() => post);
+  const decisionsFeatureFlag = useFeatureFlag(
+    () => "decisions",
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
 
   let resolveOnSend = $state(false);
   let decideAgainOpen = $state(false);
@@ -100,7 +104,7 @@
   const handleSend = () => {
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
-    if (!resolveOnSend) {
+    if (!(decisionsFeatureFlag.flagValue && resolveOnSend)) {
       sendWithoutResolving();
       return;
     }
@@ -142,9 +146,11 @@
       readyToSend={canSend.current}
       sendsOnEnter={sendKeys.repliesSendOnEnter}
       bind:resolveOnSend
-      canResolve
+      canResolve={decisionsFeatureFlag.flagValue}
     />
   </div>
 </div>
 
-<DecideAgainDialog bind:open={decideAgainOpen} onConfirm={handleDecideAgainConfirm} />
+{#if decisionsFeatureFlag.flagValue}
+  <DecideAgainDialog bind:open={decideAgainOpen} onConfirm={handleDecideAgainConfirm} />
+{/if}

@@ -5,6 +5,7 @@ import {
   MentionIdSchema,
   makeMentionNode,
   mentionAttrsOption,
+  personMentionNode,
 } from "#isomorphic/mention/attrs.ts";
 
 describe("mention attr schemas", () => {
@@ -57,15 +58,12 @@ describe("mention attr schemas", () => {
         itemType: "person",
         id: MentionIdSchema.make("member-1"),
         text: "Fabia",
-        emoji: null,
-        contextLabel: null,
       }),
       makeMentionNode({
         itemType: "circle",
         id: MentionIdSchema.make("circle-1"),
         text: "All Hands",
         emoji: "👩‍💻",
-        contextLabel: null,
       }),
       makeMentionNode({
         itemType: "post",
@@ -80,5 +78,18 @@ describe("mention attr schemas", () => {
       expect(node.type).toBe("mention");
       expect(Option.isSome(mentionAttrsOption(node.attrs))).toBe(true);
     }
+  });
+
+  it("nulls the attrs a mention variant does not carry", () => {
+    expect(personMentionNode("member-1", "Fabia")).toEqual(
+      makeMentionNode({ itemType: "person", id: MentionIdSchema.make("member-1"), text: "Fabia" }),
+    );
+    expect(personMentionNode("member-1", "Fabia").attrs).toEqual({
+      itemType: "person",
+      id: "member-1",
+      text: "Fabia",
+      emoji: null,
+      contextLabel: null,
+    });
   });
 });

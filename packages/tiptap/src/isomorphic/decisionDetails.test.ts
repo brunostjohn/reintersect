@@ -4,7 +4,6 @@ import { generateHTML } from "@tiptap/html/server";
 import { Node } from "@tiptap/pm/model";
 import { describe, expect, it } from "vitest";
 import { detailsNode, documentNode, textParagraphNode } from "./contentBuilders";
-import { decisionDocumentBlocks } from "./decisionDetails";
 import { getBaseExtensions } from "./extensions";
 
 const summary = textParagraphNode("A direct summary.");
@@ -27,12 +26,5 @@ describe("decision details", () => {
     const schema = getSchema(getBaseExtensions({ type: "posts" }));
 
     expect(() => Node.fromJSON(schema, decisionDocument)).toThrow("Unknown node type: details");
-  });
-
-  it("returns the rendered summary and context blocks", () => {
-    expect(decisionDocumentBlocks(decisionDocument)).toEqual({
-      summary: [summary],
-      context: [context],
-    });
   });
 });

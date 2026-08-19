@@ -4,7 +4,7 @@
   import type { PageProps } from "./$types";
   import Sticker from "@lucide/svelte/icons/sticker";
   import { NotificationKeys } from "@reintersect/effect/schema";
-  import { contentToPlainText } from "@reintersect/tiptap/svelte";
+  import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { queries } from "@reintersect/zero";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";

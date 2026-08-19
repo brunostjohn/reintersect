@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createTiptap } from "@reintersect/tiptap/svelte";
+  import { createTiptap } from "@reintersect/tiptap-svelte";
   import { usePostDraftAutosave } from "./usePostDraftAutosave.svelte";
 
   interface Props {

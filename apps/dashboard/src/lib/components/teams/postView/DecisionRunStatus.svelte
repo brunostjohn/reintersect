@@ -8,10 +8,11 @@
     post: DecisionPost;
     isPending: boolean;
     isFailed: boolean;
+    decisionsEnabled: boolean;
     onRetry: () => void;
   }
 
-  const { post, isPending, isFailed, onRetry }: Props = $props();
+  const { post, isPending, isFailed, decisionsEnabled, onRetry }: Props = $props();
 
   const latestRun = $derived(post.latestDecisionRun);
   const requesterName = $derived(
@@ -47,13 +48,15 @@
     <p class="text-sm text-muted-foreground">
       {latestRun.failureReason ?? "We couldn't make a clear decision from this conversation yet."}
     </p>
-    <Button
-      variant="link"
-      size="sm"
-      class="shrink-0 text-foreground underline underline-offset-4"
-      onclick={onRetry}
-    >
-      Try again
-    </Button>
+    {#if decisionsEnabled}
+      <Button
+        variant="link"
+        size="sm"
+        class="shrink-0 text-foreground underline underline-offset-4"
+        onclick={onRetry}
+      >
+        Try again
+      </Button>
+    {/if}
   </div>
 {/if}

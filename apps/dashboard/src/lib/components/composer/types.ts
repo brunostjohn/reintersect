@@ -1,5 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
-import type { TiptapController } from "@reintersect/tiptap/svelte";
+import type { TiptapController } from "@reintersect/tiptap-svelte";
 import type { queries } from "@reintersect/zero";
 import type { JSONContent } from "@tiptap/core";
 

@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
-import { decisionDocumentBlocks, documentNode } from "@reintersect/tiptap/isomorphic";
+import { decisionDocumentBlocks } from "@reintersect/decisions";
+import { documentNode } from "@reintersect/tiptap/isomorphic";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect } from "effect";
 

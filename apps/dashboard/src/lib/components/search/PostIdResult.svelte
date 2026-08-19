@@ -2,7 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { contentToPlainText } from "@reintersect/tiptap/svelte";
+  import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { Command } from "@reintersect/ui";
   import removeMarkdown from "remove-markdown";
   import { goto } from "$app/navigation";

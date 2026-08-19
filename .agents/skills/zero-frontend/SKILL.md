@@ -262,7 +262,7 @@ scrolling is calm; leaving a 1600px band downgrades them. Gate behavior on `inte
   row's estimated height — a zero-height wrapper makes everything below it sweep through the
   viewport when the relation lands, and a collapsed row poisons anchor selection.
 - Static and interactive variants of the same content must occupy identical boxes (see
-  `packages/tiptap/AGENTS.md` for the per-node parity rules).
+  `packages/tiptap-svelte/AGENTS.md` for the per-node parity rules).
 
 The visibility band uses the list's scroll element as its IntersectionObserver root — a
 margin against the viewport does nothing inside an overflow scroller.

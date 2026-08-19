@@ -7,7 +7,7 @@
     MaybeStaticContent,
     READ_ONLY_RICH_TEXT_CONFIG,
     READ_ONLY_TITLE_CONFIG,
-  } from "@reintersect/tiptap/svelte";
+  } from "@reintersect/tiptap-svelte";
   import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
   import {
     CONVERSATION_EVENTS_PAGE_SIZE,

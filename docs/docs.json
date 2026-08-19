@@ -88,6 +88,7 @@
               "packages/sdk",
               "packages/sdk-playground",
               "packages/tiptap",
+              "packages/tiptap-svelte",
               "packages/effect-atom-svelte",
               "packages/emails",
               "packages/rivetkit",

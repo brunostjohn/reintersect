@@ -1,6 +1,6 @@
 <script module lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { contentToPlainText } from "@reintersect/tiptap/svelte";
+  import { contentToPlainText } from "@reintersect/tiptap-svelte";
 
   interface RecentPostMenuItem {
     group: string;

@@ -1,6 +1,5 @@
 import "@reintersect/tailwind-config/styles.css";
-import "../src/svelte/staticRenderer/tiptap.css";
-import type { Preview } from "@storybook/sveltekit";
+import type { Preview } from "@storybook/react-native-web-vite";
 import { themes } from "storybook/theming";
 
 const preview: Preview = {

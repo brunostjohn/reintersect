@@ -7,12 +7,27 @@ interface DetailsNodeOptions {
   title: string;
 }
 
+type HeadingLevel = 1 | 2 | 3;
+type JSONMark = NonNullable<JSONContent["marks"]>[number];
+
 export const documentNode = (content: ReadonlyArray<JSONContent> = []): JSONContent => ({
   type: "doc",
   content: Array.fromIterable(content),
 });
 
-export const textNode = (text: string): JSONContent => ({ type: "text", text });
+export const textNode = (text: string, marks?: ReadonlyArray<JSONMark>): JSONContent =>
+  marks === undefined
+    ? { type: "text", text }
+    : { type: "text", text, marks: Array.fromIterable(marks) };
+
+export const headingNode = (
+  level: HeadingLevel,
+  content: ReadonlyArray<JSONContent>,
+): JSONContent => ({
+  type: "heading",
+  attrs: { level },
+  content: Array.fromIterable(content),
+});
 
 export const paragraphNode = (content: ReadonlyArray<JSONContent> = []): JSONContent => ({
   type: "paragraph",

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ResolvedComposerSource } from "./types";
-  import { createTiptap, Tiptap } from "@reintersect/tiptap/svelte";
+  import { createTiptap, Tiptap } from "@reintersect/tiptap-svelte";
   import { createComposerPersistence, getComposerSeed } from "./composerPersistence.svelte";
 
   interface Props {

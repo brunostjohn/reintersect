@@ -87,10 +87,16 @@ jobs:
     outputs:
       prisma: ${{ steps.migration-changes.outputs.prisma }}
     steps:
+      - uses: actions/checkout@v6
+        name: Checkout stack head 🔍
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
       - name: Check for Prisma changes 🔍
         id: migration-changes
         uses: dorny/paths-filter@v4
         with:
+          base: dev
+          token: ""
           filters: |
             prisma:
               - 'packages/database/prisma/**/*.prisma'
@@ -832,16 +838,12 @@ jobs:
         id: detect
         run: |
           # --- Svelte projects ---
-          # Every directory with svelte.config.js, plus packages/tiptap (hardcoded exception)
+          # Every directory with svelte.config.js
           svelte_dirs=""
           for cfg in $(find apps packages -maxdepth 2 -name 'svelte.config.js' | sort); do
             dir="./$(dirname "$cfg")"
             svelte_dirs="${svelte_dirs}${dir}"$'\n'
           done
-          # Add tiptap as a hardcoded Svelte exception (has Svelte components but no svelte.config.js)
-          if [ -d "packages/tiptap" ] && ! echo "$svelte_dirs" | grep -q './packages/tiptap'; then
-            svelte_dirs="${svelte_dirs}./packages/tiptap"$'\n'
-          fi
           # Trim trailing newline and output
           svelte_dirs="$(echo "$svelte_dirs" | sed '/^$/d')"
           echo "Detected Svelte projects:"
@@ -857,7 +859,6 @@ jobs:
           #   - the repo root tsconfig.json
           #   - directories that have svelte.config.js (pure Svelte projects)
           #   - packages/database (generated code)
-          # Note: packages/tiptap IS included here (it's in both)
           : > ts-projects.txt
           for tsconfig in $(find apps packages -maxdepth 3 -name 'tsconfig.json' -not -path '*/.svelte-kit/*' -not -path '*/node_modules/*' | sort); do
             dir="$(dirname "$tsconfig")"
@@ -866,8 +867,7 @@ jobs:
               continue
             fi
             # Skip directories with svelte.config.js (they use svelte-check instead)
-            # Exception: packages/tiptap is in both
-            if [ -f "$dir/svelte.config.js" ] && [ "$dir" != "packages/tiptap" ]; then
+            if [ -f "$dir/svelte.config.js" ]; then
               continue
             fi
             echo "$tsconfig" >> ts-projects.txt

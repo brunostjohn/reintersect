@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TiptapController } from "@reintersect/tiptap/svelte";
+  import type { TiptapController } from "@reintersect/tiptap-svelte";
   import type { Editor } from "@tiptap/core";
   import Bold from "@lucide/svelte/icons/bold";
   import Code from "@lucide/svelte/icons/code";

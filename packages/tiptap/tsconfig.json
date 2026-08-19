@@ -22,5 +22,5 @@
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
   ],
-  "exclude": ["node_modules", "dist", ".turbo", "build", "src/svelte"]
+  "exclude": ["node_modules", "dist", ".turbo", "build"]
 }

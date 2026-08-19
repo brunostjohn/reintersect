@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { LocalEditorDraftScope } from "./useLocalEditorDraft.svelte";
-  import { createTiptap, Tiptap } from "@reintersect/tiptap/svelte";
+  import { createTiptap, Tiptap } from "@reintersect/tiptap-svelte";
   import { useLocalEditorDraft } from "./useLocalEditorDraft.svelte";
 
   interface Props {

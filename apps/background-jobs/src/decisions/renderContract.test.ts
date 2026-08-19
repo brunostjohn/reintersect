@@ -98,13 +98,45 @@ describe("decision render contract", () => {
         ],
         context: [],
       } satisfies DecisionComposition;
-      const rendered = yield* renderDecisionDocument(extraction, composition);
+      const rendered = yield* renderDecisionDocument(extraction, composition, conversation);
       const decoded = yield* validateTiptapDocument({
         type: "decisions",
         document: rendered,
       });
 
       expect(decoded).toBeDefined();
+    }),
+  );
+
+  it.effect("rejects citations whose message kind cannot be resolved", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const invalidExtraction = {
+        ...extraction,
+        decision: {
+          ...extraction.decision,
+          sources: [{ messageId: "missing-message", quote: null }],
+        },
+      };
+      const composition = {
+        schemaVersion: "1",
+        title: "Alert on replica lag before customers notice",
+        summary: [{ type: "text", text: "Alert on replica lag.", evidence: [] }],
+        context: [],
+      } satisfies DecisionComposition;
+      const error = yield* renderDecisionDocument(
+        invalidExtraction,
+        composition,
+        conversation,
+      ).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "DecisionReferenceError",
+        field: "render.sources.messageId",
+        value: "missing-message",
+      });
     }),
   );
 
@@ -134,7 +166,7 @@ describe("decision render contract", () => {
           },
         ],
       } satisfies DecisionComposition;
-      const rendered = yield* renderDecisionDocument(extraction, composition);
+      const rendered = yield* renderDecisionDocument(extraction, composition, conversation);
       const { contextText, documentText, summaryText } = yield* renderedDecisionText(rendered);
 
       expect(documentText).toContain("@Fabia proposed alerting on replica lag.");
@@ -170,7 +202,7 @@ describe("decision render contract", () => {
         ],
         context: [],
       } satisfies DecisionComposition;
-      const rendered = yield* renderDecisionDocument(extraction, composition);
+      const rendered = yield* renderDecisionDocument(extraction, composition, conversation);
       const { contextText, summaryText } = yield* renderedDecisionText(rendered);
 
       expect(summaryText).toBe("@Fabia proposed alerting on replica lag.");

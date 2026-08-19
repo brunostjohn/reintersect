@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ComposerPersistence } from "./types";
-  import { createTiptap, Tiptap } from "@reintersect/tiptap/svelte";
+  import { createTiptap, Tiptap } from "@reintersect/tiptap-svelte";
   import { usePostComposerSession } from "./usePostComposerSession.svelte";
 
   interface Props {

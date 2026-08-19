@@ -52,4 +52,4 @@ so callers must treat wake-up as best effort until the page resumes.
 ## Consumers
 
 - `apps/dashboard` — re-exports the bindings from `$lib/components/zero` and types `Z` in `$lib/authClient.ts`. `ZeroInit.svelte` builds `ZeroOptions` (including the session `context`) from the auth context and renders `ZeroProvider`.
-- `@reintersect/tiptap` — the `src/svelte` entry reads the client from context in node views (contexts are forwarded by `SvelteNodeViewRenderer`). See the [tiptap package page](/packages/tiptap#zero-integration-svelte-entry-only).
+- `@reintersect/tiptap-svelte` — node views read the client from context (contexts are forwarded by `SvelteNodeViewRenderer`). See the [tiptap-svelte package page](/packages/tiptap-svelte#application-integration).

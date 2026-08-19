@@ -9,10 +9,11 @@
     decision: PublishedDecisionRecord;
     isPending: boolean;
     isFailed: boolean;
+    decisionsEnabled: boolean;
     onRetry: () => void;
   }
 
-  const { post, decision, isPending, isFailed, onRetry }: Props = $props();
+  const { post, decision, isPending, isFailed, decisionsEnabled, onRetry }: Props = $props();
 
   const participants = $derived(decision.participants);
   const visibleParticipants = $derived(participants.slice(0, 3));
@@ -107,7 +108,7 @@
       </p>
     {/if}
   </div>
-  {#if isFailed && latestRun}
+  {#if decisionsEnabled && isFailed && latestRun}
     <Button
       variant="link"
       size="sm"

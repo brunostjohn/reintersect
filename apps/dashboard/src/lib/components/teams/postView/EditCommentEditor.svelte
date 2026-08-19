@@ -5,7 +5,7 @@
     getContentStatus,
     Tiptap,
     trimJsonContent,
-  } from "@reintersect/tiptap/svelte";
+  } from "@reintersect/tiptap-svelte";
   import { Button, cn } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";

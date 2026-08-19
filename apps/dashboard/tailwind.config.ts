@@ -8,6 +8,6 @@ export default {
   content: [
     "./src/**/*.{html,js,svelte,ts}",
     "../../packages/ui/src/**/*.{html,js,svelte,ts}",
-    "../../packages/tiptap/src/svelte/**/*.{html,js,svelte,ts}",
+    "../../packages/tiptap-svelte/src/**/*.{html,js,svelte,ts}",
   ],
 } satisfies Config;

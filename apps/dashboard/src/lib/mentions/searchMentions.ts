@@ -8,7 +8,7 @@ import type {
   Mentionable,
   MentionSearchFn,
   MentionSuggestionItem,
-} from "@reintersect/tiptap/svelte";
+} from "@reintersect/tiptap-svelte";
 import type { Hit, MultiSearchQueryWithFederation } from "meilisearch";
 import { Meilisearch } from "meilisearch";
 import { localRuntime, MEILISEARCH_URL } from "$lib/constants";

@@ -1,5 +1,5 @@
-import type { TiptapController } from "@reintersect/tiptap/svelte";
-import { getDocStatus } from "@reintersect/tiptap/svelte";
+import type { TiptapController } from "@reintersect/tiptap-svelte";
+import { getDocStatus } from "@reintersect/tiptap-svelte";
 import { mutators } from "@reintersect/zero";
 import { Duration } from "effect";
 import { watch } from "runed";

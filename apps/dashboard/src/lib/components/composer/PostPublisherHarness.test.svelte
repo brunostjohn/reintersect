@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createTiptap } from "@reintersect/tiptap/svelte";
+  import { createTiptap } from "@reintersect/tiptap-svelte";
   import { createPostPublisher } from "./publishPost.svelte";
 
   const titleEditor = createTiptap({ type: "title", disableDefaultExtensions: true });

@@ -1,4 +1,4 @@
-import type { TiptapController } from "@reintersect/tiptap/svelte";
+import type { TiptapController } from "@reintersect/tiptap-svelte";
 import type { JSONContent } from "@tiptap/core";
 import type { PendingDocument } from "$lib/hooks/draftDebounce";
 import { createId } from "@paralleldrive/cuid2";

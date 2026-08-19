@@ -1,7 +1,7 @@
-import type { TiptapController } from "@reintersect/tiptap/svelte";
+import type { TiptapController } from "@reintersect/tiptap-svelte";
 import { createId } from "@paralleldrive/cuid2";
 import { createUlid } from "@reintersect/database/ulid";
-import { contentToPlainText, getDocStatus, trimJsonContent } from "@reintersect/tiptap/svelte";
+import { contentToPlainText, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
 import { mutators } from "@reintersect/zero";
 import removeMarkdown from "remove-markdown";
 import slugify from "slugify";

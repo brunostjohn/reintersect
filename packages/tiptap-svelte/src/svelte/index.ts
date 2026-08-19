@@ -1,0 +1,70 @@
+export type { Mentionable, MentionSuggestionItem } from "@reintersect/tiptap/isomorphic";
+export type * from "@tiptap/extension-link";
+export type * from "@tiptap/starter-kit";
+export type { EditorDerivedRef } from "./editor/editorDerived.svelte";
+export type { TiptapConfig, TiptapFocusPosition } from "./editor/types";
+export type { FileHandlerStorage } from "./nodes/file/fileHandler";
+export type { FileOptions, ReplaceFileOptions, SetFileOptions } from "./nodes/file/fileNode";
+export type { FilePlaceholderOptions } from "./nodes/file/filePlaceholderNode";
+export type { CustomImageOptions } from "./nodes/image/extension";
+export type { ImagePlaceholderOptions } from "./nodes/image/imagePlaceholderNode";
+export {
+  type ContentHeightRegime,
+  DESKTOP_REGIME,
+  estimateBlockHeight,
+  getContentStatus,
+  PHONE_REGIME,
+  takeBlocksWithinHeight,
+  takeTopLevelBlocks,
+  trimJsonContent,
+} from "@reintersect/tiptap/isomorphic";
+export { type ClipboardPayload, writeClipboardPayload } from "./clipboard";
+export { contentToClipboardPayload } from "./contentToClipboardPayload";
+export { contentToPlainText } from "./contentToPlainText";
+export { createTiptap, TiptapController } from "./editor/createTiptap.svelte";
+export { getDocStatus } from "./editor/docStatus";
+export {
+  SEND_BEHAVIOR_CONTEXT_KEY,
+  type SendBehaviorContext,
+  type SendSurface,
+} from "./editor/editorExtensions/sendBehaviorContext";
+export { getSvelteExtensions, type SvelteExtensionOptions } from "./editor/extensions";
+export {
+  READ_ONLY_COMPACT_CONFIG,
+  READ_ONLY_RICH_TEXT_CONFIG,
+  READ_ONLY_TITLE_CONFIG,
+} from "./editor/presets/presets";
+export { default as Tiptap } from "./editor/Tiptap.svelte";
+export { default as LinkEditBlock } from "./editor/ui/linkMenu/LinkEditBlock.svelte";
+export {
+  type CopyLinkMutationOptions,
+  type DownloadMutationOptions,
+  UPLOAD_PROVIDER_CONTEXT_KEY,
+  type UploadMutationOptions,
+  type UploadProviderContext,
+  type UploadVariables,
+} from "./nodes/file/uploadProviderContext";
+export {
+  type MentionAdapter,
+  type MentionImageResolver,
+  type MentionSearchFn,
+  type MentionSearchOptions,
+  setMentionAdapter,
+  useMentionAdapter,
+} from "./nodes/mention";
+export {
+  getRichContentActionRegistry,
+  type RichContentAction,
+  type RichContentActionFactory,
+  RichContentActionRegistry,
+  setRichContentActionRegistry,
+  useRichContentActions,
+} from "./richContentActions";
+export {
+  getRichContentInteractive,
+  type RichContentInteractive,
+  setRichContentInteractive,
+  useRichContentInteractive,
+} from "./richContentInteractive";
+export { buildClipboardPayload } from "./staticRenderer/copyCanonicalizer";
+export { default as MaybeStaticContent } from "./staticRenderer/MaybeStaticContent.svelte";

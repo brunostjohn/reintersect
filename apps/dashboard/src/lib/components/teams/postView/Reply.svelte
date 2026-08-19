@@ -5,7 +5,7 @@
     MaybeStaticContent,
     READ_ONLY_RICH_TEXT_CONFIG,
     setRichContentInteractive,
-  } from "@reintersect/tiptap/svelte";
+  } from "@reintersect/tiptap-svelte";
   import { cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";

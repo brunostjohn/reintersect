@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
-import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
+import { getReplyPermalink } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl, assert } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
@@ -83,12 +83,13 @@ export const PostSubReplyNotification = createNotification({
       subject: `${reply.author.user.firstName} replied to your comment on "${postTitleUnmarked}".`,
       body: replyContentUnmarked,
       avatar: yield* getFileIfKey({ key: reply.author.user.image }),
-      redirectUrl: `${appUrl}/circles/${reply.post.team.slug}/conversation/${reply.post.id}${formatReplyPermalinkHash(
-        {
-          parentReplyId: reply.repliesToId,
-          replyId,
-        },
-      )}`,
+      redirectUrl: getReplyPermalink({
+        origin: appUrl,
+        parentReplyId: reply.repliesToId,
+        postId: reply.post.id,
+        replyId,
+        teamSlug: reply.post.team.slug,
+      }),
       tags: ["circles", "posts"],
       deleteKeys: [
         NotificationKeys.team(reply.post.team.id),
@@ -212,12 +213,13 @@ export const PostSubReplyNotification = createNotification({
       body: summary,
       avatar: replyAuthors[0]?.avatar,
       tags: ["circles", "posts"],
-      redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}${formatReplyPermalinkHash(
-        {
-          parentReplyId: repliesToId,
-          replyId: firstUnreadReply.id,
-        },
-      )}`,
+      redirectUrl: getReplyPermalink({
+        origin: appUrl,
+        parentReplyId: repliesToId,
+        postId: post.id,
+        replyId: firstUnreadReply.id,
+        teamSlug: post.team.slug,
+      }),
       // Can't directly delete by sub-reply here because it's a digested notification,
       deleteKeys: [
         NotificationKeys.team(post.team.id),

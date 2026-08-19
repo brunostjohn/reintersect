@@ -2,7 +2,7 @@ import {
   SEND_BEHAVIOR_CONTEXT_KEY,
   type SendBehaviorContext,
   type SendSurface,
-} from "@reintersect/tiptap/svelte";
+} from "@reintersect/tiptap-svelte";
 import { getContext, setContext } from "svelte";
 import { SendKeyPreferencesStore } from "$lib/preferences/sendKeys.svelte";
 

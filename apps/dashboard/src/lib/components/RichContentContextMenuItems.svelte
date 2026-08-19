@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { RichContentAction } from "@reintersect/tiptap/svelte";
+  import type { RichContentAction } from "@reintersect/tiptap-svelte";
   import Copy from "@lucide/svelte/icons/copy";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import LinkIcon from "@lucide/svelte/icons/link";
@@ -8,7 +8,7 @@
     buildClipboardPayload,
     getRichContentActionRegistry,
     writeClipboardPayload,
-  } from "@reintersect/tiptap/svelte";
+  } from "@reintersect/tiptap-svelte";
   import { DropdownContextMenu } from "@reintersect/ui";
   import { formatForDisplay } from "@tanstack/svelte-hotkeys";
   import { getUrl, openUrlInNewContext, standardErrorHandlerFactory } from "$lib/utils";

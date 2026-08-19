@@ -1,18 +1,20 @@
 ---
 title: "Tiptap package"
-description: "Reference for @reintersect/tiptap exports, runtime boundaries, editor modules, bubble menus, and keyboard shortcuts."
+description: "Reference for @reintersect/tiptap exports, runtime boundaries, shared schemas, and server conversion."
 ---
 
-`packages/tiptap` is the shared editor package. It is split into explicit runtime entrypoints so backend code, dashboard UI, mobile code, and server rendering do not import the wrong dependencies.
+`packages/tiptap` is the platform-neutral Tiptap package: shared types, schemas, validators, content helpers, server conversion, and the React Native editor. It is split into explicit runtime entrypoints so backend code, mobile code, and server rendering do not import the wrong dependencies. The Svelte editor lives in [`@reintersect/tiptap-svelte`](/packages/tiptap-svelte), which depends on this package.
 
 ## Export surface
 
 - `@reintersect/tiptap`
-- `@reintersect/tiptap/svelte`
 - `@reintersect/tiptap/utils`
 - `@reintersect/tiptap/isomorphic`
 - `@reintersect/tiptap/isomorphic/contentHelpers`
 - `@reintersect/tiptap/isomorphic/validators`
+- `@reintersect/tiptap/isomorphic/projection`
+- `@reintersect/tiptap/isomorphic/codeBlock`
+- `@reintersect/tiptap/lib`
 - `@reintersect/tiptap/react-native`
 - `@reintersect/tiptap/server`
 - `@reintersect/tiptap/errors`
@@ -21,218 +23,38 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, edi
 
 | Entrypoint | Use for | Must not import |
 | --- | --- | --- |
-| `isomorphic` | Shared types, schemas, validators, content helpers, extension metadata. | Svelte, browser-only modules, UI package, server-only APIs. |
+| `isomorphic` | Shared types, schemas, validators, content helpers, extension metadata. | Svelte, browser-only modules, UI packages, server-only APIs. |
+| `isomorphic/codeBlock` | The shared lowlight instance and code-block language metadata. | Anything UI. |
+| `lib` | `createMarkBase`/`createNodeBase` factories that platform node-view adapters build on. | Platform runtimes. |
 | `server` | Server rendering, conversion, backend helpers. | Svelte components. |
-| `svelte` | Dashboard editor components, node views, editor UI. | Backend-only modules. |
 | `react-native` | Expo/React Native editor usage. | Svelte/browser DOM assumptions. |
 | `utils` | Legacy/general utility bridge. | Prefer narrower imports for new consumers. |
+
+No entrypoint in this package may import Svelte, `@reintersect/ui`, `@reintersect/zero`, or `@reintersect/zero-svelte`; editor UI belongs in `@reintersect/tiptap-svelte`.
 
 ## JSON content helpers
 
 `@reintersect/tiptap/isomorphic` exports builders for the document shapes shared by fixtures,
-workers, and other non-UI consumers: `documentNode`, `textNode`, `paragraphNode`,
+workers, and other non-UI consumers: `documentNode`, `textNode`, `headingNode`, `paragraphNode`,
 `textParagraphNode`, `textDocument`, `bulletListNode`, and `detailsNode`. It also exports
-`decisionDocumentBlocks` for reading the summary and context blocks from a rendered decision and
-`provenanceMark` for constructing a validated provenance mark from source attributes.
+`provenanceMark` for constructing a validated provenance mark from source attributes. Product
+document layouts and their readers stay in the owning product package; the Decisions layout lives
+in `@reintersect/decisions`.
 
-Use these helpers instead of repeating raw Tiptap object literals outside the package. A package
-that would create a dependency cycle through Tiptap keeps its domain-owned rendering constructors
-local instead.
+Use these helpers instead of repeating raw Tiptap object literals outside the package. Mention
+nodes are built with `makeMentionNode` (optional labels default to null) or the `personMentionNode`
+shorthand, which the decisions renderer uses for its person mentions.
 
-## Svelte exports
+## Code block infrastructure
 
-`@reintersect/tiptap/svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the upload provider contract, and editor/node option types.
+The shared lowlight instance (`lowlight`), `isLanguageRegistered`, `CODE_BLOCK_COLLAPSE_LINES`, and
+`formatLanguageLabel` live in `@reintersect/tiptap/isomorphic/codeBlock`. Unregistered languages
+(for example `svelte`) keep their attr value and fall back to `highlightAuto`. The code-block
+editor UI and node views live in `@reintersect/tiptap-svelte`.
 
-## Editor controller
+## Mention conversion
 
-Consumers own the editor through `createTiptap(config)`, called during component init. The editor is constructed synchronously and headlessly (the dashboard is client-only), so `tiptap.editor` is non-null from the first line after creation; `<Tiptap controller={tiptap} />` is only the mount point and carries presentation props (`class`, `compactProse`, `fuckYourPadding`, bubble-menu toggles). The editor survives mount-point swaps and dialog closes — content and undo history persist while detached.
-
-The controller owns autofocus entirely: the underlying Editor is always constructed with `autofocus: false`, so Tiptap's per-mount refocus timeout never runs. The configured `autofocus` is applied exactly once, on the first `attach()`, and `autofocus: true` places the caret at the end of the (possibly draft-restored) content. Re-attaches and mount-point swaps never move focus or selection.
-
-State flows one way: commands go in through `tiptap.editor` (`tiptap.editor.chain().focus().run()`); reactive state comes out through `tiptap.isFocused`, `tiptap.isBlank` (whitespace-trimmed, unlike Tiptap's raw `editor.isEmpty`), and `tiptap.derived(selector, equals?)`, which returns `{ current }` recomputed once per coalesced burst of editor events. The default equality check is shallow for arrays and plain records. Other object values use identity, so provide `equals` when a `Set`, `Map`, `Date`, or class instance has domain-specific equality. Never subscribe to `editor.on(...)` and write Svelte state synchronously from the listener — the browser can emit blur while Svelte reconciles teardown, and rune writes there throw `state_unsafe_mutation`; the controller and `derived()` defer all reactive invalidation to a microtask while keeping reads live. Inside the package, node views and bubble-menu items use the internal `editorDerived` helper for the same guarantee.
-
-Presentation state gates UI; decision points recompute from the live editor: a submit handler checks `getDocStatus(tiptap.editor.state.doc).ready` at the moment of action rather than trusting a `derived` snapshot. `getDocStatus` traverses the live ProseMirror document without serializing it and shares its empty/placeholder classification with the JSON helpers. `config.onContentChangeSync` is the synchronous capture boundary for content: it fires in the same call stack as the edit so composers can submit, clear, and close in one turn, and it carries no payload — callers that need content read `controller.getJSON()` themselves. Config fields `scrollMargin` and `scrollThreshold` are reactive getters; `type`, `editable`, extensions, and `placeholder` are fixed at creation:
-
-```ts
-const tiptap = createTiptap({
-  type: "posts",
-  scrollMargin: () => (isPhone.current ? keyboardInset + 120 : undefined),
-});
-```
-
-The package owns editor mechanics, not product persistence. `controller.restoreContent(content)` replaces the document without emitting an update event, so persistence layers can restore without feeding their own capture callbacks; the dashboard's local draft hooks (`useLocalEditorDraft`, `useLocalPostComposition` in `$lib/hooks`, described in `docs/architecture/local-editor-drafts.mdx`) build on it together with `onContentChangeSync`/`editor.on("update")` capture.
-
-Mention consumers provide one application adapter containing search and image URL resolution. Tiptap owns the editor mechanics, suggestion UI, visuals, hover cards, live Zero queries, target resolution, and navigation; the dashboard owns search credentials and CDN policy:
-
-```ts
-import { setMentionAdapter } from "@reintersect/tiptap/svelte";
-import { wrapApollo } from "$lib/utils";
-
-setMentionAdapter({
-  search: searchMentions,
-  imageResolver: wrapApollo,
-});
-```
-
-The adapter must be set above `createTiptap` so the controller can forward its captured Svelte context into suggestion popups and mention node views. Missing adapter context is an integration error; `useMentionAdapter()` does not return an optional fallback. `imageResolver` converts raw image keys returned by Zero into deploy-specific URLs without duplicating CDN rules inside the package; mention search results provide browser-loadable `imageUrl` values directly. Circle-style emojis are persisted on mention nodes so post and circle visuals survive reloads. Separate person, circle, and post mention components each own one live Zero query, their availability/error state, and navigation from the already-resolved target. Cards receive resolved data and never create parallel target queries. Every mounted post mention also preloads its initial reply page through Zero, so direct click navigation does not depend on the 700 ms hover-card delay. Click and keyboard activation navigate directly to the referenced item; access changes after resolution are handled by the destination’s unavailable state. Every valid mention node carries an explicit `itemType` discriminant, including person mentions (`itemType: "person"`). A missing or null type is malformed data and renders the unsupported error state; it is never silently treated as a person. Unknown non-null types use the same state for forward compatibility.
-
-Server conversion helpers render every mention as `@Label` in Markdown and plain text. Mention types remain structured node attributes in TipTap JSON; they are not encoded into display strings.
-
-Rendered mention chips carry the same `data-*` contract as serialized editor HTML, so copying read-only content into an editor reconstructs structured mentions on paste.
-
-File node views and their host share the typed `UploadProviderContext` through `UPLOAD_PROVIDER_CONTEXT_KEY`; use those exports instead of introducing string-keyed context lookups or assertion casts.
-
-The Svelte static renderer keeps normal text, marks, and non-interactive DOM output specs as raw HTML strings for as long as possible. It wraps static HTML in a Svelte component only at the document boundary or when a subtree contains an interactive Svelte node. This avoids mounting a Svelte component for every text node, paragraph, mark, and list item.
-
-## Editor extensions
-
-Reusable extensions live in `@/svelte/editor/editorExtensions` and are re-exported from the package barrel. Add them to a preset's extension list to opt in.
-
-| Extension | Behavior |
-| --- | --- |
-| `ignoreEnter` | Used by the `title` preset only: suppresses the default `Enter` handler and fires `onIgnoredEnter` (the composer moves focus to the body) when no suggestion UI is open. Every suggestion UI must register with `useSuggestionState()` (`attachSuggestion`/`setIsOpen`/`detachSuggestion`, keyed `<editorId>-<name>`) or Enter-owning extensions steal `Enter` from it: extension keymaps are built in reverse declaration order, so a late-declared keymap runs ahead of every Suggestion plugin. The mention, emoji, and slash menus all register. |
-| `ignoreCmdEnter` | Used by the `posts` and `title` presets: suppresses `Cmd+Enter` and `Ctrl+Enter` so the composer's form layer can own the submit shortcut. Both spellings are bound because StarterKit's hard break claims Tiptap's `Mod-Enter`, which resolves to `Ctrl-Enter` off macOS. |
-| `sendBehavior` | Owns the send keys on sendable surfaces (`messages` and `comments` presets install it last, so its keymap runs first). Configured with `{ contexts, surface, onSend }`; inert without `onSend`. Reads `SendBehaviorContext` from the captured Svelte contexts under `SEND_BEHAVIOR_CONTEXT_KEY` per keypress, so the preference flips live without rebuilding the editor; a missing context means `Mod+Enter` sends. Whichever of `Enter`/`Mod+Enter` is not the send key performs Enter's normal editing chain (`splitListItem` → `newlineInCode` → `createParagraphNear` → `liftEmptyBlock` → `splitBlock`), returning the chain result so an all-fail falls through to stock handling. While a suggestion menu is open, `Enter` is left to the menu and `Mod+Enter` is consumed without sending. `Ctrl-Enter` is bound alongside `Mod-Enter` so macOS `Ctrl+Enter` cannot fall through to the hard break. |
-| `collapseSelectionOnEscape` | When `Escape` is pressed with a non-empty selection, collapses the selection to its end instead of bubbling up. Useful for dismissing the bubble menu without leaving the editor. |
-| `linkWithKeyboardShortcut` | Extends `@tiptap/extension-link` with a `createLinkFromSelection` command and binds it to `Mod-K`. If the selection already contains a link, it reuses the existing `href`; if the selected text starts with `http`, it pre-fills the URL. |
-
-`linkWithKeyboardShortcut` must replace the StarterKit's built-in `link` (`StarterKit.configure({ link: false })`) so the bindings are not duplicated.
-
-```ts
-import { StarterKit } from "@tiptap/starter-kit";
-import {
-  collapseSelectionOnEscape,
-  linkWithKeyboardShortcut,
-} from "@reintersect/tiptap/svelte";
-
-const extensions = [
-  StarterKit.configure({ link: false, codeBlock: false }),
-  linkWithKeyboardShortcut.configure({
-    enableClickSelection: true,
-    openOnClick: false,
-  }),
-  collapseSelectionOnEscape,
-];
-```
-
-The `posts`, `comments`, `messages`, and `title` presets enable `collapseSelectionOnEscape`. `posts`, `comments`, and `messages` also enable `linkWithKeyboardShortcut`.
-
-Extensions are fixed when `createTiptap` builds the editor, and Tiptap's `setOptions` never
-rebuilds the extension manager. Runtime-variable `Enter` behavior therefore lives in `sendBehavior`,
-which re-reads `SendBehaviorContext` from the captured contexts on every keypress: the send key can
-flip without recreating the controller and losing focus, selection, undo history, and the persisted
-draft. The `messages` and `comments` presets install it and accept `onSend`; `posts` and `title` do
-not, because the long-form composer always keeps `Enter` for paragraphs and submits through its own
-form layer.
-
-## Code blocks
-
-Code block UI lives in `@/svelte/nodes/codeBlock` and is shared between edit and read-only modes through `CodeBlockShell.svelte`:
-
-- `CodeBlockView.svelte` is the edit-mode node view registered by the `CodeBlock` extension (`extension.ts`, extends `CodeBlockLowlight`). The chrome includes a searchable language dropdown (`LanguageSelect.svelte`) that persists to the node's `language` attr via `updateAttributes`.
-- `InteractiveCodeBlock.svelte` renders read-only code blocks through the static renderer. It shows the language as a static label (not editable).
-- Both modes get a hover-revealed chrome row (language, line-wrap toggle, copy button) and a collapse system: blocks longer than `CODE_BLOCK_COLLAPSE_LINES` (20) render clamped with a fade-out and an "Expand (N lines)" pill. In edit mode, moving the selection into the block latches it open; it never auto-collapses, only the Collapse pill collapses it. Expansion and wrapping are local UI state, never persisted in the document.
-- The shared lowlight instance and `isLanguageRegistered` live in `lowlight.ts`. Unregistered languages (e.g. `svelte`) keep their attr value and fall back to `highlightAuto`.
-- Presets use `createCodeBlock(contexts)` instead of configuring `CodeBlockLowlight` directly.
-
-### Paste detection
-
-Code paste handling is the built-in `codeBlockVSCodeHandler` plugin from `@tiptap/extension-code-block`: pastes carrying the `vscode-editor-data` clipboard flavor (VS Code, Cursor) become a code block with the source buffer's language mode stored verbatim in the `language` attr. Modes without an hljs grammar (e.g. `svelte`) fall back to `highlightAuto` for rendering.
-
-## Clipboard round-trip
-
-Read-only content is rendered by different serializers than the live editor (`MaybeStaticContent` picks the interactive Svelte renderer or `renderToHTMLString` per content), so copy/paste fidelity is handled explicitly on both sides:
-
-- **Copy** — `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses browser re-serialization and stamps HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts`). UI chrome opts out with `data-rei-copy-ignore`; file cards retain a hidden canonical `<file>` node whose title is preserved in plain text. A shared read-only `selectionchange` observer expands partial mention ranges and paints the complete chip. Live editors leave selection ownership to ProseMirror's atomic mention node and node-view selection state. Triple-click selects the surrounding block explicitly to bypass Chromium's inline-flex boundary. Copy repeats mention normalization defensively and replaces avatar/icon subtrees with minimal mention markup. Partially-copied ordered lists keep their `start` value, while selections reaching outside one content container fall through to native copy.
-- **Paste** — the `PasteCleanup` extension (`isomorphic/editorExtensions/pasteCleanup.ts`, registered in the `posts`/`comments`/`messages` presets) is **source-gated**: HTML carrying the Reintersect marker is passed through untouched, external transforms (Google Docs wrappers, Slack paragraph-break spans, heading inline `font-weight`, Word artifacts) run only when their clipboard signature is detected, and unmatched HTML passes through byte-identical. ProseMirror's `data-pm-slice` is deliberately *not* treated as in-app origin — third-party TipTap apps (e.g. Granola) stamp it too. Transforms are DOM-based, never regex-over-HTML, and never touch styled `<span>`s — stock Bold/Italic/Strike/Underline already parse `font-weight`/`font-style`/`text-decoration` inline styles, so styled spans are a formatting signal, not junk. Elements whose parse rules require `data-*` attributes (mentions, emoji, file/image placeholders) are protected from mutation.
-
-Use `contentToClipboardPayload(content, type)` with `writeClipboardPayload(payload)` when copied content must round-trip through a TipTap editor. The payload includes both `text/plain` and canonical `text/html`; mention attributes and other supported nodes are preserved in the HTML flavor.
-
-Complete-document clipboard serialization uses the UI-free `getBaseExtensions({ type })` schema.
-Keep canonical node parsing and rendering there so serializers do not need editor contexts, Svelte
-node views, suggestion UI, or mocked production presets.
-
-For a contextual copy of selected rendered content, pass the cloned selection ranges, their trigger boundary, and the plain selection text to `buildClipboardPayload(...)`, then write the result with `writeClipboardPayload(...)`.
-
-Interactive nodes register action descriptor factories through `useRichContentActions(...)`. Each descriptor supplies an id, label, icon, enabled state, and an execute callback that starts synchronously and may finish asynchronously. `RichContentActionRegistry` stores factories against node-root elements in a `WeakMap`; the dashboard resolves the nearest registered ancestor inside the post, reply, or message that received the right click and renders the resulting list generically. Touch and pen long-presses keep the browser's native selection menu instead of opening the dashboard menu. File and code-block callbacks return their existing action-feedback promises directly. The generic menu absorbs their already-reported rejection after starting the callback, so share-link caching, Safari clipboard activation, feedback, and error reporting remain node-owned without per-node fire-and-forget wrappers or action names in copied DOM.
-
-Image elements intentionally keep the browser's native context menu. A displayed cross-origin image does not guarantee that JavaScript can read its bytes, and replacing the native menu with a fetch-backed action would regress the browser's reliable **Copy Image** command.
-
-## Application integration
-
-The Svelte entrypoint uses `@reintersect/zero` and `@reintersect/zero-svelte` for mention visuals, hover-card data, target availability, self-highlighting, and SvelteKit navigation. Interactive mention rendering must sit beneath a Zero provider. Other entrypoints remain free of Svelte and Zero frontend dependencies. Search credentials and image URL resolution stay in the application adapter. Application context—including the rich-content action registry—and Zero contexts reach node views because `createTiptap` captures ancestor contexts when it constructs the controller and `SvelteNodeViewRenderer` forwards them into mounted node views. Static interactive renderers inherit the same registry normally.
-
-## Bubble menu
-
-`@/svelte/editor/ui/bubbleMenu` exposes a `BubbleMenu` component and a `BubbleMenuWrapper` that controls when the menu is shown. The wrapper uses [`@floating-ui/dom`](https://floating-ui.com/) to position the menu against the current selection and hides automatically inside code blocks or when only a link mark is selected.
-
-The following toolbar items are available from `@/svelte/editor/ui/bubbleMenu/items`:
-
-| Item | Purpose |
-| --- | --- |
-| `Bold`, `Italic`, `Underline`, `Strike` | Inline marks. |
-| `InlineCode` | Toggles the `code` mark. |
-| `Link` | Inserts or edits a link on the current selection. Opens an inline URL editor with autosave. |
-| `HeadingDropdown` | Switches the current block between paragraph and headings H1–H3. |
-| `ListDropdown` | Switches the current block between bullet, ordered, and task lists. |
-| `Blockquote` | Toggles a blockquote. |
-| `CodeBlock` | Toggles a fenced code block. |
-| `ClearFormatting` | Removes all marks from the selection. |
-
-Compose only the items the surface needs. For example, message composers typically omit `HeadingDropdown` and `CodeBlock`.
-
-## Suggestion popovers
-
-Emoji and slash-command suggestions render with `@floating-ui/dom` and the package's `SvelteRenderer`. There is no longer a `tippy.js` dependency — do not reintroduce it. Positioning helpers live in `@/svelte/editor/suggestions/floatingPosition.ts`.
-
-Suggestion components route arrow-key navigation, `Enter`, and `Escape` through `createMultiHotkeyHandler` from `@tanstack/svelte-hotkeys`. The Tiptap `onKeyDown` callback forwards the event into the returned handler and reports back whether the key was consumed so Tiptap can stop default handling:
-
-```ts
-import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
-
-let hotkeyHandled = false;
-const markHandled = () => {
-  hotkeyHandled = true;
-};
-
-const suggestionHotkeys = createMultiHotkeyHandler({
-  ArrowDown: () => {
-    markHandled();
-    selectNext();
-  },
-  ArrowUp: () => {
-    markHandled();
-    selectPrevious();
-  },
-  Enter: () => {
-    markHandled();
-    runCommand(activeIndex ?? 0);
-  },
-  Escape: () => {
-    markHandled();
-    close();
-  },
-});
-
-export const onKeyDown = ({ event }: SuggestionKeyDownProps) => {
-  hotkeyHandled = false;
-  suggestionHotkeys(event);
-  return hotkeyHandled;
-};
-```
-
-## Reactive editor state
-
-Use `tiptap.derived(selector, equals?)` in application code and the internal `editorDerived` helper inside the package. They subscribe to the relevant editor events, coalesce bursts into one microtask, dispose subscriptions with their Svelte owner, and avoid unsafe synchronous rune writes during teardown. Submit and keyboard handlers must still read `editor.state` directly because a queued presentation snapshot may not have flushed yet.
-
-## Keyboard shortcuts
-
-| Shortcut | Action |
-| --- | --- |
-| `Mod-K` | Create or edit a link on the current selection. |
-| `Escape` | Collapse a non-empty selection (dismisses the bubble menu without blurring the editor). |
-| `Backspace` | When immediately after a mention, selects the mention first; a second press deletes it without restoring `@`. |
-| `Enter` / `Mod-Enter` | On sendable surfaces `sendBehavior` decides: the preferred key sends, the other performs the normal Enter editing chain. On `posts`/`title`, `ignoreEnter`/`ignoreCmdEnter` hand the keys to the composer's form layer. |
+Server conversion helpers render every mention as `@Label` in Markdown and plain text. Mention types remain structured node attributes in TipTap JSON; they are not encoded into display strings. Every valid mention node carries an explicit `itemType` discriminant, including person mentions (`itemType: "person"`).
 
 ## Image sizing helpers
 
@@ -253,7 +75,7 @@ The Svelte image node view still computes container-bounded layout concerns loca
 
 ## Plain-text and Markdown extraction
 
-`@reintersect/tiptap/isomorphic` exports `htmlToPlainText(html)`, which strips tags from serialized Tiptap HTML, decodes the entities the serializer produced (`&amp;`, `&lt;`, `&gt;`, `&quot;`), and normalizes non-breaking spaces. `@reintersect/tiptap/svelte` exports `contentToPlainText(content, type, options?)`, the canonical browser pipeline that first renders Tiptap JSON with the Svelte extension set. Use it whenever client UI displays Tiptap JSON as plain text (page titles, search results, mention cards) — raw `generateHTML(...).replace(/<[^>]+>/g, "")` output still contains HTML entities and double-escapes when rendered through Svelte text interpolation.
+`@reintersect/tiptap/isomorphic` exports `htmlToPlainText(html)`, which strips tags from serialized Tiptap HTML, decodes the entities the serializer produced (`&amp;`, `&lt;`, `&gt;`, `&quot;`), and normalizes non-breaking spaces. The canonical browser pipeline, `contentToPlainText(content, type, options?)`, lives in `@reintersect/tiptap-svelte` because it renders through the Svelte extension set.
 
 `@reintersect/tiptap/server` exports the two canonical server conversions: `convertToPlainText(type, content)` derives plain text in one pass with Tiptap's `generateText` over the server extension set (mentions render as `@Label` through `renderText`, nested wrapper blocks such as decision details collapse to single blank-line separators), and `convertToMarkdown(type, content)` produces real Markdown by serializing server HTML through `node-html-markdown`. Use these for search indexing, notification text, AI prompt input, and decision `documentText`; do not hand-walk Tiptap JSON.
 
@@ -261,11 +83,10 @@ The post-id slug path is deliberately separate and frozen: the Svelte `contentTo
 
 ## Workflows
 
-`build` cleans `dist`, removes excess files, runs `tsdown`, packages Svelte entrypoints, and removes generated source type files. `codegen` updates generated package files.
+`build` cleans `dist`, removes excess files, runs `tsdown`, and removes generated source type files.
 
 ## Gotchas
 
 - Backend and worker code should import only `isomorphic` or `server` entrypoints.
-- Dashboard editor UI should import from `@reintersect/tiptap/svelte`.
-- When enabling `linkWithKeyboardShortcut`, disable StarterKit's built-in link (`link: false`) to avoid duplicate registrations.
-- Public entrypoint changes require updates to `package.json`, `tsdown.config.ts`, `scripts/codegen.mjs`, and this page.
+- Dashboard editor UI should import from `@reintersect/tiptap-svelte`.
+- Public entrypoint changes require updates to `package.json`, `tsdown.config.ts`, and this page.

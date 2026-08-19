@@ -1,3 +1,4 @@
+import { Array, HashSet, pipe } from "effect";
 import {
   AddWaitlistContactToAttioAndLoops,
   ComposePostDecision,
@@ -37,6 +38,14 @@ import {
   SyncUserMembersToMeilisearch,
 } from "./jobs";
 
+export const decisionJobs = [ComposePostDecision, ExtractPostDecision, GatherPostDecision] as const;
+
+const decisionJobIds = pipe(
+  decisionJobs,
+  Array.map(({ id }) => id),
+  HashSet.fromIterable,
+);
+
 export const jobs = [
   AddWaitlistContactToAttioAndLoops,
   CreateAISummaryAndNotify,
@@ -75,6 +84,12 @@ export const jobs = [
   SyncOrganizationSubscriptionSeats,
   SyncOrgMarketingProperties,
 ] as const;
+
+export const jobsToConsume = (decisionProcessingEnabled: boolean) =>
+  pipe(
+    jobs,
+    Array.filter(({ id }) => decisionProcessingEnabled || !HashSet.has(decisionJobIds, id)),
+  );
 
 export type Jobs = (typeof jobs)[number];
 export type JobLayers = Jobs["layer"];

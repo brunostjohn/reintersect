@@ -40,7 +40,7 @@ The root entrypoint also carries the `declare module "@reintersect/database/zero
 - `apps/dashboard` imports `mutators`, `queries`, `schema`, and types from `@reintersect/zero`; the reactive Svelte client comes from `@reintersect/zero-svelte` re-exported through `$lib/components/zero`.
 - `apps/mobile` imports `mutators`, `schema`, and `queries` from `@reintersect/zero`.
 - `apps/backend` imports `queries`/`schema` (`src/services/zero.ts`), client mutator groups from `@reintersect/zero/mutations`, and helpers/errors for its server mutators. Backend tests re-export `@reintersect/zero/test` from `apps/backend/src/__test__/index.ts` so server-mutator tests and backend-only helper tests use the same PGlite/Prisma harness and TipTap content fixtures as `packages/zero`.
-- `@reintersect/tiptap` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` only inside its `svelte` entry (see the tiptap package page).
+- `@reintersect/tiptap-svelte` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` for editor-owned interactive UI (see the tiptap-svelte package page). `@reintersect/tiptap` itself never imports Zero.
 
 ### API-key settings data
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
-  import { Tiptap, type TiptapController } from "@reintersect/tiptap/svelte";
+  import { Tiptap, type TiptapController } from "@reintersect/tiptap-svelte";
   import { cn } from "@reintersect/ui/utils";
   import CreateNewThreadReplyActions from "$lib/components/teams/postView/CreateNewThreadReplyActions.svelte";
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";

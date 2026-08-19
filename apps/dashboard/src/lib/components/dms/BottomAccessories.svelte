@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TiptapController } from "@reintersect/tiptap/svelte";
+  import type { TiptapController } from "@reintersect/tiptap-svelte";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";

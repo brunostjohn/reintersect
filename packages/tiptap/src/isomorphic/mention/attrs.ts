@@ -54,9 +54,49 @@ export const decodeMentionAttrs = Schema.decodeUnknownEither(MentionAttrsSchema)
 
 export const mentionAttrsOption = Schema.decodeUnknownOption(MentionAttrsSchema);
 
-const encodeMentionAttrs = Schema.encodeSync(MentionAttrsSchema);
+interface PersonMentionNodeOptions {
+  itemType: "person";
+  id: MentionId;
+  text: string;
+}
 
-export const makeMentionNode = (attrs: MentionAttrs): JSONContent => ({
-  type: "mention",
-  attrs: encodeMentionAttrs(attrs),
+interface CircleMentionNodeOptions {
+  itemType: "circle";
+  id: MentionId;
+  text: string;
+  emoji: string | null;
+}
+
+interface PostMentionNodeOptions {
+  itemType: "post";
+  id: MentionId;
+  text: string;
+  emoji: string | null;
+  contextLabel: string | null;
+}
+
+type MentionNodeOptions =
+  | PersonMentionNodeOptions
+  | CircleMentionNodeOptions
+  | PostMentionNodeOptions;
+
+const MentionNodeAttrsSchema = Schema.Struct({
+  itemType: Schema.Literal("person", "circle", "post"),
+  ...mentionAttrFields,
 });
+
+const encodeMentionAttrs = Schema.encodeSync(MentionNodeAttrsSchema);
+
+export const makeMentionNode = (options: MentionNodeOptions): JSONContent => ({
+  type: "mention",
+  attrs: encodeMentionAttrs({
+    itemType: options.itemType,
+    id: options.id,
+    text: options.text,
+    emoji: options.itemType === "person" ? null : options.emoji,
+    contextLabel: options.itemType === "post" ? options.contextLabel : null,
+  }),
+});
+
+export const personMentionNode = (id: string, text: string): JSONContent =>
+  makeMentionNode({ itemType: "person", id: MentionIdSchema.make(id), text });

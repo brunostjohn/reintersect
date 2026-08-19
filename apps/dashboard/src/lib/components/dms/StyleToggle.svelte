@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TiptapController } from "@reintersect/tiptap/svelte";
+  import type { TiptapController } from "@reintersect/tiptap-svelte";
   import type { Editor } from "@tiptap/core";
   import type { Snippet } from "svelte";
   import { Toggle, Tooltip } from "@reintersect/ui";

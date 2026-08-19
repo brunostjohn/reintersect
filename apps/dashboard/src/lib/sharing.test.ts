@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  getConversationPermalink,
   getConversationShareData,
-  getReplyPermalink,
   getReplyShareData,
   REPLY_SHARE_TITLE,
   sharePermalink,
@@ -28,24 +26,21 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("permalinks", () => {
-  it("constructs the canonical conversation URL and share payload", () => {
+describe("share payloads", () => {
+  it("titles the conversation payload with the conversation permalink", () => {
     const options = {
       origin,
       postId: "conversation-123",
       teamSlug: "product",
     };
 
-    expect(getConversationPermalink(options)).toBe(
-      "https://app.reintersect.com/circles/product/conversation/conversation-123",
-    );
     expect(getConversationShareData({ ...options, title: "A useful conversation" })).toEqual({
       title: "A useful conversation",
       url: "https://app.reintersect.com/circles/product/conversation/conversation-123",
     });
   });
 
-  it("constructs the canonical parent-reply URL and safe share payload", () => {
+  it("hides the reply body behind a safe title", () => {
     const options = {
       origin,
       postId: "conversation-123",
@@ -53,16 +48,13 @@ describe("permalinks", () => {
       teamSlug: "product",
     };
 
-    expect(getReplyPermalink(options)).toBe(
-      "https://app.reintersect.com/circles/product/conversation/conversation-123#reply-reply-456",
-    );
     expect(getReplyShareData(options)).toEqual({
       title: REPLY_SHARE_TITLE,
       url: "https://app.reintersect.com/circles/product/conversation/conversation-123#reply-reply-456",
     });
   });
 
-  it("constructs the canonical subreply URL and safe share payload", () => {
+  it("carries the subreply hash into the share payload", () => {
     const options = {
       origin,
       parentReplyId: "reply-456",
@@ -70,13 +62,10 @@ describe("permalinks", () => {
       replyId: "subreply-789",
       teamSlug: "product",
     };
-    const url =
-      "https://app.reintersect.com/circles/product/conversation/conversation-123#reply-reply-456-subreply-subreply-789";
 
-    expect(getReplyPermalink(options)).toBe(url);
     expect(getReplyShareData(options)).toEqual({
       title: REPLY_SHARE_TITLE,
-      url,
+      url: "https://app.reintersect.com/circles/product/conversation/conversation-123#reply-reply-456-subreply-subreply-789",
     });
   });
 });

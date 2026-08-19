@@ -1,4 +1,5 @@
 import { PrismaService } from "@reintersect/database";
+import { getConversationPermalink } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl, assert } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
@@ -49,7 +50,11 @@ export const NewPostNotification = createNotification({
         workflow: "new-circle-post",
         tags: ["circles", "posts"],
       },
-      redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${postId}`,
+      redirectUrl: getConversationPermalink({
+        origin: appUrl,
+        postId,
+        teamSlug: post.team.slug,
+      }),
     };
   }),
 });

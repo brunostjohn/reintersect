@@ -11,6 +11,7 @@
   import ResolveConversationDialog from "$lib/components/teams/postView/ResolveConversationDialog.svelte";
   import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import { useZero } from "$lib/components/zero";
+  import { useFeatureFlag } from "$lib/hooks";
   import { createNonPropagatingHandler } from "$lib/utils";
 
   interface Props {
@@ -27,6 +28,10 @@
 
   const z = useZero();
   const decisionState = useDecisionState(() => post);
+  const decisionsFeatureFlag = useFeatureFlag(
+    () => "decisions",
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
 
   let resolveDialogOpen = $state(false);
   const handleDecide = () => {
@@ -87,7 +92,7 @@
       <p>Add a reaction</p>
     </Tooltip.Content>
   </Tooltip.Root>
-  {#if !decisionState.decided}
+  {#if decisionsFeatureFlag.flagValue && !decisionState.decided}
     <Tooltip.Root delayDuration={700}>
       <Tooltip.Trigger>
         {#snippet child({ props })}
@@ -111,4 +116,6 @@
   {/if}
 </div>
 
-<ResolveConversationDialog bind:open={resolveDialogOpen} postId={post.id} />
+{#if decisionsFeatureFlag.flagValue}
+  <ResolveConversationDialog bind:open={resolveDialogOpen} postId={post.id} />
+{/if}

@@ -1,4 +1,4 @@
-import type { EditorDerivedRef, TiptapController } from "@reintersect/tiptap/svelte";
+import type { EditorDerivedRef, TiptapController } from "@reintersect/tiptap-svelte";
 import type { LocalPostComposition } from "$lib/hooks/useLocalPostComposition.svelte";
 import type {
   CloseDecision,
@@ -7,7 +7,7 @@ import type {
   ComposerPublicationAttempt,
   SaveAsDraftCapability,
 } from "./types";
-import { getDocStatus } from "@reintersect/tiptap/svelte";
+import { getDocStatus } from "@reintersect/tiptap-svelte";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "$lib/components/zero";
 import { useLocalPostComposition } from "$lib/hooks/useLocalPostComposition.svelte";

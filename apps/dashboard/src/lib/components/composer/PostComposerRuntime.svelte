@@ -2,7 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { ResolvedComposerSource } from "./types";
-  import { createTiptap, getDocStatus } from "@reintersect/tiptap/svelte";
+  import { createTiptap, getDocStatus } from "@reintersect/tiptap-svelte";
   import { AlertDialog, IsPhone } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import ComposerFrame from "$lib/components/composer/ComposerFrame.svelte";

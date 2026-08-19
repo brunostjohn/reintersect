@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
-import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
+import { getReplyPermalink } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
@@ -71,12 +71,13 @@ export const PersonMentionedInCommentNotification = createNotification({
       postTitle,
       team: post.team,
     });
-    const redirectUrl = `${appUrl}/circles/${post.team.slug}/conversation/${post.id}${formatReplyPermalinkHash(
-      {
-        parentReplyId: comment.repliesToId,
-        replyId: commentId,
-      },
-    )}`;
+    const redirectUrl = getReplyPermalink({
+      origin: appUrl,
+      parentReplyId: comment.repliesToId,
+      postId: post.id,
+      replyId: commentId,
+      teamSlug: post.team.slug,
+    });
     return {
       tags: ["circles", "posts", "mentions"],
       deleteKeys: [

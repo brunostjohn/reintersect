@@ -1,4 +1,4 @@
-import type { TiptapController } from "@reintersect/tiptap/svelte";
+import type { TiptapController } from "@reintersect/tiptap-svelte";
 import type { AuthContext } from "$lib/components/authGuard/types";
 import { Array, Schema } from "effect";
 import { Meilisearch } from "meilisearch";

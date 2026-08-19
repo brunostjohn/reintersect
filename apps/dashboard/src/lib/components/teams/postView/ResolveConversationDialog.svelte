@@ -2,7 +2,7 @@
   import X from "@lucide/svelte/icons/x";
   import { createId } from "@paralleldrive/cuid2";
   import { createUlid } from "@reintersect/database/ulid";
-  import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
+  import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { Button, Dialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useZero } from "$lib/components/zero";

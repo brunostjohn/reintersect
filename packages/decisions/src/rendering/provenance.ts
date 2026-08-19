@@ -1,5 +1,6 @@
-import type { ProvenanceMarks } from "#provenance";
+import type { ProvenanceMarks } from "@reintersect/tiptap/isomorphic";
 import type { DecidedDecisionExtraction, DecisionCompositionSegment } from "#schemas";
+import { provenanceMark } from "@reintersect/tiptap/isomorphic";
 import { Array, HashMap, Option, pipe } from "effect";
 import { decisionEvidenceRefKey } from "#composition/evidenceReference";
 
@@ -8,21 +9,16 @@ export type MessageKinds = HashMap.HashMap<string, "post" | "reply">;
 export const sourcesMark = (
   sources: readonly { readonly messageId: string; readonly quote: string | null }[],
   kinds: MessageKinds,
-): ProvenanceMarks =>
-  sources.length === 0
+) =>
+  HashMap.isEmpty(kinds)
     ? []
-    : [
-        {
-          type: "provenance",
-          attrs: {
-            sources: Array.map(sources, (source) => ({
-              kind: Option.getOrElse(HashMap.get(kinds, source.messageId), () => "reply" as const),
-              ref: source.messageId,
-              quote: source.quote,
-            })),
-          },
-        },
-      ];
+    : provenanceMark(
+        Array.map(sources, (source) => ({
+          kind: HashMap.unsafeGet(kinds, source.messageId),
+          ref: source.messageId,
+          quote: source.quote,
+        })),
+      );
 
 export const extractionSourceMap = (extraction: DecidedDecisionExtraction) =>
   HashMap.fromIterable([

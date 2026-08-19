@@ -24,8 +24,13 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 ## Registered jobs
 
 - `AddWaitlistContactToAttioAndLoops`
+- `ComposePostDecision`
 - `CreateAISummaryAndNotify`
+- `CreateCommentNotifications`
+- `DeleteExpiredNotifications`
 - `DeletedFileCleanup`
+- `ExtractPostDecision`
+- `GatherPostDecision`
 - `OnboardUserInMarketing`
 - `PendingFileCleanup`
 - `QueuePushNotificationDismissals`
@@ -41,6 +46,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 - `RecordUserConvertedInMarketing`
 - `RecordUserCreatedWorkspaceInMarketing`
 - `RecordUserSignupInMarketing`
+- `RemoveCommentSubtreeArtifacts`
 - `RemoveNotifications`
 - `SendVerificationOTP`
 - `SendOrgInviteEmail`
@@ -53,6 +59,19 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 - `SyncPostDecisionToMeilisearch`
 - `SyncPostToMeilisearch`
 - `SyncUserMembersToMeilisearch`
+
+## Decision processing switch
+
+`DECISION_PROCESSING_ENABLED` controls whether the worker process starts consumers for
+`gather-post-decision`, `extract-post-decision`, and `compose-post-decision`. It defaults to
+`true`. When it is `false`, the complete job registry and queue clients remain available, so new
+jobs can still be scheduled and remain queued in Redis without being consumed. Starting a worker
+with the variable set back to `true` resumes the backlog.
+
+The variable is read when the worker process starts. After the switch has shipped, apply a worker
+service variable change through Railway to start a new container from the existing image; a new
+application build is not required just to change the value. Jobs already active in the previous
+container may finish during shutdown.
 
 Meilisearch jobs and their shared database-to-document extraction live in `src/jobs/meilisearch`. The entity and decision sync jobs own all document upserts and deletes; backend mutators and the AI summary worker schedule them after commit instead of writing search documents inline. The backend setup migration imports the canonical post and decision builders through the narrow `@reintersect/background-jobs/meilisearchDocuments` subpath so setup documents cannot drift from worker reindexes.
 

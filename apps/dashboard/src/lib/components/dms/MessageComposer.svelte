@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import { createId } from "@paralleldrive/cuid2";
-  import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
+  import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { cn, IsPhone } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";

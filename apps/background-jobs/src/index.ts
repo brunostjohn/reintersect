@@ -6,10 +6,11 @@ import { BunHttpServer, BunRuntime } from "@effect/platform-bun";
 import { PrismaClientService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { LivePrismaLayer, RedisClientService } from "@reintersect/effect/services";
-import { Effect, Layer, Logger, LogLevel } from "effect";
+import { Array, Effect, Layer, Logger, LogLevel } from "effect";
+import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { Notifications } from "#exports/services/notifications";
-import { jobs } from "#jobsList";
+import { type JobLayers, jobsToConsume } from "#jobsList";
 import { MainLive } from "#layers";
 import { NotificationsLive as NotificationsLiveHandler } from "#notificationHandler";
 import { RetoolRPCService } from "#retoolRpc/index";
@@ -18,8 +19,6 @@ import { CronSchedulerLive } from "#services/cronScheduler";
 import { DecisionPipelineSchedulerLive } from "#services/decisionPipeline";
 import { NotificationsOnWorker } from "#services/index";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
-
-type JobLayers = (typeof jobs)[number]["layer"];
 
 const HealthzLive = HttpLayerRouter.add(
   "GET",
@@ -53,7 +52,10 @@ const Http = HttpLayerRouter.serve(AllRoutes).pipe(
   ),
 );
 
-const allJobs = jobs.map((job) => job.layer) as JobLayers[];
+const allJobs = Array.map(
+  jobsToConsume(env.DECISION_PROCESSING_ENABLED),
+  (job) => job.layer,
+) as JobLayers[];
 const JobSchedulingLive = Layer.mergeAll(
   SearchSyncSchedulerLive,
   CronSchedulerLive,
@@ -82,12 +84,18 @@ const RetoolRpcLive = Layer.mergeAll(
 );
 
 const minimumLogLevel = process.env.IN_PLAYWRIGHT ? LogLevel.Warning : LogLevel.Trace;
+const RuntimeConfigurationLive = Layer.effectDiscard(
+  Effect.logInfo("Configured worker runtime", {
+    decisionProcessingEnabled: env.DECISION_PROCESSING_ENABLED,
+  }),
+);
 
 const AllLive = Layer.mergeAll(
   JobsLive,
   NotificationsLive,
   RetoolRpcLive.pipe(Layer.provide(RetoolRPCService.Default)),
   Http.pipe(Layer.provide([LivePrismaLayer, RedisClientService.Default])),
+  RuntimeConfigurationLive,
 );
 
 AllLive.pipe(

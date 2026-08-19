@@ -5,7 +5,7 @@
     setRichContentActionRegistry,
     UPLOAD_PROVIDER_CONTEXT_KEY,
     type UploadProviderContext,
-  } from "@reintersect/tiptap/svelte";
+  } from "@reintersect/tiptap-svelte";
   import { Effect, Fiber, Runtime } from "effect";
   import { setContext } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";

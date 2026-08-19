@@ -36,6 +36,7 @@
     "effect": "catalog:"
   },
   "dependencies": {
+    "@reintersect/tiptap": "workspace:*",
     "@paralleldrive/cuid2": "catalog:"
   },
   "devDependencies": {

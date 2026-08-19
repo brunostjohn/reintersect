@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
-import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
+import { getReplyPermalink } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
@@ -76,7 +76,12 @@ export const PostReplyNotification = createNotification({
       subject: `${reply.author.user.firstName} replied to "${postTitleUnmarked}".`,
       body: `${reply.author.user.firstName}: ${replyContentUnmarked}`,
       avatar: yield* getFileIfKey({ key: reply.author.user.image }),
-      redirectUrl: `${appUrl}/circles/${reply.post.team.slug}/conversation/${reply.post.id}${formatReplyPermalinkHash({ replyId })}`,
+      redirectUrl: getReplyPermalink({
+        origin: appUrl,
+        postId: reply.post.id,
+        replyId,
+        teamSlug: reply.post.team.slug,
+      }),
       tags: ["circles", "posts"],
       deleteKeys: [
         NotificationKeys.team(reply.post.team.id),
@@ -182,7 +187,12 @@ export const PostReplyNotification = createNotification({
       body: summary,
       avatar: replyAuthors[0]?.avatar,
       tags: ["circles", "posts"],
-      redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}${formatReplyPermalinkHash({ replyId: firstUnreadReply.id })}`,
+      redirectUrl: getReplyPermalink({
+        origin: appUrl,
+        postId: post.id,
+        replyId: firstUnreadReply.id,
+        teamSlug: post.team.slug,
+      }),
       // Can't directly delete by reply here because it's a digested notification
       deleteKeys: [NotificationKeys.team(post.team.id), NotificationKeys.post(post.id)],
       readKeys: [NotificationKeys.post(post.id)],

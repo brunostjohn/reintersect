@@ -1022,19 +1022,31 @@ describe("decision pipeline contracts", () => {
           },
         ],
       } satisfies DecisionComposition;
-      const document = yield* renderDecisionDocument(extraction, composition);
+      const document = yield* renderDecisionDocument(extraction, composition, conversation);
       const documentJson = JSON.stringify(document);
 
       expect(documentJson).toContain(
         JSON.stringify({
           type: "mention",
-          attrs: { id: "member-1", text: "Fabia", itemType: "person" },
+          attrs: {
+            itemType: "person",
+            id: "member-1",
+            text: "Fabia",
+            emoji: null,
+            contextLabel: null,
+          },
         }),
       );
       expect(documentJson).toContain(
         JSON.stringify({
           type: "mention",
-          attrs: { id: "member-2", text: "Bruno", itemType: "person" },
+          attrs: {
+            itemType: "person",
+            id: "member-2",
+            text: "Bruno",
+            emoji: null,
+            contextLabel: null,
+          },
         }),
       );
       expect(documentJson).toContain('"text":" will document the replica reset process"');
@@ -1079,13 +1091,24 @@ describe("decision pipeline contracts", () => {
       ],
     }) satisfies DecisionComposition;
 
-  const mentionLabels = (document: unknown) =>
-    Array.from(JSON.stringify(document).matchAll(/"itemType":"person"/g)).length === 0
-      ? []
-      : Array.from(
-          JSON.stringify(document).matchAll(/"text":"([^"]+)","itemType":"person"/g),
-          (match) => match[1],
-        );
+  const mentionLabels = (node: unknown): string[] => {
+    if (globalThis.Array.isArray(node)) return node.flatMap(mentionLabels);
+    if (typeof node !== "object" || node === null) return [];
+
+    const candidate = node as {
+      type?: unknown;
+      attrs?: { itemType?: unknown; text?: unknown };
+      content?: unknown;
+    };
+    const own =
+      candidate.type === "mention" &&
+      candidate.attrs?.itemType === "person" &&
+      typeof candidate.attrs.text === "string"
+        ? [candidate.attrs.text]
+        : [];
+
+    return [...own, ...mentionLabels(candidate.content)];
+  };
 
   it.effect("shortens a member to their first name after the first mention", () =>
     Effect.gen(function* () {
@@ -1102,6 +1125,7 @@ describe("decision pipeline contracts", () => {
       const document = yield* renderDecisionDocument(
         extraction,
         namedComposition(decoded.evidence[0]?.id ?? ""),
+        conversation,
       );
 
       expect(mentionLabels(document)).toEqual(["Fabia Becaus", "Bruno St John"]);
@@ -1126,6 +1150,7 @@ describe("decision pipeline contracts", () => {
       const document = yield* renderDecisionDocument(
         extraction,
         namedComposition(decoded.evidence[0]?.id ?? ""),
+        conversation,
       );
 
       const splitRuns: string[] = [];
@@ -1160,6 +1185,7 @@ describe("decision pipeline contracts", () => {
       const document = yield* renderDecisionDocument(
         extraction,
         namedComposition(decoded.evidence[0]?.id ?? ""),
+        conversation,
       );
 
       expect(mentionLabels(document)).toEqual(["Fabia Becaus", "Fabia St John", "Fabia Becaus"]);
@@ -1261,7 +1287,7 @@ describe("decision pipeline contracts", () => {
         ],
         context: [],
       } satisfies DecisionComposition;
-      const document = yield* renderDecisionDocument(extraction, composition);
+      const document = yield* renderDecisionDocument(extraction, composition, conversation);
       const documentJson = JSON.stringify(document);
       const rejectedIndex = documentJson.indexOf("Rely on customer reports for stale replicas.");
       const supersededIndex = documentJson.indexOf("Alert on every brief replica lag spike.");
@@ -1302,7 +1328,7 @@ describe("decision pipeline contracts", () => {
         ],
         context: [],
       } satisfies DecisionComposition;
-      const document = yield* renderDecisionDocument(extraction, composition);
+      const document = yield* renderDecisionDocument(extraction, composition, conversation);
       const documentJson = JSON.stringify(document);
 
       expect(documentJson).toContain(

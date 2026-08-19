@@ -1,8 +1,12 @@
+import type { ProvenanceMarks } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
-import type { ProvenanceMarks } from "#provenance";
 import type { DecisionCompositionSegment, DecisionMember } from "#schemas";
+import {
+  ProvenanceMarksSchema,
+  personMentionNode,
+  provenanceMarksEquivalence,
+} from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
-import { ProvenanceMarksSchema, provenanceMarksEquivalence } from "#provenance";
 import { DecisionReferenceError } from "#shared/referenceValidation";
 import { type MessageKinds, segmentProvenanceMarks } from "./provenance";
 
@@ -48,10 +52,7 @@ export const ambiguousFirstNames = (members: readonly DecisionMember[]) => {
 const memberSegment = ({ ambiguous, member, seen }: MentionLabelOptions): JSONContent =>
   HashSet.has(seen, member.memberId) && !HashSet.has(ambiguous, shortNameOf(member))
     ? { type: "text", text: shortNameOf(member) }
-    : {
-        type: "mention",
-        attrs: { id: member.memberId, text: member.displayName, itemType: "person" },
-      };
+    : personMentionNode(member.memberId, member.displayName);
 
 export const normalizeSegmentSpacing = (segments: readonly DecisionCompositionSegment[]) =>
   Array.map(segments, (segment, index) => {

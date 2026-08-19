@@ -1,0 +1,48 @@
+import type { Extensions } from "@tiptap/core";
+import type { Contexts } from "#lib/svelte/index.ts";
+import {
+  EditorIdExtension,
+  EditorNavExtension,
+  ignoreCmdEnter,
+} from "@reintersect/tiptap/isomorphic";
+import Placeholder from "@tiptap/extension-placeholder";
+import { collapseSelectionOnEscape, ignoreEnter } from "#svelte/editor/editorExtensions/index.ts";
+import { sharedEmoji, titleStarterKit, typography } from "./sharedExtensions";
+
+export interface TitlePresetConfig {
+  placeholder?: string;
+  editorId?: string;
+  onIgnoredEnter?: () => void;
+  onEscapeStart?: () => void;
+  onEscapeEnd?: () => void;
+  contexts: Contexts;
+}
+
+export const getTitlePreset = (config: TitlePresetConfig): Extensions => {
+  const {
+    placeholder = "What is this post about?",
+    editorId = "",
+    onIgnoredEnter,
+    onEscapeStart,
+    onEscapeEnd,
+  } = config;
+
+  return [
+    EditorIdExtension.configure({
+      editorId,
+    }),
+    Placeholder.configure({
+      placeholder: () => placeholder,
+    }),
+    titleStarterKit(),
+    typography(),
+    sharedEmoji(),
+    collapseSelectionOnEscape,
+    ignoreEnter.configure({ onIgnoredEnter }),
+    ignoreCmdEnter,
+    EditorNavExtension.configure({
+      onEscapeStart,
+      onEscapeEnd,
+    }),
+  ];
+};

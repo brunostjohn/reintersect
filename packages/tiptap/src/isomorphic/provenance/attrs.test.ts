@@ -7,6 +7,7 @@ import {
   provenanceAttrsFromHtml,
   provenanceAttrsToHtml,
   provenanceMark,
+  provenanceMarksEquivalence,
 } from "#isomorphic/provenance/attrs.ts";
 
 describe("provenance HTML attributes", () => {
@@ -48,5 +49,26 @@ describe("provenance HTML attributes", () => {
 
     expect(provenanceMark([])).toEqual([]);
     expect(provenanceMark(sources)).toEqual([{ type: "provenance", attrs: { sources } }]);
+  });
+});
+
+describe("provenanceMarksEquivalence", () => {
+  it("ignores object key insertion order", () => {
+    expect(
+      provenanceMarksEquivalence(
+        [
+          {
+            type: "provenance",
+            attrs: { sources: [{ kind: "post", ref: "post-1", quote: "Source" }] },
+          },
+        ],
+        [
+          {
+            attrs: { sources: [{ quote: "Source", ref: "post-1", kind: "post" }] },
+            type: "provenance",
+          },
+        ],
+      ),
+    ).toBe(true);
   });
 });

@@ -8,6 +8,7 @@ export * from "./modelProvider";
 export * from "./modelSetupFlow";
 export * from "./notification";
 export * from "./notificationKeys";
+export * from "./permalinkUrls";
 export * from "./pkce";
 export * from "./realtimeActivity";
 export * from "./replyPermalink";

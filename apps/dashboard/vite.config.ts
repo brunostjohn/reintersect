@@ -226,6 +226,7 @@ export default defineConfig({
     exclude: [
       "@reintersect/ui",
       "@reintersect/tiptap",
+      "@reintersect/tiptap-svelte",
       "@reintersect/zero",
       "@reintersect/zero-svelte",
       "@reintersect/zero-virtual-list",

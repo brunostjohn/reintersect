@@ -2,6 +2,7 @@ export * from "./clipboardOrigin";
 export * from "./contentBuilders";
 export * from "./contentHeight";
 export * from "./contentHelpers";
+export * from "./contentSemantics";
 export * from "./contentTypes";
 export * from "./decisionDetails";
 export * from "./editorExtensions";

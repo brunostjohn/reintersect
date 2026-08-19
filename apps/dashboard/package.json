@@ -101,6 +101,7 @@
     "@reintersect/sdk": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
+    "@reintersect/tiptap-svelte": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@reintersect/ui": "workspace:*",
     "@reintersect/zero": "workspace:*",

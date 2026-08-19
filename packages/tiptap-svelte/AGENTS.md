@@ -1,0 +1,60 @@
+# @reintersect/tiptap-svelte Agent Notes
+
+This package owns the Svelte Tiptap editor: editor components, node views, static rendering, suggestion UI, and dashboard-facing editor surfaces. Platform-neutral schemas, validators, content helpers, and server conversion live in `@reintersect/tiptap`, which this package depends on — never the reverse.
+
+## Layout
+
+- `src/svelte/` is the package surface. The root export (`@reintersect/tiptap-svelte`) is `src/svelte/index.ts`.
+- `src/lib/svelte/` holds the Svelte node/mark view renderers (`SvelteNodeViewRenderer`, `SvelteMarkViewRenderer`, `SvelteRenderer`) built on `createMarkBase`/`createNodeBase` from `@reintersect/tiptap/lib`.
+- `src/stories/` holds the Storybook stories (`pnpm --filter @reintersect/tiptap-svelte storybook`). Their Vitest browser smoke tests are opt-in via `STORYBOOK_VITEST=1` and need Playwright's `chromium-headless-shell`; plain `test` skips them.
+- Package-internal imports use `#svelte/...` and `#lib/svelte/...` (the `#*` → `./src/*` mapping); imports from the core package use `@reintersect/tiptap/isomorphic`, `/isomorphic/codeBlock`, or `/lib`.
+
+## Data Access
+
+- This package may use `@reintersect/zero` and `@reintersect/zero-svelte` for editor-owned interactive UI. Those imports must never move into `@reintersect/tiptap`.
+- Mention visuals and hover cards live in `src/svelte/nodes/mention/`. Separate person, circle, and post components each own their one live Zero query, availability state, and navigation from the already-resolved target; post mentions also own reply preloading. Keep cards as data-only renderers instead of starting parallel queries inside them.
+- The app must call `setMentionAdapter({ search, imageResolver })` (see `src/svelte/nodes/mention/searchContext.ts`). `useMentionAdapter()` deliberately throws when that integration is missing. Search credentials and CDN image policy remain application-owned behavior; target resolution, navigation, visuals, and cards live with the mention blocks in this package.
+- Editor-owned Svelte contexts are forwarded into node views and the suggestion popup via `Mention.configure({ contexts })` — the isomorphic `MentionOptions.contexts` map is passed to `renderSuggestion(contexts)` and into `SvelteRenderer`. Adapters set above the editor are captured by the preset's `getAllContexts()` snapshot.
+- Do not route mutations that already flow through `uploadProvider` (upload/download) into Zero; keep those flows as-is.
+
+## Static Rendering and Interactivity
+
+- Editors are created with `injectCSS: false`; every editor and static-renderer style rule lives
+  in `src/svelte/staticRenderer/tiptap.css`. Never rely on Tiptap's injected styles — a rule that
+  only exists via injection will be missing from static renders.
+- `MaybeStaticContent` picks its renderer family by **content shape**, not row interactivity:
+  `hasInteractiveNode(content)` (mention / image / codeBlock / file / provenance) selects the
+  `InteractiveContent` component tree, everything else renders as cached static HTML. The
+  choice is stable for a given document and never flips at runtime.
+- Row interactivity is the second axis: `setRichContentInteractive(() => ready)` /
+  `richContentInteractive.ts` — virtualized rows pass their `useRowInteractive(...).ready`
+  signal — gates the **per-node** Static ↔ Interactive component choice inside the
+  `InteractiveContent` tree (plus the read-only mention-selection attachment). The gate defaults
+  to interactive when no provider exists, so editors and non-virtualized surfaces stay live.
+- The per-node gate flip **remounts DOM**, so a node's static and interactive variants must be
+  pixel-identical at rest: same element structure, classes, and box. Established patterns:
+  `PersonMention` renders the static placeholder-circle structure around `FacehashAvatar` and
+  only fades the avatar in on top of it; both image variants share the
+  `nodes/image/loadedImageSrcs.ts` cache so a known-loaded src never re-enters a loading state
+  on swap; `CodeBlockShell` reads its persisted `wrapped` state at init (never flipping it in
+  `onMount`); natural-size measurements (image/embed dimensions) are hoisted to the node wrapper.
+  New node views must respect the gate — no live queries, timers, or event listeners while
+  static — and must not change their box when it flips.
+- When adding a node type, add both the static component and the interactive node view, and keep
+  their DOM parity verified in the visual comparison flows before shipping.
+- Static rendering is cached in `src/svelte/staticRenderer/staticRenderCache.ts`: preset
+  extensions and their ProseMirror schema are memoized per `(type, config)` (contexts never
+  affect `renderHTML` output — they only configure node views and suggestions, which static
+  rendering never invokes), and rendered HTML is kept in a bounded LRU keyed
+  `type|memoKey|configKey`. Rendering stays synchronous `{@html}` — deferred/cloned DOM
+  insertion was benched and rejected because rows inserting empty break bottom-anchored
+  scroll geometry, and a recursive `svelte:element` renderer measured ~16× slower than
+  `{@html}` per instance. If a change makes `renderHTML` output depend on contexts, the
+  cache keying must change with it.
+
+## Verification
+
+- Run `pnpm --filter @reintersect/tiptap-svelte typecheck` (svelte-check) and
+  `pnpm --filter @reintersect/tiptap-svelte test` after package changes.
+- For dashboard editor runtime changes, reuse `pnpm stack start`; for static validation, run the
+  relevant dashboard or Svelte package checks directly.

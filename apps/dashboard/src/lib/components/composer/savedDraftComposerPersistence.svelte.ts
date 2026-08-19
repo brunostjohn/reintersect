@@ -1,4 +1,4 @@
-import type { TiptapController } from "@reintersect/tiptap/svelte";
+import type { TiptapController } from "@reintersect/tiptap-svelte";
 import type {
   CloseDecision,
   ComposerPersistence,

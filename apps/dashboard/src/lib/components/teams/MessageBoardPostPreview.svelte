@@ -14,7 +14,7 @@
     READ_ONLY_TITLE_CONFIG,
     setRichContentInteractive,
     takeBlocksWithinHeight,
-  } from "@reintersect/tiptap/svelte";
+  } from "@reintersect/tiptap-svelte";
   import {
     Badge,
     cn,

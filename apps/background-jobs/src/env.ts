@@ -14,6 +14,9 @@ export const env = createValidatedEnv(
     AI_PROVIDER: Schema.Literal("openrouter"),
     AI_KEY: Schema.String,
     AI_SUMMARY_MODEL: Schema.String,
+    DECISION_PROCESSING_ENABLED: Schema.BooleanFromString.pipe(
+      Schema.optionalWith({ default: () => true }),
+    ),
     RAILWAY_GIT_COMMIT_SHA: Schema.String.pipe(
       Schema.optionalWith({ default: () => "unspecified" }),
     ),

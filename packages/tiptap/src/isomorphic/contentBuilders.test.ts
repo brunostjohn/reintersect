@@ -3,6 +3,7 @@ import {
   bulletListNode,
   detailsNode,
   documentNode,
+  headingNode,
   paragraphNode,
   textDocument,
   textNode,
@@ -10,6 +11,17 @@ import {
 } from "./contentBuilders";
 
 describe("Tiptap content builders", () => {
+  it("builds marked text and headings", () => {
+    const marked = textNode("Decision", [{ type: "bold" }]);
+
+    expect(marked).toEqual({ type: "text", text: "Decision", marks: [{ type: "bold" }] });
+    expect(headingNode(2, [marked])).toEqual({
+      type: "heading",
+      attrs: { level: 2 },
+      content: [marked],
+    });
+  });
+
   it("builds text documents from one or many paragraphs", () => {
     expect(textDocument("One")).toEqual(documentNode([textParagraphNode("One")]));
     expect(textDocument(["One", "Two"])).toEqual(

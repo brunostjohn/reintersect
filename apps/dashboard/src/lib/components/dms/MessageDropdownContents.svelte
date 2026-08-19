@@ -4,10 +4,10 @@
   import Link from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash2 from "@lucide/svelte/icons/trash-2";
-  import { contentToClipboardPayload, writeClipboardPayload } from "@reintersect/tiptap/svelte";
+  import { getMessagePermalink } from "@reintersect/effect/schema";
+  import { contentToClipboardPayload, writeClipboardPayload } from "@reintersect/tiptap-svelte";
   import { DropdownContextMenu } from "@reintersect/ui";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
-  import { getMessagePermalink } from "$lib/sharing";
   import { standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {

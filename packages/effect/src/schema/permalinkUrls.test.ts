@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import {
+  conversationPath,
+  getConversationPermalink,
+  getMessagePermalink,
+  getReplyPermalink,
+  replyPath,
+} from "./permalinkUrls";
+
+const origin = "https://app.reintersect.com";
+
+describe("conversation permalinks", () => {
+  it("builds the in-app path and the absolute URL from the same template", () => {
+    const options = { postId: "conversation-123", teamSlug: "product" };
+
+    expect(conversationPath(options)).toBe("/circles/product/conversation/conversation-123");
+    expect(getConversationPermalink({ ...options, origin })).toBe(
+      "https://app.reintersect.com/circles/product/conversation/conversation-123",
+    );
+  });
+});
+
+describe("reply permalinks", () => {
+  it("appends the parent-reply hash", () => {
+    const options = { postId: "conversation-123", replyId: "reply-456", teamSlug: "product" };
+
+    expect(replyPath(options)).toBe(
+      "/circles/product/conversation/conversation-123#reply-reply-456",
+    );
+    expect(getReplyPermalink({ ...options, origin })).toBe(
+      "https://app.reintersect.com/circles/product/conversation/conversation-123#reply-reply-456",
+    );
+  });
+
+  it("appends the subreply hash when a parent reply is given", () => {
+    const options = {
+      parentReplyId: "reply-456",
+      postId: "conversation-123",
+      replyId: "subreply-789",
+      teamSlug: "product",
+    };
+
+    expect(replyPath(options)).toBe(
+      "/circles/product/conversation/conversation-123#reply-reply-456-subreply-subreply-789",
+    );
+    expect(getReplyPermalink({ ...options, origin })).toBe(
+      "https://app.reintersect.com/circles/product/conversation/conversation-123#reply-reply-456-subreply-subreply-789",
+    );
+  });
+
+  it("treats a missing parent reply as a top-level reply", () => {
+    const options = { postId: "conversation-123", replyId: "reply-456", teamSlug: "product" };
+
+    expect(replyPath({ ...options, parentReplyId: null })).toBe(replyPath(options));
+  });
+});
+
+describe("message permalinks", () => {
+  it("builds the person URL with the message hash", () => {
+    expect(getMessagePermalink({ origin, personId: "person-1", messageId: "message-9" })).toBe(
+      "https://app.reintersect.com/people/person-1#message-message-9",
+    );
+  });
+});

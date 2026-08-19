@@ -1,0 +1,80 @@
+import type { Extensions } from "@tiptap/core";
+import type { Contexts } from "#lib/svelte/index.ts";
+import {
+  EditorIdExtension,
+  EditorNavExtension,
+  PasteCleanup,
+} from "@reintersect/tiptap/isomorphic";
+import Placeholder from "@tiptap/extension-placeholder";
+import { toast } from "svelte-sonner";
+import { collapseSelectionOnEscape, sendBehavior } from "#svelte/editor/editorExtensions/index.ts";
+import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
+import {
+  FileHandler,
+  File as FileNode,
+  FilePlaceholder,
+  HandleFileInsertion,
+  HandleFilePaste,
+} from "#svelte/nodes/file/index.ts";
+import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
+import { Mention } from "#svelte/nodes/mention/index.ts";
+import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
+
+export interface MessagesPresetConfig {
+  placeholder?: string;
+  editorId?: string;
+  onEscapeStart?: () => void;
+  onEscapeEnd?: () => void;
+  onSend?: () => void;
+  contexts: Contexts;
+}
+
+export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
+  const {
+    placeholder = "Start typing or press '/' for commands...",
+    editorId = "",
+    onEscapeStart,
+    onEscapeEnd,
+    onSend,
+    contexts,
+  } = config;
+
+  return [
+    EditorIdExtension.configure({
+      editorId,
+    }),
+    Placeholder.configure({
+      placeholder: () => placeholder,
+    }),
+    richTextStarterKit(),
+    richTextLink(),
+    createCodeBlock(contexts),
+    typography(),
+    FileNode.configure({ contexts }),
+    FilePlaceholder.configure({ contexts }),
+    ImagePlaceholder.configure({ contexts }),
+    Image.configure({ contexts }),
+    Mention.configure({ contexts }),
+    FileHandler.configure({
+      allowedMimeTypes: [],
+      onDrop: HandleFileInsertion,
+      onPaste: HandleFilePaste,
+      onValidationError: (errors) => {
+        errors.forEach((error) => {
+          toast.error("file validation error", {
+            position: "bottom-right",
+            description: error.reason,
+          });
+        });
+      },
+    }),
+    sharedEmoji(),
+    PasteCleanup,
+    collapseSelectionOnEscape,
+    EditorNavExtension.configure({
+      onEscapeStart,
+      onEscapeEnd,
+    }),
+    sendBehavior.configure({ contexts, surface: "messages", onSend }),
+  ];
+};

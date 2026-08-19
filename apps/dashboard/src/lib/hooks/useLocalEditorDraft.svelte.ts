@@ -1,4 +1,4 @@
-import type { TiptapController } from "@reintersect/tiptap/svelte";
+import type { TiptapController } from "@reintersect/tiptap-svelte";
 import type { PendingDocument } from "$lib/hooks/draftDebounce";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
 import { Duration, Option, pipe, Schema } from "effect";

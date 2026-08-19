@@ -6,9 +6,13 @@ import type {
 } from "#schemas";
 import type { DecisionReferenceError } from "#shared/referenceValidation";
 import type { DecisionExtractionShapeError } from "#shared/validationError";
-import { Array, Effect, HashMap, HashSet, Option } from "effect";
+import { headingNode, paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
+import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { isAlternativeOption } from "#composition/projection";
 import { normalizeDecisionComposition } from "#composition/validation";
-import { actionItemContent, alternativeContent, details, paragraph } from "./nodes";
+import { requireDecisionReference } from "#shared/referenceValidation";
+import { decisionDocumentNode } from "./layout";
+import { actionItemContent, alternativeContent } from "./nodes";
 import { extractionSourceMap, type MessageKinds } from "./provenance";
 import {
   ambiguousFirstNames,
@@ -30,13 +34,41 @@ export const renderDecisionDocument = Effect.fn("decision.render")(function* (
       (message) => [message.messageId, message.kind] as const,
     ),
   );
+  const sources = extractionSourceMap(extraction);
+
+  if (conversation !== undefined) {
+    const messageIds = HashSet.fromIterable(
+      Array.map(conversation.messages, (message) => message.messageId),
+    );
+    const dispositionSources = pipe(
+      extraction.options,
+      Array.filter(isAlternativeOption),
+      Array.flatMap((option) => option.dispositionSources),
+    );
+    const citedSources: ReadonlyArray<{
+      readonly messageId: string;
+      readonly quote: string | null;
+    }> = [
+      ...Array.flatMap(Array.fromIterable(HashMap.values(sources)), (value) => value),
+      ...dispositionSources,
+      ...Array.flatMap(extraction.actionItems, (item) => item.ownershipSources),
+    ];
+
+    yield* Effect.forEach(citedSources, (source) =>
+      requireDecisionReference({
+        references: messageIds,
+        field: "render.sources.messageId",
+        value: source.messageId,
+      }),
+    );
+  }
+
   const summarySegments = normalizeSegmentSpacing(validatedComposition.summary);
   const contextSections = Array.map(validatedComposition.context, (section) => ({
     ...section,
     content: normalizeSegmentSpacing(section.content),
   }));
   const ambiguous = ambiguousFirstNames(extraction.members);
-  const sources = extractionSourceMap(extraction);
   const summary = yield* renderSegments({
     ambiguous,
     kinds: messageKinds,
@@ -78,34 +110,21 @@ export const renderDecisionDocument = Effect.fn("decision.render")(function* (
       ),
   );
   const context = Array.flatMap(contextRendered.sections, (section) => [
-    {
-      type: "heading",
-      attrs: { level: 3 },
-      content: [{ type: "text", text: section.title }],
-    },
-    paragraph(section.content),
+    headingNode(3, [textNode(section.title)]),
+    paragraphNode(section.content),
   ]);
   const actions =
     actionsRendered.items.length === 0
       ? []
       : [
-          {
-            type: "heading",
-            attrs: { level: 2 },
-            content: [{ type: "text", text: "Action items" }],
-          },
-          ...Array.map(actionsRendered.items, paragraph),
+          headingNode(2, [textNode("Action items")]),
+          ...Array.map(actionsRendered.items, paragraphNode),
         ];
   const contextDetails = [...context, ...alternativeContent(extraction, messageKinds)];
 
-  return {
-    type: "doc",
-    content: [
-      paragraph(summary.content),
-      ...actions,
-      ...(contextDetails.length === 0
-        ? []
-        : [details({ title: "Context", content: contextDetails })]),
-    ],
-  };
+  return decisionDocumentNode({
+    summary: summary.content,
+    actionItems: actions,
+    context: contextDetails,
+  });
 });

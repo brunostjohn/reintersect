@@ -290,5 +290,5 @@ across both legs.
 
 - Vite maps `@` to `../backend/src`, so backend source imports are possible in dashboard code. Be deliberate with this boundary.
 - `dev` is treated as true during Playwright.
-- `@reintersect/ui` and `@reintersect/tiptap` are excluded from Vite optimizeDeps.
+- `@reintersect/ui`, `@reintersect/tiptap`, and `@reintersect/tiptap-svelte` are excluded from Vite optimizeDeps.
 - Surfaces that scroll the app shell pass `getScrollElement={() => appShell.mainContent}` to `ZeroVirtualList`, which resolves to `#main-content` in the app layout.

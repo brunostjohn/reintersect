@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
+import { getConversationPermalink } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
@@ -76,7 +77,11 @@ export const PersonMentionedInPostNotification = createNotification({
         workflow: "person-mentioned",
         tags: ["circles", "posts", "mentions"],
       },
-      redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
+      redirectUrl: getConversationPermalink({
+        origin: appUrl,
+        postId: post.id,
+        teamSlug: post.team.slug,
+      }),
     };
   }),
 });

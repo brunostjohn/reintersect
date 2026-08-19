@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createTiptap, Tiptap } from "@reintersect/tiptap/svelte";
+  import { createTiptap, Tiptap } from "@reintersect/tiptap-svelte";
   import { useLocalPostComposition } from "./useLocalPostComposition.svelte";
 
   const titleEditor = createTiptap({ type: "title", disableDefaultExtensions: true });

@@ -12,6 +12,7 @@
         "@reintersect/rivetkit-svelte#codegen",
         "@reintersect/rivetkit-effect#codegen",
         "@reintersect/tiptap#build",
+        "@reintersect/tiptap-svelte#build",
         "@reintersect/backend#codegen"
       ],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],

@@ -2,7 +2,8 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { MaybeStaticContent, READ_ONLY_TITLE_CONFIG } from "@reintersect/tiptap/svelte";
+  import { conversationPath } from "@reintersect/effect/schema";
+  import { MaybeStaticContent, READ_ONLY_TITLE_CONFIG } from "@reintersect/tiptap-svelte";
   import { Breadcrumb } from "@reintersect/ui";
 
   interface Props {
@@ -26,7 +27,7 @@
         <Breadcrumb.Separator class="shrink-0" />
         <Breadcrumb.Item class="min-w-0 flex-1">
           <Breadcrumb.Link
-            href={`/circles/${teamSlug}/conversation/${post.id}`}
+            href={conversationPath({ postId: post.id, teamSlug })}
             class="block min-w-0 overflow-hidden"
           >
             <MaybeStaticContent

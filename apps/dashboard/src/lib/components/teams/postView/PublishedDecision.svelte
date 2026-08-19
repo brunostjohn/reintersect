@@ -5,7 +5,7 @@
   import Gavel from "@lucide/svelte/icons/gavel";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
-  import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
+  import { MaybeStaticContent } from "@reintersect/tiptap-svelte";
   import { Button, Dropdown } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
   import DecisionCardFooter from "./DecisionCardFooter.svelte";
@@ -15,11 +15,13 @@
     decision: PublishedDecisionRecord;
     isPending: boolean;
     isFailed: boolean;
+    decisionsEnabled: boolean;
     onRetry: () => void;
     onResolveAgain: () => void;
   }
 
-  const { post, decision, isPending, isFailed, onRetry, onResolveAgain }: Props = $props();
+  const { post, decision, isPending, isFailed, decisionsEnabled, onRetry, onResolveAgain }: Props =
+    $props();
 </script>
 
 <div
@@ -29,36 +31,38 @@
   <div class="flex items-center gap-2 text-muted-foreground">
     <Gavel class="size-3.5" />
     <p class="text-[11px] font-semibold uppercase tracking-[0.09em]">Decision</p>
-    <Dropdown.Root>
-      <Dropdown.Trigger>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            {...testIdProps("decisionActionsButton")}
-            variant="ghost"
-            size="icon"
-            class="-my-1.5 ml-auto size-7 text-muted-foreground hover:text-foreground"
-            aria-label="Decision actions"
+    {#if decisionsEnabled}
+      <Dropdown.Root>
+        <Dropdown.Trigger>
+          {#snippet child({ props })}
+            <Button
+              {...props}
+              {...testIdProps("decisionActionsButton")}
+              variant="ghost"
+              size="icon"
+              class="-my-1.5 ml-auto size-7 text-muted-foreground hover:text-foreground"
+              aria-label="Decision actions"
+            >
+              <Ellipsis class="size-4" />
+            </Button>
+          {/snippet}
+        </Dropdown.Trigger>
+        <Dropdown.Content align="end">
+          <Dropdown.Item
+            {...testIdProps("decideAgainItem")}
+            disabled={isPending}
+            onSelect={onResolveAgain}
           >
-            <Ellipsis class="size-4" />
-          </Button>
-        {/snippet}
-      </Dropdown.Trigger>
-      <Dropdown.Content align="end">
-        <Dropdown.Item
-          {...testIdProps("decideAgainItem")}
-          disabled={isPending}
-          onSelect={onResolveAgain}
-        >
-          {#if isPending}
-            <LoaderCircle class="mr-2 size-4 animate-spin" />
-          {:else}
-            <RefreshCw class="mr-2 size-4" />
-          {/if}
-          Resolve again
-        </Dropdown.Item>
-      </Dropdown.Content>
-    </Dropdown.Root>
+            {#if isPending}
+              <LoaderCircle class="mr-2 size-4 animate-spin" />
+            {:else}
+              <RefreshCw class="mr-2 size-4" />
+            {/if}
+            Resolve again
+          </Dropdown.Item>
+        </Dropdown.Content>
+      </Dropdown.Root>
+    {/if}
   </div>
 
   <h2
@@ -76,5 +80,5 @@
     class="mt-2.5"
   />
 
-  <DecisionCardFooter {post} {decision} {isPending} {isFailed} {onRetry} />
+  <DecisionCardFooter {post} {decision} {isPending} {isFailed} {decisionsEnabled} {onRetry} />
 </div>

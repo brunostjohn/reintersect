@@ -465,7 +465,7 @@
         "packages/effect-atom-svelte/src/**/*.svelte.ts",
         "packages/rivetkit-svelte/src/**/*.svelte.ts",
         "packages/ui/src/**/*.svelte.ts",
-        "packages/tiptap/src/svelte/**/*.svelte.ts"
+        "packages/tiptap-svelte/src/**/*.svelte.ts"
       ],
       "plugins": ["./lints/no-svelte-hooks-outside-constructor.grit"]
     },
@@ -476,12 +476,24 @@
         "packages/effect-atom-svelte/src/**/*.ts",
         "packages/rivetkit-svelte/src/**/*.ts",
         "packages/ui/src/**/*.ts",
-        "packages/tiptap/src/svelte/**/*.ts"
+        "packages/tiptap-svelte/src/**/*.ts"
       ],
       "plugins": [
         "./lints/no-svelte-hooks-outside-constructor.grit",
         "./lints/no-svelte-hooks-in-non-svelte-ts.grit"
       ]
+    },
+    {
+      // Svelte-only package: its use* functions are Svelte context accessors,
+      // not React hooks, so the React hook-order rule misfires here.
+      "includes": ["packages/tiptap-svelte/src/**/*.ts"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "useHookAtTopLevel": "off"
+          }
+        }
+      }
     },
     {
       "includes": ["apps/mcp/**/*.tsx"],

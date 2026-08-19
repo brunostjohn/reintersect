@@ -2,7 +2,7 @@
   import type { OverlayGeometry } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { createUlid } from "@reintersect/database/ulid";
-  import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap/svelte";
+  import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { Separator } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { watch } from "runed";
