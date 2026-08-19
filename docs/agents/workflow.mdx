@@ -18,7 +18,7 @@ ceremony.
 
 - Keep the implementation scoped to the requested outcome.
 - Prefer an established helper, service, component, or package boundary over a new abstraction.
-- Treat 200 lines as the production-file target and 250 as the decomposition gate. Generated files
+- Treat 200 lines as the production-file target and 400 as the decomposition gate. Generated files
   and tests are exempt. Backend route modules may be longer to co-locate one static HTTP resource
   group, but each handler must read linearly and compose smaller domain operations.
 - Require evidence of deployed consumers or persisted data before adding compatibility behavior.

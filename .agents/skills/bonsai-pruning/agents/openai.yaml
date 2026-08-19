@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bonsai Pruning"
+  short_description: "Prune complex code before PR stacks"
+  default_prompt: "Use $bonsai-pruning to find and safely apply readability, Effect, Schema, API, and semantic simplifications before shaping this PR stack."

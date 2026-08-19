@@ -31,6 +31,10 @@ and platform adapters for most infrastructure.
   business functions.
 - Prefer `Array`, `HashMap`, `HashSet`, `Match`, `Option`, and `pipe` from `effect` over mutable
   accumulators, native mutation, and branching ladders.
+- Use `Array.ensure` for one-or-many normalization instead of `Array.isArray(value) ? value :
+  [value]`. Decode unknown or untrusted shapes with Schema instead of layering `typeof`, property
+  existence, and array checks; use Schema transformations when normalization belongs to the
+  boundary contract.
 - Use Effect and Effect Platform services for platform work and ambient capabilities:
   `FileSystem.FileSystem`, `Clock`, `Config`, and the appropriate HTTP client. Do not read files,
   time, environment, or network state ad hoc.

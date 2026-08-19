@@ -1,9 +1,16 @@
 ---
 name: industrial-brutalist-ui
-description: Raw mechanical interfaces fusing Swiss typographic print with military terminal aesthetics. Rigid grids, extreme type scale contrast, utilitarian color, analog degradation effects. For data-heavy dashboards, portfolios, or editorial sites that need to feel like declassified blueprints.
+description: Industrial-brutalist or tactical-telemetry visual direction. Use only when the user explicitly requests this aesthetic or invokes the skill; do not trigger for ordinary dashboards, data density, or frontend implementation.
 ---
 
 # SKILL: Industrial Brutalism & Tactical Telemetry UI
+
+## Repository boundary
+
+For Reintersect, load `design-taste-frontend`. Preserve established product semantics, Svelte
+architecture, tokens, components, icons, accessibility, and performance constraints. Texture and
+telemetry motifs are optional visual direction; they never authorize fake data, unreadable type,
+decorative noise, framework changes, or new dependencies by default.
 
 ## 1. Skill Meta
 **Name:** Industrial Brutalism & Tactical Telemetry Interface Engineering

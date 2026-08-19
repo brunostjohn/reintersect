@@ -15,7 +15,7 @@ The best change is a small, complete one that reads like it belongs in the surro
 - Use a named options object for functions with three or more inputs.
 - Let TypeScript infer return types unless inference fails or a deliberate public boundary requires
   one. Restructure before reaching for a cast.
-- Keep production files near 200 lines and decompose files above 250 lines. Generated files and tests
+- Keep production files near 200 lines and decompose files above 400 lines. Generated files and tests
   are exempt. Backend route modules may exceed the numeric gate when one static resource group stays
   co-located and its handlers compose smaller operations instead of accumulating inline domain logic.
 - Prefer static, searchable definitions over dynamic registration when both express the same design.

@@ -1,9 +1,16 @@
 ---
 name: redesign-existing-projects
-description: Upgrades existing websites and apps to premium quality. Audits current design, identifies generic AI patterns, and applies high-end design standards without breaking functionality. Works with any CSS framework or vanilla CSS.
+description: Broad visual audit and redesign of an existing interface. Use only when the user explicitly requests a substantial redesign or invokes this skill; do not trigger for routine frontend implementation, small UI fixes, or ordinary code review.
 ---
 
 # Redesign Skill
+
+## Repository boundary
+
+For Reintersect, load `design-taste-frontend` as the implementation authority. Preserve existing
+product semantics, Svelte conventions, design tokens, components, icons, accessibility, and
+responsive behavior. The stylistic suggestions below never authorize framework replacement,
+dependency installation, invented copy/data, code comments, or a parallel design system.
 
 ## How This Works
 

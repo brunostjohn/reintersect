@@ -39,10 +39,42 @@ Never recommend parallelization solely because two calls look independent. First
 encode causality, transaction visibility, rate limits, notification ordering, or partial-failure
 semantics.
 
+## MVP proportionality gate
+
+Calibrate every finding to the product's current stage, traffic, explicit guarantees, and observed
+failure modes. An MVP still requires correctness on reachable paths, authorization, data integrity,
+and honest failure behavior. Product stage never excuses a concrete regression.
+
+Classify each candidate before reporting it:
+
+- **Current correctness:** an observed failure or a reachable code path that violates current
+  semantics, authorization, data integrity, ordering, or resource ownership. Report normally.
+- **Near-term reliability:** a plausible failure under current architecture or usage with a bounded,
+  proportionate fix. Report only when the evidence and present impact justify its severity.
+- **Future-scale architecture:** protection against traffic, topology, delivery guarantees, or
+  operational requirements the product does not currently have. Do not report this as a finding;
+  mention it only as an explicitly deferred trigger when it materially helps future review.
+
+Do not infer exactly-once delivery, cross-service atomicity, multi-region coordination, or similar
+guarantees merely because a side effect follows a transaction. Do not recommend an outbox, workflow
+engine, distributed lock, lease protocol, bespoke scheduler, or deep concurrency machinery without
+at least one of:
+
+- a current contract that requires the stronger guarantee;
+- a reproduced or production-observed failure;
+- persisted data or deployed consumers that make loss or duplication unsafe;
+- measured load or contention showing the simpler design has reached its limit;
+- an imminent requirement already established by the originating spec.
+
+Prefer the smallest reliable design for the present system: direct sequencing, existing Effect
+resource and concurrency primitives, bounded retries where semantically safe, and ordinary BullMQ
+jobs. When deferring hardening, name the concrete scale, guarantee, topology, or incident that should
+trigger reconsideration. “This could fail at scale” is not evidence.
+
 ## Structural bar
 
-Production files should target 200 lines. Treat 201–250 lines as a decomposition review and more
-than 250 as a presumptive blocker for new or materially expanded production code. Generated files
+Production files should target 200 lines. Treat 201–400 lines as a decomposition review and more
+than 400 as a presumptive blocker for new or materially expanded production code. Generated files
 and tests are exempt from the numeric gate, not from maintainability review.
 
 Backend files under `apps/backend/src/routes/` are a deliberate co-location exception: one static
@@ -90,7 +122,8 @@ block growth that deepens the problem without a compelling reason.
 - Dynamic route registration, mixed resource handlers, or infrastructure utilities embedded in
   route files. Do not demand one file per handler merely to satisfy a line count.
 - Raw IO, time, environment, filesystem, or retry logic where an Effect service/operator exists.
-- Partial persistence and side effects whose settlement semantics are unclear.
+- Partial persistence and side effects whose settlement semantics violate a current guarantee. Do
+  not assume exactly-once or atomic delivery requirements that the MVP has not established.
 - Secrets, documents, URLs, binary data, or credentials in logs and errors.
 
 Search for a “code-judo” move: a change in ownership or model that deletes branches, layers, and
@@ -123,8 +156,11 @@ For each finding, provide:
 - severity and a concise title;
 - the smallest useful file and line range;
 - the violated invariant or observable failure;
+- evidence that the invariant and impact apply to the current product rather than a hypothetical
+  future scale;
 - why the current structure causes it;
-- an actionable direction that removes the underlying complexity;
+- the smallest proportionate direction that fixes the current problem without importing unneeded
+  infrastructure or guarantees;
 - relevant test or typecheck evidence.
 
 Order findings by severity, then architectural leverage. Do not flood the review with cosmetics.
@@ -135,4 +171,5 @@ If there are no findings, say so directly and name any material verification gap
 Do not approve while the change has a credible semantic regression, boundary leak, lifecycle bug,
 unjustified file above the gate, swallowed failure, compatibility branch without evidence, or clear
 opportunity to delete substantial incidental complexity. Working code is necessary, not sufficient;
-the result must also be coherent for the next human reader.
+the result must also be coherent for the next human reader. Do not withhold approval for speculative
+future-scale hardening that fails the MVP proportionality gate.

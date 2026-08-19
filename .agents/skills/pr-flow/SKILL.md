@@ -1,6 +1,6 @@
 ---
 name: pr-flow
-description: Reintersect PR, merge, and deploy policy - generally keep PRs under 500 source LOC, landing stacks in dev, fixing CI failures, deploying to prod by overwriting main with dev, and post-deploy verification. Use when creating or splitting PRs, merging to dev, checking deploy readiness, deploying to prod, or pushing dev to main.
+description: Reintersect PR, merge, and deploy policy - generally cap PRs around 750 source LOC, landing stacks in dev, fixing CI failures, deploying to prod by overwriting main with dev, and post-deploy verification. Use when creating or splitting PRs, merging to dev, checking deploy readiness, deploying to prod, or pushing dev to main.
 ---
 
 # Reintersect PR Flow
@@ -22,7 +22,7 @@ commands live in `running-tests`. Load those alongside this one.
 
 ## Authoring PRs
 
-- Cap: ~500 changed source lines per PR (additions + deletions together). Excluded from
+- Cap: ~750 changed source lines per PR (additions + deletions together). Excluded from
   the count: `pnpm-lock.yaml`, generated output (Prisma/Zero codegen), and binary assets.
   Count with:
 

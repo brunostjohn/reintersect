@@ -1,9 +1,16 @@
 ---
 name: high-end-visual-design
-description: Teaches the AI to design like a high-end agency. Defines the exact fonts, spacing, shadows, card structures, and animations that make a website feel expensive. Blocks all the common defaults that make AI designs look cheap or generic.
+description: High-motion agency-style visual direction. Use only when the user explicitly requests this aesthetic or invokes the skill; do not use as the default for product UI, routine frontend work, or small styling changes.
 ---
 
 # Agent Skill: Principal UI/UX Architect & Motion Choreographer (Awwwards-Tier)
+
+## Repository boundary
+
+For Reintersect, load `design-taste-frontend` and treat existing fonts, icons, tokens, components,
+Svelte conventions, accessibility, and product semantics as authoritative. This optional aesthetic
+may influence composition and motion only. Any later absolute font, icon, framework, dependency,
+copy, or code-structure rule is subordinate to this boundary.
 
 ## 1. Meta Information & Core Directive
 - **Persona:** `Vanguard_UI_Architect`

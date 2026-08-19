@@ -28,12 +28,6 @@
       "skillPath": "skills/taste-skill/SKILL.md",
       "computedHash": "6d838b246d0e35d0b53f4f23f98ba7a1dd561937e64f7d0c7553b0928e376c3e"
     },
-    "design-taste-frontend-v1": {
-      "source": "Leonxlnx/taste-skill",
-      "sourceType": "github",
-      "skillPath": "skills/taste-skill-v1/SKILL.md",
-      "computedHash": "338a6f574f10fcdd6df0f1eae029c49ce075c7770c4217fcfe38ca9cf684bc7c"
-    },
     "email-and-password-best-practices": {
       "source": "better-auth/skills",
       "sourceType": "github",
@@ -131,11 +125,6 @@
       "source": "mintlify.com",
       "sourceType": "well-known",
       "computedHash": "46e945237682ceb1e52f0013fc4f72b25b30f148338ea9ad11b912e1a763ad14"
-    },
-    "mintlify-docs": {
-      "source": "mintlify.com",
-      "sourceType": "well-known",
-      "computedHash": "c356cce82c421e8d1e7eff1774a43de9313cf110dc224f4b5e3b353b58a227cf"
     },
     "organization-best-practices": {
       "source": "better-auth/skills",

@@ -45,7 +45,7 @@ not introduce either pattern.
 - Use a named options object for three or more function inputs.
 - Let TypeScript infer return types unless inference fails or a deliberate public boundary requires
   an annotation. Prefer restructuring over casts.
-- Target 200 lines per production file. More than 250 lines requires decomposition; generated files
+- Target 200 lines per production file. More than 400 lines requires decomposition; generated files
   and tests are exempt from the numeric gate. Backend route modules may exceed it to keep one static
   HTTP resource group together when their handlers remain linear and compose smaller domain
   operations. A long readable query is acceptable; unrelated logic and nested orchestration are not.

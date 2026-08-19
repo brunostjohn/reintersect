@@ -15,46 +15,12 @@ Effect; web applications use Svelte 5 and SvelteKit; Biome formats and lints the
   stage has already been observed.
 - Preserve user changes and avoid editing unrelated dirty files.
 - Prefer the smallest coherent change that solves the requested problem.
-- Use `rg` and `rg --files` for discovery and `apply_patch` for manual edits.
+- Prefer Luna subagents with xhigh reasoning for minor, isolated implementation tasks when agent
+  capacity and disjoint file ownership make parallel work safe.
 - Run narrow validation first, then widen it in proportion to risk.
 - Before starting local applications, stateful services, tunnels, or Playwright, load the
   `dev-stacks` skill and use `pnpm stack`; never invent ports or run an independent Compose setup.
 - Never use `--ignore-scripts` for package-manager installs or related commands.
-
-## Repository map
-
-### Applications
-
-- `apps/backend` — Bun and Effect Platform HTTP server, public handlers, and Zero server mutators.
-- `apps/background-jobs` — BullMQ workers and scheduled jobs.
-- `apps/dashboard` — SvelteKit dashboard and customer settings UI.
-- `apps/connect` — embeddable and integration-facing application.
-- `apps/mcp` — MCP server, tools, resources, prompts, and widgets.
-- `apps/mobile` — Expo and React Native client.
-- `apps/desktop` — Electron desktop client.
-- `apps/landing` — marketing site.
-- `apps/motion-videos` — Remotion video generation.
-
-### Core packages
-
-- `packages/api` — private Effect HTTP contract, wire schemas, middleware tags, and API errors.
-- `packages/jsx` — editor-agnostic document authoring JSX and renderer.
-- `packages/sdk` — public Effect and async clients plus JSX reexports.
-- `packages/sdk-playground` — private runnable playground for both SDK client styles.
-- `packages/zero` — Zero schema, queries, mutators, and shared helpers.
-- `packages/zero-svelte` — Svelte bindings for Zero.
-- `packages/virtual-svelte` — Svelte 5 runes adapter over `@tanstack/virtual-core`.
-- `packages/zero-virtual-list` — the virtualized paginated Zero list component.
-- `packages/database` — Prisma schema, migrations, generated clients, and Zero generation.
-- `packages/effect` — shared Effect services, layers, errors, and test utilities.
-- `packages/tiptap` — internal editor integration; also read its local `AGENTS.md`.
-- `packages/ui`, `packages/ui-react-native` — shared web and native UI.
-- `packages/emails` — React Email templates.
-- `packages/rivetkit-effect`, `packages/rivetkit-svelte` — Rivet integrations.
-- `packages/effect-atom-svelte` — Effect Atom bindings for Svelte.
-- `packages/bun-plugin-sentry` — Bun build plugin for Sentry instrumentation.
-- `packages/frecency`, `packages/facehash`, `packages/drizzle-prisma-generator` — focused utilities.
-- `config` — shared workspace configuration.
 
 ## Skills are authoritative for specialized work
 
@@ -78,22 +44,20 @@ Load the relevant `.agents/skills/<name>/SKILL.md` before acting. Important rout
 | Documentation | `mintlify` |
 | Library builds | `tsdown` |
 | Strict maintainability review | `thermo-nuclear-code-quality-review` |
+| Maintainability gardening and pre-stack cleanup | `bonsai-pruning` |
 | Creating or splitting PRs, dev merges, prod deploys, pushing dev to main | `pr-flow` |
 
 Treat the current code and package manifests as the source of truth when instructions drift.
-Correct stale instructions in the same change when they materially affect future work.
+Report stale instructions; update them only when the task scope includes them.
 
 ## Engineering rules
 
 ### Comments
 
-- NEVER add code comments. Adding any comment requires the user's explicit approval first,
-  every time — there is no standing permission.
-- Code must be self-explanatory: so elegant and clear through naming, types, and structure
-  that it does not need comments. If code seems to need a comment, restructure the code.
-- Non-obvious constraints belong in `docs/` or the relevant skill, never in inline comments.
-- Machine-read directives (`biome-ignore`, `svelte-ignore`, `@ts-expect-error`,
-  `@vitest-environment`) are not prose comments and remain allowed where required.
+- Do not add prose code comments without explicit user approval for that change. Express non-obvious
+  constraints in naming, types, structure, `docs/`, or the relevant skill.
+- Machine directives such as `biome-ignore`, `svelte-ignore`, `@ts-expect-error`, and
+  `@vitest-environment` remain allowed when required.
 
 ### TypeScript and structure
 
@@ -113,22 +77,19 @@ Correct stale instructions in the same change when they materially affect future
   primitives, and utility-composed types.
 - Use `const`. Do not use `let` or `var` outside Svelte state and bindable declarations.
 - Name exported primitive and `Duration` constants in `SCREAMING_SNAKE_CASE`.
-- Prefer immutable transformations. In Effect-heavy code, use `Array`, `HashMap`, `HashSet`,
-  `Order`, `Option`, `Match`, and `pipe` from `effect` instead of mutable accumulation or native
-  chained sorting and mapping.
+- Prefer immutable transformations and Effect collection primitives. Use `Array.ensure` for
+  one-or-many normalization and Schema for untrusted shapes; do not build `typeof` or
+  `Array.isArray` ternaries when a canonical Effect primitive expresses the operation.
 - Put shared and service types in the nearest `types.ts`. A function-specific `Options` type may
   live immediately above a non-service function.
 - Functions with three or more inputs take a named `Options` object.
 - Let TypeScript infer function return types. Add one only when inference fails or a specific
   public boundary requires it; prefer restructuring the implementation over casts that force the
   desired type.
-- Keep production files near 200 lines. More than 250 lines is a decomposition gate unless the
-  file is generated, a test, a backend route module that co-locates one static HTTP resource group,
-  or a Zero mutator module that co-locates one static resource group. HTTP route and Zero mutator
-  resource files may be longer so their operations stay together, but orchestration must remain
-  linear and compose smaller domain operations. A readable long query is acceptable; mixed domain
-  logic, utilities, and deeply nested control flow are not. Split by cohesive responsibility, not
-  arbitrary line ranges.
+- Keep production files near 200 lines. More than 400 lines is a decomposition gate except for
+  generated files, tests, and cohesive static HTTP resource or Zero mutator modules.
+- Split by responsibility, not line count. Readable long queries and cohesive resource operations
+  may stay together; mixed domain logic, utilities, and deeply nested control flow may not.
 - Keep abstractions static and searchable. Avoid generated handler registration and dynamic
   indirection where ordinary declarations express the same behavior.
 - Keep one-use logic at its owning declaration. Do not introduce curry-only decoder aliases,
@@ -142,28 +103,17 @@ Correct stale instructions in the same change when they materially affect future
 
 - Model application logic as Effect. Promise code belongs only at a genuine third-party adapter
   or a customer-facing async wrapper; convert to Effect at that boundary.
-- A zero-argument workflow is an `Effect.gen` value, not a zero-argument `Effect.fn`. Use a named
-  `Effect.fn` for parameterized operations, and do not create factories that merely return
-  `Effect.gen`.
-- Prefer service acquisition in this order: an `Effect.gen` that yields its services first; a
-  parameterized `Effect.fn` that yields its services first; only then, at a proven adapter such as
-  middleware, an `Effect.fn` receiving a service as an argument. Scrutinize service parameters
-  because they usually leak dependency wiring into business APIs.
-- Define every `Effect.Service` option inline in its class declaration, including `effect` or
-  `scoped`, `dependencies`, and `accessors`. Do not pass a detached `make…Service()` Effect into the
-  options object; extract small ordinary helpers while keeping service construction visibly owned
-  by the class.
-- Acquire services first, leave a blank line, then yield operation effects.
+- Acquire services inside the Effect that owns the operation and keep acquisition first. Define
+  `Effect.Service` construction, dependencies, and accessors inline at the class declaration.
 - Use Effect and Effect Platform services for platform IO and ambient capabilities:
   `FileSystem.FileSystem`, `Clock`, `Config`, and the appropriate network or persistence service.
-  Do not bypass them with ambient APIs.
-- Use `Effect.acquireRelease` or another scoped primitive for resources with cleanup.
+  Scope resources with cleanup rather than bypassing these services with ambient APIs.
 - Handle expected failures with `catchTag` or `catchTags`. Avoid broad `catchAll` or `mapError`
   when the error channel contains distinct semantic cases.
 - Use `Option.fromNullable` for nullable database results, then handle absence through Effect's
   tagged failure operators. Do not ask Prisma to manufacture a nullable domain type.
-- Use `Effect.if`, `Match`, and collection combinators instead of nested imperative branching and
-  mutation.
+- Prefer `Effect.if`, `Match`, `Option.match`, and collection combinators over nested ternaries,
+  ad hoc type checks, branching ladders, and mutation.
 - Use `Effect.retry` with a bounded, jittered `Schedule`. Never implement retry loops manually.
   Automatic SDK retries are read-only; create, update, and upload execute once unless an Effect
   caller explicitly composes retry behavior.
@@ -192,12 +142,6 @@ Correct stale instructions in the same change when they materially affect future
   validation.
 - Keep one static `HttpApiBuilder.group` per public resource file. Move shared helpers and types
   into focused modules.
-- Public list cursors are raw final-row database IDs resolved inside the same authorized and sorted
-  collection. Do not sign or wrap them.
-- The MVP public API has no `Idempotency-Key`, replay records, leases, or request fingerprints.
-- Dashboard API-key reads query the existing Better Auth `apikey` table through Zero, not a
-  duplicate projection or parallel HTTP cache. Decode its metadata strictly and copy only the
-  display fields the UI needs.
 
 ### Zero
 
@@ -217,7 +161,6 @@ Correct stale instructions in the same change when they materially affect future
 - Prefer `$derived` for computed state. Reserve `$effect` for external synchronization.
 - In Svelte files, `let` is limited to `$state`, `$bindable`, and values whose reassignment is
   required by those state flows.
-- Use the Svelte inspection and autofix tooling required by `svelte-code-writer`.
 
 ## Compatibility and review
 
@@ -230,42 +173,31 @@ Correct stale instructions in the same change when they materially affect future
   an independent adversarial review. The reviewer must inspect the actual diff for correctness,
   Effect-native alternatives, mutable state, Promise leakage, error semantics, file structure,
   compatibility creep, and missing verification.
-- Resolve material review findings before handoff. Do not use review as a substitute for testing.
+- Calibrate review findings to the product's current stage, traffic, guarantees, and observed failure
+  modes. An MVP still requires reachable-path correctness, authorization, and data integrity, but
+  hypothetical scale hardening is not a blocker. Do not recommend outboxes, workflow engines,
+  distributed coordination, or deep concurrency machinery without evidence that current behavior or
+  an imminent requirement needs those guarantees. Prefer the smallest reliable design for the
+  present system and name the concrete trigger for revisiting deferred hardening.
+- Review-only requests are non-mutating. When implementation is authorized, resolve material
+  findings and validate before handoff; do not use review as a substitute for testing.
 
 ## Documentation maintenance
 
-- Internal documentation lives in `docs/` and is configured by `docs/docs.json`.
-- Update docs in the same change when exports, public entrypoints, architecture, workflows,
-  validation, deployment, or onboarding conventions change.
-- Update the corresponding `docs/packages/` page when package exports or behavior changes.
+- Update internal docs when exports, public entrypoints, architecture, workflows, validation,
+  deployment, or onboarding conventions change. Package changes update the corresponding
+  `docs/packages/` page.
 - Capture non-obvious implementation constraints in docs or the appropriate skill, not only in
   conversation context.
 
 ## Validation
 
-Start with the narrowest relevant command. Use package scripts instead of inventing tool versions.
-
-| Command | Purpose |
-| --- | --- |
-| `pnpm --filter <package> test` | Test one package |
-| `pnpm --filter <package> typecheck` | Fast package typecheck |
-| `pnpm --filter <package> typecheck:ci` | CI TypeScript validation |
-| `pnpm lint:check` | Check Biome lint rules |
-| `pnpm lint:whitespace <files>` | Check blank-line rhythm on touched files (see `whitespace-rhythm`) |
-| `pnpm format:check` | Check formatting |
-| `pnpm test` | Run workspace tests through Turbo |
-| `pnpm typecheck` | Run workspace typechecks through Turbo |
-| `pnpm build` | Build the workspace through Turbo |
-| `pnpm knip` | Find unused code and dependencies |
-| `pnpm e2e` | Run Playwright through the worktree's isolated E2E stack |
+Start with the narrowest relevant package script, then widen validation in proportion to risk. Do
+not invent tool versions or commands when a workspace script owns the workflow.
 
 - Direct package tests, typechecks, builds, and service-free codegen do not require a dev stack.
 - Any validation that opens a local application, Postgres, Redis, Meilisearch, Zero, backend, or
   worker must use `pnpm stack`; run service-backed commands through `pnpm stack exec --`.
-- Local development and Playwright sign in to seeded accounts with OTP `111111`. See
-  `docs/reference/test-accounts.mdx` for the seeded emails; it is the source of truth.
-  These are internal development identifiers, not secrets.
-- Backend tests that require secrets run through the repository's Infisical workflow.
 - Use `@effect/vitest` for Effect tests and compare typed failures through `Exit` or Effect equality.
 - Keep tests next to source unless the package has a stronger established convention.
 - A validation failure does not authorize unrelated changes to user-authored configuration,
@@ -275,20 +207,12 @@ Start with the narrowest relevant command. Use package scripts instead of invent
 
 ## Safety and source control
 
-- Do not expose or log credentials, API keys, tokens, private documents, URLs containing secrets,
-  or binary data.
-- Do not run destructive Git, database, container, or filesystem commands without explicit scope
-  and approval.
-- Leave reusable dev stacks running after validation unless the user requests teardown. Never run
-  direct Compose teardown, stop global Portless, or remove another worktree's processes, aliases,
-  volumes, or lease; use the `dev-stacks` workflow for exact current-worktree ownership.
-- Starting or reusing the current worktree's non-destructive stack does not require separate user
-  approval. Reset, stop, and applied garbage collection retain their explicit scope requirements.
-- Prefer Graphite for stacked branch and PR workflows when it supports the required operation.
-- All PR creation, dev merges, and prod deploys follow the `pr-flow` skill: PRs stay under
-  500 changed source lines (stack larger changes), every dev merge and every prod deploy
-  requires explicit user approval, and prod deploys overwrite `main` with `dev` via
-  `git push origin dev:main --force-with-lease` only after the dev-HEAD deployment gate passes.
+- Do not expose secrets or private data. Destructive Git, database, container, and filesystem
+  operations require explicit scope and approval.
+- Use `dev-stacks` for all stack lifecycle operations. Leave reusable stacks running unless the
+  user requests teardown; reset, stop, and applied garbage collection require exact scope.
+- All PR creation, dev merges, and production deploys follow `pr-flow`; every merge and deploy
+  requires the approval specified there. Prefer Graphite for supported stacked workflows.
 - When the working tree is on `dev`, offer to move to a new worktree with a fresh stack
   branch before changing anything. When it is on `main`, refuse to do any work unless the
   user explicitly overrides — `main` is production and only receives `dev` through the

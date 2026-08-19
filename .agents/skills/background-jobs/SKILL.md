@@ -132,10 +132,12 @@ correlation intact so schema transformations are applied before BullMQ persists 
 - Do not claim queue deduplication makes the underlying side effect exactly once.
 - Keep each BullMQ delivery as an independent trace. Do not put Sentry parent context in job data,
   and preserve `telemetry.omitContext` on every enqueue so requests, retries, and recurring runs do
-  not become one long trace. Construct autorun workers under OpenTelemetry's root context so their
-  asynchronous loops cannot retain the acquisition or layer span. A layer may trace bounded worker
-  acquisition, but never wrap its full lifetime or `Effect.never` in a span. Correlate across the
-  queue with job and mutation identifiers.
+  not become one long trace. Registered jobs may carry only the validated trace ID, span ID, and
+  sampling flag needed for an OpenTelemetry span link from the Effect consumer span to its enqueue
+  span. Construct autorun workers under OpenTelemetry's root context so their asynchronous loops
+  cannot retain the acquisition or layer span. A layer may trace bounded worker acquisition, but
+  never wrap its full lifetime or `Effect.never` in a span. Correlate across the queue with links,
+  job identifiers, and mutation identifiers.
 
 ## Schedule a job on a cron
 

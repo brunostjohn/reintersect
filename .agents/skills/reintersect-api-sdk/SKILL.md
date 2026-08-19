@@ -50,7 +50,7 @@ Effect-first, and independent from storage or editor implementation details.
   bounded, jittered retry schedule.
 - Promise code belongs only at explicit customer or platform adapters. Cancellation and defects
   reject at the Promise facade; modeled failures use `{ data, error }`.
-- Target 200 lines per production file. A file above 250 lines requires decomposition before more
+- Target 200 lines per production file. A file above 400 lines requires decomposition before more
   behavior is added, except `apps/backend/src/routes/` resource modules that co-locate one static
   HTTP handler group. Review those by whether handlers remain linear compositions of smaller domain
   operations; do not split each handler into its own file merely to satisfy the numeric gate.

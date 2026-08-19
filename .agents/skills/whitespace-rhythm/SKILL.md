@@ -1,15 +1,14 @@
 ---
 name: whitespace-rhythm
-description: House blank-line and clustering conventions for TypeScript, Effect, and Svelte code. Blank lines partition function bodies into purpose-groups; related statements pack. Use when writing or reviewing any source file so vertical rhythm matches the human-written corpus, and run scripts/check-whitespace.mjs on touched files before handoff.
+description: House blank-line and clustering conventions for TypeScript, Effect, and Svelte code. Use when writing or reviewing source files so vertical rhythm matches the existing codebase, then run pnpm lint:whitespace on touched files.
 ---
 
 # Whitespace Rhythm
 
 Blank lines are structure, not decoration. The human-written corpus uses them to
 separate phases of a function and to pack related lines into visual units. Match
-these rules exactly; they were measured against the existing codebase, not
-invented. The mechanical subset is enforced by `node scripts/check-whitespace.mjs
-<files...>` (root script: `pnpm lint:whitespace`); the rest is applied in review.
+these rules exactly; they were measured against the existing codebase. The mechanical subset is
+enforced by the repository-root command `pnpm lint:whitespace <files...>`; apply the rest in review.
 
 ## Hard rules (linted)
 
@@ -153,4 +152,4 @@ operation phase separates with one blank.
 - Guards, hooks, and state clusters packed; phases separated (R2/R5/R6).
 - Multi-line declarations separate from control flow; producer–consumer pairs
   may pack (R3).
-- `node scripts/check-whitespace.mjs <touched files>` passes.
+- `pnpm lint:whitespace <touched files>` passes.

@@ -1,9 +1,16 @@
 ---
 name: minimalist-ui
-description: Clean editorial-style interfaces. Warm monochrome palette, typographic contrast, flat bento grids, muted pastels. No gradients, no heavy shadows.
+description: Warm editorial minimalism as an explicit visual modifier. Use only when the user requests this aesthetic or invokes the skill; do not trigger for routine product UI or ordinary styling work.
 ---
 
 # Protocol: Premium Utilitarian Minimalism UI Architect
+
+## Repository boundary
+
+For Reintersect, load `design-taste-frontend`. Existing fonts, Lucide usage, design tokens,
+components, accessibility, Svelte conventions, and product semantics override later bans or fixed
+style prescriptions. Apply this skill as visual direction, not as permission to replace the design
+system or install dependencies.
 
 ## 1. Protocol Overview
 Name: Premium Utilitarian Minimalism & Editorial UI

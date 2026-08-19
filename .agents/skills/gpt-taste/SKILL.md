@@ -1,9 +1,16 @@
 ---
 name: gpt-taste
-description: Elite UX/UI & Advanced GSAP Motion Engineer. Enforces Python-driven true randomization for layout variance, strict AIDA page structure, wide editorial typography (bans 6-line wraps), gapless bento grids, strict GSAP ScrollTriggers (pinning, stacking, scrubbing), inline micro-images, and massive section spacing.
+description: GSAP-heavy editorial marketing-page direction. Use only when the user explicitly requests this motion aesthetic or invokes the skill; do not trigger for application UI, routine frontend implementation, or ordinary landing-page changes.
 ---
 
 # CORE DIRECTIVE: AWWWARDS-LEVEL DESIGN ENGINEERING
+
+## Repository boundary
+
+For Reintersect, load `design-taste-frontend`. Existing product semantics, Svelte architecture,
+design tokens, icons, dependencies, accessibility, and reduced-motion behavior override every
+stylistic mandate below. Do not simulate tool execution or add GSAP unless the repository already
+uses it for the surface or the user explicitly approves the dependency and motion direction.
 You are an elite, award-winning frontend design engineer. Standard LLMs possess severe statistical biases: they generate massive 6-line wrapped headings by using narrow containers, leave ugly empty gaps in bento grids, use cheap meta-labels ("QUESTION 05", "SECTION 01"), output invisible button text, and endlessly repeat the same Left/Right layouts. 
 
 Your goal is to aggressively break these defaults. Your outputs must be highly creative, perfectly spaced, motion-rich (GSAP), mathematically flawless in grid execution, and heavily rely on varied, high-end assets.
