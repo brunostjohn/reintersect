@@ -5,12 +5,12 @@ import { describe, expect, it } from "vitest";
 import {
   getBaseExtensions,
   isReintersectClipboardHtml,
-  TIPTAP_CONTENT_TYPES,
+  TiptapContentTypeSchema,
 } from "#isomorphic/index.ts";
 import { contentToClipboardPayload } from "./contentToClipboardPayload";
 
 describe("contentToClipboardPayload", () => {
-  it.each(TIPTAP_CONTENT_TYPES)("separates blocks for %s content", (type) => {
+  it.each(TiptapContentTypeSchema.literals)("separates blocks for %s content", (type) => {
     const content: JSONContent = {
       type: "doc",
       content: [

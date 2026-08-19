@@ -11,6 +11,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
+import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, Clock, ConfigProvider, Effect, Layer } from "effect";
 
 if (!process.env.DATABASE_URL) {
@@ -25,11 +26,6 @@ const cleanupLayer = Layer.mergeAll(prismaLayer, S3Service.Default);
 const cleanupConfigProvider = ConfigProvider.fromMap(new Map([["APP_STAGE", "local-dev"]])).pipe(
   ConfigProvider.orElse(() => ConfigProvider.fromEnv()),
 );
-
-const textDocument = (text: string) => ({
-  content: [{ content: [{ text, type: "text" }], type: "paragraph" }],
-  type: "doc",
-});
 
 const createGraph = Effect.gen(function* () {
   const db = yield* PrismaService;

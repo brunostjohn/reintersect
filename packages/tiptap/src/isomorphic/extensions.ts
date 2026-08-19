@@ -1,6 +1,7 @@
 import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "./contentTypes";
 import { StarterKit } from "@tiptap/starter-kit";
+import { getDecisionDetailsExtensions } from "./decisionDetails";
 import { Emoji } from "./emoji";
 import { Mention } from "./mention";
 import { File, FilePlaceholder, Image, ImagePlaceholder } from "./nodes";
@@ -53,7 +54,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     return [starterKit, Emoji.configure()];
   }
 
-  return [
+  const richTextExtensions = [
     starterKit,
     File,
     FilePlaceholder,
@@ -62,4 +63,8 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     Mention().baseNodeCreate(),
     Emoji.configure(),
   ];
+
+  return options.type === "decisions"
+    ? [...richTextExtensions, Provenance().baseMarkCreate(), ...getDecisionDetailsExtensions()]
+    : richTextExtensions;
 };

@@ -1,17 +1,100 @@
-import type { JSONContent } from "@tiptap/core";
-import { Schema } from "effect";
+import { getSchema, type JSONContent } from "@tiptap/core";
+import { Node } from "@tiptap/pm/model";
+import { Array, Effect, Either, HashMap, ParseResult, Schema } from "effect";
+import { decodeMentionAttrs } from "#isomorphic/mention/attrs.ts";
 import { getContentStatus, hasNode } from "./contentHelpers";
+import { type TiptapContentType, TiptapContentTypeSchema } from "./contentTypes";
+import { getBaseExtensions } from "./extensions";
 
-export const TiptapContentSchema: Schema.Schema<JSONContent> = Schema.Record({
+const TIPTAP_SCHEMAS = HashMap.fromIterable(
+  Array.map(
+    TiptapContentTypeSchema.literals,
+    (type) => [type, getSchema(getBaseExtensions({ type }))] as const,
+  ),
+);
+
+const attrsIssues = (
+  decoded: Either.Either<unknown, ParseResult.ParseError>,
+  path: ReadonlyArray<PropertyKey>,
+): readonly Schema.FilterIssue[] =>
+  Either.match(decoded, {
+    onLeft: (error) => [{ path, message: ParseResult.TreeFormatter.formatErrorSync(error) }],
+    onRight: () => [],
+  });
+
+const knownMarkIssues = (
+  node: JSONContent,
+  path: ReadonlyArray<PropertyKey>,
+): readonly Schema.FilterIssue[] =>
+  Array.flatMap(node.marks ?? [], (mark, index) =>
+    mark.type === "provenance"
+      ? attrsIssues(decodeProvenanceAttrs(mark.attrs), [...path, "marks", index, "attrs"])
+      : [],
+  );
+
+const knownNodeIssues = (
+  node: JSONContent,
+  path: ReadonlyArray<PropertyKey>,
+): readonly Schema.FilterIssue[] => {
+  const ownIssues =
+    node.type !== "mention" ? [] : attrsIssues(decodeMentionAttrs(node.attrs), [...path, "attrs"]);
+  const childIssues = Array.flatMap(node.content ?? [], (child, index) =>
+    knownNodeIssues(child, [...path, "content", index]),
+  );
+
+  return [...ownIssues, ...knownMarkIssues(node, path), ...childIssues];
+};
+
+const TiptapJsonContentSchema: Schema.Schema<JSONContent> = Schema.Record({
   key: Schema.String,
   value: Schema.Unknown,
+});
+
+const contentStatusIssue = (content: JSONContent) => {
+  const { isEmpty, hasPlaceholder } = getContentStatus(content);
+  if (isEmpty) return "Content is empty";
+  if (hasPlaceholder) return "Content has placeholder nodes";
+  return true;
+};
+
+export const TiptapContentSchema = TiptapJsonContentSchema.pipe(Schema.filter(contentStatusIssue));
+
+const extensionDocumentIssues = (type: TiptapContentType, document: JSONContent) => {
+  const tiptapSchema = HashMap.unsafeGet(TIPTAP_SCHEMAS, type);
+  const parsed = Either.try(() => {
+    const node = Node.fromJSON(tiptapSchema, document);
+
+    node.check();
+    return node;
+  });
+
+  return Either.match(parsed, {
+    onLeft: (error): readonly Schema.FilterIssue[] => [{ path: [], message: String(error) }],
+    onRight: (node) => [
+      ...(node.type === tiptapSchema.topNodeType
+        ? []
+        : [{ path: [], message: `Expected ${tiptapSchema.topNodeType.name} root node` }]),
+      ...knownNodeIssues(document, []),
+    ],
+  });
+};
+
+export const TiptapDocumentValidationSchema = Schema.Struct({
+  type: TiptapContentTypeSchema,
+  document: TiptapJsonContentSchema,
 }).pipe(
-  Schema.filter((content) => {
-    const { isEmpty, hasPlaceholder } = getContentStatus(content as JSONContent);
-    if (isEmpty) return "Content is empty";
-    if (hasPlaceholder) return "Content has placeholder nodes";
-    return true;
+  Schema.filter(({ type, document }) => {
+    const issues = extensionDocumentIssues(type, document);
+
+    return issues.length === 0 ? undefined : issues;
   }),
+  Schema.filter(({ document }) => contentStatusIssue(document)),
+);
+
+export const validateTiptapDocument = Effect.fn("tiptap.validateDocument")((input: unknown) =>
+  Schema.decodeUnknown(TiptapDocumentValidationSchema)(input).pipe(
+    Effect.map(({ document }) => document),
+  ),
 );
 
 export const TiptapTitleSchema: Schema.Schema<JSONContent> = TiptapContentSchema.pipe(

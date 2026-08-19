@@ -179,6 +179,7 @@ catalog:
   '@tiptap/extension-bubble-menu': 3.23.1
   '@tiptap/extension-code-block-lowlight': 3.23.1
   '@tiptap/extension-collaboration': 3.23.1
+  '@tiptap/extension-details': 3.23.1
   '@tiptap/extension-emoji': 3.23.1
   '@tiptap/extension-image': 3.23.1
   '@tiptap/extension-link': 3.23.1

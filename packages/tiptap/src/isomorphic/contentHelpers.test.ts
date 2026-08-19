@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
+import { documentNode, textParagraphNode } from "./contentBuilders";
 import {
   getContentStatus,
   getMentionedPersonIds,
@@ -7,12 +8,6 @@ import {
   hasPlaceholderNode,
   trimJsonContent,
 } from "./contentHelpers";
-
-const doc = (content: JSONContent[] = []): JSONContent => ({ content, type: "doc" });
-const paragraph = (text: string): JSONContent => ({
-  content: [{ text, type: "text" }],
-  type: "paragraph",
-});
 
 describe("contentHelpers", () => {
   it("extracts unique person mentions across nested content documents", () => {
@@ -45,24 +40,28 @@ describe("contentHelpers", () => {
     it("returns false for missing or empty content", () => {
       expect(hasInteractiveNode(undefined)).toBe(false);
       expect(hasInteractiveNode(null)).toBe(false);
-      expect(hasInteractiveNode(doc())).toBe(false);
+      expect(hasInteractiveNode(documentNode())).toBe(false);
     });
 
     it("finds interactive nodes nested inside content", () => {
-      expect(hasInteractiveNode(doc([{ content: [{ type: "image" }], type: "paragraph" }]))).toBe(
-        true,
-      );
       expect(
-        hasInteractiveNode(doc([{ content: [{ type: "codeBlock" }], type: "blockquote" }])),
+        hasInteractiveNode(documentNode([{ content: [{ type: "image" }], type: "paragraph" }])),
       ).toBe(true);
-      expect(hasInteractiveNode(doc([{ content: [{ type: "file" }], type: "paragraph" }]))).toBe(
-        true,
-      );
+      expect(
+        hasInteractiveNode(
+          documentNode([{ content: [{ type: "codeBlock" }], type: "blockquote" }]),
+        ),
+      ).toBe(true);
+      expect(
+        hasInteractiveNode(documentNode([{ content: [{ type: "file" }], type: "paragraph" }])),
+      ).toBe(true);
     });
 
     it("does not treat placeholders as interactive nodes", () => {
       expect(
-        hasInteractiveNode(doc([{ type: "imagePlaceholder" }, { type: "filePlaceholder" }])),
+        hasInteractiveNode(
+          documentNode([{ type: "imagePlaceholder" }, { type: "filePlaceholder" }]),
+        ),
       ).toBe(false);
     });
   });
@@ -70,17 +69,21 @@ describe("contentHelpers", () => {
   describe("hasPlaceholderNode", () => {
     it("finds placeholders nested inside content", () => {
       expect(
-        hasPlaceholderNode(doc([{ content: [{ type: "imagePlaceholder" }], type: "paragraph" }])),
+        hasPlaceholderNode(
+          documentNode([{ content: [{ type: "imagePlaceholder" }], type: "paragraph" }]),
+        ),
       ).toBe(true);
       expect(
-        hasPlaceholderNode(doc([{ content: [{ type: "filePlaceholder" }], type: "paragraph" }])),
+        hasPlaceholderNode(
+          documentNode([{ content: [{ type: "filePlaceholder" }], type: "paragraph" }]),
+        ),
       ).toBe(true);
     });
   });
 
   describe("getContentStatus", () => {
     it("marks empty content as not ready", () => {
-      expect(getContentStatus(doc())).toStrictEqual({
+      expect(getContentStatus(documentNode())).toStrictEqual({
         hasInteractive: false,
         hasPlaceholder: false,
         isEmpty: true,
@@ -89,7 +92,7 @@ describe("contentHelpers", () => {
     });
 
     it("marks placeholder content as not ready", () => {
-      expect(getContentStatus(doc([{ type: "imagePlaceholder" }]))).toStrictEqual({
+      expect(getContentStatus(documentNode([{ type: "imagePlaceholder" }]))).toStrictEqual({
         hasInteractive: false,
         hasPlaceholder: true,
         isEmpty: false,
@@ -98,7 +101,7 @@ describe("contentHelpers", () => {
     });
 
     it("marks interactive non-placeholder content as ready", () => {
-      expect(getContentStatus(doc([{ type: "image" }]))).toStrictEqual({
+      expect(getContentStatus(documentNode([{ type: "image" }]))).toStrictEqual({
         hasInteractive: true,
         hasPlaceholder: false,
         isEmpty: false,
@@ -111,19 +114,31 @@ describe("contentHelpers", () => {
     it("removes leading and trailing empty paragraphs", () => {
       expect(
         trimJsonContent(
-          doc([
-            paragraph("   "),
-            paragraph("  Keep me  "),
+          documentNode([
+            textParagraphNode("   "),
+            textParagraphNode("  Keep me  "),
             { content: [{ type: "hardBreak" }], type: "paragraph" },
           ]),
         ),
-      ).toStrictEqual(doc([paragraph("Keep me")]));
+      ).toStrictEqual(documentNode([textParagraphNode("Keep me")]));
     });
 
     it("preserves non-empty interior blocks", () => {
       expect(
-        trimJsonContent(doc([paragraph(" First "), paragraph("   "), paragraph(" Last ")])),
-      ).toStrictEqual(doc([paragraph("First "), paragraph("   "), paragraph(" Last")]));
+        trimJsonContent(
+          documentNode([
+            textParagraphNode(" First "),
+            textParagraphNode("   "),
+            textParagraphNode(" Last "),
+          ]),
+        ),
+      ).toStrictEqual(
+        documentNode([
+          textParagraphNode("First "),
+          textParagraphNode("   "),
+          textParagraphNode(" Last"),
+        ]),
+      );
     });
 
     it("keeps the space after marked text when trimming the last block", () => {
@@ -135,7 +150,7 @@ describe("contentHelpers", () => {
 
       expect(
         trimJsonContent(
-          doc([
+          documentNode([
             {
               content: [
                 { text: "tweaking the ", type: "text" },
@@ -147,7 +162,7 @@ describe("contentHelpers", () => {
           ]),
         ),
       ).toStrictEqual(
-        doc([
+        documentNode([
           {
             content: [
               { text: "tweaking the ", type: "text" },
@@ -161,11 +176,16 @@ describe("contentHelpers", () => {
     });
 
     it("does not mutate the input content", () => {
-      const input = doc([paragraph("  Keep me  "), paragraph("  Trailing  ")]);
+      const input = documentNode([
+        textParagraphNode("  Keep me  "),
+        textParagraphNode("  Trailing  "),
+      ]);
 
       trimJsonContent(input);
 
-      expect(input).toStrictEqual(doc([paragraph("  Keep me  "), paragraph("  Trailing  ")]));
+      expect(input).toStrictEqual(
+        documentNode([textParagraphNode("  Keep me  "), textParagraphNode("  Trailing  ")]),
+      );
     });
   });
 });

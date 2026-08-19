@@ -1,5 +1,5 @@
-import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
+import { documentNode, textParagraphNode } from "#isomorphic/contentBuilders.ts";
 import {
   DESKTOP_REGIME,
   estimateBlockHeight,
@@ -7,17 +7,12 @@ import {
   takeBlocksWithinHeight,
 } from "#isomorphic/contentHeight.ts";
 
-const paragraph = (text: string): JSONContent => ({
-  content: [{ text, type: "text" }],
-  type: "paragraph",
-});
-
-const doc = (content: JSONContent[]): JSONContent => ({ content, type: "doc" });
-
 describe("estimateBlockHeight", () => {
   it("grows a paragraph by whole lines as text exceeds the column width", () => {
-    const oneLine = estimateBlockHeight(paragraph("short"), DESKTOP_REGIME, { first: true });
-    const twoLines = estimateBlockHeight(paragraph("x".repeat(200)), DESKTOP_REGIME, {
+    const oneLine = estimateBlockHeight(textParagraphNode("short"), DESKTOP_REGIME, {
+      first: true,
+    });
+    const twoLines = estimateBlockHeight(textParagraphNode("x".repeat(200)), DESKTOP_REGIME, {
       first: true,
     });
 
@@ -26,7 +21,7 @@ describe("estimateBlockHeight", () => {
   });
 
   it("wraps sooner on a phone than on desktop for the same text", () => {
-    const text = paragraph("x".repeat(200));
+    const text = textParagraphNode("x".repeat(200));
 
     expect(estimateBlockHeight(text, PHONE_REGIME, { first: true })).toBeGreaterThan(
       estimateBlockHeight(text, DESKTOP_REGIME, { first: true }),
@@ -34,8 +29,8 @@ describe("estimateBlockHeight", () => {
   });
 
   it("omits the leading gap only for the first block", () => {
-    const first = estimateBlockHeight(paragraph("hi"), DESKTOP_REGIME, { first: true });
-    const later = estimateBlockHeight(paragraph("hi"), DESKTOP_REGIME);
+    const first = estimateBlockHeight(textParagraphNode("hi"), DESKTOP_REGIME, { first: true });
+    const later = estimateBlockHeight(textParagraphNode("hi"), DESKTOP_REGIME);
 
     expect(later - first).toBe(12);
   });
@@ -85,11 +80,11 @@ describe("estimateBlockHeight", () => {
 
 describe("takeBlocksWithinHeight", () => {
   it("keeps the block that crosses the budget and drops the rest", () => {
-    const content = doc([
-      paragraph("one"),
-      paragraph("two"),
-      paragraph("three"),
-      paragraph("four"),
+    const content = documentNode([
+      textParagraphNode("one"),
+      textParagraphNode("two"),
+      textParagraphNode("three"),
+      textParagraphNode("four"),
     ]);
 
     const trimmed = takeBlocksWithinHeight(content, 60, DESKTOP_REGIME);
@@ -99,24 +94,24 @@ describe("takeBlocksWithinHeight", () => {
   });
 
   it("returns the original document when everything fits", () => {
-    const content = doc([paragraph("one")]);
+    const content = documentNode([textParagraphNode("one")]);
 
     expect(takeBlocksWithinHeight(content, 5000, DESKTOP_REGIME)).toBe(content);
   });
 
   it("overshoots the budget whenever it drops a block, so the clip is never short", () => {
     const documents = [
-      doc([
+      documentNode([
         { content: [{ text: "x".repeat(700), type: "text" }], type: "paragraph" },
         { attrs: { height: 675, width: 1200 }, type: "image" },
-        paragraph("after"),
+        textParagraphNode("after"),
       ]),
-      doc([
+      documentNode([
         { attrs: { level: 1 }, content: [{ text: "title", type: "text" }], type: "heading" },
-        paragraph("x".repeat(250)),
-        paragraph("x".repeat(250)),
+        textParagraphNode("x".repeat(250)),
+        textParagraphNode("x".repeat(250)),
       ]),
-      doc(Array.from({ length: 8 }, () => paragraph("x".repeat(90)))),
+      documentNode(Array.from({ length: 8 }, () => textParagraphNode("x".repeat(90)))),
     ];
 
     for (const content of documents) {
@@ -134,8 +129,8 @@ describe("takeBlocksWithinHeight", () => {
   });
 
   it("still admits a crossing block when the well would look unfinished", () => {
-    const content = doc([
-      paragraph("short"),
+    const content = documentNode([
+      textParagraphNode("short"),
       { attrs: { height: 675, width: 1200 }, type: "image" },
     ]);
 
@@ -145,9 +140,9 @@ describe("takeBlocksWithinHeight", () => {
   });
 
   it("keeps at least one block even when it alone blows the budget", () => {
-    const content = doc([
+    const content = documentNode([
       { content: [{ text: "a\n".repeat(200), type: "text" }], type: "codeBlock" },
-      paragraph("after"),
+      textParagraphNode("after"),
     ]);
 
     const trimmed = takeBlocksWithinHeight(content, 10, DESKTOP_REGIME);
@@ -156,7 +151,9 @@ describe("takeBlocksWithinHeight", () => {
   });
 
   it("trims more aggressively on a phone than on desktop", () => {
-    const content = doc(Array.from({ length: 12 }, () => paragraph("x".repeat(120))));
+    const content = documentNode(
+      Array.from({ length: 12 }, () => textParagraphNode("x".repeat(120))),
+    );
 
     const phone = takeBlocksWithinHeight(content, 150, PHONE_REGIME)?.content?.length ?? 0;
     const desktop = takeBlocksWithinHeight(content, 150, DESKTOP_REGIME)?.content?.length ?? 0;
@@ -166,6 +163,6 @@ describe("takeBlocksWithinHeight", () => {
 
   it("passes through empty or missing content untouched", () => {
     expect(takeBlocksWithinHeight(null, 150)).toBeNull();
-    expect(takeBlocksWithinHeight(doc([]), 150)?.content).toHaveLength(0);
+    expect(takeBlocksWithinHeight(documentNode([]), 150)?.content).toHaveLength(0);
   });
 });

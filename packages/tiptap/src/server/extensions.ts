@@ -2,7 +2,7 @@ import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "#isomorphic/index.ts";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
-import { Emoji } from "#isomorphic/index.ts";
+import { Emoji, getDecisionDetailsExtensions, Provenance } from "#isomorphic/index.ts";
 import { Mention } from "./mention";
 
 export interface ServerExtensionOptions {
@@ -89,12 +89,18 @@ const getStarterKit = ({ type }: ServerExtensionOptions) =>
     code: type === "title" ? false : undefined,
   });
 
-export const getServerExtensions = (options: ServerExtensionOptions): Extensions => [
-  getStarterKit(options),
-  Emoji.configure(),
-  Mention,
-  File,
-  Image,
-  PlaceholderNode("filePlaceholder"),
-  PlaceholderNode("imagePlaceholder"),
-];
+export const getServerExtensions = (options: ServerExtensionOptions): Extensions => {
+  const extensions = [
+    getStarterKit(options),
+    Emoji.configure(),
+    Mention,
+    File,
+    Image,
+    PlaceholderNode("filePlaceholder"),
+    PlaceholderNode("imagePlaceholder"),
+  ];
+
+  return options.type === "decisions"
+    ? [...extensions, Provenance().baseMarkCreate(), ...getDecisionDetailsExtensions()]
+    : extensions;
+};

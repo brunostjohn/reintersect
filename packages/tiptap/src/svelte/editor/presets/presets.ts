@@ -2,6 +2,7 @@ import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "#isomorphic/index.ts";
 import type { Contexts } from "#lib/svelte/index.ts";
 import { getCommentsPreset } from "./comments";
+import { getDecisionsPreset } from "./decisions";
 import { getMessagesPreset } from "./messages";
 import { getPostsPreset } from "./posts";
 import { getTitlePreset } from "./title";
@@ -30,6 +31,7 @@ export const READ_ONLY_RICH_TEXT_CONFIG: PresetConfig = { autofocus: false };
 export const READ_ONLY_COMPACT_CONFIG: PresetConfig = { compactProse: true };
 
 const presetCallbacks = {
+  decisions: getDecisionsPreset,
   messages: getMessagesPreset,
   posts: getPostsPreset,
   comments: getCommentsPreset,

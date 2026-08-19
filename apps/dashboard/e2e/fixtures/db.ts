@@ -11,6 +11,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { RedisClientService } from "@reintersect/effect/services";
+import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Cause, Duration, Effect, Layer, ManagedRuntime, Option, Schedule } from "effect";
 import { shortId } from "$e2e/fixtures/shortId";
 import { loginAs } from "$e2e/fixtures/users";
@@ -399,11 +400,6 @@ interface CreatePostOptions {
   content?: string;
   title?: string;
 }
-
-const textDocument = (text: string) => ({
-  content: [{ content: [{ text, type: "text" }], type: "paragraph" }],
-  type: "doc",
-});
 
 export const createPost = async ({
   authorMemberId,
