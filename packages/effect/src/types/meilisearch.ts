@@ -51,6 +51,9 @@ export interface PostsIndexDocument {
   summaryWithoutMarkdown: string;
   betterTitle: string;
   createdAt: number;
+  decisionTitle?: string;
+  decisionDocumentText?: string;
+  decidedAt?: number;
 }
 
 export interface CommentsIndexDocument {

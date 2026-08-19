@@ -43,7 +43,9 @@ with an `APP_STAGE` other than `local-dev`; managed staging and production insta
 foreign keys provisioned outside the script because they do not accept the experimental-features
 API call. The setup scripts live in `apps/backend/scripts/meiliCreateAndConfigureIndices.ts` and
 `apps/backend/scripts/meiliCreateEmbedders.ts`; both consume the shared registry instead of
-declaring settings independently. The local and test containers use Meilisearch 1.45 because
+declaring settings independently. The migration then populates all five indexes, including current
+decisions and the decision fields on post documents, through the canonical document builders and
+waits for every indexing task before it exits. The local and test containers use Meilisearch 1.45 because
 foreign-key hydration requires Meilisearch 1.39 or newer.
 
 Meilisearch data directories are version-specific. Before moving a persisted instance from 1.16 to 1.45, create/import a dump or start with an empty Meilisearch volume and run `meili:setup`; do not mount the old 1.16 database directly into the new container.
@@ -65,11 +67,13 @@ Non-local dashboard post searches use the `posts-openai` embedder with a `0.5` s
 | `SyncCircleToMeilisearch` | Upserts one circle, or removes the circle and its descendants after deletion. |
 | `SyncCommentToMeilisearch` | Upserts the current comment projection or deletes the document when the row is gone. |
 | `SyncPostToMeilisearch` | Upserts one post, or removes the post and its comments after deletion. |
+| `SyncPostDecisionToMeilisearch` | Upserts the current decision for a post and removes superseded decision documents for that post. |
 | `SyncUserMembersToMeilisearch` | Reconciles the user's membership documents. |
 | `ReindexCirclesInMeilisearch` | Rebuilds the circles index and deletes orphaned documents. |
 | `ReindexCommentsInMeilisearch` | Rebuilds the comments index and deletes orphaned documents. |
 | `ReindexMembersInMeilisearch` | Rebuilds the members index and deletes orphaned documents. |
 | `ReindexPostsInMeilisearch` | Rebuilds the posts index and deletes orphaned documents. |
+| `ReindexDecisionsInMeilisearch` | Rebuilds the decisions index and deletes orphaned documents. |
 
 The definitions and reusable database-to-document extraction functions live under `apps/background-jobs/src/jobs/meilisearch`. Producers call the helpers in `apps/backend/src/meilisearchSync.ts` after durable changes. The helpers debounce repeated work for the same entity for one second and give BullMQ three attempts with exponential backoff. Each entity queue runs one sync at a time. Queue publication is best effort and logs failures because the durable mutation cannot be rolled back after commit.
 

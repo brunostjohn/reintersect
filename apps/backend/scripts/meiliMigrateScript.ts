@@ -1,10 +1,16 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaPg } from "@prisma/adapter-pg";
+import {
+  buildDecisionDocument,
+  buildPostDocument,
+  CURRENT_FOR_POST,
+  DECISION_SEARCH_SELECT,
+  POST_SEARCH_INCLUDE,
+} from "@reintersect/background-jobs/meilisearchDocuments";
 import { PrismaClient } from "@reintersect/database";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect } from "effect";
 import { Meilisearch } from "meilisearch";
-import removeMarkdown from "remove-markdown";
 import { waitForMeilisearchTasks } from "./meiliTasks";
 
 interface GetFileOptions {
@@ -59,6 +65,7 @@ const membersIndex = meili.index("members");
 const circlesIndex = meili.index("circles");
 const postsIndex = meili.index("posts");
 const commentsIndex = meili.index("comments");
+const decisionsIndex = meili.index("decisions");
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -137,46 +144,13 @@ console.log("Circles added to MeiliSearch");
 
 console.log("Getting all posts");
 const allPosts = await prisma.teamMessageBoardPost.findMany({
-  include: {
-    author: { select: { user: { select: { firstName: true, lastName: true } } } },
-    team: { select: { orgId: true } },
-  },
+  include: POST_SEARCH_INCLUDE,
 });
 console.log(`Found ${allPosts.length} posts`);
 
 console.log("Adding posts to MeiliSearch");
-const postsMapped = allPosts.map(
-  ({
-    id,
-    teamId,
-    title,
-    content,
-    aiGeneratedSummary,
-    aiGeneratedTitle,
-    authorId,
-    author: {
-      user: { firstName: authorFirstName, lastName: authorLastName },
-    },
-    createdAt,
-    team: { orgId },
-  }) => ({
-    id,
-    orgId,
-    teamId,
-    author: authorId,
-    authorName: `${authorFirstName ?? ""} ${authorLastName ?? ""}`.trim(),
-    circle: teamId,
-    title,
-    titleMarkdown: Effect.runSync(convertToMarkdown("title", title as JSONContent)),
-    titleWithoutMarkdown: Effect.runSync(convertToPlainText("title", title as JSONContent)),
-    content: content as JSONContent,
-    contentMarkdown: Effect.runSync(convertToMarkdown("posts", content as JSONContent)),
-    contentWithoutMarkdown: Effect.runSync(convertToPlainText("posts", content as JSONContent)),
-    summary: aiGeneratedSummary ?? "",
-    summaryWithoutMarkdown: removeMarkdown(aiGeneratedSummary ?? ""),
-    betterTitle: aiGeneratedTitle ?? "",
-    createdAt: Math.floor(new Date(createdAt).getTime() / 1000),
-  }),
+const postsMapped = await Promise.all(
+  allPosts.map((post) => Effect.runPromise(buildPostDocument(post))),
 );
 indexingTaskUids.push(
   ...(await addDocumentsInBatches(postsMapped, (batch) =>
@@ -184,6 +158,22 @@ indexingTaskUids.push(
   )),
 );
 console.log("Posts added to MeiliSearch");
+
+console.log("Getting all current decisions");
+const allDecisions = await prisma.teamMessageBoardPostDecision.findMany({
+  select: DECISION_SEARCH_SELECT,
+  where: CURRENT_FOR_POST,
+});
+console.log(`Found ${allDecisions.length} current decisions`);
+
+console.log("Adding decisions to MeiliSearch");
+const decisionsMapped = allDecisions.map(buildDecisionDocument);
+indexingTaskUids.push(
+  ...(await addDocumentsInBatches(decisionsMapped, (batch) =>
+    decisionsIndex.addDocuments(batch, { primaryKey: "id" }),
+  )),
+);
+console.log("Decisions added to MeiliSearch");
 
 console.log("Getting all comments");
 const allComments = await prisma.teamMessageBoardPostComment.findMany({

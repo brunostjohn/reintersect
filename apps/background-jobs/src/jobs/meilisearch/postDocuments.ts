@@ -4,27 +4,51 @@ import { PrismaService } from "@reintersect/database";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Either, Option } from "effect";
 import removeMarkdown from "remove-markdown";
+import { decisionDocumentText } from "#decisions/decisionText";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
-const POST_SEARCH_INCLUDE = {
+export const POST_SEARCH_INCLUDE = {
   author: {
     select: {
       user: { select: { firstName: true, lastName: true } },
     },
   },
+  currentDecision: {
+    select: {
+      titleText: true,
+      document: true,
+      createdAt: true,
+    },
+  },
   team: { select: { orgId: true } },
 } as const;
 
-type SearchPost = Prisma.TeamMessageBoardPostGetPayload<{
+export type SearchPost = Prisma.TeamMessageBoardPostGetPayload<{
   include: typeof POST_SEARCH_INCLUDE;
 }>;
 
-const buildPostDocument = Effect.fn("meilisearch.buildPostDocument")(function* (post: SearchPost) {
+const decisionDocumentFields = Effect.fn("meilisearch.decisionPostFields")(function* (
+  decision: SearchPost["currentDecision"],
+) {
+  if (decision === null) return {};
+
+  return {
+    decisionTitle: decision.titleText,
+    decisionDocumentText: yield* decisionDocumentText(decision.document as JSONContent),
+    decidedAt: Math.floor(decision.createdAt.getTime() / 1000),
+  };
+});
+
+export const buildPostDocument = Effect.fn("meilisearch.buildPostDocument")(function* (
+  post: SearchPost,
+) {
   const title = post.title as JSONContent;
   const content = post.content as JSONContent;
   const summary = post.aiGeneratedSummary ?? "";
+  const decisionFields = yield* decisionDocumentFields(post.currentDecision);
 
   return {
+    ...decisionFields,
     id: post.id,
     orgId: post.team.orgId,
     teamId: post.teamId,

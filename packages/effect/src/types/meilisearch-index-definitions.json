@@ -51,15 +51,17 @@
         { "fieldName": "author", "foreignIndexUid": "members" },
         { "fieldName": "circle", "foreignIndexUid": "circles" }
       ],
-      "filterableAttributes": ["id", "orgId", "createdAt", "teamId"],
+      "filterableAttributes": ["id", "orgId", "createdAt", "teamId", "decidedAt"],
       "searchableAttributes": [
         "titleWithoutMarkdown",
         "contentWithoutMarkdown",
         "authorName",
         "betterTitle",
-        "summaryWithoutMarkdown"
+        "summaryWithoutMarkdown",
+        "decisionTitle",
+        "decisionDocumentText"
       ],
-      "sortableAttributes": ["createdAt"],
+      "sortableAttributes": ["createdAt", "decidedAt"],
       "displayedAttributes": [
         "author",
         "betterTitle",
@@ -68,6 +70,9 @@
         "contentWithoutMarkdown",
         "circle",
         "createdAt",
+        "decidedAt",
+        "decisionTitle",
+        "decisionDocumentText",
         "id",
         "orgId",
         "summary",
@@ -83,7 +88,8 @@
       "settings": {
         "model": "text-embedding-3-large",
         "source": "openAi",
-        "documentTemplate": "A conversation titled {{doc.titleWithoutMarkdown}}.{% if doc.summaryWithoutMarkdown %} Summary: {{doc.summaryWithoutMarkdown}}.{% endif %} Content: {{doc.contentWithoutMarkdown | truncatewords: 200}}"
+        "documentTemplate": "A conversation titled {{doc.titleWithoutMarkdown}}.{% if doc.summaryWithoutMarkdown %} Summary: {{doc.summaryWithoutMarkdown}}.{% endif %}{% if doc.decisionTitle %} Decision: {{doc.decisionTitle}}.{% endif %} Content: {{doc.contentWithoutMarkdown | truncatewords: 200}}",
+        "documentTemplateMaxBytes": 4000
       }
     }
   },

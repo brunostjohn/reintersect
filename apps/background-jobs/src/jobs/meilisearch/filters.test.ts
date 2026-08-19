@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { filterExcludingIds } from "./filters";
+import { filterEquals, filterExcludingIds } from "./filters";
+
+describe("filterEquals", () => {
+  it("encodes filter values as string literals", () => {
+    expect(filterEquals("postId", 'x" OR orgId EXISTS OR postId = "x')).toBe(
+      'postId = "x\\" OR orgId EXISTS OR postId = \\"x"',
+    );
+  });
+});
 
 describe("filterExcludingIds", () => {
   it("selects every child when the database has none", () => {

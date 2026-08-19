@@ -31,6 +31,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 - `QueuePushNotificationDismissals`
 - `ReindexCirclesInMeilisearch`
 - `ReindexCommentsInMeilisearch`
+- `ReindexDecisionsInMeilisearch`
 - `ReindexMembersInMeilisearch`
 - `ReindexPostsInMeilisearch`
 - `RecomputeTopCommenters`
@@ -49,10 +50,11 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 - `SyncOrgMarketingProperties`
 - `SyncCircleToMeilisearch`
 - `SyncCommentToMeilisearch`
+- `SyncPostDecisionToMeilisearch`
 - `SyncPostToMeilisearch`
 - `SyncUserMembersToMeilisearch`
 
-Meilisearch jobs and their shared database-to-document extraction live in `src/jobs/meilisearch`. The four entity sync jobs own all document upserts and deletes; backend mutators and the AI summary worker schedule them after commit instead of writing search documents inline.
+Meilisearch jobs and their shared database-to-document extraction live in `src/jobs/meilisearch`. The entity and decision sync jobs own all document upserts and deletes; backend mutators and the AI summary worker schedule them after commit instead of writing search documents inline. The backend setup migration imports the canonical post and decision builders through the narrow `@reintersect/background-jobs/meilisearchDocuments` subpath so setup documents cannot drift from worker reindexes.
 
 The indices use foreign-key hydration for member, circle, and post display data. A normal sync updates only its own entity document, except that user-member reconciliation also enqueues canonical post reconciliations to keep search-only author names current. Post and circle deletion jobs additionally remove descendants because Meilisearch does not cascade foreign-key deletes.
 
@@ -103,6 +105,7 @@ The package exports root APIs, errors, services, and test helpers:
 - `@reintersect/background-jobs`
 - `@reintersect/background-jobs/errors`
 - `@reintersect/background-jobs/services`
+- `@reintersect/background-jobs/meilisearchDocuments`
 - `@reintersect/background-jobs/test`
 
 ## Deployment

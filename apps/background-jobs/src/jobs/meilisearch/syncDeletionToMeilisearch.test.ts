@@ -32,6 +32,7 @@ describe("Meilisearch deletion sync", () => {
             content: document,
             aiGeneratedSummary: null,
             aiGeneratedTitle: null,
+            currentDecision: null,
             createdAt: new Date("2026-07-28T00:00:00.000Z"),
             author: { user: { firstName: "Ada", lastName: "Lovelace" } },
             team: { orgId: "org-1" },

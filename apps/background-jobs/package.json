@@ -34,6 +34,10 @@
       "types": "./src/exports/services/index.ts",
       "default": "./src/exports/services/index.ts"
     },
+    "./meilisearchDocuments": {
+      "types": "./src/exports/meilisearchDocuments.ts",
+      "default": "./src/exports/meilisearchDocuments.ts"
+    },
     "./test": {
       "types": "./src/testFixtures/index.ts",
       "default": "./src/testFixtures/index.ts"
