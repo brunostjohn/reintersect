@@ -4,6 +4,30 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { schema } from "#schema";
 
 describe("dashboard Zero schema", () => {
+  it("keeps decision processing metadata out of the client schema", () => {
+    const runColumns = schema.tables.teamMessageBoardPostDecisionRun.columns;
+    const decisionColumns = schema.tables.teamMessageBoardPostDecision.columns;
+    const privateRunFields = [
+      "anchorReplyId",
+      "failureCode",
+      "pipelineVersion",
+      "gatherVersion",
+      "extractionPromptVersion",
+      "extractionModel",
+      "compositionPromptVersion",
+      "compositionModel",
+    ];
+
+    expect(schema.tables).not.toHaveProperty("teamMessageBoardPostDecisionRunPrivate");
+    for (const field of privateRunFields) {
+      expect(runColumns).not.toHaveProperty(field);
+    }
+    expect(runColumns).toHaveProperty("completedAt");
+    expect(decisionColumns).not.toHaveProperty("documentText");
+    expect(decisionColumns).not.toHaveProperty("contextText");
+    expect(decisionColumns).toHaveProperty("summaryText");
+  });
+
   it("synchronizes the Better Auth API-key table directly", () => {
     expect(schema.tables).toHaveProperty("apikey");
     expect(schema.tables.apikey.columns).toHaveProperty("metadata");

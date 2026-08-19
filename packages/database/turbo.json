@@ -5,7 +5,13 @@
     "db:generate": {
       "dependsOn": ["^codegen"],
       "env": ["STACK_DATABASE_URL"],
-      "inputs": ["prisma/*.prisma", "prisma/sql/**/*", "prisma.config.ts"],
+      "inputs": [
+        "prisma/*.prisma",
+        "prisma/sql/**/*",
+        "prisma.config.ts",
+        "package.json",
+        "$TURBO_ROOT$/pnpm-lock.yaml"
+      ],
       "outputs": [
         "generatedClient/**",
         "generatedZero/**",
@@ -26,14 +32,12 @@
       "env": ["DATABASE_URL", "STACK_DATABASE_URL"]
     },
     "codegen": {
-      "outputs": ["dist/**"],
-      "inputs": ["src/**/*", "seed/**/*", "tsdown.config.ts"],
       "dependsOn": ["^codegen", "@reintersect/database#db:generate"]
     },
     "build": {
       "outputs": ["dist/**"],
       "inputs": ["src/**/*", "seed/**/*", "tsdown.config.ts"],
-      "dependsOn": ["^codegen", "@reintersect/database#db:generate"]
+      "dependsOn": ["codegen", "^codegen"]
     }
   }
 }

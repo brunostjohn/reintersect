@@ -30,6 +30,7 @@ const BROWSER_ONLY_BUNDLE = [
 
 export default defineConfig([
   {
+    name: "database/node",
     entry: [
       "src/index.ts",
       "generatedClient/client.ts",
@@ -48,6 +49,7 @@ export default defineConfig([
     dts: { enabled: true, resolver: "tsc", sourcemap: false },
   },
   {
+    name: "database/drizzle",
     entry: ["src/zero/drizzle.ts"],
     clean: false,
     unbundle: true,

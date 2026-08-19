@@ -5,12 +5,13 @@ generator client {
 }
 
 generator zero {
-  provider    = "prisma-zero"
-  camelCase   = true
-  skipBuilder = true
-  skipDeclare = true
-  enumAsUnion = true
-  output      = "../generatedZero"
+  provider      = "prisma-zero"
+  camelCase     = true
+  skipBuilder   = true
+  skipDeclare   = true
+  enumAsUnion   = true
+  output        = "../generatedZero"
+  excludeTables = ["TeamMessageBoardPostDecisionRunPrivate"]
 }
 
 generator effect {
@@ -28,7 +29,6 @@ generator json {
   provider     = "prisma-json-types-generator"
   clientOutput = "../generatedClient"
 }
-
 
 datasource db {
   provider = "postgresql"
