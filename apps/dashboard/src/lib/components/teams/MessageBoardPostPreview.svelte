@@ -170,14 +170,14 @@
           class="mb-2 px-4 text-xl font-semibold tracking-tight sm:px-6 sm:text-2xl"
         />
         <div
-          class={cn("relative max-h-[150px] overflow-hidden", {
+          class={cn("relative mb-6 max-h-[150px] overflow-hidden", {
             "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[100px] after:bg-gradient-to-b after:from-transparent after:to-card after:content-['']":
               tiptapOverflowing,
           })}
           bind:this={contentContainer}
         >
           {#if decision}
-            <div class="pointer-events-none relative mb-6 px-4 sm:px-6">
+            <div class="pointer-events-none relative px-4 sm:px-6">
               <div class="border-l-2 border-brand-600 pl-3.5">
                 <p class="text-base leading-[1.5] text-foreground [text-wrap:pretty]">
                   {decision.titleText}
@@ -197,7 +197,7 @@
               memoKey={`${post.id}:${post.updatedAt}:${isPhone.current}`}
               type="posts"
               config={READ_ONLY_RICH_TEXT_CONFIG}
-              class="pointer-events-none relative mb-6 overflow-hidden px-4 text-base sm:px-6"
+              class="pointer-events-none relative overflow-hidden px-4 text-base sm:px-6"
             />
           {/if}
         </div>
