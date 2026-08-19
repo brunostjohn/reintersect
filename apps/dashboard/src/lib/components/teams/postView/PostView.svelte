@@ -30,6 +30,7 @@
   import DecisionBlock from "$lib/components/teams/postView/DecisionBlock.svelte";
   import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
   import Header from "$lib/components/teams/postView/Header.svelte";
+  import { providePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
@@ -43,12 +44,7 @@
     ZeroVirtualList,
     type ZeroVirtualListController,
   } from "$lib/components/zero";
-  import {
-    usePermalinkHash,
-    usePostPresence,
-    usePostSubscription,
-    useStartPostDecision,
-  } from "$lib/hooks";
+  import { usePermalinkHash, usePostPresence, usePostSubscription } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
@@ -66,6 +62,7 @@
   const permalink = usePermalinkHash(() => "reply");
 
   provideThreadComposerState();
+  const decisions = providePostDecisionState(() => post);
 
   let controller = $state.raw<ZeroVirtualListController<ConversationEvent>>();
 
@@ -114,11 +111,9 @@
   let deleteDialogOpen = $state(false);
   let decideAgainDialogOpen = $state(false);
 
-  const startDecision = useStartPostDecision();
-
   const handleDecideAgain = () => {
     decideAgainDialogOpen = false;
-    void startDecision({ postId: post.id, anchorReplyId: null });
+    void decisions.resolve();
   };
 
   const handleEdit = () => {

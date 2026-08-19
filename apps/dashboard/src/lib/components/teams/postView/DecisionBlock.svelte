@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { DecisionPost } from "./types";
   import DecideAgainDialog from "$lib/components/teams/DecideAgainDialog.svelte";
-  import { useFeatureFlag, useStartPostDecision } from "$lib/hooks";
+  import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import DecisionRunStatus from "./DecisionRunStatus.svelte";
   import PublishedDecision from "./PublishedDecision.svelte";
-  import { useDecisionState } from "./useDecisionState.svelte";
 
   interface Props {
     post: DecisionPost;
@@ -12,20 +11,15 @@
 
   const { post }: Props = $props();
 
-  const startDecision = useStartPostDecision();
-  const decisionState = useDecisionState(() => post);
-  const decisionsFeatureFlag = useFeatureFlag(
-    () => "decisions",
-    () => ({ inDevValue: true, fallbackValue: false }),
-  );
+  const decisions = usePostDecisionState();
   const decision = $derived(post.currentDecision);
-  const isPending = $derived(decisionState.pending);
-  const isFailed = $derived(decisionState.failed);
+  const isPending = $derived(decisions.pending);
+  const isFailed = $derived(decisions.failed);
 
   let openDecideAgainDialog = $state(false);
 
   const handleDecide = () => {
-    void startDecision({ postId: post.id, anchorReplyId: null });
+    void decisions.resolve();
   };
 
   const handleDecideAgain = () => {
@@ -34,7 +28,7 @@
   };
 </script>
 
-{#if decisionsFeatureFlag.flagValue}
+{#if decisions.enabled}
   <DecideAgainDialog bind:open={openDecideAgainDialog} onConfirm={handleDecideAgain} />
 {/if}
 
@@ -44,7 +38,7 @@
     {decision}
     {isPending}
     {isFailed}
-    decisionsEnabled={decisionsFeatureFlag.flagValue}
+    decisionsEnabled={decisions.enabled}
     onRetry={handleDecide}
     onResolveAgain={() => (openDecideAgainDialog = true)}
   />
@@ -53,7 +47,7 @@
     {post}
     {isPending}
     {isFailed}
-    decisionsEnabled={decisionsFeatureFlag.flagValue}
+    decisionsEnabled={decisions.enabled}
     onRetry={handleDecide}
   />
 {/if}

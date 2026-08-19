@@ -7,11 +7,10 @@
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
+  import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import MessageBoardPostReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import ResolveConversationDialog from "$lib/components/teams/postView/ResolveConversationDialog.svelte";
-  import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import { useZero } from "$lib/components/zero";
-  import { useFeatureFlag } from "$lib/hooks";
   import { createNonPropagatingHandler } from "$lib/utils";
 
   interface Props {
@@ -27,11 +26,7 @@
   };
 
   const z = useZero();
-  const decisionState = useDecisionState(() => post);
-  const decisionsFeatureFlag = useFeatureFlag(
-    () => "decisions",
-    () => ({ inDevValue: true, fallbackValue: false }),
-  );
+  const decisions = usePostDecisionState();
 
   let resolveDialogOpen = $state(false);
   const handleDecide = () => {
@@ -92,7 +87,7 @@
       <p>Add a reaction</p>
     </Tooltip.Content>
   </Tooltip.Root>
-  {#if decisionsFeatureFlag.flagValue && !decisionState.decided}
+  {#if decisions.enabled && !decisions.decided}
     <Tooltip.Root delayDuration={700}>
       <Tooltip.Trigger>
         {#snippet child({ props })}
@@ -101,7 +96,7 @@
               onclick: createNonPropagatingHandler(handleDecide),
             })}
             variant="ghost"
-            disabled={decisionState.pending}
+            disabled={decisions.pending}
             class="aspect-square size-10 rounded-full p-0 text-muted-foreground transition-colors hover:text-primary md:size-auto md:p-2"
             aria-label="Resolve this conversation"
           >
@@ -110,12 +105,12 @@
         {/snippet}
       </Tooltip.Trigger>
       <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
-        <p>{decisionState.pending ? "Working on it…" : "Resolve this conversation"}</p>
+        <p>{decisions.pending ? "Working on it…" : "Resolve this conversation"}</p>
       </Tooltip.Content>
     </Tooltip.Root>
   {/if}
 </div>
 
-{#if decisionsFeatureFlag.flagValue}
+{#if decisions.enabled}
   <ResolveConversationDialog bind:open={resolveDialogOpen} postId={post.id} />
 {/if}

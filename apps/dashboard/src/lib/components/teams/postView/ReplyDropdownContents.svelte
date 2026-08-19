@@ -2,6 +2,7 @@
   import type { ConversationEventReply } from "$lib/components/teams/postView/types";
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
+  import Gavel from "@lucide/svelte/icons/gavel";
   import LinkIcon from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
   import ReplyIcon from "@lucide/svelte/icons/reply";
@@ -10,6 +11,7 @@
   import { DropdownContextMenu } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
+  import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
   import { useCommentSubscription } from "$lib/hooks";
   import { getReplyShareData } from "$lib/sharing";
@@ -33,6 +35,7 @@
   }: Props = $props();
 
   const auth = useAuthContext();
+  const decisions = usePostDecisionState();
 
   const isAuthor = $derived(reply.author?.user?.id === auth.userId);
   const canDelete = $derived(isAuthor);
@@ -89,6 +92,16 @@
         teamSlug,
       })}
   />
+  {#if decisions.enabled}
+    <DropdownContextMenu.Item
+      closeOnSelect
+      disabled={decisions.pending}
+      onSelect={() => void decisions.resolveUsingReply(reply.id)}
+    >
+      <Gavel class="mr-2 size-4" />
+      Resolve using this reply
+    </DropdownContextMenu.Item>
+  {/if}
   <DropdownContextMenu.Item closeOnSelect onSelect={handleToggleSubscription}>
     {#if subscription.isSubscribed}
       <BellOff class="mr-2 size-4" />
