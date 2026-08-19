@@ -276,6 +276,7 @@
   "dependencies": {
     "@lucide/svelte": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
+    "@reintersect/decisions": "workspace:*",
     "@reintersect/frecency": "workspace:*",
     "@sentry/svelte": "catalog:",
     "@tanstack/query-core": "catalog:",

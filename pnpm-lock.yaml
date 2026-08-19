@@ -4445,6 +4445,9 @@ importers:
       '@paralleldrive/cuid2':
         specifier: 'catalog:'
         version: 2.2.2
+      '@reintersect/decisions':
+        specifier: workspace:*
+        version: link:../decisions
       '@reintersect/frecency':
         specifier: workspace:*
         version: link:../frecency

@@ -1,29 +1,22 @@
+import type { ProvenanceAttrs, ProvenanceMarks, ProvenanceSource } from "@reintersect/decisions";
 import type { JSONContent } from "@tiptap/core";
+import { ProvenanceAttrsSchema } from "@reintersect/decisions";
 import { Either, Schema } from "effect";
 
-export const PROVENANCE_SOURCE_KINDS = ["post", "reply"] as const;
-
-export const ProvenanceSourceKindSchema = Schema.Literal(...PROVENANCE_SOURCE_KINDS);
-
-export type ProvenanceSourceKind = typeof ProvenanceSourceKindSchema.Type;
-
-/**
- * The kind belongs on each source, not on the mark: one sentence can cite the opening post and a
- * reply together, and they resolve from different tables.
- */
-export const ProvenanceSourceSchema = Schema.Struct({
-  kind: ProvenanceSourceKindSchema,
-  ref: Schema.String.pipe(Schema.nonEmptyString()),
-  quote: Schema.NullOr(Schema.String.pipe(Schema.nonEmptyString())),
-});
-
-export const ProvenanceAttrsSchema = Schema.Struct({
-  sources: Schema.Array(ProvenanceSourceSchema).pipe(Schema.minItems(1)),
-});
-
-export type ProvenanceAttrs = typeof ProvenanceAttrsSchema.Type;
-export type ProvenanceSource = typeof ProvenanceSourceSchema.Type;
-export type ProvenanceMarks = NonNullable<JSONContent["marks"]>;
+export {
+  PROVENANCE_SOURCE_KINDS,
+  type ProvenanceAttrs,
+  ProvenanceAttrsSchema,
+  type ProvenanceMark,
+  ProvenanceMarkSchema,
+  type ProvenanceMarks,
+  ProvenanceMarksSchema,
+  type ProvenanceSource,
+  type ProvenanceSourceKind,
+  ProvenanceSourceKindSchema,
+  ProvenanceSourceSchema,
+  provenanceMarksEquivalence,
+} from "@reintersect/decisions";
 
 export const decodeProvenanceAttrs = Schema.decodeUnknownEither(ProvenanceAttrsSchema, {
   errors: "all",

@@ -162,11 +162,17 @@ const DecisionGoalWireSchema = Schema.extend(
   }),
 );
 
+export const AlternativeDispositionSchema = Schema.Literal("rejected", "superseded", "deferred");
+export const DecisionOptionDispositionSchema = Schema.Literal(
+  "chosen",
+  ...AlternativeDispositionSchema.literals,
+);
+
 const DecisionOptionWireSchema = Schema.extend(
   QuotedStatementBaseWireSchema,
   Schema.Struct({
     id: IdentifierSchema,
-    disposition: Schema.Literal("chosen", "rejected", "superseded", "deferred"),
+    disposition: DecisionOptionDispositionSchema,
     contributors: ChoiceContributorsSchema,
     dispositionReason: Schema.NullOr(ShortTextSchema),
     dispositionSources: Schema.Array(DecisionSourceSchema).pipe(Schema.maxItems(10)),
@@ -362,3 +368,4 @@ export type DecisionCompositionSegment = typeof DecisionCompositionSegmentSchema
 export type DecisionEvidenceRef = typeof DecisionEvidenceRefSchema.Type;
 export type DecisionSource = typeof DecisionSourceSchema.Type;
 export type DecisionEntity = typeof DecisionEntityWireSchema.Type;
+export type AlternativeDisposition = typeof AlternativeDispositionSchema.Type;
