@@ -1,4 +1,4 @@
-import { NotificationSchema, WebPushPayloadSchema } from "@reintersect/effect/schema";
+import { WebPushPayloadSchema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { parse } from "superjson";
 import { assert, describe, expect, it } from "vitest";
@@ -35,12 +35,6 @@ const delivery = { ...notification, organizationId: "organization-id" };
 
 const byteLength = (value: string) => new TextEncoder().encode(value).byteLength;
 
-const LegacyWebPushPayloadSchema = Schema.Struct({
-  type: Schema.Literal("newNotification"),
-  data: NotificationSchema,
-  dismissedNotificationIds: Schema.optional(Schema.Array(Schema.String)),
-});
-
 describe("serializeWebPushPayload", () => {
   it("preserves notifications that already fit", () => {
     const payload = serializeWebPushPayload({
@@ -54,17 +48,6 @@ describe("serializeWebPushPayload", () => {
       data: delivery,
       dismissedNotificationIds: ["dismissed-notification"],
     });
-  });
-
-  it("keeps rollout payloads readable by legacy service workers", () => {
-    const payload = serializeWebPushPayload({
-      dismissedNotificationIds: [],
-      delivery,
-    });
-
-    assert(payload !== undefined);
-    const decoded = Schema.decodeUnknownSync(LegacyWebPushPayloadSchema)(parse(payload));
-    expect(decoded.data.id).toBe(notification.id);
   });
 
   it("truncates Unicode bodies to the plaintext byte limit", () => {

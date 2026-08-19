@@ -37,7 +37,7 @@ export type NotificationEncoded = Schema.Schema.Encoded<typeof NotificationSchem
 
 export const NotificationDeliverySchema = Schema.extend(
   NotificationSchema,
-  Schema.Struct({ organizationId: Schema.optional(Schema.String) }),
+  Schema.Struct({ organizationId: Schema.String }),
 );
 
 export type NotificationDelivery = Schema.Schema.Type<typeof NotificationDeliverySchema>;

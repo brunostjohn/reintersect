@@ -44,6 +44,10 @@ current implementation.
 - Use Effect services and typed failures. Preserve the worker's retry boundary; do not swallow a
   definition failure to make the job appear successful.
 - Keep secrets, endpoints, document bodies, and raw private payloads out of logs and spans.
+- Keep notification fields flat in the published transport envelope and add `organizationId` for
+  workspace routing. Derive it from the recipient member when delivering; do not duplicate it on
+  the persisted notification row. Readers require `organizationId` so every delivery routes to the
+  recipient workspace.
 
 ## Handoff
 

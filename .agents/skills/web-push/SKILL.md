@@ -39,6 +39,8 @@ first affected boundary.
 - Never expose or log subscription endpoints, auth keys, p256dh keys, VAPID secrets, cookies, or
   raw private notification payloads.
 - Serialize the shared envelope once and validate at the worker boundary.
+- Require `organizationId` on delivery decode. Writers keep notification fields flat and add the
+  routing field without duplicating it on the persisted notification row.
 - Every valid user-visible Push displays a notification. Do not send silent cleanup Pushes.
 - Keep durable creation separate from best-effort Push delivery.
 - Suppress Push only through the established member-scoped focused-presence contract.

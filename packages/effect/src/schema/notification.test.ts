@@ -81,7 +81,7 @@ describe("NotificationSchema", () => {
 });
 
 describe("NotificationDeliverySchema", () => {
-  test("adds organization routing without changing the legacy notification shape", () => {
+  test("requires organization routing on a flat notification delivery", () => {
     const decoded = Schema.decodeUnknownSync(NotificationDeliverySchema)({
       organizationId: "organization-id",
       ...notificationBase,
@@ -95,15 +95,14 @@ describe("NotificationDeliverySchema", () => {
     expect(Schema.decodeUnknownSync(NotificationSchema)(decoded).id).toBe("notification-id");
   });
 
-  test("accepts legacy deliveries without organization routing", () => {
-    const decoded = Schema.decodeUnknownSync(NotificationDeliverySchema)({
-      ...notificationBase,
-      deliveredAt: [],
-      createdAt: "2026-06-02T19:34:11.924Z",
-      updatedAt: "2026-06-02T19:34:12.924Z",
-    });
-
-    expect(decoded.organizationId).toBeUndefined();
-    expect(decoded.id).toBe("notification-id");
+  test("rejects deliveries without organization routing", () => {
+    expect(() =>
+      Schema.decodeUnknownSync(NotificationDeliverySchema)({
+        ...notificationBase,
+        deliveredAt: [],
+        createdAt: "2026-06-02T19:34:11.924Z",
+        updatedAt: "2026-06-02T19:34:12.924Z",
+      }),
+    ).toThrow();
   });
 });

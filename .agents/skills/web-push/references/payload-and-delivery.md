@@ -7,6 +7,8 @@ or endpoint failure handling.
 
 - SuperJSON-serialize the complete visible-notification envelope exactly once.
 - Validate the parsed envelope with the current Effect Schema.
+- Require `organizationId` on delivery decode. Writers keep notification fields flat and add the
+  routing field without duplicating it on the persisted notification row.
 - Keep notification fields in the shared delivery shape; do not nest a second serialized `data`
   string.
 - Use the shared browser-notification argument constructor for page and service-worker display.
