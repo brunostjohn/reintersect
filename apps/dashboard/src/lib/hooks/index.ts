@@ -24,6 +24,7 @@ export * from "./usePostPresence.svelte";
 export * from "./usePostSubscription.svelte";
 export * from "./useQueryMultiToggleState.svelte";
 export * from "./useRowInteractive.svelte";
+export * from "./useStartPostDecision.svelte";
 export * from "./useTippy.svelte";
 export * from "./useTitleOverride.svelte";
 export * from "./useTyping.svelte";

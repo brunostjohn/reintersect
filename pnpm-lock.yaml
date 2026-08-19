@@ -2241,6 +2241,9 @@ importers:
       '@reintersect/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@reintersect/decisions':
+        specifier: workspace:*
+        version: link:../../packages/decisions
       '@reintersect/desktop':
         specifier: workspace:*
         version: link:../desktop

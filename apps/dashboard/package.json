@@ -90,6 +90,7 @@
     "@qwik.dev/partytown": "catalog:",
     "@reintersect/backend": "workspace:*",
     "@reintersect/database": "workspace:*",
+    "@reintersect/decisions": "workspace:*",
     "@reintersect/desktop": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/effect-atom-svelte": "workspace:*",
