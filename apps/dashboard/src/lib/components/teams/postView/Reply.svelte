@@ -118,7 +118,7 @@
         {:else}
           <MaybeStaticContent
             content={reply.content as JSONContent}
-            memoKey={`${reply.id}:${reply.editedAt ?? reply.createdAt}`}
+            memoKey={`${reply.id}:${reply.updatedAt}`}
             config={READ_ONLY_RICH_TEXT_CONFIG}
             type="comments"
             class="mb-1 mt-1 px-3 text-base sm:px-4"

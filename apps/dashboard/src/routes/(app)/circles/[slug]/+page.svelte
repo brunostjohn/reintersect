@@ -20,8 +20,7 @@
   import { useNotificationRead, usePermalinkHash, useTitle } from "$lib/hooks";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
 
-  type FeedEventRow = NonNullable<QueryResultType<typeof queries.events.circleFeed>>[number];
-  type FeedEvent = FeedEventRow & { post: NonNullable<FeedEventRow["post"]> };
+  type FeedEvent = NonNullable<QueryResultType<typeof queries.events.circleFeed>>[number];
 
   interface FeedStartRow {
     id: string;
@@ -98,7 +97,11 @@
     class="py-2"
   >
     {#snippet children(item)}
-      <MessageBoardPostPreview post={item.post} teamSlug={data.slug} />
+      {#if item.post}
+        <MessageBoardPostPreview post={item.post} teamSlug={data.slug} />
+      {:else}
+        <PostPreviewSkeleton />
+      {/if}
     {/snippet}
 
     {#snippet listSkeleton()}

@@ -111,7 +111,7 @@
   {:else}
     <MaybeStaticContent
       content={message?.content as JSONContent}
-      memoKey={`${message?.id}:${message?.editedAt ?? message?.createdAt}`}
+      memoKey={`${message?.id}:${message?.updatedAt}`}
       type="messages"
       config={READ_ONLY_COMPACT_CONFIG}
     />

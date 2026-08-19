@@ -95,11 +95,11 @@
     },
   );
 
-  let seenRowCount = $state(0);
+  const seenRows = { current: null as readonly Message[] | null };
   $effect(() => {
-    const rows = controller?.loadedRows ?? [];
-    if (rows.length === seenRowCount) return;
-    seenRowCount = rows.length;
+    const rows = controller?.loadedRows ?? null;
+    if (rows === null || rows === seenRows.current) return;
+    seenRows.current = rows;
     if (rows.length === 0) return;
 
     const lastMessageFromSelf = rows[rows.length - 1]?.toMemberId === id;

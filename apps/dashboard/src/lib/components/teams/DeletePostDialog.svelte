@@ -4,6 +4,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useZero } from "$lib/components/zero";
+  import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
     open?: boolean;
@@ -29,7 +30,11 @@
       }),
     );
 
-    await client;
+    const result = await client;
+    if (result.type === "success") {
+      editDrafts.cancel(postTitleEditKey(postId));
+      editDrafts.cancel(postContentEditKey(postId));
+    }
     open = false;
 
     if (redirectToCircleAfterDelete) {

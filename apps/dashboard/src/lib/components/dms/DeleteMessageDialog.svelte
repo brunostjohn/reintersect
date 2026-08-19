@@ -3,6 +3,7 @@
   import { AlertDialog, buttonVariants } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useZero } from "$lib/components/zero";
+  import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
@@ -26,7 +27,8 @@
       );
 
       try {
-        await client;
+        const result = await client;
+        if (result.type === "success") editDrafts.cancel(messageEditKey(messageId));
       } catch (e) {
         standardErrorHandlerFactory("Failed to delete message")(e);
       }

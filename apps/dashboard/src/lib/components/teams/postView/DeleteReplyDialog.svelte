@@ -2,6 +2,7 @@
   import { AlertDialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useZero } from "$lib/components/zero";
+  import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
     open?: boolean;
@@ -19,7 +20,8 @@
       }),
     );
 
-    await client;
+    const result = await client;
+    if (result.type === "success") editDrafts.cancel(commentEditKey(replyId));
     open = false;
   };
 </script>
