@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
-  import { sortPathDepth, sortPathRootId } from "@reintersect/database/ulid";
+  import { sortPathDepth, sortPathRootId, subtreeRange } from "@reintersect/database/ulid";
   import { cn, Separator } from "@reintersect/ui";
   import Reply from "$lib/components/teams/postView/Reply.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import Subreply from "$lib/components/teams/postView/Subreply.svelte";
   import ThreadFooter from "$lib/components/teams/postView/ThreadFooter.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
+  import { useRowSync } from "$lib/components/zero";
   import { useRowInteractive } from "$lib/hooks";
 
   interface Props {
@@ -18,6 +19,7 @@
   const { event, nextEvent, teamSlug }: Props = $props();
 
   const composer = useThreadComposerState();
+  const rowSync = useRowSync<ConversationEvent>();
 
   let blockElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => blockElement);
@@ -26,8 +28,7 @@
   const isBlockStart = $derived(depth === 0);
   const isBlockEnd = $derived(
     nextEvent === undefined ||
-      (nextEvent !== null &&
-        sortPathRootId(nextEvent.sortPath) !== sortPathRootId(event.sortPath)),
+      (nextEvent !== null && sortPathRootId(nextEvent.sortPath) !== sortPathRootId(event.sortPath)),
   );
 
   const rootReplyId = $derived.by(() => {
@@ -41,6 +42,16 @@
   const handleThreadReplyClick = () => {
     if (rootReplyId === null) return;
     composer.open(rootReplyId);
+  };
+
+  const handleDeleted = () => {
+    if (rowSync === undefined) return;
+
+    const { min, max } = subtreeRange(event.sortPath);
+    const subtreeKeys = rowSync.rows
+      .filter((row) => row.sortPath >= min && row.sortPath <= max)
+      .map((row) => row.replyId ?? row.id);
+    rowSync.remove([event.replyId ?? event.id, ...subtreeKeys]);
   };
 </script>
 
@@ -62,7 +73,7 @@
       data-permalink-ring=""
     >
       {#if depth === 0}
-        <Reply reply={event.reply} {teamSlug} />
+        <Reply reply={event.reply} {teamSlug} onDeleted={handleDeleted} />
       {:else}
         <Separator />
         <Subreply
@@ -70,6 +81,7 @@
           onReplySelect={handleThreadReplyClick}
           openWriteThread={composerOpen}
           {teamSlug}
+          onDeleted={handleDeleted}
         />
       {/if}
 

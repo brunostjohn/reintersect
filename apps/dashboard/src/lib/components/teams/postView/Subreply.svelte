@@ -24,9 +24,16 @@
     onReplySelect?: () => void;
     openWriteThread?: boolean;
     teamSlug: string;
+    onDeleted?: () => void;
   }
 
-  const { reply, onReplySelect = () => {}, openWriteThread = false, teamSlug }: Props = $props();
+  const {
+    reply,
+    onReplySelect = () => {},
+    openWriteThread = false,
+    teamSlug,
+    onDeleted,
+  }: Props = $props();
 
   let rowElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => rowElement);
@@ -55,7 +62,7 @@
 </script>
 
 {#if deleteDialogOpen}
-  <DeleteReplyDialog bind:open={deleteDialogOpen} replyId={reply.id} />
+  <DeleteReplyDialog bind:open={deleteDialogOpen} replyId={reply.id} {onDeleted} />
 {/if}
 
 <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>

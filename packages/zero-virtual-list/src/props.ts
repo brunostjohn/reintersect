@@ -58,8 +58,14 @@ export interface ScrollToIndexOptions {
   align?: ScrollAlign;
 }
 
+export interface RowRefreshOptions {
+  allowInsert?: boolean;
+}
+
 export interface ZeroVirtualListController<TRow> {
   scrollToIndex(index: number, options?: ScrollToIndexOptions): void;
+  remove(keys: readonly RowKey[]): void;
+  refresh(key: RowKey, options?: RowRefreshOptions): void;
   readonly loadedRows: readonly TRow[];
   readonly complete: boolean;
   readonly total: number;
@@ -78,6 +84,7 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   getSingleQuery: GetSingleQuery<TRow>;
   toStartRow: (row: TRow) => TStartRow;
   getRowKey: (row: TRow) => RowKey;
+  compareRows?: (a: TRow, b: TRow) => number;
   listContextParams: unknown;
   listDir?: ListDir;
 

@@ -24,9 +24,10 @@
   interface Props {
     reply: ConversationEventReply;
     teamSlug: string;
+    onDeleted?: () => void;
   }
 
-  const { reply, teamSlug }: Props = $props();
+  const { reply, teamSlug, onDeleted }: Props = $props();
 
   const auth = useAuthContext();
   const composer = useThreadComposerState();
@@ -63,7 +64,7 @@
 
 <div class="flex flex-col" id={`reply-${reply.id}`} bind:this={rowElement}>
   {#if deleteDialogOpen}
-    <DeleteReplyDialog bind:open={deleteDialogOpen} replyId={reply.id} />
+    <DeleteReplyDialog bind:open={deleteDialogOpen} replyId={reply.id} {onDeleted} />
   {/if}
 
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>

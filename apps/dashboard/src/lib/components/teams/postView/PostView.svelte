@@ -116,6 +116,11 @@
     await client;
   };
 
+  const compareEvents = (a: ConversationEvent, b: ConversationEvent) => {
+    if (a.sortPath === b.sortPath) return 0;
+    return a.sortPath < b.sortPath ? -1 : 1;
+  };
+
   const hasRows = $derived((controller?.total ?? 0) > 0);
 
   let painted = $state(false);
@@ -264,6 +269,7 @@
     options: { ttl: "1m" },
   })}
   getRowKey={(row) => row.replyId ?? row.id}
+  compareRows={compareEvents}
   pageSize={CONVERSATION_EVENTS_PAGE_SIZE}
   itemSize={200}
   overscan={replyOverscan}

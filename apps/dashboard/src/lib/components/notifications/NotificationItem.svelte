@@ -34,6 +34,7 @@
 
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { NotificationFilterState } from "$lib/components/notifications/notificationFilters";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Button, ContextMenu, cn, Dropdown, FacehashAvatar, mergeProps } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
@@ -51,9 +52,10 @@
     notification: NonNullable<QueryResultType<typeof queries.notifications.byId>>;
     previousNotification?: NonNullable<QueryResultType<typeof queries.notifications.byId>> | null;
     nextNotification?: NonNullable<QueryResultType<typeof queries.notifications.byId>> | null;
+    onStatusChange?: (next: NotificationFilterState) => void;
   }
 
-  const { notification, previousNotification, nextNotification }: Props = $props();
+  const { notification, previousNotification, nextNotification, onStatusChange }: Props = $props();
 
   let rowElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => rowElement);
@@ -210,7 +212,7 @@
         </Dropdown.Trigger>
         {#if dropdownOpen}
           <Dropdown.Content>
-            <NotificationMenuContents variant="dropdown" {notification} />
+            <NotificationMenuContents variant="dropdown" {notification} {onStatusChange} />
           </Dropdown.Content>
         {/if}
       </Dropdown.Root>
@@ -235,7 +237,7 @@
     </ContextMenu.Trigger>
     {#if contextMenuOpen}
       <ContextMenu.Content class="w-52 bg-opacity-20 backdrop-blur-lg backdrop-saturate-150">
-        <NotificationMenuContents variant="context-menu" {notification} />
+        <NotificationMenuContents variant="context-menu" {notification} {onStatusChange} />
       </ContextMenu.Content>
     {/if}
   </ContextMenu.Root>

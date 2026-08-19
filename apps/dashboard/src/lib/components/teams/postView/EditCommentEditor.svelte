@@ -10,7 +10,7 @@
   import { mutators } from "@reintersect/zero";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
-  import { useZero } from "$lib/components/zero";
+  import { useRowSync, useZero } from "$lib/components/zero";
   import { editDrafts } from "$lib/stores/editDrafts.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
 
@@ -23,6 +23,9 @@
   const { commentId, editKey, class: className }: Props = $props();
 
   const z = useZero();
+  const rowSync = useRowSync();
+
+  rowSync?.refresh(commentId);
 
   // svelte-ignore state_referenced_locally -- this prop selects create-time editor content
   const tiptap = createTiptap({
@@ -53,7 +56,9 @@
       standardErrorHandlerFactory("Failed to edit comment")(e);
       return;
     }
-    server.catch(standardErrorHandlerFactory("Failed to edit comment"));
+    void server
+      .then(() => rowSync?.refresh(commentId))
+      .catch(standardErrorHandlerFactory("Failed to edit comment"));
 
     editDrafts.confirm(editKey);
   };

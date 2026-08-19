@@ -1,27 +1,35 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
+  // import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
+  import type { NotificationFilterState } from "$lib/components/notifications/notificationFilters";
   import Archive from "@lucide/svelte/icons/archive";
   import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
   import BellDot from "@lucide/svelte/icons/bell-dot";
   import BellMinus from "@lucide/svelte/icons/bell-minus";
   import { ContextMenu, Dropdown } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
-  // import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
   import { useZero } from "$lib/components/zero";
   import { closeBrowserNotificationsByIds } from "$lib/pushNotifications";
 
   interface Props {
     variant: "dropdown" | "context-menu";
     notification: NonNullable<QueryResultType<typeof queries.notifications.byId>>;
+    onStatusChange?: (next: NotificationFilterState) => void;
   }
 
   const z = useZero();
 
-  const { variant, notification }: Props = $props();
+  const { variant, notification, onStatusChange }: Props = $props();
 
   const markRead = () => {
     z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }));
     void closeBrowserNotificationsByIds([notification.id]);
+    onStatusChange?.({ id: notification.id, isRead: true, isArchived: notification.isArchived });
+  };
+
+  const markUnread = () => {
+    z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: false }));
+    onStatusChange?.({ id: notification.id, isRead: false, isArchived: notification.isArchived });
   };
 
   const archive = () => {
@@ -32,15 +40,24 @@
       }),
     );
     void closeBrowserNotificationsByIds([notification.id]);
+    onStatusChange?.({ id: notification.id, isRead: notification.isRead, isArchived: true });
+  };
+
+  const unarchive = () => {
+    z.mutate(
+      mutators.notifications.changeArchivedStatus({
+        id: notification.id,
+        isArchived: false,
+      }),
+    );
+    onStatusChange?.({ id: notification.id, isRead: notification.isRead, isArchived: false });
   };
 </script>
 
 {#if notification.isRead && !notification.isArchived && !notification.isSnoozed}
   {@render item(
     variant,
-    () => {
-      z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: false }));
-    },
+    markUnread,
     BellDot,
     "Mark as unread"
   )}
@@ -62,14 +79,7 @@
 {#if notification.isArchived}
   {@render item(
     variant,
-    () => {
-      z.mutate(
-        mutators.notifications.changeArchivedStatus({
-          id: notification.id,
-          isArchived: false,
-        })
-      );
-    },
+    unarchive,
     ArchiveRestore,
     "Unarchive"
   )}

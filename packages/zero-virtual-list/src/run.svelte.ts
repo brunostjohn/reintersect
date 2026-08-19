@@ -70,6 +70,11 @@ export class RowRun<TRow> {
     this.#rows = [...fresh, ...this.#rows];
   }
 
+  insertAt(index: number, row: TRow) {
+    const bounded = Math.max(0, Math.min(index, this.#rows.length));
+    this.#rows = [...this.#rows.slice(0, bounded), row, ...this.#rows.slice(bounded)];
+  }
+
   append(fresh: readonly TRow[]) {
     if (fresh.length === 0) return;
     this.#rows = [...this.#rows, ...fresh];

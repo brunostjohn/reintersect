@@ -3,7 +3,7 @@
   import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { useZero } from "$lib/components/zero";
+  import { useRowSync, useZero } from "$lib/components/zero";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
@@ -21,6 +21,7 @@
   }: Props = $props();
 
   const z = useZero();
+  const rowSync = useRowSync();
 
   const handleDelete = async () => {
     const { client } = z.mutate(
@@ -30,11 +31,11 @@
       }),
     );
 
-    const result = await client;
-    if (result.type === "success") {
-      editDrafts.cancel(postTitleEditKey(postId));
-      editDrafts.cancel(postContentEditKey(postId));
-    }
+    await client;
+
+    editDrafts.cancel(postTitleEditKey(postId));
+    editDrafts.cancel(postContentEditKey(postId));
+    rowSync?.remove([postId]);
     open = false;
 
     if (redirectToCircleAfterDelete) {

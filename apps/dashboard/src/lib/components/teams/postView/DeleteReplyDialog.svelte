@@ -1,17 +1,21 @@
 <script lang="ts">
   import { AlertDialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
-  import { useZero } from "$lib/components/zero";
+  import { useRowSync, useZero } from "$lib/components/zero";
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
     open?: boolean;
     replyId: string;
+    onDeleted?: () => void;
   }
 
-  let { open = $bindable(false), replyId }: Props = $props();
+  let { open = $bindable(false), replyId, onDeleted }: Props = $props();
 
   const z = useZero();
+  const rowSync = useRowSync();
+
+  rowSync?.refresh(replyId);
 
   const handleDelete = async () => {
     const { client } = z.mutate(
@@ -20,8 +24,10 @@
       }),
     );
 
-    const result = await client;
-    if (result.type === "success") editDrafts.cancel(commentEditKey(replyId));
+    await client;
+
+    editDrafts.cancel(commentEditKey(replyId));
+    onDeleted?.();
     open = false;
   };
 </script>

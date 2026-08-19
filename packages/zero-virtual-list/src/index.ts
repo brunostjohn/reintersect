@@ -9,6 +9,7 @@ export type {
   PageQueryOptions,
   QueryOptions,
   QueryResult,
+  RowRefreshOptions,
   ScrollAlign,
   ScrollToIndexOptions,
   SingleQueryOptions,
@@ -35,6 +36,7 @@ export {
   useOverlayPin,
 } from "./overlayPin.svelte";
 export { provideRowRemeasure, type RowRemeasure, useRowRemeasure } from "./rowRemeasure";
+export { provideRowSync, RowSync, type RowSyncApi, useRowSync } from "./rowSync.svelte";
 export { provideRowUpgrades, RowUpgrades, useRowUpgrades } from "./rowUpgrades.svelte";
 export {
   provideRowVisibility,

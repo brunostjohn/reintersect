@@ -13,7 +13,11 @@
   import NotificationItemSkeleton from "$lib/components/notifications/NotificationItemSkeleton.svelte";
   import NotificationsEmptyState from "$lib/components/notifications/NotificationsEmptyState.svelte";
   import NotificationsEmptyStateWithFilters from "$lib/components/notifications/NotificationsEmptyStateWithFilters.svelte";
-  import { ZeroVirtualList } from "$lib/components/zero";
+  import {
+    type NotificationFilterState,
+    notificationMatchesFilters,
+  } from "$lib/components/notifications/notificationFilters";
+  import { ZeroVirtualList, type ZeroVirtualListController } from "$lib/components/zero";
   import { usePermalinkHash } from "$lib/hooks";
   import { usePushNotifications } from "$lib/pushNotifications";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
@@ -41,6 +45,7 @@
   const unreadStore = useQueryState("unread", parseAsBoolean.withDefault(false));
 
   let filtersRef = $state<NotificationFilters>();
+  let controller = $state.raw<ZeroVirtualListController<NotificationRow>>();
 
   const toStartRow = (notification: NotificationRow): NotificationStartRow => ({
     id: notification.id,
@@ -48,6 +53,15 @@
   });
 
   const getRowKey = (notification: NotificationRow) => notification.id;
+
+  const handleStatusChange = (next: NotificationFilterState) => {
+    const matches = notificationMatchesFilters(next, {
+      archived: archivedStore.current,
+      unread: unreadStore.current,
+    });
+    if (matches) controller?.refresh(next.id);
+    else controller?.remove([next.id]);
+  };
 
   const pushNotifications = usePushNotifications();
   const isTabletOrBelow = new IsTabletOrBelow();
@@ -80,6 +94,7 @@
   bind:unread={unreadStore.current}
 />
 <ZeroVirtualList
+  bind:controller
   permalinkID={permalink.id}
   listContextParams={{ archived: archivedStore.current, unread: unreadStore.current }}
   getSingleQuery={({ id }) => ({ query: queries.notifications.byId({ id }), options: { ttl: "1m" } })}
@@ -101,7 +116,12 @@
   itemSize={72}
 >
   {#snippet children(notification, _index, previousNotification, nextNotification)}
-    <NotificationItem {notification} {previousNotification} {nextNotification} />
+    <NotificationItem
+      {notification}
+      {previousNotification}
+      {nextNotification}
+      onStatusChange={handleStatusChange}
+    />
   {/snippet}
 
   {#snippet listSkeleton()}

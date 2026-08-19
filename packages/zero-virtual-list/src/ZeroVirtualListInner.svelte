@@ -1,6 +1,11 @@
 <script lang="ts" generics="TRow, TStartRow">
   import type { Attachment } from "svelte/attachments";
-  import type { OverlayGeometry, ScrollToIndexOptions, ZeroVirtualListProps } from "./props";
+  import type {
+    OverlayGeometry,
+    RowRefreshOptions,
+    ScrollToIndexOptions,
+    ZeroVirtualListProps,
+  } from "./props";
   import type { RowKey } from "./types";
   import {
     measureRow,
@@ -19,6 +24,7 @@
   import { OVERLAY_PIN_VIEW_MARGIN_PX, provideOverlayPin } from "./overlayPin.svelte";
   import { DEFAULT_PAGE_SIZE, Pagers } from "./pagers.svelte";
   import { provideRowRemeasure } from "./rowRemeasure";
+  import { provideRowSync, RowSync } from "./rowSync.svelte";
   import { provideRowUpgrades } from "./rowUpgrades.svelte";
   import { provideRowVisibility, ROW_INTERACTIVE_OVERSCAN } from "./rowVisibility.svelte";
   import { RowRun } from "./run.svelte";
@@ -39,6 +45,7 @@
     getSingleQuery,
     toStartRow,
     getRowKey,
+    compareRows,
     listContextParams,
     listDir,
     pageSize,
@@ -178,7 +185,7 @@
   });
 
   const composerPinHasAuthority = () => {
-    const heldKey = composerAnchor.heldKey;
+    const { heldKey } = composerAnchor;
     const scroller = virtualizer.scrollElement;
     if (heldKey === null || scroller === null) return false;
 
@@ -228,6 +235,27 @@
     const maxOffset = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     if (before > maxOffset) virtualizer.ledger.record(maxOffset);
   };
+
+  const clampedMutate = (mutate: () => void) => {
+    anchoredMutate(mutate);
+
+    const scroller = getScrollElement();
+    if (scroller === null) return;
+
+    const maxOffset = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    if (scroller.scrollTop > maxOffset) virtualizer.ledger.record(maxOffset);
+  };
+  // svelte-ignore state_referenced_locally
+  const rowSync = provideRowSync(
+    new RowSync<TRow>({
+      run,
+      keyOf: getRowKey,
+      getSingleQuery: () => getSingleQuery,
+      compareRows: () => compareRows,
+      targetPending: () => target.pending,
+      clampedMutate,
+    }),
+  );
   // svelte-ignore state_referenced_locally
   const pagers = new Pagers<TRow, TStartRow>({
     run,
@@ -256,6 +284,8 @@
         index,
         options?.align === undefined ? {} : { align: options.align },
       ),
+    remove: (keys: readonly RowKey[]) => rowSync.remove(keys),
+    refresh: (key: RowKey, options?: RowRefreshOptions) => rowSync.refresh(key, options),
     get loadedRows() {
       return run.rows;
     },

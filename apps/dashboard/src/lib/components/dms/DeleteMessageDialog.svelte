@@ -2,7 +2,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { AlertDialog, buttonVariants } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
-  import { useZero } from "$lib/components/zero";
+  import { useRowSync, useZero } from "$lib/components/zero";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
 
@@ -14,6 +14,9 @@
   let { messageId, open = $bindable(false) }: Props = $props();
 
   const z = useZero();
+  const rowSync = useRowSync();
+
+  rowSync?.refresh(messageId);
 
   let isPending = $state(false);
 
@@ -27,11 +30,13 @@
       );
 
       try {
-        const result = await client;
-        if (result.type === "success") editDrafts.cancel(messageEditKey(messageId));
+        await client;
       } catch (e) {
         standardErrorHandlerFactory("Failed to delete message")(e);
       }
+
+      editDrafts.cancel(messageEditKey(messageId));
+      rowSync?.remove([messageId]);
 
       server.catch(standardErrorHandlerFactory("Failed to delete message"));
 

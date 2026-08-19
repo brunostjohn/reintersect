@@ -15,6 +15,7 @@
     useComposerAnchor,
     useOverlayPin,
     useRowRemeasure,
+    useRowSync,
     useZero,
     useZeroQuery,
   } from "$lib/components/zero";
@@ -36,6 +37,7 @@
   const composer = useThreadComposerState();
   const composerAnchor = useComposerAnchor();
   const remeasureRow = useRowRemeasure();
+  const rowSync = useRowSync();
 
   const rootReply = useZeroQuery(
     () => queries.replies.replyPresenceById({ id: rootReplyId, postId, teamId }),
@@ -127,11 +129,12 @@
     sendArmedAt = performance.now();
     const createdAt = Date.now();
     const content = trimJsonContent(tiptap.getJSON());
+    const replyId = createId();
     const { server } = z.mutate(
       mutators.comment.create({
         content,
         postId,
-        id: createId(),
+        id: replyId,
         repliesToId: rootReplyId,
         createdAt,
         eventId: createUlid(createdAt),
@@ -145,6 +148,7 @@
         if (!getDocStatus(tiptap.editor.state.doc).ready) tiptap.setContent(content);
       }
     });
+    rowSync?.refresh(replyId, { allowInsert: true });
 
     typing.stopTyping();
     tiptap.clear();

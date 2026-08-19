@@ -8,7 +8,7 @@
   import { mutators } from "@reintersect/zero";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
-  import { useZero } from "$lib/components/zero";
+  import { useRowSync, useZero } from "$lib/components/zero";
   import { cmdOrCtrl } from "$lib/hooks";
   import { useSendKeyPreferences } from "$lib/preferences";
   import { editDrafts } from "$lib/stores/editDrafts.svelte";
@@ -22,7 +22,10 @@
   const { messageId, editKey }: Props = $props();
 
   const z = useZero();
+  const rowSync = useRowSync();
   const sendKeys = useSendKeyPreferences();
+
+  rowSync?.refresh(messageId);
 
   // svelte-ignore state_referenced_locally -- this prop selects create-time editor content
   const tiptap = createTiptap({
@@ -50,7 +53,9 @@
       standardErrorHandlerFactory("Failed to edit message")(e);
       return;
     }
-    server.catch(standardErrorHandlerFactory("Failed to edit message"));
+    void server
+      .then(() => rowSync?.refresh(messageId))
+      .catch(standardErrorHandlerFactory("Failed to edit message"));
 
     editDrafts.confirm(editKey);
   };
