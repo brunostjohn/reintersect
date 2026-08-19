@@ -112,8 +112,11 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
 
 export const GatherPostDecision = createJob({
   id: "gather-post-decision",
-  payload: Schema.Struct({ decisionRunId: Schema.String }),
-  run: Effect.fn("GatherPostDecisionJob.run")(function* ({ decisionRunId }) {
+  payload: Schema.Struct({
+    decisionRunId: Schema.String,
+    anchorReplyId: Schema.NullOr(Schema.String),
+  }),
+  run: Effect.fn("GatherPostDecisionJob.run")(function* ({ decisionRunId, anchorReplyId }) {
     const scheduler = yield* DecisionPipelineScheduler;
 
     yield* Effect.annotateCurrentSpan({
@@ -121,7 +124,10 @@ export const GatherPostDecision = createJob({
       "decision.stage": "gather",
     });
 
-    const runOption = yield* loadActiveDecisionRun(decisionRunId);
+    const runOption = yield* loadActiveDecisionRun({
+      decisionRunId,
+      initializePrivateData: { anchorReplyId },
+    });
 
     if (Option.isNone(runOption)) return;
 

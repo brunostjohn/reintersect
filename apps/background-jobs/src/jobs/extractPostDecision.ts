@@ -145,7 +145,7 @@ export const ExtractPostDecision = createJob({
       "decision.stage": "extract",
     });
 
-    const runOption = yield* loadActiveDecisionRun(decisionRunId);
+    const runOption = yield* loadActiveDecisionRun({ decisionRunId });
 
     if (Option.isNone(runOption)) return;
 

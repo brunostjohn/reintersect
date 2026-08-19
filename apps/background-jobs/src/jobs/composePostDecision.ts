@@ -24,7 +24,7 @@ export const ComposePostDecision = createJob({
       "decision.stage": "compose",
     });
 
-    const runOption = yield* loadActiveDecisionRun(decisionRunId);
+    const runOption = yield* loadActiveDecisionRun({ decisionRunId });
 
     if (Option.isNone(runOption)) return;
 
@@ -148,7 +148,7 @@ export const ComposePostDecision = createJob({
 
     yield* Effect.annotateCurrentSpan({ "decision.id": published.value.id });
 
-    const deliveryRun = yield* loadActiveDecisionRun(run.id);
+    const deliveryRun = yield* loadActiveDecisionRun({ decisionRunId: run.id });
 
     if (Option.isNone(deliveryRun)) return;
 

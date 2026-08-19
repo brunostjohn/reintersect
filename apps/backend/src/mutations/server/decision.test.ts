@@ -1,0 +1,198 @@
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
+import {
+  ALL_HANDS_LAUNCH_RETRO_POST_ID,
+  AUSTIN_MEMBER_ID,
+  AUSTIN_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_ONLY_MENTION_VISUAL_POST_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import {
+  DecisionAnchorReplyNotFoundError,
+  DecisionPostNotFoundError,
+} from "@reintersect/zero/mutations";
+import { Effect, Exit, Option } from "effect";
+import {
+  createServerTestLayer,
+  MockConfigProvider,
+  runMutator,
+  validParagraphContent,
+} from "#__test__/index";
+import { decisionServerMutators } from "#mutations/server/decision";
+
+const austinCtx = {
+  memberId: AUSTIN_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: AUSTIN_USER_ID,
+};
+
+describe("[zero.server] decision.decide", () => {
+  it.effect(
+    "creates a queued run and schedules its gathering stage",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const decisionRunId = createId();
+
+        const mutatorResult = yield* runMutator(decisionServerMutators.decide, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            decisionRunId,
+            anchorReplyId: null,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const post = yield* db.teamMessageBoardPost
+          .findFirst({ where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(post.latestDecisionRunId).toBe(decisionRunId);
+
+        const privateData = yield* db.teamMessageBoardPostDecisionRunPrivate.findUnique({
+          where: { runId: decisionRunId },
+        });
+
+        expect(privateData).toBeNull();
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const generationJobs = jobs.filter((job) => job.jobId === "gather-post-decision");
+
+        expect(generationJobs).toHaveLength(1);
+        expect(generationJobs[0]?.payload).toEqual({ decisionRunId, anchorReplyId: null });
+        expect(generationJobs[0]?.idempotencyKey).toBe(`${decisionRunId}-gather`);
+        expect(generationJobs[0]?.options).toEqual(
+          expect.objectContaining({
+            attempts: 3,
+            backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "passes the anchor reply to gathering",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const anchorId = createId();
+        const decisionRunId = createId();
+
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: anchorId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            content: validParagraphContent,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+
+        const mutatorResult = yield* runMutator(decisionServerMutators.decide, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            decisionRunId,
+            anchorReplyId: anchorId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const generationJobs = jobs.filter((job) => job.jobId === "gather-post-decision");
+
+        expect(generationJobs).toHaveLength(1);
+        expect(generationJobs[0]?.payload).toEqual({
+          decisionRunId,
+          anchorReplyId: anchorId,
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a cross-post anchor and schedules nothing",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const foreignAnchorId = createId();
+        const decisionRunId = createId();
+
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: foreignAnchorId,
+            postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+            content: validParagraphContent,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+
+        const mutatorResult = yield* runMutator(decisionServerMutators.decide, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            decisionRunId,
+            anchorReplyId: foreignAnchorId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(
+            new DecisionAnchorReplyNotFoundError({
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              anchorReplyId: foreignAnchorId,
+            }),
+          ),
+        );
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        expect(jobs.filter((job) => job.jobId === "gather-post-decision")).toHaveLength(0);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a member without access to the post's circle and schedules nothing",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const mutatorResult = yield* runMutator(decisionServerMutators.decide, {
+          args: {
+            postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+            decisionRunId: createId(),
+            anchorReplyId: null,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new DecisionPostNotFoundError({ postId: FABIA_ONLY_MENTION_VISUAL_POST_ID })),
+        );
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        expect(jobs.filter((job) => job.jobId === "gather-post-decision")).toHaveLength(0);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});

@@ -87,39 +87,70 @@ export const advanceCurrentDecisionRun = Effect.fn("decision.advanceCurrentRun")
   return advanced.count > 0;
 });
 
-export const loadActiveDecisionRun = Effect.fn("decision.loadActiveRun")(function* (
-  decisionRunId: string,
-) {
+interface LoadActiveDecisionRunOptions {
+  readonly decisionRunId: string;
+  readonly initializePrivateData?: {
+    readonly anchorReplyId: string | null;
+  };
+}
+
+export const loadActiveDecisionRun = Effect.fn("decision.loadActiveRun")(function* ({
+  decisionRunId,
+  initializePrivateData,
+}: LoadActiveDecisionRunOptions) {
   const db = yield* PrismaService;
+
   const run = yield* db.teamMessageBoardPostDecisionRun.findUniqueOrThrow({
     where: { id: decisionRunId },
     include: { post: true, privateData: true },
   });
-  const privateData = yield* Option.fromNullable(run.privateData);
-  const activeRun = { ...run, privateData };
 
   yield* Effect.annotateCurrentSpan({
     "decision.pipeline.current_version": DECISION_PIPELINE_VERSION,
-    "decision.pipeline.stored_version": privateData.pipelineVersion,
-    "decision.post_id": activeRun.postId,
-    "decision.run_id": activeRun.id,
-    "decision.run_status": activeRun.status,
+    "decision.post_id": run.postId,
+    "decision.run_id": run.id,
+    "decision.run_status": run.status,
   });
 
-  if (isTerminalDecisionRunStatus(activeRun.status)) {
-    return Option.none<typeof activeRun>();
+  if (isTerminalDecisionRunStatus(run.status)) {
+    return Option.none();
   }
 
-  if (activeRun.post.latestDecisionRunId !== activeRun.id) {
+  if (run.post.latestDecisionRunId !== run.id) {
     const now = yield* Clock.currentTimeMillis;
 
-    yield* advanceActiveDecisionRun(activeRun.id, {
+    yield* advanceActiveDecisionRun(run.id, {
       status: "superseded",
       completedAt: new Date(now),
     });
 
-    return Option.none<typeof activeRun>();
+    return Option.none();
   }
+
+  const privateData = yield* Option.fromNullable(run.privateData).pipe(
+    Option.match({
+      onNone: () =>
+        Effect.gen(function* () {
+          const { anchorReplyId } = yield* Option.fromNullable(initializePrivateData);
+
+          return yield* db.teamMessageBoardPostDecisionRunPrivate.upsert({
+            where: { runId: run.id },
+            create: {
+              runId: run.id,
+              anchorReplyId,
+              pipelineVersion: DECISION_PIPELINE_VERSION,
+            },
+            update: {},
+          });
+        }),
+      onSome: Effect.succeed,
+    }),
+  );
+  const activeRun = { ...run, privateData };
+
+  yield* Effect.annotateCurrentSpan({
+    "decision.pipeline.stored_version": privateData.pipelineVersion,
+  });
 
   if (
     privateData.pipelineVersion === DECISION_PIPELINE_VERSION ||
@@ -182,7 +213,7 @@ export const failDecisionRun = Effect.fn("decision.failRun")(function* ({
       : { status: "superseded", completedAt: new Date(now) },
   );
   yield* db.teamMessageBoardPostDecisionRunPrivate
-    .update({
+    .updateMany({
       where: { runId: decisionRunId },
       data: { failureCode },
     })

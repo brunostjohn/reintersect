@@ -3,6 +3,7 @@ import { defineMutators } from "@reintersect/database/zero";
 import { clientMutators } from "@reintersect/zero/mutations";
 import { commentServerMutators } from "#mutations/server/comment";
 import { commentReactionServerMutators } from "#mutations/server/commentReaction";
+import { decisionServerMutators } from "#mutations/server/decision";
 import { memberServerMutators } from "#mutations/server/member";
 import { messageServerMutators } from "#mutations/server/message";
 import { messageReactionServerMutators } from "#mutations/server/messageReaction";
@@ -18,6 +19,7 @@ import { teamMemberServerMutators } from "#mutations/server/teamMember";
 const __serverOverrides = {
   comment: commentServerMutators,
   commentReaction: commentReactionServerMutators,
+  decision: decisionServerMutators,
   member: memberServerMutators,
   message: messageServerMutators,
   messageReaction: messageReactionServerMutators,

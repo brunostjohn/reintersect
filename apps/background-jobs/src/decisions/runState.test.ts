@@ -20,37 +20,53 @@ vi.mock("@sentry/node", () => ({
 
 interface DecisionRunOverrides {
   pipelineVersion?: string;
-  status?: "gathering" | "publishing";
+  privateData?: null;
+  status?: "failed" | "gathering" | "publishing";
 }
 
 const makeRun = ({
   pipelineVersion = DECISION_PIPELINE_VERSION,
+  privateData,
   status = "gathering",
 }: DecisionRunOverrides = {}) => ({
   id: "run-1",
   postId: "post-1",
   status,
   post: { latestDecisionRunId: "run-1" },
-  privateData: {
-    composition: null,
-    conversation: null,
-    extraction: null,
-    pipelineVersion,
-  },
+  privateData:
+    privateData === null
+      ? null
+      : {
+          composition: null,
+          conversation: null,
+          extraction: null,
+          pipelineVersion,
+        },
 });
 
 const makePrismaLayer = (run: ReturnType<typeof makeRun>) => {
   const updateMany = vi.fn((_input: unknown) => Effect.succeed({ count: 1 }));
   const updatePrivate = vi.fn((_input: unknown) => Effect.succeed(run.privateData));
+  const initializedPrivateData = {
+    anchorReplyId: "reply-1",
+    composition: null,
+    conversation: null,
+    extraction: null,
+    pipelineVersion: DECISION_PIPELINE_VERSION,
+  };
+  const upsertPrivate = vi.fn((_input: unknown) => Effect.succeed(initializedPrivateData));
   const layer = Layer.succeed(PrismaService, {
     teamMessageBoardPostDecisionRun: {
       findUniqueOrThrow: vi.fn(() => Effect.succeed(run)),
       updateMany,
     },
-    teamMessageBoardPostDecisionRunPrivate: { update: updatePrivate },
+    teamMessageBoardPostDecisionRunPrivate: {
+      update: updatePrivate,
+      upsert: upsertPrivate,
+    },
   } as never);
 
-  return { layer, updateMany, updatePrivate };
+  return { layer, updateMany, updatePrivate, upsertPrivate };
 };
 
 describe("decision run versions", () => {
@@ -65,7 +81,7 @@ describe("decision run versions", () => {
     const { layer, updateMany } = makePrismaLayer(run);
 
     return Effect.gen(function* () {
-      const loaded = yield* loadActiveDecisionRun(run.id);
+      const loaded = yield* loadActiveDecisionRun({ decisionRunId: run.id });
 
       expect(Option.getOrThrow(loaded)).toEqual(run);
       expect(updateMany).not.toHaveBeenCalled();
@@ -74,12 +90,16 @@ describe("decision run versions", () => {
 
   it.effect("fails a stale run before decoding its checkpoints", () => {
     const run = makeRun({ pipelineVersion: "stale" });
-    const { layer, updateMany, updatePrivate } = makePrismaLayer(run);
+    const { layer, updateMany, updatePrivate, upsertPrivate } = makePrismaLayer(run);
 
     return Effect.gen(function* () {
-      const loaded = yield* loadActiveDecisionRun(run.id);
+      const loaded = yield* loadActiveDecisionRun({
+        decisionRunId: run.id,
+        initializePrivateData: { anchorReplyId: "reply-1" },
+      });
 
       expect(Option.isNone(loaded)).toBe(true);
+      expect(upsertPrivate).not.toHaveBeenCalled();
       expect(updateMany).toHaveBeenCalledOnce();
       expect(updateMany.mock.calls[0]?.[0]).toEqual({
         where: expect.any(Object),
@@ -116,7 +136,7 @@ describe("decision run versions", () => {
     const { layer, updateMany } = makePrismaLayer(run);
 
     return Effect.gen(function* () {
-      const loaded = yield* loadActiveDecisionRun(run.id);
+      const loaded = yield* loadActiveDecisionRun({ decisionRunId: run.id });
 
       expect(Option.getOrThrow(loaded)).toEqual(run);
       expect(updateMany).not.toHaveBeenCalled();
@@ -145,5 +165,43 @@ describe("decision run versions", () => {
         storedVersion: "current",
       }),
     ).toBe(false);
+  });
+
+  it.effect("initializes private data when gathering first loads an active run", () => {
+    const run = makeRun({ privateData: null });
+    const { layer, upsertPrivate } = makePrismaLayer(run);
+
+    return Effect.gen(function* () {
+      const loaded = yield* loadActiveDecisionRun({
+        decisionRunId: run.id,
+        initializePrivateData: { anchorReplyId: "reply-1" },
+      });
+
+      expect(Option.getOrThrow(loaded).privateData.pipelineVersion).toBe(DECISION_PIPELINE_VERSION);
+      expect(upsertPrivate).toHaveBeenCalledWith({
+        where: { runId: run.id },
+        create: {
+          runId: run.id,
+          anchorReplyId: "reply-1",
+          pipelineVersion: DECISION_PIPELINE_VERSION,
+        },
+        update: {},
+      });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("does not initialize private data for a terminal run", () => {
+    const run = makeRun({ privateData: null, status: "failed" });
+    const { layer, upsertPrivate } = makePrismaLayer(run);
+
+    return Effect.gen(function* () {
+      const loaded = yield* loadActiveDecisionRun({
+        decisionRunId: run.id,
+        initializePrivateData: { anchorReplyId: "reply-1" },
+      });
+
+      expect(Option.isNone(loaded)).toBe(true);
+      expect(upsertPrivate).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(layer));
   });
 });

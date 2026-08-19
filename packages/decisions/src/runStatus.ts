@@ -21,7 +21,6 @@ export const DecisionRunStatusSchema = Schema.Union(
 );
 
 export const DecisionRunFailureCodeSchema = Schema.Literal(
-  "scheduling-failed",
   "gathering-failed",
   "conversation-too-large",
   "pipeline-version-mismatch",
