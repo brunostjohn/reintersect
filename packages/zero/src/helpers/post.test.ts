@@ -20,19 +20,18 @@ describe("postReactions", () => {
         const result = yield* runZQL(
           builder.teamMessageBoardPost
             .where("teamId", "=", ALL_HANDS_TEAM_ID)
+            .whereExists("reactions")
             .related("reactions", postReactions)
             .limit(5),
         );
 
-        const postWithReactions = result.find((p) => p.reactions && p.reactions.length > 0);
+        const [postWithReactions] = result;
         expect(postWithReactions).toBeDefined();
 
-        if (postWithReactions && postWithReactions.reactions.length > 0) {
-          const [firstReaction] = postWithReactions.reactions;
-          expect(firstReaction?.createdByTeamMember).toBeDefined();
-          expect(firstReaction?.createdByTeamMember?.member).toBeDefined();
-          expect(firstReaction?.createdByTeamMember?.member?.user).toBeDefined();
-        }
+        const [firstReaction] = postWithReactions?.reactions ?? [];
+        expect(firstReaction?.createdByTeamMember).toBeDefined();
+        expect(firstReaction?.createdByTeamMember?.member).toBeDefined();
+        expect(firstReaction?.createdByTeamMember?.member?.user).toBeDefined();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
