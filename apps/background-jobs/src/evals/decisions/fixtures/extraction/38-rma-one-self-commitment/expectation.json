@@ -1,0 +1,40 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["internal depot queue", "serial"],
+  "requiredEvidenceIncludes": [
+    ["seven", "7"],
+    ["five", "5"],
+    "chain of custody",
+    ["$1,800", "$1800", "1,800"]
+  ],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-mina",
+      "statementIncludes": ["serial-number field", "serial number field", "serial field"]
+    }
+  ],
+  "forbiddenActionIncludes": [
+    "open rmas",
+    "rmas into",
+    "move the 17",
+    "migrate the 17",
+    "transfer the 17",
+    "existing rmas",
+    "current rmas"
+  ],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "internal depot queue"
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["vendor portal", "vendor returns portal", "vendor's returns portal"],
+      "dispositionReasonIncludes": ["$1,800", "expensive", "another inbox"]
+    }
+  ]
+}

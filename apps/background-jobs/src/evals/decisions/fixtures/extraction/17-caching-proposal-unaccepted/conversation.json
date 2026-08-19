@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-caching-proposal-unaccepted",
+  "referenceTime": "2026-08-11T17:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Raise the permissions cache TTL?"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-priya",
+      "displayName": "Priya"
+    },
+    {
+      "memberId": "member-marcus",
+      "displayName": "Marcus"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "cache-post",
+      "kind": "post",
+      "authorMemberId": "member-priya",
+      "parentMessageId": null,
+      "createdAt": "2026-08-11T15:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The permissions cache TTL is 30 seconds, so every active workspace refetches membership twice a minute. Permission lookups are about 40% of our Postgres read QPS right now. Proposal: raise the TTL to 10 minutes and publish an invalidation through Redis whenever membership changes."
+        }
+      ]
+    },
+    {
+      "messageId": "cache-concern",
+      "kind": "reply",
+      "authorMemberId": "member-marcus",
+      "parentMessageId": "cache-post",
+      "createdAt": "2026-08-11T15:14:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "What happens when the invalidation message gets dropped? Someone removed from a workspace could keep reading it for 10 minutes. That's the failure case that worries me."
+        }
+      ]
+    },
+    {
+      "messageId": "cache-answer",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "cache-concern",
+      "createdAt": "2026-08-11T15:27:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Write paths always recheck membership against Postgres, so a dropped message only extends read access, never writes. The subscriber also does a full flush on reconnect. Worst case is stale read access capped at 10 minutes. If you're good with that, I'll make the TTL change and wire up the Redis invalidation."
+        }
+      ]
+    },
+    {
+      "messageId": "cache-accept",
+      "kind": "reply",
+      "authorMemberId": "member-marcus",
+      "parentMessageId": "cache-answer",
+      "createdAt": "2026-08-11T15:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I still want to think about the failure case. Ten minutes of read access after a removal might not be okay for the enterprise workspaces."
+        }
+      ]
+    }
+  ]
+}

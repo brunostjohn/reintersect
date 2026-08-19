@@ -1,0 +1,27 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["hard cutover", "cutover", "cut over"], ["load balancer", "ingest"]],
+  "requiredEvidenceIncludes": [["twice a week", "pages"]],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-hugo",
+      "statementIncludes": "replay",
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": ["2%", "dual-write"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": ["2%"],
+  "expectedReviewTriggerCount": 1,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["hard cutover", "cutover", "cut over"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["dual-write", "dual write"]
+    }
+  ]
+}

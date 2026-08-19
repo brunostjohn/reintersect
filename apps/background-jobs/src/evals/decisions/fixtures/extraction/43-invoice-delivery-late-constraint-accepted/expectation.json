@@ -1,0 +1,57 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [
+    ["30-day", "30 day"],
+    ["attachment", "attach"],
+    ["flagged", "invoice_attachment_required"]
+  ],
+  "requiredEvidenceIncludes": [
+    "3.8%",
+    ["tax IDs", "bank details", "forwarded bearer"],
+    ["37 public-sector", "37 public sector"],
+    ["base invoice", "usage detail can stay"]
+  ],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-theo",
+      "statementIncludes": ["invoice_attachment_required", "delivery branch"]
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["authenticated link", "signed link"]
+    },
+    {
+      "disposition": "chosen",
+      "statementIncludes": [
+        "flagged contract accounts",
+        "invoice_attachment_required",
+        "contract-flagged accounts",
+        "compressed base invoice",
+        "compressed base PDF"
+      ]
+    },
+    {
+      "disposition": ["superseded", "rejected"],
+      "statementIncludes": [
+        "link for every account",
+        "link-only",
+        "link path for all accounts",
+        "signed-link path for all accounts"
+      ],
+      "dispositionReasonIncludes": [
+        "37 public-sector",
+        "attached",
+        "attachment",
+        "contract exception",
+        "procurement"
+      ]
+    }
+  ]
+}

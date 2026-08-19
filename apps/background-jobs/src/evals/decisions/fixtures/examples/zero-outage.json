@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-zero-outage",
+  "referenceTime": "2026-08-13T18:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Zero replica outage follow-up"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-austin",
+      "displayName": "Austin"
+    },
+    {
+      "memberId": "member-fabia",
+      "displayName": "Fabia"
+    },
+    {
+      "memberId": "member-bruno",
+      "displayName": "Bruno"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "message-post",
+      "kind": "post",
+      "authorMemberId": "member-austin",
+      "parentMessageId": null,
+      "createdAt": "2026-08-13T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The replica served stale data after the schema deploy ran before its migration finished. A customer reported the outage before our monitoring did. We should add replication-lag alerting and a documented replica-refresh path before the next schema deploy."
+        }
+      ]
+    },
+    {
+      "messageId": "message-fabia",
+      "kind": "reply",
+      "authorMemberId": "member-fabia",
+      "parentMessageId": "message-post",
+      "createdAt": "2026-08-13T16:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We can measure how stale each replica is. I will add an alarm when replication lag stays over two minutes. That should let us respond without waiting for a customer report."
+        }
+      ]
+    },
+    {
+      "messageId": "message-bruno",
+      "kind": "reply",
+      "authorMemberId": "member-bruno",
+      "parentMessageId": "message-post",
+      "createdAt": "2026-08-13T16:19:00.000Z",
+      "content": [
+        {
+          "type": "personMention",
+          "memberId": "member-fabia"
+        },
+        {
+          "type": "text",
+          "text": " that makes sense. I will document the runbook for forcing a replica refresh. We should also plan a canary workspace with extra checks for replicas that report healthy but stop syncing."
+        }
+      ]
+    },
+    {
+      "messageId": "message-austin",
+      "kind": "reply",
+      "authorMemberId": "member-austin",
+      "parentMessageId": "message-bruno",
+      "createdAt": "2026-08-13T16:24:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed. The lag alarm and refresh runbook are the change we will make now. Keep the canary workspace as follow-up work rather than blocking this fix."
+        }
+      ]
+    }
+  ]
+}

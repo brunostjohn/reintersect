@@ -1,0 +1,115 @@
+{
+  "decision": {
+    "statement": "Send monthly invoice emails with a 30-day authenticated signed link by default, while attaching a compressed PDF for accounts flagged as requiring invoice attachments.",
+    "sourceMessageIds": [
+      "invoice-link-proposal",
+      "invoice-security",
+      "invoice-procurement-constraint",
+      "invoice-hybrid-question",
+      "invoice-contract-clear",
+      "invoice-close"
+    ],
+    "contributorMemberIds": ["member-omar", "member-grace", "member-theo", "member-leena"],
+    "evidenceKeys": [
+      "metric-invoice-size-and-bounces",
+      "risk-forwarded-invoice-link-exposure",
+      "requirement-public-sector-attachment",
+      "observation-base-invoice-satisfies-contract"
+    ],
+    "goalKeys": ["goal-reliable-invoice-delivery"]
+  },
+  "goals": [
+    {
+      "key": "goal-reliable-invoice-delivery",
+      "statement": "Reduce invoice delivery failures below 1% without increasing invoice-access support volume.",
+      "sourceMessageIds": ["invoice-post"],
+      "contributorMemberIds": ["member-leena"],
+      "successCriteria": "Invoice delivery failures stay below 1%."
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-invoice-delivery",
+      "name": "monthly invoice delivery",
+      "kind": "other",
+      "sourceMessageIds": ["invoice-post", "invoice-close"]
+    },
+    {
+      "key": "entity-billing-page",
+      "name": "billing page",
+      "kind": "system",
+      "sourceMessageIds": ["invoice-link-proposal"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "metric-invoice-size-and-bounces",
+      "statement": "Invoice PDFs average 8.4 MB and 3.8% of invoice emails bounced last month.",
+      "kind": "metric",
+      "sourceMessageIds": ["invoice-post"],
+      "contributorMemberIds": ["member-leena"]
+    },
+    {
+      "key": "risk-forwarded-invoice-link-exposure",
+      "statement": "Invoices contain tax IDs and bank details, so a forwarded bearer link would expose that data to whoever receives the email.",
+      "kind": "risk",
+      "sourceMessageIds": ["invoice-security"],
+      "contributorMemberIds": ["member-omar"]
+    },
+    {
+      "key": "requirement-public-sector-attachment",
+      "statement": "Thirty-seven public-sector accounts contractually require the invoice PDF to be attached because their procurement systems reject portal links as missing documentation.",
+      "kind": "requirement",
+      "sourceMessageIds": ["invoice-procurement-constraint"],
+      "contributorMemberIds": ["member-grace"]
+    },
+    {
+      "key": "observation-base-invoice-satisfies-contract",
+      "statement": "The base invoice satisfies the public-sector attachment clause without usage detail, and all 37 affected account IDs are available in the contract table.",
+      "kind": "observation",
+      "sourceMessageIds": ["invoice-contract-clear"],
+      "contributorMemberIds": ["member-grace"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-link-only",
+      "statement": "Send a 30-day authenticated invoice link to every account instead of attaching a PDF.",
+      "disposition": "superseded",
+      "sourceMessageIds": [
+        "invoice-link-proposal",
+        "invoice-bounce-breakdown",
+        "invoice-procurement-constraint",
+        "invoice-contract-argument",
+        "invoice-hybrid-question"
+      ],
+      "contributorMemberIds": ["member-omar", "member-theo", "member-grace"],
+      "reasonEvidenceKeys": ["requirement-public-sector-attachment"]
+    },
+    {
+      "key": "option-hybrid-delivery",
+      "statement": "Send a 30-day authenticated link by default and attach a compressed PDF only for accounts flagged as requiring invoice attachments.",
+      "disposition": "chosen",
+      "sourceMessageIds": [
+        "invoice-hybrid-question",
+        "invoice-contract-clear",
+        "invoice-security-accept",
+        "invoice-close"
+      ],
+      "contributorMemberIds": ["member-theo", "member-grace", "member-omar", "member-leena"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-add-attachment-routing",
+      "statement": "Add invoice_attachment_required to billing accounts and route invoice delivery through the link or attachment branch.",
+      "ownerMemberId": "member-theo",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["invoice-own"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

@@ -1,0 +1,80 @@
+{
+  "decision": {
+    "statement": "Punt the feed query rewrite while onboarding takes priority.",
+    "sourceMessageIds": ["refactor-post", "refactor-decision"],
+    "contributorMemberIds": ["member-noor", "member-cal"],
+    "evidenceKeys": [
+      "claim-p90-latency",
+      "claim-rewrite-cost",
+      "consideration-onboarding-priority"
+    ],
+    "goalKeys": []
+  },
+  "goals": [],
+  "entities": [
+    {
+      "key": "entity-feed-query",
+      "name": "feed query",
+      "kind": "system",
+      "sourceMessageIds": ["refactor-post"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-p90-latency",
+      "statement": "Feed query p90 is still 980ms at the largest workspace.",
+      "sourceMessageIds": ["refactor-post"],
+      "contributorMemberIds": ["member-noor"]
+    },
+    {
+      "key": "claim-rewrite-cost",
+      "statement": "Rewriting the feed query will eat most of a week.",
+      "sourceMessageIds": ["refactor-post"],
+      "contributorMemberIds": ["member-noor"]
+    },
+    {
+      "key": "consideration-onboarding-priority",
+      "statement": "One second of feed latency is fine while onboarding is on fire.",
+      "sourceMessageIds": ["refactor-decision"],
+      "contributorMemberIds": ["member-cal"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-rewrite-now",
+      "statement": "Rewrite the feed query now.",
+      "disposition": "deferred",
+      "sourceMessageIds": ["refactor-post", "refactor-decision"],
+      "contributorMemberIds": ["member-noor"],
+      "reasonEvidenceKeys": [
+        "claim-p90-latency",
+        "claim-rewrite-cost",
+        "consideration-onboarding-priority"
+      ]
+    },
+    {
+      "key": "option-punt",
+      "statement": "Punt the rewrite and revisit it later.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["refactor-decision"],
+      "contributorMemberIds": ["member-cal"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [
+    {
+      "key": "review-p90-two-seconds",
+      "statement": "Revisit the rewrite when p90 reaches two seconds for a week.",
+      "kind": "condition",
+      "sourceMessageIds": ["refactor-decision"]
+    },
+    {
+      "key": "review-100k-posts",
+      "statement": "Revisit the rewrite when one workspace crosses 100,000 posts.",
+      "kind": "condition",
+      "sourceMessageIds": ["refactor-decision"]
+    }
+  ],
+  "unresolvedQuestions": []
+}

@@ -1,0 +1,22 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["vinyl", ["west vestibule", "inside glass", "inside-glass"]],
+  "requiredEvidenceIncludes": ["21 days", ["12 days", "twelve days"]],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["inside-glass vinyl", "inside glass", "vestibule"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": "banner",
+      "dispositionReasonIncludes": ["21 days", "permit", "opening"]
+    }
+  ]
+}

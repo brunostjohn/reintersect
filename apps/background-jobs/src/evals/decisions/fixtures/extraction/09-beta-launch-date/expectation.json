@@ -1,0 +1,28 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["September 3", "waitlist", "recovery"],
+  "requiredEvidenceIncludes": ["three", "1,400"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-milo",
+      "statementIncludes": "restart recovery",
+      "dueText": "August 28, 2026 at 5:00 PM PDT"
+    },
+    {
+      "ownerMemberId": "member-ada",
+      "statementIncludes": "invite",
+      "dueText": "this sprint"
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 2,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "stage"
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-joking-closeout",
+  "referenceTime": "2026-08-12T23:00:00.000Z",
+  "timezone": "America/New_York",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Drop the legacy notification_events table?"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-dana",
+      "displayName": "Dana"
+    },
+    {
+      "memberId": "member-ravi",
+      "displayName": "Ravi"
+    },
+    {
+      "memberId": "member-lena",
+      "displayName": "Lena"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "droptable-post",
+      "kind": "post",
+      "authorMemberId": "member-dana",
+      "parentMessageId": null,
+      "createdAt": "2026-08-12T18:30:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The new notification pipeline has been the only writer for three weeks now. I'd like to drop the legacy notification_events table in Friday's deploy. It's 210GB and it's the main reason the nightly backup blows past its window."
+        }
+      ]
+    },
+    {
+      "messageId": "droptable-billing",
+      "kind": "reply",
+      "authorMemberId": "member-ravi",
+      "parentMessageId": "droptable-post",
+      "createdAt": "2026-08-12T18:52:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hold on, the billing export still reads that table for monthly digest counts. We never moved it. Drop it Friday and the September 1 invoices go out with zeroed notification usage."
+        }
+      ]
+    },
+    {
+      "messageId": "droptable-rollback",
+      "kind": "reply",
+      "authorMemberId": "member-lena",
+      "parentMessageId": "droptable-post",
+      "createdAt": "2026-08-12T19:10:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Also there's no cheap rollback. Once it's dropped, getting it back means restoring the snapshot, which is 4+ hours and loses anything written after. That's a bad Friday shape even if billing were fine."
+        }
+      ]
+    },
+    {
+      "messageId": "droptable-recheck",
+      "kind": "reply",
+      "authorMemberId": "member-dana",
+      "parentMessageId": "droptable-billing",
+      "createdAt": "2026-08-12T19:34:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Huh, I was sure the export got migrated with the reader cutover. Need to go look at what it actually queries."
+        }
+      ]
+    },
+    {
+      "messageId": "droptable-joke",
+      "kind": "reply",
+      "authorMemberId": "member-ravi",
+      "parentMessageId": "droptable-recheck",
+      "createdAt": "2026-08-12T19:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "lol sure, drop a 210GB table at 5pm on a Friday, ship it 🚀 what could possibly go wrong. Seriously though: please not until the export is off it and we've said out loud what the restore story is."
+        }
+      ]
+    }
+  ]
+}

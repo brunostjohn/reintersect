@@ -1,0 +1,176 @@
+{
+  "decision": {
+    "statement": "Turn reactions off by default, keep DMs, mentions, replies on own posts, subscribed-thread replies, and circles of 10 or fewer instant, digest new posts in larger circles every four hours with a per-circle override and a small-circle label, shipping reactions-off one week before the split.",
+    "sourceMessageIds": [
+      "notifications-changed-mind",
+      "notifications-synthesis",
+      "notifications-launch-order",
+      "notifications-final-acceptance"
+    ],
+    "contributorMemberIds": ["member-fabia", "member-austin", "member-bruno"],
+    "evidenceKeys": [
+      "claim-activity-decline",
+      "claim-digest-results",
+      "claim-notification-fatigue",
+      "claim-support-tickets",
+      "claim-volume-split",
+      "consideration-no-settings-wall",
+      "consideration-realtime-core",
+      "consideration-reply-budget"
+    ],
+    "goalKeys": ["goal-reduce-fatigue-without-settings-wall", "goal-keep-replies-fast"]
+  },
+  "goals": [
+    {
+      "key": "goal-reduce-fatigue-without-settings-wall",
+      "statement": "Reduce notification fatigue through better defaults rather than a wall of settings.",
+      "sourceMessageIds": ["notifications-post"],
+      "contributorMemberIds": ["member-fabia"],
+      "successCriteria": null
+    },
+    {
+      "key": "goal-keep-replies-fast",
+      "statement": "Keep replies fast enough that the product still feels real-time after the defaults change.",
+      "sourceMessageIds": ["notifications-austin-pushback", "notifications-changed-mind"],
+      "contributorMemberIds": ["member-austin"],
+      "successCriteria": "90 minutes becomes the hard reply-time budget."
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-notifications",
+      "name": "notifications",
+      "kind": "system",
+      "sourceMessageIds": ["notifications-post", "notifications-volume", "notifications-synthesis"]
+    },
+    {
+      "key": "entity-circles",
+      "name": "circles",
+      "kind": "system",
+      "sourceMessageIds": [
+        "notifications-support",
+        "notifications-proposal-a",
+        "notifications-synthesis"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-notification-fatigue",
+      "statement": "The median member gets 34 notifications a week, p95 gets 211, and six of nine churn interviews mentioned notification fatigue unprompted.",
+      "sourceMessageIds": ["notifications-post"],
+      "contributorMemberIds": ["member-fabia"]
+    },
+    {
+      "key": "claim-support-tickets",
+      "statement": "Support logged 38 notification tickets since May with 31 asking how to turn something off and zero asking for more, and 41% of members have muted a circle, up from 26% in April.",
+      "sourceMessageIds": ["notifications-support"],
+      "contributorMemberIds": ["member-bruno"]
+    },
+    {
+      "key": "claim-reply-time-doubled",
+      "statement": "When push delivery broke for two days in March, median time-to-first-reply doubled across the same workspaces.",
+      "sourceMessageIds": ["notifications-austin-pushback"],
+      "contributorMemberIds": ["member-austin"]
+    },
+    {
+      "key": "claim-volume-split",
+      "statement": "Notification volume is 58% new posts, 22% replies on subscribed posts, 11% reactions, 6% mentions, and 3% DMs, and reactions carry almost no information.",
+      "sourceMessageIds": ["notifications-volume"],
+      "contributorMemberIds": ["member-bruno"]
+    },
+    {
+      "key": "claim-digest-results",
+      "statement": "In the final experiment numbers the digest arm cut mutes 34% and raised opens 14% while median reply time moved from 47 to 69 minutes, with the reply lag concentrated in circles of 10 or fewer and only six minutes of movement above 10.",
+      "sourceMessageIds": ["notifications-final"],
+      "contributorMemberIds": ["member-bruno"]
+    },
+    {
+      "key": "claim-activity-decline",
+      "statement": "The activity-targeting arm raised opens 17% but unique readers fell 37% and post volume fell 11%.",
+      "sourceMessageIds": ["notifications-final"],
+      "contributorMemberIds": ["member-bruno"]
+    },
+    {
+      "key": "consideration-no-settings-wall",
+      "statement": "Better defaults must not come with a wall of settings.",
+      "sourceMessageIds": ["notifications-post"],
+      "contributorMemberIds": ["member-fabia"]
+    },
+    {
+      "key": "consideration-realtime-core",
+      "statement": "Real-time replies are the product, so slowing everything down could make the app feel dead.",
+      "sourceMessageIds": ["notifications-austin-pushback"],
+      "contributorMemberIds": ["member-austin"]
+    },
+    {
+      "key": "consideration-reply-budget",
+      "statement": "Digesting large circles is acceptable only if 90 minutes becomes the hard reply-time budget.",
+      "sourceMessageIds": ["notifications-changed-mind"],
+      "contributorMemberIds": ["member-austin"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-proposal-a",
+      "statement": "Keep DMs and mentions instant, put everything else in a per-circle digest every four hours with one instant override, and stop new-post notifications entirely above 20 members.",
+      "disposition": "superseded",
+      "sourceMessageIds": ["notifications-proposal-a", "notifications-proposal-b"],
+      "contributorMemberIds": ["member-fabia"],
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-activity-targeting",
+      "statement": "Keep delivery instant and only notify on new posts in circles with activity in the last 30 days, with no settings and no size rule.",
+      "disposition": "rejected",
+      "sourceMessageIds": ["notifications-proposal-b", "notifications-final"],
+      "contributorMemberIds": ["member-austin"],
+      "reasonEvidenceKeys": ["claim-activity-decline"]
+    },
+    {
+      "key": "option-digest-split",
+      "statement": "Adopt the split with reactions off by default, instant delivery for DMs, mentions, replies, subscribed threads, and circles of 10 or fewer, and a four-hour digest of new posts in larger circles with a label and per-circle override.",
+      "disposition": "chosen",
+      "sourceMessageIds": [
+        "notifications-changed-mind",
+        "notifications-synthesis",
+        "notifications-final-acceptance"
+      ],
+      "contributorMemberIds": ["member-fabia", "member-austin"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-settings-ui",
+      "statement": "build the notification settings UI",
+      "ownerMemberId": "member-fabia",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["notifications-final-acceptance"]
+    },
+    {
+      "key": "action-small-circle-label",
+      "statement": "write the small-circle label copy explaining why a small circle stays instant",
+      "ownerMemberId": "member-fabia",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["notifications-final-acceptance"]
+    }
+  ],
+  "reviewTriggers": [
+    {
+      "key": "review-reply-time",
+      "statement": "Revisit if workspace-wide median reply time crosses 90 minutes.",
+      "kind": "condition",
+      "sourceMessageIds": ["notifications-final-acceptance"]
+    },
+    {
+      "key": "review-activation-cohort",
+      "statement": "Revisit when the next activation cohort report lands.",
+      "kind": "condition",
+      "sourceMessageIds": ["notifications-final-acceptance"]
+    }
+  ],
+  "unresolvedQuestions": []
+}

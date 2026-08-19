@@ -1,0 +1,37 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["invoice", ["queue", "queued"]],
+  "requiredEvidenceIncludes": [
+    "2.7%",
+    "CPU-bound",
+    ["completion hook", "job-finished hook", "job finished hook"]
+  ],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-rowan",
+      "statementIncludes": [
+        "move the invoice renderer behind the billing queue",
+        "move the invoice renderer to the billing queue",
+        "put the invoice renderer on the billing queue",
+        "move invoice rendering to the billing queue",
+        "run invoice rendering through the billing queue"
+      ]
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["queue", "queued"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": "timeout",
+      "dispositionReasonIncludes": ["worker", "CPU"]
+    }
+  ]
+}

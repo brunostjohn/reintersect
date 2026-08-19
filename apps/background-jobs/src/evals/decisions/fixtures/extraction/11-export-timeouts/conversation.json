@@ -1,0 +1,120 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-export-timeouts",
+  "referenceTime": "2026-08-14T18:00:00.000Z",
+  "timezone": "UTC",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Export timeouts on large workspaces"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-priya",
+      "displayName": "Priya"
+    },
+    {
+      "memberId": "member-jonas",
+      "displayName": "Jonas"
+    },
+    {
+      "memberId": "member-mel",
+      "displayName": "Mel"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "export-post",
+      "kind": "post",
+      "authorMemberId": "member-priya",
+      "parentMessageId": null,
+      "createdAt": "2026-08-14T15:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Third support ticket this week about exports dying on big workspaces. Anything over about 50,000 rows never finishes. We need to settle how large exports should work."
+        }
+      ]
+    },
+    {
+      "messageId": "export-vendor-aside",
+      "kind": "reply",
+      "authorMemberId": "member-jonas",
+      "parentMessageId": "export-post",
+      "createdAt": "2026-08-14T15:10:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "For context, the platform team hit the same wall last quarter and ended up buying a hosted export service. Not suggesting that for us. Our workspace data can't leave the VPC, so it's off the table before we even start."
+        }
+      ]
+    },
+    {
+      "messageId": "export-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "export-post",
+      "createdAt": "2026-08-14T15:25:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Proposal: stream large exports as chunked CSV instead of building the whole file up front. Each chunk stays small, and the client just keeps appending."
+        }
+      ]
+    },
+    {
+      "messageId": "export-agreement",
+      "kind": "reply",
+      "authorMemberId": "member-mel",
+      "parentMessageId": "export-proposal",
+      "createdAt": "2026-08-14T15:40:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Chunked streaming works for me. Building the whole file in memory is what we tried originally and it fell over on exactly these workspaces, so let's not go back there."
+        }
+      ]
+    },
+    {
+      "messageId": "export-commitment",
+      "kind": "reply",
+      "authorMemberId": "member-jonas",
+      "parentMessageId": "export-proposal",
+      "createdAt": "2026-08-14T15:55:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sounds settled then. I'll prototype the chunked streaming path this week and post numbers from the biggest workspace."
+        }
+      ]
+    },
+    {
+      "messageId": "export-comms-request",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "export-post",
+      "createdAt": "2026-08-14T16:10:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Great. Mel, could you own the support comms once this ships?"
+        }
+      ]
+    },
+    {
+      "messageId": "export-dangling",
+      "kind": "reply",
+      "authorMemberId": "member-mel",
+      "parentMessageId": "export-post",
+      "createdAt": "2026-08-14T16:25:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "One more thing while we're in here: someone should eventually delete the old export cron, it's been dead code since March."
+        }
+      ]
+    }
+  ]
+}

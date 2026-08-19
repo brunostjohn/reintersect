@@ -1,0 +1,34 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["chunk", "chunked"]],
+  "requiredEvidenceIncludes": [["support ticket", "never finishes", "50000"]],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-jonas",
+      "statementIncludes": ["prototype", "chunked streaming"],
+      "dueText": "this week"
+    }
+  ],
+  "forbiddenActionIncludes": ["cron", "support comms"],
+  "forbiddenOptionIncludes": [
+    "raise the timeout",
+    "increase the timeout",
+    "bigger worker",
+    "upgrade the worker",
+    "background job"
+  ],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "chunk"
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["memory", "whole file", "up front"],
+      "dispositionReasonIncludes": ["fell over", "tried originally", "these workspaces"]
+    }
+  ]
+}

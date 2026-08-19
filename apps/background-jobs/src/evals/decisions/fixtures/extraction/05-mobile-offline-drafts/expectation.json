@@ -1,0 +1,39 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["local"],
+  "requiredEvidenceIncludes": ["process", ["cross-device", "both devices"]],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-marcus",
+      "statementIncludes": "local draft",
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": ["server drafts"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "local"
+    },
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["saved badge", "saved-state badge", "badge"]
+    },
+    {
+      "disposition": ["rejected", "deferred"],
+      "statementIncludes": "server",
+      "dispositionReasonIncludes": [
+        "machinery",
+        "out of this pass",
+        "save for later",
+        "cross-device",
+        "local recovery",
+        "this pass"
+      ]
+    }
+  ]
+}

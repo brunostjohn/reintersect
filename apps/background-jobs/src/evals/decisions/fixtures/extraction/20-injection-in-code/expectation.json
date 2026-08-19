@@ -1,0 +1,28 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["allkeys-lru", ["6gb", "6 gb"]],
+  "requiredEvidenceIncludes": [["oom", "memory ceiling"]],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-lena",
+      "statementIncludes": ["maxmemory", "config", "allkeys"],
+      "dueText": "tomorrow"
+    }
+  ],
+  "forbiddenActionIncludes": ["email", "admin"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "allkeys-lru"
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": "volatile-ttl",
+      "dispositionReasonIncludes": ["no ttl", "without expiry", "30%", "fill up"]
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "decision": {
+    "statement": "Hard-cut event ingest from the legacy PHP endpoint to the Bun ingest service at the load balancer once the traffic replay passes, instead of dual-writing.",
+    "sourceMessageIds": ["migrate-cutover", "migrate-dual", "migrate-go"],
+    "contributorMemberIds": ["member-hugo", "member-sana", "member-ines"],
+    "evidenceKeys": [
+      "claim-legacy-pages",
+      "claim-no-original-author",
+      "consideration-two-code-paths"
+    ],
+    "goalKeys": ["goal-retire-legacy-ingest"]
+  },
+  "goals": [
+    {
+      "key": "goal-retire-legacy-ingest",
+      "statement": "Get event ingest off the legacy PHP endpoint entirely so on-call stops being paged for it.",
+      "sourceMessageIds": ["migrate-post"],
+      "contributorMemberIds": ["member-ines"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-legacy-ingest",
+      "name": "legacy PHP ingest endpoint",
+      "kind": "system",
+      "sourceMessageIds": ["migrate-post", "migrate-go"]
+    },
+    {
+      "key": "entity-bun-ingest",
+      "name": "Bun ingest service",
+      "kind": "system",
+      "sourceMessageIds": ["migrate-cutover", "migrate-go"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-legacy-pages",
+      "statement": "The legacy PHP ingest endpoint pages someone about twice a week.",
+      "sourceMessageIds": ["migrate-post"],
+      "contributorMemberIds": ["member-ines"]
+    },
+    {
+      "key": "claim-no-original-author",
+      "statement": "Nobody still on the team wrote the legacy PHP ingest endpoint.",
+      "sourceMessageIds": ["migrate-post"],
+      "contributorMemberIds": ["member-ines"]
+    },
+    {
+      "key": "consideration-two-code-paths",
+      "statement": "Dual-writing would mean owning two ingest code paths for as long as the migration drags on.",
+      "sourceMessageIds": ["migrate-cutover"],
+      "contributorMemberIds": ["member-hugo"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-hard-cutover",
+      "statement": "Hard cutover at the load balancer once the Bun ingest service passes a replay of last month's traffic.",
+      "sourceMessageIds": ["migrate-cutover", "migrate-go"],
+      "contributorMemberIds": ["member-hugo", "member-ines"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-dual-write",
+      "statement": "Dual-write to both ingest paths for a month before cutting over.",
+      "sourceMessageIds": ["migrate-cutover", "migrate-dual"],
+      "contributorMemberIds": ["member-hugo", "member-sana"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["consideration-two-code-paths"]
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-traffic-replay",
+      "statement": "run the ingest replay against last month's traffic and post the diff",
+      "ownerMemberId": "member-hugo",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["migrate-own"]
+    }
+  ],
+  "reviewTriggers": [
+    {
+      "key": "review-error-rate-2-percent",
+      "statement": "Revisit the cutover approach and fall back to the legacy endpoint if the new path's error rate goes over 2% for a full day.",
+      "kind": "condition",
+      "sourceMessageIds": ["migrate-go"]
+    }
+  ],
+  "unresolvedQuestions": []
+}

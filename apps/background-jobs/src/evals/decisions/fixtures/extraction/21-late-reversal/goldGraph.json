@@ -1,0 +1,103 @@
+{
+  "decision": {
+    "statement": "Migrate legacy_events with a backfill plus one-night cutover after the Postgres 17 upgrade, streaming changes over logical replication, instead of dual-writing.",
+    "sourceMessageIds": ["events-new-info", "events-flip", "events-close"],
+    "contributorMemberIds": ["member-yuki", "member-diego", "member-cass"],
+    "evidenceKeys": [
+      "claim-400m-rows",
+      "claim-one-night-cutover",
+      "claim-postgres-17",
+      "consideration-shim-burden"
+    ],
+    "goalKeys": ["goal-migrate-events-without-downtime"]
+  },
+  "goals": [
+    {
+      "key": "goal-migrate-events-without-downtime",
+      "statement": "Move 400M rows from legacy_events to the new partitioned events table without downtime.",
+      "sourceMessageIds": ["events-post"],
+      "contributorMemberIds": ["member-cass"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-legacy-events",
+      "name": "legacy_events",
+      "kind": "system",
+      "sourceMessageIds": ["events-post"]
+    },
+    {
+      "key": "entity-events-table",
+      "name": "events table",
+      "kind": "system",
+      "sourceMessageIds": ["events-post"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-400m-rows",
+      "statement": "400M rows must move from legacy_events to the new partitioned events table without downtime.",
+      "sourceMessageIds": ["events-post"],
+      "contributorMemberIds": ["member-cass"]
+    },
+    {
+      "key": "claim-replica-lag",
+      "statement": "Replica lag makes a consistent snapshot hard to guarantee during a cutover window.",
+      "sourceMessageIds": ["events-dualwrite"],
+      "contributorMemberIds": ["member-diego"]
+    },
+    {
+      "key": "claim-postgres-17",
+      "statement": "The vendor is moving us to Postgres 17 on September 1, which provides logical replication slots on the replica.",
+      "sourceMessageIds": ["events-new-info"],
+      "contributorMemberIds": ["member-yuki"]
+    },
+    {
+      "key": "claim-one-night-cutover",
+      "statement": "With logical replication slots, changes can be streamed during the backfill and the whole cutover done in one night with no consistency gamble and no shim.",
+      "sourceMessageIds": ["events-new-info"],
+      "contributorMemberIds": ["member-yuki"]
+    },
+    {
+      "key": "consideration-shim-burden",
+      "statement": "Maintaining a dual-write shim for two weeks adds moving parts compared to the backfill plus cutover approach.",
+      "sourceMessageIds": ["events-close"],
+      "contributorMemberIds": ["member-cass"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-dual-write",
+      "statement": "Dual-write from the app for two weeks while backfilling behind it, diffing the tables daily before cutting reads over.",
+      "disposition": "superseded",
+      "sourceMessageIds": ["events-dualwrite", "events-new-info", "events-flip"],
+      "contributorMemberIds": ["member-diego", "member-yuki"],
+      "reasonEvidenceKeys": [
+        "claim-postgres-17",
+        "claim-one-night-cutover",
+        "consideration-shim-burden"
+      ]
+    },
+    {
+      "key": "option-backfill-cutover",
+      "statement": "Backfill with logical replication streaming changes and a one-night cutover after the Postgres 17 upgrade.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["events-post", "events-new-info", "events-flip"],
+      "contributorMemberIds": ["member-cass", "member-yuki", "member-diego"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-backfill-script",
+      "statement": "script the backfill for the events table migration",
+      "ownerMemberId": "member-diego",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["events-flip"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

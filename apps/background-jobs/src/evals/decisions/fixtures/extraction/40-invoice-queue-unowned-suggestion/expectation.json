@@ -1,0 +1,26 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["invoice", ["queue", "queued"]],
+  "requiredEvidenceIncludes": [
+    "2.7%",
+    "CPU-bound",
+    ["completion hook", "job-finished hook", "job finished hook"]
+  ],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": ["invoice renderer", "billing queue"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["queue", "queued"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": "timeout",
+      "dispositionReasonIncludes": ["worker", "CPU"]
+    }
+  ]
+}

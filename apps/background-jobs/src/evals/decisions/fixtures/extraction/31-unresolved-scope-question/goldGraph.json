@@ -1,0 +1,139 @@
+{
+  "decision": {
+    "statement": "Enforce a flat ceiling of 600 public API requests per minute per workspace at the gateway, returning 429 with a Retry-After header.",
+    "sourceMessageIds": ["ratelimit-nat", "ratelimit-flat", "ratelimit-open"],
+    "contributorMemberIds": ["member-nadia", "member-dov"],
+    "evidenceKeys": [
+      "metric-top-workspace-share",
+      "incident-replica-stall",
+      "observation-shared-nat",
+      "requirement-documentable-ceiling"
+    ],
+    "goalKeys": ["goal-no-single-workspace-degradation"]
+  },
+  "goals": [
+    {
+      "key": "goal-no-single-workspace-degradation",
+      "statement": "No single workspace should be able to degrade the public API for everyone else.",
+      "sourceMessageIds": ["ratelimit-post"],
+      "contributorMemberIds": ["member-nadia"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-public-api",
+      "name": "public API",
+      "kind": "system",
+      "sourceMessageIds": ["ratelimit-post", "ratelimit-flat", "ratelimit-open"]
+    },
+    {
+      "key": "entity-gateway",
+      "name": "gateway",
+      "kind": "system",
+      "sourceMessageIds": ["ratelimit-flat", "ratelimit-own"]
+    },
+    {
+      "key": "entity-webhook-replay",
+      "name": "webhook replay endpoint",
+      "kind": "system",
+      "sourceMessageIds": ["ratelimit-scope", "ratelimit-open"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "metric-top-workspace-share",
+      "statement": "Three workspaces generated 41% of all public API calls last month.",
+      "kind": "metric",
+      "sourceMessageIds": ["ratelimit-post"],
+      "contributorMemberIds": ["member-nadia"]
+    },
+    {
+      "key": "incident-replica-stall",
+      "statement": "A 90-second read replica stall on July 2 came from one workspace firing 9,000 requests in under a minute.",
+      "kind": "incident",
+      "sourceMessageIds": ["ratelimit-post"],
+      "contributorMemberIds": ["member-nadia"]
+    },
+    {
+      "key": "observation-shared-nat",
+      "statement": "Two of the three heaviest workspaces exit through the same cloud NAT range as roughly 200 other tenants, so an IP does not identify the caller.",
+      "kind": "observation",
+      "sourceMessageIds": ["ratelimit-nat"],
+      "contributorMemberIds": ["member-nadia"]
+    },
+    {
+      "key": "requirement-documentable-ceiling",
+      "statement": "The limit has to be one number that can be written into the docs and pointed at for a customer.",
+      "kind": "requirement",
+      "sourceMessageIds": ["ratelimit-flat"],
+      "contributorMemberIds": ["member-dov"]
+    },
+    {
+      "key": "metric-search-call-cost",
+      "statement": "A search call costs about 40 times what a plain record read does.",
+      "kind": "metric",
+      "sourceMessageIds": ["ratelimit-perendpoint"],
+      "contributorMemberIds": ["member-priya"]
+    },
+    {
+      "key": "observation-no-per-endpoint-data",
+      "statement": "There are no per-endpoint request numbers available today.",
+      "kind": "observation",
+      "sourceMessageIds": ["ratelimit-defer"],
+      "contributorMemberIds": ["member-dov"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-flat-workspace-ceiling",
+      "statement": "Enforce a flat ceiling of 600 requests per minute per workspace at the gateway.",
+      "sourceMessageIds": ["ratelimit-flat", "ratelimit-open"],
+      "contributorMemberIds": ["member-dov"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-cdn-ip-throttle",
+      "statement": "Throttle by IP at the CDN instead of adding a limit at the gateway.",
+      "sourceMessageIds": ["ratelimit-cdn", "ratelimit-nat"],
+      "contributorMemberIds": ["member-priya", "member-nadia"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["observation-shared-nat"]
+    },
+    {
+      "key": "option-per-endpoint-limits",
+      "statement": "Set per-endpoint rate limits instead of one flat per-workspace ceiling.",
+      "sourceMessageIds": ["ratelimit-perendpoint", "ratelimit-defer"],
+      "contributorMemberIds": ["member-priya", "member-dov"],
+      "disposition": "deferred",
+      "reasonEvidenceKeys": ["observation-no-per-endpoint-data"]
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-gateway-429-path",
+      "statement": "add the 429 response path and the Retry-After header to the gateway",
+      "ownerMemberId": "member-nadia",
+      "ownershipKind": "self_committed",
+      "dueText": "this sprint",
+      "ownershipSourceMessageIds": ["ratelimit-own"]
+    }
+  ],
+  "reviewTriggers": [
+    {
+      "key": "review-429-share-half-percent",
+      "statement": "Reopen the 600 request per minute ceiling if 429 responses pass 0.5% of public API calls in any week.",
+      "kind": "condition",
+      "sourceMessageIds": ["ratelimit-open"]
+    }
+  ],
+  "unresolvedQuestions": [
+    {
+      "key": "question-replay-endpoint-in-scope",
+      "statement": "Whether the webhook replay endpoint counts as part of the public API for the purposes of this rate limit policy.",
+      "sourceMessageIds": ["ratelimit-scope", "ratelimit-open"],
+      "contributorMemberIds": ["member-priya", "member-dov"]
+    }
+  ]
+}

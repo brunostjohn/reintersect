@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-hypothetical-scenario",
+  "referenceTime": "2026-08-14T20:00:00.000Z",
+  "timezone": "Europe/London",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Thought experiment: if we ever had to leave SendGrid"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-noel",
+      "displayName": "Noel"
+    },
+    {
+      "memberId": "member-tara",
+      "displayName": "Tara"
+    },
+    {
+      "memberId": "member-victor",
+      "displayName": "Victor"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "vendor-post",
+      "kind": "post",
+      "authorMemberId": "member-noel",
+      "parentMessageId": null,
+      "createdAt": "2026-08-14T12:10:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The SendGrid pricing rumor got me thinking. Purely hypothetical, but if we ever had to move off SendGrid, what would we actually do? We send about 1.2M emails a month and the OTP mail is the one that can never break."
+        }
+      ]
+    },
+    {
+      "messageId": "vendor-ses",
+      "kind": "reply",
+      "authorMemberId": "member-tara",
+      "parentMessageId": "vendor-post",
+      "createdAt": "2026-08-14T12:34:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "In that world it's SES plus our own template rendering, no question. We already render React Email server-side, so we'd mostly be replacing the transport client. The painful part would be warming up dedicated IPs, that's weeks of reputation building at our volume."
+        }
+      ]
+    },
+    {
+      "messageId": "vendor-sequence",
+      "kind": "reply",
+      "authorMemberId": "member-victor",
+      "parentMessageId": "vendor-ses",
+      "createdAt": "2026-08-14T13:01:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "If it ever came to that, the first move would be dual-sending the OTP mail through both providers for a couple of weeks and comparing delivery rates before touching anything else. Marketing and digest mail would go last. Realistically a three-week project end to end, assuming SES production access comes through fast."
+        }
+      ]
+    },
+    {
+      "messageId": "vendor-suppression",
+      "kind": "reply",
+      "authorMemberId": "member-tara",
+      "parentMessageId": "vendor-sequence",
+      "createdAt": "2026-08-14T13:25:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "One thing people forget in these migrations: the suppression list. We'd have to export SendGrid's bounce and complaint list and seed SES with it on day one or we'd torch the new IPs immediately."
+        }
+      ]
+    },
+    {
+      "messageId": "vendor-close",
+      "kind": "reply",
+      "authorMemberId": "member-noel",
+      "parentMessageId": "vendor-suppression",
+      "createdAt": "2026-08-14T13:52:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Good thought experiment, I feel better knowing the shape of it. To be clear nothing is changing, the rumor is just a rumor and we're on an annual contract through May anyway. Just wanted it thought through while nobody's panicking."
+        }
+      ]
+    }
+  ]
+}

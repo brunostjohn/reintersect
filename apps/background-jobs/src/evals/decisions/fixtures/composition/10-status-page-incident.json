@@ -1,0 +1,473 @@
+{
+  "schemaVersion": "1",
+  "members": [
+    {
+      "memberId": "member-ren",
+      "displayName": "Ren"
+    },
+    {
+      "memberId": "member-gabe",
+      "displayName": "Gabe"
+    },
+    {
+      "memberId": "member-leila",
+      "displayName": "Leila"
+    },
+    {
+      "memberId": "member-ben",
+      "displayName": "Ben"
+    }
+  ],
+  "outcome": "decided",
+  "decision": {
+    "statement": "Adopt an impact-plus-time rule: for the core four—login, workspace load, reading, and posting—publish a public investigating update after ten minutes of impact, with three matching customer reports sufficient to establish impact, including when all reports come from one region. Do not wait for a confirmed cause. Keep the update to the affected surface, start time, and investigating status with no guessed cause; once published, post a resolution even if recovery is immediate.",
+    "sources": [
+      {
+        "messageId": "status-severity",
+        "quote": "What if the trigger is impact plus time, not cause."
+      },
+      {
+        "messageId": "status-scope",
+        "quote": "Login, workspace load, reading, and posting are the core four."
+      },
+      {
+        "messageId": "status-regional",
+        "quote": "Three matching reports from one region should start the clock even if everyone else is healthy."
+      },
+      {
+        "messageId": "status-vague-acceptance",
+        "quote": "Ten minutes, core four, and three matching reports can prove impact."
+      },
+      {
+        "messageId": "status-close",
+        "quote": "Once the public update goes out, close it with a resolution even if recovery is immediate."
+      }
+    ],
+    "contributors": [
+      {
+        "memberId": "member-ren",
+        "kind": "proposed"
+      },
+      {
+        "memberId": "member-leila",
+        "kind": "clarified"
+      },
+      {
+        "memberId": "member-ben",
+        "kind": "raised"
+      },
+      {
+        "memberId": "member-gabe",
+        "kind": "clarified"
+      }
+    ],
+    "category": "policy",
+    "impactDomains": ["end_user", "support", "operations"],
+    "evidenceIds": [
+      "gf9ul952dz7uwe8diw7uflr2",
+      "h48wrt7re6oj2t2nhpko97al",
+      "f1xpn9xmww1gbwjpth49eeps",
+      "m7pe0oozgx8yhtqdpryia113",
+      "f5gz7283tojaodjt6p8w1xfw"
+    ],
+    "goalIds": ["v7am3go0t0sc0mcykvm2eexz", "w93du0myvytc05f1hjfy2fxv"],
+    "id": "rbemeubp5nhx63exzaikyee2"
+  },
+  "goals": [
+    {
+      "statement": "Make the incident-posting rule usable while the team is still uncertain about the cause.",
+      "sources": [
+        {
+          "messageId": "status-post",
+          "quote": "We need a rule that works while we're still confused."
+        },
+        {
+          "messageId": "status-severity",
+          "quote": "What if the trigger is impact plus time, not cause."
+        }
+      ],
+      "id": "v7am3go0t0sc0mcykvm2eexz",
+      "contributors": [
+        {
+          "memberId": "member-ren",
+          "kind": "reported"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    },
+    {
+      "statement": "Avoid status-page noise from isolated or non-core problems while still recognizing meaningful regional customer impact.",
+      "sources": [
+        {
+          "messageId": "status-noise",
+          "quote": "If we post and retract every wobble, the page becomes noise."
+        },
+        {
+          "messageId": "status-scope",
+          "quote": "A delayed push is annoying, but a status incident for every queue backup is too much."
+        },
+        {
+          "messageId": "status-regional",
+          "quote": "Regional failures still count."
+        }
+      ],
+      "id": "w93du0myvytc05f1hjfy2fxv",
+      "contributors": [
+        {
+          "memberId": "member-leila",
+          "kind": "raised"
+        },
+        {
+          "memberId": "member-gabe",
+          "kind": "clarified"
+        },
+        {
+          "memberId": "member-ben",
+          "kind": "raised"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    }
+  ],
+  "entities": [
+    {
+      "id": "ja0v7w092swwbgitk11sw3ai",
+      "name": "status page",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "status-post",
+          "quote": "We posted to the status page at minute 39"
+        }
+      ]
+    },
+    {
+      "id": "b19y2pgv2n6rbr5bym6ck4zo",
+      "name": "incident guide",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "status-assignment",
+          "quote": "update the incident guide"
+        }
+      ]
+    },
+    {
+      "id": "quhtq0xyzw7nz5jvsp7chf0l",
+      "name": "Support",
+      "kind": "team",
+      "sources": [
+        {
+          "messageId": "status-support-view",
+          "quote": "Support had twelve tickets"
+        }
+      ]
+    },
+    {
+      "id": "b36wg90pxiy5uor6haabp95g",
+      "name": "global monitoring",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "status-support-view",
+          "quote": "the global rate looked fine"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "statement": "The login incident lasted 46 minutes, and the status-page post came at minute 39 after twelve customers had contacted support.",
+      "sources": [
+        {
+          "messageId": "status-post",
+          "quote": "Yesterday's login incident lasted 46 minutes. We posted to the status page at minute 39, after twelve customers had already written support."
+        }
+      ],
+      "id": "gf9ul952dz7uwe8diw7uflr2",
+      "kind": "metric",
+      "contributors": [
+        {
+          "memberId": "member-ren",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Waiting for confirmed proof delayed the on-call's response during the incident.",
+      "sources": [
+        {
+          "messageId": "status-post",
+          "quote": "The on-call kept waiting because the cause wasn't confirmed."
+        }
+      ],
+      "id": "h48wrt7re6oj2t2nhpko97al",
+      "kind": "causal_claim",
+      "contributors": [
+        {
+          "memberId": "member-ren",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Global monitoring can miss a regional login failure: support had twelve tickets before the global rate crossed 5%, while failures were clustered by region.",
+      "sources": [
+        {
+          "messageId": "status-support-view",
+          "quote": "Support had twelve tickets before monitoring crossed 5%. The login failures were clustered by region, so the global rate looked fine."
+        }
+      ],
+      "id": "f1xpn9xmww1gbwjpth49eeps",
+      "kind": "observation",
+      "contributors": [
+        {
+          "memberId": "member-ben",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Two customer reports can be caused by one customer's office Wi-Fi problem, creating a risk of noisy status-page postings and retractions.",
+      "sources": [
+        {
+          "messageId": "status-noise",
+          "quote": "Two reports is easy to hit with one customer's office Wi-Fi problem. If we post and retract every wobble, the page becomes noise."
+        }
+      ],
+      "id": "m7pe0oozgx8yhtqdpryia113",
+      "kind": "risk",
+      "contributors": [
+        {
+          "memberId": "member-leila",
+          "kind": "raised"
+        }
+      ]
+    },
+    {
+      "statement": "Notifications and similar queue delays were judged too weak or too noisy to make every occurrence a status incident, while login, workspace loading, reading, and posting were selected as the core four.",
+      "sources": [
+        {
+          "messageId": "status-scope",
+          "quote": "I'd leave notifications out. A delayed push is annoying, but a status incident for every queue backup is too much. Login, workspace load, reading, and posting are the core four."
+        }
+      ],
+      "id": "f5gz7283tojaodjt6p8w1xfw",
+      "kind": "tradeoff",
+      "contributors": [
+        {
+          "memberId": "member-gabe",
+          "kind": "clarified"
+        }
+      ]
+    },
+    {
+      "statement": "The public update should state the affected surface, start time, and investigating status without guessing the cause.",
+      "sources": [
+        {
+          "messageId": "status-vague-acceptance",
+          "quote": "The update should stay boring: affected surface, start time, investigating. No guessed cause."
+        }
+      ],
+      "id": "w5gx3b0xb5h0d5y94lof5jn5",
+      "kind": "requirement",
+      "contributors": [
+        {
+          "memberId": "member-leila",
+          "kind": "raised"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "statement": "Publish as soon as two independent customer reports arrive.",
+      "sources": [
+        {
+          "messageId": "status-early",
+          "quote": "Post as soon as two independent customer reports land."
+        }
+      ],
+      "id": "lr0vbhi817r9n9vu5h9px0td",
+      "disposition": "rejected",
+      "contributors": [
+        {
+          "memberId": "member-gabe",
+          "kind": "proposed"
+        }
+      ],
+      "dispositionReason": "Two reports may reflect one customer's local Wi-Fi problem and could cause noisy postings and retractions.",
+      "dispositionSources": [
+        {
+          "messageId": "status-noise",
+          "quote": "Two reports is easy to hit with one customer's office Wi-Fi problem."
+        }
+      ],
+      "reasonEvidenceIds": ["m7pe0oozgx8yhtqdpryia113"]
+    },
+    {
+      "statement": "Use ten minutes of sustained global error rate over 5% as the posting trigger.",
+      "sources": [
+        {
+          "messageId": "status-noise",
+          "quote": "I'd use ten minutes of sustained error rate over 5%."
+        }
+      ],
+      "id": "l6p0eu478iysembkuc3vlwbq",
+      "disposition": "superseded",
+      "contributors": [
+        {
+          "memberId": "member-leila",
+          "kind": "proposed"
+        }
+      ],
+      "dispositionReason": "A global threshold can miss clustered regional failures, so the rule was expanded to accept matching customer reports as evidence of impact.",
+      "dispositionSources": [
+        {
+          "messageId": "status-support-view",
+          "quote": "The login failures were clustered by region, so the global rate looked fine."
+        },
+        {
+          "messageId": "status-regional",
+          "quote": "Regional failures still count."
+        }
+      ],
+      "reasonEvidenceIds": ["f1xpn9xmww1gbwjpth49eeps"]
+    },
+    {
+      "statement": "Use impact plus time for the core four, with three matching customer reports able to establish impact, and publish a cause-free investigating update followed by a resolution after publication.",
+      "sources": [
+        {
+          "messageId": "status-vague-acceptance",
+          "quote": "Okay, I think that's defensible. Ten minutes, core four, and three matching reports can prove impact."
+        },
+        {
+          "messageId": "status-assignment",
+          "quote": "That's the rule."
+        },
+        {
+          "messageId": "status-close",
+          "quote": "Agreed."
+        }
+      ],
+      "id": "gifc75huq1pbldspv31p8esq",
+      "disposition": "chosen",
+      "contributors": [
+        {
+          "memberId": "member-ren",
+          "kind": "proposed"
+        },
+        {
+          "memberId": "member-leila",
+          "kind": "clarified"
+        }
+      ]
+    }
+  ],
+  "actionItems": [
+    {
+      "statement": "update the incident guide with the core four and the ten-minute clock",
+      "ownerMemberId": "member-gabe",
+      "ownershipKind": "directly_assigned",
+      "assignedByMemberId": "member-ren",
+      "dueText": null,
+      "ownershipSources": [
+        {
+          "messageId": "status-assignment",
+          "quote": "Gabe, update the incident guide with the core four and the ten-minute clock.",
+          "role": "assignment"
+        },
+        {
+          "messageId": "status-final-concern",
+          "quote": "I'll update the guide.",
+          "role": "confirmation"
+        }
+      ],
+      "id": "kx8ebrcgkb9cjrkyk34s0azs"
+    },
+    {
+      "statement": "add a canned investigating response for support containing the impact, start time, and status-page link",
+      "ownerMemberId": "member-ben",
+      "ownershipKind": "requested_and_accepted",
+      "assignedByMemberId": "member-ren",
+      "dueText": null,
+      "ownershipSources": [
+        {
+          "messageId": "status-assignment",
+          "quote": "Ben, can you add a canned investigating response for support?",
+          "role": "request"
+        },
+        {
+          "messageId": "status-request-accepted",
+          "quote": "Yep, I'll add the canned response and keep it to impact, start time, and the status-page link.",
+          "role": "acceptance"
+        }
+      ],
+      "id": "m6m0s67tj0xygj84z46q9mxg"
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": [],
+  "relatedMembers": [
+    {
+      "memberId": "member-ren",
+      "role": "contributor",
+      "sourceMessageIds": [
+        "status-request-accepted",
+        "status-post",
+        "status-final-concern",
+        "status-regional",
+        "status-close",
+        "status-assignment",
+        "status-severity",
+        "status-scope",
+        "status-vague-acceptance"
+      ]
+    },
+    {
+      "memberId": "member-gabe",
+      "role": "action_owner",
+      "sourceMessageIds": [
+        "status-noise",
+        "status-final-concern",
+        "status-regional",
+        "status-close",
+        "status-assignment",
+        "status-severity",
+        "status-scope",
+        "status-vague-acceptance",
+        "status-early"
+      ]
+    },
+    {
+      "memberId": "member-leila",
+      "role": "contributor",
+      "sourceMessageIds": [
+        "status-noise",
+        "status-regional",
+        "status-close",
+        "status-assignment",
+        "status-severity",
+        "status-scope",
+        "status-vague-acceptance"
+      ]
+    },
+    {
+      "memberId": "member-ben",
+      "role": "action_owner",
+      "sourceMessageIds": [
+        "status-request-accepted",
+        "status-noise",
+        "status-regional",
+        "status-close",
+        "status-assignment",
+        "status-severity",
+        "status-support-view",
+        "status-scope",
+        "status-vague-acceptance"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["90 days", "90 day"], "delet"],
+  "requiredEvidenceIncludes": [["gdpr", "erasure"]],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-owen",
+      "statementIncludes": "retention",
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": ["revisit"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": ["March 3"],
+  "expectedReviewTriggerCount": 1,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["90 days", "90 day"]
+    }
+  ]
+}

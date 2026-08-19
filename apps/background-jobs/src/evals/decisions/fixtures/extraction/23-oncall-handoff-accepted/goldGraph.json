@@ -1,0 +1,80 @@
+{
+  "decision": {
+    "statement": "Migrate paging from PagerDuty to Grafana OnCall instead of renewing the PagerDuty contract.",
+    "sourceMessageIds": ["pager-post", "pager-support", "pager-agree", "pager-request"],
+    "contributorMemberIds": ["member-noor", "member-tomas", "member-elif"],
+    "evidenceKeys": ["claim-feature-parity", "claim-oncall-included", "claim-renewal-cost"],
+    "goalKeys": ["goal-stop-duplicate-paging-spend"]
+  },
+  "goals": [
+    {
+      "key": "goal-stop-duplicate-paging-spend",
+      "statement": "Stop spending $18k a year on PagerDuty for paging that the existing Grafana Cloud contract already covers.",
+      "sourceMessageIds": ["pager-post"],
+      "contributorMemberIds": ["member-noor"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-pagerduty",
+      "name": "PagerDuty",
+      "kind": "vendor",
+      "sourceMessageIds": ["pager-post"]
+    },
+    {
+      "key": "entity-grafana-oncall",
+      "name": "Grafana OnCall",
+      "kind": "vendor",
+      "sourceMessageIds": [
+        "pager-post",
+        "pager-support",
+        "pager-agree",
+        "pager-request",
+        "pager-accept"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-renewal-cost",
+      "statement": "The PagerDuty renewal quote came in at $18k for next year.",
+      "sourceMessageIds": ["pager-post"],
+      "contributorMemberIds": ["member-noor"]
+    },
+    {
+      "key": "claim-oncall-included",
+      "statement": "Grafana OnCall is already included in the Grafana Cloud contract we pay for.",
+      "sourceMessageIds": ["pager-post"],
+      "contributorMemberIds": ["member-noor"]
+    },
+    {
+      "key": "claim-feature-parity",
+      "statement": "We only use schedules and escalation policies, and Grafana OnCall does both.",
+      "sourceMessageIds": ["pager-support"],
+      "contributorMemberIds": ["member-tomas"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-grafana-oncall",
+      "statement": "Migrate paging to Grafana OnCall instead of renewing PagerDuty.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["pager-post", "pager-support", "pager-request"],
+      "contributorMemberIds": ["member-noor", "member-tomas"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-pager-migration",
+      "statement": "port the on-call schedules and escalation policies from PagerDuty to Grafana OnCall",
+      "ownerMemberId": "member-tomas",
+      "ownershipKind": "requested_and_accepted",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["pager-request", "pager-accept"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

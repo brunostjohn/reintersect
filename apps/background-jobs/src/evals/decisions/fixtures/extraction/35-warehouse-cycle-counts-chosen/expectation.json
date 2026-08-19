@@ -1,0 +1,34 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["ABC cycle", "cycle-count"], "weekly", "quarterly", "1.5%"],
+  "requiredEvidenceIncludes": ["$180,000", "3.8%"],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["ABC cycle", "cycle-count"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["annual", "full count", "shutdown"],
+      "dispositionReasonIncludes": [
+        "$180,000",
+        "shipment",
+        "closing",
+        "stay open",
+        "staying open",
+        "shutdown"
+      ]
+    },
+    {
+      "disposition": ["rejected", "deferred"],
+      "statementIncludes": "RFID",
+      "dispositionReasonIncludes": ["$420,000", "cost"]
+    }
+  ]
+}

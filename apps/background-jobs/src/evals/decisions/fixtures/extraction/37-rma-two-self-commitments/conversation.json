@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-rma-two-self-commitments",
+  "referenceTime": "2026-08-12T19:00:00.000Z",
+  "timezone": "America/Chicago",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Getting laptop returns into one queue"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-mina",
+      "displayName": "Mina"
+    },
+    {
+      "memberId": "member-jorge",
+      "displayName": "Jorge"
+    },
+    {
+      "memberId": "member-elian",
+      "displayName": "Elian"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "returns-post",
+      "kind": "post",
+      "authorMemberId": "member-mina",
+      "parentMessageId": null,
+      "createdAt": "2026-08-12T14:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We've got laptop returns coming in three ways right now: managers, support tickets, and DMs to IT. Seven of 42 last quarter sat for more than ten days because no one knew who had the machine. I need a return to be visible from handoff through wipe and restock."
+        }
+      ]
+    },
+    {
+      "messageId": "returns-security",
+      "kind": "reply",
+      "authorMemberId": "member-jorge",
+      "parentMessageId": "returns-post",
+      "createdAt": "2026-08-12T14:14:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Yeah, and security needs a traceable chain of custody before anything gets wiped or put back in stock. The spreadsheet isn't doing that. Five rows don't even have a serial number."
+        }
+      ]
+    },
+    {
+      "messageId": "returns-vendor",
+      "kind": "reply",
+      "authorMemberId": "member-elian",
+      "parentMessageId": "returns-security",
+      "createdAt": "2026-08-12T14:29:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Vendor pitched its returns portal. $1,800 a month, and finance would still have to export every return into our asset register. Feels like paying for another inbox."
+        }
+      ]
+    },
+    {
+      "messageId": "returns-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-mina",
+      "parentMessageId": "returns-vendor",
+      "createdAt": "2026-08-12T14:45:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Could we just make the internal depot queue the front door? Every laptop return goes there, serial number required. Skip the vendor portal."
+        }
+      ]
+    },
+    {
+      "messageId": "returns-confirm",
+      "kind": "reply",
+      "authorMemberId": "member-jorge",
+      "parentMessageId": "returns-proposal",
+      "createdAt": "2026-08-12T14:53:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Works for me. One queue plus the serial gets us the custody trail."
+        }
+      ]
+    },
+    {
+      "messageId": "returns-close",
+      "kind": "reply",
+      "authorMemberId": "member-mina",
+      "parentMessageId": "returns-confirm",
+      "createdAt": "2026-08-12T15:04:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Okay, that's the call: internal depot queue for every laptop return, serial required, no vendor portal. I'll add the serial number field to the form. I'll also move the 17 open RMAs into the queue."
+        }
+      ]
+    }
+  ]
+}

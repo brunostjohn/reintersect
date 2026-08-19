@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-negated-acceptance",
+  "referenceTime": "2026-08-10T21:00:00.000Z",
+  "timezone": "Europe/London",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Required 2FA for workspace admins"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-imogen",
+      "displayName": "Imogen"
+    },
+    {
+      "memberId": "member-raf",
+      "displayName": "Raf"
+    },
+    {
+      "memberId": "member-kofi",
+      "displayName": "Kofi"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "2fa-post",
+      "kind": "post",
+      "authorMemberId": "member-imogen",
+      "parentMessageId": null,
+      "createdAt": "2026-08-10T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Proposal: we turn on required 2FA for all workspace admins starting Monday. Support finished documenting the reset flow last week, so lockouts have a clear path now."
+        }
+      ]
+    },
+    {
+      "messageId": "2fa-raf",
+      "kind": "reply",
+      "authorMemberId": "member-raf",
+      "parentMessageId": "2fa-post",
+      "createdAt": "2026-08-10T16:22:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'm not against it. The reset flow was my main worry and that's handled now."
+        }
+      ]
+    },
+    {
+      "messageId": "2fa-kofi",
+      "kind": "reply",
+      "authorMemberId": "member-kofi",
+      "parentMessageId": "2fa-post",
+      "createdAt": "2026-08-10T16:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Honestly, after the account takeover attempt on an admin login last month, not doing this isn't really an option at this point."
+        }
+      ]
+    },
+    {
+      "messageId": "2fa-close",
+      "kind": "reply",
+      "authorMemberId": "member-imogen",
+      "parentMessageId": "2fa-kofi",
+      "createdAt": "2026-08-10T16:55:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Ok, flipping the enforcement flag Monday then. I'll post the announcement to the admins channel on Friday so nobody is surprised."
+        }
+      ]
+    },
+    {
+      "messageId": "2fa-raf-final",
+      "kind": "reply",
+      "authorMemberId": "member-raf",
+      "parentMessageId": "2fa-close",
+      "createdAt": "2026-08-10T17:03:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "No objections from me."
+        }
+      ]
+    }
+  ]
+}

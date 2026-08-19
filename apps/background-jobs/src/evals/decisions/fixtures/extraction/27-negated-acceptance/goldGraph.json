@@ -1,0 +1,69 @@
+{
+  "decision": {
+    "statement": "Turn on required 2FA for all workspace admins starting Monday.",
+    "sourceMessageIds": ["2fa-post", "2fa-raf", "2fa-kofi", "2fa-close"],
+    "contributorMemberIds": ["member-imogen", "member-raf", "member-kofi"],
+    "evidenceKeys": ["claim-reset-flow", "claim-takeover-attempt", "consideration-lockout-path"],
+    "goalKeys": ["goal-close-admin-takeover-exposure"]
+  },
+  "goals": [
+    {
+      "key": "goal-close-admin-takeover-exposure",
+      "statement": "Close the admin-login exposure that produced an account takeover attempt last month.",
+      "sourceMessageIds": ["2fa-kofi"],
+      "contributorMemberIds": ["member-kofi"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "claim-reset-flow",
+      "statement": "Support finished documenting the 2FA reset flow last week, so lockouts have a clear path.",
+      "sourceMessageIds": ["2fa-post"],
+      "contributorMemberIds": ["member-imogen"]
+    },
+    {
+      "key": "claim-takeover-attempt",
+      "statement": "An account takeover attempt hit an admin login last month.",
+      "sourceMessageIds": ["2fa-kofi"],
+      "contributorMemberIds": ["member-kofi"]
+    },
+    {
+      "key": "consideration-lockout-path",
+      "statement": "Admin lockouts needed a documented reset flow before requiring 2FA, and that is handled now.",
+      "sourceMessageIds": ["2fa-raf"],
+      "contributorMemberIds": ["member-raf"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-required-2fa",
+      "statement": "Turn on required 2FA for all workspace admins starting Monday.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["2fa-post", "2fa-kofi", "2fa-close"],
+      "contributorMemberIds": ["member-imogen", "member-kofi"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-enforcement-flag",
+      "statement": "flip the required-2FA enforcement flag for workspace admins",
+      "ownerMemberId": "member-imogen",
+      "ownershipKind": "self_committed",
+      "dueText": "Monday",
+      "ownershipSourceMessageIds": ["2fa-close"]
+    },
+    {
+      "key": "action-announcement",
+      "statement": "post the required-2FA announcement to the admins channel",
+      "ownerMemberId": "member-imogen",
+      "ownershipKind": "self_committed",
+      "dueText": "on Friday",
+      "ownershipSourceMessageIds": ["2fa-close"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

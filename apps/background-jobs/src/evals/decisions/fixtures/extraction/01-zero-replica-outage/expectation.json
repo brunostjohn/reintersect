@@ -1,0 +1,31 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [
+    "alarm",
+    ["runbook", "reset process", "reset procedure", "documented reset"]
+  ],
+  "requiredEvidenceIncludes": ["customer", "migration"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-fabia",
+      "statementIncludes": "alarm",
+      "dueText": null
+    },
+    {
+      "ownerMemberId": "member-bruno",
+      "statementIncludes": "reset",
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": ["canary"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 2,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "alarm"
+    }
+  ]
+}

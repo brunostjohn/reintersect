@@ -1,0 +1,70 @@
+{
+  "decision": {
+    "statement": "Stream large exports as chunked CSV instead of building the whole file up front, with each chunk staying small and the client appending.",
+    "sourceMessageIds": ["export-proposal", "export-agreement", "export-commitment"],
+    "contributorMemberIds": ["member-priya", "member-mel"],
+    "evidenceKeys": ["claim-export-tickets", "claim-memory-failure"],
+    "goalKeys": ["goal-large-exports-finish"]
+  },
+  "goals": [
+    {
+      "key": "goal-large-exports-finish",
+      "statement": "Make exports finish on large workspaces instead of dying part way through.",
+      "sourceMessageIds": ["export-post"],
+      "contributorMemberIds": ["member-priya"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-exports",
+      "name": "exports",
+      "kind": "system",
+      "sourceMessageIds": ["export-post", "export-proposal", "export-commitment"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-export-tickets",
+      "statement": "This is the third support ticket this week about exports dying on big workspaces, and anything over about 50,000 rows never finishes.",
+      "sourceMessageIds": ["export-post"],
+      "contributorMemberIds": ["member-priya"]
+    },
+    {
+      "key": "claim-memory-failure",
+      "statement": "Building the whole file in memory was tried originally and fell over on exactly these workspaces.",
+      "sourceMessageIds": ["export-agreement"],
+      "contributorMemberIds": ["member-mel"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-chunked-streaming",
+      "statement": "Stream large exports as chunked CSV with each chunk staying small and the client appending.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["export-proposal", "export-agreement", "export-commitment"],
+      "contributorMemberIds": ["member-priya", "member-mel"],
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-whole-file",
+      "statement": "Build the whole export file in memory up front.",
+      "disposition": "rejected",
+      "sourceMessageIds": ["export-proposal", "export-agreement"],
+      "contributorMemberIds": ["member-priya", "member-mel"],
+      "reasonEvidenceKeys": ["claim-memory-failure"]
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-prototype-streaming",
+      "statement": "prototype the chunked streaming path and post numbers from the biggest workspace",
+      "ownerMemberId": "member-jonas",
+      "ownershipKind": "self_committed",
+      "dueText": "this week",
+      "ownershipSourceMessageIds": ["export-commitment"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

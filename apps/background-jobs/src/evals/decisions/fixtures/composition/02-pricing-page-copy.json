@@ -1,0 +1,173 @@
+{
+  "schemaVersion": "1",
+  "members": [
+    {
+      "memberId": "member-priya",
+      "displayName": "Priya"
+    },
+    {
+      "memberId": "member-theo",
+      "displayName": "Theo"
+    },
+    {
+      "memberId": "member-mina",
+      "displayName": "Mina"
+    }
+  ],
+  "outcome": "decided",
+  "decision": {
+    "statement": "Put “$8 per seat when billed yearly” on the first line of the pricing card, with the normal “$10 monthly” price underneath.",
+    "sources": [
+      {
+        "messageId": "pricing-theo",
+        "quote": "Put '$8 per seat when billed yearly' on the first line, then the normal $10 monthly price underneath."
+      },
+      {
+        "messageId": "pricing-priya",
+        "quote": "Do that."
+      }
+    ],
+    "contributors": [
+      {
+        "memberId": "member-theo",
+        "kind": "proposed"
+      },
+      {
+        "memberId": "member-priya",
+        "kind": "clarified"
+      }
+    ],
+    "category": "product",
+    "impactDomains": ["end_user", "finance"],
+    "evidenceIds": ["vmg8afgbplakcrodip64aqki", "ih3fyny5097g0nwnrh4y7rki"],
+    "goalIds": ["ptdcfxriu2t9171900pzhgzh"],
+    "id": "gd2bdj372f1loj7fy3zye24x"
+  },
+  "goals": [
+    {
+      "statement": "Make the annual savings visible without making the pricing card feel like a checkout screen.",
+      "sources": [
+        {
+          "messageId": "pricing-post",
+          "quote": "I want the annual savings visible without making the card feel like a checkout screen."
+        }
+      ],
+      "id": "ptdcfxriu2t9171900pzhgzh",
+      "contributors": [
+        {
+          "memberId": "member-priya",
+          "kind": "proposed"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    }
+  ],
+  "entities": [
+    {
+      "id": "awh9pz2zmz709n033eg5gkdn",
+      "name": "card",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "pricing-post",
+          "quote": "the card"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "statement": "People read the $10 monthly price as the only price and miss the annual discount below it.",
+      "sources": [
+        {
+          "messageId": "pricing-post",
+          "quote": "People keep reading $10 monthly as the only price and miss the annual discount below it."
+        }
+      ],
+      "id": "vmg8afgbplakcrodip64aqki",
+      "kind": "observation",
+      "contributors": [
+        {
+          "memberId": "member-priya",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "The annual savings should be visible without making the card feel like a checkout screen.",
+      "sources": [
+        {
+          "messageId": "pricing-post",
+          "quote": "I want the annual savings visible without making the card feel like a checkout screen."
+        }
+      ],
+      "id": "ih3fyny5097g0nwnrh4y7rki",
+      "kind": "tradeoff",
+      "contributors": [
+        {
+          "memberId": "member-priya",
+          "kind": "raised"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "statement": "Put '$8 per seat when billed yearly' on the first line, then the normal $10 monthly price underneath.",
+      "sources": [
+        {
+          "messageId": "pricing-theo",
+          "quote": "Put '$8 per seat when billed yearly' on the first line, then the normal $10 monthly price underneath."
+        },
+        {
+          "messageId": "pricing-priya",
+          "quote": "Do that."
+        }
+      ],
+      "id": "pnwr25vrpk2k579eps24vgqj",
+      "disposition": "chosen",
+      "contributors": [
+        {
+          "memberId": "member-theo",
+          "kind": "proposed"
+        },
+        {
+          "memberId": "member-priya",
+          "kind": "clarified"
+        }
+      ]
+    }
+  ],
+  "actionItems": [
+    {
+      "statement": "update the card copy",
+      "ownerMemberId": "member-theo",
+      "ownershipKind": "directly_assigned",
+      "assignedByMemberId": "member-priya",
+      "dueText": "today",
+      "ownershipSources": [
+        {
+          "messageId": "pricing-priya",
+          "quote": "Theo, update the card copy today.",
+          "role": "assignment"
+        }
+      ],
+      "id": "s0nsjwd4u4r0w2kvdm6f14i0"
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": [],
+  "relatedMembers": [
+    {
+      "memberId": "member-priya",
+      "role": "contributor",
+      "sourceMessageIds": ["pricing-priya", "pricing-theo", "pricing-post"]
+    },
+    {
+      "memberId": "member-theo",
+      "role": "action_owner",
+      "sourceMessageIds": ["pricing-priya", "pricing-theo"]
+    }
+  ]
+}

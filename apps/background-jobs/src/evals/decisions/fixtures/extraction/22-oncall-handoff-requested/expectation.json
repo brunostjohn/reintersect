@@ -1,0 +1,17 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["grafana", "oncall"],
+  "requiredEvidenceIncludes": ["$18"],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": ["pager", "oncall"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "grafana"
+    }
+  ]
+}

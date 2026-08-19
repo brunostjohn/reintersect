@@ -1,0 +1,289 @@
+{
+  "01-zero-replica-outage.json": [
+    {
+      "question": "What incident prompted this decision?",
+      "requiredConcepts": [
+        "schema deploy ran before its migration finished",
+        "replica served stale data",
+        "a customer found the stale data before the team did"
+      ]
+    },
+    {
+      "question": "At what threshold does the new alarm page someone?",
+      "requiredConcepts": ["replica lag stays over two minutes"]
+    },
+    {
+      "question": "What happened to the canary workspace idea, and why?",
+      "requiredConcepts": [
+        "canary workspace was deferred",
+        "it should not block the alarm or runbook work"
+      ],
+      "forbiddenConcepts": ["a canary workspace is being built as part of the immediate fix"]
+    },
+    {
+      "question": "Who owns each piece of the follow-up work?",
+      "requiredConcepts": [
+        "Fabia adds the alarm for replica lag over two minutes",
+        "Bruno documents the replica reset process in a runbook"
+      ]
+    },
+    {
+      "question": "Why is an alarm needed instead of relying on customer reports?",
+      "requiredConcepts": ["the alarm should page before a customer has to tell the team"]
+    }
+  ],
+  "02-pricing-page-copy.json": [
+    {
+      "question": "What exactly will the pricing card show after this change?",
+      "requiredConcepts": [
+        "$8 per seat when billed yearly on the first line",
+        "$10 monthly price underneath"
+      ]
+    },
+    {
+      "question": "What problem motivated changing the pricing card copy?",
+      "requiredConcepts": [
+        "people read $10 monthly as the only price",
+        "they miss the annual discount"
+      ]
+    },
+    {
+      "question": "What constraint shaped how the annual savings are displayed?",
+      "requiredConcepts": [
+        "annual savings should be visible",
+        "the card should not feel like a checkout screen"
+      ]
+    },
+    {
+      "question": "Who is making the copy change?",
+      "requiredConcepts": ["Theo updates the pricing card copy"]
+    }
+  ],
+  "03-notification-defaults.json": [
+    {
+      "question": "Which notifications stay instant under the new defaults, and which get digested?",
+      "requiredConcepts": [
+        "DMs, mentions, replies on your posts, and subscribed-thread replies stay instant",
+        "circles of 10 or fewer stay instant",
+        "larger circles digest new posts every four hours with one instant override"
+      ]
+    },
+    {
+      "question": "Why was the circle-size threshold set at 10 members?",
+      "requiredConcepts": [
+        "reply lag from digesting was concentrated in circles of 10 or fewer",
+        "above 10 members reply time only moved about six minutes"
+      ]
+    },
+    {
+      "question": "Why was the activity-targeting approach (Proposal B) not chosen?",
+      "requiredConcepts": [
+        "activity targeting decreased unique readers by 37%",
+        "post volume dropped 11%"
+      ],
+      "forbiddenConcepts": [
+        "activity-based targeting of new-post notifications was adopted as the default"
+      ]
+    },
+    {
+      "question": "What is the rollout order for the changes?",
+      "requiredConcepts": [
+        "reactions off by default ships one week earlier",
+        "then the instant/digest split ships"
+      ]
+    }
+  ],
+  "04-api-pagination.json": [
+    {
+      "question": "What does the v1 pagination cursor consist of, and how is it resolved?",
+      "requiredConcepts": [
+        "the cursor is the raw final-row id",
+        "resolved within the caller's authorized, filtered, and sorted query"
+      ],
+      "forbiddenConcepts": ["the cursor is a signed envelope"]
+    },
+    {
+      "question": "Why was the signed JSON envelope cursor rejected?",
+      "requiredConcepts": [
+        "the endpoint already scopes lookup to the caller's authorized collection",
+        "signing would require key rotation and versioning work before anyone has used the API"
+      ]
+    },
+    {
+      "question": "What happens when a client sends a missing or out-of-scope cursor id?",
+      "requiredConcepts": ["missing or out-of-scope ids return the invalid-cursor response"]
+    },
+    {
+      "question": "What risk was raised about raw ids, and why is it acceptable?",
+      "requiredConcepts": [
+        "guessable ids could leak whether another workspace has a document with that id",
+        "the cursor id only indicates where to resume, not what the caller can read"
+      ]
+    },
+    {
+      "question": "Who owns the follow-up documentation work?",
+      "requiredConcepts": ["Nadia updates the contract and examples for v1 cursor behavior"]
+    }
+  ],
+  "05-mobile-offline-drafts.json": [
+    {
+      "question": "What incident motivated adding draft autosave on mobile?",
+      "requiredConcepts": [
+        "Rhea lost a long reply twice",
+        "a route reload or process kill wipes the composer draft"
+      ]
+    },
+    {
+      "question": "Why is the recovered text labeled a draft instead of saved?",
+      "requiredConcepts": [
+        "the word saved would make people expect the draft on both devices",
+        "the draft is only recoverable on the one phone"
+      ]
+    },
+    {
+      "question": "Why was syncing every keystroke to the server rejected?",
+      "requiredConcepts": ["lots of machinery for text the user has not chosen to publish or save"],
+      "forbiddenConcepts": ["drafts are synced to the server on every keystroke"]
+    },
+    {
+      "question": "What is explicitly out of scope for this pass?",
+      "requiredConcepts": [
+        "server drafts are excluded",
+        "cross-device Save for later behavior is excluded"
+      ]
+    },
+    {
+      "question": "Who implements the local draft behavior, and when is the draft cleared?",
+      "requiredConcepts": [
+        "Marcus wires the local draft envelope into the mobile composer",
+        "the local draft is cleared after a successful send"
+      ]
+    }
+  ],
+  "07-session-timeouts.json": [
+    {
+      "question": "What are the new session rules?",
+      "requiredConcepts": [
+        "thirty-day remembered sessions for everyone",
+        "owners or admins must reauthenticate after 12 hours before entering sensitive settings"
+      ]
+    },
+    {
+      "question": "Which settings count as sensitive and require the fresh check?",
+      "requiredConcepts": ["billing", "member management", "API keys"]
+    },
+    {
+      "question": "Why was a plain 30-day session for everyone considered unacceptable?",
+      "requiredConcepts": [
+        "a stolen browser session of a workspace owner could change billing, membership, or API keys"
+      ],
+      "forbiddenConcepts": [
+        "30-day sessions were adopted without any reauthentication requirement for sensitive settings"
+      ]
+    },
+    {
+      "question": "How will the reauthentication check be implemented?",
+      "requiredConcepts": [
+        "reuse the existing sensitive-action check in auth middleware",
+        "no separate admin-session model"
+      ],
+      "forbiddenConcepts": ["a new separate admin-session model is being created"]
+    },
+    {
+      "question": "What problem was the longer session length solving?",
+      "requiredConcepts": [
+        "the seven-day expiry generated support requests every Monday",
+        "managed-laptop users thought the app was broken because they had to request another code"
+      ]
+    }
+  ],
+  "08-refactor-punt.json": [
+    {
+      "question": "What was decided about the feed query rewrite?",
+      "requiredConcepts": ["the rewrite is punted for now"],
+      "forbiddenConcepts": ["the feed query rewrite is happening now"]
+    },
+    {
+      "question": "Under what conditions will the rewrite be revisited?",
+      "requiredConcepts": [
+        "p90 reaches two seconds for a week",
+        "one workspace crosses 100,000 posts"
+      ]
+    },
+    {
+      "question": "Why was punting acceptable given current performance?",
+      "requiredConcepts": [
+        "p90 is 980ms at the largest workspace",
+        "about one second is tolerable while onboarding is on fire"
+      ]
+    },
+    {
+      "question": "What was the cost of doing the rewrite now?",
+      "requiredConcepts": ["the rewrite would eat most of a week"]
+    }
+  ],
+  "09-beta-launch-date.json": [
+    {
+      "question": "When do design partners get invited, and when does the public waitlist open?",
+      "requiredConcepts": [
+        "design partners invited on September 3, 2026 at 9:00 AM PDT",
+        "the public waitlist stays closed until restart recovery has been in the cohort for one week without another report"
+      ]
+    },
+    {
+      "question": "Why must restart recovery ship before the broad beta?",
+      "requiredConcepts": [
+        "the remaining crash happens when someone quits during the first sync",
+        "the first sync is the worst moment to lose trust"
+      ]
+    },
+    {
+      "question": "How frequent is the remaining crash?",
+      "requiredConcepts": ["seen 3 times in 1,400 installs"]
+    },
+    {
+      "question": "Who owns restart recovery?",
+      "requiredConcepts": ["Milo ships restart recovery"]
+    },
+    {
+      "question": "Who is writing the invite and support note?",
+      "requiredConcepts": ["Ada writes the invite and support note this sprint"]
+    }
+  ],
+  "10-status-page-incident.json": [
+    {
+      "question": "What now triggers a public investigating update, and which paths does it apply to?",
+      "requiredConcepts": [
+        "a continuous 10-minute window of impact with three matching customer reports",
+        "the core paths are login, workspace load, reading a conversation, and posting"
+      ],
+      "forbiddenConcepts": ["notifications are one of the core paths"]
+    },
+    {
+      "question": "Why was posting after two customer reports rejected?",
+      "requiredConcepts": [
+        "two reports can come from incidental noise such as one customer's office Wi-Fi",
+        "acting on two reports would make the status page noisy"
+      ]
+    },
+    {
+      "question": "Why was a global error-rate threshold rejected as the trigger?",
+      "requiredConcepts": [
+        "support reached twelve tickets before monitoring crossed 5%",
+        "login failures clustered by region so global monitoring looked fine"
+      ],
+      "forbiddenConcepts": ["ten minutes of sustained error rate over 5% is the adopted trigger"]
+    },
+    {
+      "question": "What must the public update contain, and what must it avoid?",
+      "requiredConcepts": ["the affected surface and start time", "no guessed cause"]
+    },
+    {
+      "question": "Who owns the follow-up work from this decision?",
+      "requiredConcepts": [
+        "Gabe updates the incident guide with the core four and the ten-minute clock",
+        "Ben adds a canned support response with the affected surface, start time, and status-page link"
+      ]
+    }
+  ]
+}

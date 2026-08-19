@@ -1,0 +1,76 @@
+{
+  "decision": {
+    "statement": "Remember sessions for 30 days for everyone, require reauthentication after 12 hours before owners or admins enter sensitive settings, and add no separate admin-session model.",
+    "sourceMessageIds": [
+      "sessions-split",
+      "sessions-complexity",
+      "sessions-reluctant",
+      "sessions-decision"
+    ],
+    "contributorMemberIds": ["member-yuki", "member-omar", "member-kate"],
+    "evidenceKeys": [
+      "claim-auth-middleware",
+      "claim-support-mondays",
+      "consideration-owner-risk",
+      "consideration-state-complexity"
+    ],
+    "goalKeys": ["goal-stop-weekly-reauth-friction"]
+  },
+  "goals": [
+    {
+      "key": "goal-stop-weekly-reauth-friction",
+      "statement": "Stop members on managed laptops from having to request a new code every week and reading it as the app being broken.",
+      "sourceMessageIds": ["sessions-post"],
+      "contributorMemberIds": ["member-omar"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "claim-support-mondays",
+      "statement": "The seven-day session expiry shows up in support every Monday, with people on managed laptops thinking the app is broken because they must request another code.",
+      "sourceMessageIds": ["sessions-post"],
+      "contributorMemberIds": ["member-omar"]
+    },
+    {
+      "key": "claim-auth-middleware",
+      "statement": "The sensitive-action check already exists in the auth middleware and can be reused instead of inventing an admin session type.",
+      "sourceMessageIds": ["sessions-complexity"],
+      "contributorMemberIds": ["member-omar"]
+    },
+    {
+      "key": "consideration-owner-risk",
+      "statement": "Thirty days is too loose for workspace owners because they can change billing, membership, and API keys, and one stolen browser session goes a long way.",
+      "sourceMessageIds": ["sessions-security"],
+      "contributorMemberIds": ["member-kate"]
+    },
+    {
+      "key": "consideration-state-complexity",
+      "statement": "A capability split is more state than a single expiry.",
+      "sourceMessageIds": ["sessions-complexity"],
+      "contributorMemberIds": ["member-omar"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-flat-30-days",
+      "statement": "Move normal members to a flat 30-day session expiry.",
+      "disposition": "superseded",
+      "sourceMessageIds": ["sessions-post", "sessions-security"],
+      "contributorMemberIds": ["member-omar"],
+      "reasonEvidenceKeys": ["consideration-owner-risk"]
+    },
+    {
+      "key": "option-capability-split",
+      "statement": "Remember ordinary members for 30 days and recheck owners and admins after 12 hours when they open billing, member management, or API keys, keeping their reading session alive.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["sessions-security", "sessions-split", "sessions-reluctant"],
+      "contributorMemberIds": ["member-yuki", "member-kate"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

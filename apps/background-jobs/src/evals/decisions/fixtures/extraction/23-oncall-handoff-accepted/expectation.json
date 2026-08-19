@@ -1,0 +1,23 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["grafana", "oncall"],
+  "requiredEvidenceIncludes": ["$18"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-tomas",
+      "statementIncludes": ["oncall", "grafana", "pager", "schedules"],
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "grafana"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["2fa", "admin"],
+  "requiredEvidenceIncludes": ["takeover"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-imogen",
+      "statementIncludes": "announcement",
+      "dueText": "Friday"
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": null,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "2fa"
+    }
+  ]
+}

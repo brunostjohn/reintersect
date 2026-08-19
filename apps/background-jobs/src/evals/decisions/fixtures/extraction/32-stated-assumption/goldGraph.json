@@ -1,0 +1,119 @@
+{
+  "decision": {
+    "statement": "Provision the rebuilt search cluster with three 32 GB nodes rather than six, on the stated assumption that no enterprise backfill lands before Q1.",
+    "sourceMessageIds": ["cluster-staging", "cluster-bet", "cluster-agree"],
+    "contributorMemberIds": ["member-ravi", "member-tobias", "member-june"],
+    "evidenceKeys": [
+      "assumption-no-backfill-before-q1",
+      "metric-six-node-cost",
+      "observation-staging-three-nodes",
+      "requirement-search-p95-under-400ms"
+    ],
+    "goalKeys": ["goal-year-without-emergency-resize"]
+  },
+  "goals": [
+    {
+      "key": "goal-year-without-emergency-resize",
+      "statement": "Get through the next year without another emergency resize of the search cluster and without growing the search bill.",
+      "sourceMessageIds": ["cluster-post"],
+      "contributorMemberIds": ["member-tobias"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-search-cluster",
+      "name": "search cluster",
+      "kind": "system",
+      "sourceMessageIds": ["cluster-post", "cluster-agree"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "metric-index-size-and-growth",
+      "statement": "The search index is 340 GB today and grew 12% last quarter.",
+      "kind": "metric",
+      "sourceMessageIds": ["cluster-post"],
+      "contributorMemberIds": ["member-tobias"]
+    },
+    {
+      "key": "requirement-search-p95-under-400ms",
+      "statement": "Search p95 has to stay under 400 ms during the business day because that number is written into the two enterprise renewals.",
+      "kind": "requirement",
+      "sourceMessageIds": ["cluster-contract"],
+      "contributorMemberIds": ["member-june"]
+    },
+    {
+      "key": "observation-staging-three-nodes",
+      "statement": "Staging has served the full 340 GB index off three 32 GB nodes for two weeks without an OOM.",
+      "kind": "observation",
+      "sourceMessageIds": ["cluster-staging"],
+      "contributorMemberIds": ["member-ravi"]
+    },
+    {
+      "key": "metric-staging-p95",
+      "statement": "Search p95 on staging is sitting at 180 ms.",
+      "kind": "metric",
+      "sourceMessageIds": ["cluster-staging"],
+      "contributorMemberIds": ["member-ravi"]
+    },
+    {
+      "key": "risk-enterprise-backfill-volume",
+      "statement": "If the two enterprise accounts in the pipeline onboard, the index takes on roughly another 200 GB overnight.",
+      "kind": "risk",
+      "sourceMessageIds": ["cluster-six"],
+      "contributorMemberIds": ["member-june"]
+    },
+    {
+      "key": "metric-six-node-cost",
+      "statement": "Six nodes runs $4,100 a month more than three.",
+      "kind": "metric",
+      "sourceMessageIds": ["cluster-cost"],
+      "contributorMemberIds": ["member-tobias"]
+    },
+    {
+      "key": "assumption-no-backfill-before-q1",
+      "statement": "No enterprise backfill lands before Q1, which nobody has verified and which sales will not put a date on.",
+      "kind": "assumption",
+      "sourceMessageIds": ["cluster-bet"],
+      "contributorMemberIds": ["member-tobias"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-three-nodes",
+      "statement": "Provision three 32 GB search nodes.",
+      "sourceMessageIds": ["cluster-staging", "cluster-bet", "cluster-agree"],
+      "contributorMemberIds": ["member-ravi", "member-tobias", "member-june"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-six-nodes",
+      "statement": "Provision six 32 GB search nodes to cover an enterprise backfill.",
+      "sourceMessageIds": ["cluster-six", "cluster-cost"],
+      "contributorMemberIds": ["member-june", "member-tobias"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["metric-six-node-cost", "assumption-no-backfill-before-q1"]
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-build-three-node-cluster",
+      "statement": "build the three-node search cluster from the staging config and cut search over to it",
+      "ownerMemberId": "member-ravi",
+      "ownershipKind": "self_committed",
+      "dueText": "during the maintenance window on the 14th",
+      "ownershipSourceMessageIds": ["cluster-own"]
+    }
+  ],
+  "reviewTriggers": [
+    {
+      "key": "review-reserved-instance-renewal",
+      "statement": "Put the search cluster shape back on the table when the reserved instance term renews in November.",
+      "kind": "date",
+      "sourceMessageIds": ["cluster-agree"]
+    }
+  ],
+  "unresolvedQuestions": []
+}

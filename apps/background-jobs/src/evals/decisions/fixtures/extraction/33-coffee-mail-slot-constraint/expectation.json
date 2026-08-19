@@ -1,0 +1,25 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["flat-bottom pouch", "pilot"],
+  "requiredEvidenceIncludes": [
+    ["seven of 50", "seven tins", "7 of 50"],
+    ["35 mm", "35mm", "mail slot"]
+  ],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "flat-bottom pouch"
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": "tin",
+      "dispositionReasonIncludes": ["35 mm", "35mm", "mail slot"]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["route", "routing"], ["product area", "triage owner"]],
+  "requiredEvidenceIncludes": [["14 hours", "14 hour"]],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-kwame",
+      "statementIncludes": ["classifier", "keyword"],
+      "dueText": null
+    },
+    {
+      "ownerMemberId": "member-lena",
+      "statementIncludes": ["rotation", "calendar"],
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": ["14 hour"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 2,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["route", "routing"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["add-on", "add on", "vendor"]
+    }
+  ]
+}

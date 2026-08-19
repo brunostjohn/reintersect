@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-support-triage-goal-no-criteria",
+  "referenceTime": "2026-06-04T20:00:00.000Z",
+  "timezone": "Europe/Lisbon",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Support tickets sitting overnight"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-rosa",
+      "displayName": "Rosa"
+    },
+    {
+      "memberId": "member-kwame",
+      "displayName": "Kwame"
+    },
+    {
+      "memberId": "member-lena",
+      "displayName": "Lena"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "triage-post",
+      "kind": "post",
+      "authorMemberId": "member-rosa",
+      "parentMessageId": null,
+      "createdAt": "2026-06-04T09:10:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Median first response on support tickets is 14 hours today and the bottom decile is past two days. The thing I want us to fix is customers sitting overnight without any human reply at all."
+        }
+      ]
+    },
+    {
+      "messageId": "triage-routing",
+      "kind": "reply",
+      "authorMemberId": "member-kwame",
+      "parentMessageId": "triage-post",
+      "createdAt": "2026-06-04T09:26:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Most of that is routing, not capacity. Everything lands in one queue and whoever is on rotation triages the whole pile in the morning. Auto-route by product area with a keyword classifier and give each area a named triage owner for the day."
+        }
+      ]
+    },
+    {
+      "messageId": "triage-vendor",
+      "kind": "reply",
+      "authorMemberId": "member-lena",
+      "parentMessageId": "triage-post",
+      "createdAt": "2026-06-04T09:38:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We priced the ticket-routing add-on last year, it was $2k a month and we still had to write and maintain the rules ourselves. I'd rather not pay for that twice."
+        }
+      ]
+    },
+    {
+      "messageId": "triage-go",
+      "kind": "reply",
+      "authorMemberId": "member-rosa",
+      "parentMessageId": "triage-routing",
+      "createdAt": "2026-06-04T09:51:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Keyword routing per product area plus a named triage owner each day. No add-on."
+        }
+      ]
+    },
+    {
+      "messageId": "triage-rules",
+      "kind": "reply",
+      "authorMemberId": "member-kwame",
+      "parentMessageId": "triage-go",
+      "createdAt": "2026-06-04T10:02:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'll write the classifier rules for the four product areas."
+        }
+      ]
+    },
+    {
+      "messageId": "triage-calendar",
+      "kind": "reply",
+      "authorMemberId": "member-lena",
+      "parentMessageId": "triage-go",
+      "createdAt": "2026-06-04T10:09:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "And I'll set up the daily triage owner rotation calendar."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-oncall-handoff-requested",
+  "referenceTime": "2026-08-12T20:00:00.000Z",
+  "timezone": "Europe/Berlin",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Drop PagerDuty at renewal?"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-noor",
+      "displayName": "Noor"
+    },
+    {
+      "memberId": "member-tomas",
+      "displayName": "Tomás"
+    },
+    {
+      "memberId": "member-elif",
+      "displayName": "Elif"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "pager-post",
+      "kind": "post",
+      "authorMemberId": "member-noor",
+      "parentMessageId": null,
+      "createdAt": "2026-08-12T18:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "PagerDuty renewal quote came in at $18k for next year. We already pay for Grafana Cloud and OnCall is included in that contract. I think we should migrate paging to Grafana OnCall instead of renewing."
+        }
+      ]
+    },
+    {
+      "messageId": "pager-support",
+      "kind": "reply",
+      "authorMemberId": "member-tomas",
+      "parentMessageId": "pager-post",
+      "createdAt": "2026-08-12T18:09:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed. We only use schedules and escalation policies, and OnCall does both. No reason to pay twice for the same feature set."
+        }
+      ]
+    },
+    {
+      "messageId": "pager-agree",
+      "kind": "reply",
+      "authorMemberId": "member-elif",
+      "parentMessageId": "pager-support",
+      "createdAt": "2026-08-12T18:16:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Same here. Moving to OnCall is the right call, the $18k buys us nothing we don't already have."
+        }
+      ]
+    },
+    {
+      "messageId": "pager-request",
+      "kind": "reply",
+      "authorMemberId": "member-noor",
+      "parentMessageId": "pager-agree",
+      "createdAt": "2026-08-12T18:25:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Okay, settled, we're moving to Grafana OnCall. Tomás, can you take the pager migration?"
+        }
+      ]
+    }
+  ]
+}

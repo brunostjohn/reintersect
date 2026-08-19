@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-coffee-sample-slot-background",
+  "referenceTime": "2026-08-12T18:00:00.000Z",
+  "timezone": "Europe/London",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Packaging for the coffee subscription pilot"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-maya",
+      "displayName": "Maya"
+    },
+    {
+      "memberId": "member-eli",
+      "displayName": "Eli"
+    },
+    {
+      "memberId": "member-soren",
+      "displayName": "Soren"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "package-post",
+      "kind": "post",
+      "authorMemberId": "member-maya",
+      "parentMessageId": null,
+      "createdAt": "2026-08-12T09:05:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Need to pick the pack for the first 2,000 subscription bags. I want these landing like a gift. Beat-up packaging kills that. Drop test was pretty clear: 7/50 tins dented, while 0/50 flat-bottom pouches split or showed damage."
+        }
+      ]
+    },
+    {
+      "messageId": "package-slot",
+      "kind": "reply",
+      "authorMemberId": "member-eli",
+      "parentMessageId": "package-post",
+      "createdAt": "2026-08-12T09:19:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "wait, my bad: the 35 mm number in the pack notes belongs to the sample cubby here. Pilot orders are handed over by courier. Toss the cubby measurement."
+        }
+      ]
+    },
+    {
+      "messageId": "package-tin",
+      "kind": "reply",
+      "authorMemberId": "member-soren",
+      "parentMessageId": "package-slot",
+      "createdAt": "2026-08-12T09:34:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Still partial to the tin, tbh. Feels like something people keep. We can sell pouch refills after."
+        }
+      ]
+    },
+    {
+      "messageId": "package-choice",
+      "kind": "reply",
+      "authorMemberId": "member-maya",
+      "parentMessageId": "package-tin",
+      "createdAt": "2026-08-12T09:48:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Drop test is enough for me. 7 dented tins, 0 damaged pouches. 250 g flat-bottom pouch for the pilot."
+        }
+      ]
+    },
+    {
+      "messageId": "package-accept",
+      "kind": "reply",
+      "authorMemberId": "member-soren",
+      "parentMessageId": "package-choice",
+      "createdAt": "2026-08-12T10:01:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "works for me. pouch for the pilot."
+        }
+      ]
+    }
+  ]
+}

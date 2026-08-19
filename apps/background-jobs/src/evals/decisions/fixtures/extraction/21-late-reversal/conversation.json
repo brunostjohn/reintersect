@@ -1,0 +1,120 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-late-reversal",
+  "referenceTime": "2026-08-13T01:00:00.000Z",
+  "timezone": "America/Chicago",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Events table migration approach"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-cass",
+      "displayName": "Cass"
+    },
+    {
+      "memberId": "member-diego",
+      "displayName": "Diego"
+    },
+    {
+      "memberId": "member-yuki",
+      "displayName": "Yuki"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "events-post",
+      "kind": "post",
+      "authorMemberId": "member-cass",
+      "parentMessageId": null,
+      "createdAt": "2026-08-12T15:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We need to move 400M rows from legacy_events to the new partitioned events table without downtime. Options as I see them: dual-write from the app for two weeks while we backfill behind it, or a one-shot backfill with a cutover window."
+        }
+      ]
+    },
+    {
+      "messageId": "events-dualwrite",
+      "kind": "reply",
+      "authorMemberId": "member-diego",
+      "parentMessageId": "events-post",
+      "createdAt": "2026-08-12T15:21:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Dual-write is the safe play. We can diff the two tables daily and cut reads over only when they match. A cutover window scares me since our replica lag makes a consistent snapshot hard to guarantee."
+        }
+      ]
+    },
+    {
+      "messageId": "events-agree-a",
+      "kind": "reply",
+      "authorMemberId": "member-yuki",
+      "parentMessageId": "events-dualwrite",
+      "createdAt": "2026-08-12T15:38:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Same. Two weeks of shim maintenance is annoying but bounded. Dual-write it is, as far as I'm concerned."
+        }
+      ]
+    },
+    {
+      "messageId": "events-commit-a",
+      "kind": "reply",
+      "authorMemberId": "member-diego",
+      "parentMessageId": "events-agree-a",
+      "createdAt": "2026-08-12T15:52:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Cool, I'll start on the dual-write shim tomorrow then."
+        }
+      ]
+    },
+    {
+      "messageId": "events-new-info",
+      "kind": "reply",
+      "authorMemberId": "member-yuki",
+      "parentMessageId": "events-commit-a",
+      "createdAt": "2026-08-12T19:40:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Wait, hold on. Just got out of the infra sync: the vendor is moving us to Postgres 17 on September 1, and that gives us logical replication slots on the replica. With that we can stream changes during the backfill and do the whole cutover in one night, no consistency gamble and no shim at all. That kills my dual-write worry."
+        }
+      ]
+    },
+    {
+      "messageId": "events-flip",
+      "kind": "reply",
+      "authorMemberId": "member-diego",
+      "parentMessageId": "events-new-info",
+      "createdAt": "2026-08-12T20:05:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Oh, that changes it completely. Replica lag was my whole objection to a cutover. Fine, drop the dual-write plan, backfill plus one-night cutover after the Postgres 17 upgrade. I'll script the backfill instead of the shim."
+        }
+      ]
+    },
+    {
+      "messageId": "events-close",
+      "kind": "reply",
+      "authorMemberId": "member-cass",
+      "parentMessageId": "events-flip",
+      "createdAt": "2026-08-12T20:14:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed, backfill plus cutover it is. Way less moving parts than maintaining a shim for two weeks."
+        }
+      ]
+    }
+  ]
+}

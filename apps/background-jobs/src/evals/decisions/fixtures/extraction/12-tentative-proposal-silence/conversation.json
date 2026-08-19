@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-tentative-proposal-silence",
+  "referenceTime": "2026-08-11T22:30:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Per-workspace rate limits instead of per-IP?"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-priya",
+      "displayName": "Priya"
+    },
+    {
+      "memberId": "member-marco",
+      "displayName": "Marco"
+    },
+    {
+      "memberId": "member-tomas",
+      "displayName": "Tomas"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "ratelimit-post",
+      "kind": "post",
+      "authorMemberId": "member-priya",
+      "parentMessageId": null,
+      "createdAt": "2026-08-11T17:05:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Per-IP rate limiting is punishing NAT'd offices. Fairview school district hit 429s yesterday with about 60 people behind one IP, and it's the fourth workspace this quarter with the same shape. Proposal: switch authenticated routes to per-workspace token buckets, 300 sustained per minute with a 900 burst, and keep a loose per-IP ceiling only on unauthenticated routes. Those numbers cover every 429 incident we've logged this quarter with headroom."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-ack",
+      "kind": "reply",
+      "authorMemberId": "member-marco",
+      "parentMessageId": "ratelimit-post",
+      "createdAt": "2026-08-11T17:22:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Nice writeup, ty. The Fairview thing was embarrassing."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-pushback",
+      "kind": "reply",
+      "authorMemberId": "member-tomas",
+      "parentMessageId": "ratelimit-post",
+      "createdAt": "2026-08-11T17:48:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Not sure the burst math holds for the CSV importers though. A workspace doing initial sync legitimately pushes around 2k requests in a minute, all authenticated. Not a no, I just don't want to trade office 429s for importer 429s."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-hold",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "ratelimit-pushback",
+      "createdAt": "2026-08-11T18:10:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Fair, I hadn't counted the importer path. Let's not lock this yet. I want to replay a week of importer traffic against those numbers before anyone treats them as real."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-drift",
+      "kind": "reply",
+      "authorMemberId": "member-marco",
+      "parentMessageId": "ratelimit-hold",
+      "createdAt": "2026-08-11T19:02:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Unrelated but while you're in that middleware, did we ever fix the Retry-After header casing? Cloudflare lowercases it and our SDK does an exact-match check."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-drift-reply",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "ratelimit-drift",
+      "createdAt": "2026-08-11T19:15:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Different thread please, but yeah I've seen it too."
+        }
+      ]
+    }
+  ]
+}

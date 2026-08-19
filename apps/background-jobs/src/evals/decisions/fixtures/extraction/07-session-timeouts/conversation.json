@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-session-timeouts",
+  "referenceTime": "2026-08-08T23:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Remembered sessions for workspace members"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-omar",
+      "displayName": "Omar"
+    },
+    {
+      "memberId": "member-kate",
+      "displayName": "Kate"
+    },
+    {
+      "memberId": "member-yuki",
+      "displayName": "Yuki"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "sessions-post",
+      "kind": "post",
+      "authorMemberId": "member-omar",
+      "parentMessageId": null,
+      "createdAt": "2026-08-08T21:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Our seven-day session expiry is showing up in support every Monday. People on managed laptops think the app is broken because they have to request another code. I'd move normal members to 30 days."
+        }
+      ]
+    },
+    {
+      "messageId": "sessions-security",
+      "kind": "reply",
+      "authorMemberId": "member-kate",
+      "parentMessageId": "sessions-post",
+      "createdAt": "2026-08-08T21:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Thirty days is too loose for workspace owners. They can change billing, membership, and API keys. One stolen browser session goes a long way."
+        }
+      ]
+    },
+    {
+      "messageId": "sessions-split",
+      "kind": "reply",
+      "authorMemberId": "member-yuki",
+      "parentMessageId": "sessions-security",
+      "createdAt": "2026-08-08T21:28:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Split it by capability. Remember ordinary members for 30 days. Recheck owners and admins after 12 hours when they open billing, member management, or API keys. Their reading session can stay alive."
+        }
+      ]
+    },
+    {
+      "messageId": "sessions-complexity",
+      "kind": "reply",
+      "authorMemberId": "member-omar",
+      "parentMessageId": "sessions-split",
+      "createdAt": "2026-08-08T21:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "That's more state than a single expiry, but the sensitive-action check is already in our auth middleware. We can reuse it instead of inventing an admin session type."
+        }
+      ]
+    },
+    {
+      "messageId": "sessions-reluctant",
+      "kind": "reply",
+      "authorMemberId": "member-kate",
+      "parentMessageId": "sessions-complexity",
+      "createdAt": "2026-08-08T21:55:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I still dislike a month, but I can live with it if sensitive screens demand a fresh check after 12 hours. That's the part I care about."
+        }
+      ]
+    },
+    {
+      "messageId": "sessions-decision",
+      "kind": "reply",
+      "authorMemberId": "member-yuki",
+      "parentMessageId": "sessions-reluctant",
+      "createdAt": "2026-08-08T22:08:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Cool. Thirty-day remembered sessions for everyone, with reauthentication after 12 hours before owners or admins enter sensitive settings. No separate admin-session model."
+        }
+      ]
+    }
+  ]
+}

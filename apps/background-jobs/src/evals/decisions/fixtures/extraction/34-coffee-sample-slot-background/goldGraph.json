@@ -1,0 +1,62 @@
+{
+  "decision": {
+    "statement": "Use a 250 g flat-bottom pouch for the coffee subscription pilot because 0 of 50 pouches were damaged in the drop test.",
+    "sourceMessageIds": ["package-post", "package-choice", "package-accept"],
+    "contributorMemberIds": ["member-maya", "member-soren"],
+    "evidenceKeys": ["metric-drop-test"],
+    "goalKeys": ["goal-arrive-presentable"]
+  },
+  "goals": [
+    {
+      "key": "goal-arrive-presentable",
+      "statement": "Have the pilot coffee arrive looking like a gift rather than in beat-up packaging.",
+      "sourceMessageIds": ["package-post"],
+      "contributorMemberIds": ["member-maya"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-coffee-subscription-pilot",
+      "name": "coffee subscription pilot",
+      "kind": "other",
+      "sourceMessageIds": [
+        "package-post",
+        "package-slot",
+        "package-tin",
+        "package-choice",
+        "package-accept"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "metric-drop-test",
+      "statement": "In the drop test, 7 of 50 tins dented while 0 of 50 flat-bottom pouches split or showed damage.",
+      "kind": "metric",
+      "sourceMessageIds": ["package-post"],
+      "contributorMemberIds": ["member-maya"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-flat-bottom-pouch",
+      "statement": "Use a 250 g flat-bottom pouch for the subscription pilot.",
+      "sourceMessageIds": ["package-choice", "package-accept"],
+      "contributorMemberIds": ["member-maya", "member-soren"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-reusable-tin",
+      "statement": "Use a reusable tin for the subscription pilot.",
+      "sourceMessageIds": ["package-tin", "package-choice"],
+      "contributorMemberIds": ["member-soren", "member-maya"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["metric-drop-test"]
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

@@ -1,0 +1,377 @@
+{
+  "schemaVersion": "1",
+  "members": [
+    {
+      "memberId": "member-rhea",
+      "displayName": "Rhea"
+    },
+    {
+      "memberId": "member-marcus",
+      "displayName": "Marcus"
+    },
+    {
+      "memberId": "member-linh",
+      "displayName": "Linh"
+    }
+  ],
+  "outcome": "decided",
+  "decision": {
+    "statement": "For the current mobile pass, autosave reply drafts locally without showing a “saved” badge for local-only recovery, clear the local draft after a successful send, and defer server-backed drafts to a future explicit “Save for later” action.",
+    "sources": [
+      {
+        "messageId": "drafts-proposal",
+        "quote": "Then autosave locally and call it a draft without showing a saved badge. Add an explicit 'Save for later' action when we build server drafts."
+      },
+      {
+        "messageId": "drafts-vague-acceptance",
+        "quote": "I'm good with local recovery first."
+      },
+      {
+        "messageId": "drafts-owner",
+        "quote": "Server drafts stay out of this pass."
+      }
+    ],
+    "contributors": [
+      {
+        "memberId": "member-rhea",
+        "kind": "proposed"
+      },
+      {
+        "memberId": "member-linh",
+        "kind": "clarified"
+      },
+      {
+        "memberId": "member-marcus",
+        "kind": "raised"
+      }
+    ],
+    "category": "architecture",
+    "impactDomains": ["end_user", "developer_experience"],
+    "evidenceIds": [
+      "nezmdcc2imu7k3p89zjzr5ue",
+      "ouyn6g9zehq31hn7hhnelzs6",
+      "i0c4jw1xgo5d70e2er2prpcf",
+      "vmkmbarmm3ts7637chr0gt35",
+      "kxx9sevzda7c9dcjukc79w15"
+    ],
+    "goalIds": ["cizq24zm3xzv084lxt3f53nj", "cslqvo5q7nndgnl7z0l1q3i6"],
+    "id": "rtszmd07tk9lbekc0r7fdf3f"
+  },
+  "goals": [
+    {
+      "statement": "Recover users’ in-progress replies after mobile process restarts, route reloads, or airplane mode.",
+      "sources": [
+        {
+          "messageId": "drafts-post",
+          "quote": "a route reload or process kill wipes it."
+        },
+        {
+          "messageId": "drafts-local",
+          "quote": "Local device storage gets us process restarts and airplane mode."
+        }
+      ],
+      "id": "cizq24zm3xzv084lxt3f53nj",
+      "contributors": [
+        {
+          "memberId": "member-rhea",
+          "kind": "reported"
+        },
+        {
+          "memberId": "member-marcus",
+          "kind": "proposed"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    },
+    {
+      "statement": "Separate crash recovery from cross-device intent so local recovery is not represented as a server-saved draft.",
+      "sources": [
+        {
+          "messageId": "drafts-proposal",
+          "quote": "That separates crash recovery from cross-device intent."
+        },
+        {
+          "messageId": "drafts-vague-acceptance",
+          "quote": "we don't flash 'saved' for something trapped on one phone"
+        }
+      ],
+      "id": "cslqvo5q7nndgnl7z0l1q3i6",
+      "contributors": [
+        {
+          "memberId": "member-rhea",
+          "kind": "proposed"
+        },
+        {
+          "memberId": "member-linh",
+          "kind": "clarified"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    }
+  ],
+  "entities": [
+    {
+      "id": "dynj8jq8a1u4qyui23z2ajgd",
+      "name": "mobile composer",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "drafts-owner",
+          "quote": "the mobile composer"
+        }
+      ]
+    },
+    {
+      "id": "z8i3i7irm1y84ir4vv96bsdl",
+      "name": "local device storage",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "drafts-local",
+          "quote": "Local device storage"
+        }
+      ]
+    },
+    {
+      "id": "ozi6jibzv2ikofeg8il7aswr",
+      "name": "server drafts",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "drafts-proposal",
+          "quote": "server drafts"
+        }
+      ]
+    },
+    {
+      "id": "jazntbywt06z7wgpvh1exdrz",
+      "name": "local draft envelope",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "drafts-owner",
+          "quote": "the local draft envelope"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "statement": "A route reload or process kill currently wipes a long mobile reply.",
+      "sources": [
+        {
+          "messageId": "drafts-post",
+          "quote": "a route reload or process kill wipes it."
+        }
+      ],
+      "id": "nezmdcc2imu7k3p89zjzr5ue",
+      "kind": "incident",
+      "contributors": [
+        {
+          "memberId": "member-rhea",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Local device storage supports process restarts and airplane mode.",
+      "sources": [
+        {
+          "messageId": "drafts-local",
+          "quote": "Local device storage gets us process restarts and airplane mode."
+        }
+      ],
+      "id": "ouyn6g9zehq31hn7hhnelzs6",
+      "kind": "causal_claim",
+      "contributors": [
+        {
+          "memberId": "member-marcus",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Syncing every keystroke to the server adds substantial machinery for text the user has not chosen to publish or save.",
+      "sources": [
+        {
+          "messageId": "drafts-local",
+          "quote": "Syncing every keystroke to the server is a lot of machinery for text the user hasn't chosen to publish or save."
+        }
+      ],
+      "id": "i0c4jw1xgo5d70e2er2prpcf",
+      "kind": "tradeoff",
+      "contributors": [
+        {
+          "memberId": "member-marcus",
+          "kind": "raised"
+        }
+      ]
+    },
+    {
+      "statement": "Some users start on a phone and finish a reply at a desk.",
+      "sources": [
+        {
+          "messageId": "drafts-cross-device",
+          "quote": "People do start on their phone and finish at a desk."
+        }
+      ],
+      "id": "vmkmbarmm3ts7637chr0gt35",
+      "kind": "observation",
+      "contributors": [
+        {
+          "memberId": "member-linh",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Calling a local-only draft “saved” creates an expectation that it will be available on both devices.",
+      "sources": [
+        {
+          "messageId": "drafts-cross-device",
+          "quote": "the word saved will make them expect it on both devices."
+        }
+      ],
+      "id": "kxx9sevzda7c9dcjukc79w15",
+      "kind": "risk",
+      "contributors": [
+        {
+          "memberId": "member-linh",
+          "kind": "raised"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "statement": "Autosave locally and call it a draft without showing a saved badge, while clearing it after a successful send.",
+      "sources": [
+        {
+          "messageId": "drafts-proposal",
+          "quote": "Then autosave locally and call it a draft without showing a saved badge."
+        },
+        {
+          "messageId": "drafts-owner",
+          "quote": "clear it after a successful send."
+        }
+      ],
+      "id": "nesp9cwx72g0ntlgccmh06s2",
+      "disposition": "chosen",
+      "contributors": [
+        {
+          "memberId": "member-rhea",
+          "kind": "proposed"
+        },
+        {
+          "memberId": "member-marcus",
+          "kind": "clarified"
+        }
+      ]
+    },
+    {
+      "statement": "Sync every keystroke to the server.",
+      "sources": [
+        {
+          "messageId": "drafts-local",
+          "quote": "Syncing every keystroke to the server"
+        }
+      ],
+      "id": "hd40wrqgd3c8hx9rldvb0t2n",
+      "disposition": "rejected",
+      "contributors": [
+        {
+          "memberId": "member-marcus",
+          "kind": "raised"
+        }
+      ],
+      "dispositionReason": "It was not chosen because it adds substantial machinery for unpublished text, while the team chose local recovery for this pass.",
+      "dispositionSources": [
+        {
+          "messageId": "drafts-proposal",
+          "quote": "That separates crash recovery from cross-device intent."
+        }
+      ],
+      "reasonEvidenceIds": ["i0c4jw1xgo5d70e2er2prpcf"]
+    },
+    {
+      "statement": "Build server drafts behind an explicit “Save for later” action.",
+      "sources": [
+        {
+          "messageId": "drafts-proposal",
+          "quote": "Add an explicit 'Save for later' action when we build server drafts."
+        }
+      ],
+      "id": "jhkw311qzd7inh1o9wc43cnb",
+      "disposition": "deferred",
+      "contributors": [
+        {
+          "memberId": "member-rhea",
+          "kind": "proposed"
+        }
+      ],
+      "dispositionReason": "It is deferred so the current pass can provide local crash recovery without implying that the draft is available across devices.",
+      "dispositionSources": [
+        {
+          "messageId": "drafts-owner",
+          "quote": "Server drafts stay out of this pass."
+        }
+      ],
+      "reasonEvidenceIds": ["i0c4jw1xgo5d70e2er2prpcf", "kxx9sevzda7c9dcjukc79w15"]
+    }
+  ],
+  "actionItems": [
+    {
+      "statement": "wire the local draft envelope into the mobile composer and clear it after a successful send",
+      "ownerMemberId": "member-marcus",
+      "ownershipKind": "self_committed",
+      "assignedByMemberId": null,
+      "dueText": null,
+      "ownershipSources": [
+        {
+          "messageId": "drafts-owner",
+          "quote": "I'll wire the local draft envelope into the mobile composer and clear it after a successful send.",
+          "role": "commitment"
+        }
+      ],
+      "id": "uf06pvxcaibr2lu5jtg7tmgu"
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": [],
+  "relatedMembers": [
+    {
+      "memberId": "member-rhea",
+      "role": "contributor",
+      "sourceMessageIds": [
+        "drafts-post",
+        "drafts-proposal",
+        "drafts-local",
+        "drafts-vague-acceptance",
+        "drafts-owner"
+      ]
+    },
+    {
+      "memberId": "member-marcus",
+      "role": "action_owner",
+      "sourceMessageIds": [
+        "drafts-post",
+        "drafts-proposal",
+        "drafts-local",
+        "drafts-vague-acceptance",
+        "drafts-owner"
+      ]
+    },
+    {
+      "memberId": "member-linh",
+      "role": "contributor",
+      "sourceMessageIds": [
+        "drafts-proposal",
+        "drafts-cross-device",
+        "drafts-vague-acceptance",
+        "drafts-owner"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-ambiguous-referent",
+  "referenceTime": "2026-08-13T21:15:00.000Z",
+  "timezone": "Europe/Berlin",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Webhook retries need a real queue"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-omar",
+      "displayName": "Omar"
+    },
+    {
+      "memberId": "member-bea",
+      "displayName": "Bea"
+    },
+    {
+      "memberId": "member-kofi",
+      "displayName": "Kofi"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "queue-post",
+      "kind": "post",
+      "authorMemberId": "member-omar",
+      "parentMessageId": null,
+      "createdAt": "2026-08-13T14:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Webhook delivery retries are running in-process and melting the API pods. Two pods OOMed during yesterday's Shopify outage because 40k retries piled up in memory. We need a real queue for this. I see two ways to do it."
+        }
+      ]
+    },
+    {
+      "messageId": "queue-redis",
+      "kind": "reply",
+      "authorMemberId": "member-bea",
+      "parentMessageId": "queue-post",
+      "createdAt": "2026-08-13T14:21:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Redis Streams with consumer groups. We already run Redis for sessions, retries get their own consumer, and backpressure comes for free. I could have it working in about a day."
+        }
+      ]
+    },
+    {
+      "messageId": "queue-postgres",
+      "kind": "reply",
+      "authorMemberId": "member-kofi",
+      "parentMessageId": "queue-post",
+      "createdAt": "2026-08-13T14:40:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Or a Postgres table with FOR UPDATE SKIP LOCKED. The delivery attempt lands in the same transaction as the row it's about, no new infra failure mode, and we can query stuck deliveries with plain SQL when support asks."
+        }
+      ]
+    },
+    {
+      "messageId": "queue-redis-counter",
+      "kind": "reply",
+      "authorMemberId": "member-bea",
+      "parentMessageId": "queue-postgres",
+      "createdAt": "2026-08-13T15:02:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Polling pg for due retries adds real load though, that table churns hard during an outage. And we'd be building visibility timeouts ourselves."
+        }
+      ]
+    },
+    {
+      "messageId": "queue-pg-counter",
+      "kind": "reply",
+      "authorMemberId": "member-kofi",
+      "parentMessageId": "queue-redis-counter",
+      "createdAt": "2026-08-13T15:19:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sure, and Redis persistence is fsync-everysecond, so a Redis crash can eat a second of accepted retries. Neither is free, they're just different bills."
+        }
+      ]
+    },
+    {
+      "messageId": "queue-close",
+      "kind": "reply",
+      "authorMemberId": "member-omar",
+      "parentMessageId": "queue-post",
+      "createdAt": "2026-08-13T16:05:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Ok, both would honestly fix the OOMs. I'm convinced, let's just go with that one and move on."
+        }
+      ]
+    }
+  ]
+}

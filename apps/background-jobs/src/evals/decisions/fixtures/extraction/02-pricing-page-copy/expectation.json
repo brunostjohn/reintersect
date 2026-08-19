@@ -1,0 +1,23 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["$8", "year"],
+  "requiredEvidenceIncludes": ["annual"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-theo",
+      "statementIncludes": "card copy",
+      "dueText": "today"
+    }
+  ],
+  "forbiddenActionIncludes": ["conversion"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "$8"
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-retention-review-date",
+  "referenceTime": "2026-02-16T19:00:00.000Z",
+  "timezone": "America/New_York",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Retention for soft-deleted posts"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-dana",
+      "displayName": "Dana"
+    },
+    {
+      "memberId": "member-owen",
+      "displayName": "Owen"
+    },
+    {
+      "memberId": "member-mia",
+      "displayName": "Mia"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "retention-post",
+      "kind": "post",
+      "authorMemberId": "member-dana",
+      "parentMessageId": null,
+      "createdAt": "2026-02-16T17:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Legal flagged that we keep soft-deleted posts forever. Every GDPR erasure request turns into manual DB surgery and we've done four of those this quarter. Proposal: hard-delete soft-deleted posts after 90 days with a nightly retention job."
+        }
+      ]
+    },
+    {
+      "messageId": "retention-backup",
+      "kind": "reply",
+      "authorMemberId": "member-owen",
+      "parentMessageId": "retention-post",
+      "createdAt": "2026-02-16T17:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "90 days lines up with the backup retention window, so a hard delete can't outlive our backups. The longest restore we've ever done reached 12 days back. I'll build the nightly retention job."
+        }
+      ]
+    },
+    {
+      "messageId": "retention-approve",
+      "kind": "reply",
+      "authorMemberId": "member-mia",
+      "parentMessageId": "retention-backup",
+      "createdAt": "2026-02-16T17:24:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Approved, 90 days it is. Let's revisit whether 90 days is right on March 3."
+        }
+      ]
+    },
+    {
+      "messageId": "retention-ack",
+      "kind": "reply",
+      "authorMemberId": "member-dana",
+      "parentMessageId": "retention-approve",
+      "createdAt": "2026-02-16T17:31:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Perfect, thanks both."
+        }
+      ]
+    }
+  ]
+}

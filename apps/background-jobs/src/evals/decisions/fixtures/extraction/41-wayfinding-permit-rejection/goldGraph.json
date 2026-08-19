@@ -1,0 +1,89 @@
+{
+  "decision": {
+    "statement": "Use large vinyl inside the west vestibule glass for the harbor exhibit instead of an exterior banner that cannot be permitted before opening.",
+    "sourceMessageIds": [
+      "wayfinding-banner",
+      "wayfinding-permit-block",
+      "wayfinding-fallback",
+      "wayfinding-close"
+    ],
+    "contributorMemberIds": ["member-quinn", "member-elise", "member-mara"],
+    "evidenceKeys": [
+      "requirement-opening-in-twelve-days",
+      "observation-sign-permit-wait",
+      "requirement-banner-needs-new-permit"
+    ],
+    "goalKeys": ["goal-street-facing-wayfinding-for-opening"]
+  },
+  "goals": [
+    {
+      "key": "goal-street-facing-wayfinding-for-opening",
+      "statement": "Put a street-visible west-entrance marker in place for the harbor exhibit opening.",
+      "sourceMessageIds": ["wayfinding-post"],
+      "contributorMemberIds": ["member-mara"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-west-entrance",
+      "name": "west door",
+      "kind": "other",
+      "sourceMessageIds": ["wayfinding-post"]
+    },
+    {
+      "key": "entity-west-facade",
+      "name": "west facade",
+      "kind": "other",
+      "sourceMessageIds": ["wayfinding-banner", "wayfinding-facilities-hold"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "requirement-opening-in-twelve-days",
+      "statement": "A street-visible marker must be in place when the harbor exhibit opens in 12 days.",
+      "kind": "requirement",
+      "sourceMessageIds": ["wayfinding-post", "wayfinding-opening-pressure"],
+      "contributorMemberIds": ["member-mara"]
+    },
+    {
+      "key": "observation-sign-permit-wait",
+      "statement": "City sign permits are taking 21 days.",
+      "kind": "observation",
+      "sourceMessageIds": ["wayfinding-permit-block"],
+      "contributorMemberIds": ["member-elise"]
+    },
+    {
+      "key": "requirement-banner-needs-new-permit",
+      "statement": "The exterior banner projects over the sidewalk and needs a new sign permit.",
+      "kind": "requirement",
+      "sourceMessageIds": ["wayfinding-permit-block"],
+      "contributorMemberIds": ["member-elise"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-exterior-banner",
+      "statement": "Hang a three-by-eight exterior banner on the west facade.",
+      "disposition": "rejected",
+      "sourceMessageIds": ["wayfinding-banner", "wayfinding-permit-block", "wayfinding-fallback"],
+      "contributorMemberIds": ["member-quinn", "member-elise"],
+      "reasonEvidenceKeys": [
+        "requirement-opening-in-twelve-days",
+        "observation-sign-permit-wait",
+        "requirement-banner-needs-new-permit"
+      ]
+    },
+    {
+      "key": "option-interior-window-vinyl",
+      "statement": "Apply large vinyl inside the west vestibule glass.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["wayfinding-fallback", "wayfinding-close"],
+      "contributorMemberIds": ["member-quinn", "member-mara"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

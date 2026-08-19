@@ -1,0 +1,251 @@
+{
+  "schemaVersion": "1",
+  "members": [
+    {
+      "memberId": "member-austin",
+      "displayName": "Austin"
+    },
+    {
+      "memberId": "member-fabia",
+      "displayName": "Fabia"
+    },
+    {
+      "memberId": "member-bruno",
+      "displayName": "Bruno"
+    }
+  ],
+  "outcome": "decided",
+  "decision": {
+    "statement": "Adopt an alarm that pages when replica lag stays over two minutes, plus a repeatable replica reset runbook.",
+    "sources": [
+      {
+        "messageId": "message-fabia",
+        "quote": "I'll add an alarm when lag stays over two minutes so we page before a customer has to tell us."
+      },
+      {
+        "messageId": "message-bruno",
+        "quote": "I'll write down the replica reset process while it's still fresh."
+      },
+      {
+        "messageId": "message-austin",
+        "quote": "Alarm plus runbook is the fix."
+      }
+    ],
+    "contributors": [
+      {
+        "memberId": "member-austin",
+        "kind": "proposed"
+      },
+      {
+        "memberId": "member-fabia",
+        "kind": "clarified"
+      },
+      {
+        "memberId": "member-bruno",
+        "kind": "clarified"
+      }
+    ],
+    "category": "process",
+    "impactDomains": ["operations", "end_user"],
+    "evidenceIds": [
+      "s20kbjd6ppk6yqkfvyftjq7u",
+      "d5maih3ileln9hyj2smuhdny",
+      "kvux275kzae1lrss3xvnpcs5"
+    ],
+    "goalIds": ["fmz6hmyugobx82srzhd3itd3", "ucc98h67ysrwxhr0wu1y3rf2"],
+    "id": "wupub25uq0fd7kk670sm6fjm"
+  },
+  "goals": [
+    {
+      "statement": "Detect replica staleness before a customer reports it.",
+      "sources": [
+        {
+          "messageId": "message-post",
+          "quote": "We need a way to catch this ourselves"
+        }
+      ],
+      "id": "fmz6hmyugobx82srzhd3itd3",
+      "contributors": [
+        {
+          "memberId": "member-austin",
+          "kind": "raised"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    },
+    {
+      "statement": "Establish a repeatable path for resetting replicas.",
+      "sources": [
+        {
+          "messageId": "message-post",
+          "quote": "a repeatable reset path"
+        }
+      ],
+      "id": "ucc98h67ysrwxhr0wu1y3rf2",
+      "contributors": [
+        {
+          "memberId": "member-austin",
+          "kind": "raised"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    }
+  ],
+  "entities": [
+    {
+      "id": "n0oelhy3rfum5ej1lo3nary5",
+      "name": "replica",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "message-post",
+          "quote": "The replica"
+        }
+      ]
+    },
+    {
+      "id": "dn49iom8p3o7v3dyeiljm01z",
+      "name": "canary workspace",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "message-bruno",
+          "quote": "a canary workspace"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "statement": "The replica served stale data after the schema deploy ran before its migration finished.",
+      "sources": [
+        {
+          "messageId": "message-post",
+          "quote": "The replica served stale data after the schema deploy ran before its migration finished."
+        }
+      ],
+      "id": "s20kbjd6ppk6yqkfvyftjq7u",
+      "kind": "incident",
+      "contributors": [
+        {
+          "memberId": "member-austin",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "A customer discovered the stale data before the team did.",
+      "sources": [
+        {
+          "messageId": "message-post",
+          "quote": "A customer found it before we did."
+        }
+      ],
+      "id": "d5maih3ileln9hyj2smuhdny",
+      "kind": "observation",
+      "contributors": [
+        {
+          "memberId": "member-austin",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "The response must provide both self-detection and a repeatable reset path.",
+      "sources": [
+        {
+          "messageId": "message-post",
+          "quote": "We need a way to catch this ourselves and a repeatable reset path."
+        }
+      ],
+      "id": "kvux275kzae1lrss3xvnpcs5",
+      "kind": "requirement",
+      "contributors": [
+        {
+          "memberId": "member-austin",
+          "kind": "raised"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "statement": "Build a canary workspace.",
+      "sources": [
+        {
+          "messageId": "message-bruno",
+          "quote": "Maybe we should build a canary workspace later too."
+        }
+      ],
+      "id": "dixekomnpm1gbzb3ye8qsgey",
+      "disposition": "deferred",
+      "contributors": [
+        {
+          "memberId": "member-bruno",
+          "kind": "proposed"
+        }
+      ],
+      "dispositionReason": "It is deferred because Austin said it can wait and should not block the alarm or runbook.",
+      "dispositionSources": [
+        {
+          "messageId": "message-austin",
+          "quote": "The canary can wait and shouldn't block either of those."
+        }
+      ],
+      "reasonEvidenceIds": []
+    }
+  ],
+  "actionItems": [
+    {
+      "statement": "add an alarm for replica lag staying over two minutes",
+      "ownerMemberId": "member-fabia",
+      "ownershipKind": "self_committed",
+      "assignedByMemberId": null,
+      "dueText": null,
+      "ownershipSources": [
+        {
+          "messageId": "message-fabia",
+          "quote": "I'll add an alarm when lag stays over two minutes",
+          "role": "commitment"
+        }
+      ],
+      "id": "wuzfvuhh9tfa04956mtzoz2m"
+    },
+    {
+      "statement": "write the replica reset process",
+      "ownerMemberId": "member-bruno",
+      "ownershipKind": "self_committed",
+      "assignedByMemberId": null,
+      "dueText": null,
+      "ownershipSources": [
+        {
+          "messageId": "message-bruno",
+          "quote": "I'll write down the replica reset process",
+          "role": "commitment"
+        }
+      ],
+      "id": "ky1cms4do3aa8teb25lcboxi"
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": [],
+  "relatedMembers": [
+    {
+      "memberId": "member-austin",
+      "role": "contributor",
+      "sourceMessageIds": ["message-bruno", "message-fabia", "message-austin", "message-post"]
+    },
+    {
+      "memberId": "member-fabia",
+      "role": "action_owner",
+      "sourceMessageIds": ["message-bruno", "message-fabia", "message-austin"]
+    },
+    {
+      "memberId": "member-bruno",
+      "role": "action_owner",
+      "sourceMessageIds": ["message-bruno", "message-fabia", "message-austin"]
+    }
+  ]
+}

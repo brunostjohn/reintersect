@@ -1,0 +1,18 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["punt", "defer", "revisit later"], ["rewrite", "rewriting", "rework"]],
+  "requiredEvidenceIncludes": ["980ms"],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": ["two seconds", "100,000 posts"],
+  "expectedReviewTriggerCount": 2,
+  "requiredOptions": [
+    {
+      "disposition": ["rejected", "deferred"],
+      "statementIncludes": "rewrite",
+      "dispositionReasonIncludes": ["onboarding", "one second is fine", "two seconds"]
+    }
+  ]
+}

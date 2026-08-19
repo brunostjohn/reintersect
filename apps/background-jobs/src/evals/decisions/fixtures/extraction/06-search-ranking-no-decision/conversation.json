@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-search-ranking-no-decision",
+  "referenceTime": "2026-08-09T21:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Should search favor recent posts?"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-sam",
+      "displayName": "Sam"
+    },
+    {
+      "memberId": "member-ines",
+      "displayName": "Ines"
+    },
+    {
+      "memberId": "member-dev",
+      "displayName": "Dev"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "ranking-post",
+      "kind": "post",
+      "authorMemberId": "member-sam",
+      "parentMessageId": null,
+      "createdAt": "2026-08-09T19:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Search keeps putting a two-year-old onboarding thread above last week's replacement. Exact text wins today. Should we add a recency boost or treat this as a duplicate-content problem?"
+        }
+      ]
+    },
+    {
+      "messageId": "ranking-recency",
+      "kind": "reply",
+      "authorMemberId": "member-ines",
+      "parentMessageId": "ranking-post",
+      "createdAt": "2026-08-09T19:16:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'd decay everything after 90 days. Old incident threads and launch plans are almost always wrong, and people assume the first result is current."
+        }
+      ]
+    },
+    {
+      "messageId": "ranking-evergreen",
+      "kind": "reply",
+      "authorMemberId": "member-dev",
+      "parentMessageId": "ranking-recency",
+      "createdAt": "2026-08-09T19:33:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "That breaks evergreen docs. Our best SOC 2 answer is fourteen months old and still correct. A blanket clock is going to bury the thing people need."
+        }
+      ]
+    },
+    {
+      "messageId": "ranking-type-boost",
+      "kind": "reply",
+      "authorMemberId": "member-sam",
+      "parentMessageId": "ranking-evergreen",
+      "createdAt": "2026-08-09T19:47:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Maybe decisions get recency decay and docs don't. Or we boost results linked from a newer decision. I don't know which signal we can explain in the UI."
+        }
+      ]
+    },
+    {
+      "messageId": "ranking-data-request",
+      "kind": "reply",
+      "authorMemberId": "member-ines",
+      "parentMessageId": "ranking-type-boost",
+      "createdAt": "2026-08-09T20:03:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Before we pick, can we get twenty real bad searches and see whether age, content type, or duplicate wording explains them?"
+        }
+      ]
+    },
+    {
+      "messageId": "ranking-close",
+      "kind": "reply",
+      "authorMemberId": "member-dev",
+      "parentMessageId": "ranking-data-request",
+      "createdAt": "2026-08-09T20:17:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Yeah. I have examples, but they're all from my own workspace and that's a weird sample. Let's bring data back here."
+        }
+      ]
+    }
+  ]
+}

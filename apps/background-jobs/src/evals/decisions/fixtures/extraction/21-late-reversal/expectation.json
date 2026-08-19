@@ -1,0 +1,28 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["backfill", "cutover"],
+  "requiredEvidenceIncludes": [["postgres 17", "logical replication"]],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-diego",
+      "statementIncludes": "backfill",
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": ["dual-write", "dual write", "shim"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": ["superseded", "rejected"],
+      "statementIncludes": ["dual-write", "dual write"],
+      "dispositionReasonIncludes": ["postgres 17", "logical replication", "one night", "no shim"]
+    },
+    {
+      "disposition": "chosen",
+      "statementIncludes": "backfill"
+    }
+  ]
+}

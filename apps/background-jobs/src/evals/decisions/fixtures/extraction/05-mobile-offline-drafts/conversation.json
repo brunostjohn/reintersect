@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-mobile-offline-drafts",
+  "referenceTime": "2026-08-10T22:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Offline reply drafts on mobile"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-rhea",
+      "displayName": "Rhea"
+    },
+    {
+      "memberId": "member-marcus",
+      "displayName": "Marcus"
+    },
+    {
+      "memberId": "member-linh",
+      "displayName": "Linh"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "drafts-post",
+      "kind": "post",
+      "authorMemberId": "member-rhea",
+      "parentMessageId": null,
+      "createdAt": "2026-08-10T20:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I lost a long reply twice on the train this morning. Mobile keeps the composer alive while the screen is open, but a route reload or process kill wipes it. Can we decide what 'draft saved' should mean before we add another patch?"
+        }
+      ]
+    },
+    {
+      "messageId": "drafts-local",
+      "kind": "reply",
+      "authorMemberId": "member-marcus",
+      "parentMessageId": "drafts-post",
+      "createdAt": "2026-08-10T20:13:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Local device storage gets us process restarts and airplane mode. Syncing every keystroke to the server is a lot of machinery for text the user hasn't chosen to publish or save."
+        }
+      ]
+    },
+    {
+      "messageId": "drafts-cross-device",
+      "kind": "reply",
+      "authorMemberId": "member-linh",
+      "parentMessageId": "drafts-local",
+      "createdAt": "2026-08-10T20:28:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "People do start on their phone and finish at a desk. A local-only draft is safer, but the word saved will make them expect it on both devices."
+        }
+      ]
+    },
+    {
+      "messageId": "drafts-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-rhea",
+      "parentMessageId": "drafts-cross-device",
+      "createdAt": "2026-08-10T20:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Then autosave locally and call it a draft without showing a saved badge. Add an explicit 'Save for later' action when we build server drafts. That separates crash recovery from cross-device intent."
+        }
+      ]
+    },
+    {
+      "messageId": "drafts-vague-acceptance",
+      "kind": "reply",
+      "authorMemberId": "member-linh",
+      "parentMessageId": "drafts-proposal",
+      "createdAt": "2026-08-10T20:52:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Yeah, okay. As long as we don't flash 'saved' for something trapped on one phone, I'm good with local recovery first."
+        }
+      ]
+    },
+    {
+      "messageId": "drafts-owner",
+      "kind": "reply",
+      "authorMemberId": "member-marcus",
+      "parentMessageId": "drafts-vague-acceptance",
+      "createdAt": "2026-08-10T21:04:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'll wire the local draft envelope into the mobile composer and clear it after a successful send. Server drafts stay out of this pass."
+        }
+      ]
+    }
+  ]
+}

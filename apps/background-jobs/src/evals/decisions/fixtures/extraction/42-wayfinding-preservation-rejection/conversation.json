@@ -1,0 +1,133 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-wayfinding-preservation-rejection",
+  "referenceTime": "2026-08-17T20:00:00.000Z",
+  "timezone": "America/New_York",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "West entrance wayfinding for the harbor exhibit"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-mara",
+      "displayName": "Mara"
+    },
+    {
+      "memberId": "member-quinn",
+      "displayName": "Quinn"
+    },
+    {
+      "memberId": "member-elise",
+      "displayName": "Elise"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "wayfinding-post",
+      "kind": "post",
+      "authorMemberId": "member-mara",
+      "parentMessageId": null,
+      "createdAt": "2026-08-17T09:05:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "People missed the west door again Friday. Harbor show opens in 12 days. I need something you can see from the street by then, not another paper arrow taped to a column."
+        }
+      ]
+    },
+    {
+      "messageId": "wayfinding-banner",
+      "kind": "reply",
+      "authorMemberId": "member-quinn",
+      "parentMessageId": "wayfinding-post",
+      "createdAt": "2026-08-17T09:18:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Three-by-eight banner on the west facade. You'd see it from the corner. Please don't make me put more vinyl inside a vestibule people already walked past."
+        }
+      ]
+    },
+    {
+      "messageId": "wayfinding-facilities-hold",
+      "kind": "reply",
+      "authorMemberId": "member-elise",
+      "parentMessageId": "wayfinding-banner",
+      "createdAt": "2026-08-17T09:22:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Wait. Nothing goes on the west facade until facilities signs off."
+        }
+      ]
+    },
+    {
+      "messageId": "wayfinding-pushback",
+      "kind": "reply",
+      "authorMemberId": "member-quinn",
+      "parentMessageId": "wayfinding-facilities-hold",
+      "createdAt": "2026-08-17T09:26:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Facilities approval for a fabric banner? Come on. What's blocking it?"
+        }
+      ]
+    },
+    {
+      "messageId": "wayfinding-opening-pressure",
+      "kind": "reply",
+      "authorMemberId": "member-mara",
+      "parentMessageId": "wayfinding-pushback",
+      "createdAt": "2026-08-17T09:29:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Can we get the answer today? Twelve days."
+        }
+      ]
+    },
+    {
+      "messageId": "wayfinding-preservation-block",
+      "kind": "reply",
+      "authorMemberId": "member-elise",
+      "parentMessageId": "wayfinding-opening-pressure",
+      "createdAt": "2026-08-17T09:34:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "City sign permits are taking 21 days, but that's the sculpture-delivery mess. Our annual exhibit permit covers this banner. The mount still needs eight new holes in the west facade, and conservation won't approve drilling into the limestone."
+        }
+      ]
+    },
+    {
+      "messageId": "wayfinding-fallback",
+      "kind": "reply",
+      "authorMemberId": "member-quinn",
+      "parentMessageId": "wayfinding-preservation-block",
+      "createdAt": "2026-08-17T09:42:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Great. Banner's dead. Inside-glass vinyl, then. Make it huge enough to see from the corner."
+        }
+      ]
+    },
+    {
+      "messageId": "wayfinding-close",
+      "kind": "reply",
+      "authorMemberId": "member-mara",
+      "parentMessageId": "wayfinding-fallback",
+      "createdAt": "2026-08-17T09:46:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Inside vinyl. Big. Done."
+        }
+      ]
+    }
+  ]
+}

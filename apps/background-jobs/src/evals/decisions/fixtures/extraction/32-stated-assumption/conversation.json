@@ -1,0 +1,133 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-stated-assumption",
+  "referenceTime": "2026-08-06T20:00:00.000Z",
+  "timezone": "Europe/Berlin",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Sizing the rebuilt search cluster"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-tobias",
+      "displayName": "Tobias"
+    },
+    {
+      "memberId": "member-june",
+      "displayName": "June"
+    },
+    {
+      "memberId": "member-ravi",
+      "displayName": "Ravi"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "cluster-post",
+      "kind": "post",
+      "authorMemberId": "member-tobias",
+      "parentMessageId": null,
+      "createdAt": "2026-08-06T09:10:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We rebuild the search cluster next month and I want to size it once. What I care about is getting through the next year without another emergency resize and without growing the search bill. The index is 340 GB today and it grew 12% last quarter."
+        }
+      ]
+    },
+    {
+      "messageId": "cluster-contract",
+      "kind": "reply",
+      "authorMemberId": "member-june",
+      "parentMessageId": "cluster-post",
+      "createdAt": "2026-08-06T09:26:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Whatever we pick has to hold search p95 under 400 ms during the business day. That number is written into the two enterprise renewals, it is not a preference."
+        }
+      ]
+    },
+    {
+      "messageId": "cluster-staging",
+      "kind": "reply",
+      "authorMemberId": "member-ravi",
+      "parentMessageId": "cluster-post",
+      "createdAt": "2026-08-06T09:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Data point from staging: it has been serving the full 340 GB index off three 32 GB nodes for the last two weeks and has not OOMed once. p95 there is sitting at 180 ms."
+        }
+      ]
+    },
+    {
+      "messageId": "cluster-six",
+      "kind": "reply",
+      "authorMemberId": "member-june",
+      "parentMessageId": "cluster-staging",
+      "createdAt": "2026-08-06T09:58:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Staging is not carrying an enterprise backfill though. If the two enterprise accounts in the pipeline onboard we take on roughly another 200 GB overnight. I would provision six nodes and be done with it."
+        }
+      ]
+    },
+    {
+      "messageId": "cluster-cost",
+      "kind": "reply",
+      "authorMemberId": "member-tobias",
+      "parentMessageId": "cluster-six",
+      "createdAt": "2026-08-06T10:14:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Six nodes runs $4,100 a month more than three. That is real money for capacity we may never use."
+        }
+      ]
+    },
+    {
+      "messageId": "cluster-bet",
+      "kind": "reply",
+      "authorMemberId": "member-tobias",
+      "parentMessageId": "cluster-cost",
+      "createdAt": "2026-08-06T10:31:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "And sales will not put a date on either account, they have told us that twice now. So let us be honest about what we are doing here. Three nodes only works if no enterprise backfill lands before Q1. Nobody has verified that and nobody can, we are assuming it, and I am willing to take that bet. Three nodes."
+        }
+      ]
+    },
+    {
+      "messageId": "cluster-agree",
+      "kind": "reply",
+      "authorMemberId": "member-june",
+      "parentMessageId": "cluster-bet",
+      "createdAt": "2026-08-06T10:47:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I do not love betting on it, but I cannot argue with the cost difference. Three nodes. And let us put the cluster shape back on the table when the reserved instance term renews in November."
+        }
+      ]
+    },
+    {
+      "messageId": "cluster-own",
+      "kind": "reply",
+      "authorMemberId": "member-ravi",
+      "parentMessageId": "cluster-agree",
+      "createdAt": "2026-08-06T11:03:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I will build the three-node cluster off the staging config and cut search over during the maintenance window on the 14th."
+        }
+      ]
+    }
+  ]
+}

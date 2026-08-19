@@ -1,0 +1,126 @@
+{
+  "decision": {
+    "statement": "Post a public investigating update whenever one of the core four paths of login, workspace load, reading, and posting is broken for ten minutes, let three matching customer reports establish impact even from a single region, keep the update to affected surface, start time, and investigating, and always close a posted incident with a resolution.",
+    "sourceMessageIds": [
+      "status-severity",
+      "status-scope",
+      "status-regional",
+      "status-vague-acceptance",
+      "status-assignment",
+      "status-final-concern",
+      "status-close"
+    ],
+    "contributorMemberIds": ["member-ren", "member-gabe", "member-ben", "member-leila"],
+    "evidenceKeys": [
+      "claim-incident-timeline",
+      "claim-regional-blindspot",
+      "consideration-boring-update",
+      "consideration-core-definition",
+      "consideration-retraction-noise"
+    ],
+    "goalKeys": ["goal-rule-that-works-while-confused"]
+  },
+  "goals": [
+    {
+      "key": "goal-rule-that-works-while-confused",
+      "statement": "Have a status-page rule the on-call can apply while the cause is still unconfirmed, so customers are not the first to say something is broken.",
+      "sourceMessageIds": ["status-post"],
+      "contributorMemberIds": ["member-ren"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-status-page",
+      "name": "status page",
+      "kind": "system",
+      "sourceMessageIds": ["status-post", "status-early", "status-noise"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-incident-timeline",
+      "statement": "The login incident lasted 46 minutes and the status page update went out at minute 39, after twelve customers had already written support, because the on-call waited for a confirmed cause.",
+      "sourceMessageIds": ["status-post"],
+      "contributorMemberIds": ["member-ren"]
+    },
+    {
+      "key": "claim-regional-blindspot",
+      "statement": "The login failures were regional, clustered in one region so the global error rate looked fine, and support had twelve tickets before monitoring crossed 5%.",
+      "sourceMessageIds": ["status-support-view"],
+      "contributorMemberIds": ["member-ben"]
+    },
+    {
+      "key": "consideration-retraction-noise",
+      "statement": "Two reports is easy to hit with one customer's office Wi-Fi problem, and posting and retracting every wobble turns the status page into noise.",
+      "sourceMessageIds": ["status-noise"],
+      "contributorMemberIds": ["member-leila"]
+    },
+    {
+      "key": "consideration-core-definition",
+      "statement": "Core path must be defined up front or the team will argue during every incident.",
+      "sourceMessageIds": ["status-core-path"],
+      "contributorMemberIds": ["member-leila"]
+    },
+    {
+      "key": "consideration-boring-update",
+      "statement": "The public update should stay boring with affected surface, start time, and investigating, and no guessed cause.",
+      "sourceMessageIds": ["status-vague-acceptance"],
+      "contributorMemberIds": ["member-leila"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-two-reports",
+      "statement": "Post as soon as two independent customer reports land, saying the team is investigating without naming a cause.",
+      "disposition": "superseded",
+      "sourceMessageIds": ["status-early", "status-noise"],
+      "contributorMemberIds": ["member-gabe"],
+      "reasonEvidenceKeys": ["consideration-retraction-noise"]
+    },
+    {
+      "key": "option-error-rate",
+      "statement": "Trigger on ten minutes of sustained error rate over 5%.",
+      "disposition": "superseded",
+      "sourceMessageIds": ["status-noise", "status-support-view"],
+      "contributorMemberIds": ["member-leila"],
+      "reasonEvidenceKeys": ["claim-regional-blindspot"]
+    },
+    {
+      "key": "option-impact-plus-time",
+      "statement": "Trigger on impact plus time, posting a public investigating update when any core path is broken for ten minutes, with three matching customer reports able to establish impact even when global monitoring misses it.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["status-severity", "status-scope", "status-regional"],
+      "contributorMemberIds": ["member-ren", "member-gabe", "member-ben"],
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-notifications-core",
+      "statement": "Include notifications in the core paths.",
+      "disposition": "rejected",
+      "sourceMessageIds": ["status-core-path", "status-scope"],
+      "contributorMemberIds": ["member-leila"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-incident-guide",
+      "statement": "update the incident guide with the core four and the ten-minute clock",
+      "ownerMemberId": "member-gabe",
+      "ownershipKind": "directly_assigned",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["status-assignment", "status-final-concern"]
+    },
+    {
+      "key": "action-canned-response",
+      "statement": "add a canned investigating support response covering impact, start time, and the status-page link",
+      "ownerMemberId": "member-ben",
+      "ownershipKind": "requested_and_accepted",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["status-assignment", "status-request-accepted"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

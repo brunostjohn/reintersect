@@ -1,0 +1,102 @@
+{
+  "decision": {
+    "statement": "Replace the annual Phoenix warehouse shutdown with ABC cycle counts: A items weekly, B items monthly, and C items quarterly, using a blind recount above 1.5% variance and a monthly product-family variance report.",
+    "sourceMessageIds": [
+      "inventory-cycle",
+      "inventory-annual-defense",
+      "inventory-cycle-answer",
+      "inventory-close"
+    ],
+    "contributorMemberIds": ["member-leila", "member-nina"],
+    "evidenceKeys": [
+      "metric-shutdown-delayed-shipments",
+      "metric-book-to-bin-gap",
+      "risk-master-data-error",
+      "observation-existing-scanners"
+    ],
+    "goalKeys": ["goal-reconcile-without-shutdown"]
+  },
+  "goals": [
+    {
+      "key": "goal-reconcile-without-shutdown",
+      "statement": "Keep warehouse inventory reconciled without closing the building for an annual count.",
+      "sourceMessageIds": ["inventory-post"],
+      "contributorMemberIds": ["member-nina"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-phoenix-warehouse",
+      "name": "Phoenix warehouse",
+      "kind": "other",
+      "sourceMessageIds": ["inventory-post", "inventory-close"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "metric-shutdown-delayed-shipments",
+      "statement": "Closing the Phoenix warehouse for two days during the prior annual count delayed $180,000 of shipments.",
+      "kind": "metric",
+      "sourceMessageIds": ["inventory-post"],
+      "contributorMemberIds": ["member-nina"]
+    },
+    {
+      "key": "metric-book-to-bin-gap",
+      "statement": "The prior annual count corrected a 3.8% gap between inventory records and stock in the bins.",
+      "kind": "metric",
+      "sourceMessageIds": ["inventory-post"],
+      "contributorMemberIds": ["member-nina"]
+    },
+    {
+      "key": "metric-rfid-integrator-quote",
+      "statement": "The RFID integrator quoted $420,000 to tag pallets and add readers at receiving and shipping.",
+      "kind": "metric",
+      "sourceMessageIds": ["inventory-rfid"],
+      "contributorMemberIds": ["member-mateo"]
+    },
+    {
+      "key": "observation-existing-scanners",
+      "statement": "The warehouse can perform cycle counts with scanners it already has.",
+      "kind": "observation",
+      "sourceMessageIds": ["inventory-cycle"],
+      "contributorMemberIds": ["member-leila"]
+    },
+    {
+      "key": "risk-master-data-error",
+      "statement": "Rolling bin counts could miss a bad item-master unit conversion affecting an entire product family.",
+      "kind": "risk",
+      "sourceMessageIds": ["inventory-annual-defense"],
+      "contributorMemberIds": ["member-nina"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-abc-cycle-counts",
+      "statement": "Use ABC cycle counts with A items weekly, B items monthly, C items quarterly, a blind recount above 1.5% variance, and a monthly product-family report.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["inventory-cycle", "inventory-cycle-answer", "inventory-close"],
+      "contributorMemberIds": ["member-leila", "member-nina"],
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-annual-full-count",
+      "statement": "Keep the annual full physical inventory and two-day warehouse shutdown.",
+      "disposition": "rejected",
+      "sourceMessageIds": ["inventory-post", "inventory-annual-defense", "inventory-close"],
+      "contributorMemberIds": ["member-nina"],
+      "reasonEvidenceKeys": ["metric-shutdown-delayed-shipments"]
+    },
+    {
+      "key": "option-rfid-retrofit",
+      "statement": "Install RFID tags and readers so warehouse inventory reconciles continuously.",
+      "disposition": "rejected",
+      "sourceMessageIds": ["inventory-rfid", "inventory-close"],
+      "contributorMemberIds": ["member-mateo", "member-nina"],
+      "reasonEvidenceKeys": ["metric-rfid-integrator-quote"]
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

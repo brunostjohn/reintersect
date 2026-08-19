@@ -1,0 +1,88 @@
+{
+  "decision": {
+    "statement": "Use a raw final-row id as the v1 list cursor, resolved inside the same authorized, filtered, and sorted query, with invalid ids returning the normal invalid-cursor response.",
+    "sourceMessageIds": [
+      "pagination-pushback",
+      "pagination-clarification",
+      "pagination-later-proposal",
+      "pagination-acceptance"
+    ],
+    "contributorMemberIds": ["member-eli", "member-nadia", "member-jules"],
+    "evidenceKeys": [
+      "claim-authorized-scope",
+      "claim-no-leak",
+      "consideration-envelope-cost",
+      "consideration-guessable-ids"
+    ],
+    "goalKeys": []
+  },
+  "goals": [],
+  "entities": [
+    {
+      "key": "entity-public-api",
+      "name": "public API",
+      "kind": "system",
+      "sourceMessageIds": ["pagination-post", "pagination-pushback", "pagination-later-proposal"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-authorized-scope",
+      "statement": "The endpoint already scopes the cursor lookup to the caller's authorized collection.",
+      "sourceMessageIds": ["pagination-pushback"],
+      "contributorMemberIds": ["member-eli"]
+    },
+    {
+      "key": "claim-no-leak",
+      "statement": "Missing and out-of-scope ids take the same invalid-cursor path, so a raw id tells the server where to resume without revealing what the caller can read.",
+      "sourceMessageIds": ["pagination-clarification"],
+      "contributorMemberIds": ["member-eli"]
+    },
+    {
+      "key": "consideration-envelope-cost",
+      "statement": "A signed envelope creates key rotation and versioning work before anyone has used the API.",
+      "sourceMessageIds": ["pagination-pushback"],
+      "contributorMemberIds": ["member-eli"]
+    },
+    {
+      "key": "consideration-guessable-ids",
+      "statement": "Raw ids are guessable and might leak whether another workspace has a document with that id.",
+      "sourceMessageIds": ["pagination-risk"],
+      "contributorMemberIds": ["member-jules"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-signed-envelope",
+      "statement": "Sign a JSON envelope containing the row id, sort value, and workspace id so clients cannot change any part of the cursor.",
+      "disposition": "superseded",
+      "sourceMessageIds": ["pagination-post", "pagination-pushback"],
+      "contributorMemberIds": ["member-nadia"],
+      "reasonEvidenceKeys": ["claim-authorized-scope", "consideration-envelope-cost"]
+    },
+    {
+      "key": "option-raw-final-row-id",
+      "statement": "Use the raw final-row id resolved inside the same authorized, filtered, sorted query with invalid ids getting the normal invalid-cursor response.",
+      "disposition": "chosen",
+      "sourceMessageIds": [
+        "pagination-pushback",
+        "pagination-clarification",
+        "pagination-later-proposal"
+      ],
+      "contributorMemberIds": ["member-eli", "member-nadia"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-update-contract",
+      "statement": "update the v1 pagination contract and examples to the raw final-row id cursor",
+      "ownerMemberId": "member-nadia",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["pagination-later-proposal"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

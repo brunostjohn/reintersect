@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-pricing-page-copy",
+  "referenceTime": "2026-08-13T19:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Pricing page annual plan copy"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-priya",
+      "displayName": "Priya"
+    },
+    {
+      "memberId": "member-theo",
+      "displayName": "Theo"
+    },
+    {
+      "memberId": "member-mina",
+      "displayName": "Mina"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "pricing-post",
+      "kind": "post",
+      "authorMemberId": "member-priya",
+      "parentMessageId": null,
+      "createdAt": "2026-08-13T18:20:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "People keep reading $10 monthly as the only price and miss the annual discount below it. I want the annual savings visible without making the card feel like a checkout screen."
+        }
+      ]
+    },
+    {
+      "messageId": "pricing-theo",
+      "kind": "reply",
+      "authorMemberId": "member-theo",
+      "parentMessageId": "pricing-post",
+      "createdAt": "2026-08-13T18:27:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Put '$8 per seat when billed yearly' on the first line, then the normal $10 monthly price underneath. That's clear enough."
+        }
+      ]
+    },
+    {
+      "messageId": "pricing-priya",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "pricing-theo",
+      "createdAt": "2026-08-13T18:34:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Do that. Theo, update the card copy today. Can Mina pull a quick conversion cut by plan after it ships?"
+        }
+      ]
+    }
+  ]
+}

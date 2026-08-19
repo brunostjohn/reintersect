@@ -1,0 +1,228 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-invoice-delivery-late-constraint-accepted",
+  "referenceTime": "2026-09-10T21:00:00.000Z",
+  "timezone": "America/New_York",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Changing how monthly invoices are delivered"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-leena",
+      "displayName": "Leena"
+    },
+    {
+      "memberId": "member-omar",
+      "displayName": "Omar"
+    },
+    {
+      "memberId": "member-grace",
+      "displayName": "Grace"
+    },
+    {
+      "memberId": "member-theo",
+      "displayName": "Theo"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "invoice-post",
+      "kind": "post",
+      "authorMemberId": "member-leena",
+      "parentMessageId": null,
+      "createdAt": "2026-09-10T13:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Invoice run bit us again. The PDFs average 8.4 MB with usage detail, and 3.8% of last month's messages bounced. I need that under 1%. If the fix just sends everyone to support for an invoice, we haven't fixed much."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-link-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-omar",
+      "parentMessageId": "invoice-post",
+      "createdAt": "2026-09-10T13:18:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Please, can we stop emailing giant PDFs? Thirty-day signed link. Billing contacts only. If it expires, regenerate it from the billing page."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-forwarding",
+      "kind": "reply",
+      "authorMemberId": "member-grace",
+      "parentMessageId": "invoice-link-proposal",
+      "createdAt": "2026-09-10T13:36:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "That sounds clean from security's side. Support gets the mess. Customers forward these emails to AP queues that don't have a user in our app."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-delegation",
+      "kind": "reply",
+      "authorMemberId": "member-theo",
+      "parentMessageId": "invoice-forwarding",
+      "createdAt": "2026-09-10T13:51:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hang on. AP can be added as a billing contact today. The admin flow is buried, though. I can surface it next to the download."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-friction",
+      "kind": "reply",
+      "authorMemberId": "member-grace",
+      "parentMessageId": "invoice-delegation",
+      "createdAt": "2026-09-10T14:07:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I know the flow exists, Theo. People don't set it up until an invoice is missing, and then my queue gets the ticket. Give AP a link they can open or we're moving the failure around."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-security",
+      "kind": "reply",
+      "authorMemberId": "member-omar",
+      "parentMessageId": "invoice-friction",
+      "createdAt": "2026-09-10T14:25:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The invoice has tax IDs and bank details on it. A forwarded bearer link exposes all of that to whoever gets the email. Thirty days behind billing-contact auth is as far as I'll go."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-bounce-breakdown",
+      "kind": "reply",
+      "authorMemberId": "member-theo",
+      "parentMessageId": "invoice-security",
+      "createdAt": "2026-09-10T14:43:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Fair. I pulled 100 bounces while you two were going at it. Seventy-four were message-size rejects. Links kill most of those, so I'd still use one as the normal path."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-tentative",
+      "kind": "reply",
+      "authorMemberId": "member-leena",
+      "parentMessageId": "invoice-bounce-breakdown",
+      "createdAt": "2026-09-10T15:02:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We're looping. Don't touch the sender yet. Grace, check the contracts first. I remember at least one account with weird invoice language, and I don't want procurement teaching us about it after we've rolled this out to every billing contact."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-procurement-constraint",
+      "kind": "reply",
+      "authorMemberId": "member-grace",
+      "parentMessageId": "invoice-tentative",
+      "createdAt": "2026-09-10T18:34:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Found it. It's 37 accounts, all public sector. Their contracts say the invoice PDF has to be attached to the notification email. A portal link lands as missing documentation in their procurement inbox."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-contract-argument",
+      "kind": "reply",
+      "authorMemberId": "member-omar",
+      "parentMessageId": "invoice-procurement-constraint",
+      "createdAt": "2026-09-10T18:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Okay, those 37 get an attachment. That doesn't make eight-megabyte PDFs a good default for everybody else. And please don't turn the exception into a public URL."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-hybrid-question",
+      "kind": "reply",
+      "authorMemberId": "member-theo",
+      "parentMessageId": "invoice-contract-argument",
+      "createdAt": "2026-09-10T18:49:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Fine. Signed link for the normal path, compressed attachment behind an invoice_attachment_required flag. I can keep that PDF under 2 MB if usage detail stays in the portal. Grace, does the base invoice satisfy the clause, and do we know which 37 accounts to flag?"
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-contract-clear",
+      "kind": "reply",
+      "authorMemberId": "member-grace",
+      "parentMessageId": "invoice-hybrid-question",
+      "createdAt": "2026-09-10T18:58:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Yes. Finally found the schedule attached to the clause. The base invoice is enough, usage detail can stay in the portal, and all 37 account IDs are in the contract table. Under 2 MB is fine."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-security-accept",
+      "kind": "reply",
+      "authorMemberId": "member-omar",
+      "parentMessageId": "invoice-contract-clear",
+      "createdAt": "2026-09-10T19:03:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Good. Keep the default link behind billing-contact auth and I'm out of the way. Reserve the attachment path for the contract exception, Theo. A big email isn't enough."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-close",
+      "kind": "reply",
+      "authorMemberId": "member-leena",
+      "parentMessageId": "invoice-security-accept",
+      "createdAt": "2026-09-10T19:16:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Stop. We're saying the same thing now. Default is the 30-day signed link for billing contacts. Those 37 flagged accounts get the compressed base PDF with no usage detail. That's the call."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-own",
+      "kind": "reply",
+      "authorMemberId": "member-theo",
+      "parentMessageId": "invoice-close",
+      "createdAt": "2026-09-10T19:29:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Got it. I'll add invoice_attachment_required and wire the sender to pick the link or attachment path."
+        }
+      ]
+    }
+  ]
+}

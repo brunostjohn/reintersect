@@ -1,0 +1,69 @@
+{
+  "decision": {
+    "statement": "Use a 250 g flat-bottom pouch for the coffee subscription pilot because 0 of 50 pouches were damaged in the drop test and the 28 mm pouch fits the 35 mm mail slots used by 48 of 60 pilot customers.",
+    "sourceMessageIds": ["package-post", "package-slot", "package-choice", "package-accept"],
+    "contributorMemberIds": ["member-maya", "member-eli", "member-soren"],
+    "evidenceKeys": ["metric-drop-test", "requirement-customer-mail-slot"],
+    "goalKeys": ["goal-arrive-presentable"]
+  },
+  "goals": [
+    {
+      "key": "goal-arrive-presentable",
+      "statement": "Have the pilot coffee arrive looking like a gift rather than in beat-up packaging.",
+      "sourceMessageIds": ["package-post"],
+      "contributorMemberIds": ["member-maya"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-coffee-subscription-pilot",
+      "name": "coffee subscription pilot",
+      "kind": "other",
+      "sourceMessageIds": [
+        "package-post",
+        "package-slot",
+        "package-tin",
+        "package-choice",
+        "package-accept"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "metric-drop-test",
+      "statement": "In the drop test, 7 of 50 tins dented while 0 of 50 flat-bottom pouches split or showed damage.",
+      "kind": "metric",
+      "sourceMessageIds": ["package-post"],
+      "contributorMemberIds": ["member-maya"]
+    },
+    {
+      "key": "requirement-customer-mail-slot",
+      "statement": "The mail slot is no taller than 35 mm for 48 of the 60 pilot customers, while the filled pouch is 28 mm and the tin is 52 mm.",
+      "kind": "requirement",
+      "sourceMessageIds": ["package-slot", "package-choice"],
+      "contributorMemberIds": ["member-eli", "member-maya"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-flat-bottom-pouch",
+      "statement": "Use a 250 g flat-bottom pouch for the subscription pilot.",
+      "sourceMessageIds": ["package-slot", "package-choice", "package-accept"],
+      "contributorMemberIds": ["member-eli", "member-maya", "member-soren"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-reusable-tin",
+      "statement": "Use a reusable tin for the subscription pilot.",
+      "sourceMessageIds": ["package-slot", "package-tin", "package-choice"],
+      "contributorMemberIds": ["member-eli", "member-soren", "member-maya"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["metric-drop-test", "requirement-customer-mail-slot"]
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

@@ -1,0 +1,17 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["30 days", "30-day"], "12 hours", "sensitive"],
+  "requiredEvidenceIncludes": ["support", ["auth middleware", "authentication middleware"]],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["30 days", "30-day"]
+    }
+  ]
+}

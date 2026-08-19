@@ -1,0 +1,33 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["reactions", "digest", "10"],
+  "requiredEvidenceIncludes": ["notification fatigue", "post volume"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-fabia",
+      "statementIncludes": "settings UI",
+      "dueText": null
+    },
+    {
+      "ownerMemberId": "member-fabia",
+      "statementIncludes": "small-circle label",
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": ["dashboard"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": null,
+  "requiredReviewTriggerIncludes": ["90 minutes", "activation cohort"],
+  "expectedReviewTriggerCount": 2,
+  "requiredOptions": [
+    {
+      "disposition": ["rejected", "superseded"],
+      "statementIncludes": ["activity", "30 days"],
+      "dispositionReasonIncludes": ["post volume", "unique readers", "authors stop posting"]
+    },
+    {
+      "disposition": "chosen",
+      "statementIncludes": "digest"
+    }
+  ]
+}

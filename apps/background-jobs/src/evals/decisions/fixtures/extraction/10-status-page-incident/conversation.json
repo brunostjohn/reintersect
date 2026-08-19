@@ -1,0 +1,202 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-status-page-incident",
+  "referenceTime": "2026-08-06T23:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "When should an incident hit the public status page?"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-ren",
+      "displayName": "Ren"
+    },
+    {
+      "memberId": "member-gabe",
+      "displayName": "Gabe"
+    },
+    {
+      "memberId": "member-leila",
+      "displayName": "Leila"
+    },
+    {
+      "memberId": "member-ben",
+      "displayName": "Ben"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "status-post",
+      "kind": "post",
+      "authorMemberId": "member-ren",
+      "parentMessageId": null,
+      "createdAt": "2026-08-06T20:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Yesterday's login incident lasted 46 minutes. We posted to the status page at minute 39, after twelve customers had already written support. The on-call kept waiting because the cause wasn't confirmed. We need a rule that works while we're still confused."
+        }
+      ]
+    },
+    {
+      "messageId": "status-early",
+      "kind": "reply",
+      "authorMemberId": "member-gabe",
+      "parentMessageId": "status-post",
+      "createdAt": "2026-08-06T20:11:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Post as soon as two independent customer reports land. Waiting for proof made us look asleep. We can say we're investigating without naming a cause."
+        }
+      ]
+    },
+    {
+      "messageId": "status-noise",
+      "kind": "reply",
+      "authorMemberId": "member-leila",
+      "parentMessageId": "status-early",
+      "createdAt": "2026-08-06T20:24:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Two reports is easy to hit with one customer's office Wi-Fi problem. If we post and retract every wobble, the page becomes noise. I'd use ten minutes of sustained error rate over 5%."
+        }
+      ]
+    },
+    {
+      "messageId": "status-support-view",
+      "kind": "reply",
+      "authorMemberId": "member-ben",
+      "parentMessageId": "status-noise",
+      "createdAt": "2026-08-06T20:38:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Support had twelve tickets before monitoring crossed 5%. The login failures were clustered by region, so the global rate looked fine. A customer-report path has to count for something."
+        }
+      ]
+    },
+    {
+      "messageId": "status-severity",
+      "kind": "reply",
+      "authorMemberId": "member-ren",
+      "parentMessageId": "status-support-view",
+      "createdAt": "2026-08-06T20:51:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "What if the trigger is impact plus time, not cause. Any core path broken for ten minutes gets a public investigating update. Three matching customer reports can establish impact even when global monitoring misses it."
+        }
+      ]
+    },
+    {
+      "messageId": "status-core-path",
+      "kind": "reply",
+      "authorMemberId": "member-leila",
+      "parentMessageId": "status-severity",
+      "createdAt": "2026-08-06T21:03:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Define core path or we'll argue during every incident. Login, loading a workspace, reading a conversation, posting, and notifications? Billing can wait longer."
+        }
+      ]
+    },
+    {
+      "messageId": "status-scope",
+      "kind": "reply",
+      "authorMemberId": "member-gabe",
+      "parentMessageId": "status-core-path",
+      "createdAt": "2026-08-06T21:16:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'd leave notifications out. A delayed push is annoying, but a status incident for every queue backup is too much. Login, workspace load, reading, and posting are the core four."
+        }
+      ]
+    },
+    {
+      "messageId": "status-regional",
+      "kind": "reply",
+      "authorMemberId": "member-ben",
+      "parentMessageId": "status-scope",
+      "createdAt": "2026-08-06T21:28:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Regional failures still count. Three matching reports from one region should start the clock even if everyone else is healthy. That's exactly what happened yesterday."
+        }
+      ]
+    },
+    {
+      "messageId": "status-vague-acceptance",
+      "kind": "reply",
+      "authorMemberId": "member-leila",
+      "parentMessageId": "status-regional",
+      "createdAt": "2026-08-06T21:39:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Okay, I think that's defensible. Ten minutes, core four, and three matching reports can prove impact. The update should stay boring: affected surface, start time, investigating. No guessed cause."
+        }
+      ]
+    },
+    {
+      "messageId": "status-assignment",
+      "kind": "reply",
+      "authorMemberId": "member-ren",
+      "parentMessageId": "status-vague-acceptance",
+      "createdAt": "2026-08-06T21:51:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "That's the rule. Gabe, update the incident guide with the core four and the ten-minute clock. Ben, can you add a canned investigating response for support?"
+        }
+      ]
+    },
+    {
+      "messageId": "status-request-accepted",
+      "kind": "reply",
+      "authorMemberId": "member-ben",
+      "parentMessageId": "status-assignment",
+      "createdAt": "2026-08-06T22:02:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Yep, I'll add the canned response and keep it to impact, start time, and the status-page link."
+        }
+      ]
+    },
+    {
+      "messageId": "status-final-concern",
+      "kind": "reply",
+      "authorMemberId": "member-gabe",
+      "parentMessageId": "status-request-accepted",
+      "createdAt": "2026-08-06T22:14:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'll update the guide. One last thing: if the incident clears at minute eleven, we still post the resolution. Quietly deleting the draft would be worse."
+        }
+      ]
+    },
+    {
+      "messageId": "status-close",
+      "kind": "reply",
+      "authorMemberId": "member-ren",
+      "parentMessageId": "status-final-concern",
+      "createdAt": "2026-08-06T22:21:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed. Once the public update goes out, close it with a resolution even if recovery is immediate."
+        }
+      ]
+    }
+  ]
+}

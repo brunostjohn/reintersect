@@ -1,0 +1,410 @@
+{
+  "schemaVersion": "1",
+  "members": [
+    {
+      "memberId": "member-fabia",
+      "displayName": "Fabia"
+    },
+    {
+      "memberId": "member-bruno",
+      "displayName": "Bruno"
+    },
+    {
+      "memberId": "member-austin",
+      "displayName": "Austin"
+    }
+  ],
+  "outcome": "decided",
+  "decision": {
+    "statement": "Adopt staged notification defaults: ship reactions off by default one week before the broader change, then keep DMs, mentions, replies on your posts, subscribed-thread replies, and all notifications in circles of 10 or fewer instant; digest new posts in larger circles every four hours. Explain why small circles are instant, provide one override per circle, and avoid a large settings screen.",
+    "sources": [
+      {
+        "messageId": "notifications-synthesis",
+        "quote": "Then here's the split. Reactions off by default. DMs, mentions, replies on your posts, subscribed-thread replies, and everything in circles of 10 or fewer stay instant. Larger circles digest new posts every four hours."
+      },
+      {
+        "messageId": "notifications-synthesis",
+        "quote": "Show why a small circle is instant and give each circle one override."
+      },
+      {
+        "messageId": "notifications-launch-order",
+        "quote": "Reactions off should ship by itself one week earlier"
+      },
+      {
+        "messageId": "notifications-launch-order",
+        "quote": "No 47-checkbox settings screen."
+      },
+      {
+        "messageId": "notifications-final-acceptance",
+        "quote": "Works for me. Reactions first, then the split above."
+      }
+    ],
+    "contributors": [
+      {
+        "memberId": "member-fabia",
+        "kind": "proposed"
+      },
+      {
+        "memberId": "member-bruno",
+        "kind": "clarified"
+      }
+    ],
+    "category": "product",
+    "impactDomains": ["end_user", "support"],
+    "evidenceIds": [
+      "ag39f1egsgf829v46bzebk9f",
+      "qpbooi7csnvrle5sg07mc7kg",
+      "ld837p5otp61o2u3x4pejar5",
+      "mhwwvi2jrazu14a8my01b53k",
+      "kxc8a1wjwtee19nkueri2emz",
+      "rms7k6aospa5eh5l3dje2xfl",
+      "wusl8iw9abg3020rzla9t7be",
+      "dis5x96cdmc1lpz3ccczv9ls"
+    ],
+    "goalIds": ["qrpknya4knrs7w8r7xwmt672", "acoaxfkswloq2x465aw7xwqj"],
+    "id": "bjvlc5dzcj0myiq58y1cksqe"
+  },
+  "goals": [
+    {
+      "statement": "Establish better notification defaults without forcing members through a wall of settings.",
+      "sources": [
+        {
+          "messageId": "notifications-post",
+          "quote": "We need better defaults, but I don't want a wall of settings."
+        }
+      ],
+      "id": "qrpknya4knrs7w8r7xwmt672",
+      "contributors": [
+        {
+          "memberId": "member-fabia",
+          "kind": "reported"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    },
+    {
+      "statement": "Reduce notification annoyance while preserving timely replies and avoiding an app that feels dead.",
+      "sources": [
+        {
+          "messageId": "notifications-austin-pushback",
+          "quote": "Slowing everything down could fix annoyance by making the app feel dead."
+        },
+        {
+          "messageId": "notifications-austin-pushback",
+          "quote": "real-time replies are the product."
+        }
+      ],
+      "id": "acoaxfkswloq2x465aw7xwqj",
+      "contributors": [
+        {
+          "memberId": "member-austin",
+          "kind": "raised"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    }
+  ],
+  "entities": [
+    {
+      "id": "ym40d8s8inry3manjahadezz",
+      "name": "Support",
+      "kind": "team",
+      "sources": [
+        {
+          "messageId": "notifications-support",
+          "quote": "Support backs that up."
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "statement": "The median member receives 34 notifications per week, while the p95 receives 211.",
+      "sources": [
+        {
+          "messageId": "notifications-post",
+          "quote": "The median member gets 34 notifications a week and p95 gets 211."
+        }
+      ],
+      "id": "ag39f1egsgf829v46bzebk9f",
+      "kind": "metric",
+      "contributors": [
+        {
+          "memberId": "member-fabia",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Support received 38 notification tickets since May; 31 asked how to turn something off and none asked for more notifications.",
+      "sources": [
+        {
+          "messageId": "notifications-support",
+          "quote": "We had 38 notification tickets since May. Thirty-one asked how to turn something off, zero asked for more."
+        }
+      ],
+      "id": "qpbooi7csnvrle5sg07mc7kg",
+      "kind": "metric",
+      "contributors": [
+        {
+          "memberId": "member-bruno",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "The share of members who muted a circle rose from 26% in April to 41%.",
+      "sources": [
+        {
+          "messageId": "notifications-support",
+          "quote": "41% of members have muted a circle, up from 26% in April."
+        }
+      ],
+      "id": "ld837p5otp61o2u3x4pejar5",
+      "kind": "metric",
+      "contributors": [
+        {
+          "memberId": "member-bruno",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "A two-day push delivery outage in March doubled median time-to-first-reply across the same workspaces.",
+      "sources": [
+        {
+          "messageId": "notifications-austin-pushback",
+          "quote": "When push delivery broke for two days in March, median time-to-first-reply doubled across the same workspaces."
+        }
+      ],
+      "id": "mhwwvi2jrazu14a8my01b53k",
+      "kind": "incident",
+      "contributors": [
+        {
+          "memberId": "member-austin",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Reactions represent 11% of notification volume and carry almost no information.",
+      "sources": [
+        {
+          "messageId": "notifications-volume",
+          "quote": "11% reactions"
+        },
+        {
+          "messageId": "notifications-volume",
+          "quote": "Reactions carry almost no information."
+        }
+      ],
+      "id": "kxc8a1wjwtee19nkueri2emz",
+      "kind": "tradeoff",
+      "contributors": [
+        {
+          "memberId": "member-bruno",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "In the experiment, digest mutes fell 34%, opens rose 14%, and median reply time increased from 47 to 69 minutes.",
+      "sources": [
+        {
+          "messageId": "notifications-final",
+          "quote": "Digest mutes fell 34%, opens rose 14%, and median reply time moved from 47 to 69 minutes."
+        }
+      ],
+      "id": "rms7k6aospa5eh5l3dje2xfl",
+      "kind": "metric",
+      "contributors": [
+        {
+          "memberId": "member-bruno",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Activity targeting increased opens 17%, but unique readers fell 37% and post volume fell 11%.",
+      "sources": [
+        {
+          "messageId": "notifications-final",
+          "quote": "Activity opens rose 17%, but unique readers fell 37% and post volume fell 11%."
+        }
+      ],
+      "id": "wusl8iw9abg3020rzla9t7be",
+      "kind": "metric",
+      "contributors": [
+        {
+          "memberId": "member-bruno",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Digest reply lag was concentrated in circles of 10 or fewer; above 10, it increased by six minutes.",
+      "sources": [
+        {
+          "messageId": "notifications-final",
+          "quote": "Digest reply lag was concentrated in circles of 10 or fewer. Above 10, it moved six minutes."
+        }
+      ],
+      "id": "dis5x96cdmc1lpz3ccczv9ls",
+      "kind": "metric",
+      "contributors": [
+        {
+          "memberId": "member-bruno",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Posts in circles skipped by activity targeting received 41% fewer readers within 48 hours.",
+      "sources": [
+        {
+          "messageId": "notifications-interim",
+          "quote": "Posts in circles we skipped got 41% fewer readers within 48 hours."
+        }
+      ],
+      "id": "rbubl8y790ijv45xl3nrtvb2",
+      "kind": "metric",
+      "contributors": [
+        {
+          "memberId": "member-bruno",
+          "kind": "reported"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "statement": "Keep DMs and mentions instant; send everything else to a per-circle digest every four hours, with one instant override, and stop new-post notifications entirely above 20 members.",
+      "sources": [
+        {
+          "messageId": "notifications-proposal-a",
+          "quote": "Proposal A. DMs and mentions stay instant. Everything else lands in a per-circle digest every four hours, with one instant override. New-post notifications stop entirely above 20 members."
+        }
+      ],
+      "id": "o61xd909sw744by5qtuneqwb",
+      "disposition": "superseded",
+      "contributors": [
+        {
+          "memberId": "member-fabia",
+          "kind": "proposed"
+        }
+      ],
+      "dispositionReason": "This proposal was superseded by the final split, which keeps more notification types instant and uses a threshold of 10 rather than 20.",
+      "dispositionSources": [
+        {
+          "messageId": "notifications-synthesis",
+          "quote": "DMs, mentions, replies on your posts, subscribed-thread replies, and everything in circles of 10 or fewer stay instant."
+        }
+      ],
+      "reasonEvidenceIds": ["dis5x96cdmc1lpz3ccczv9ls"]
+    },
+    {
+      "statement": "Keep delivery instant and notify on new posts only in circles where someone posted, replied, or reacted in the last 30 days, with no settings or size rule.",
+      "sources": [
+        {
+          "messageId": "notifications-proposal-b",
+          "quote": "I'd keep delivery instant and only notify on new posts in circles where someone posted, replied, or reacted in the last 30 days. No settings and no size rule."
+        }
+      ],
+      "id": "o4j8rdaxa348tg5xbbqjjriv",
+      "disposition": "superseded",
+      "contributors": [
+        {
+          "memberId": "member-austin",
+          "kind": "proposed"
+        }
+      ],
+      "dispositionReason": "This proposal was superseded because activity targeting reduced unique readers and post volume, so the final choice retained digests for larger circles.",
+      "dispositionSources": [
+        {
+          "messageId": "notifications-changed-mind",
+          "quote": "If authors stop posting, the open rate doesn't save activity targeting."
+        },
+        {
+          "messageId": "notifications-synthesis",
+          "quote": "Larger circles digest new posts every four hours."
+        }
+      ],
+      "reasonEvidenceIds": ["wusl8iw9abg3020rzla9t7be", "rbubl8y790ijv45xl3nrtvb2"]
+    }
+  ],
+  "actionItems": [
+    {
+      "statement": "take the settings UI and the small-circle label copy",
+      "ownerMemberId": "member-fabia",
+      "ownershipKind": "self_committed",
+      "assignedByMemberId": null,
+      "dueText": null,
+      "ownershipSources": [
+        {
+          "messageId": "notifications-final-acceptance",
+          "quote": "I'll take the settings UI and the small-circle label copy.",
+          "role": "commitment"
+        }
+      ],
+      "id": "oyuxaq45mxvl5yf2y6l7r1k5"
+    }
+  ],
+  "reviewTriggers": [
+    {
+      "kind": "condition",
+      "statement": "Revisit if workspace-wide median reply time crosses 90 minutes.",
+      "sources": [
+        {
+          "messageId": "notifications-final-acceptance",
+          "quote": "Revisit if workspace-wide median reply time crosses 90 minutes"
+        }
+      ],
+      "id": "t59q28kbs3ortpj9v1dr1eqm"
+    },
+    {
+      "kind": "condition",
+      "statement": "Revisit when the next activation cohort report lands.",
+      "sources": [
+        {
+          "messageId": "notifications-final-acceptance",
+          "quote": "or when the next activation cohort report lands."
+        }
+      ],
+      "id": "jg8lz8uv3c9dmopkphhbo21z"
+    }
+  ],
+  "unresolvedQuestions": [],
+  "relatedMembers": [
+    {
+      "memberId": "member-fabia",
+      "role": "action_owner",
+      "sourceMessageIds": [
+        "notifications-synthesis",
+        "notifications-launch-order",
+        "notifications-post",
+        "notifications-proposal-a",
+        "notifications-final-acceptance"
+      ]
+    },
+    {
+      "memberId": "member-bruno",
+      "role": "contributor",
+      "sourceMessageIds": [
+        "notifications-synthesis",
+        "notifications-launch-order",
+        "notifications-interim",
+        "notifications-support",
+        "notifications-final",
+        "notifications-volume",
+        "notifications-final-acceptance"
+      ]
+    },
+    {
+      "memberId": "member-austin",
+      "role": "contributor",
+      "sourceMessageIds": ["notifications-proposal-b", "notifications-austin-pushback"]
+    }
+  ]
+}

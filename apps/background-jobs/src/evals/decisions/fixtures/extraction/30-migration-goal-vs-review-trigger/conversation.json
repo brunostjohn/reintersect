@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-migration-goal-vs-review-trigger",
+  "referenceTime": "2026-07-09T22:00:00.000Z",
+  "timezone": "America/Denver",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Getting off the legacy ingest endpoint"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-ines",
+      "displayName": "Ines"
+    },
+    {
+      "memberId": "member-hugo",
+      "displayName": "Hugo"
+    },
+    {
+      "memberId": "member-sana",
+      "displayName": "Sana"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "migrate-post",
+      "kind": "post",
+      "authorMemberId": "member-ines",
+      "parentMessageId": null,
+      "createdAt": "2026-07-09T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The legacy PHP ingest endpoint pages someone about twice a week and nobody still here wrote it. The point of this work is to get event ingest off that thing entirely so on-call stops eating those pages."
+        }
+      ]
+    },
+    {
+      "messageId": "migrate-cutover",
+      "kind": "reply",
+      "authorMemberId": "member-hugo",
+      "parentMessageId": "migrate-post",
+      "createdAt": "2026-07-09T16:14:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'd do a hard cutover at the load balancer once the Bun ingest service passes a replay of last month's traffic. Dual-writing means we own two ingest code paths for as long as the migration drags on, and these things always drag."
+        }
+      ]
+    },
+    {
+      "messageId": "migrate-dual",
+      "kind": "reply",
+      "authorMemberId": "member-sana",
+      "parentMessageId": "migrate-cutover",
+      "createdAt": "2026-07-09T16:27:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I came in here ready to argue for dual-write for a month, but you're right that we'd be maintaining both the whole time. Fine, hard cutover."
+        }
+      ]
+    },
+    {
+      "messageId": "migrate-go",
+      "kind": "reply",
+      "authorMemberId": "member-ines",
+      "parentMessageId": "migrate-dual",
+      "createdAt": "2026-07-09T16:40:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hard cutover at the load balancer then, after the replay passes. And let's agree now: if the new path's error rate goes over 2% for a full day we revisit this whole approach and go back to the legacy endpoint while we rethink."
+        }
+      ]
+    },
+    {
+      "messageId": "migrate-own",
+      "kind": "reply",
+      "authorMemberId": "member-hugo",
+      "parentMessageId": "migrate-go",
+      "createdAt": "2026-07-09T16:52:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Works for me. I'll run the replay against last month's traffic and post the diff."
+        }
+      ]
+    }
+  ]
+}

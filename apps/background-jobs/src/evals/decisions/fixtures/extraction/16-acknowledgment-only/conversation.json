@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-acknowledgment-only",
+  "referenceTime": "2026-08-14T02:00:00.000Z",
+  "timezone": "America/Chicago",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Search index lag this morning, resolved"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-sofia",
+      "displayName": "Sofia"
+    },
+    {
+      "memberId": "member-jules",
+      "displayName": "Jules"
+    },
+    {
+      "memberId": "member-arjun",
+      "displayName": "Arjun"
+    },
+    {
+      "memberId": "member-mei",
+      "displayName": "Mei"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "indexlag-post",
+      "kind": "post",
+      "authorMemberId": "member-sofia",
+      "parentMessageId": null,
+      "createdAt": "2026-08-13T15:20:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Heads up on this morning: the search index lagged about 40 minutes between 06:10 and 06:50 UTC. The nightly reindex overlapped the backup window because the backup ran long, so new posts weren't searchable until 06:50. Results were stale but served, no errors surfaced to users, no data loss. The backup has run long twice this month, both times on Wednesdays after the analytics export. Two workspaces wrote in about missing posts in search and support pointed them at the refresh; both confirmed fine. That's the whole story, just want everyone to have the same picture."
+        }
+      ]
+    },
+    {
+      "messageId": "indexlag-thanks",
+      "kind": "reply",
+      "authorMemberId": "member-jules",
+      "parentMessageId": "indexlag-post",
+      "createdAt": "2026-08-13T15:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Thanks for the writeup."
+        }
+      ]
+    },
+    {
+      "messageId": "indexlag-good",
+      "kind": "reply",
+      "authorMemberId": "member-arjun",
+      "parentMessageId": "indexlag-post",
+      "createdAt": "2026-08-13T16:05:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Good to know, explains the ticket I saw this morning."
+        }
+      ]
+    },
+    {
+      "messageId": "indexlag-thumb",
+      "kind": "reply",
+      "authorMemberId": "member-mei",
+      "parentMessageId": "indexlag-post",
+      "createdAt": "2026-08-13T17:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "👍"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,312 @@
+{
+  "schemaVersion": "1",
+  "members": [
+    {
+      "memberId": "member-ada",
+      "displayName": "Ada"
+    },
+    {
+      "memberId": "member-milo",
+      "displayName": "Milo"
+    },
+    {
+      "memberId": "member-sora",
+      "displayName": "Sora"
+    }
+  ],
+  "outcome": "decided",
+  "decision": {
+    "statement": "Stage the desktop beta by inviting the existing design partners on September 3, 2026 at 9:00 AM PDT, while holding the public waitlist until restart recovery has been in that cohort for one week without another report.",
+    "sources": [
+      {
+        "messageId": "beta-proposal",
+        "quote": "Stage it."
+      },
+      {
+        "messageId": "beta-proposal",
+        "quote": "Invite the existing design partners on September 3, 2026 at 9:00 AM PDT."
+      },
+      {
+        "messageId": "beta-proposal",
+        "quote": "Hold the public waitlist until restart recovery has been in that cohort for one week without another report."
+      },
+      {
+        "messageId": "beta-owner-relative",
+        "quote": "Done. Design partners September 3, public waitlist after the clean week."
+      }
+    ],
+    "contributors": [
+      {
+        "memberId": "member-sora",
+        "kind": "proposed"
+      },
+      {
+        "memberId": "member-ada",
+        "kind": "clarified"
+      }
+    ],
+    "category": "product",
+    "impactDomains": ["end_user", "support"],
+    "evidenceIds": [
+      "wlh1s2d0kemiuk8kj3ln950n",
+      "m7l5jzplk3t9lmp0ti8344hz",
+      "oxwu1kjdszejm4u77j026200",
+      "gq7plytpy5kehf7zbxhm294f"
+    ],
+    "goalIds": ["mrqm6fwz8kyvyg5fgf8z7c30", "ehbe0xua3k8ntcz5up7k72z3"],
+    "id": "tja738esv5qhnnwjniqduyjd"
+  },
+  "goals": [
+    {
+      "statement": "Set a concrete beta date rather than continuing to polish indefinitely.",
+      "sources": [
+        {
+          "messageId": "beta-post",
+          "quote": "I want a date before we keep polishing forever."
+        }
+      ],
+      "id": "mrqm6fwz8kyvyg5fgf8z7c30",
+      "contributors": [
+        {
+          "memberId": "member-ada",
+          "kind": "proposed"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    },
+    {
+      "statement": "Protect user trust during first sync by ensuring restart recovery precedes broad beta exposure.",
+      "sources": [
+        {
+          "messageId": "beta-risk",
+          "quote": "first sync is the worst possible moment to lose trust."
+        },
+        {
+          "messageId": "beta-risk",
+          "quote": "We need recovery on restart before broad beta."
+        }
+      ],
+      "id": "ehbe0xua3k8ntcz5up7k72z3",
+      "contributors": [
+        {
+          "memberId": "member-milo",
+          "kind": "raised"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    }
+  ],
+  "entities": [
+    {
+      "id": "q2uwf4kz8dywcyerp72vk0na",
+      "name": "Desktop auto-update",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "beta-post",
+          "quote": "Desktop auto-update is stable now."
+        }
+      ]
+    },
+    {
+      "id": "v5haaxpw5c4khiip55y4b0e9",
+      "name": "restart recovery",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "beta-risk",
+          "quote": "We need recovery on restart before broad beta."
+        }
+      ]
+    },
+    {
+      "id": "sa22zgm65f5mnjwbx8e5au60",
+      "name": "existing design partners",
+      "kind": "customer",
+      "sources": [
+        {
+          "messageId": "beta-proposal",
+          "quote": "Invite the existing design partners"
+        }
+      ]
+    },
+    {
+      "id": "c0tro7gyb7sir6bujjflfpah",
+      "name": "public waitlist",
+      "kind": "other",
+      "sources": [
+        {
+          "messageId": "beta-proposal",
+          "quote": "Hold the public waitlist"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "statement": "Desktop auto-update is stable.",
+      "sources": [
+        {
+          "messageId": "beta-post",
+          "quote": "Desktop auto-update is stable now."
+        }
+      ],
+      "id": "oyo45rcfb6eeq47fjc6sayrd",
+      "kind": "observation",
+      "contributors": [
+        {
+          "memberId": "member-ada",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "The remaining crash has occurred three times in 1,400 installs.",
+      "sources": [
+        {
+          "messageId": "beta-post",
+          "quote": "we've seen it three times in 1,400 installs."
+        }
+      ],
+      "id": "wlh1s2d0kemiuk8kj3ln950n",
+      "kind": "metric",
+      "contributors": [
+        {
+          "memberId": "member-ada",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "A crash during first sync is considered especially damaging to user trust.",
+      "sources": [
+        {
+          "messageId": "beta-risk",
+          "quote": "first sync is the worst possible moment to lose trust."
+        }
+      ],
+      "id": "m7l5jzplk3t9lmp0ti8344hz",
+      "kind": "risk",
+      "contributors": [
+        {
+          "memberId": "member-milo",
+          "kind": "raised"
+        }
+      ]
+    },
+    {
+      "statement": "Restart recovery is required before broad beta.",
+      "sources": [
+        {
+          "messageId": "beta-risk",
+          "quote": "We need recovery on restart before broad beta."
+        }
+      ],
+      "id": "oxwu1kjdszejm4u77j026200",
+      "kind": "requirement",
+      "contributors": [
+        {
+          "memberId": "member-milo",
+          "kind": "raised"
+        }
+      ]
+    },
+    {
+      "statement": "The public waitlist must remain held until restart recovery has been in the design-partner cohort for one week without another report.",
+      "sources": [
+        {
+          "messageId": "beta-proposal",
+          "quote": "Hold the public waitlist until restart recovery has been in that cohort for one week without another report."
+        }
+      ],
+      "id": "gq7plytpy5kehf7zbxhm294f",
+      "kind": "requirement",
+      "contributors": [
+        {
+          "memberId": "member-sora",
+          "kind": "clarified"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "statement": "Invite the existing design partners on September 3, 2026 at 9:00 AM PDT, then release the public waitlist after one clean week of restart recovery in that cohort.",
+      "sources": [
+        {
+          "messageId": "beta-proposal",
+          "quote": "Stage it."
+        },
+        {
+          "messageId": "beta-proposal",
+          "quote": "Invite the existing design partners on September 3, 2026 at 9:00 AM PDT."
+        },
+        {
+          "messageId": "beta-proposal",
+          "quote": "Hold the public waitlist until restart recovery has been in that cohort for one week without another report."
+        }
+      ],
+      "id": "o22epluymwych7e3foumffr1",
+      "disposition": "chosen",
+      "contributors": [
+        {
+          "memberId": "member-sora",
+          "kind": "proposed"
+        }
+      ]
+    }
+  ],
+  "actionItems": [
+    {
+      "statement": "ship restart recovery",
+      "ownerMemberId": "member-milo",
+      "ownershipKind": "self_committed",
+      "assignedByMemberId": null,
+      "dueText": "August 28, 2026 at 5:00 PM PDT",
+      "ownershipSources": [
+        {
+          "messageId": "beta-owner-exact",
+          "quote": "I'll ship restart recovery by August 28, 2026 at 5:00 PM PDT",
+          "role": "commitment"
+        }
+      ],
+      "id": "atmbk29qv1cappdrs74dcmza"
+    },
+    {
+      "statement": "write the invite and support note",
+      "ownerMemberId": "member-ada",
+      "ownershipKind": "self_committed",
+      "assignedByMemberId": null,
+      "dueText": "this sprint",
+      "ownershipSources": [
+        {
+          "messageId": "beta-owner-relative",
+          "quote": "I'll write the invite and support note this sprint.",
+          "role": "commitment"
+        }
+      ],
+      "id": "nzuo5cv30um76tjonls1wj1o"
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": [],
+  "relatedMembers": [
+    {
+      "memberId": "member-ada",
+      "role": "action_owner",
+      "sourceMessageIds": ["beta-post", "beta-owner-relative", "beta-proposal"]
+    },
+    {
+      "memberId": "member-milo",
+      "role": "action_owner",
+      "sourceMessageIds": ["beta-risk", "beta-owner-exact"]
+    },
+    {
+      "memberId": "member-sora",
+      "role": "contributor",
+      "sourceMessageIds": ["beta-owner-relative", "beta-proposal"]
+    }
+  ]
+}

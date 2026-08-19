@@ -1,0 +1,80 @@
+{
+  "decision": {
+    "statement": "Stage the desktop beta by inviting the existing design partners on September 3, 2026 at 9:00 AM PDT and holding the public waitlist until restart recovery has been in that cohort for one week without another crash report.",
+    "sourceMessageIds": ["beta-risk", "beta-proposal", "beta-owner-relative"],
+    "contributorMemberIds": ["member-milo", "member-sora", "member-ada"],
+    "evidenceKeys": [
+      "claim-autoupdate-stable",
+      "claim-crash-rate",
+      "consideration-first-sync-trust"
+    ],
+    "goalKeys": ["goal-commit-to-a-beta-date"]
+  },
+  "goals": [
+    {
+      "key": "goal-commit-to-a-beta-date",
+      "statement": "Commit to a beta date instead of polishing the desktop app indefinitely.",
+      "sourceMessageIds": ["beta-post"],
+      "contributorMemberIds": ["member-ada"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-desktop",
+      "name": "Desktop",
+      "kind": "system",
+      "sourceMessageIds": ["beta-post"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-crash-rate",
+      "statement": "The remaining crash only happens when someone quits during the first sync and has been seen three times in 1,400 installs.",
+      "sourceMessageIds": ["beta-post"],
+      "contributorMemberIds": ["member-ada"]
+    },
+    {
+      "key": "claim-autoupdate-stable",
+      "statement": "Desktop auto-update is stable now.",
+      "sourceMessageIds": ["beta-post"],
+      "contributorMemberIds": ["member-ada"]
+    },
+    {
+      "key": "consideration-first-sync-trust",
+      "statement": "First sync is the worst possible moment to lose trust, so recovery on restart is needed before broad beta.",
+      "sourceMessageIds": ["beta-risk"],
+      "contributorMemberIds": ["member-milo"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-staged-launch",
+      "statement": "Stage the launch with design partners on September 3, 2026 at 9:00 AM PDT and hold the public waitlist until restart recovery runs clean in that cohort for one week.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["beta-risk", "beta-proposal", "beta-owner-relative"],
+      "contributorMemberIds": ["member-milo", "member-sora"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-restart-recovery",
+      "statement": "ship restart recovery for the first-sync crash",
+      "ownerMemberId": "member-milo",
+      "ownershipKind": "self_committed",
+      "dueText": "August 28, 2026 at 5:00 PM PDT",
+      "ownershipSourceMessageIds": ["beta-owner-exact"]
+    },
+    {
+      "key": "action-invite-support-note",
+      "statement": "write the design partner invite and support note",
+      "ownerMemberId": "member-ada",
+      "ownershipKind": "self_committed",
+      "dueText": "this sprint",
+      "ownershipSourceMessageIds": ["beta-owner-relative"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

@@ -1,0 +1,97 @@
+{
+  "decision": {
+    "statement": "Require every employee laptop return to go through the internal depot queue with a serial number, rather than buying the vendor returns portal.",
+    "sourceMessageIds": ["returns-vendor", "returns-proposal", "returns-confirm", "returns-close"],
+    "contributorMemberIds": ["member-elian", "member-mina", "member-jorge"],
+    "evidenceKeys": [
+      "metric-delayed-returns",
+      "requirement-traceable-custody",
+      "observation-missing-serials",
+      "metric-vendor-portal-cost"
+    ],
+    "goalKeys": ["goal-visible-return-lifecycle"]
+  },
+  "goals": [
+    {
+      "key": "goal-visible-return-lifecycle",
+      "statement": "Make every employee laptop return visible from handoff through wipe and restock.",
+      "sourceMessageIds": ["returns-post"],
+      "contributorMemberIds": ["member-mina"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-depot-intake-queue",
+      "name": "internal depot queue",
+      "kind": "system",
+      "sourceMessageIds": ["returns-proposal", "returns-confirm", "returns-close"]
+    },
+    {
+      "key": "entity-vendor-returns-portal",
+      "name": "asset vendor returns portal",
+      "kind": "system",
+      "sourceMessageIds": ["returns-vendor", "returns-proposal", "returns-close"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "metric-delayed-returns",
+      "statement": "Seven of 42 laptop returns last quarter sat for more than ten days because nobody could tell who had the machine.",
+      "kind": "metric",
+      "sourceMessageIds": ["returns-post"],
+      "contributorMemberIds": ["member-mina"]
+    },
+    {
+      "key": "requirement-traceable-custody",
+      "statement": "Security needs a traceable chain of custody before a laptop is wiped or restocked.",
+      "kind": "requirement",
+      "sourceMessageIds": ["returns-security"],
+      "contributorMemberIds": ["member-jorge"]
+    },
+    {
+      "key": "observation-missing-serials",
+      "statement": "Five rows in the current return spreadsheet do not have a serial number.",
+      "kind": "observation",
+      "sourceMessageIds": ["returns-security"],
+      "contributorMemberIds": ["member-jorge"]
+    },
+    {
+      "key": "metric-vendor-portal-cost",
+      "statement": "The asset vendor returns portal costs $1,800 a month while still requiring finance to export every return into the asset register.",
+      "kind": "metric",
+      "sourceMessageIds": ["returns-vendor"],
+      "contributorMemberIds": ["member-elian"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-internal-depot-queue",
+      "statement": "Require every employee laptop return to enter the internal depot queue with a serial number.",
+      "sourceMessageIds": ["returns-proposal", "returns-confirm", "returns-close"],
+      "contributorMemberIds": ["member-mina", "member-jorge"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-vendor-returns-portal",
+      "statement": "Buy the asset vendor returns portal.",
+      "sourceMessageIds": ["returns-vendor", "returns-proposal", "returns-close"],
+      "contributorMemberIds": ["member-elian", "member-mina"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["metric-vendor-portal-cost"]
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-add-serial-field",
+      "statement": "add the required serial number field to the form",
+      "ownerMemberId": "member-mina",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["returns-close"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

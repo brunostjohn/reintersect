@@ -1,0 +1,46 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["600"], ["per workspace", "workspace"]],
+  "requiredEvidenceIncludes": [
+    ["41%", "41% of all public api calls"],
+    ["9,000 requests", "9,000"],
+    ["nat range", "same cloud nat"],
+    ["40 times", "40x"]
+  ],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-nadia",
+      "statementIncludes": ["retry-after", "429"],
+      "dueText": "sprint"
+    }
+  ],
+  "forbiddenActionIncludes": ["replay", "webhook", "per-endpoint"],
+  "forbiddenOptionIncludes": ["replay", "webhook"],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": ["0.5%"],
+  "expectedReviewTriggerCount": 1,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["600", "flat ceiling"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["ip", "cdn"],
+      "dispositionReasonIncludes": ["nat", "ip"]
+    },
+    {
+      "disposition": "deferred",
+      "statementIncludes": ["per-endpoint", "per endpoint"],
+      "dispositionReasonIncludes": [
+        "per-endpoint request numbers",
+        "no per-endpoint",
+        "numbers",
+        "month of flat-ceiling data",
+        "month under the flat ceiling",
+        "where the 429s",
+        "429s land"
+      ]
+    }
+  ]
+}

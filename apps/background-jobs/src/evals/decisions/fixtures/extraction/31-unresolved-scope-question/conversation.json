@@ -1,0 +1,146 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-unresolved-scope-question",
+  "referenceTime": "2026-07-23T22:00:00.000Z",
+  "timezone": "America/New_York",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Putting a ceiling on the public API"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-nadia",
+      "displayName": "Nadia"
+    },
+    {
+      "memberId": "member-priya",
+      "displayName": "Priya"
+    },
+    {
+      "memberId": "member-dov",
+      "displayName": "Dov"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "ratelimit-post",
+      "kind": "post",
+      "authorMemberId": "member-nadia",
+      "parentMessageId": null,
+      "createdAt": "2026-07-23T14:05:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Three workspaces generated 41% of all public API calls last month, and the 90-second read replica stall on July 2 came from one of them firing 9,000 requests in under a minute. We have no ceiling on the public API at all right now. What I want out of this is that no single workspace can degrade the public API for everyone else."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-cdn",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "ratelimit-post",
+      "createdAt": "2026-07-23T14:19:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Could we throttle by IP at the CDN? That is a config change and we never have to touch the gateway."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-nat",
+      "kind": "reply",
+      "authorMemberId": "member-nadia",
+      "parentMessageId": "ratelimit-cdn",
+      "createdAt": "2026-07-23T14:31:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "That will not work here. Two of those three workspaces exit through the same cloud NAT range as roughly 200 other tenants, so an IP tells us nothing about who is actually calling."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-flat",
+      "kind": "reply",
+      "authorMemberId": "member-dov",
+      "parentMessageId": "ratelimit-nat",
+      "createdAt": "2026-07-23T14:48:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Then it has to be a flat ceiling per workspace at the gateway. 600 requests a minute, 429 with a Retry-After header. Whatever we pick also has to be one number we can write into the docs and point a customer at, and a single ceiling is the only version of this that is documentable."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-perendpoint",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "ratelimit-flat",
+      "createdAt": "2026-07-23T15:02:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I would rather set per-endpoint limits. A search call costs us about 40 times what a plain record read does, and a flat ceiling treats them the same."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-defer",
+      "kind": "reply",
+      "authorMemberId": "member-dov",
+      "parentMessageId": "ratelimit-perendpoint",
+      "createdAt": "2026-07-23T15:16:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Search being the expensive one is fair, but we have no per-endpoint request numbers at all today. Park per-endpoint limits until we have run a month under the flat ceiling and can see where the 429s actually land."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-scope",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "ratelimit-defer",
+      "createdAt": "2026-07-23T15:29:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Fine, park it. Real question before we lock this in though: is the webhook replay endpoint part of 'the public API' for the purposes of this policy? It sits behind the same gateway and it takes the same API key, but it is not in the v2 docs and nobody here has ever called it a public endpoint."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-open",
+      "kind": "reply",
+      "authorMemberId": "member-dov",
+      "parentMessageId": "ratelimit-scope",
+      "createdAt": "2026-07-23T15:44:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I genuinely do not know, and I can argue it either way. There is nobody to go ask either. It is our own wording and neither of us has a position on it. It does not block the 600 ceiling on v2, so we go ahead with that and leave the replay question open rather than pretend we have settled it. One thing I do want on the record: if 429s pass 0.5% of public API calls in any week, we reopen the ceiling."
+        }
+      ]
+    },
+    {
+      "messageId": "ratelimit-own",
+      "kind": "reply",
+      "authorMemberId": "member-nadia",
+      "parentMessageId": "ratelimit-open",
+      "createdAt": "2026-07-23T15:58:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Works for me. I will add the 429 path and the Retry-After header to the gateway this sprint."
+        }
+      ]
+    }
+  ]
+}

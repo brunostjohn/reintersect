@@ -1,0 +1,87 @@
+{
+  "decision": {
+    "statement": "Fix stale-replica detection and recovery with a replica lag alarm and a written replica reset runbook.",
+    "sourceMessageIds": ["message-fabia", "message-bruno", "message-austin"],
+    "contributorMemberIds": ["member-fabia", "member-bruno", "member-austin"],
+    "evidenceKeys": [
+      "claim-customer-found",
+      "claim-stale-replica",
+      "consideration-detect-and-reset"
+    ],
+    "goalKeys": ["goal-detect-staleness-ourselves", "goal-repeatable-reset-path"]
+  },
+  "goals": [
+    {
+      "key": "goal-detect-staleness-ourselves",
+      "statement": "Detect replica staleness ourselves instead of learning about it from a customer.",
+      "sourceMessageIds": ["message-post"],
+      "contributorMemberIds": ["member-austin"],
+      "successCriteria": null
+    },
+    {
+      "key": "goal-repeatable-reset-path",
+      "statement": "Have a repeatable path for resetting a replica after it goes stale.",
+      "sourceMessageIds": ["message-post"],
+      "contributorMemberIds": ["member-austin"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-replica",
+      "name": "replica",
+      "kind": "system",
+      "sourceMessageIds": ["message-post", "message-fabia", "message-bruno"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-stale-replica",
+      "statement": "The replica served stale data because the schema deploy ran before its migration finished.",
+      "sourceMessageIds": ["message-post"],
+      "contributorMemberIds": ["member-austin"]
+    },
+    {
+      "key": "claim-customer-found",
+      "statement": "A customer found the stale replica data before the team did.",
+      "sourceMessageIds": ["message-post"],
+      "contributorMemberIds": ["member-austin"]
+    },
+    {
+      "key": "consideration-detect-and-reset",
+      "statement": "The team needs to catch replica staleness itself and have a repeatable reset path.",
+      "sourceMessageIds": ["message-post"],
+      "contributorMemberIds": ["member-austin"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-alarm-runbook",
+      "statement": "Adopt the replica lag alarm plus the written reset runbook as the fix.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["message-fabia", "message-bruno", "message-austin"],
+      "contributorMemberIds": ["member-fabia", "member-bruno", "member-austin"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-lag-alarm",
+      "statement": "add an alarm that pages when replica lag stays over two minutes",
+      "ownerMemberId": "member-fabia",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["message-fabia"]
+    },
+    {
+      "key": "action-reset-runbook",
+      "statement": "write down the replica reset process",
+      "ownerMemberId": "member-bruno",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["message-bruno"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

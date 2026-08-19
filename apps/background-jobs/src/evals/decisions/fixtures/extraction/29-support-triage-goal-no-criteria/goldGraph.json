@@ -1,0 +1,77 @@
+{
+  "decision": {
+    "statement": "Auto-route support tickets by product area with a keyword classifier and give each area a named triage owner for the day, rather than buying a routing add-on.",
+    "sourceMessageIds": ["triage-routing", "triage-vendor", "triage-go"],
+    "contributorMemberIds": ["member-kwame", "member-lena", "member-rosa"],
+    "evidenceKeys": ["claim-addon-cost", "claim-routing-not-capacity"],
+    "goalKeys": ["goal-no-overnight-wait"]
+  },
+  "goals": [
+    {
+      "key": "goal-no-overnight-wait",
+      "statement": "Stop customers sitting overnight without any human reply to a support ticket.",
+      "sourceMessageIds": ["triage-post"],
+      "contributorMemberIds": ["member-rosa"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "claim-first-response-median",
+      "statement": "Median first response on support tickets is 14 hours and the bottom decile is past two days.",
+      "sourceMessageIds": ["triage-post"],
+      "contributorMemberIds": ["member-rosa"]
+    },
+    {
+      "key": "claim-routing-not-capacity",
+      "statement": "Most of the delay is routing rather than capacity: every ticket lands in one queue that the rotation triages in the morning.",
+      "sourceMessageIds": ["triage-routing"],
+      "contributorMemberIds": ["member-kwame"]
+    },
+    {
+      "key": "claim-addon-cost",
+      "statement": "The ticket-routing add-on priced last year cost $2k a month and still required the team to write and maintain the rules.",
+      "sourceMessageIds": ["triage-vendor"],
+      "contributorMemberIds": ["member-lena"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-keyword-routing",
+      "statement": "Auto-route tickets by product area with a keyword classifier plus a named daily triage owner per area.",
+      "sourceMessageIds": ["triage-routing", "triage-go"],
+      "contributorMemberIds": ["member-kwame", "member-rosa"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-routing-addon",
+      "statement": "Buy the paid ticket-routing add-on.",
+      "sourceMessageIds": ["triage-vendor", "triage-go"],
+      "contributorMemberIds": ["member-lena", "member-rosa"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["claim-addon-cost"]
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-classifier-rules",
+      "statement": "write the keyword classifier rules for the four product areas",
+      "ownerMemberId": "member-kwame",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["triage-rules"]
+    },
+    {
+      "key": "action-rotation-calendar",
+      "statement": "set up the daily triage owner rotation calendar",
+      "ownerMemberId": "member-lena",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["triage-calendar"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

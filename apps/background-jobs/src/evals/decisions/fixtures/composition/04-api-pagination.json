@@ -1,0 +1,273 @@
+{
+  "schemaVersion": "1",
+  "members": [
+    {
+      "memberId": "member-nadia",
+      "displayName": "Nadia"
+    },
+    {
+      "memberId": "member-eli",
+      "displayName": "Eli"
+    },
+    {
+      "memberId": "member-jules",
+      "displayName": "Jules"
+    }
+  ],
+  "outcome": "decided",
+  "decision": {
+    "statement": "Use the raw final-row ID for v1 pagination, resolving it inside the same authorized, filtered, and sorted query. Return the normal invalid-cursor response for invalid IDs; do not use a signed JSON envelope.",
+    "sources": [
+      {
+        "messageId": "pagination-later-proposal",
+        "quote": "Okay, drop the envelope."
+      },
+      {
+        "messageId": "pagination-later-proposal",
+        "quote": "Use the raw final-row id and resolve it inside the same authorized, filtered, sorted query."
+      },
+      {
+        "messageId": "pagination-later-proposal",
+        "quote": "Invalid ids get the normal invalid-cursor response."
+      },
+      {
+        "messageId": "pagination-clarification",
+        "quote": "We look it up inside the caller's authorized and filtered collection."
+      },
+      {
+        "messageId": "pagination-acceptance",
+        "quote": "Ship it that way."
+      }
+    ],
+    "contributors": [
+      {
+        "memberId": "member-nadia",
+        "kind": "proposed"
+      },
+      {
+        "memberId": "member-eli",
+        "kind": "clarified"
+      },
+      {
+        "memberId": "member-jules",
+        "kind": "raised"
+      }
+    ],
+    "category": "architecture",
+    "impactDomains": ["security", "developer_experience"],
+    "evidenceIds": [
+      "wqak4o1c3sxx31puz72lx8mm",
+      "wvm2hs8l7nou2budpwoins76",
+      "ek1956sutqh40zpfd3koeu4p",
+      "jx8e3ga0vbtk4be6ile8qde2",
+      "hznanp1xz4jgs988uz5kec2u"
+    ],
+    "goalIds": [],
+    "id": "hgm6ps8agyywimrwmp7l78wl"
+  },
+  "goals": [],
+  "entities": [
+    {
+      "id": "cily10084ijcmk2hsxwv7yll",
+      "name": "API",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "pagination-post",
+          "quote": "the API"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "statement": "The signed JSON envelope would create key-rotation and versioning work before API usage.",
+      "sources": [
+        {
+          "messageId": "pagination-pushback",
+          "quote": "That gives us key rotation and versioning work before anyone has used the API."
+        }
+      ],
+      "id": "wqak4o1c3sxx31puz72lx8mm",
+      "kind": "tradeoff",
+      "contributors": [
+        {
+          "memberId": "member-eli",
+          "kind": "raised"
+        }
+      ]
+    },
+    {
+      "statement": "The endpoint scopes lookup to the authorized collection.",
+      "sources": [
+        {
+          "messageId": "pagination-pushback",
+          "quote": "The endpoint already scopes the lookup to the authorized collection."
+        }
+      ],
+      "id": "wvm2hs8l7nou2budpwoins76",
+      "kind": "observation",
+      "contributors": [
+        {
+          "memberId": "member-eli",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Raw IDs are guessable.",
+      "sources": [
+        {
+          "messageId": "pagination-risk",
+          "quote": "Raw ids are guessable."
+        }
+      ],
+      "id": "ek1956sutqh40zpfd3koeu4p",
+      "kind": "risk",
+      "contributors": [
+        {
+          "memberId": "member-jules",
+          "kind": "raised"
+        }
+      ]
+    },
+    {
+      "statement": "Missing and out-of-scope IDs take the same invalid-cursor path.",
+      "sources": [
+        {
+          "messageId": "pagination-clarification",
+          "quote": "Missing and out-of-scope ids take the same invalid-cursor path."
+        }
+      ],
+      "id": "jx8e3ga0vbtk4be6ile8qde2",
+      "kind": "observation",
+      "contributors": [
+        {
+          "memberId": "member-eli",
+          "kind": "clarified"
+        }
+      ]
+    },
+    {
+      "statement": "The ID only tells the server where to resume, not what the caller can read.",
+      "sources": [
+        {
+          "messageId": "pagination-clarification",
+          "quote": "The id tells the server where to resume, not what the caller can read."
+        }
+      ],
+      "id": "hznanp1xz4jgs988uz5kec2u",
+      "kind": "causal_claim",
+      "contributors": [
+        {
+          "memberId": "member-eli",
+          "kind": "clarified"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "statement": "Use a signed JSON envelope containing the row ID, sort value, and workspace ID.",
+      "sources": [
+        {
+          "messageId": "pagination-post",
+          "quote": "My first pass signs a JSON envelope with the row id, sort value, and workspace id."
+        }
+      ],
+      "id": "dmnbraf4fkgpl3mfcl9gk6w2",
+      "disposition": "superseded",
+      "contributors": [
+        {
+          "memberId": "member-nadia",
+          "kind": "proposed"
+        }
+      ],
+      "dispositionReason": "This option was dropped to avoid creating key-rotation and versioning work before API usage.",
+      "dispositionSources": [
+        {
+          "messageId": "pagination-later-proposal",
+          "quote": "Okay, drop the envelope."
+        }
+      ],
+      "reasonEvidenceIds": ["wqak4o1c3sxx31puz72lx8mm"]
+    },
+    {
+      "statement": "Use the raw final-row ID and resolve it inside the same authorized, filtered, sorted query.",
+      "sources": [
+        {
+          "messageId": "pagination-pushback",
+          "quote": "A raw final-row id is enough if we resolve it under the same filters and sort."
+        },
+        {
+          "messageId": "pagination-later-proposal",
+          "quote": "Use the raw final-row id and resolve it inside the same authorized, filtered, sorted query."
+        }
+      ],
+      "id": "m60bec9cz9f211pbeims0u4m",
+      "disposition": "chosen",
+      "contributors": [
+        {
+          "memberId": "member-eli",
+          "kind": "proposed"
+        },
+        {
+          "memberId": "member-nadia",
+          "kind": "proposed"
+        }
+      ]
+    }
+  ],
+  "actionItems": [
+    {
+      "statement": "update the contract and examples",
+      "ownerMemberId": "member-nadia",
+      "ownershipKind": "self_committed",
+      "assignedByMemberId": null,
+      "dueText": null,
+      "ownershipSources": [
+        {
+          "messageId": "pagination-later-proposal",
+          "quote": "I'll update the contract and examples.",
+          "role": "commitment"
+        }
+      ],
+      "id": "d7ptsf90pvyz7pkx45mwnr2k"
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": [],
+  "relatedMembers": [
+    {
+      "memberId": "member-nadia",
+      "role": "action_owner",
+      "sourceMessageIds": [
+        "pagination-clarification",
+        "pagination-later-proposal",
+        "pagination-acceptance",
+        "pagination-pushback",
+        "pagination-post"
+      ]
+    },
+    {
+      "memberId": "member-eli",
+      "role": "contributor",
+      "sourceMessageIds": [
+        "pagination-clarification",
+        "pagination-later-proposal",
+        "pagination-acceptance",
+        "pagination-pushback"
+      ]
+    },
+    {
+      "memberId": "member-jules",
+      "role": "contributor",
+      "sourceMessageIds": [
+        "pagination-clarification",
+        "pagination-risk",
+        "pagination-later-proposal",
+        "pagination-acceptance"
+      ]
+    }
+  ]
+}

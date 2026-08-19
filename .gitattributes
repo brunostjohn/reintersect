@@ -5,3 +5,4 @@
 pnpm-lock.yaml linguist-generated
 .opencode/memory/** linguist-generated
 docs/** linguist-generated
+apps/background-jobs/src/evals/decisions/fixtures/**/*.json linguist-generated

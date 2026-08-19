@@ -1,0 +1,97 @@
+{
+  "decision": {
+    "statement": "Generate invoice PDFs in the billing queue, show a Generating state, and email the stored PDF link instead of rendering synchronously or raising the request timeout.",
+    "sourceMessageIds": ["invoice-queue", "invoice-timeout", "invoice-decision"],
+    "contributorMemberIds": ["member-rowan", "member-aisha", "member-nia"],
+    "evidenceKeys": [
+      "metric-invoice-timeouts",
+      "claim-renderer-cpu-bound",
+      "tradeoff-longer-timeout",
+      "observation-completion-hook"
+    ],
+    "goalKeys": ["goal-reliable-invoice-downloads"]
+  },
+  "goals": [
+    {
+      "key": "goal-reliable-invoice-downloads",
+      "statement": "Make invoice downloads complete reliably without requiring finance users to babysit the page or retry failed renders.",
+      "sourceMessageIds": ["invoice-post"],
+      "contributorMemberIds": ["member-nia"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-invoice-renderer",
+      "name": "invoice PDF renderer",
+      "kind": "system",
+      "sourceMessageIds": ["invoice-post", "invoice-queue", "invoice-close"]
+    },
+    {
+      "key": "entity-billing-queue",
+      "name": "billing queue",
+      "kind": "system",
+      "sourceMessageIds": ["invoice-queue", "invoice-close"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "metric-invoice-timeouts",
+      "statement": "Large invoice PDFs take 8 to 12 seconds to render during month-end close, and 2.7% of downloads timed out last month.",
+      "sourceMessageIds": ["invoice-post"],
+      "contributorMemberIds": ["member-nia"],
+      "kind": "metric"
+    },
+    {
+      "key": "claim-renderer-cpu-bound",
+      "statement": "The invoice renderer is CPU-bound, so keeping it in the request path causes the timeout problem.",
+      "sourceMessageIds": ["invoice-queue"],
+      "contributorMemberIds": ["member-rowan"],
+      "kind": "causal_claim"
+    },
+    {
+      "key": "tradeoff-longer-timeout",
+      "statement": "Raising the proxy timeout would hold a web worker open longer while the same CPU work runs.",
+      "sourceMessageIds": ["invoice-timeout"],
+      "contributorMemberIds": ["member-aisha"],
+      "kind": "tradeoff"
+    },
+    {
+      "key": "observation-completion-hook",
+      "statement": "Billing emails already have a completion hook that can send the finished PDF link.",
+      "sourceMessageIds": ["invoice-timeout"],
+      "contributorMemberIds": ["member-aisha"],
+      "kind": "observation"
+    }
+  ],
+  "options": [
+    {
+      "key": "option-queued-generation",
+      "statement": "Enqueue invoice PDF generation in the billing queue, persist the PDF, show a Generating state, and email its link when ready.",
+      "sourceMessageIds": ["invoice-queue", "invoice-decision"],
+      "contributorMemberIds": ["member-rowan", "member-nia"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-raise-timeout",
+      "statement": "Raise the invoice download proxy timeout to 30 seconds.",
+      "sourceMessageIds": ["invoice-timeout", "invoice-decision"],
+      "contributorMemberIds": ["member-aisha", "member-nia"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["tradeoff-longer-timeout"]
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-queue-invoice-renderer",
+      "statement": "move the invoice renderer behind the billing queue",
+      "ownerMemberId": "member-rowan",
+      "ownershipKind": "self_committed",
+      "dueText": "Monday",
+      "ownershipSourceMessageIds": ["invoice-close"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

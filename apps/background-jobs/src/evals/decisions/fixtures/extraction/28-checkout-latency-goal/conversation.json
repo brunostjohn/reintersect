@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-checkout-latency-goal",
+  "referenceTime": "2026-05-12T21:00:00.000Z",
+  "timezone": "America/Chicago",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Checkout is slow again"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-priya",
+      "displayName": "Priya"
+    },
+    {
+      "memberId": "member-tomas",
+      "displayName": "Tomas"
+    },
+    {
+      "memberId": "member-jules",
+      "displayName": "Jules"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "checkout-post",
+      "kind": "post",
+      "authorMemberId": "member-priya",
+      "parentMessageId": null,
+      "createdAt": "2026-05-12T15:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Checkout p95 is at 1.9s and about 700ms of that is the synchronous tax quote we make to the vendor on submit. Support logged three complaints about the spinner this week. What I want out of this work is checkout fast enough that nobody abandons a cart waiting on us."
+        }
+      ]
+    },
+    {
+      "messageId": "checkout-precompute",
+      "kind": "reply",
+      "authorMemberId": "member-tomas",
+      "parentMessageId": "checkout-post",
+      "createdAt": "2026-05-12T15:18:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We don't need the quote on submit at all. Precompute it whenever the cart line items or the shipping address change, store it on the cart, and checkout just reads it. Quotes are stable for 24 hours per address so almost every checkout would hit a warm quote."
+        }
+      ]
+    },
+    {
+      "messageId": "checkout-http-cache",
+      "kind": "reply",
+      "authorMemberId": "member-jules",
+      "parentMessageId": "checkout-post",
+      "createdAt": "2026-05-12T15:29:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Other option is an HTTP response cache in front of the vendor, but they vary the response by shipping address and cart total, so the key space is basically one entry per cart. Hit rate would be near zero and we'd be paying to store it."
+        }
+      ]
+    },
+    {
+      "messageId": "checkout-go",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "checkout-precompute",
+      "createdAt": "2026-05-12T15:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Precompute on cart change it is. The response cache isn't worth building for a per-cart key space."
+        }
+      ]
+    },
+    {
+      "messageId": "checkout-owner",
+      "kind": "reply",
+      "authorMemberId": "member-tomas",
+      "parentMessageId": "checkout-go",
+      "createdAt": "2026-05-12T15:52:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Cool, I'll move the quote call into the cart update handler behind a flag."
+        }
+      ]
+    },
+    {
+      "messageId": "checkout-target",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "checkout-owner",
+      "createdAt": "2026-05-12T16:04:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "One thing so we know when we're actually finished: we call this done when p95 checkout stays under 400ms for a full week in production. If we get the precompute in and we're still above that, the quote wasn't the real bottleneck and we start over."
+        }
+      ]
+    }
+  ]
+}

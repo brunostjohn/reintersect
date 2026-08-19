@@ -1,0 +1,109 @@
+{
+  "decision": {
+    "statement": "Autosave mobile reply drafts to local device storage and call them drafts without showing a saved badge, keeping server drafts and the explicit 'Save for later' action out of this pass.",
+    "sourceMessageIds": ["drafts-local", "drafts-cross-device", "drafts-proposal", "drafts-owner"],
+    "contributorMemberIds": ["member-marcus", "member-linh", "member-rhea"],
+    "evidenceKeys": [
+      "claim-cross-device",
+      "claim-process-kill",
+      "consideration-saved-expectation",
+      "consideration-sync-machinery"
+    ],
+    "goalKeys": ["goal-stop-losing-mobile-replies"]
+  },
+  "goals": [
+    {
+      "key": "goal-stop-losing-mobile-replies",
+      "statement": "Stop losing in-progress mobile replies when a route reload or process kill wipes the composer.",
+      "sourceMessageIds": ["drafts-post"],
+      "contributorMemberIds": ["member-rhea"],
+      "successCriteria": null
+    },
+    {
+      "key": "goal-separate-recovery-from-cross-device",
+      "statement": "Separate crash recovery from intentional cross-device saving so 'draft saved' means one clear thing.",
+      "sourceMessageIds": ["drafts-proposal"],
+      "contributorMemberIds": ["member-rhea"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-mobile-composer",
+      "name": "mobile composer",
+      "kind": "system",
+      "sourceMessageIds": ["drafts-post", "drafts-owner"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "incident-lost-reply",
+      "kind": "incident",
+      "statement": "Rhea lost a long reply twice on the train in one morning.",
+      "sourceMessageIds": ["drafts-post"],
+      "contributorMemberIds": ["member-rhea"]
+    },
+    {
+      "key": "claim-process-kill",
+      "statement": "Mobile keeps the composer alive while the screen is open, but a route reload or process kill wipes the draft.",
+      "sourceMessageIds": ["drafts-post"],
+      "contributorMemberIds": ["member-rhea"]
+    },
+    {
+      "key": "claim-cross-device",
+      "statement": "People start drafts on their phone and finish at a desk, creating a cross-device expectation.",
+      "sourceMessageIds": ["drafts-cross-device"],
+      "contributorMemberIds": ["member-linh"]
+    },
+    {
+      "key": "consideration-sync-machinery",
+      "statement": "Syncing every keystroke to the server is a lot of machinery for text the user has not chosen to publish or save.",
+      "sourceMessageIds": ["drafts-local"],
+      "contributorMemberIds": ["member-marcus"]
+    },
+    {
+      "key": "consideration-saved-expectation",
+      "statement": "The word saved must not be shown for text trapped on one phone because it implies the draft exists on both devices.",
+      "sourceMessageIds": ["drafts-cross-device"],
+      "contributorMemberIds": ["member-linh"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-local-storage",
+      "statement": "Store drafts in local device storage so they survive process restarts and airplane mode.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["drafts-local", "drafts-proposal", "drafts-vague-acceptance"],
+      "contributorMemberIds": ["member-marcus", "member-rhea"],
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-no-saved-badge",
+      "statement": "Call the autosaved text a draft without showing a saved badge.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["drafts-cross-device", "drafts-proposal", "drafts-vague-acceptance"],
+      "contributorMemberIds": ["member-linh", "member-rhea"],
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-server-drafts",
+      "statement": "Build server drafts with an explicit 'Save for later' action for cross-device intent.",
+      "disposition": "deferred",
+      "sourceMessageIds": ["drafts-cross-device", "drafts-proposal", "drafts-owner"],
+      "contributorMemberIds": ["member-linh", "member-rhea", "member-marcus"],
+      "reasonEvidenceKeys": ["claim-cross-device", "consideration-sync-machinery"]
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-local-draft-envelope",
+      "statement": "wire the local draft envelope into the mobile composer and clear it after a successful send",
+      "ownerMemberId": "member-marcus",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["drafts-owner"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

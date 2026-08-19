@@ -1,0 +1,211 @@
+{
+  "schemaVersion": "1",
+  "members": [
+    {
+      "memberId": "member-noor",
+      "displayName": "Noor"
+    },
+    {
+      "memberId": "member-cal",
+      "displayName": "Cal"
+    }
+  ],
+  "outcome": "decided",
+  "decision": {
+    "statement": "Defer rewriting the feed query: keep the current query while onboarding is on fire, and revisit the rewrite if p90 reaches two seconds for a week or any one workspace crosses 100,000 posts.",
+    "sources": [
+      {
+        "messageId": "refactor-decision",
+        "quote": "Punt it."
+      },
+      {
+        "messageId": "refactor-decision",
+        "quote": "One second is fine while onboarding is on fire. Revisit the rewrite when p90 reaches two seconds for a week, or when one workspace crosses 100,000 posts."
+      },
+      {
+        "messageId": "refactor-post",
+        "quote": "The feed query is ugly, but p90 is still 980ms at our largest workspace. Rewriting it will eat most of a week."
+      }
+    ],
+    "contributors": [
+      {
+        "memberId": "member-noor",
+        "kind": "raised"
+      },
+      {
+        "memberId": "member-cal",
+        "kind": "proposed"
+      }
+    ],
+    "category": "architecture",
+    "impactDomains": ["end_user", "developer_experience"],
+    "evidenceIds": [
+      "tuyjj0z2tv0lslzrgkgxyllm",
+      "kpguql1fxnwdlkjwvd51jpt9",
+      "nj9acy4zai7r1g9sxoa6rng4"
+    ],
+    "goalIds": [],
+    "id": "r8jbdboy4snx65nptfug0nlo"
+  },
+  "goals": [],
+  "entities": [
+    {
+      "id": "ewdxc6qz48ev3kyynw658tn8",
+      "name": "feed query",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "refactor-post",
+          "quote": "The feed query"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "statement": "The feed query's p90 latency is 980ms at the largest workspace.",
+      "sources": [
+        {
+          "messageId": "refactor-post",
+          "quote": "p90 is still 980ms at our largest workspace."
+        }
+      ],
+      "id": "tuyjj0z2tv0lslzrgkgxyllm",
+      "kind": "metric",
+      "contributors": [
+        {
+          "memberId": "member-noor",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Rewriting the feed query would consume most of a week.",
+      "sources": [
+        {
+          "messageId": "refactor-post",
+          "quote": "Rewriting it will eat most of a week."
+        }
+      ],
+      "id": "kpguql1fxnwdlkjwvd51jpt9",
+      "kind": "tradeoff",
+      "contributors": [
+        {
+          "memberId": "member-noor",
+          "kind": "raised"
+        }
+      ]
+    },
+    {
+      "statement": "The team accepts one-second performance while onboarding is on fire.",
+      "sources": [
+        {
+          "messageId": "refactor-decision",
+          "quote": "One second is fine while onboarding is on fire."
+        }
+      ],
+      "id": "nj9acy4zai7r1g9sxoa6rng4",
+      "kind": "tradeoff",
+      "contributors": [
+        {
+          "memberId": "member-cal",
+          "kind": "raised"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "statement": "defer rewriting the feed query until a performance or scale trigger occurs",
+      "sources": [
+        {
+          "messageId": "refactor-decision",
+          "quote": "Punt it."
+        },
+        {
+          "messageId": "refactor-decision",
+          "quote": "Revisit the rewrite when p90 reaches two seconds for a week, or when one workspace crosses 100,000 posts."
+        }
+      ],
+      "id": "apgpe2t13or1njw7i5s3rvlq",
+      "disposition": "chosen",
+      "contributors": [
+        {
+          "memberId": "member-cal",
+          "kind": "proposed"
+        }
+      ]
+    },
+    {
+      "statement": "rewrite the feed query now",
+      "sources": [
+        {
+          "messageId": "refactor-post",
+          "quote": "Rewriting it will eat most of a week."
+        }
+      ],
+      "id": "ykbiyrghf8wfvz0h8htr40kv",
+      "disposition": "deferred",
+      "contributors": [
+        {
+          "memberId": "member-noor",
+          "kind": "proposed"
+        }
+      ],
+      "dispositionReason": "The rewrite was deferred because one second is accepted during onboarding, with reconsideration reserved for the stated performance or scale triggers.",
+      "dispositionSources": [
+        {
+          "messageId": "refactor-decision",
+          "quote": "Punt it."
+        },
+        {
+          "messageId": "refactor-decision",
+          "quote": "One second is fine while onboarding is on fire. Revisit the rewrite when p90 reaches two seconds for a week, or when one workspace crosses 100,000 posts."
+        }
+      ],
+      "reasonEvidenceIds": [
+        "tuyjj0z2tv0lslzrgkgxyllm",
+        "kpguql1fxnwdlkjwvd51jpt9",
+        "nj9acy4zai7r1g9sxoa6rng4"
+      ]
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [
+    {
+      "kind": "condition",
+      "statement": "Reconsider the rewrite when p90 reaches two seconds for a week.",
+      "sources": [
+        {
+          "messageId": "refactor-decision",
+          "quote": "Revisit the rewrite when p90 reaches two seconds for a week"
+        }
+      ],
+      "id": "v58ywwccdv3evxlcwrcnkf5m"
+    },
+    {
+      "kind": "condition",
+      "statement": "Reconsider the rewrite when one workspace crosses 100,000 posts.",
+      "sources": [
+        {
+          "messageId": "refactor-decision",
+          "quote": "or when one workspace crosses 100,000 posts"
+        }
+      ],
+      "id": "wxx7pdpgmp4xlzvx3i3jxa8w"
+    }
+  ],
+  "unresolvedQuestions": [],
+  "relatedMembers": [
+    {
+      "memberId": "member-noor",
+      "role": "contributor",
+      "sourceMessageIds": ["refactor-decision", "refactor-post"]
+    },
+    {
+      "memberId": "member-cal",
+      "role": "contributor",
+      "sourceMessageIds": ["refactor-decision", "refactor-post"]
+    }
+  ]
+}

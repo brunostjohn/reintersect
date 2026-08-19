@@ -1,0 +1,12 @@
+{
+  "expectedOutcome": "insufficient",
+  "decisionIncludes": [],
+  "requiredEvidenceIncludes": [],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": null,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": null,
+  "requiredOptions": []
+}

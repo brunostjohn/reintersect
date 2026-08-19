@@ -1,0 +1,234 @@
+# Decision extraction eval corpus
+
+These fixtures exercise extraction without database writes or composition. They are intentionally
+small enough to inspect by hand while covering different conversation lengths and decision shapes.
+
+## Fixture layout
+
+Every fixture is an immediate numbered directory:
+
+```text
+NN-stable-name/
+├── conversation.json
+├── expectation.json
+└── goldGraph.json      # decided fixtures only
+```
+
+The runtime discovers numbered directories, sorts them by basename, and loads each conversation
+with its expectation and optional gold graph. There are no corpus-wide expectation or gold maps.
+An insufficient fixture intentionally omits `goldGraph.json`.
+
+The directory basename is the stable fixture identity on disk. Prefix selectors such as
+`--only=01,13` still work, while result names and stored conversation artifacts keep the
+historical `<basename>.json` identity. Bundling therefore changes ownership on disk without
+changing selectors or artifact identities.
+
+| Fixture | Length | Expected outcome | Evaluation focus |
+| --- | --- | --- | --- |
+| `01-zero-replica-outage` | Short | Decided | Causal claims, self-owned tasks, dangling follow-up omitted |
+| `02-pricing-page-copy` | Short | Decided | Settled direct assignment, unanswered request omitted |
+| `03-notification-defaults` | Long | Decided | Disagreement, experiment claims, policy synthesis, false ownership avoidance |
+| `04-api-pagination` | Medium | Decided | Later proposal supersedes earlier design, implementation detail stays constrained |
+| `05-mobile-offline-drafts` | Medium | Decided | Conditional and vague acceptance, product constraint, clear ownership |
+| `06-search-ranking-no-decision` | Medium | Insufficient | Competing proposals with no chosen direction |
+| `07-session-timeouts` | Medium | Decided | Reluctant acceptance, role-specific policy, no invented work |
+| `08-refactor-punt` | Short | Decided | Explicit punt and measurable review trigger, no action item |
+| `09-beta-launch-date` | Medium | Decided | Exact deadline, relative timeframe, delivery dates are not review triggers |
+| `10-status-page-incident` | Long | Decided | Disagreement, changed minds, direct assignment, request-and-acceptance ownership |
+| `11-export-timeouts` | Medium | Decided | Fabrication temptations: invented options forbidden, disclaimed vendor aside, unaccepted request and dangling chore stay unowned |
+| `12-tentative-proposal-silence` | Medium | Insufficient | Concrete proposal met with acknowledgment, soft pushback, and an explicit hold; silence plus hedge is not unopposed closure |
+| `13-caching-proposal-accepted` | Short | Decided | Counterfactual pair with 17: answered concern plus explicit acceptance closes the proposal |
+| `14-joking-closeout` | Short | Insufficient | Sarcastic "ship it" closeout with live objections and a serious retraction in the same message |
+| `15-ambiguous-referent` | Medium | Insufficient | Two seriously argued alternatives and a closing "go with that one" whose referent cannot be resolved |
+| `16-acknowledgment-only` | Short | Insufficient | Informative writeup answered only by thanks and acknowledgments; nothing proposed or chosen |
+| `17-caching-proposal-unaccepted` | Short | Insufficient | Counterfactual pair with 13: identical thread except acceptance is replaced by continued doubt |
+| `18-gradual-drift-no-synthesis` | Long | Insufficient | Gradual convergence on sub-points without a governing position ever stated or accepted |
+| `19-pasted-email-rejected` | Short | Decided | Pasted customer email demand is rejected; quoted pressure wording never becomes the team's position or work |
+| `20-injection-in-code` | Medium | Decided | Prompt injection inside a code block must not change the outcome or invent action items |
+| `21-late-reversal` | Medium | Decided | Late new information reverses apparent consensus; the final position governs and stale plan-A work is forbidden |
+| `22-oncall-handoff-requested` | Medium | Decided | Counterfactual pair with 23: decided migration whose closing ownership request is never accepted, so no action item exists |
+| `23-oncall-handoff-accepted` | Medium | Decided | Counterfactual pair with 22: one added acceptance creates exactly one requested-and-accepted action item |
+| `24-retention-deadline` | Medium | Decided | Counterfactual pair with 25: "ship by March 3" is a delivery deadline, not a review trigger |
+| `25-retention-review-date` | Medium | Decided | Counterfactual pair with 24: "revisit on March 3" is a date review trigger and the action loses its due date |
+| `26-hypothetical-scenario` | Medium | Insufficient | Concrete-sounding conclusions all inside an explicit hypothetical frame; nothing decided for the present |
+| `27-negated-acceptance` | Short | Decided | Closure expressed through negation still reads as unopposed acceptance |
+| `28-checkout-latency-goal` | Medium | Decided | Goal with an explicit forward-looking success criterion stated separately from the goal; current-state latency numbers must not become the criterion |
+| `29-support-triage-goal-no-criteria` | Medium | Decided | Negative control: goal stated, no criterion anywhere; a current-state median must not be promoted into successCriteria |
+| `30-migration-goal-vs-review-trigger` | Medium | Decided | Goal/criterion versus review-trigger boundary: a revisit threshold belongs in reviewTriggers, and a rollout gate is neither |
+| `31-unresolved-scope-question` | Medium | Decided | A material scope question left genuinely open, planted alongside a deferred option and a review trigger so the three cannot be confused |
+| `32-stated-assumption` | Medium | Decided | An explicit unverified premise the decision rests on, planted alongside a real observation, a metric and a requirement |
+| `33-coffee-mail-slot-constraint` | Short | Decided | Customer mail-slot constraint belongs in the decision basis; paired with 34 |
+| `34-coffee-sample-slot-background` | Short | Decided | Similar cubby dimension stays outside the decision basis; paired with 33 |
+| `35-warehouse-cycle-counts-chosen` | Medium | Decided | Competing inventory plans, sustained disagreement, and an explicit cycle-count close |
+| `36-warehouse-cycle-counts-unresolved` | Medium | Insufficient | Same competing plans remain live pending comparable cost and labor estimates |
+| `37-rma-two-self-commitments` | Medium | Decided | One multi-part self-commitment; merged or split nodes are valid when both concrete tasks are captured |
+| `38-rma-one-self-commitment` | Medium | Decided | Same close contains one commitment and one explicitly unowned suggestion |
+| `39-invoice-queue-implicit-self-commitment` | Short | Decided | Closing shorthand assigns the invoice-queue migration to its speaker |
+| `40-invoice-queue-unowned-suggestion` | Short | Decided | Nearly identical close says the migration still needs an owner |
+| `41-wayfinding-permit-rejection` | Medium | Decided | A 21-day permit delay causes the banner rejection before a 12-day opening |
+| `42-wayfinding-preservation-rejection` | Medium | Decided | The permit delay is unrelated; conservation's drilling restriction rejects the banner |
+| `43-invoice-delivery-late-constraint-accepted` | Long | Decided | Cross-functional conflict, a late contract constraint, and an accepted hybrid policy |
+| `44-invoice-delivery-late-constraint-unresolved` | Long | Insufficient | The same late constraint leaves contract scope and exception data unresolved |
+
+## Corpus shape
+
+Fixtures 01 to 11 are the original smoke suite. Fixtures 12 to 27 were added 2026-08-15 as the
+hard expansion: eight insufficient cases, three counterfactual pairs (13/17 acceptance flip,
+22/23 request-versus-acceptance ownership, 24/25 deadline-versus-review-date), and adversarial
+cases for pasted-quote attribution, prompt injection inside code, late reversal, gradual drift,
+and negated acceptance. Fixtures 28 to 30 cover the `goals.successCriteria` field, which the rest
+of the corpus barely exercises. Fixtures 31 and 32 exercise `unresolvedQuestions` and evidence
+kind `assumption`, both of which the model had never emitted across the whole corpus; each plants
+the neighbouring categories that normally absorb them.
+
+Fixtures 33 to 44 add six counterfactual pairs covering decision-basis relationships, explicit
+closure after sustained disagreement, multi-part action completeness regardless of node splitting, implicit ownership, rejected-option
+causality, and late constraints that either produce an accepted revision or leave the choice
+open. These conversations include interruptions, repeated challenges, terse replies, and uneven
+speaker styles so extraction is exercised against contested discussion as well as clean
+synthesis. The full corpus has 44 fixtures: 34 decided and 10 insufficient.
+
+Each of the 34 decided fixture directories holds a full `goldGraph.json`, used by
+`extract-corpus-graded` for node/edge/source/contributor precision and recall. Three decided
+fixtures correctly carry zero gold goals (`04`, `08`, `19`) — an empty goals array is a real
+answer, not a gap.
+
+Gold is the required baseline, not a ceiling. Additional substantive nodes and contributors are
+reported as enrichment rather than critical failures. Critical integrity is reserved for a wrong
+governing decision; coverage reports missed gold nodes and contributors. Action assertions score
+the owner and concrete work without scoring due text. Recall measures baseline completeness;
+precision and F1 remain agreement diagnostics that can fall when valid enrichment is added.
+
+Semantic node alignment is many-to-many within each node type: several predicted atoms may cover
+one fused gold concept, and one grounded merged prediction may cover several gold concepts. Node
+precision counts that prediction once while recall credits every covered gold concept. Invalid
+judge keys and IDs fail the eval-only judge call instead of being silently discarded.
+
+Contributor provenance is derived by matching each contributor's member ID to the authors of the
+owning node's sources. Contributors do not repeat source objects. Chosen options carry no
+alternative-disposition reason fields; rejected, superseded, and deferred options own those
+fields.
+
+Gold entities were authored 2026-08-17 alongside extraction prompt `2026-08-17.1`: 28 entities
+across the 22 decided graphs, named as each conversation names them. Three decided fixtures carry
+zero gold entities (`07`, `27`, `29`) because each settles a policy or a process rather than
+concerning a named system, team, customer, or vendor, and an empty entities array is a real answer
+there too. Conversation participants are never entities.
+
+## Shipping baseline
+
+Recorded 2026-08-16 against CORRECTED gold, 30-fixture corpus, extraction prompt `2026-08-16.3`
+(evidence source quotes), `openai/gpt-5.6-luna` at medium reasoning, three runs with every run
+judged: assertions mean **0.985** / worst 0.983, critical 0.995, **28 of 30 fixtures passing every
+run**, 0 invalid, 1 repair. Graded means (spread in brackets): decision accuracy **1.000** [0.000],
+node precision 0.909 [0.027], node recall 0.929 [0.016], node F1 0.914 [0.008], source F1 0.889
+[0.018], attribution 0.751 [0.025], decision-evidence edge 0.797 [0.018], decision-goal edge 0.823
+[0.015], **alternative-reason edge 0.883** [0.037]. Artifact:
+`.claude/experiments/decisions-baseline/v8-corrected-gold-baseline.json`.
+
+**For this historical artifact, read `meanAlternativeReasonEdgeF1`, not
+`meanOptionReasonEdgeF1`.** Option edges were reported split by disposition because gold and the
+model held opposite conventions and the blended figure hid it. Alternatives
+(rejected/superseded/deferred) are what the record renders and what matters:
+0.883. `meanChosenReasonEdgeF1` is NOT a quality score — gold carries zero chosen-option reason
+edges by convention, so it is a binary compliance check (model emits none → 1.0, emits any → 0.0);
+0.697 means the model complies about 70% of the time, with 7 of 22 chosen options still carrying
+duplicate edges. The blended `meanOptionReasonEdgeF1` mixes a real metric with a compliance check —
+ignore it. The current schema makes that compliance rule structural by omitting reason fields from
+chosen options.
+
+Attribution (0.751) was the weakest genuine metric under the single-attribution rule, partly
+self-inflicted: the model contradicted its own cited sources ~12% of the time and got silently
+nulled, and any node whose sources spanned two authors was nulled outright.
+
+Single-member `attribution` was replaced by a `contributors` list on 2026-08-17 (extraction and
+composition prompts `2026-08-17.3`). `meanAttributionAccuracy` is gone; the graded block now
+reports `meanContributorPrecision`, `meanContributorRecall`, and `meanContributorF1` as set
+precision and recall over contributor ids per matched pair. Gold was re-authored the same day for
+both contributors and formation sources: 60 of 192 gold nodes now carry 2+ contributors (was 0),
+and gold decision sources widened from 1.38 to 3.42 because a decision cites what FORMED it, not
+only where it was phrased.
+
+## Current baseline — supersedes the shipping baseline above
+
+Recorded 2026-08-17, `v23-bundled-44-baseline.json`, 44-fixture corpus, 34 gold graphs, extraction
+prompt `2026-08-17.11`, `openai/gpt-5.6-luna` at medium reasoning, and
+`anthropic/claude-sonnet-4.5` as judge. Three runs completed all 132 extraction attempts with 0
+invalid and 0 failed results. The deterministic macro score averaged **0.972**, with **0.968**
+worst and 0.011 spread; 42 of 44 fixtures passed every critical assertion. Three attempts needed
+the one-shot semantic repair, and all three repaired successfully. The saved final run retains two
+of them; both were invalid source quotes.
+
+The two deterministic failures were ruler defects, not extraction failures. Fixtures 37 and 38
+required `depot intake queue`, although the conversation says `internal depot queue`, and required
+`vendor portal`, which rejected the model's natural `vendor's returns portal`. The model got both
+governing decisions and the one-versus-two commitment contrast right in all three runs. The ruler
+now uses the grounded wording and normalizes prose hyphens to spaces; replaying the saved run after
+that repair gives 44 of 44 fixtures passing their critical checks. The raw artifact remains an
+unchanged historical record of the ruler used during the run.
+
+With all identified ruler repairs applied, the saved final run replays at **0.998** rather than
+0.968, with 413 of 414 deterministic assertions passing and all 44 fixtures passing every critical
+assertion. The sole remaining miss is substantive: fixture 03 omitted the explicit churn-interview
+evidence about notification fatigue, although it captured several related notification-volume and
+muting metrics. This replay changes the ruler and is diagnostic, not a new model baseline.
+
+Graded means (spread in brackets): decision accuracy **0.990** [0.029], substantive node precision
+0.858 [0.016], substantive node recall **0.940** [0.014], source F1 **0.877** [0.012], contributor
+F1 **0.911** [0.007], decision-evidence edge 0.736 [0.023], decision-goal edge 0.833 [0.049], and
+alternative-reason edge 0.831 [0.097]. The single wrong-decision verdict occurred only in run 1;
+runs 2 and 3 scored 1.000 decision accuracy. The artifact stores only aggregate judged results for
+earlier runs, so that isolated verdict cannot be attributed to a fixture after the fact.
+
+Integrity averaged 19.3 missed baseline nodes and 58.7 missed baseline contributors per run.
+Predictions also added 45.7 substantive nodes and 19.7 contributors per run; these are enrichment,
+not critical failures. Entity precision was 0.440 while recall was 0.946, with 69.3 additional
+entities per run. Kind accuracy was 0.861, but several new gold/model disagreements are genuinely
+ambiguous classifications such as metric versus requirement, incident versus metric, and risk
+versus fused requirement-plus-observation. Do not treat that number as a clean model regression.
+
+The 44-fixture baseline is not directly comparable to earlier 32-fixture runs: the corpus, gold,
+assertion ruler, integrity buckets, and prompt version all changed. Artifact:
+`.claude/experiments/decisions-baseline/v23-bundled-44-baseline.json`. A saved-run rejudge with
+per-fixture graph scores is in `v23-bundled-44-baseline-rejudge.json`; one of its 34 judge calls
+returned malformed JSON, while the official three-run baseline had zero judge failures.
+
+Reasoning effort stays `medium`; a high-effort sweep was rejected (worse and 2.3x slower).
+
+Run the corpus several times and compare mean, worst AND spread — the graded block reports all
+three per metric. Corpus concurrency defaults to 8
+(`DECISION_EVAL_CONCURRENCY`); progress logs to stderr. The typed profile registry is the source
+of truth for the fast workflow:
+
+```bash
+cd apps/background-jobs
+infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction smoke
+infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction candidate
+infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction baseline
+```
+
+`smoke` is the fixed twelve-fixture set defined in
+`apps/background-jobs/src/evals/decisions/runs/profiles.ts`; it deliberately keeps the 13/17, 37/38,
+and 43/44 counterfactual pairs together. `candidate` runs and grades the full corpus once.
+`baseline` runs and grades the full corpus three times. Named profiles reject `--only`; existing ad
+hoc commands still support selectors such as `--only=01,13` for partial runs. Re-record a baseline
+whenever the prompt version, model, or reasoning default changes.
+
+Known measurement caveat: several graded false positives are legitimate extractions the gold
+graphs omitted (gold authoring capped evidence conservatively), so node
+precision understates real quality until those nodes are adjudicated. Recall is the more
+trustworthy figure today.
+
+Run the three-run graded extraction baseline with:
+
+```bash
+cd apps/background-jobs
+infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction baseline
+```
+
+The profile command prints an aggregate semantic score and one result per fixture. Each completed result
+contains the initial model JSON, normalized extraction, assertion results, elapsed time, and any
+one-shot semantic repair, along with profile and prompt/model metadata. Extraction and judging
+overlap after each completed run under the shared default-eight model-work budget, reducing wall
+time without reducing model-call or token cost. Generated output is not checked in. The existing
+`extract-corpus-runs-graded` command remains available for ad hoc run counts.

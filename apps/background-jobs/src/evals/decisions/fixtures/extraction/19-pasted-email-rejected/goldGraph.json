@@ -1,0 +1,89 @@
+{
+  "decision": {
+    "statement": "Do not build SFTP push delivery for Delta Freight; they pull the same CSV nightly from the existing export API on their own schedule.",
+    "sourceMessageIds": ["sftp-pushback", "sftp-context", "sftp-close"],
+    "contributorMemberIds": ["member-noah", "member-tessa", "member-priya"],
+    "evidenceKeys": [
+      "claim-export-api-csv",
+      "claim-export-usage",
+      "claim-token-auth",
+      "consideration-bespoke-cost"
+    ],
+    "goalKeys": []
+  },
+  "goals": [],
+  "entities": [
+    {
+      "key": "entity-delta-freight",
+      "name": "Delta Freight",
+      "kind": "customer",
+      "sourceMessageIds": ["sftp-post"]
+    },
+    {
+      "key": "entity-export-api",
+      "name": "export API",
+      "kind": "system",
+      "sourceMessageIds": ["sftp-pushback", "sftp-close", "sftp-confirm"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-export-api-csv",
+      "statement": "The export API already returns the exact same CSV, so Delta Freight can pull it nightly with a cron on their side.",
+      "sourceMessageIds": ["sftp-pushback"],
+      "contributorMemberIds": ["member-noah"]
+    },
+    {
+      "key": "claim-export-usage",
+      "statement": "Only 3 of our 40 enterprise accounts use exports.",
+      "sourceMessageIds": ["sftp-context"],
+      "contributorMemberIds": ["member-tessa"]
+    },
+    {
+      "key": "claim-token-auth",
+      "statement": "The export endpoint already has token auth, so Delta Freight's pull script is maybe ten lines.",
+      "sourceMessageIds": ["sftp-confirm"],
+      "contributorMemberIds": ["member-noah"]
+    },
+    {
+      "key": "consideration-bespoke-cost",
+      "statement": "Building SFTP push means storing customer credentials, retry infrastructure, and delivery monitoring, all bespoke for one account.",
+      "sourceMessageIds": ["sftp-pushback"],
+      "contributorMemberIds": ["member-noah"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-sftp-push",
+      "statement": "Build scheduled nightly CSV export pushes to Delta Freight's SFTP server.",
+      "disposition": "rejected",
+      "sourceMessageIds": ["sftp-post", "sftp-pushback", "sftp-context"],
+      "contributorMemberIds": ["member-priya", "member-noah", "member-tessa"],
+      "reasonEvidenceKeys": [
+        "claim-export-api-csv",
+        "claim-export-usage",
+        "consideration-bespoke-cost"
+      ]
+    },
+    {
+      "key": "option-export-api-pull",
+      "statement": "Delta Freight pulls the CSV nightly from the existing export API with a cron on their side.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["sftp-pushback", "sftp-close"],
+      "contributorMemberIds": ["member-noah", "member-priya"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-cron-sample",
+      "statement": "send Marco a sample cron script that hits the export API",
+      "ownerMemberId": "member-priya",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["sftp-close"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

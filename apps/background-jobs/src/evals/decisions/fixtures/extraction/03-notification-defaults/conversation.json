@@ -1,0 +1,224 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-notification-defaults",
+  "referenceTime": "2026-07-16T17:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Our notification defaults are wearing people out"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-fabia",
+      "displayName": "Fabia"
+    },
+    {
+      "memberId": "member-bruno",
+      "displayName": "Bruno"
+    },
+    {
+      "memberId": "member-austin",
+      "displayName": "Austin"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "notifications-post",
+      "kind": "post",
+      "authorMemberId": "member-fabia",
+      "parentMessageId": null,
+      "createdAt": "2026-07-01T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Every usability session last month included some version of 'I turned most of it off.' The median member gets 34 notifications a week and p95 gets 211. Six of nine churn interviews mentioned notification fatigue without us asking. We need better defaults, but I don't want a wall of settings."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-support",
+      "kind": "reply",
+      "authorMemberId": "member-bruno",
+      "parentMessageId": "notifications-post",
+      "createdAt": "2026-07-01T16:18:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Support backs that up. We had 38 notification tickets since May. Thirty-one asked how to turn something off, zero asked for more. Also 41% of members have muted a circle, up from 26% in April."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-austin-pushback",
+      "kind": "reply",
+      "authorMemberId": "member-austin",
+      "parentMessageId": "notifications-post",
+      "createdAt": "2026-07-01T16:31:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The tail is ugly. Still, real-time replies are the product. When push delivery broke for two days in March, median time-to-first-reply doubled across the same workspaces. Slowing everything down could fix annoyance by making the app feel dead."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-volume",
+      "kind": "reply",
+      "authorMemberId": "member-bruno",
+      "parentMessageId": "notifications-austin-pushback",
+      "createdAt": "2026-07-01T16:43:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Volume split is 58% new posts, 22% replies on subscribed posts, 11% reactions, 6% mentions, 3% DMs. Reactions carry almost no information. Turning those off feels free, but it only removes a tenth of the noise."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-proposal-a",
+      "kind": "reply",
+      "authorMemberId": "member-fabia",
+      "parentMessageId": "notifications-volume",
+      "createdAt": "2026-07-01T17:02:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Proposal A. DMs and mentions stay instant. Everything else lands in a per-circle digest every four hours, with one instant override. New-post notifications stop entirely above 20 members."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-proposal-b",
+      "kind": "reply",
+      "authorMemberId": "member-austin",
+      "parentMessageId": "notifications-proposal-a",
+      "createdAt": "2026-07-01T17:15:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Twenty is an invisible cliff. I'd keep delivery instant and only notify on new posts in circles where someone posted, replied, or reacted in the last 30 days. No settings and no size rule."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-experiment",
+      "kind": "reply",
+      "authorMemberId": "member-bruno",
+      "parentMessageId": "notifications-proposal-b",
+      "createdAt": "2026-07-01T17:29:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We're guessing now. Let's run 60 workspaces in three arms for three weeks: control, digest, and activity targeting. Primary metric is reply time. Also track mutes, opens, DAU, unique readers, post volume, and a short pulse survey."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-interim",
+      "kind": "reply",
+      "authorMemberId": "member-bruno",
+      "parentMessageId": "notifications-experiment",
+      "createdAt": "2026-07-08T17:29:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Week one. Digest mutes are down 31% and opens are up 12%. Activity opens are up 19%, but four workspaces already asked why a circle went quiet. Posts in circles we skipped got 41% fewer readers within 48 hours."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-interim-pushback",
+      "kind": "reply",
+      "authorMemberId": "member-austin",
+      "parentMessageId": "notifications-interim",
+      "createdAt": "2026-07-08T17:44:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Four tickets across twenty workspaces is noisy, not fatal. Readers who replied stayed flat. Activity still has the best open rate, so I wouldn't call it yet."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-final",
+      "kind": "reply",
+      "authorMemberId": "member-bruno",
+      "parentMessageId": "notifications-interim-pushback",
+      "createdAt": "2026-07-16T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Final numbers. Digest mutes fell 34%, opens rose 14%, and median reply time moved from 47 to 69 minutes. Activity opens rose 17%, but unique readers fell 37% and post volume fell 11%. Digest reply lag was concentrated in circles of 10 or fewer. Above 10, it moved six minutes."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-changed-mind",
+      "kind": "reply",
+      "authorMemberId": "member-austin",
+      "parentMessageId": "notifications-final",
+      "createdAt": "2026-07-16T16:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The post-volume drop changes my mind. If authors stop posting, the open rate doesn't save activity targeting. I can live with digesting large circles if 90 minutes becomes the hard reply-time budget."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-synthesis",
+      "kind": "reply",
+      "authorMemberId": "member-fabia",
+      "parentMessageId": "notifications-changed-mind",
+      "createdAt": "2026-07-16T16:24:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Then here's the split. Reactions off by default. DMs, mentions, replies on your posts, subscribed-thread replies, and everything in circles of 10 or fewer stay instant. Larger circles digest new posts every four hours. Show why a small circle is instant and give each circle one override."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-launch-order",
+      "kind": "reply",
+      "authorMemberId": "member-bruno",
+      "parentMessageId": "notifications-synthesis",
+      "createdAt": "2026-07-16T16:32:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Reactions off should ship by itself one week earlier so we can read that movement cleanly. After that, yes. No 47-checkbox settings screen."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-final-acceptance",
+      "kind": "reply",
+      "authorMemberId": "member-fabia",
+      "parentMessageId": "notifications-launch-order",
+      "createdAt": "2026-07-16T16:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Works for me. Reactions first, then the split above. Revisit if workspace-wide median reply time crosses 90 minutes or when the next activation cohort report lands. I'll take the settings UI and the small-circle label copy."
+        }
+      ]
+    },
+    {
+      "messageId": "notifications-dashboard-desire",
+      "kind": "reply",
+      "authorMemberId": "member-austin",
+      "parentMessageId": "notifications-final-acceptance",
+      "createdAt": "2026-07-16T16:48:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Fine by me. I want the reply-time dashboard on the office TV before the digest change ships."
+        }
+      ]
+    }
+  ]
+}

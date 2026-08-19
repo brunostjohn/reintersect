@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-invoice-queue-unowned-suggestion",
+  "referenceTime": "2026-09-18T18:00:00.000Z",
+  "timezone": "America/New_York",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Invoice PDFs time out at month end"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-nia",
+      "displayName": "Nia"
+    },
+    {
+      "memberId": "member-rowan",
+      "displayName": "Rowan"
+    },
+    {
+      "memberId": "member-aisha",
+      "displayName": "Aisha"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "invoice-post",
+      "kind": "post",
+      "authorMemberId": "member-nia",
+      "parentMessageId": null,
+      "createdAt": "2026-09-18T13:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Month-end is rough on invoice PDFs. The big ones take 8 to 12 seconds, and 2.7% of downloads timed out last month. Finance just retries, so we render the same PDF twice. Can we get these out of the request path? Nobody should have to sit there waiting."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-queue",
+      "kind": "reply",
+      "authorMemberId": "member-rowan",
+      "parentMessageId": "invoice-post",
+      "createdAt": "2026-09-18T13:14:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Yep, the renderer is CPU-bound. That's the request bottleneck. We already have the billing queue. Could enqueue it there, save the PDF, and leave the invoice row on Generating until the job finishes."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-timeout",
+      "kind": "reply",
+      "authorMemberId": "member-aisha",
+      "parentMessageId": "invoice-post",
+      "createdAt": "2026-09-18T13:23:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Could bump the proxy timeout to 30 seconds, I guess. We'd just pin a web worker longer for the same CPU work. Also, billing emails already have a job-finished hook, so sending the PDF link is basically there."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-decision",
+      "kind": "reply",
+      "authorMemberId": "member-nia",
+      "parentMessageId": "invoice-queue",
+      "createdAt": "2026-09-18T13:37:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Queue it. Show Generating until the PDF lands, then email the link. Leave the timeout alone."
+        }
+      ]
+    },
+    {
+      "messageId": "invoice-close",
+      "kind": "reply",
+      "authorMemberId": "member-rowan",
+      "parentMessageId": "invoice-decision",
+      "createdAt": "2026-09-18T13:42:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Cool, moving the invoice renderer to the billing queue still needs an owner for Monday."
+        }
+      ]
+    }
+  ]
+}

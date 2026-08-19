@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-api-pagination",
+  "referenceTime": "2026-08-12T20:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": "pagination-later-proposal",
+  "title": [
+    {
+      "type": "text",
+      "text": "Public API pagination cursor"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-nadia",
+      "displayName": "Nadia"
+    },
+    {
+      "memberId": "member-eli",
+      "displayName": "Eli"
+    },
+    {
+      "memberId": "member-jules",
+      "displayName": "Jules"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "pagination-post",
+      "kind": "post",
+      "authorMemberId": "member-nadia",
+      "parentMessageId": null,
+      "createdAt": "2026-08-12T18:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We need to lock the v1 list cursor. My first pass signs a JSON envelope with the row id, sort value, and workspace id. It prevents clients from changing any part of the cursor."
+        }
+      ]
+    },
+    {
+      "messageId": "pagination-pushback",
+      "kind": "reply",
+      "authorMemberId": "member-eli",
+      "parentMessageId": "pagination-post",
+      "createdAt": "2026-08-12T18:14:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "That gives us key rotation and versioning work before anyone has used the API. The endpoint already scopes the lookup to the authorized collection. A raw final-row id is enough if we resolve it under the same filters and sort."
+        }
+      ]
+    },
+    {
+      "messageId": "pagination-risk",
+      "kind": "reply",
+      "authorMemberId": "member-jules",
+      "parentMessageId": "pagination-pushback",
+      "createdAt": "2026-08-12T18:31:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Raw ids are guessable. Does that leak whether another workspace has a document with that id?"
+        }
+      ]
+    },
+    {
+      "messageId": "pagination-clarification",
+      "kind": "reply",
+      "authorMemberId": "member-eli",
+      "parentMessageId": "pagination-risk",
+      "createdAt": "2026-08-12T18:42:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "No. We look it up inside the caller's authorized and filtered collection. Missing and out-of-scope ids take the same invalid-cursor path. The id tells the server where to resume, not what the caller can read."
+        }
+      ]
+    },
+    {
+      "messageId": "pagination-later-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-nadia",
+      "parentMessageId": "pagination-clarification",
+      "createdAt": "2026-08-12T18:55:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Okay, drop the envelope. Use the raw final-row id and resolve it inside the same authorized, filtered, sorted query. Invalid ids get the normal invalid-cursor response. I'll update the contract and examples."
+        }
+      ]
+    },
+    {
+      "messageId": "pagination-acceptance",
+      "kind": "reply",
+      "authorMemberId": "member-jules",
+      "parentMessageId": "pagination-later-proposal",
+      "createdAt": "2026-08-12T19:03:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "That answers my leak concern. Ship it that way."
+        }
+      ]
+    }
+  ]
+}

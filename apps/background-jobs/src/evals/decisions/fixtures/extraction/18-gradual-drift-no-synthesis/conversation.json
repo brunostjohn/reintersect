@@ -1,0 +1,172 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-gradual-drift-no-synthesis",
+  "referenceTime": "2026-08-07T22:30:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Feature flags: build or buy?"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-rhea",
+      "displayName": "Rhea"
+    },
+    {
+      "memberId": "member-owen",
+      "displayName": "Owen"
+    },
+    {
+      "memberId": "member-marta",
+      "displayName": "Marta"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "flags-post",
+      "kind": "post",
+      "authorMemberId": "member-rhea",
+      "parentMessageId": null,
+      "createdAt": "2026-08-07T17:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Disabling the broken banner Friday took 40 minutes because our flags are env vars and every toggle is a full deploy. We should talk about what replaces this."
+        }
+      ]
+    },
+    {
+      "messageId": "flags-pain-agree",
+      "kind": "reply",
+      "authorMemberId": "member-owen",
+      "parentMessageId": "flags-post",
+      "createdAt": "2026-08-07T17:14:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Yeah, deploy-per-toggle is the core pain. Fully agree on that part."
+        }
+      ]
+    },
+    {
+      "messageId": "flags-two-paths",
+      "kind": "reply",
+      "authorMemberId": "member-marta",
+      "parentMessageId": "flags-post",
+      "createdAt": "2026-08-07T17:29:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Two obvious paths: a vendor, or a flags table in our own postgres. Not pushing either yet, just naming them."
+        }
+      ]
+    },
+    {
+      "messageId": "flags-vendor-audit",
+      "kind": "reply",
+      "authorMemberId": "member-rhea",
+      "parentMessageId": "flags-two-paths",
+      "createdAt": "2026-08-07T17:44:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Vendor gets us an audit trail for free, which is tempting. Though I haven't actually priced the tiers, so take that loosely."
+        }
+      ]
+    },
+    {
+      "messageId": "flags-audit-agree",
+      "kind": "reply",
+      "authorMemberId": "member-owen",
+      "parentMessageId": "flags-vendor-audit",
+      "createdAt": "2026-08-07T18:02:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Audit trail matters regardless of path. Support asked twice last month who flipped what and we had nothing to show them. Count me agreed on that requirement."
+        }
+      ]
+    },
+    {
+      "messageId": "flags-table-pitch",
+      "kind": "reply",
+      "authorMemberId": "member-marta",
+      "parentMessageId": "flags-audit-agree",
+      "createdAt": "2026-08-07T18:21:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "A postgres table plus a tiny admin page also gives us audit rows. Maybe two days of work? Honestly not sure, could be off."
+        }
+      ]
+    },
+    {
+      "messageId": "flags-optimistic",
+      "kind": "reply",
+      "authorMemberId": "member-owen",
+      "parentMessageId": "flags-table-pitch",
+      "createdAt": "2026-08-07T18:37:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Two days feels optimistic once you add targeting rules. That is where every homegrown flags system I've seen went to die."
+        }
+      ]
+    },
+    {
+      "messageId": "flags-targeting-question",
+      "kind": "reply",
+      "authorMemberId": "member-rhea",
+      "parentMessageId": "flags-optimistic",
+      "createdAt": "2026-08-07T18:52:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Do we even need targeting in v1 though? Genuinely unclear to me."
+        }
+      ]
+    },
+    {
+      "messageId": "flags-depends",
+      "kind": "reply",
+      "authorMemberId": "member-marta",
+      "parentMessageId": "flags-targeting-question",
+      "createdAt": "2026-08-07T19:10:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "For the banner case, no. For the pricing experiment Sam keeps mentioning, yes. So it hinges on whether that experiment is actually happening."
+        }
+      ]
+    },
+    {
+      "messageId": "flags-scope-agree",
+      "kind": "reply",
+      "authorMemberId": "member-owen",
+      "parentMessageId": "flags-depends",
+      "createdAt": "2026-08-07T19:26:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Right, so scope depends on the experiment question. Agreed the deploy-per-toggle thing has to go either way, but that doesn't pick a path by itself."
+        }
+      ]
+    },
+    {
+      "messageId": "flags-park",
+      "kind": "reply",
+      "authorMemberId": "member-rhea",
+      "parentMessageId": "flags-scope-agree",
+      "createdAt": "2026-08-07T19:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Ok, so we agree on the pain and the audit requirement, and I'm still torn on build vs buy. Let me get the experiment answer out of Sam and we pick this up next week."
+        }
+      ]
+    }
+  ]
+}

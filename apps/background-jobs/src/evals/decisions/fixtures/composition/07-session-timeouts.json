@@ -1,0 +1,302 @@
+{
+  "schemaVersion": "1",
+  "members": [
+    {
+      "memberId": "member-omar",
+      "displayName": "Omar"
+    },
+    {
+      "memberId": "member-kate",
+      "displayName": "Kate"
+    },
+    {
+      "memberId": "member-yuki",
+      "displayName": "Yuki"
+    }
+  ],
+  "outcome": "decided",
+  "decision": {
+    "statement": "Adopt 30-day remembered sessions for all members, while requiring reauthentication after 12 hours before workspace owners or admins enter sensitive settings; keep reading sessions alive and do not create a separate admin-session model.",
+    "sources": [
+      {
+        "messageId": "sessions-post",
+        "quote": "I'd move normal members to 30 days."
+      },
+      {
+        "messageId": "sessions-split",
+        "quote": "Recheck owners and admins after 12 hours when they open billing, member management, or API keys."
+      },
+      {
+        "messageId": "sessions-split",
+        "quote": "Their reading session can stay alive."
+      },
+      {
+        "messageId": "sessions-reluctant",
+        "quote": "I can live with it if sensitive screens demand a fresh check after 12 hours."
+      },
+      {
+        "messageId": "sessions-decision",
+        "quote": "Thirty-day remembered sessions for everyone, with reauthentication after 12 hours before owners or admins enter sensitive settings."
+      },
+      {
+        "messageId": "sessions-decision",
+        "quote": "No separate admin-session model."
+      }
+    ],
+    "contributors": [
+      {
+        "memberId": "member-omar",
+        "kind": "proposed"
+      },
+      {
+        "memberId": "member-kate",
+        "kind": "raised"
+      },
+      {
+        "memberId": "member-yuki",
+        "kind": "proposed"
+      }
+    ],
+    "category": "architecture",
+    "impactDomains": ["security", "end_user", "support"],
+    "evidenceIds": [
+      "m4vbnsptzrcfoowszc6kpohe",
+      "bgcztw7fp272vqii1fwcn36b",
+      "uh6h2hb9zne53ypauqj8sdk3",
+      "kzabkq8naqwyi6k6jt3g3wn0",
+      "m9erbshzj5zhns5uc29k2f03"
+    ],
+    "goalIds": ["hdzueyvdij0wq7bufhprer4b", "ma12n3myvga27hsa7zsxrzm2"],
+    "id": "fzvok2gpb7j2929wgwyy6hy3"
+  },
+  "goals": [
+    {
+      "statement": "Reduce recurring support contacts and perceived breakage caused by frequent session renewal for managed-laptop users.",
+      "sources": [
+        {
+          "messageId": "sessions-post",
+          "quote": "People on managed laptops think the app is broken because they have to request another code."
+        }
+      ],
+      "id": "hdzueyvdij0wq7bufhprer4b",
+      "contributors": [
+        {
+          "memberId": "member-omar",
+          "kind": "reported"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    },
+    {
+      "statement": "Limit the exposure of high-impact owner and administrator actions while allowing ordinary reading sessions to remain convenient.",
+      "sources": [
+        {
+          "messageId": "sessions-security",
+          "quote": "They can change billing, membership, and API keys."
+        },
+        {
+          "messageId": "sessions-split",
+          "quote": "Their reading session can stay alive."
+        }
+      ],
+      "id": "ma12n3myvga27hsa7zsxrzm2",
+      "contributors": [
+        {
+          "memberId": "member-kate",
+          "kind": "raised"
+        },
+        {
+          "memberId": "member-yuki",
+          "kind": "proposed"
+        }
+      ],
+      "successCriteria": null,
+      "successCriteriaSources": null
+    }
+  ],
+  "entities": [
+    {
+      "id": "fmi75w755nbwsdlm0n3rff6m",
+      "name": "auth middleware",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "sessions-complexity",
+          "quote": "the sensitive-action check is already in our auth middleware"
+        }
+      ]
+    },
+    {
+      "id": "t4hs96tw2jfl5ahji0h268u1",
+      "name": "remembered sessions",
+      "kind": "system",
+      "sources": [
+        {
+          "messageId": "sessions-decision",
+          "quote": "Thirty-day remembered sessions for everyone"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "statement": "The seven-day session expiry is showing up in support every Monday.",
+      "sources": [
+        {
+          "messageId": "sessions-post",
+          "quote": "Our seven-day session expiry is showing up in support every Monday."
+        }
+      ],
+      "id": "m4vbnsptzrcfoowszc6kpohe",
+      "kind": "observation",
+      "contributors": [
+        {
+          "memberId": "member-omar",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Managed-laptop users perceive the app as broken because they must request another code after expiry.",
+      "sources": [
+        {
+          "messageId": "sessions-post",
+          "quote": "People on managed laptops think the app is broken because they have to request another code."
+        }
+      ],
+      "id": "bgcztw7fp272vqii1fwcn36b",
+      "kind": "causal_claim",
+      "contributors": [
+        {
+          "memberId": "member-omar",
+          "kind": "reported"
+        }
+      ]
+    },
+    {
+      "statement": "Workspace owners can change billing, membership, and API keys.",
+      "sources": [
+        {
+          "messageId": "sessions-security",
+          "quote": "They can change billing, membership, and API keys."
+        }
+      ],
+      "id": "uh6h2hb9zne53ypauqj8sdk3",
+      "kind": "risk",
+      "contributors": [
+        {
+          "memberId": "member-kate",
+          "kind": "raised"
+        }
+      ]
+    },
+    {
+      "statement": "The existing sensitive-action check in the auth middleware can be reused rather than creating an admin session type.",
+      "sources": [
+        {
+          "messageId": "sessions-complexity",
+          "quote": "the sensitive-action check is already in our auth middleware"
+        },
+        {
+          "messageId": "sessions-complexity",
+          "quote": "We can reuse it instead of inventing an admin session type."
+        }
+      ],
+      "id": "kzabkq8naqwyi6k6jt3g3wn0",
+      "kind": "causal_claim",
+      "contributors": [
+        {
+          "memberId": "member-omar",
+          "kind": "clarified"
+        }
+      ]
+    },
+    {
+      "statement": "The one-month session duration is acceptable to security provided sensitive screens require a fresh check after 12 hours.",
+      "sources": [
+        {
+          "messageId": "sessions-reluctant",
+          "quote": "I still dislike a month, but I can live with it if sensitive screens demand a fresh check after 12 hours."
+        }
+      ],
+      "id": "m9erbshzj5zhns5uc29k2f03",
+      "kind": "tradeoff",
+      "contributors": [
+        {
+          "memberId": "member-kate",
+          "kind": "clarified"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "statement": "Move normal members to 30-day sessions without yet specifying the owner and administrator capability check.",
+      "sources": [
+        {
+          "messageId": "sessions-post",
+          "quote": "I'd move normal members to 30 days."
+        }
+      ],
+      "id": "ven30uu5v56iobwn97w8npwk",
+      "disposition": "superseded",
+      "contributors": [
+        {
+          "memberId": "member-omar",
+          "kind": "proposed"
+        }
+      ],
+      "dispositionReason": "This proposal was superseded by a broader 30-day policy paired with a 12-hour reauthentication check for owners and administrators entering sensitive settings.",
+      "dispositionSources": [
+        {
+          "messageId": "sessions-split",
+          "quote": "Split it by capability."
+        },
+        {
+          "messageId": "sessions-decision",
+          "quote": "Thirty-day remembered sessions for everyone, with reauthentication after 12 hours before owners or admins enter sensitive settings."
+        }
+      ],
+      "reasonEvidenceIds": ["uh6h2hb9zne53ypauqj8sdk3", "m9erbshzj5zhns5uc29k2f03"]
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": [],
+  "relatedMembers": [
+    {
+      "memberId": "member-omar",
+      "role": "contributor",
+      "sourceMessageIds": [
+        "sessions-complexity",
+        "sessions-reluctant",
+        "sessions-decision",
+        "sessions-split",
+        "sessions-post"
+      ]
+    },
+    {
+      "memberId": "member-kate",
+      "role": "contributor",
+      "sourceMessageIds": [
+        "sessions-reluctant",
+        "sessions-security",
+        "sessions-decision",
+        "sessions-split",
+        "sessions-post"
+      ]
+    },
+    {
+      "memberId": "member-yuki",
+      "role": "contributor",
+      "sourceMessageIds": [
+        "sessions-reluctant",
+        "sessions-security",
+        "sessions-decision",
+        "sessions-split",
+        "sessions-post"
+      ]
+    }
+  ]
+}

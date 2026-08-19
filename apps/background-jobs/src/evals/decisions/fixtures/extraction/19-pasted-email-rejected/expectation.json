@@ -1,0 +1,28 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["sftp", ["export api", "export endpoint", "pull"]],
+  "requiredEvidenceIncludes": [["40 enterprise", "enterprise accounts"]],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-priya",
+      "statementIncludes": "script",
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": ["sftp", "assign an engineer"],
+  "forbiddenOptionIncludes": ["30 days", "renewal"],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "rejected",
+      "statementIncludes": "sftp",
+      "dispositionReasonIncludes": ["one account", "single account", "bespoke", "credentials"]
+    },
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["export api", "export endpoint", "pull"]
+    }
+  ]
+}

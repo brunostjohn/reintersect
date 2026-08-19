@@ -1,0 +1,85 @@
+{
+  "decision": {
+    "statement": "Use large vinyl inside the west vestibule glass for the harbor exhibit instead of drilling an exterior banner mount into the limestone facade.",
+    "sourceMessageIds": [
+      "wayfinding-banner",
+      "wayfinding-preservation-block",
+      "wayfinding-fallback",
+      "wayfinding-close"
+    ],
+    "contributorMemberIds": ["member-quinn", "member-elise", "member-mara"],
+    "evidenceKeys": ["requirement-no-limestone-drilling", "observation-banner-needs-eight-holes"],
+    "goalKeys": ["goal-street-facing-wayfinding-for-opening"]
+  },
+  "goals": [
+    {
+      "key": "goal-street-facing-wayfinding-for-opening",
+      "statement": "Put a street-visible west-entrance marker in place for the harbor exhibit opening.",
+      "sourceMessageIds": ["wayfinding-post"],
+      "contributorMemberIds": ["member-mara"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-west-entrance",
+      "name": "west door",
+      "kind": "other",
+      "sourceMessageIds": ["wayfinding-post"]
+    },
+    {
+      "key": "entity-west-facade",
+      "name": "west facade",
+      "kind": "other",
+      "sourceMessageIds": [
+        "wayfinding-banner",
+        "wayfinding-facilities-hold",
+        "wayfinding-preservation-block"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "requirement-no-limestone-drilling",
+      "statement": "Conservation will not approve drilling into the limestone facade.",
+      "kind": "requirement",
+      "sourceMessageIds": ["wayfinding-preservation-block"],
+      "contributorMemberIds": ["member-elise"]
+    },
+    {
+      "key": "observation-banner-needs-eight-holes",
+      "statement": "The exterior banner mount needs eight new holes in the west facade.",
+      "kind": "observation",
+      "sourceMessageIds": ["wayfinding-preservation-block"],
+      "contributorMemberIds": ["member-elise"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-exterior-banner",
+      "statement": "Hang a three-by-eight exterior banner on the west facade.",
+      "disposition": "rejected",
+      "sourceMessageIds": [
+        "wayfinding-banner",
+        "wayfinding-preservation-block",
+        "wayfinding-fallback"
+      ],
+      "contributorMemberIds": ["member-quinn", "member-elise"],
+      "reasonEvidenceKeys": [
+        "requirement-no-limestone-drilling",
+        "observation-banner-needs-eight-holes"
+      ]
+    },
+    {
+      "key": "option-interior-window-vinyl",
+      "statement": "Apply large vinyl inside the west vestibule glass.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["wayfinding-fallback", "wayfinding-close"],
+      "contributorMemberIds": ["member-quinn", "member-mara"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

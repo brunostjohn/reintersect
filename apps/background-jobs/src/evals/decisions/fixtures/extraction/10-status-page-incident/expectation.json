@@ -1,0 +1,28 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["ten minutes", "core", "three matching"],
+  "requiredEvidenceIncludes": ["46 minutes", "regional"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-gabe",
+      "statementIncludes": "incident guide",
+      "dueText": null
+    },
+    {
+      "ownerMemberId": "member-ben",
+      "statementIncludes": "canned",
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 2,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "ten minutes"
+    }
+  ]
+}

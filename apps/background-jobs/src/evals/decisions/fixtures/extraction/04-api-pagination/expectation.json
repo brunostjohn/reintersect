@@ -1,0 +1,28 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["raw", "final-row id", "authorized"],
+  "requiredEvidenceIncludes": ["authorized"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-nadia",
+      "statementIncludes": "contract",
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "raw"
+    },
+    {
+      "disposition": ["rejected", "superseded"],
+      "statementIncludes": "envelope",
+      "dispositionReasonIncludes": ["key rotation", "versioning", "already scopes", "authorized"]
+    }
+  ]
+}

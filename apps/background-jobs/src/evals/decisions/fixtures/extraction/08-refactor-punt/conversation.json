@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-refactor-punt",
+  "referenceTime": "2026-08-07T19:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Should we rewrite the feed query now?"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-noor",
+      "displayName": "Noor"
+    },
+    {
+      "memberId": "member-cal",
+      "displayName": "Cal"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "refactor-post",
+      "kind": "post",
+      "authorMemberId": "member-noor",
+      "parentMessageId": null,
+      "createdAt": "2026-08-07T18:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The feed query is ugly, but p90 is still 980ms at our largest workspace. Rewriting it will eat most of a week."
+        }
+      ]
+    },
+    {
+      "messageId": "refactor-decision",
+      "kind": "reply",
+      "authorMemberId": "member-cal",
+      "parentMessageId": "refactor-post",
+      "createdAt": "2026-08-07T18:09:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Punt it. One second is fine while onboarding is on fire. Revisit the rewrite when p90 reaches two seconds for a week, or when one workspace crosses 100,000 posts."
+        }
+      ]
+    }
+  ]
+}

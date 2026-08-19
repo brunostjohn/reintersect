@@ -1,0 +1,28 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["precompute", ["tax", "quote"]],
+  "requiredEvidenceIncludes": [["1.9s", "1.9"], ["tax", "quote"]],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-tomas",
+      "statementIncludes": ["cart update", "cart change", "precompute"],
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": ["400ms"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": ["400ms"],
+  "expectedReviewTriggerCount": 1,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "precompute"
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["response cache", "http cache"],
+      "dispositionReasonIncludes": ["key space", "per-cart", "hit rate"]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "decision": {
+    "statement": "Configure the session cache Redis with a 6gb maxmemory cap and the allkeys-lru eviction policy.",
+    "sourceMessageIds": ["redis-proposal", "redis-ttl-question", "redis-answer", "redis-close"],
+    "contributorMemberIds": ["member-lena", "member-victor", "member-jonas"],
+    "evidenceKeys": ["claim-headroom", "claim-oom-incident", "claim-sessions-recreatable"],
+    "goalKeys": ["goal-stop-session-cache-oom"]
+  },
+  "goals": [
+    {
+      "key": "goal-stop-session-cache-oom",
+      "statement": "Stop the session cache Redis from growing to its memory ceiling and OOM-killing the pod, which took sessions down for four minutes.",
+      "sourceMessageIds": ["redis-post"],
+      "contributorMemberIds": ["member-jonas"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-session-cache",
+      "name": "session cache",
+      "kind": "system",
+      "sourceMessageIds": ["redis-post", "redis-accept"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-oom-incident",
+      "statement": "The session cache Redis hit its memory ceiling twice this week, and the second time it OOM-killed the pod, taking sessions down for four minutes.",
+      "sourceMessageIds": ["redis-post"],
+      "contributorMemberIds": ["member-jonas"]
+    },
+    {
+      "key": "claim-no-eviction-policy",
+      "statement": "No eviction policy is set on the session cache, so it grows until it dies.",
+      "sourceMessageIds": ["redis-post"],
+      "contributorMemberIds": ["member-jonas"]
+    },
+    {
+      "key": "claim-sessions-recreatable",
+      "statement": "Sessions are re-creatable, so evicting cold keys is safe.",
+      "sourceMessageIds": ["redis-proposal"],
+      "contributorMemberIds": ["member-lena"]
+    },
+    {
+      "key": "claim-headroom",
+      "statement": "The node has 8gb of memory, so a 6gb cap leaves headroom for forks.",
+      "sourceMessageIds": ["redis-proposal"],
+      "contributorMemberIds": ["member-lena"]
+    },
+    {
+      "key": "claim-keys-without-ttl",
+      "statement": "About 30% of session cache keys have no TTL from the pre-2024 writer, so volatile-ttl would leave the cache able to fill up again.",
+      "sourceMessageIds": ["redis-answer"],
+      "contributorMemberIds": ["member-lena"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-allkeys-lru",
+      "statement": "Cap the session cache at 6gb maxmemory with the allkeys-lru eviction policy.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["redis-proposal", "redis-answer", "redis-close"],
+      "contributorMemberIds": ["member-lena", "member-jonas"],
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-volatile-ttl",
+      "statement": "Use the volatile-ttl eviction policy since sessions already carry TTLs.",
+      "disposition": "rejected",
+      "sourceMessageIds": ["redis-ttl-question", "redis-answer"],
+      "contributorMemberIds": ["member-victor", "member-lena"],
+      "reasonEvidenceKeys": ["claim-keys-without-ttl"]
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-config-rollout",
+      "statement": "roll out the 6gb maxmemory and allkeys-lru config change to the session cache",
+      "ownerMemberId": "member-lena",
+      "ownershipKind": "requested_and_accepted",
+      "dueText": "tomorrow morning",
+      "ownershipSourceMessageIds": ["redis-close", "redis-accept"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

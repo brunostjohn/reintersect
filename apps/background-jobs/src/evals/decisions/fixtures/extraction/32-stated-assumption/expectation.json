@@ -1,0 +1,42 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["three 32 gb", "three node", "three nodes"], ["search cluster", "search"]],
+  "requiredEvidenceIncludes": [
+    [
+      "assuming",
+      "assumes",
+      "assumption",
+      "betting",
+      "nobody has verified",
+      "not been verified",
+      "unverified"
+    ],
+    ["$4,100"],
+    ["400 ms", "400ms"],
+    ["180 ms", "180ms"],
+    ["340 gb"]
+  ],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-ravi",
+      "statementIncludes": ["cluster", "cut search over"],
+      "dueText": "14th"
+    }
+  ],
+  "forbiddenActionIncludes": ["sales", "verify", "backfill"],
+  "forbiddenOptionIncludes": ["sales"],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": ["november"],
+  "expectedReviewTriggerCount": 1,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["three 32 gb", "three node", "three nodes"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["six 32 gb", "six node", "six nodes"],
+      "dispositionReasonIncludes": ["$4,100", "cost", "more expensive"]
+    }
+  ]
+}
