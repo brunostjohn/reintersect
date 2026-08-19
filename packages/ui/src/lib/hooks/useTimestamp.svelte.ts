@@ -1,11 +1,13 @@
 import momentInstance from "moment";
 import { watch } from "runed";
 import { onDestroy } from "svelte";
+import { formatTimestamp, type TimestampFormat } from "#lib/hooks/timestampFormat.js";
 
 interface UseTimestampOptions {
   time: Date;
   live?: boolean;
-  format?: "verbose" | "compact";
+  format?: TimestampFormat;
+  includeTime?: boolean;
 }
 
 export class TimestampStore {
@@ -16,102 +18,19 @@ export class TimestampStore {
       }) as UseTimestampOptions,
   );
 
-  #getCompactDisplayTime = (date: string | Date, currentTime: Date) => {
-    const now = momentInstance(currentTime);
-    const postDate = momentInstance(date);
-    const diffInMinutes = now.diff(postDate, "minutes");
-    const diffInHours = now.diff(postDate, "hours");
-    const diffInDays = now.diff(postDate, "days");
-    const diffInWeeks = now.diff(postDate, "weeks");
-
-    if (diffInMinutes < 1) {
-      return { time: "now", nextUpdate: now.add(1, "minute").startOf("minute") };
-    }
-
-    if (diffInMinutes < 60) {
-      return { time: `${diffInMinutes}m`, nextUpdate: now.add(1, "minute").startOf("minute") };
-    }
-
-    if (diffInHours < 24) {
-      return { time: `${diffInHours}h`, nextUpdate: now.add(1, "hour").startOf("hour") };
-    }
-
-    if (diffInDays < 7) {
-      return { time: `${diffInDays}d`, nextUpdate: now.add(1, "day").startOf("day") };
-    }
-
-    if (diffInWeeks < 5) {
-      return { time: `${diffInWeeks}w`, nextUpdate: now.add(1, "day").startOf("day") };
-    }
-
-    return {
-      time: `${now.diff(postDate, "months")}mo`,
-      nextUpdate: now.add(1, "day").startOf("day"),
-    };
-  };
-
-  #getVerboseDisplayTime = (date: string | Date, currentTime: Date) => {
-    const now = momentInstance(currentTime);
-    const postDate = momentInstance(date);
-    const diffInMinutes = now.diff(postDate, "minutes");
-    const diffInHours = now.diff(postDate, "hours");
-
-    if (diffInMinutes < 1) {
-      return { time: "just now", nextUpdate: now.add(1, "minute").startOf("minute") };
-    }
-
-    if (diffInMinutes === 1) {
-      return { time: "a moment ago", nextUpdate: now.add(1, "minute").startOf("minute") };
-    }
-
-    if (diffInMinutes < 60) {
-      return {
-        time: `${diffInMinutes} minutes ago`,
-        nextUpdate: now.add(1, "minute").startOf("minute"),
-      };
-    }
-
-    if (diffInHours === 1) {
-      return { time: "an hour ago", nextUpdate: now.add(1, "hour").startOf("hour") };
-    }
-
-    if (diffInHours <= 3) {
-      return {
-        time: `${diffInHours} hours ago`,
-        nextUpdate: now.add(1, "hour").startOf("hour"),
-      };
-    }
-
-    if (diffInHours < 48) {
-      if (postDate.isSame(now, "day")) {
-        return {
-          time: postDate.format("h:mmA"),
-          nextUpdate: now.add(1, "day").startOf("day"),
-        };
-      }
-
-      return {
-        time: `yesterday at ${postDate.format("h:mmA")}`,
-        nextUpdate: now.add(1, "day").startOf("day"),
-      };
-    }
-
-    if (postDate.isSame(now, "week")) {
-      return { time: postDate.format("dddd \\at h:mmA"), nextUpdate: undefined };
-    }
-
-    return { time: postDate.format("MMM D, YYYY \\at h:mmA"), nextUpdate: undefined };
-  };
-
   #currentTime: Date = $state(new Date());
 
   #time = $derived(this.#getOptions().time);
-  #format = $derived(this.#getOptions().format ?? "verbose");
+  #format = $derived(this.#getOptions().format ?? "relative");
+  #includeTime = $derived(this.#getOptions().includeTime ?? false);
 
   timestampInfo = $derived(
-    this.#format === "compact"
-      ? this.#getCompactDisplayTime(this.#time, this.#currentTime)
-      : this.#getVerboseDisplayTime(this.#time, this.#currentTime),
+    formatTimestamp({
+      currentTime: this.#currentTime,
+      format: this.#format,
+      includeTime: this.#includeTime,
+      time: this.#time,
+    }),
   );
   time = $derived(this.timestampInfo?.time);
 
@@ -159,9 +78,6 @@ export class TimestampStore {
         }, delay);
       },
     );
-
-    this.#getOptions = options;
-    this.#currentTime = new Date();
 
     onDestroy(() => {
       this.#clearTimeout();

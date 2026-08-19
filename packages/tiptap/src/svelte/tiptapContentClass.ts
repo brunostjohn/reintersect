@@ -24,6 +24,7 @@ export const tiptapContentClass = ({
     "ProseMirror",
     "empty-p-line-breaks",
     contentType === "title" && "titleContent",
+    contentType === "decisions" && "decisionContent",
     compactProse && "compactProse",
     editable && "editable",
     readOnly && "read-only",

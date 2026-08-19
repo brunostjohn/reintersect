@@ -1,14 +1,15 @@
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
   import * as Tooltip from "#lib/components/ui/tooltip/index.js";
-  import { useTimestamp } from "#lib/hooks/index.js";
+  import { type TimestampFormat, useTimestamp } from "#lib/hooks/index.js";
   import { cn } from "#lib/utils.js";
 
   interface Props extends HTMLAttributes<HTMLParagraphElement> {
     time: Date | string | number;
     size?: "sm" | "xs";
     live?: boolean;
-    format?: "verbose" | "compact";
+    format?: TimestampFormat;
+    includeTime?: boolean;
     tooltipPrefix?: string;
   }
 
@@ -17,13 +18,14 @@
     size = "sm",
     live = true,
     format,
+    includeTime = false,
     tooltipPrefix,
     class: className,
     ...rest
   }: Props = $props();
 
   const dateTime = $derived(time instanceof Date ? time : new Date(time));
-  const timestamp = useTimestamp(() => ({ time: dateTime, live, format }));
+  const timestamp = useTimestamp(() => ({ time: dateTime, live, format, includeTime }));
 
   let tooltipOpen = $state(false);
 

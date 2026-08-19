@@ -21,6 +21,7 @@ import { useSkeleton } from "#lib/hooks/useSkeleton.svelte.js";
 import { useTimeout } from "#lib/hooks/useTimeout.svelte.js";
 import { useTimestamp } from "#lib/hooks/useTimestamp.svelte.js";
 
+export type { TimestampFormat } from "#lib/hooks/timestampFormat.js";
 export type { UseBlurhashOptions } from "#lib/hooks/useBlurhash.svelte.js";
 export type { UseFnWithDelayedExecutionOptions } from "#lib/hooks/useFnWithDelayedExecution.svelte.js";
 export type { UseIntervalOptions } from "#lib/hooks/useInterval.svelte.js";

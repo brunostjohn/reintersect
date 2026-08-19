@@ -36,6 +36,7 @@ const BLOCK_ELEMENTS = new Set([
   "ARTICLE",
   "ASIDE",
   "BLOCKQUOTE",
+  "DETAILS",
   "DIV",
   "H1",
   "H2",
@@ -48,6 +49,7 @@ const BLOCK_ELEMENTS = new Set([
   "P",
   "PRE",
   "SECTION",
+  "SUMMARY",
   "UL",
 ]);
 

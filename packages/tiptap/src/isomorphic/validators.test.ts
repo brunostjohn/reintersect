@@ -1,30 +1,22 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Either, Schema } from "effect";
+import {
+  detailsNode,
+  documentNode,
+  paragraphNode,
+  textNode,
+  textParagraphNode,
+} from "#isomorphic/contentBuilders.ts";
 import { TiptapContentTypeSchema } from "#isomorphic/contentTypes.ts";
 import { TiptapContentSchema, validateTiptapDocument } from "#isomorphic/validators.ts";
 
-const documentWith = (nodes: JSONContent[]): JSONContent => ({
-  type: "doc",
-  content: [{ type: "paragraph", content: [{ type: "text", text: "Intro" }, ...nodes] }],
-});
+const documentWith = (nodes: JSONContent[]): JSONContent =>
+  documentNode([paragraphNode([textNode("Intro"), ...nodes])]);
 
-const detailsDocument: JSONContent = {
-  type: "doc",
-  content: [
-    {
-      type: "details",
-      attrs: { open: false },
-      content: [
-        { type: "detailsSummary", content: [{ type: "text", text: "Context" }] },
-        {
-          type: "detailsContent",
-          content: [{ type: "paragraph", content: [{ type: "text", text: "Details" }] }],
-        },
-      ],
-    },
-  ],
-};
+const detailsDocument = documentNode([
+  detailsNode({ title: "Context", content: [textParagraphNode("Details")] }),
+]);
 
 describe("Tiptap document validation", () => {
   it.effect("accepts a canonical document for every content type", () =>

@@ -167,6 +167,21 @@ describe("buildClipboardPayload", () => {
     expect(payload?.text).toBe("before @Ada\n\nafter");
   });
 
+  it("separates details summaries from their content in canonical text", () => {
+    const { container, editor } = setup();
+    editor.innerHTML =
+      '<p>We alert on replica lag, said <span data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person">Ada</span></p><details><summary>Context</summary><div><p>Rejected rely on customer reports.</p></div></details>';
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "",
+    });
+
+    expect(payload?.text).toContain("Context\nRejected rely on customer reports.");
+    expect(payload?.text).not.toContain("ContextRejected");
+  });
+
   it("removes mention visuals when a drag starts on the avatar", () => {
     const { container, editor } = setup();
     editor.insertAdjacentHTML(

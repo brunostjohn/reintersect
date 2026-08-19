@@ -50,7 +50,7 @@ This package owns Tiptap-specific code. Keep package boundaries explicit so back
   in `src/svelte/staticRenderer/tiptap.css`. Never rely on Tiptap's injected styles — a rule that
   only exists via injection will be missing from static renders.
 - `MaybeStaticContent` picks its renderer family by **content shape**, not row interactivity:
-  `hasInteractiveNode(content)` (mention / image / codeBlock / file) selects the
+  `hasInteractiveNode(content)` (mention / image / codeBlock / file / provenance) selects the
   `InteractiveContent` component tree, everything else renders as cached static HTML. The
   choice is stable for a given document and never flips at runtime.
 - Row interactivity is the second axis: `setRichContentInteractive(() => ready)` /

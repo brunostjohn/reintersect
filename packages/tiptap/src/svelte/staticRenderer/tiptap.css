@@ -261,6 +261,149 @@ img.ProseMirror-separator {
   @apply text-muted-foreground;
 }
 
+.tiptapEditor.decisionContent {
+  --tiptap-paragraph-gap: 0.625rem;
+  --tiptap-list-gap: 0.5rem;
+  text-wrap: pretty;
+}
+
+.tiptapEditor.decisionContent > p:first-child,
+.tiptapEditor.decisionContent > div > p:first-child {
+  @apply text-[15px] leading-[1.65] text-muted-foreground;
+}
+
+.tiptapEditor .tiptap-details {
+  interpolate-size: allow-keywords;
+  margin-top: 0.5rem;
+}
+
+.tiptapEditor .tiptap-details + .tiptap-details {
+  margin-top: 0;
+}
+
+.tiptapEditor .tiptap-details-summary {
+  @apply flex cursor-pointer list-none items-center gap-2 py-3 font-medium text-foreground;
+}
+
+.tiptapEditor .tiptap-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.tiptapEditor .tiptap-details-summary::after {
+  @apply border-b border-r border-muted-foreground;
+  width: 0.4rem;
+  height: 0.4rem;
+  content: "";
+  flex: none;
+  transform: translateY(-0.1rem) rotate(45deg);
+  transition: transform 240ms cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+
+.tiptapEditor .tiptap-details[open] > .tiptap-details-summary::after {
+  transform: translateY(0.1rem) rotate(225deg);
+}
+
+.tiptapEditor .tiptap-details-summary:focus-visible {
+  @apply rounded-sm outline-none ring-1 ring-inset ring-ring/50;
+}
+
+.tiptapEditor .tiptap-details::details-content {
+  block-size: 0;
+  opacity: 0;
+  overflow: clip;
+  transition:
+    block-size 240ms cubic-bezier(0.215, 0.61, 0.355, 1),
+    opacity 240ms cubic-bezier(0.215, 0.61, 0.355, 1),
+    content-visibility 240ms;
+  transition-behavior: allow-discrete;
+}
+
+.tiptapEditor .tiptap-details[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+
+.tiptapEditor .tiptap-details-content {
+  @apply pb-2;
+}
+
+.tiptapEditor .tiptap-details-content > :first-child {
+  margin-top: 0;
+}
+
+.tiptapEditor .tiptap-details-content > :last-child {
+  margin-bottom: 0;
+}
+
+.tiptapEditor .tiptap-details-content > ul {
+  @apply pl-3;
+}
+
+.tiptapEditor.decisionContent > h2.tiptap-heading,
+.tiptapEditor.decisionContent > div > h2.tiptap-heading {
+  @apply mb-0 mt-[26px] font-sans text-[11px] font-semibold uppercase leading-none tracking-[0.09em] text-muted-foreground;
+}
+
+.tiptapEditor.decisionContent > h2.tiptap-heading ~ p,
+.tiptapEditor.decisionContent > div > h2.tiptap-heading ~ p {
+  @apply text-[14.5px] leading-[1.5] text-muted-foreground;
+}
+
+.tiptapEditor.decisionContent > h2.tiptap-heading + p,
+.tiptapEditor.decisionContent > div > h2.tiptap-heading + p {
+  @apply mt-3;
+}
+
+.tiptapEditor.decisionContent > .tiptap-details,
+.tiptapEditor.decisionContent > div > .tiptap-details {
+  margin-top: 26px;
+}
+
+.tiptapEditor.decisionContent > .tiptap-details > .tiptap-details-summary,
+.tiptapEditor.decisionContent > div > .tiptap-details > .tiptap-details-summary {
+  @apply gap-2 py-1.5 text-muted-foreground transition-colors hover:text-foreground;
+}
+
+.tiptapEditor.decisionContent > .tiptap-details > .tiptap-details-summary:focus-visible,
+.tiptapEditor.decisionContent > div > .tiptap-details > .tiptap-details-summary:focus-visible {
+  @apply ring-2 ring-ring ring-offset-2 ring-offset-card;
+}
+
+.tiptapEditor.decisionContent .tiptap-details-summary {
+  @apply font-sans text-[11px] font-semibold uppercase leading-none tracking-[0.09em] text-muted-foreground;
+}
+
+.tiptapEditor.decisionContent .tiptap-details-content {
+  @apply mt-3 pb-0;
+}
+
+.tiptapEditor.decisionContent .tiptap-details-content > h3.tiptap-heading {
+  @apply mb-0 text-[13.5px] font-semibold leading-none tracking-[-0.01em] text-foreground/90;
+}
+
+.tiptapEditor.decisionContent .tiptap-details-content > h3.tiptap-heading:not(:first-child) {
+  @apply mt-4;
+}
+
+.tiptapEditor.decisionContent .tiptap-details-content > h3.tiptap-heading + p {
+  @apply mt-1 text-[14.5px] leading-[1.6] text-muted-foreground;
+}
+
+.tiptapEditor.decisionContent .tiptap-details-content > ul {
+  @apply text-[14.5px] leading-[1.6] text-muted-foreground;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tiptapEditor .tiptap-details-summary::after,
+  .tiptapEditor .tiptap-details::details-content {
+    transition: none;
+  }
+}
+
+.tiptapEditor.decisionContent .tiptap-details-content > h3 + ul strong {
+  @apply inline-flex rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 align-middle text-xs font-medium leading-none text-muted-foreground;
+}
+
 .tiptapEditor pre {
   @apply my-4 overflow-x-auto rounded-lg border border-card-foreground/15 bg-muted/70 p-4 text-sm leading-[1.6];
 }
