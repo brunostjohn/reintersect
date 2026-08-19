@@ -70,7 +70,7 @@ const liveKey = () => pageKey("page", { dir: "backward", limit: PAGE_SIZE, start
 
 const forwardLiveKey = () => pageKey("page", { dir: "forward", limit: PAGE_SIZE, start: null });
 
-const mountPagers = (listDir: ListDir = "backward") => {
+const mountPagers = (listDir: ListDir = "backward", initialAnchor?: "start" | "end") => {
   const scroller = createScroller();
   const state = $state({
     distanceToStart: null as number | null,
@@ -104,7 +104,7 @@ const mountPagers = (listDir: ListDir = "backward") => {
         options: { ttl: "1m" },
       }),
       listDir: () => listDir,
-      initialAnchor: () => undefined,
+      initialAnchor: () => initialAnchor,
       pageSize: () => PAGE_SIZE,
       getScrollElement: () => scroller.element,
       distanceToEdgePx: (edge) => (edge === "start" ? state.distanceToStart : state.distanceToEnd),
@@ -350,6 +350,29 @@ describe("live pager", () => {
     expect(refetchedQueryKeys()).toContain(liveKey());
     expect(mounted.run.length).toBe(PAGE_SIZE);
     expect(mounted.pagers.error).toBeUndefined();
+    mounted.dispose();
+  });
+
+  test("routes an end-anchored live shrink through the tail mutate", async () => {
+    const source = sourceOf(15);
+    serveFrom(source);
+    const mounted = mountPagers("forward", "end");
+    await settle();
+
+    expect(mounted.run.length).toBe(15);
+    expect(mounted.run.provenEnd).toBe(true);
+    expect(mounted.tailApplies).toHaveLength(0);
+
+    source.rows.splice(14, 1);
+    zeroQueryMock.complete(
+      liveKey(),
+      source.page({ dir: "backward", limit: PAGE_SIZE, start: null }),
+    );
+    await settle();
+
+    expect(mounted.run.hasKey("r14")).toBe(false);
+    expect(mounted.run.length).toBe(14);
+    expect(mounted.tailApplies).toHaveLength(1);
     mounted.dispose();
   });
 

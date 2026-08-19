@@ -44,6 +44,7 @@
   export const handle = () => controller;
   export const overlayGeometry = () => geometryRef;
   export const overlayHold = (key: string) => overlayProbe?.holdKey(key);
+  export const rowRemeasure = (element: HTMLElement) => overlayProbe?.remeasureElement(element);
 
   const captureGeometry = (geometry: OverlayGeometry) => (_node: HTMLElement) => {
     geometryRef = geometry;

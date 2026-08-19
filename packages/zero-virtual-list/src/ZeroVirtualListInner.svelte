@@ -120,6 +120,7 @@
 
     const key = row.getAttribute("data-vrow-key");
     if (key === null) return;
+    if (String(virtualizer.keyOf(Number(row.dataset.vrowIndex)) ?? "") !== key) return;
 
     virtualizer.forgetSize(key);
     virtualizer.measureElement(row);

@@ -407,6 +407,124 @@ describe("ZeroVirtualList epochs and queries", () => {
   });
 });
 
+describe("ZeroVirtualList park and row-sync liveness", () => {
+  test("park extends and refreshes a permalink bracket while the entry edge is unproven", async () => {
+    const source = sourceOf(100);
+    zeroQueryMock.autoServe = (marker: MockQueryMarker) => {
+      if (marker.dir !== "single") return undefined;
+
+      const { id } = marker.start as { id: string };
+      return source.rows.find((row) => row.id === id) ?? null;
+    };
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(100 * ROW_HEIGHT);
+    const parked: unknown[] = [];
+    scroller.element.addEventListener("virt:park", (event) => {
+      if (event instanceof CustomEvent) parked.push(event.detail);
+    });
+
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: 100,
+      permalinkID: "r30",
+      listDir: "forward",
+    });
+    await settle();
+
+    const before = rendered.component.handle();
+    expect(before?.loadedRows.map((row) => row.id)).toEqual(["r30"]);
+    expect(before?.provenStart).toBe(false);
+
+    const anchor = source.rows[30] as Row;
+    const parkKey = pageKey("page", {
+      dir: "forward",
+      limit: 10,
+      start: { id: anchor.id, createdAt: anchor.createdAt },
+    });
+    const window = source
+      .page({
+        dir: "forward",
+        limit: 10,
+        start: { id: anchor.id, createdAt: anchor.createdAt },
+      })
+      .slice(0, 5)
+      .map((row) => ({ ...row, kind: "parked" }));
+    zeroQueryMock.complete(parkKey, window);
+    await settle();
+
+    const after = rendered.component.handle();
+    const afterRows = after?.loadedRows ?? [];
+    expect(after?.provenStart).toBe(false);
+    expect(afterRows.map((row) => row.id)).toEqual(["r30", "r31", "r32", "r33", "r34", "r35"]);
+    expect((afterRows[1] as Row).kind).toBe("parked");
+    expect(parked.length).toBeGreaterThan(0);
+  });
+
+  test("removing the composer-held row falls back cleanly", async () => {
+    const source = sourceOf(20);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(20 * ROW_HEIGHT);
+
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: 20,
+      listDir: "forward",
+      overlayEnabled: true,
+      overlayTrackedKey: "r5",
+    });
+    await settle();
+
+    const release = rendered.component.overlayHold("r5");
+    await settle();
+
+    source.rows.splice(5, 1);
+    rendered.component.handle()?.remove(["r5"]);
+    await settle();
+
+    const handle = rendered.component.handle();
+    expect(handle?.loadedRows.some((row) => row.id === "r5")).toBe(false);
+    expect(rendered.component.overlayGeometry()?.topOf("r5")).toBeNull();
+    expect(rendered.container.querySelector('[data-vrow-key="r6"]')).not.toBeNull();
+    release?.();
+  });
+
+  test("skips remeasure while a row's index and key stamps disagree", async () => {
+    const source = sourceOf(20);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(20 * ROW_HEIGHT);
+
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: 20,
+      listDir: "forward",
+      overlayEnabled: true,
+    });
+    await settle();
+
+    const rowThree = rendered.container.querySelector('[data-vrow-key="r3"]') as HTMLElement;
+    fireResize(rowThree, 48);
+    flushSync();
+
+    const rowFour = () => rendered.container.querySelector('[data-vrow-key="r4"]') as HTMLElement;
+    const shiftedTop = rowFour().style.top;
+    expect(shiftedTop).toBe(`${3 * ROW_HEIGHT + 48}px`);
+
+    rowThree.dataset.vrowIndex = "7";
+    rendered.component.rowRemeasure(rowThree);
+    await settle();
+
+    expect(rowFour().style.top).toBe(shiftedTop);
+
+    rowThree.dataset.vrowIndex = "3";
+    rendered.component.rowRemeasure(rowThree);
+    await settle();
+
+    expect(rowFour().style.top).toBe(`${4 * ROW_HEIGHT}px`);
+  });
+});
+
 describe("ZeroVirtualList overlay layer", () => {
   const renderOverlayHarness = async (options?: { rowCount?: number; viewportHeight?: number }) => {
     const rowCount = options?.rowCount ?? 20;

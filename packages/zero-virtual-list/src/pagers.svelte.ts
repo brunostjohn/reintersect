@@ -198,6 +198,11 @@ export class Pagers<TRow, TStartRow> {
       return;
     }
 
+    if (this.#entryEdge === "end" && diff.rows.length < run.length) {
+      this.#options.tailMutate(() => run.swap(diff.rows));
+      return;
+    }
+
     this.#applyReshape(this.#entryEdge, () => run.swap(diff.rows));
   }
 
