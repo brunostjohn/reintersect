@@ -61,6 +61,7 @@
   "dependencies": {
     "@paralleldrive/cuid2": "catalog:",
     "@reintersect/database": "workspace:*",
+    "@reintersect/decisions": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "effect": "catalog:"
   },

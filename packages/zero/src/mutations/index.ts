@@ -6,6 +6,12 @@ import { commentSubscriptionClientMutators } from "#mutations/comment.subscripti
 import { commentWatermarkClientMutators } from "#mutations/comment.watermarks";
 import { commentReactionClientMutators } from "#mutations/commentReaction";
 import {
+  DecideArgsSchema,
+  DecisionAnchorReplyNotFoundError,
+  DecisionPostNotFoundError,
+  decisionClientMutators,
+} from "#mutations/decision";
+import {
   findLockedAccessiblePost,
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
@@ -38,6 +44,7 @@ const __clientMutators = {
   ai: aiClientMutators,
   comment: commentClientMutators,
   commentReaction: commentReactionClientMutators,
+  decision: decisionClientMutators,
   member: memberClientMutators,
   message: messageClientMutators,
   messageReaction: messageReactionClientMutators,
@@ -59,6 +66,10 @@ export {
   aiClientMutators,
   CircleDescriptionSchema,
   commentReactionClientMutators,
+  DecideArgsSchema,
+  DecisionAnchorReplyNotFoundError,
+  DecisionPostNotFoundError,
+  decisionClientMutators,
   findLockedAccessiblePost,
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,

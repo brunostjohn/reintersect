@@ -5787,6 +5787,9 @@ importers:
       '@reintersect/database':
         specifier: workspace:*
         version: link:../database
+      '@reintersect/decisions':
+        specifier: workspace:*
+        version: link:../decisions
       '@reintersect/effect':
         specifier: workspace:*
         version: link:../effect
