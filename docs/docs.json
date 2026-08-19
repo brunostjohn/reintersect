@@ -76,6 +76,7 @@
               "packages/overview",
               "packages/dev-stack",
               "packages/database",
+              "packages/decisions",
               "packages/effect",
               "packages/api-contract",
               "packages/zero",

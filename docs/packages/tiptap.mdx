@@ -27,6 +27,18 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, edi
 | `react-native` | Expo/React Native editor usage. | Svelte/browser DOM assumptions. |
 | `utils` | Legacy/general utility bridge. | Prefer narrower imports for new consumers. |
 
+## JSON content helpers
+
+`@reintersect/tiptap/isomorphic` exports builders for the document shapes shared by fixtures,
+workers, and other non-UI consumers: `documentNode`, `textNode`, `paragraphNode`,
+`textParagraphNode`, `textDocument`, `bulletListNode`, and `detailsNode`. It also exports
+`decisionDocumentBlocks` for reading the summary and context blocks from a rendered decision and
+`provenanceMark` for constructing a validated provenance mark from source attributes.
+
+Use these helpers instead of repeating raw Tiptap object literals outside the package. A package
+that would create a dependency cycle through Tiptap keeps its domain-owned rendering constructors
+local instead.
+
 ## Svelte exports
 
 `@reintersect/tiptap/svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the upload provider contract, and editor/node option types.

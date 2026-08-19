@@ -1,6 +1,6 @@
 ---
 name: bonsai-pruning
-description: Prepare a Reintersect change for a clean PR stack through a conservative multi-agent refinement funnel. Use before stacking or submitting a PR, or when code is overly complex, hard to read, non-idiomatic Effect, built from ad-hoc type checks instead of Effect Schema, or needs boy-scout cleanup, API pruning, semantic code gardening, or parallel bounded fixes without changing intended behavior.
+description: Prepare a Reintersect change for a clean PR stack through a conservative multi-agent refinement funnel. Use before stacking or submitting a PR, or for boy-scout cleanup, canonical Effect or Schema substitutions, unnecessary optional props and callbacks, API pruning, semantic code gardening, or parallel bounded fixes without changing intended behavior.
 ---
 
 # Bonsai Pruning
@@ -57,14 +57,22 @@ searches.
 
 ### 3. Gardening scan
 
+<<<<<<< HEAD
 Spawn exactly one dedicated read-only reviewer for each of the seven roles below.
+=======
+Spawn exactly one dedicated read-only reviewer for each of the six roles below.
+>>>>>>> 8d8f31448 (docs(decisions): document the MVP pipeline)
 Do not merge roles into one generic gardener and do not let the coordinator
 silently substitute its own single-pass review. Use `gpt-5.6-luna` with `xhigh`
 reasoning when the runtime supports model selection. Run independent scopes
 concurrently and queue the remainder when capacity is lower; never omit a role
 because the runtime has fewer slots.
 
+<<<<<<< HEAD
 Collect seven distinct role reports before arbitration. For each touched file,
+=======
+Collect six distinct role reports before arbitration. For each touched file,
+>>>>>>> 8d8f31448 (docs(decisions): document the MVP pipeline)
 each applicable reviewer must return a coverage ledger containing the role's
 fingerprints inspected, retained candidates, and explicit rejections. A final
 aggregate report is not evidence that every role ran.
@@ -90,9 +98,14 @@ Give every reviewer this shared brief:
 > behavior. Do not report architecture, security, concurrency, authorization,
 > compatibility, or product concerns. Inspect every assigned changed production
 > file and its direct boundaries. Review changed functions deeply and scan the
+<<<<<<< HEAD
 > whole touched file for your role's named fingerprints. Report every concrete
 > semantic simplification or evidence-backed readability improvement; small
 > findings are valuable.
+=======
+> whole touched file for your role's named fingerprints. Report every concrete semantic
+> simplification; small findings are valuable.
+>>>>>>> 8d8f31448 (docs(decisions): document the MVP pipeline)
 >
 > Prefer deleting hand-built mechanics in favor of an existing canonical
 > Effect, Effect Schema, TypeScript, Svelte, Zero, or repository primitive.
@@ -108,6 +121,7 @@ Give every reviewer this shared brief:
 > Do not report diagnostics already produced directly by the workspace's
 > formatter, linter, TypeScript, whitespace checker, or Knip. Do not report
 > syntax-only substitutions or native-method-to-namespace-method spelling
+<<<<<<< HEAD
 > changes. Do not introduce a new helper unless it is an existing canonical
 > owner or a cohesive boundary that materially removes cognitive load,
 > branching, state, parameters, or repeated transformations.
@@ -117,6 +131,17 @@ Give every reviewer this shared brief:
 > the exact deletion or replacement, and a one-sentence directness rationale.
 > For API tightening, include a complete caller census. If the proof or exact
 > edit cannot be named, do not report it. End with files and functions inspected.
+=======
+> changes. Do not introduce a new helper unless it is an
+> existing canonical owner or the finding proves net deletion of branching,
+> state, parameters, or repeated transformations.
+>
+> Every finding needs an exact file and line, category, the stronger invariant
+> or canonical primitive, evidence proving it, the exact deletion or
+> replacement, and a one-sentence directness rationale. For API tightening,
+> include a complete caller census. If the proof or exact edit cannot be named,
+> do not report it. End with files and functions inspected.
+>>>>>>> 8d8f31448 (docs(decisions): document the MVP pipeline)
 
 A rejection is scoped to the proposed mechanic, not to the syntax containing
 it. For example, rejecting `.some` to `Array.some` as cosmetic does not reject
@@ -221,6 +246,7 @@ brief.
   recursion, predicate set, ordering, and result semantics, even if the Effect
   role correctly rejected changing an individual native method inside it.
 
+<<<<<<< HEAD
 #### 6. Readability and cognitive-load gardener
 
 - Read each changed function in execution order as a maintainer who did not
@@ -250,6 +276,9 @@ brief.
   direct.
 
 #### 7. Surface and ownership gardener
+=======
+#### 6. Surface and ownership gardener
+>>>>>>> 8d8f31448 (docs(decisions): document the MVP pipeline)
 
 - Find needless exports, pass-through props, misplaced helpers, duplicate
   package ownership, and private implementation details exposed through APIs.
@@ -306,11 +335,14 @@ Retain a candidate only when the report shows:
 4. the exact branches, wiring, or duplicated machinery removed;
 5. why behavior, ordering, errors, and public meaning remain unchanged.
 
+<<<<<<< HEAD
 For a readability candidate that does not delete machinery, replace items 1 and
 4 with the exact comprehension burden and the structural rewrite that reduces
 the concepts, modes, branches, or responsibilities held in mind at once. Do not
 accept line count, personal taste, or unfamiliarity as evidence.
 
+=======
+>>>>>>> 8d8f31448 (docs(decisions): document the MVP pipeline)
 Prefer canonical substitution and net deletion over line-count reduction.
 Equality of expressions is not equality of concepts.
 
@@ -318,7 +350,11 @@ Before retaining any Effect primitive candidate, write the deleted mechanic in
 plain language. Before retaining any surface candidate, write why reference
 inventory alone cannot prove it. If either sentence is empty, reject it.
 
+<<<<<<< HEAD
 Before completion, verify that all seven role reports and their touched-file
+=======
+Before completion, verify that all six role reports and their touched-file
+>>>>>>> 8d8f31448 (docs(decisions): document the MVP pipeline)
 coverage ledgers were received. If a role is absent or a touched file has no
 candidate and no explicit role-specific rejection, send it back for completion
 instead of silently treating the scan as exhaustive.
@@ -347,9 +383,14 @@ Classify candidates:
   concept and consolidated into its existing owner.
 - **Amber — report, do not apply:** Effect lifecycle or error semantics,
   schema substitutions, optional API tightening, component prop or callback
+<<<<<<< HEAD
   changes, new context, exported API simplification, readability changes that
   reorder operations, extract boundaries, or rename domain concepts, test
   changes, or changes spanning files or packages.
+=======
+  changes, new context, exported API simplification, test changes, or changes
+  spanning files or packages.
+>>>>>>> 8d8f31448 (docs(decisions): document the MVP pipeline)
 - **Red — report, do not apply:** public contracts, authorization, migrations,
   Zero schema, retries, concurrency, compatibility, configuration, generated
   output, or dependency changes.
@@ -367,7 +408,11 @@ surface opportunistically.
 
 ## Parallel implementation
 
+<<<<<<< HEAD
 Spawn one implementation agent for each independent Green packet, up to eight
+=======
+Spawn one implementation agent for each independent Green packet, up to five
+>>>>>>> 8d8f31448 (docs(decisions): document the MVP pipeline)
 total. Use `gpt-5.6-luna` with `xhigh` reasoning when available. If capacity is
 lower, queue remaining independent packets; do not remove their ownership
 constraints.

@@ -83,7 +83,31 @@ Dashboard uses the backend Sentry tunnel to reduce ad blocker interference.
 
 Long-running realtime-activity fibers must not inherit the request span that created them. Each invalidation, broker flush, self-heal, and viewing refresh starts an independent root span, which is exported normally to both Sentry and Axiom and ends with that unit of work. This prevents completed background spans from accumulating beneath a long-lived WebSocket or broker parent.
 
-BullMQ deliveries follow the same lifecycle rule. Each registered job, notification, and retry attempt gets its own trace. Producers omit trace context from queue data, every single and bulk enqueue sets BullMQ's `telemetry.omitContext`, and autorun workers start under the root OpenTelemetry context so acquisition and layer spans cannot become multi-run parents. Job and mutation identifiers provide correlation across that boundary. A scheduled occurrence keeps one Sentry Cron check-in across its retry attempts: failed attempts emit ordinary error telemetry, while the monitor finishes green on eventual success and red only after terminal failure.
+BullMQ deliveries follow the same lifecycle rule. Each registered job, notification, and retry attempt gets its own trace. Producers omit parent context from queue data, every single and bulk enqueue sets BullMQ's `telemetry.omitContext`, and autorun workers start under the root OpenTelemetry context so acquisition and layer spans cannot become multi-run parents. Registered jobs carry only a validated trace ID, span ID, and sampling flag from their enqueue span; the Effect consumer span records that context as an OpenTelemetry span link. Post-commit deferred scheduling preserves a link to the mutator that registered it, so Axiom can traverse worker to enqueue to mutator while each delivery remains an independent trace. Job and mutation identifiers provide searchable correlation across the same boundary. A scheduled occurrence keeps one Sentry Cron check-in across its retry attempts: failed attempts emit ordinary error telemetry, while the monitor finishes green on eventual success and red only after terminal failure.
+
+## Decision pipeline telemetry
+
+Decision gather, extraction, composition, publication, and delivery spans carry
+`decision.run_id`, with `decision.post_id` and `decision.id` added as soon as those records are
+available. Use those stable identifiers to retrieve source data; prompts, quotes, generated prose,
+and document bodies are never attached to telemetry.
+
+Each extraction and composition model-call span records `decision.model.stage`,
+`decision.model.attempt`, model, prompt version, reasoning effort, token counts, and the
+provider-reported `decision.model.cost_usd` when OpenRouter returns it. The enclosing stage span
+records `decision.model.calls` and aggregate `decision.model.total_cost_usd`, including a repair
+call. In Axiom, filter the worker dataset to spans containing `decision.model.cost_usd`, then sum
+that numeric attribute by model, stage, attempt, run ID, or trace.
+
+Initial and repair validators have separate `decision.extract.validate.*` and
+`decision.compose.validate.*` spans. Failed validation spans record only a failure count,
+canonical field paths with array indexes replaced by `*`, and categories such as
+`quote_mismatch`, `unknown_reference`, `action_ownership`, or `invariant`. The parent generation
+span records whether repair was attempted and whether it completed or remained invalid. A final
+invalid repair escapes the job and is captured by the shared BullMQ Sentry failure boundary;
+successful repairs stay visible in Axiom without becoming Sentry errors. Pipeline-version
+mismatches terminate the stored run and create an explicit Sentry issue with the run ID and both
+versions.
 
 ## MCP instrumentation
 
