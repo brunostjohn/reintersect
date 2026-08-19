@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import Bell from "@lucide/svelte/icons/bell";
+  import Gavel from "@lucide/svelte/icons/gavel";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import MessageCircleReply from "@lucide/svelte/icons/message-circle-reply";
   import MessageSquare from "@lucide/svelte/icons/message-square";
@@ -9,6 +10,7 @@
     "new-direct-message": MessageSquare,
     "new-post-reply": MessageCircleReply,
     "new-post-subreply": MessageCircleReply,
+    "post-decided": Gavel,
   } as Record<string, typeof Bell>;
 
   export type WorkflowId = keyof typeof workflowIdToIconMap;
