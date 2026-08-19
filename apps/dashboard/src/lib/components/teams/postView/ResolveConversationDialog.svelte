@@ -31,7 +31,7 @@
     const createdAt = Date.now();
     const replyId = createId();
     const content = trimJsonContent(tiptap.getJSON());
-    const { server } = z.mutate(
+    const { client, server } = z.mutate(
       mutators.comment.create({
         content,
         postId,
@@ -42,12 +42,20 @@
         postSubscriberId: createId(),
       }),
     );
-    const authoritative = await server.catch((error) => ({ type: "error" as const, error }));
+    const serverResult = server.catch((error) => ({ type: "error" as const, error }));
+    const optimistic = await client.catch((error) => ({ type: "error" as const, error }));
 
-    if (authoritative.type === "error") {
-      standardErrorHandler("Failed to send the closing reply", authoritative.error);
+    if (optimistic.type === "error") {
+      void serverResult;
+      standardErrorHandler("Failed to send the closing reply", optimistic.error);
       return null;
     }
+
+    void serverResult.then((result) => {
+      if (result.type === "error") {
+        standardErrorHandler("Failed to send the closing reply", result.error);
+      }
+    });
 
     return replyId;
   };

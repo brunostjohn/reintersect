@@ -27,19 +27,20 @@ export const useStartPostDecision = () => {
         anchorReplyId: options.anchorReplyId,
       }),
     );
+    const serverResult = settleMutation(server);
     const optimistic = await settleMutation(client);
 
     if (optimistic.type === "error") {
+      void serverResult;
       standardErrorHandler("Failed to start the decision", optimistic.error);
-      await settleMutation(server);
       return false;
     }
 
-    const authoritative = await settleMutation(server);
-    if (authoritative.type === "error") {
-      standardErrorHandler("Failed to start the decision", authoritative.error);
-      return false;
-    }
+    void serverResult.then((result) => {
+      if (result.type === "error") {
+        standardErrorHandler("Failed to start the decision", result.error);
+      }
+    });
 
     return true;
   };
