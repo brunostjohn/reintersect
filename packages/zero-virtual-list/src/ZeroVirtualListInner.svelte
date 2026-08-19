@@ -23,6 +23,7 @@
   import { Lander } from "./lander";
   import { OVERLAY_PIN_VIEW_MARGIN_PX, provideOverlayPin } from "./overlayPin.svelte";
   import { DEFAULT_PAGE_SIZE, Pagers } from "./pagers.svelte";
+  import { ParkPager } from "./parkPager.svelte";
   import { provideRowRemeasure } from "./rowRemeasure";
   import { provideRowSync, RowSync } from "./rowSync.svelte";
   import { provideRowUpgrades } from "./rowUpgrades.svelte";
@@ -309,6 +310,21 @@
     onScrollCancel: scrollHover.cancel,
     onScrollEnd: scrollHover.reconcile,
     onScrollStart: scrollHover.invalidate,
+  });
+  // svelte-ignore state_referenced_locally
+  new ParkPager<TRow, TStartRow>({
+    run,
+    keyOf: getRowKey,
+    toStartRow,
+    getPageQuery: () => getPageQuery,
+    listDir: () => listDir ?? "backward",
+    entryEdge: pagers.entryEdge,
+    pageSize: () => pageSize ?? DEFAULT_PAGE_SIZE,
+    calm: () => scrollCalm.calm,
+    targetPending: () => target.pending,
+    visibleRange: () => virtualizer.range,
+    getScrollElement,
+    parkMutate: clampedMutate,
   });
   provideRowUpgrades(() => target.veiled || scrollCalm.calm);
   provideRowVisibility(ROW_INTERACTIVE_OVERSCAN, () => getScrollElement());
