@@ -150,6 +150,10 @@ const prismaToDrizzleColumn = (field: DMMF.Field): string | undefined => {
 };
 
 export const generatePgSchema = (options: GeneratorOptions) => {
+  pgImports.clear();
+  drizzleImports.clear();
+  pgImports.add("pgTable");
+
   const { models, enums } = options.dmmf.datamodel;
   const clonedModels = JSON.parse(JSON.stringify(models)) as UnReadonlyDeep<DMMF.Model[]>;
 
@@ -265,10 +269,14 @@ export const generatePgSchema = (options: GeneratorOptions) => {
       indexes.push(pkField);
     }
 
+    if (indexes.length) pgImports.add("type PgTableExtraConfig");
+
     const table = `export const ${schemaTable.name} = pgTable('${tableDbName}', {\n${Object.values(
       columnFields,
     ).join(",\n")}\n}${
-      indexes.length ? `, (${schemaTable.name}) => ({\n${indexes.join(",\n")}\n})` : ""
+      indexes.length
+        ? `, (${schemaTable.name}): PgTableExtraConfig => ({\n${indexes.join(",\n")}\n})`
+        : ""
     });`;
 
     tables.push(table);

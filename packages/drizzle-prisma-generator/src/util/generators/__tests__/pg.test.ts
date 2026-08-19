@@ -1,3 +1,4 @@
+import type { DMMF } from "@prisma/generator-helper";
 import { describe, expect, it } from "vitest";
 import {
   allTypesModel,
@@ -383,6 +384,74 @@ describe("generatePgSchema", () => {
       expect(result).toContain("foreignColumns: [User.id]");
     });
 
+    it("should bound circular foreign key inference at the referenced column", () => {
+      const userWithFavoritePost: DMMF.Model = {
+        ...userModelWithPosts,
+        fields: [
+          ...userModelWithPosts.fields,
+          {
+            name: "favoritePostId",
+            kind: "scalar",
+            isList: false,
+            isRequired: false,
+            isUnique: false,
+            isId: false,
+            isReadOnly: true,
+            hasDefaultValue: false,
+            type: "Int",
+            isGenerated: false,
+            isUpdatedAt: false,
+          },
+          {
+            name: "favoritePost",
+            kind: "object",
+            isList: false,
+            isRequired: false,
+            isUnique: false,
+            isId: false,
+            isReadOnly: false,
+            hasDefaultValue: false,
+            type: "Post",
+            relationName: "FavoritePost",
+            relationFromFields: ["favoritePostId"],
+            relationToFields: ["id"],
+            isGenerated: false,
+            isUpdatedAt: false,
+          },
+        ],
+      };
+      const postWithFavoriteFor: DMMF.Model = {
+        ...postModel,
+        fields: [
+          ...postModel.fields,
+          {
+            name: "favoriteFor",
+            kind: "object",
+            isList: true,
+            isRequired: true,
+            isUnique: false,
+            isId: false,
+            isReadOnly: false,
+            hasDefaultValue: false,
+            type: "User",
+            relationName: "FavoritePost",
+            relationFromFields: [],
+            relationToFields: [],
+            isGenerated: false,
+            isUpdatedAt: false,
+          },
+        ],
+      };
+
+      const result = generatePgSchema(
+        createMockOptions([userWithFavoritePost, postWithFavoriteFor]),
+      );
+
+      expect(result).toContain("(User): PgTableExtraConfig => ({");
+      expect(result).toContain("(Post): PgTableExtraConfig => ({");
+      expect(result).toContain("type PgTableExtraConfig");
+    });
+
     it("should generate defineRelations for models with relations", () => {
       const options = createMockOptions([userModelWithPosts, postModel]);
       const result = generatePgSchema(options);
@@ -530,6 +599,14 @@ describe("generatePgSchema", () => {
         const sorted = [...(imports ?? [])].sort();
         expect(imports).toEqual(sorted);
       }
+    });
+
+    it("should not retain imports between generations", () => {
+      const populatedResult = generatePgSchema(createMockOptions([simpleUserModel]));
+      const emptyResult = generatePgSchema(createMockOptions([]));
+
+      expect(populatedResult).toContain("serial");
+      expect(emptyResult).toBe("import { pgTable } from 'drizzle-orm/pg-core'");
     });
   });
 
