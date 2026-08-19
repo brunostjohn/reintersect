@@ -1,6 +1,5 @@
 import {
   type BrowserOptions,
-  browserProfilingIntegration,
   browserSessionIntegration,
   browserTracingIntegration,
   extraErrorDataIntegration,
@@ -51,7 +50,6 @@ export const sentryOptions: BrowserOptions = {
     replayIntegration(),
     browserSessionIntegration(),
     browserTracingIntegration(),
-    browserProfilingIntegration(),
 
     featureFlagsIntegration(),
     hog.sentryIntegration({
