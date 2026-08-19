@@ -7,6 +7,7 @@ import { Clock, Effect, Option } from "effect";
 import { AddJobError, GetQueueError } from "#exports/errors/index";
 import { encodeJobPayload } from "#jobRegistry";
 import { jobs } from "#jobsList";
+import { currentJobTraceContext } from "#lib/jobs/traceContext";
 
 export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
   "@reintersect/backend/backgroundJobs/BackgroundJobs",
@@ -45,6 +46,7 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
         });
 
         const tx = yield* Effect.serviceOption(TransactionService);
+        const traceContext = yield* currentJobTraceContext;
         const timestamp = yield* Clock.currentTimeMillis;
 
         return yield* Effect.tryPromise({
@@ -56,6 +58,7 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
                 timestamp,
                 id: createId(),
                 jobId,
+                ...(Option.isSome(traceContext) ? { traceContext: traceContext.value } : {}),
                 mutationId: tx._tag === "Some" ? tx.value.mutationID : undefined,
               },
               {

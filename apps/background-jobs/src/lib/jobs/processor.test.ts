@@ -51,7 +51,6 @@ const WORKER_MAKE_SPAN_CONTEXT = {
   traceFlags: OtelApi.TraceFlags.SAMPLED,
   traceId: "11111111111111111111111111111111",
 };
-
 type TestPayloadFields = typeof TEST_PAYLOAD_FIELDS;
 
 class TestJobError extends Schema.TaggedError<TestJobError>()("TestJobError", {
@@ -120,6 +119,41 @@ describe("processQueuedJob", () => {
       }).pipe(Effect.flip);
 
       expect(Equal.equals(actual, expected)).toBe(true);
+    }),
+  );
+
+  it.effect("records a failure only after BullMQ exhausts its attempts", () =>
+    Effect.gen(function* () {
+      const job = queuedJob();
+      job.attemptsMade = 0;
+      job.opts.attempts = 3;
+      const onFinalFailure = vi.fn(() => Effect.void);
+      const failure = new TestJobError({ message: "retry me" });
+
+      yield* processQueuedJob({
+        definitionId: "test-job",
+        job,
+        payloadSchema: TEST_PAYLOAD_SCHEMA,
+        run: () => Effect.fail(failure),
+        onFinalFailure,
+      }).pipe(Effect.exit);
+
+      expect(onFinalFailure).not.toHaveBeenCalled();
+
+      job.attemptsMade = 2;
+      yield* processQueuedJob({
+        definitionId: "test-job",
+        job,
+        payloadSchema: TEST_PAYLOAD_SCHEMA,
+        run: () => Effect.fail(failure),
+        onFinalFailure,
+      }).pipe(Effect.exit);
+
+      expect(onFinalFailure).toHaveBeenCalledOnce();
+      expect(onFinalFailure).toHaveBeenCalledWith(
+        { value: "hello" },
+        expect.objectContaining({ _tag: "Fail" }),
+      );
     }),
   );
 
@@ -312,6 +346,7 @@ describe("createJobProcessor", () => {
 
     const axiomSpans = axiomExporter.getFinishedSpans();
     const sentrySpans = sentryExporter.getFinishedSpans();
+
     const bullmqProcess = axiomSpans.find(
       ({ name }) => name === "process background-jobs#job-{test-job}",
     );

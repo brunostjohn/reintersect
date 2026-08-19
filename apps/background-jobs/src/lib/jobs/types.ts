@@ -1,5 +1,5 @@
 import type { Job, WorkerOptions } from "bullmq";
-import type { Effect, Option, Runtime, Schema } from "effect";
+import type { Cause, Effect, Option, Runtime, Schema } from "effect";
 import type { Notifications } from "#exports/services/notifications";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { SearchSyncScheduler } from "#services/searchSync";
@@ -16,6 +16,10 @@ export interface MakeOptions<
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
     mutationId: Option.Option<number>,
   ) => Effect.Effect<void, Errors, Dependencies>;
+  onFinalFailure?: (
+    payload: Schema.Schema.Type<Schema.Struct<Fields>>,
+    cause: Cause.Cause<Errors>,
+  ) => Effect.Effect<void, unknown, Dependencies>;
 }
 
 export interface WorkerData<Fields extends Schema.Struct.Fields> {
@@ -54,6 +58,7 @@ export interface ProcessQueuedJobOptions<
   readonly job: QueuedJob<Fields>;
   readonly payloadSchema: Schema.Struct<Fields>;
   readonly run: MakeOptions<Id, Fields, Errors, Dependencies>["run"];
+  readonly onFinalFailure?: MakeOptions<Id, Fields, Errors, Dependencies>["onFinalFailure"];
 }
 
 export interface CreateJobProcessorOptions<Fields extends Schema.Struct.Fields, Requirements> {

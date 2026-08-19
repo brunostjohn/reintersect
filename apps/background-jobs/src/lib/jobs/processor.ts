@@ -5,10 +5,15 @@ import type { CreateJobProcessorOptions, ProcessQueuedJobOptions, QueuedJob } fr
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import * as Sentry from "@sentry/node";
 import { UnrecoverableError } from "bullmq";
-import { Cause, Clock, Effect, Option, Runtime, Schema } from "effect";
+import { Cause, Clock, Duration, Effect, Option, Runtime, Schedule, Schema } from "effect";
 import { PersistCronCheckInError } from "#exports/errors/index";
 import { withActiveOtelSpanContext } from "#lib/telemetry/withActiveOtelSpanContext";
 import { withCronCheckIn } from "./cronCheckIn";
+
+const RECORD_TERMINAL_FAILURE_RETRY = Schedule.exponential(Duration.seconds(1)).pipe(
+  Schedule.intersect(Schedule.recurs(4)),
+  Schedule.jitteredWith({ min: 0.8, max: 1.2 }),
+);
 
 const queuedJobId = <Fields extends Schema.Struct.Fields>(job: QueuedJob<Fields>) =>
   job.id ?? job.data.id;
@@ -79,6 +84,7 @@ export const processQueuedJob = Effect.fn("worker.processQueuedJob")(function* <
   job,
   payloadSchema,
   run,
+  onFinalFailure,
 }: ProcessQueuedJobOptions<Id, Fields, Errors, Dependencies>) {
   const jobId = queuedJobId(job);
 
@@ -102,6 +108,21 @@ export const processQueuedJob = Effect.fn("worker.processQueuedJob")(function* <
       yield* run(payload, Option.fromNullable(job.data.mutationId)).pipe(
         Effect.tap(() => Effect.logDebug(`Completed ${definitionId} job`, { jobId })),
         Effect.onError(() => Effect.logError(`Failed to run ${definitionId} job`, { jobId })),
+        Effect.tapErrorCause((cause) =>
+          isTerminalFailure(job, cause) && onFinalFailure
+            ? onFinalFailure(payload, cause).pipe(
+                Effect.retry(RECORD_TERMINAL_FAILURE_RETRY),
+                Effect.tapErrorCause((failureCause) =>
+                  reportQueuedJobFailure(`${definitionId}.onFinalFailure`, job, failureCause),
+                ),
+                logAndIgnoreFailure({
+                  label: `Failed to record terminal ${definitionId} job failure`,
+                  context: { jobId },
+                }),
+                Effect.withSpan(`worker.${definitionId}.onFinalFailure`),
+              )
+            : Effect.void,
+        ),
       );
     }),
     isTerminalFailure: (cause) => isTerminalFailure(job, cause),

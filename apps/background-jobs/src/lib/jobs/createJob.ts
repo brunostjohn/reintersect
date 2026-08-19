@@ -17,10 +17,13 @@ const makeLayer = <
   id,
   payload,
   run,
+  onFinalFailure,
   ...options
 }: MakeJobWorkerOptions<Id, Fields, Errors, Dependencies>) =>
   Layer.scopedDiscard(
-    makeJobWorker({ id, payload, run, ...options }).pipe(Effect.withSpan(`worker.${id}.acquire`)),
+    makeJobWorker({ id, payload, run, onFinalFailure, ...options }).pipe(
+      Effect.withSpan(`worker.${id}.acquire`),
+    ),
   );
 
 const makeClient = Effect.fn("worker.makeClient")(function* <
@@ -30,8 +33,6 @@ const makeClient = Effect.fn("worker.makeClient")(function* <
   Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
 >({
   id,
-  payload,
-  run,
   ...options
 }: MakeOptions<Id, Fields, Errors, Dependencies> &
   Omit<WorkerOptions, "connection" | "telemetry">) {
@@ -58,13 +59,14 @@ export const createJob = <
   id,
   payload,
   run,
+  onFinalFailure,
   ...options
 }: MakeOptions<Id, Fields, Errors, Dependencies> &
   Omit<WorkerOptions, "connection" | "telemetry">) =>
   ({
     id: id as Id,
-    layer: makeLayer({ id: id as Id, payload, run, ...options }),
-    client: makeClient({ id: id as Id, payload, run, ...options }),
+    layer: makeLayer({ id: id as Id, payload, run, onFinalFailure, ...options }),
+    client: makeClient<Fields>({ id, ...options }),
     payload,
     run,
   }) as const;

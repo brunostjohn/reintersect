@@ -15,14 +15,21 @@ export const makeJobWorker = Effect.fn("worker.make")(function* <
   Fields extends Schema.Struct.Fields,
   Errors,
   Dependencies extends LayersProvidedByMainLive | Notifications | SearchSyncScheduler,
->({ id, payload, run, ...options }: MakeJobWorkerOptions<Id, Fields, Errors, Dependencies>) {
+>({
+  id,
+  payload,
+  run,
+  onFinalFailure,
+  ...options
+}: MakeJobWorkerOptions<Id, Fields, Errors, Dependencies>) {
   const redisClient = yield* RedisClientService;
+
   const runtime = yield* Effect.runtime<
     Dependencies | Schema.Schema.Context<Schema.Struct<Fields>>
   >();
 
   const processJob = (job: QueuedJob<Fields>) =>
-    processQueuedJob({ definitionId: id, job, payloadSchema: payload, run });
+    processQueuedJob({ definitionId: id, job, payloadSchema: payload, run, onFinalFailure });
   const processor = createJobProcessor({ definitionId: id, processJob, runtime });
 
   return yield* Effect.acquireRelease(
