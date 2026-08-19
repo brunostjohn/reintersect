@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
   import type { PageProps } from "./$types";
   import Sticker from "@lucide/svelte/icons/sticker";
@@ -9,10 +10,24 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { useNotificationRead, useTitle } from "$lib/hooks";
 
+  type Post = NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
+
   const { data }: PageProps = $props();
+
   const { postId, teamSlug } = $derived(data);
 
   const thisPostQuery = useZeroQuery(() => queries.posts.thisPost({ postId }));
+
+  const heldPost = { postId: "", current: null as Post | null };
+  const post = $derived.by(() => {
+    if (heldPost.postId !== postId) {
+      heldPost.postId = postId;
+      heldPost.current = null;
+    }
+    const current = thisPostQuery.current ?? null;
+    if (current !== null) heldPost.current = current;
+    return heldPost.current;
+  });
 
   useNotificationRead(() => NotificationKeys.post(postId));
 
@@ -36,8 +51,8 @@
   <ChevronLeft class="size-4" />Go back
 </button> -->
 
-{#if thisPostQuery.current}
-  <PostView post={thisPostQuery.current} {teamSlug} />
+{#if thisPostQuery.current && post}
+  <PostView {post} {teamSlug} />
 {:else if thisPostQuery?.details?.type === "complete" && !thisPostQuery.current}
   <div class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-x-hidden">
     <div class="flex h-[400px] flex-col items-center justify-center gap-2">
