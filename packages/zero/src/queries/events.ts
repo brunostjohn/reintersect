@@ -72,6 +72,8 @@ export const eventQueries = {
               .related("reactions", postReactions)
               .related("author", (q) => q.related("user").one())
               .related("subscribers", myPostSub(ctx))
+              .related("currentDecision")
+              .related("latestDecisionRun")
               .related("topCommenters", topCommenters),
           ),
         { limit, dir, start, orderBy: "sortPath" },
@@ -89,6 +91,8 @@ export const eventQueries = {
             .related("reactions", postReactions)
             .related("author", (q) => q.related("user").one())
             .related("subscribers", myPostSub(ctx))
+            .related("currentDecision")
+            .related("latestDecisionRun")
             .related("topCommenters", topCommenters),
         )
         .one(),
@@ -105,6 +109,8 @@ export const eventQueries = {
             .related("reactions", postReactions)
             .related("author", (q) => q.related("user").one())
             .related("subscribers", myPostSub(ctx))
+            .related("currentDecision")
+            .related("latestDecisionRun")
             .related("topCommenters", topCommenters),
         )
         .one(),

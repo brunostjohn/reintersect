@@ -28,6 +28,17 @@ export const postQueries = {
         .related("subscribers", myPostSub(ctx))
         .related("topCommenters", topCommenters)
         .related("team")
+        .related("currentDecision", (q) =>
+          q
+            .related("resolvedBy", (mq) => mq.related("user").one())
+            .related("participants", (pq) =>
+              pq.orderBy("rank", "asc").related("member", (mq) => mq.related("user").one()),
+            )
+            .one(),
+        )
+        .related("latestDecisionRun", (q) =>
+          q.related("requestedByMember", (mq) => mq.related("user").one()).one(),
+        )
         .one(),
   ),
   isSubscribed: defineQuery(
