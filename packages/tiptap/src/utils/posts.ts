@@ -47,26 +47,6 @@ export const slugifyPostTitle = Effect.fn("slugifyPostTitle")(function* (
   });
 });
 
-// Pre-entity-decoding slug derivation kept only so post ids minted by stale clients (bundled
-// desktop builds) still validate. Delete once those clients have rolled out.
-export const slugifyPostTitleLegacy = Effect.fn("slugifyPostTitleLegacy")(function* (
-  title: JSONContent,
-  options?: Exclude<Parameters<typeof slugifyLib>[1], string>,
-) {
-  const text = yield* Effect.try({
-    try: () => removeMarkdown(titleHtml(title).replace(/<[^>]+>/g, "")),
-    catch: (e) =>
-      new ConvertToTextError({ message: "Failed to convert to text", originalError: e }),
-  });
-
-  return yield* slugify(text, {
-    lower: true,
-    strict: true,
-    trim: true,
-    ...(options ?? {}),
-  });
-});
-
 export const assertPostIdValid = Effect.fn("assertPostIdValid")(function* (
   id: string,
   postTitle: string,

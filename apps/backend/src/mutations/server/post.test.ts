@@ -1,7 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
-import { createUlid } from "@reintersect/database/ulid";
-
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   AUSTIN_MEMBER_ID,
@@ -12,6 +10,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
 import { PosthogTest } from "@reintersect/effect/test";
 import { Effect, Exit } from "effect";
 import {
@@ -246,14 +245,13 @@ describe("[zero.server] post.create", () => {
   );
 
   it.effect(
-    "should accept a legacy id from clients built before entity decoding",
+    "should reject a pre-entity-decoding id now that the legacy derivation is gone",
     Effect.fn(
       function* () {
         const result = yield* runMutator(postServerMutators.create, {
           args: {
             createdAt: EVENT_TEST_TIME,
             eventId: createUlid(EVENT_TEST_TIME),
-            // stale clients serialize "Test & Post" as "Test &amp; Post" -> "test-andamp-post" (16 chars)
             id: "test-andamp-post-a1b2c3d4",
             title: ampersandTitleContent,
             content: validParagraphContent,
@@ -266,7 +264,7 @@ describe("[zero.server] post.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(Exit.isSuccess(result)).toBe(true);
+        expect(Exit.isFailure(result)).toBe(true);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -281,7 +279,7 @@ describe("[zero.server] post.create", () => {
           args: {
             createdAt: EVENT_TEST_TIME,
             eventId: createUlid(EVENT_TEST_TIME),
-            // "test-post-oops" is 14 chars: matches neither 13 (decoded) nor 16 (legacy)
+            // "test-post-oops" is 14 chars; the decoded derivation is 13
             id: "test-post-oops-a1b2c3d4",
             title: ampersandTitleContent,
             content: validParagraphContent,

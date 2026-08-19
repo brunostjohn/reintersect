@@ -5,11 +5,7 @@ import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema, TiptapTitleSchema } from "@reintersect/tiptap/isomorphic/validators";
-import {
-  assertPostIdValid,
-  slugifyPostTitle,
-  slugifyPostTitleLegacy,
-} from "@reintersect/tiptap/utils";
+import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
 import { builder } from "@reintersect/zero";
 import { isActiveTeamMemberBySession } from "@reintersect/zero/helpers";
 import { findLockedOwnedPostByTeamSlug, postClientMutators } from "@reintersect/zero/mutations";
@@ -57,15 +53,7 @@ export const postServerMutators = {
 
       const postTitle = yield* slugifyPostTitle(title);
 
-      // Fallback for ids minted by clients built before entity decoding (bundled desktop
-      // builds); remove once those clients have rolled out.
-      yield* assertPostIdValid(id, postTitle).pipe(
-        Effect.orElse(() =>
-          slugifyPostTitleLegacy(title).pipe(
-            Effect.flatMap((legacyPostTitle) => assertPostIdValid(id, legacyPostTitle)),
-          ),
-        ),
-      );
+      yield* assertPostIdValid(id, postTitle);
 
       const { createdAt, eventId } = yield* clampEventArgs({
         eventId: rawEventId,
