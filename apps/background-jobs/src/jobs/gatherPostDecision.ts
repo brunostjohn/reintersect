@@ -1,0 +1,151 @@
+import { PrismaService } from "@reintersect/database";
+import { DECISION_GATHER_VERSION } from "@reintersect/decisions";
+import { Clock, Effect, Option, Schema } from "effect";
+import { gatherDecisionConversation } from "#decisions/gather";
+import {
+  advanceCurrentDecisionRun,
+  failDecisionRun,
+  isCurrentDecisionCheckpoint,
+  loadActiveDecisionRun,
+} from "#decisions/runState";
+import { createJob } from "#lib/jobs/index";
+import { DecisionPipelineScheduler } from "#services/decisionPipeline";
+
+interface DecisionGatheringRun {
+  id: string;
+  postId: string;
+  requestedByMemberId: string | null;
+  privateData: {
+    anchorReplyId: string | null;
+    conversation: unknown;
+    gatherVersion: string | null;
+  };
+}
+
+const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(function* (
+  run: DecisionGatheringRun,
+) {
+  const db = yield* PrismaService;
+
+  yield* Effect.annotateCurrentSpan({
+    "decision.post_id": run.postId,
+    "decision.run_id": run.id,
+  });
+
+  if (
+    isCurrentDecisionCheckpoint({
+      checkpoint: run.privateData?.conversation,
+      currentVersion: DECISION_GATHER_VERSION,
+      storedVersion: run.privateData.gatherVersion,
+    })
+  ) {
+    yield* Effect.annotateCurrentSpan({ "decision.checkpoint.reused": true });
+
+    return yield* advanceCurrentDecisionRun(run.id, {
+      status: "extracting",
+    });
+  }
+
+  yield* Effect.annotateCurrentSpan({ "decision.checkpoint.reused": false });
+
+  const started = yield* advanceCurrentDecisionRun(run.id, {
+    status: "gathering",
+    failureReason: null,
+    completedAt: null,
+  });
+
+  if (!started) return false;
+
+  const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+    where: { id: run.postId },
+    include: { author: { include: { user: true } }, team: true },
+  });
+  const comments = yield* db.teamMessageBoardPostComment.findMany({
+    where: { postId: run.postId },
+    include: { author: { include: { user: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const anchorReplyId = Option.fromNullable(run.privateData.anchorReplyId).pipe(
+    Option.filter((anchorId) => comments.some((comment) => comment.id === anchorId)),
+  );
+  const now = yield* Clock.currentTimeMillis;
+  const conversation = yield* gatherDecisionConversation({
+    post,
+    comments,
+    anchorReplyId,
+    requestedByMemberId: Option.fromNullable(run.requestedByMemberId),
+    referenceTime: new Date(now).toISOString(),
+    timezone: "UTC",
+  }).pipe(
+    Effect.annotateSpans({
+      "decision.post_id": run.postId,
+      "decision.run_id": run.id,
+    }),
+  );
+
+  yield* Effect.annotateCurrentSpan({
+    "decision.conversation.member_count": conversation.members.length,
+    "decision.conversation.message_count": conversation.messages.length,
+  });
+
+  yield* db.teamMessageBoardPostDecisionRunPrivate.update({
+    where: { runId: run.id },
+    data: {
+      conversation,
+      gatherVersion: DECISION_GATHER_VERSION,
+      extraction: null,
+      extractionModel: null,
+      extractionPromptVersion: null,
+      composition: null,
+      compositionModel: null,
+      compositionPromptVersion: null,
+      failureCode: null,
+    },
+  });
+
+  return yield* advanceCurrentDecisionRun(run.id, {
+    status: "extracting",
+    failureReason: null,
+    completedAt: null,
+  });
+});
+
+export const GatherPostDecision = createJob({
+  id: "gather-post-decision",
+  payload: Schema.Struct({ decisionRunId: Schema.String }),
+  run: Effect.fn("GatherPostDecisionJob.run")(function* ({ decisionRunId }) {
+    const scheduler = yield* DecisionPipelineScheduler;
+
+    yield* Effect.annotateCurrentSpan({
+      "decision.run_id": decisionRunId,
+      "decision.stage": "gather",
+    });
+
+    const runOption = yield* loadActiveDecisionRun(decisionRunId);
+
+    if (Option.isNone(runOption)) return;
+
+    const run = runOption.value;
+    yield* Effect.annotateCurrentSpan({ "decision.post_id": run.postId });
+
+    const gathered = yield* loadOrGatherConversation(run).pipe(
+      Effect.catchTag("DecisionConversationTooLargeError", () =>
+        failDecisionRun({
+          decisionRunId,
+          failureCode: "conversation-too-large",
+          failureReason: "This conversation is too long to turn into a reliable decision yet.",
+        }).pipe(Effect.as(false)),
+      ),
+    );
+
+    if (!gathered) return;
+
+    yield* scheduler.scheduleExtraction(run.id);
+  }),
+  onFinalFailure: ({ decisionRunId }: { decisionRunId: string }) =>
+    failDecisionRun({
+      decisionRunId,
+      failureCode: "gathering-failed",
+      failureReason: "We couldn't read the full conversation. Try again in a moment.",
+    }),
+});
