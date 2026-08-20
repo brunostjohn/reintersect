@@ -18,6 +18,13 @@ interface SourceRequest {
 export const BASE_MS = 1_000_000;
 export const STEP_MS = 1000;
 
+export const neighbourMark = (value: Row | null | undefined) => {
+  if (value === undefined) return "edge";
+  if (value === null) return "unknown";
+
+  return "row";
+};
+
 export const rowAt = (index: number): Row => ({
   id: `r${index}`,
   createdAt: BASE_MS + index * STEP_MS,

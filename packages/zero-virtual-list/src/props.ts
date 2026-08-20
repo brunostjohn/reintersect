@@ -15,6 +15,8 @@ export type PageDir = "forward" | "backward";
 
 export type InitialAnchor = "start" | "end";
 
+export type FollowMotion = "instant" | "damped";
+
 export interface QueryOptions {
   enabled?: boolean | undefined;
   ttl?: TTL | undefined;
@@ -64,6 +66,7 @@ export interface RowRefreshOptions {
 
 export interface ZeroVirtualListController<TRow> {
   scrollToIndex(index: number, options?: ScrollToIndexOptions): void;
+  scrollToEnd(): void;
   remove(keys: readonly RowKey[]): void;
   refresh(key: RowKey, options?: RowRefreshOptions): void;
   readonly loadedRows: readonly TRow[];
@@ -95,6 +98,7 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   permalinkID?: string | null;
   historyKey?: string;
   initialAnchor?: InitialAnchor;
+  followMotion?: FollowMotion;
 
   controller?: ZeroVirtualListController<TRow>;
   class?: string;

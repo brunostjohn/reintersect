@@ -1,6 +1,7 @@
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, test } from "vitest";
 import { createScroller, installResizeObserver } from "#__test__/listHarness.svelte";
+import { CompositeRows } from "./composite.svelte";
 import { EffectiveViewport } from "./effectiveViewport.svelte";
 import { RowRun } from "./run.svelte";
 import { createOptionsThunk, DEFAULT_OVERSCAN } from "./virtualizerOptions.svelte";
@@ -18,7 +19,7 @@ beforeEach(() => {
 
 const mount = (initialAnchor?: "start" | "end", overscan: () => number | undefined = () => 3) => {
   const scroller = createScroller();
-  const state = $state({ pinnedIndex: null as number | null });
+  const state = $state({ pinnedIndex: null as number | null, tail: [] as readonly Row[] });
   const holder: {
     run: RowRun<Row> | null;
     thunk: ReturnType<typeof createOptionsThunk> | null;
@@ -31,8 +32,7 @@ const mount = (initialAnchor?: "start" | "end", overscan: () => number | undefin
     });
     holder.run = run;
     holder.thunk = createOptionsThunk<Row>({
-      run,
-      keyOf: (r) => r.id,
+      rows: new CompositeRows<Row>({ run, keyOf: (r) => r.id, tailRows: () => state.tail }),
       viewport,
       getScrollElement: () => scroller.element,
       itemSize: 40,
@@ -108,6 +108,52 @@ describe("createOptionsThunk", () => {
     dispose();
   });
 
+  test("counts tail rows and keys them after the run", () => {
+    const { run, state, thunk, dispose } = mount();
+    run.seed([row("a")], "start");
+    state.tail = [row("t")];
+    flushSync();
+    const options = thunk();
+
+    expect(options?.count).toBe(2);
+    expect(options?.getItemKey?.(1)).toBe("t");
+    dispose();
+  });
+
+  test("holds getItemKey identity across tail content changes and busts it on tail key changes", () => {
+    const { run, state, thunk, dispose } = mount();
+    run.seed([row("a")], "start");
+    state.tail = [row("t")];
+    flushSync();
+    const streaming = thunk()?.getItemKey;
+
+    state.tail = [row("t")];
+    flushSync();
+
+    expect(thunk()?.getItemKey).toBe(streaming);
+    expect(thunk()?.count).toBe(2);
+
+    state.tail = [row("u")];
+    flushSync();
+
+    expect(thunk()?.getItemKey).not.toBe(streaming);
+    expect(thunk()?.getItemKey?.(1)).toBe("u");
+    dispose();
+  });
+
+  test("renders a tail-only list before the run has any rows", () => {
+    const { state, thunk, dispose } = mount("end");
+
+    expect(thunk()).toBeNull();
+
+    state.tail = [row("t")];
+    flushSync();
+
+    expect(thunk()?.count).toBe(1);
+    expect(thunk()?.getItemKey?.(0)).toBe("t");
+    dispose();
+  });
+
   test("injects a pinned index into the extracted range only while one is held", () => {
     const { run, state, thunk, dispose } = mount();
     run.seed(
@@ -175,7 +221,7 @@ describe("createOptionsThunk", () => {
     proven.dispose();
   });
 
-  test("emits end anchoring options only for end-anchored lists", () => {
+  test("emits an initial offset only for end-anchored lists and never core end anchoring", () => {
     const plain = mount();
     plain.run.seed([row("a")], "start");
     flushSync();
@@ -192,9 +238,9 @@ describe("createOptionsThunk", () => {
     flushSync();
     const options = ended.thunk();
 
-    expect(options?.anchorTo).toBe("end");
-    expect(options?.followOnAppend).toBe(true);
-    expect(options?.scrollEndThreshold).toBe(80);
+    expect(options?.anchorTo).toBeUndefined();
+    expect(options?.followOnAppend).toBeUndefined();
+    expect(options?.scrollEndThreshold).toBeUndefined();
     const initialOffset = options?.initialOffset;
     expect(typeof initialOffset).toBe("function");
     if (typeof initialOffset === "function") {

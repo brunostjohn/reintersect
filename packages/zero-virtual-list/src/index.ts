@@ -16,9 +16,11 @@ export type {
   ZeroVirtualListController,
   ZeroVirtualListProps,
 } from "./props";
+export type { ZeroVirtualListTailedProps } from "./tailedProps";
 export type { RowKey } from "./types";
 export { canonicalJson } from "./canonicalJson";
 export { ComposerAnchor, provideComposerAnchor, useComposerAnchor } from "./composerAnchor.svelte";
+export { CompositeRows, type CompositeRowsOptions } from "./composite.svelte";
 export { ContentStable, useContentStable } from "./contentStable.svelte";
 export { default as DelayedShow } from "./DelayedShow.svelte";
 export {
@@ -49,3 +51,4 @@ export {
 export { ScrollCalm } from "./scrollCalm.svelte";
 export { provideScrollHover, ScrollHoverState, useScrollHover } from "./scrollHover.svelte";
 export { default as ZeroVirtualList } from "./ZeroVirtualList.svelte";
+export { default as ZeroVirtualListTailed } from "./ZeroVirtualListTailed.svelte";

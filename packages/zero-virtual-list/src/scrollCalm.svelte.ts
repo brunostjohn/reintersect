@@ -1,3 +1,4 @@
+import type { ScrollWriteLedger } from "@reintersect/virtual-svelte";
 import { on } from "svelte/events";
 
 const CALM_VELOCITY_PX_PER_MS = 1.5;
@@ -6,6 +7,7 @@ const MAX_VELOCITY_WINDOW_MS = 100;
 
 interface ScrollCalmOptions {
   getElement: () => HTMLElement | null;
+  ledger?: () => ScrollWriteLedger;
   onScrollCancel?: () => void;
   onScrollEnd?: () => void;
   onScrollStart?: () => void;
@@ -14,7 +16,13 @@ interface ScrollCalmOptions {
 export class ScrollCalm {
   #calm = $state(true);
 
-  constructor({ getElement, onScrollCancel, onScrollEnd, onScrollStart }: ScrollCalmOptions) {
+  constructor({
+    getElement,
+    ledger,
+    onScrollCancel,
+    onScrollEnd,
+    onScrollStart,
+  }: ScrollCalmOptions) {
     $effect(() => {
       const element = getElement();
       if (!element) return;
@@ -68,8 +76,15 @@ export class ScrollCalm {
       const scrollTarget =
         element.ownerDocument.scrollingElement === element ? element.ownerDocument : element;
       const off = on(scrollTarget, "scroll", onScroll, { passive: true });
+      const offLedger = ledger?.().subscribe((kind, offset) => {
+        if (kind !== "programmatic") return;
+
+        pending.lastTop = offset;
+        pending.lastTime = performance.now();
+      });
       return () => {
         off();
+        offLedger?.();
         view.clearTimeout(pending.timeout);
         view.cancelAnimationFrame(pending.frame);
         if (pending.scrolling) {

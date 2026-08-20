@@ -1,11 +1,7 @@
 <script lang="ts" generics="TRow, TStartRow">
   import type { Attachment } from "svelte/attachments";
-  import type {
-    OverlayGeometry,
-    RowRefreshOptions,
-    ScrollToIndexOptions,
-    ZeroVirtualListProps,
-  } from "./props";
+  import type { OverlayGeometry, RowRefreshOptions, ScrollToIndexOptions } from "./props";
+  import type { ZeroVirtualListInnerProps } from "./tailedProps";
   import type { RowKey } from "./types";
   import {
     measureRow,
@@ -16,9 +12,11 @@
   import { flushSync, untrack } from "svelte";
   import { canonicalJson } from "./canonicalJson";
   import { ComposerAnchor, provideComposerAnchor } from "./composerAnchor.svelte";
+  import { CompositeRows } from "./composite.svelte";
   import DelayedShow from "./DelayedShow.svelte";
   import { EdgeGeometry } from "./edgeGeometry.svelte";
   import { EffectiveViewport } from "./effectiveViewport.svelte";
+  import { EndFollow } from "./endFollow.svelte";
   import { type AnchorCapture, HistoryAnchor } from "./history.svelte";
   import { Lander } from "./lander";
   import { OVERLAY_PIN_VIEW_MARGIN_PX, provideOverlayPin } from "./overlayPin.svelte";
@@ -38,7 +36,6 @@
   const LIST_SKELETON_DELAY_MS = 200;
   const VEIL_SKELETON_DELAY_MS = 120;
   const EDGE_INDICATOR_DELAY_MS = 150;
-  const LANDING_SETTLE_MS = 500;
 
   let {
     getScrollElement,
@@ -55,6 +52,9 @@
     permalinkID,
     historyKey,
     initialAnchor,
+    followMotion,
+    tailRows,
+    endInset,
     controller = $bindable(),
     class: className,
     children,
@@ -65,22 +65,39 @@
     error,
     overlay,
     ..._reserved
-  }: ZeroVirtualListProps<TRow, TStartRow> = $props();
+  }: ZeroVirtualListInnerProps<TRow, TStartRow> = $props();
 
   let listElement = $state<HTMLElement | null>(null);
 
   const contextHash = $derived(JSON.stringify(canonicalJson(listContextParams ?? null)));
+  const NO_TAIL: readonly TRow[] = [];
 
   // svelte-ignore state_referenced_locally
   const run = new RowRun<TRow>({ keyOf: getRowKey });
+  // svelte-ignore state_referenced_locally
+  const composite = new CompositeRows<TRow>({
+    run,
+    keyOf: getRowKey,
+    tailRows: () => tailRows ?? NO_TAIL,
+  });
   // svelte-ignore state_referenced_locally
   const viewport = new EffectiveViewport({
     getScrollElement,
     getListElement: () => listElement,
   });
+  $effect(() => viewport.registerOcclusion({ edge: "bottom", height: endInset ?? 0 }));
+  // svelte-ignore state_referenced_locally
+  new EndFollow({
+    getScrollElement,
+    getListElement: () => listElement,
+    ledger: () => virtualizer.ledger,
+    enabled: () => initialAnchor === "end" && !target.veiled,
+    engageAway: () => target.targetKey !== null,
+    motion: () => followMotion ?? "instant",
+  });
   const composerAnchor = provideComposerAnchor(new ComposerAnchor());
   const anchorIndex = $derived(
-    composerAnchor.heldKey === null ? null : (run.indexOfKey(composerAnchor.heldKey) ?? null),
+    composerAnchor.heldKey === null ? null : (composite.indexOfKey(composerAnchor.heldKey) ?? null),
   );
   // svelte-ignore state_referenced_locally
   const geometry: EdgeGeometry<TRow> = new EdgeGeometry({
@@ -95,15 +112,17 @@
   // svelte-ignore state_referenced_locally
   const virtualizer = new RunesVirtualizer<HTMLElement, HTMLElement>(
     createOptionsThunk<TRow>({
-      run,
-      keyOf: getRowKey,
+      rows: composite,
       viewport,
       getScrollElement,
       itemSize,
       overscan: () => overscan,
       initialAnchor,
       pinnedIndex: () => anchorIndex,
-      edgeInsets: () => ({ top: geometry.topInset, bottom: geometry.bottomInset }),
+      edgeInsets: () => ({
+        top: geometry.topInset,
+        bottom: geometry.bottomInset + (endInset ?? 0),
+      }),
     }),
   );
   // svelte-ignore state_referenced_locally
@@ -280,12 +299,24 @@
     bracketOriginKey: () => target.bracketOriginKey,
   });
 
+  const scrollToEnd = () => {
+    const scroller = getScrollElement();
+    if (scroller === null) return;
+
+    recordedScrollTo({
+      ledger: virtualizer.ledger,
+      element: scroller,
+      target: Math.max(0, scroller.scrollHeight - scroller.clientHeight),
+    });
+  };
+
   controller = {
     scrollToIndex: (index: number, options?: ScrollToIndexOptions) =>
       virtualizer.scrollToIndex(
         index,
         options?.align === undefined ? {} : { align: options.align },
       ),
+    scrollToEnd,
     remove: (keys: readonly RowKey[]) => rowSync.remove(keys),
     refresh: (key: RowKey, options?: RowRefreshOptions) => rowSync.refresh(key, options),
     get loadedRows() {
@@ -295,7 +326,7 @@
       return pagers.complete;
     },
     get total() {
-      return run.length;
+      return composite.length;
     },
     get provenStart() {
       return run.provenStart;
@@ -308,6 +339,7 @@
   const scrollHover = provideScrollHover(() => getScrollElement());
   const scrollCalm = new ScrollCalm({
     getElement: () => getScrollElement(),
+    ledger: () => virtualizer.ledger,
     onScrollCancel: scrollHover.cancel,
     onScrollEnd: scrollHover.reconcile,
     onScrollStart: scrollHover.invalidate,
@@ -332,6 +364,7 @@
 
   $effect(() => {
     void run.rows;
+    void composite.tailSignature;
     scrollHover.refresh();
   });
 
@@ -356,61 +389,6 @@
     };
   });
 
-  // svelte-ignore state_referenced_locally
-  if (initialAnchor === "end") {
-    const landing = { done: false, settleTimer: null as ReturnType<typeof setTimeout> | null };
-    const finishLanding = () => {
-      landing.done = true;
-      if (landing.settleTimer !== null) clearTimeout(landing.settleTimer);
-      landing.settleTimer = null;
-    };
-    const repinToEnd = () => {
-      if (landing.done || target.pending || permalinkID != null) return;
-      if (virtualizer.totalSize === 0) return;
-
-      const scroller = getScrollElement();
-      if (scroller === null) return;
-
-      const distance = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-      if (distance > 0.5) {
-        if (landing.settleTimer !== null) clearTimeout(landing.settleTimer);
-        landing.settleTimer = null;
-        recordedScrollTo({
-          ledger: virtualizer.ledger,
-          element: scroller,
-          target: scroller.scrollHeight - scroller.clientHeight,
-        });
-        return;
-      }
-
-      landing.settleTimer ??= setTimeout(finishLanding, LANDING_SETTLE_MS);
-    };
-    $effect(() => {
-      const scroller = getScrollElement();
-      if (landing.done || scroller === null) return;
-
-      const gestures = ["wheel", "touchstart", "pointerdown"] as const;
-      for (const gesture of gestures) {
-        scroller.addEventListener(gesture, finishLanding, { passive: true });
-      }
-      return () => {
-        for (const gesture of gestures) scroller.removeEventListener(gesture, finishLanding);
-      };
-    });
-    $effect(() => {
-      if (landing.done) return;
-
-      return virtualizer.ledger.subscribe(() => queueMicrotask(repinToEnd));
-    });
-    $effect(() => {
-      void virtualizer.totalSize;
-      repinToEnd();
-    });
-    $effect(() => () => {
-      if (landing.settleTimer !== null) clearTimeout(landing.settleTimer);
-    });
-  }
-
   $effect(() => {
     const scroller = getScrollElement();
     if (scroller === null) return;
@@ -427,13 +405,15 @@
     const cached = attachments.get(key);
     if (cached !== undefined) return cached;
 
-    const attachment = measureRow(virtualizer, () => run.indexOfKey(key) ?? -1);
+    const attachment = measureRow(virtualizer, () => composite.indexOfKey(key) ?? -1);
     attachments.set(key, attachment);
     return attachment;
   };
   $effect(() => {
+    void composite.tailSignature;
     const present = new Set(run.rows.map(getRowKey));
     untrack(() => {
+      for (const row of composite.tail) present.add(getRowKey(row));
       for (const key of [...attachments.keys()]) {
         if (!present.has(key)) attachments.delete(key);
       }
@@ -442,9 +422,11 @@
 
   const neighbourAt = (index: number) => {
     if (index < 0) return run.provenStart ? undefined : null;
-    if (index >= run.length) return run.provenEnd ? undefined : null;
+    if (index >= composite.length) {
+      return composite.tail.length > 0 || run.provenEnd ? undefined : null;
+    }
 
-    return run.rows[index];
+    return composite.at(index);
   };
 
   const isPermalinkTarget = (key: RowKey) => {
@@ -494,9 +476,9 @@
   {@render permalinkNotFound?.()}
 {/if}
 
-{#if pagers.error !== undefined && run.length === 0 && error !== undefined}
+{#if pagers.error !== undefined && composite.length === 0 && error !== undefined}
   {@render error(pagers.error)}
-{:else if run.length > 0}
+{:else if composite.length > 0}
   <div
     bind:this={listElement}
     data-virtual-sizer=""
@@ -531,7 +513,7 @@
       )}
     {/if}
     {#each virtualizer.items as item (item.key)}
-      {@const row = run.rows[item.index]}
+      {@const row = composite.at(item.index)}
       {#if row !== undefined}
         <div
           data-vrow-index={item.index}

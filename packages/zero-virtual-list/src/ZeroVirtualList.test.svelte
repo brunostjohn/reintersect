@@ -7,6 +7,7 @@
     PageQueryOptions,
     ZeroVirtualListController,
   } from "./props";
+  import { neighbourMark } from "#__test__/rowSource";
   import { pageMarker } from "#__test__/zeroQueryMock.svelte";
   import OverlayProbe from "./OverlayProbe.test.svelte";
   import RowProbe from "./RowProbe.test.svelte";
@@ -48,12 +49,6 @@
 
   const captureGeometry = (geometry: OverlayGeometry) => (_node: HTMLElement) => {
     geometryRef = geometry;
-  };
-
-  const neighbourMark = (value: Row | null | undefined) => {
-    if (value === undefined) return "edge";
-    if (value === null) return "unknown";
-    return "row";
   };
 </script>
 

@@ -1,7 +1,7 @@
 import type { Range, RunesVirtualizerOptions } from "@reintersect/virtual-svelte";
+import type { CompositeRows } from "./composite.svelte";
 import type { EffectiveViewport } from "./effectiveViewport.svelte";
 import type { InitialAnchor } from "./props";
-import type { RowRun } from "./run.svelte";
 import type { RowKey } from "./types";
 import { defaultRangeExtractor } from "@reintersect/virtual-svelte";
 import { syntheticKeyOf } from "./types";
@@ -12,8 +12,7 @@ export interface EdgeInsets {
 }
 
 export interface ListGeometryInputs<TRow> {
-  run: RowRun<TRow>;
-  keyOf: (row: TRow) => RowKey;
+  rows: CompositeRows<TRow>;
   viewport: EffectiveViewport;
   getScrollElement: () => HTMLElement | null;
   itemSize: number;
@@ -23,7 +22,6 @@ export interface ListGeometryInputs<TRow> {
   edgeInsets: () => EdgeInsets;
 }
 
-export const END_FOLLOW_SLACK_PX = 80;
 export const DEFAULT_OVERSCAN = 5;
 
 const withPinnedIndex = (range: Range, pinned: number) => {
@@ -34,7 +32,8 @@ const withPinnedIndex = (range: Range, pinned: number) => {
 };
 
 interface KeyMemo {
-  rows: readonly unknown[];
+  runRows: readonly unknown[];
+  tailSignature: string;
   keyAt: (index: number) => RowKey;
 }
 
@@ -44,21 +43,24 @@ export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
   const endAnchored = inputs.initialAnchor === "end";
 
   return (): RunesVirtualizerOptions<HTMLElement, HTMLElement> | null => {
-    const { rows } = inputs.run;
-    if (rows.length === 0) return null;
+    const { rows } = inputs;
+    const count = rows.length;
+    if (count === 0) return null;
 
-    if (state.keyMemo === null || state.keyMemo.rows !== rows) {
+    const { runRows, tailSignature } = rows;
+    if (
+      state.keyMemo === null ||
+      state.keyMemo.runRows !== runRows ||
+      state.keyMemo.tailSignature !== tailSignature
+    ) {
       state.keyMemo = {
-        rows,
-        keyAt: (index: number) => {
-          const row = rows[index];
-          return row === undefined ? syntheticKeyOf(index) : inputs.keyOf(row);
-        },
+        runRows,
+        tailSignature,
+        keyAt: (index: number) => rows.keyAt(index) ?? syntheticKeyOf(index),
       };
     }
 
     const { scrollMargin, scrollPaddingStart, scrollPaddingEnd } = inputs.viewport;
-    const count = rows.length;
     const pinned = inputs.pinnedIndex();
     const { top: paddingStart, bottom: paddingEnd } = inputs.edgeInsets();
     const overscan = inputs.overscan() ?? DEFAULT_OVERSCAN;
@@ -79,9 +81,6 @@ export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
         : { rangeExtractor: (range: Range) => withPinnedIndex(range, pinned) }),
       ...(endAnchored
         ? {
-            anchorTo: "end" as const,
-            followOnAppend: true,
-            scrollEndThreshold: END_FOLLOW_SLACK_PX,
             initialOffset: () =>
               Math.max(
                 0,

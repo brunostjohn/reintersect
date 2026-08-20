@@ -128,12 +128,13 @@ export class EffectiveViewport {
     this.#occlusions.add(occlusion);
     if (element !== undefined) this.#observer?.observe(element);
 
-    this.invalidate();
+    occlusion.measured = element === undefined ? occlusion.staticHeight : element.offsetHeight;
+    this.#applyOcclusions();
     return () => {
       this.#occlusions.delete(occlusion);
       if (element !== undefined) this.#observer?.unobserve(element);
 
-      this.invalidate();
+      this.#applyOcclusions();
     };
   }
 
@@ -175,6 +176,10 @@ export class EffectiveViewport {
         occlusion.element === undefined ? occlusion.staticHeight : occlusion.element.offsetHeight;
     }
 
+    this.#applyOcclusions();
+  }
+
+  #applyOcclusions() {
     this.#topOcclusion = this.#sumOcclusion("top");
     this.#bottomOcclusion = this.#sumOcclusion("bottom");
   }

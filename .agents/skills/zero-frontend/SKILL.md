@@ -93,9 +93,11 @@ service-worker message bridge or notification-delivery wake behavior.
 
 ## Virtualized lists
 
-There is one virtualized list: `ZeroVirtualList` from `@reintersect/zero-virtual-list`,
+The default virtualized list is `ZeroVirtualList` from `@reintersect/zero-virtual-list`,
 re-exported from `$lib/components/zero`. It scrolls inside an overflow element; there is no
-window-scroll variant. Read `docs/packages/zero-virtual-list.mdx` before changing the package
+window-scroll variant. Its sibling shell `ZeroVirtualListTailed` adds `tailRows` and `endInset` for
+agent chat only, where the newest rows are local AI-SDK state that is not yet a Zero row; no other
+surface may opt into a tail. Read `docs/packages/zero-virtual-list.mdx` before changing the package
 itself, and `docs/packages/virtual-svelte.mdx` before touching scroll ownership.
 
 ```svelte
@@ -225,7 +227,8 @@ different limit, or a missing `start: null` warms a parallel query and the surfa
 
 Every surface therefore builds its page queries through the shared canonical builders in
 `packages/zero/src/queries/index.ts` (`getCircleFeedPageQuery`, `getConversationEventPageQuery`,
-`getDmMessagesPageQuery`, `getNotificationsPageQuery`, and the `getInitial*` wrappers), and
+`getAgentConversationEventPageQuery`, `getAgentConversationsPageQuery`, `getDmMessagesPageQuery`,
+`getNotificationsPageQuery`, and the `getInitial*` wrappers), and
 `pageSize` comes from the exported `*_PAGE_SIZE` constants. Never inline a paginated query call in a
 surface or a prefetch — add or reuse a builder so both sides share one construction.
 
@@ -235,8 +238,10 @@ The DM thread runs on the same component with `listDir="forward"` and `initialAn
 needs no `count` and no estimator: an end anchor seeds the run from the newest page and pages
 backward from there.
 
-The scroll container is a flex column with a `flex-grow` filler above the list, so short
-conversations sit at the bottom. Chat-shaped surfaces that must follow new content use
+The DM scroll container is a flex column with a `flex-grow` filler above the list, so short DM
+threads sit at the bottom. That filler is DM-only — the agent chat deliberately omits it so a
+conversation that fits the viewport reads from the top of the scroller, and leans on `EndFollow`
+alone once content overflows. Chat-shaped surfaces that must follow new content use
 `useFollowSoft({ getScrollElement, total, enabled })` — the post view enables it on composer-focus
 intent, the DM view pins to the bottom directly.
 
@@ -276,6 +281,16 @@ separators, footers) only from `undefined` or a *loaded* differing neighbour —
 render the **smaller** variant. Treating a run edge as a list edge gives whichever row happens to
 be last ±9-32px of phantom chrome that flaps every time the run grows, and those flaps feed the
 scroll-compensation loop.
+
+The tri-state answers **geometry** questions only. Never derive identity or liveness from it — "is
+this the newest message", "is this turn still running", "should this row shimmer". Compare the row
+key against a surface-level id instead, because an unproven edge makes *every* row report `null` at
+once, so a `nextItem === undefined` test silently reads as "nothing is last" for the whole list.
+Measured on the agent chat: a `#message-<id>` permalink landing calls `run.reset`, `provenEnd` goes
+false, and the streaming row collapsed from a 132px `Working... (8s)` to a blank 96px box mid-stream
+— `turnActive` false everywhere let `dropDanglingChainSegment` eat the placeholder outright. Under
+`ZeroVirtualListTailed` the composite's end is the tail, not the run, and a non-empty tail proves
+that end on its own.
 
 Row heights must not depend on run position or interactivity:
 
@@ -403,21 +418,71 @@ then cancelled (2026-08-06); do not reintroduce animated skeleton-to-content tra
 ### Load-test data
 
 `packages/database/scripts/` holds standalone load generators sharing doc builders in
-`loadtestContent.ts`: `loadtest-heavy-posts.ts` (heavy Frens posts), `loadtest-replies.ts`
-(the `loadtest-thread-post` mega thread with mentions/images/code/files and subreplies),
-`loadtest-dms.ts` (heavy Bruno↔Austin messages appended after the seeded thread, conversation
-counts rematerialized), and `loadtest-notifications.ts` (avatar, mosaic, reply/subreply
-permalink, bare-avatar, and plain variants — run after `loadtest-replies`). Run all four with
+`@reintersect/database/loadtestContent`: `loadtest-heavy-posts.ts` (heavy Frens posts),
+`loadtest-replies.ts` (the `loadtest-thread-post` mega thread with mentions/images/code/files and
+subreplies), `loadtest-dms.ts` (heavy Bruno↔Austin messages appended after the seeded thread,
+conversation counts rematerialized), `loadtest-notifications.ts` (avatar, mosaic, reply/subreply
+permalink, bare-avatar, and plain variants — run after `loadtest-replies`), `loadtest-agents.ts`
+(the `loadtestagentconversation` transcript), and `loadtest-agent-conversations.ts` (many short
+conversations for `/agents/all`). Run all six with
 `pnpm stack exec -- pnpm --filter @reintersect/database db:loadtest` so the current worktree's
 database URL is inherited; the plain INSERTs do not require a stack reset. `pnpm stack e2e` runs
-the generators after seeding its isolated E2E namespace. Counts come from `LOADTEST_*` env vars;
-`LOADTEST_CLEAN=1` removes a script's rows. Images use `https://picsum.photos/seed/...` URLs
-(never `/id/...` — the id space has holes).
+the generators after seeding its isolated E2E namespace. A new generator must be registered in
+**both** `packages/database/package.json` (`db:loadtest`) and `packages/dev-stack/src/e2e.ts`.
+Counts come from `LOADTEST_*` env vars, which also need a `globalPassThroughEnv` entry in
+`turbo.json`; `LOADTEST_CLEAN=1` removes a script's rows. Images use
+`https://picsum.photos/seed/...` URLs (never `/id/...` — the id space has holes).
 
-Load-test rows are unusually uniform. Notification rows measure 64-72px there but 96-104px with a
-date separator, which a dense same-day seed rarely produces — so a real inbox can sit well above
-the seeded mean. Do not treat "fine on load-test data" as proof for anything that depends on
-measured row height.
+### Agent fixtures
+
+Agent message and prompt builders live in `@reintersect/database/agentFixtures` and are shared by
+the base seed and the load generators. **Every agent id must match `^[0-9a-z]{2,32}$`** —
+`Cuid2Schema` gates `setMessageFeedback`, `clearMessageFeedback`, `regenerateAssistantMessage`,
+`editUserMessage`, and `markConversationRead`, so a hyphen in a message id makes feedback,
+regenerate, edit, and "Mark as read" throw on seeded data. `variantId` and `assertCuid2Shape`
+enforce this at module load.
+
+`prisma db seed` creates three fixture conversations through `seed/agents.ts`, so they exist on
+every dev stack without running the load generators:
+
+- `loadtestagentkitchensink` — one addressable turn per renderable variant, ids shaped
+  `ltks<group><ordinal>` (`rs` reasoning, `st` searchTools, `wb` workbench, `mx` multiExecute,
+  `mc` multiChoice, `cc` createConnection, `er` error, `md` markdown, `sg` segments, `um` prompt).
+  Ordinals are declared explicitly, never derived from array position, so inserting a variant never
+  renumbers an existing permalink. `AGENT_KITCHEN_SINK_MANIFEST` enumerates them for tests.
+- `loadtestagentpendingchoice` and `loadtestagentpendingconnect` — parked on an unanswered
+  client tool so `ClientToolResolver` renders from persisted history.
+
+Three things bite when authoring agent fixtures:
+
+- User prompts may only use `doc, paragraph, text, hardBreak, bulletList, orderedList, listItem,
+  mention, emoji`. The `agentPrompt` preset and the static renderer both drop headings, code blocks,
+  blockquotes, images, files, and every mark — `packages/tiptap/src/isomorphic/agentPromptSchema.test.ts`
+  is the guard. Use `hardBreak`-joined lines for code-shaped bulk.
+- `AgentErrorData.resetsAt` is **epoch seconds**, not milliseconds.
+- `ongoingStreamId` on a conversation you intend to open triggers the resume ladder, and an
+  `input-available` client-tool part in the **last** assistant message blocks the composer. Keep both
+  out of transcripts meant for reading.
+
+System-event-only rows never render: `conversationEvents` filters
+`userMessageId IS NOT NULL OR assistantMessageId IS NOT NULL`.
+
+### Row-height distribution
+
+`loadtest-agents.ts` draws each turn from weighted buckets in `agentFixtures/sizing.ts` using a
+golden-ratio low-discrepancy sequence, so the empirical spread matches the weights even at 120
+turns. The contract is p10 ≈ 150, p50 ≈ 480 (the `itemSize` in `AgentMessageList.svelte`), p90 ≈ 1100,
+with ~2.5% of rows above 2000px. Because roughly half of all rows are user rows, both sides need
+spread — an all-small-user / all-large-assistant split cannot produce a 480px median.
+`LOADTEST_AGENT_SHAPE` selects `measured` (default), `uniform` (the old flat profile, for A/B-ing a
+virtualizer change), or `monster`. `apps/dashboard/e2e/authenticated/virtual/agentChat.spec.ts`
+asserts the percentiles via `rowPitchPercentiles`; that test is what stops the profile silently
+regressing to uniform.
+
+Outside the agent transcript, load-test rows are still unusually uniform. Notification rows measure
+64-72px there but 96-104px with a date separator, which a dense same-day seed rarely produces — so a
+real inbox can sit well above the seeded mean. Do not treat "fine on load-test data" as proof for
+anything that depends on measured row height.
 
 ## API-key settings data
 

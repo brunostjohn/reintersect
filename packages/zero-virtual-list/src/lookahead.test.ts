@@ -11,6 +11,7 @@ const SURFACES = [
   { name: "thread", pageSize: 50, itemSize: 200, measuredMean: 234.14, viewportHeight: 900 },
   { name: "dm", pageSize: 100, itemSize: 96, measuredMean: 143.6, viewportHeight: 680 },
   { name: "notifications", pageSize: 100, itemSize: 72, measuredMean: 65.92, viewportHeight: 900 },
+  { name: "agent", pageSize: 30, itemSize: 480, measuredMean: 538.2, viewportHeight: 850 },
 ] as const;
 
 type Surface = (typeof SURFACES)[number];
@@ -53,7 +54,7 @@ describe("lookaheadPx", () => {
   });
 
   test("lifts a dense page above its own fraction", () => {
-    const notifications = SURFACES[3];
+    const [, , , notifications] = SURFACES;
     const inputs = measuredInputs(notifications);
 
     expect(lookaheadPx({ ...inputs, chasing: true })).toBeGreaterThan(
@@ -78,7 +79,7 @@ describe("lookaheadPx", () => {
   });
 
   test("holds the floor for a short pane", () => {
-    const dm = SURFACES[2];
+    const [, , dm] = SURFACES;
 
     expect(
       lookaheadPx({ ...inputsFor(dm, dm.measuredMean), viewportHeight: 320, chasing: false }),

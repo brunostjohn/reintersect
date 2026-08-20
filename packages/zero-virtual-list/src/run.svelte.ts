@@ -83,11 +83,15 @@ export class RowRun<TRow> {
   absorb(updates: ReadonlyMap<RowKey, TRow>) {
     if (updates.size === 0) return;
 
+    let changed = false;
     const swapped = this.#rows.map((row) => {
       const next = updates.get(this.#keyOf(row));
-      return next === undefined || Object.is(next, row) ? row : next;
+      if (next === undefined || Object.is(next, row)) return row;
+
+      changed = true;
+      return next;
     });
-    if (swapped.some((row, index) => row !== this.#rows[index])) this.#rows = swapped;
+    if (changed) this.#rows = swapped;
   }
 
   removeKeys(keys: ReadonlySet<RowKey>) {
