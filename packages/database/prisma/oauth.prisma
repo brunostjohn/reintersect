@@ -1,19 +1,20 @@
 model OAuthApplication {
-  id           String             @id @default(cuid())
-  clientId     String             @unique
-  clientSecret String?
-  name         String
-  icon         String?
-  redirectURLs String
-  metadata     String?
-  type         String
-  disabled     Boolean            @default(false)
-  userId       String?
-  user         User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
-  accessTokens OAuthAccessToken[]
-  consents     OAuthConsent[]
+  id                  String                  @id @default(cuid())
+  clientId            String                  @unique
+  clientSecret        String?
+  name                String
+  icon                String?
+  redirectURLs        String
+  metadata            String?
+  type                String
+  disabled            Boolean                 @default(false)
+  userId              String?
+  user                User?                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+  accessTokens        OAuthAccessToken[]
+  consents            OAuthConsent[]
+  workspaceSelections McpWorkspaceSelection[]
 }
 
 model OAuthAccessToken {
@@ -39,7 +40,7 @@ model OAuthConsent {
   userId       String
   user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   clientId     String
-  client       OAuthApplication @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client       OAuthApplication @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
   scopes       String
   consentGiven Boolean
   createdAt    DateTime         @default(now())
@@ -47,4 +48,19 @@ model OAuthConsent {
 
   @@index([userId])
   @@index([clientId])
+}
+
+model McpWorkspaceSelection {
+  id             String           @id @default(cuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId       String
+  client         OAuthApplication @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([userId, clientId])
+  @@index([organizationId])
 }

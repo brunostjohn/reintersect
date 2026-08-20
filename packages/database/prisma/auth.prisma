@@ -25,6 +25,7 @@ model User {
   oauthApplications        OAuthApplication[]
   oauthAccessTokens        OAuthAccessToken[]
   oauthConsents            OAuthConsent[]
+  mcpWorkspaceSelections   McpWorkspaceSelection[]
   thirdPartyModelAuths     ThirdPartyModelAuth[]
   userWebPushSubscriptions UserWebPushSubscription[]
 
@@ -91,6 +92,7 @@ model Organization {
   Team                     Team[]
   subscriptions            Subscription[]
   memberAgentConversations MemberAgentConversation[]
+  mcpWorkspaceSelections   McpWorkspaceSelection[]
 
   @@unique([slug])
   @@map("organization")
