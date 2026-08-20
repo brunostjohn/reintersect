@@ -10,12 +10,14 @@
     ref = $bindable(null),
     class: className,
     portalProps,
+    overlayProps,
     children,
     hideClose = false,
     onClosed,
     ...restProps
   }: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
     portalProps?: DialogPrimitive.PortalProps;
+    overlayProps?: DialogPrimitive.OverlayProps;
     hideClose?: boolean;
     onClosed?: () => void;
     children: Snippet;
@@ -23,7 +25,7 @@
 </script>
 
 <Dialog.Portal {...portalProps}>
-  <Dialog.Overlay />
+  <Dialog.Overlay {...overlayProps} />
   <DialogPrimitive.Content
     bind:ref
     class={cn(

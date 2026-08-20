@@ -12,6 +12,19 @@
   import { isUrl } from "#svelte/nodes/image/utils.ts";
   import { getAssetUrl } from "#svelte/nodes/utils.ts";
 
+  interface Props {
+    src?: string | null;
+    alt?: string | null;
+    title?: string | null;
+    id?: string | null;
+    width?: number | null;
+    height?: number | null;
+    blurhash?: string | null;
+    naturalWidth?: number | null;
+    naturalHeight?: number | null;
+    onNaturalSize?: (width: number, height: number) => void;
+  }
+
   const {
     src,
     alt,
@@ -23,10 +36,10 @@
     naturalWidth,
     naturalHeight,
     onNaturalSize,
-  } = $props();
+  }: Props = $props();
 
-  const imageWidth = $derived(Math.round(width) || naturalWidth || MIN_IMAGE_WIDTH);
-  const imageHeight = $derived(Math.round(height) || naturalHeight || MIN_IMAGE_HEIGHT);
+  const imageWidth = $derived(Math.round(width ?? 0) || naturalWidth || MIN_IMAGE_WIDTH);
+  const imageHeight = $derived(Math.round(height ?? 0) || naturalHeight || MIN_IMAGE_HEIGHT);
   const imageLayout = $derived(
     getPreferredImageDimensions({ width: imageWidth, height: imageHeight }),
   );
@@ -67,7 +80,7 @@
     {#if imageStatus === "loading"}
       <BlurhashCanvas
         show={true}
-        hash={blurhash}
+        hash={blurhash ?? undefined}
         width={imageLayout.preferredWidth}
         height={imageLayout.preferredHeight}
         class="absolute inset-0 size-full rounded object-contain"

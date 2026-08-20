@@ -18,6 +18,9 @@ export {
   takeTopLevelBlocks,
   trimJsonContent,
 } from "@reintersect/tiptap/isomorphic";
+export { default as InteractiveCodeBlock } from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
+export { default as StaticImage } from "#svelte/nodes/image/components/StaticImage.svelte";
+export { getAssetUrl } from "#svelte/nodes/utils.ts";
 export { type ClipboardPayload, writeClipboardPayload } from "./clipboard";
 export { contentToClipboardPayload } from "./contentToClipboardPayload";
 export { contentToPlainText } from "./contentToPlainText";
@@ -45,6 +48,7 @@ export {
   type UploadVariables,
 } from "./nodes/file/uploadProviderContext";
 export {
+  InteractiveMention,
   type MentionAdapter,
   type MentionImageResolver,
   type MentionSearchFn,

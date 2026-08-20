@@ -1,0 +1,101 @@
+import type { StreamdownProps } from "svelte-streamdown";
+import {
+  type AgentTagName,
+  type AnyAgentMdxTagMeta,
+  BADGE_META,
+  BUTTON_META,
+  CALLOUT_META,
+  CARD_META,
+  CHART_META,
+  COMPARISON_META,
+  CTA_META,
+  DETAILS_META,
+  FAQ_META,
+  GALLERY_META,
+  IMAGE_META,
+  KBD_META,
+  MENTION_META,
+  POINT_META,
+  STAT_META,
+  STATS_META,
+  STEP_META,
+  STEPS_META,
+  SUGGESTION_META,
+  SUGGESTIONS_META,
+  TAB_META,
+  TABS_META,
+  WALKTHROUGH_META,
+} from "@reintersect/background-jobs/ai/markdown";
+import { AgentMention } from "$lib/components/agents/mentions";
+import {
+  MdxBadge,
+  MdxButton,
+  MdxCallout,
+  MdxCard,
+  MdxChart,
+  MdxComparison,
+  MdxCta,
+  MdxDetails,
+  MdxFaq,
+  MdxGallery,
+  MdxImage,
+  MdxKbd,
+  MdxPoint,
+  MdxStat,
+  MdxStats,
+  MdxStep,
+  MdxSteps,
+  MdxSuggestion,
+  MdxSuggestions,
+  MdxTab,
+  MdxTabs,
+  MdxWalkthrough,
+} from "./components";
+
+type AgentMdxComponent = NonNullable<StreamdownProps["mdxComponents"]>[string];
+
+interface AgentMdxEntry {
+  readonly meta: AnyAgentMdxTagMeta;
+  readonly component: AgentMdxComponent;
+}
+
+export const AGENT_MDX_ENTRIES = [
+  { meta: MENTION_META, component: AgentMention },
+  { meta: BADGE_META, component: MdxBadge },
+  { meta: KBD_META, component: MdxKbd },
+  { meta: BUTTON_META, component: MdxButton },
+  { meta: CALLOUT_META, component: MdxCallout },
+  { meta: CARD_META, component: MdxCard },
+  { meta: DETAILS_META, component: MdxDetails },
+  { meta: STEPS_META, component: MdxSteps },
+  { meta: STEP_META, component: MdxStep },
+  { meta: STATS_META, component: MdxStats },
+  { meta: STAT_META, component: MdxStat },
+  { meta: TABS_META, component: MdxTabs },
+  { meta: TAB_META, component: MdxTab },
+  { meta: SUGGESTIONS_META, component: MdxSuggestions },
+  { meta: SUGGESTION_META, component: MdxSuggestion },
+  { meta: GALLERY_META, component: MdxGallery },
+  { meta: IMAGE_META, component: MdxImage },
+  { meta: COMPARISON_META, component: MdxComparison },
+  { meta: FAQ_META, component: MdxFaq },
+  { meta: CTA_META, component: MdxCta },
+  { meta: WALKTHROUGH_META, component: MdxWalkthrough },
+  { meta: CHART_META, component: MdxChart },
+  { meta: POINT_META, component: MdxPoint },
+] as const satisfies readonly AgentMdxEntry[];
+
+export const AGENT_MDX_COMPONENTS = Object.fromEntries(
+  AGENT_MDX_ENTRIES.map(({ meta, component }): [AgentTagName, AgentMdxComponent] => [
+    meta.name,
+    component,
+  ]),
+) as Readonly<Record<AgentTagName, AgentMdxComponent>>;
+
+type RegisteredTagName = (typeof AGENT_MDX_ENTRIES)[number]["meta"]["name"];
+
+type AgentMdxRegistryCovers = [AgentTagName] extends [RegisteredTagName]
+  ? true
+  : ["unregistered tags", Exclude<AgentTagName, RegisteredTagName>];
+
+export const AGENT_MDX_REGISTRY_COVERS: AgentMdxRegistryCovers = true;

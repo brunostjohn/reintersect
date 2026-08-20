@@ -21,9 +21,15 @@ The root exports `components`, `hooks`, `utils`, and `copyTextToClipboard`.
 
 ### Component groups
 
-`src/lib/components/ui/index.ts` exports primitives such as Accordion, Alert, AlertDialog, AsyncActionButton, Avatar, Badge, Button, Calendar, Card, Command, Dialog, Drawer, Dropdown, FacehashAvatar, Form, Input, Popover, ProgressiveBlur, Select, Sidebar, Table, Tabs, Textarea, Toaster, Tooltip, `cn`, and `mergeProps`.
+`src/lib/components/ui/index.ts` exports primitives such as Accordion, Alert, AlertDialog, AsyncActionButton, Avatar, Badge, BlobatarAvatar, Button, Calendar, Card, Chart, Command, Dialog, Drawer, Dropdown, FacehashAvatar, Form, Input, Popover, ProgressiveBlur, Select, Sidebar, Table, Tabs, Textarea, Toaster, Tooltip, `cn`, and `mergeProps`.
+
+The `Chart` namespace (`Chart.Container`, `Chart.Tooltip`, `Chart.ChartConfig`) is shadcn-svelte's chart wrapper vendored verbatim from the upstream registry; charts themselves come from `layerchart`, and `Chart.Container` resolves series colors from the `--chart-1`…`--chart-5` tokens defined in `config/tailwind-config/styles.css`. When adapting a shadcn chart block, copy its LayerChart `props` unchanged — the shadcn look (rounded band bars, `curveNatural` splines, 0.4-opacity areas, tween motion) lives entirely in those props, not in the wrapper. LayerChart 2.x ships Tailwind v4 `@layer` syntax; the dashboard's `postcss.config.js` unwraps `@layer` at-rules for layerchart files only, so the library styles work under the workspace's Tailwind v3.
 
 `FacehashAvatar` is the presentational avatar shared by feature packages and the dashboard. Pass `id`, `name`, and an optional browser-loadable `imageUrl`; it renders the image when available and otherwise falls back to a deterministic Facehash. It tracks image load status internally (a failed image falls back to the Facehash), shows a skeleton while `loading` is true, and only applies its ring once the image has loaded or the Facehash is shown. Data fetching and storage-key URL resolution stay in the consuming application (see the dashboard's `AvatarWrapper`, which wraps it with a Zero query by `memberId`).
+
+`BlobatarAvatar` is its counterpart for AI agents. It renders a deterministic blobatar creature on a transparent ground — no disc and no ring, so an agent stays tellable apart from a person at a glance — and takes `id`, an optional `name` used as the accessible label, and `loading`. Its body colour comes from facehash's `DEFAULT_COLORS` via `stringHash`, so the same id produces the same colour whichever mark renders it, and the eyes use facehash's black ink. Agents have no stored avatar image today, so unlike `FacehashAvatar` it has no `imageUrl` branch. Passing `animate` (`"hover"` or `"always"`) switches it from the default `<img>` to inline SVG with a seeded idle loop; motion cannot reach inside an image document, so the mode is the element rather than a flag. Waking that loop from an ancestor rather than the creature itself needs a specific selector — see [`@reintersect/blobatar-svelte`](/packages/blobatar-svelte).
+
+`blobatarPalette(id)` is exported alongside it for call sites that render `Blobatar` directly, such as an animated profile header. Use it rather than deriving the colour by hand: blobatar spreads `palette` over its ramp *after* contrast enforcement and takes eye polarity from the seeded body, so passing a head colour without an explicit `eye` leaves roughly 7% of ids with near-invisible eyes.
 
 ### Context-aware dropdown context menus
 
@@ -103,11 +109,39 @@ shadcn defaults on every render path. That meant the look depended on whether a 
 for the wrapper or the primitive. Restyle a menu by changing this file, not by passing classes at
 call sites.
 
+### Dialog backdrop
+
+`Dialog.Content` renders its own `Portal` and `Overlay`, so the overlay is not addressable from a
+call site. `overlayProps` passes props through to it, mirroring the existing `portalProps`:
+
+```svelte
+<Dialog.Content overlayProps={{ class: "bg-background/50 dark:bg-background/50 backdrop-blur-md" }}>
+```
+
+Repeat the `dark:` variant even when it duplicates the base class. The overlay defaults to
+`bg-black/40 dark:bg-black/80`, and tailwind-merge treats each variant as its own group — a bare
+`bg-background/50` replaces the light value and leaves `dark:bg-black/80` standing, so the backdrop
+stays opaque black in dark mode.
+
+Full-viewport content needs the enter and exit transforms neutralised with `!important`:
+
+```
+data-[state=open]:!slide-in-from-left-0  data-[state=open]:!slide-in-from-top-0  data-[state=open]:!zoom-in-100
+data-[state=closed]:!slide-out-to-left-0 data-[state=closed]:!slide-out-to-top-0 data-[state=closed]:!zoom-out-100
+```
+
+The base class slides the surface in from `left-1/2` and `top-[48%]`. A plain
+`slide-in-from-left-0` sets the same `--tw-enter-translate-x` at the same specificity, so which one
+wins depends on stylesheet order; `!important` settles it. Leave `fade-in-0` / `fade-out-0` alone —
+`animate-none` would remove the `animationend` the presence layer waits for, and the surface would
+vanish instead of fading.
+
 ### Responsive dialogs
 
 `ResponsiveDialog` (also exported as `ResponsiveDrawer` — the same namespace under two names)
 renders a `Drawer` on phones and a `Dialog` above the `md` breakpoint. Parts: `Root`, `Trigger`,
-`Content`, `Header`, `Title`, `Description`, `Footer`, `Close`.
+`Content`, `Header`, `Title`, `Description`, `Footer`, `Close`, plus `Action` and `Cancel` for the
+alert variant.
 
 `Root` owns the single `IsPhone` instance and publishes the surface through context, so every part
 agrees and each dialog registers one media-query listener rather than one per part. Using a part
@@ -132,8 +166,9 @@ markup.
 </ResponsiveDialog.Root>
 ```
 
-Shared props (`open`, `onOpenChange`, `class`) apply to both surfaces. Surface-specific props use
-the same prefix convention as `DropdownContextMenu.Content`: `drawerFixed`,
+Shared props (`open`, `onOpenChange`, `class`) apply to both surfaces. `Content` also takes
+`onClosed`, which fires on every surface once the exit animation finishes. Surface-specific props
+use the same prefix convention as `DropdownContextMenu.Content`: `drawerFixed`,
 `drawerRepositionInputs`, `drawerShouldScaleBackground`, `drawerDirection`, `drawerSnapPoints`,
 `dialogHideClose`, `dialogOnCloseAutoFocus`, plus `drawerClass` / `dialogClass`.
 
@@ -142,6 +177,21 @@ dialog surface and hydration swaps in the drawer on a phone — the same behavio
 hand-rolled versions this replaces. And `Root` accepts a `surface` override for tests and stories,
 read **once** at creation: passing it skips constructing the media query entirely, so toggling it
 later has no effect.
+
+#### The alert variant
+
+`Root` takes `variant="alert"` (read once, like `surface`) for destructive confirms. The desktop
+surface becomes a bits `AlertDialog` — `role="alertdialog"`, no close X, outside clicks ignored —
+so converted confirms keep the exact desktop semantics of the plain `AlertDialog` idiom. The phone
+surface stays a drawer, which still dismisses on overlay tap or swipe-down; write confirm handlers
+to tolerate close-without-action, resetting per-open state through `Content`'s `onClosed`.
+
+`Action` and `Cancel` render `AlertDialog.Action` / `AlertDialog.Cancel` on desktop and styled
+drawer buttons on the phone; both throw outside an alert `Root`. `Action` never auto-closes — the
+same contract as bits `AlertDialog.Action` — so pending spinners stay visible until the handler
+sets `open = false`. `Cancel` closes on click and honours `disabled`. Markup order stays
+Cancel-then-Action; the drawer footer flips to `flex-col-reverse` under the alert variant so the
+destructive action stacks on top, mirroring the desktop footer's sub-`sm` behaviour.
 
 #### Where per-open state belongs
 

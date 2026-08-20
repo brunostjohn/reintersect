@@ -44,6 +44,11 @@
       "svelte": "./src/lib/components/index.ts",
       "default": "./src/lib/components/index.ts"
     },
+    "./charts": {
+      "types": "./src/lib/components/ui/chart/index.ts",
+      "svelte": "./src/lib/components/ui/chart/index.ts",
+      "default": "./src/lib/components/ui/chart/index.ts"
+    },
     "./utils": {
       "types": "./src/lib/utils.ts",
       "svelte": "./src/lib/utils.ts",
@@ -146,6 +151,7 @@
     "embla-carousel-svelte": "catalog:",
     "fast-blurhash": "^1.1.4",
     "isomorphic-dompurify": "catalog:",
+    "layerchart": "catalog:",
     "moment": "catalog:",
     "motion": "catalog:",
     "package-manager-detector": "catalog:",

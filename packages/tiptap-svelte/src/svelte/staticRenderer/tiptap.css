@@ -170,15 +170,15 @@ img.ProseMirror-separator {
   }
 }
 
-.tiptapEditor p {
+.tiptapEditor p:where(:not(.notiptap)) {
   line-height: var(--tiptap-paragraph-leading);
 }
 
-.tiptapEditor p + p {
+.tiptapEditor p + p:where(:not(.notiptap)) {
   margin-top: var(--tiptap-paragraph-gap);
 }
 
-.tiptapEditor strong {
+.tiptapEditor strong:where(:not(.notiptap)) {
   @apply font-semibold text-inherit;
 }
 
@@ -217,47 +217,47 @@ img.ProseMirror-separator {
   background-color: rgba(0, 0, 0, 1);
 }
 
-.tiptapEditor blockquote,
-.tiptapEditor .tiptap blockquote {
+.tiptapEditor blockquote:where(:not(.notiptap)),
+.tiptapEditor .tiptap blockquote:where(:not(.notiptap)) {
   @apply relative my-4 pl-4 leading-[1.6] text-muted-foreground italic;
 }
 
-.tiptapEditor blockquote::before,
-.tiptapEditor .tiptap blockquote::before {
+.tiptapEditor blockquote:where(:not(.notiptap))::before,
+.tiptapEditor .tiptap blockquote:where(:not(.notiptap))::before {
   content: "";
   @apply absolute bottom-0 left-0 top-0 w-1 rounded-full bg-muted-foreground/50;
 }
 
-.tiptapEditor ol,
-.tiptapEditor ul {
+.tiptapEditor ol:where(:not(.notiptap)),
+.tiptapEditor ul:where(:not(.notiptap)) {
   list-style-position: outside;
   margin-bottom: var(--tiptap-list-gap);
   margin-top: var(--tiptap-list-gap);
   @apply pl-6;
 }
 
-.tiptapEditor ol {
+.tiptapEditor ol:where(:not(.notiptap)) {
   @apply list-decimal;
 }
 
-.tiptapEditor ul {
+.tiptapEditor ul:where(:not(.notiptap)) {
   @apply list-disc;
 }
 
-.tiptapEditor li + li {
+.tiptapEditor li + li:where(:not(.notiptap)) {
   margin-top: var(--tiptap-list-item-gap);
 }
 
-.tiptapEditor li > p {
+.tiptapEditor li > p:where(:not(.notiptap)) {
   @apply m-0;
 }
 
-.tiptapEditor li > ol,
-.tiptapEditor li > ul {
+.tiptapEditor li > ol:where(:not(.notiptap)),
+.tiptapEditor li > ul:where(:not(.notiptap)) {
   @apply my-2;
 }
 
-.tiptapEditor li::marker {
+.tiptapEditor li:where(:not(.notiptap))::marker {
   @apply text-muted-foreground;
 }
 
@@ -404,11 +404,11 @@ img.ProseMirror-separator {
   @apply inline-flex rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 align-middle text-xs font-medium leading-none text-muted-foreground;
 }
 
-.tiptapEditor pre {
+.tiptapEditor pre:where(:not(.notiptap)) {
   @apply my-4 overflow-x-auto rounded-lg border border-card-foreground/15 bg-muted/70 p-4 text-sm leading-[1.6];
 }
 
-.tiptapEditor :not(pre) > code {
+.tiptapEditor :not(pre) > code:where(:not(.notiptap)) {
   @apply rounded-md border border-card-foreground/10 bg-muted/60 px-1.5 py-0.5 font-mono text-[0.875em] font-normal text-primary;
 }
 
@@ -438,11 +438,11 @@ img.ProseMirror-separator {
   overflow: hidden;
 }
 
-.tiptapEditor hr {
+.tiptapEditor hr:where(:not(.notiptap)) {
   @apply my-6 border-primary/30;
 }
 
-.tiptapEditor a {
+.tiptapEditor a:where(:not(.notiptap)) {
   @apply text-blue-600 underline dark:text-blue-400;
 }
 
