@@ -3,11 +3,13 @@ import { makeRedisCommands } from "#services/redis/commands";
 import { makeRedisConnections } from "#services/redis/connection";
 import { makeRedisPublisher } from "#services/redis/publisher";
 import { makeRedisStringPubSub } from "#services/redis/schemaPubSub";
+import { makeRedisStreamInfrastructure } from "#services/redis/stream/index";
 import {
   makeRedisBufferSubscriberStream,
   makeRedisSubscriberStream,
 } from "#services/redis/subscription";
 
+export type * from "#services/redis/streamTypes";
 export type { RedisPubSub, RedisSchemaPubSub, RedisStringPubSub } from "#services/redis/types";
 
 export class RedisClientService extends Effect.Service<RedisClientService>()(
@@ -18,6 +20,7 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
 
       const connections = yield* makeRedisConnections(Redacted.value(redisUrl));
       const commands = makeRedisCommands(connections);
+      const { stream } = makeRedisStreamInfrastructure(connections.io);
       const subscribe = Effect.fn("RedisClientService.subscribe")((channel: string) =>
         Effect.succeed(
           makeRedisStringPubSub({
@@ -36,6 +39,7 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
       return {
         ...commands,
         getConnection: connections.io,
+        stream,
         subscribe,
         subscribeBuffer,
       };

@@ -95,5 +95,25 @@ export const makeRedisWriteCommands = (
     });
   });
 
-  return { delete: deleteValue, set, setBytes };
+  const expire = Effect.fn("RedisClientService.expire")(function* (
+    key: string,
+    duration: Duration.DurationInput,
+  ) {
+    const seconds = Math.ceil(Duration.toSeconds(Duration.decode(duration)));
+
+    return yield* Option.match(bun, {
+      onNone: () =>
+        Effect.tryPromise({
+          try: () => io.expire(key, seconds),
+          catch: (error) => redisSetError("Failed to expire a Redis value.", error),
+        }),
+      onSome: (redis) =>
+        Effect.tryPromise({
+          try: () => redis.expire(key, seconds),
+          catch: (error) => redisSetError("Failed to expire a Redis value.", error),
+        }),
+    }).pipe(Effect.map((applied) => applied > 0));
+  });
+
+  return { delete: deleteValue, expire, set, setBytes };
 };
