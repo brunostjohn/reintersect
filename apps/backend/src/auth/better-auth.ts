@@ -36,6 +36,7 @@ import { parse, stringify } from "superjson";
 import { ac, adminRole, memberRole, ownerRole } from "#auth/acl/index";
 import { ReintersectAuthBeforeHook } from "#auth/apiKeyHooks";
 import { resolveDevStackCookieDomain, resolveDevStackTrustedOrigins } from "#auth/devStackOrigins";
+import { forcedConsentPrompt, MCP_AUTHORIZE_PATH } from "#auth/mcpHooks";
 import { secondaryStorage } from "#auth/redisStorage";
 import { waitlistPlugin } from "#auth/waitlist";
 import { bunRedis, drizzle, prisma } from "#db";
@@ -150,8 +151,10 @@ export const auth = betterAuth({
     }),
     mcp({
       loginPage: `${appUrl}/auth/mcp`,
+      resource: `${backendUrl}/mcp`,
       oidcConfig: {
         loginPage: `${appUrl}/auth/mcp`,
+        consentPage: `${appUrl}/auth/mcp/consent`,
         schema: {
           oauthAccessToken: {
             modelName: "OAuthAccessToken",
@@ -683,7 +686,17 @@ export const auth = betterAuth({
     },
   },
   hooks: {
-    before: ReintersectAuthBeforeHook,
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === MCP_AUTHORIZE_PATH) {
+        return {
+          context: {
+            query: { ...ctx.query, prompt: forcedConsentPrompt(ctx.query?.prompt) },
+          },
+        };
+      }
+
+      return await ReintersectAuthBeforeHook(ctx);
+    }),
     after: createAuthMiddleware((ctx) =>
       startSpan({ op: "auth.middleware", name: "provideImage" }, async (span) => {
         span.setAttribute("http.request.method", ctx.request?.method);
