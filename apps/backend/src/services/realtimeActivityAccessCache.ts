@@ -11,11 +11,13 @@ export interface CachedActivitySession extends ActivitySession {
 }
 
 export interface PruneConnectionAccessOptions {
+  agentConversationIds: ReadonlySet<string>;
   postIds: ReadonlySet<string>;
   typingScopeKeys: ReadonlySet<string>;
 }
 
 interface ConnectionAccessCache {
+  agentConversationAccessExpiresAt: Map<string, number>;
   postAccessExpiresAt: Map<string, number>;
   typingScopeAccessExpiresAt: Map<string, number>;
 }
@@ -52,7 +54,11 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
       const cacheFor = (session: CachedActivitySession) => {
         let cache = connections.get(session.connectionId);
         if (!cache) {
-          cache = { postAccessExpiresAt: new Map(), typingScopeAccessExpiresAt: new Map() };
+          cache = {
+            agentConversationAccessExpiresAt: new Map(),
+            postAccessExpiresAt: new Map(),
+            typingScopeAccessExpiresAt: new Map(),
+          };
           connections.set(session.connectionId, cache);
         }
         return cache;
@@ -166,16 +172,41 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
         },
       );
 
+      const isAgentConversationAccessible = Effect.fn(
+        "realtimeActivityAccessCache.isAgentConversationAccessible",
+      )(function* (conversationId: string, session: CachedActivitySession) {
+        const cache = cacheFor(session);
+        const now = yield* Clock.currentTimeMillis;
+
+        if (hasFreshAccess(cache.agentConversationAccessExpiresAt, conversationId, now)) {
+          return true;
+        }
+
+        const fresh = yield* policy.allowedAgentConversations([conversationId], session);
+        if (!fresh.has(conversationId)) {
+          cache.agentConversationAccessExpiresAt.delete(conversationId);
+          return false;
+        }
+
+        rememberAccess(cache.agentConversationAccessExpiresAt, conversationId, now);
+        return true;
+      });
+
       const pruneConnectionAccess = Effect.fn("realtimeActivityAccessCache.pruneConnectionAccess")(
         function* (
           session: CachedActivitySession,
-          { postIds, typingScopeKeys }: PruneConnectionAccessOptions,
+          { agentConversationIds, postIds, typingScopeKeys }: PruneConnectionAccessOptions,
         ) {
           const cache = cacheFor(session);
           const now = yield* Clock.currentTimeMillis;
           pruneAccessCache(cache.postAccessExpiresAt, postIds, now);
           pruneAccessCache(cache.typingScopeAccessExpiresAt, typingScopeKeys, now);
-          if (cache.postAccessExpiresAt.size === 0 && cache.typingScopeAccessExpiresAt.size === 0) {
+          pruneAccessCache(cache.agentConversationAccessExpiresAt, agentConversationIds, now);
+          if (
+            cache.postAccessExpiresAt.size === 0 &&
+            cache.typingScopeAccessExpiresAt.size === 0 &&
+            cache.agentConversationAccessExpiresAt.size === 0
+          ) {
             connections.delete(session.connectionId);
           }
         },
@@ -190,6 +221,7 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
         accessiblePostIds,
         allowedTypingScopes,
         clearConnectionAccess,
+        isAgentConversationAccessible,
         isPostAccessible,
         isTypingScopeAllowed,
         pruneConnectionAccess,

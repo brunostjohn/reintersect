@@ -16,6 +16,7 @@ import {
   ResumableStreamsStringifyError,
 } from "#errors/resumableStreams";
 import { RedisClientService } from "#services/redis";
+import { frameNdjson, ndjsonLines } from "#utils/streamTransforms";
 
 export class ResumableStreams extends Effect.Service<ResumableStreams>()(
   "@reintersect/effect/resumableStreams/ResumableStreams",
@@ -74,7 +75,7 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
                 }),
               }),
             releaseLockOnEnd: true,
-          }).pipe(Stream.mapEffect(pipe(Schema.parseJson(schema), Schema.decode)));
+          }).pipe(ndjsonLines, Stream.mapEffect(pipe(Schema.parseJson(schema), Schema.decode)));
 
           return stream;
         }),
@@ -91,6 +92,7 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
                 Schema.encode,
               ),
             ),
+            Stream.map(frameNdjson),
             Stream.toReadableStream<string>(),
           );
 
@@ -138,6 +140,7 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
                 Schema.encode,
               ),
             ),
+            Stream.map(frameNdjson),
             Stream.toReadableStream<string>(),
           );
 
@@ -313,6 +316,7 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
 
           return pipe(
             stream,
+            ndjsonLines,
             Stream.mapEffect((chunk) =>
               Effect.try({
                 try: () => JSON.parse(chunk) as T,
@@ -336,7 +340,7 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
             stream,
             Stream.mapEffect((chunk) =>
               Effect.try({
-                try: () => JSON.stringify(chunk),
+                try: () => frameNdjson(JSON.stringify(chunk)),
                 catch: (error) =>
                   new ResumableStreamsError({
                     cause: new ResumableStreamsStringifyError({
@@ -346,14 +350,11 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
                   }),
               }),
             ),
-            Stream.tapError(
-              (error) =>
-                new ResumableStreamsError({
-                  cause: new ResumableStreamsStringifyError({
-                    message: "Error stringifying chunk",
-                    originalError: Option.some(error),
-                  }),
-                }),
+            Stream.tapError((error) =>
+              Effect.logError("Dropping a resumable stream chunk that could not be serialised", {
+                streamId,
+                error,
+              }),
             ),
             Stream.either,
             Stream.filterMap(Either.getRight),
@@ -362,6 +363,7 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
           const nativeStream = yield* basics.create(mappedStream, streamId, skipCharacters);
 
           return nativeStream.pipe(
+            ndjsonLines,
             Stream.mapEffect((chunk) =>
               Effect.try({
                 try: () => JSON.parse(chunk) as T,
@@ -385,7 +387,7 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
             stream,
             Stream.mapEffect((chunk) =>
               Effect.try({
-                try: () => JSON.stringify(chunk),
+                try: () => frameNdjson(JSON.stringify(chunk)),
                 catch: (error) =>
                   new ResumableStreamsError({
                     cause: new ResumableStreamsStringifyError({
@@ -395,14 +397,11 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
                   }),
               }),
             ),
-            Stream.tapError(
-              (error) =>
-                new ResumableStreamsError({
-                  cause: new ResumableStreamsStringifyError({
-                    message: "Error stringifying chunk",
-                    originalError: Option.some(error),
-                  }),
-                }),
+            Stream.tapError((error) =>
+              Effect.logError("Dropping a resumable stream chunk that could not be serialised", {
+                streamId,
+                error,
+              }),
             ),
             Stream.either,
             Stream.filterMap(Either.getRight),
@@ -410,7 +409,21 @@ export class ResumableStreams extends Effect.Service<ResumableStreams>()(
 
           const nativeStream = yield* basics.getOrCreate(mappedStream, streamId, skipCharacters);
 
-          return nativeStream;
+          return nativeStream.pipe(
+            ndjsonLines,
+            Stream.mapEffect((chunk) =>
+              Effect.try({
+                try: () => JSON.parse(chunk) as T,
+                catch: (error) =>
+                  new ResumableStreamsError({
+                    cause: new ResumableStreamsParseError({
+                      message: "Error parsing chunk",
+                      originalError: Option.some(error),
+                    }),
+                  }),
+              }),
+            ),
+          );
         }),
       });
 

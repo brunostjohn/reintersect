@@ -32,6 +32,8 @@ export interface ConnectionState {
   viewingPostId: string | null;
   /** Validated member whose DM conversation the client currently has open and visible. */
   viewingDmMemberId: string | null;
+  /** Validated agent conversation the client currently has open and visible. */
+  viewingAgentConversationId: string | null;
   /** Typing scopes the client wants snapshots for, keyed by scope key. Validated. */
   watchedTypingScopes: Map<string, TypingScope>;
   /**
@@ -71,6 +73,7 @@ const makeState = (
   observedPostIds: new Set(),
   viewingPostId: null,
   viewingDmMemberId: null,
+  viewingAgentConversationId: null,
   watchedTypingScopes: new Map(),
   activeTyping: null,
   lastSentTyping: new Map(),
@@ -117,11 +120,12 @@ export const makeConnectionRegistry = Effect.fn("realtimeActivity.makeConnection
     const removeEphemeralState = Effect.fn("realtimeActivity.removeEphemeralState")(function* (
       state: ConnectionState,
     ) {
-      const { focused, viewingPostId, viewingDmMemberId } = state;
+      const { focused, viewingPostId, viewingDmMemberId, viewingAgentConversationId } = state;
       // Cleanup failures are repaired by TTL. Advance heartbeat-owned state
       // first so a closing connection can never renew a stale signal.
       state.focused = false;
       state.viewingDmMemberId = null;
+      state.viewingAgentConversationId = null;
 
       yield* broker.detach(state);
       yield* stopActiveTyping(state).pipe(
@@ -158,6 +162,21 @@ export const makeConnectionRegistry = Effect.fn("realtimeActivity.makeConnection
               Effect.logError("Failed to stop realtime activity DM viewing during cleanup", {
                 cause,
               }),
+            ),
+          );
+      }
+      if (viewingAgentConversationId) {
+        yield* activity
+          .stopAgentConversationViewing({
+            conversationId: viewingAgentConversationId,
+            actor: actorFor(state),
+          })
+          .pipe(
+            Effect.catchAll((cause) =>
+              Effect.logError(
+                "Failed to stop realtime activity agent conversation viewing during cleanup",
+                { cause },
+              ),
             ),
           );
       }

@@ -20,6 +20,7 @@ const makeState: Effect.Effect<ConnectionState> = Effect.gen(function* () {
     orgId: "org-1",
     userId: "user-alice",
     viewingDmMemberId: null,
+    viewingAgentConversationId: null,
     viewingPostId: null,
     watchedTypingScopes: new Map(),
   };

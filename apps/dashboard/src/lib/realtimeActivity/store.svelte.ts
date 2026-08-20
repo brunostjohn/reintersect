@@ -79,6 +79,7 @@ export class RealtimeActivityStore {
   #selfMemberId: string | null = null;
   #typingClearTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #typingFirstSeenAt = new Map<string, number>();
+  #viewingAgentConversationRefs = new Map<string, number>();
   #viewingDmRefs = new Map<string, number>();
   #viewingPostRefs = new Map<string, number>();
   #watchedTypingRefs = new Map<string, number>();
@@ -141,6 +142,10 @@ export class RealtimeActivityStore {
 
   registerViewingDm(memberId: string) {
     return this.#registerInterest(this.#viewingDmRefs, memberId);
+  }
+
+  registerViewingAgentConversation(conversationId: string) {
+    return this.#registerInterest(this.#viewingAgentConversationRefs, conversationId);
   }
 
   /**
@@ -362,6 +367,7 @@ export class RealtimeActivityStore {
       this.#watchedTypingRefs.size > 0 ||
       this.#viewingPostRefs.size > 0 ||
       this.#viewingDmRefs.size > 0 ||
+      this.#viewingAgentConversationRefs.size > 0 ||
       this.#activeTyping !== null ||
       this.#focusLeaseActive
     );
@@ -380,6 +386,11 @@ export class RealtimeActivityStore {
 
   get #currentViewingDmMemberId(): string | null {
     const [first] = this.#viewingDmRefs.keys();
+    return first ?? null;
+  }
+
+  get #currentViewingAgentConversationId(): string | null {
+    const [first] = this.#viewingAgentConversationRefs.keys();
     return first ?? null;
   }
 
@@ -479,6 +490,9 @@ export class RealtimeActivityStore {
       ),
       viewingPostId: document.visibilityState === "visible" ? this.#currentViewingPostId : null,
       viewingDmMemberId: this.#focusLeaseActive ? this.#currentViewingDmMemberId : null,
+      viewingAgentConversationId: this.#focusLeaseActive
+        ? this.#currentViewingAgentConversationId
+        : null,
     };
   }
 

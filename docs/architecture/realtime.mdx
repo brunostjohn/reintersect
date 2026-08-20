@@ -42,4 +42,11 @@ flowchart TD
 
 `apps/backend/src/rpc.ts` owns RPC routing. Notification streaming uses Redis pub/sub and `NotificationRPCLive` in `apps/backend/src/routes/notifications.ts`. Realtime activity streaming uses `RealtimeActivityRPC` in `apps/backend/src/routes/realtimeActivity` and the shared `@reintersect/effect/schema` activity schemas. The activity stream includes an explicit `activityReady` acknowledgement after server-side listener registration and initial state reconciliation; clients must wait for it before sending commands.
 
+Viewing presence has three lanes. Post viewing is broadcast back to clients as `viewingSnapshot`
+events. Direct-message viewing and agent-conversation viewing are write-only: clients report them,
+nothing is published, and only background jobs read them — from `messageViewingRedisKey` and
+`agentConversationViewingRedisKey` — to decide whether a notification would interrupt someone who
+is already looking at the thing. Both are gated on the client's focus lease, so a backgrounded or
+idle tab counts as away.
+
 The process-local activity broker coalesces Redis invalidations for 100 ms, but schedules a flush only after an invalidation arrives; idle organizations do not run a polling loop. Background broker work uses independent root spans so completed flush and self-heal spans are released instead of remaining attached to the request that started the org broker. These spans remain available in both Sentry and Axiom.

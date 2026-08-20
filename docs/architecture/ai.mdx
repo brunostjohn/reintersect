@@ -19,6 +19,264 @@ The job:
 
 In Playwright, the summary helper skips provider calls and returns deterministic content for tests.
 
+## Agent conversation events
+
+Conversation history is an event log, mirroring the circle and reply feeds.
+`MemberAgentConversationEvent` carries a caller-minted ULID `id`, a `sortPath` used for ordering,
+and three nullable, unique payload foreign keys — `userMessageId`, `assistantMessageId`,
+`systemEventId`. The non-null one determines the event kind; there is no discriminator column, but
+a database CHECK constraint enforces that exactly one payload key is set. Agent threads are flat,
+so `sortPath` starts as the event `id` — the authoritative writers re-stamp it with `clampSortPath`
+from `@reintersect/database/ulid` whenever the caller-minted ULID would not sort after the
+conversation's last event, so a client with a skewed clock cannot interleave history out of order,
+and the history read tie-breaks equal paths by `id`. History order feeds straight into the model
+context, so the read in `upsertChatAndGetMessages` states its ordering explicitly rather than
+leaving it to the query planner.
+
+Payloads live in their own tables, and every payload row carries `conversationId` plus its actor:
+`authorId` on user messages, nullable `triggeredById` on assistant messages, and nullable `actorId`
+on system events. The direct `conversationId` link lets the generation-job upserts refuse a message
+id that belongs to another conversation, and it makes payload rows die with the conversation
+instead of being orphaned by the event cascade. Each payload table also carries `schemaVersion`
+(`AGENT_MESSAGE_SCHEMA_VERSION` in `@reintersect/zero/mutations`) so a future `UIMessage` or Tiptap
+shape change can migrate or tolerate old rows instead of failing `validateUIMessages` at generation
+time. `MemberAgentConversationUserMessage.content` is a Tiptap document authored with the
+`agentPrompt` surface (lists and mentions only). `MemberAgentConversationAssistantMessage.message`
+is the raw Vercel AI SDK `UIMessage`. `MemberAgentConversationSystemEvent` is for out-of-band
+signals such as a subagent finishing — it is not the system prompt, and nothing emits one yet.
+`eventCount` and `messageCount` on the conversation are recomputed from the event table by
+`refreshConversationCounts`; `messageCount` excludes system events.
+
+### Ordering the conversation list
+
+The sidebar list (`queries.ai.conversations`) orders by `MemberAgentConversation.lastMessageAt`,
+because ZQL cannot sort a parent row by an aggregate over its events. Three columns on that table
+look interchangeable and are not:
+
+- `lastMessageAt` — the only ordering key. It moves when a user or assistant message is created or
+  rewritten, and nowhere else.
+- `updatedAt` — any write to the row, including title generation and count refreshes. Ordering by
+  it would let an unrelated write reshuffle the sidebar.
+- `lastRespondedAt` — assistant replies only, skipped on cancel, and nullable. It drives the unread
+  dot.
+
+`lastMessageAt` has four writers that must stay in agreement: the optimistic client mutators
+(`createConversation`, `startGeneration`, `regenerateAssistantMessage`, `editUserMessage` in
+`packages/zero/src/mutations/ai.ts`), the `createConversation` and `startGeneration` server
+overrides in `apps/backend/src/mutations/server/ai.ts`, `runAgent`'s `onEnd` when the assistant
+message lands, and the `@default(now())` that covers Prisma creates such as
+`upsertChatAndGetMessages`. The server override matters as much as the client one: if the
+authoritative pass does not bump the column, Zero's rebase discards the optimistic bump and the
+conversation visibly drops back down the list mid-generation.
+
+The column is non-null by design. `toStartRow` in `packages/zero/src/helpers/pagination.ts` drops
+null cursor fields, so a nullable sort key would silently degrade cursor pagination to an id-only
+start row.
+
+`queries.ai.conversations` also accepts an optional `filter: "running" | "failed"` arg mapping to
+`ongoingStreamId IS NOT NULL OR generationRequestedAt IS NOT NULL` / `hasError = true`; `/agents/all` drives it from a `filter` URL
+param and shows live counts in its All / Running / Failed filter tabs through
+`getAgentConversationsFilterCountQuery` (bounded at
+`AGENT_CONVERSATION_FILTER_COUNT_LIMIT`, clamped to "99+" in the UI). An unread filter is
+deliberately absent — unread derives from comparing `lastRespondedAt` against the member's
+`readStates.lastReadAt`, a cross-table column comparison ZQL cannot express. Deletion is the
+`ai.deleteConversation` client mutator writing `deletedAt` (soft delete, no server override — the
+shared mutator's `accessibleAgentConversationById` scope is the authoritative check, matching the
+title and read-state mutators); the list and single queries already filter `deletedAt IS NULL`, so
+the optimistic write removes the row everywhere at once.
+
+Both conversation lists — the `/agents/all` row and the sidebar item — identify a conversation with
+a blobatar seeded on `conversation.id`, rendered through
+`$lib/components/agents/AgentAvatar.svelte`. Conversations have no agent, persona, or avatar record
+to seed from; the id is the only stable per-conversation identifier, and `modelId` or
+`modelProvider` would collapse the whole list onto two or three creatures. Because the mark now owns
+the left of the row, the responding spinner, the failure warning, and the unread dot all sit on the
+right, sharing one line with a time-of-day timestamp, and `ConversationStatusIcon` renders nothing
+when a conversation is idle. Status is icon-only — the row keeps "Responding" and "Last response
+failed" as assistive text without visible labels. `/agents/all` renders the rows inside one bordered
+container whose day strips carry the date, so each row repeats only the time; hairlines separate
+same-day neighbours. The creature animates while the row is hovered and continuously while the
+conversation is generating.
+
+### Two transforms, deliberately separate
+
+Nothing stores `UIMessage[]` for the whole conversation any more, so both the model and the client
+rebuild it from events — differently, and neither uses the other's output.
+
+- **Model context** — `eventsToUiMessages` in `apps/background-jobs/src/ai/`. User documents become
+  markdown via `agentDocToMarkdown`; system events become user-role text wrapped in
+  `<system-message kind="…">`; consecutive user-role output merges into one message so turns
+  strictly alternate. This transform is server-only.
+- **Rendering** — `eventsToChatMessages` in `apps/dashboard/src/lib/components/agents/`. It keeps
+  Tiptap documents intact as `data-userContent` parts and does no merging, so `UserMessage.svelte`
+  renders the real document through `MaybeStaticContent`.
+
+`agentDocToMarkdown` is hand-written rather than reusing `@reintersect/tiptap/utils`
+`convertToMarkdown`, which routes through HTML and would emit mention spans.
+
+### Custom tags are an MDX catalog in both directions
+
+Mentions cross the model boundary as a self-closing MDX tag, and the syntax is deliberately
+symmetric — the model reads exactly what it should emit:
+
+```
+<Mention type="circle" id="01JCIRCLE" label="Design" />
+<Mention type="person" id="01JPERSON" label="Fabia" />
+<Mention type="conversation" id="01JPOST" label="Onboarding" />
+<Mention type="circle" slug="design" />
+```
+
+`serializeAgentMention` in `@reintersect/tiptap/isomorphic` owns the outbound direction and is the
+single source of the vocabulary. The type names match the public `packages/jsx` `Mention` component
+(`circle`, `conversation`, `person`) rather than the internal Tiptap `Mentionable` union, so
+`conversation` maps to `post` through `toMentionable`. `id` identifies all three types; `slug` is
+accepted for circles only. Labels are escaped, and an unrecognized `itemType` falls back to the
+plain mention label instead of emitting a tag.
+
+Mention is the first entry in a general tag vocabulary that lives in
+`apps/background-jobs/src/ai/markdown` and is exported as
+`@reintersect/background-jobs/ai/markdown` (the same client-safe channel as `ai/clientTools`, so
+the dashboard imports it too). Each tag declares an `Attrs` interface next to a meta const checked
+by `AgentMdxTagMeta<Attrs>`, whose `propDescriptions` must cover exactly the attr keys — renaming
+an attribute without updating its documentation is a type error at the definition site.
+`AGENT_MDX_CATALOG` collects the metas, and `AGENT_MARKDOWN_CATALOG_PROMPT` renders them — with
+the native markdown surface (tables, task lists, alerts, mermaid, KaTeX, footnotes) and the
+component mechanics rules — into the `## Rich responses` section that `preparePromptsAndUserData`
+appends to the compiled prompt in dev and prod alike, so the prompt and the renderer cannot teach
+different vocabularies. The production PostHog prompt still hand-teaches Mentions; that section is
+now redundant there and can be removed by an operator.
+
+Rendering is the reverse. `svelte-streamdown` ships an MDX tokenizer, but it is block-level and
+anchored to the start of a block, so a mid-sentence tag would lex as an inline `html` token and —
+with `renderHtml` off — render as nothing. `AGENT_MARKDOWN_EXTENSIONS` in
+`apps/dashboard/src/lib/components/agents/mdx/` therefore registers an inline-level tokenizer
+whose allowlist derives from the catalog's inline tags (`AGENT_INLINE_TAG_NAMES`); inline tags
+stay self-closing with string attributes, while block-position tags — paired children included —
+ride the library tokenizer. Tokens route to components through `AGENT_MDX_ENTRIES` in
+`agents/mdx/registry.ts`, which pairs each meta with its Svelte component and derives the
+`mdxComponents` map; a cataloged tag without a registered component is a type error. Every former
+`<Streamdown>` call site now renders through `agents/mdx/AgentMarkdown.svelte`, which also pins
+`allowedImagePrefixes` to the API origin plus https, restricts `allowedLinkPrefixes` to https and
+mailto, and renders unknown paired tags as their markdown children through an explicit `mdx`
+fallback snippet.
+
+The rendered markdown sits in a `tiptapEditor`-classed container, so component chrome that would
+fight that cascade (a Button's link, the Steps and Walkthrough lists, Stat and CTA text) carries
+the `notiptap` class instead of `!important` overrides — `tiptap.css` guards its bare-element
+rules with `:where(:not(.notiptap))`, and the guard is element-level, so markdown children inside
+those components keep their tiptap styling (see the tiptap package docs). `MdxChart` renders
+through the ui package's vendored shadcn `Chart` namespace plus LayerChart with the upstream chart
+blocks' props copied verbatim: band-scale bars rounded at radius 8 with tween rise, `curveNatural`
+lines and 0.4-opacity areas, and a legend pie capped at five slices that folds the tail into
+"Other". The tooltip series label prefers the `unit` attribute so hover reads like shadcn's short
+series names.
+
+`AgentMention` never displays the model's `label`. Each per-type component resolves the display name
+from Zero and hands it to `InteractiveMention`, so a chip can only ever show a name the caller is
+authorized to read; `circles.byId`, `people.person`, and `posts.thisPost` all carry access filters,
+and an unauthorized or hallucinated id renders as the existing unavailable chip.
+
+Partial tags need no handling: `svelte-streamdown` runs `parseIncompleteMarkdown` on every block
+unconditionally and its `mdx` plugin strips unclosed tags, so a chip appears atomically once the tag
+closes rather than flashing raw text while streaming.
+
+Reaching for a mention requires the model to know an id. Circle ids arrive through the
+`circlesAndIds` prompt variable and `GetCircles`; conversation ids through `GetConversations` and
+`GetConversationContents`. No tool returns member ids, so person mentions are reachable only by
+echoing one the user already sent.
+
+### Write path
+
+Sending a message is one Zero mutation. `ai.startGeneration` optimistically writes the whole turn
+in a single transaction: the conversation itself when it does not exist yet ("New Chat" plus the
+model config), the user message and its event, an assistant placeholder message under the
+client-minted `assistantMessageId` with its own `assistantEventId` event, `generationRequestedAt`,
+and the +2/+2 count bumps. The server override replays the same writes authoritatively — access
+re-checked through `accessibleAgentConversationById` (a raw-id hit that the scope missed fails
+`NotAllowedException` instead of shadow-creating), a user-message id already linked to another
+conversation refused, `sortPath` clamped for both events — then claims the per-conversation Redis
+mutex, passes the lock to a fresh `unlockId`, and schedules `run-generation` as a deferred
+post-commit effect with `idempotencyKey: streamId`. The idempotency key is the BullMQ job id, so a
+replayed trigger for the same `streamId` dedupes to one generation.
+An existing event id returns early before any external IO, so push replays never re-claim the
+mutex; a held mutex or a fresh `generationRequestedAt` fails the mutation with
+`GenerationInProgressException`, which rolls the optimistic turn back — that is the "already
+generating" UX. When scheduling fails post-commit, the deferred effect clears the pending marker,
+sets `hasError`, and releases the passed lock.
+
+`generationRequestedAt` and `ongoingStreamId` form a two-state lifecycle on the conversation row:
+queued (`generationRequestedAt` set, stream null — spinner on, nothing attachable), streaming
+(`ongoingStreamId` set and the marker cleared by `upsertChatAndGetMessages`), settled (both null
+via the job finalizer, `hasError` on failure). Both mutator layers write identical fields, so
+Zero's rebase preserves the optimistic state and the sidebar spinner never flickers. A pending
+marker older than `GENERATION_REQUEST_STALE_MS` is dead: the UI stops spinning and the guard lets
+the next send overwrite it. The sending tab attaches through `GET /chat/stream/:id?wait=1`, which
+long-polls the row until the worker publishes the real stream id; passive tabs wait for the id to
+sync before the reconnect machinery attaches, so nobody burns reconnect attempts against a stream
+that does not exist yet. The worker excludes the current turn's placeholder event from the model
+context via the `assistantMessageId` in the job payload, and `runAgent`'s `onEnd` upserts the real
+response into the placeholder row and its pre-minted event.
+
+### Step timing and the `ai` patch
+
+Chain-of-thought rows need to know when a step began, and the SDK's `step-start` part is a bare
+`{ type: "step-start" }` marker with no timestamp. `message.metadata.timing` records per-step
+`startedAt`/`finishedAt` (see `apps/background-jobs/src/ai/streamTiming.ts`), but the frontend can
+only correlate a chain segment to its steps positionally, by counting `step-start` occurrences —
+and an optimistic placeholder has no metadata at all, so it has no start time to count from.
+
+`patches/ai.patch` therefore stamps `startedAt: Date.now()` onto the part itself, in three places:
+the `start-step` reducer case, the zod part schema, and the `StepStartUIPart` type. The schema edit
+is not cosmetic — zod strips unknown keys, and `upsertChatAndGetMessages` runs `validateUIMessages`
+over messages read back from Postgres, so without it every continuation run silently erases the
+timestamps the previous run wrote.
+
+`@ai-sdk/svelte` depends on the same `ai` copy rather than bundling its own reducer, so one patch
+covers the browser's live stream and the worker's persisted `responseMessage`. Each process stamps
+its own clock into the marker it writes, so the marker is only a fallback; the number the UI counts
+from is the turn anchor below. `startedAt` is optional because assistant messages persisted before
+the patch carry bare `step-start` parts; every reader tolerates its absence and falls back to
+`metadata.timing`. The patch is registered under the unversioned `ai` key in
+`pnpm-workspace.yaml`, so an SDK bump fails to apply loudly instead of dropping the field.
+
+### The turn anchor
+
+`Working... (3s)` and `Worked for 3s.` are the same measurement at two points in time, so they must
+share one origin. That origin is chosen by the sending browser, not the worker: `markSendReveal`
+returns the instant the assistant row is scheduled to fade in — `Date.now()` plus the randomised
+`CHAIN_HOLD_MIN_MS`–`CHAIN_HOLD_MAX_MS` hold — and `useComposerSend` passes it as
+`ai.startGeneration`'s `startedAt`.
+
+Both mutator layers write that argument verbatim into the placeholder's `step-start` marker and
+into a seeded `metadata.timing`, so the optimistic row and the authoritative row hold the identical
+integer and Zero's rebase moves nothing. It is deliberately not clamped like the `createdAt`
+arguments in `apps/backend/src/mutations/server/createdAt.ts`: clamping would make the two rows
+disagree and rebase into a visible jump in a label that only ever describes the sender's own
+conversation.
+
+`upsertChatAndGetMessages` reads the anchor back off the placeholder event it already excludes from
+the model context and returns it; `runAgent` seeds `makeMessageTiming` with it, and
+`recordStreamTiming` opens the message's **first** step at `timing.startedAt` rather than at the
+clock. Everything after the first step is stamped normally, so a chain resumed after a client-tool
+question still leaves out the time it spent waiting on the user.
+
+Two consequences are intentional. The elapsed time starts at zero when the row appears rather than
+when the user pressed enter, so the reported duration excludes the 2–3 s hold — it is the number
+the user actually watched. And the running value is browser-clock while the settled value is
+worker-clock, so `latchedMs` in `AssistantMessageChain.svelte` stays as the monotonic guard that
+absorbs the difference at the handoff. Paths with no placeholder — the `/chat`-posted turns
+(regenerate, edited-message resends, client-tool answers) and a `watch-connection` continuation —
+carry no anchor and fall back to job-pickup time; they have no reveal hold either, so the label
+still starts near zero.
+
+A continuation scheduled by `watch-connection` carries an assistant message and no `eventId`; the
+job writes no user event in that case. The `clientToolResult` turn still posts `/chat`, which now
+stages `generationRequestedAt` before scheduling so tool answers get the same sidebar spinner.
+`POST /chat` starts no turns of its own: it re-triggers generation on a conversation the member
+already owns — regenerate and edited-message resends persist their turn through the Zero mutators
+first — and an unknown or foreign conversation id fails `NotFoundError` before anything is
+scheduled.
+
 ## Environment variables
 
 | Variable | Use |
@@ -31,6 +289,52 @@ In Playwright, the summary helper skips provider calls and returns deterministic
 
 `apps/background-jobs/src/ai.ts` supports `openai`, `azure`, and `openrouter` providers and wraps model calls with PostHog AI tracing via `withTracing`.
 
+## Agent failure handling
+
+Agents run on the member's own Claude or ChatGPT plan, so most failures originate at the provider
+rather than at Reintersect. The pipeline classifies them, retries only what is safe to retry, and
+surfaces the result in the conversation.
+
+### Classification
+
+`classifyProviderFailure` in `packages/effect/src/ai/vercelSdk/providerFailure` narrows an AI SDK
+`APICallError` into one semantic leaf cause from `packages/effect/src/errors/aiProvider.ts`:
+overloaded, rate limited, usage limit reached, credentials rejected, billing, request rejected, or
+unavailable. Anthropic and Codex have separate rule tables because they report limits differently:
+
+- Anthropic: status `529` or an `overloaded_error` body means overloaded; a `429` with
+  `anthropic-ratelimit-unified-status: rejected` (and no overage headroom) is a reached usage limit,
+  and `anthropic-ratelimit-unified-reset` is an absolute epoch-second reset capped at six hours.
+- Codex: `x-codex-rate-limit-reached-type` distinguishes `rate_limit_reached` from the
+  `*_usage_limit_reached` and `*_credits_depleted` variants, with `x-codex-primary-reset-at` and
+  `x-codex-primary-window-minutes` describing the window.
+
+### Retry policy
+
+`runAgentStream` in `apps/background-jobs/src/ai/agentStream.ts` retries only overloaded and
+unavailable failures, plus rate limits whose wait is under 30 seconds, on a bounded jittered
+exponential schedule. It never retries once chunks have reached the client, because the stream
+cannot be rewound without duplicating output. Usage limits, credential rejections, and billing
+failures are never retried — waiting does not help.
+
+### Reporting
+
+Failures reach the client as a `data-agentError` part on the assistant message
+(`AgentErrorData` in `apps/background-jobs/src/exports/ai/index.ts`). The part is reconciled under
+one stable id, so a single part moves through `retrying` → `recovered` or `failed` rather than
+stacking one per attempt. Because it lives in the persisted message JSON, the history keeps the
+record after a reload. All user-facing copy lives in `apps/background-jobs/src/ai/agentError.ts`,
+which names the provider when the provider is at fault and names Reintersect when we are.
+
+`MemberAgentConversation.hasError` records whether the last response ended in a failure, so the
+sidebar can flag a conversation without opening it. It is written alongside the assistant message
+in `runAgent`'s `onEnd`, backstopped by the `runGeneration` finalizer when the job dies outright,
+and cleared when the member sends the next message.
+
+Pre-flight failures are typed too: `validateModelSelection` fails with
+`ModelCredentialsMissingError`, `ModelNotAvailableError`, or `ReasoningEffortUnsupportedError`
+rather than one opaque error.
+
 ## Guidelines
 
 - Never expose provider keys to frontend, mobile, or desktop clients.
@@ -40,6 +344,7 @@ In Playwright, the summary helper skips provider calls and returns deterministic
 
 ## Related docs
 
+- `/architecture/agent-collaboration`
 - `/packages/effect`
 - `/operations/observability`
 - `/reference/env-vars`

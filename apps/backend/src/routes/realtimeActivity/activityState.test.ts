@@ -3,10 +3,17 @@ import type { Context } from "effect";
 import type { ConnectionState } from "./connections";
 import { describe, expect, it } from "@effect/vitest";
 import { activityScopeKey, WATCHED_ACTIVITY_TYPING_SCOPES_CAP } from "@reintersect/effect/schema";
-import { Effect, Exit, Layer, Mailbox } from "effect";
+import { Effect, Exit, Layer, Mailbox, Schema } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
 import { applyActivityState } from "./activityState";
+
+class ActivityStateTestError extends Schema.TaggedError<ActivityStateTestError>()(
+  "ActivityStateTestError",
+  {
+    message: Schema.String,
+  },
+) {}
 
 const ORG_ID = "org1";
 const MEMBER_ID = "alice";
@@ -30,6 +37,7 @@ const makeState: Effect.Effect<ConnectionState> = Effect.gen(function* () {
     userId: USER_ID,
     viewingPostId: null,
     viewingDmMemberId: null,
+    viewingAgentConversationId: null,
     watchedTypingScopes: new Map(),
   };
 });
@@ -80,7 +88,7 @@ const makeTestLayer = ({
   const accessCacheStub = Layer.succeed(RealtimeActivityAccessCache, {
     accessiblePostIds: (postIds: readonly string[]) =>
       failAccessiblePostIds
-        ? Effect.fail(new Error("post access lookup failed"))
+        ? Effect.fail(new ActivityStateTestError({ message: "post access lookup failed" }))
         : Effect.succeed(new Set(postIds.filter((postId) => allowedPostIds.has(postId)))),
     allowedTypingScopes: (scopes: ReadonlyMap<string, TypingScope>) =>
       Effect.sync(() => {
@@ -119,14 +127,14 @@ const makeTestLayer = ({
       }),
     stopFocused: () =>
       failStopFocused
-        ? Effect.fail(new Error("focus stop failed"))
+        ? Effect.fail(new ActivityStateTestError({ message: "focus stop failed" }))
         : Effect.sync(() => {
             activityCalls.stopFocusedCount += 1;
           }),
     stopTyping: () => Effect.void,
     stopMessageViewing: ({ memberId }: { memberId: string }) =>
       failStopViewingDm
-        ? Effect.fail(new Error("DM viewing stop failed"))
+        ? Effect.fail(new ActivityStateTestError({ message: "DM viewing stop failed" }))
         : Effect.sync(() => {
             activityCalls.stopViewingDmMemberIds.push(memberId);
           }),
@@ -176,6 +184,7 @@ describe("applyActivityState", () => {
           observedPostIds: [allowedObservedPostId, deniedObservedPostId],
           viewingPostId: deniedViewingPostId,
           viewingDmMemberId: null,
+          viewingAgentConversationId: null,
           watchedTypingScopes: [allowedScope, deniedScope],
         },
         state,
@@ -237,6 +246,7 @@ describe("applyActivityState", () => {
           observedPostIds: [],
           viewingPostId: null,
           viewingDmMemberId: null,
+          viewingAgentConversationId: null,
           watchedTypingScopes: scopes,
         },
         state,
@@ -281,6 +291,7 @@ describe("applyActivityState", () => {
           observedPostIds: [],
           viewingPostId: nextPostId,
           viewingDmMemberId: null,
+          viewingAgentConversationId: null,
           watchedTypingScopes: [],
         },
         state,
@@ -332,6 +343,7 @@ describe("applyActivityState", () => {
           observedPostIds: [],
           viewingPostId: null,
           viewingDmMemberId: null,
+          viewingAgentConversationId: null,
           watchedTypingScopes: [],
         },
         state,
@@ -347,6 +359,7 @@ describe("applyActivityState", () => {
           observedPostIds: [],
           viewingPostId: null,
           viewingDmMemberId: null,
+          viewingAgentConversationId: null,
           watchedTypingScopes: [],
         },
         state,
@@ -382,6 +395,7 @@ describe("applyActivityState", () => {
           observedPostIds: [],
           viewingPostId: null,
           viewingDmMemberId: partnerId,
+          viewingAgentConversationId: null,
           watchedTypingScopes: [],
         },
         state,
@@ -398,6 +412,7 @@ describe("applyActivityState", () => {
           observedPostIds: [],
           viewingPostId: null,
           viewingDmMemberId: null,
+          viewingAgentConversationId: null,
           watchedTypingScopes: [],
         },
         state,
@@ -420,6 +435,7 @@ describe("applyActivityState", () => {
           observedPostIds: [],
           viewingPostId: null,
           viewingDmMemberId: null,
+          viewingAgentConversationId: null,
           watchedTypingScopes: [],
         },
         state,
@@ -458,6 +474,7 @@ describe("applyActivityState", () => {
           observedPostIds: [],
           viewingPostId: null,
           viewingDmMemberId: nextMemberId,
+          viewingAgentConversationId: null,
           watchedTypingScopes: [],
         },
         state,
@@ -498,6 +515,7 @@ describe("applyActivityState", () => {
           observedPostIds: [],
           viewingPostId: null,
           viewingDmMemberId: null,
+          viewingAgentConversationId: null,
           watchedTypingScopes: [],
         },
         state,
@@ -537,6 +555,7 @@ describe("applyActivityState", () => {
           observedPostIds: [],
           viewingPostId: null,
           viewingDmMemberId: partnerId,
+          viewingAgentConversationId: null,
           watchedTypingScopes: [],
         },
         state,
@@ -574,6 +593,7 @@ describe("applyActivityState", () => {
           observedPostIds: ["post-with-failing-access"],
           viewingPostId: null,
           viewingDmMemberId: null,
+          viewingAgentConversationId: null,
           watchedTypingScopes: [],
         },
         state,
@@ -628,6 +648,7 @@ describe("applyActivityState", () => {
               observedPostIds: [],
               viewingPostId: null,
               viewingDmMemberId,
+              viewingAgentConversationId: null,
               watchedTypingScopes: [],
             },
             state,

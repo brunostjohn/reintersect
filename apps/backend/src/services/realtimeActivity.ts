@@ -2,6 +2,7 @@ import type { TypingScope } from "@reintersect/effect/schema";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import {
   activityScopeKey,
+  agentConversationViewingRedisKey,
   canonicalDmPair,
   REALTIME_ACTIVITY_KEY_PREFIX as KEY_PREFIX,
   memberFocusedRedisKey,
@@ -76,6 +77,11 @@ interface MessageViewingSignalOptions {
   actor: ActivityActor;
 }
 
+interface AgentConversationViewingSignalOptions {
+  conversationId: string;
+  actor: ActivityActor;
+}
+
 interface FocusSignalOptions {
   actor: ActivityActor;
 }
@@ -123,7 +129,7 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
             }),
         });
 
-      const encodeInvalidation = Schema.encodeSync(Schema.parseJson(ActivityInvalidationSchema));
+      const encodeInvalidation = Schema.encode(Schema.parseJson(ActivityInvalidationSchema));
 
       const writeSignal = Effect.fn("realtimeActivity.writeSignal")(function* ({
         key,
@@ -150,23 +156,25 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
       }: PublishSignalOptions) {
         const now = yield* Clock.currentTimeMillis;
         const coarseExpiry = Duration.toSeconds(Duration.times(ttl, 2));
+        const invalidation = yield* encodeInvalidation({ scopeKey }).pipe(Effect.orDie);
         yield* tryRedis("write signal and publish invalidation", async () => {
           await connection
             .multi()
             .zadd(key, now, instanceMember(actor))
             .expire(key, coarseExpiry)
-            .publish(orgActivityChannel(orgId), encodeInvalidation({ scopeKey }))
+            .publish(orgActivityChannel(orgId), invalidation)
             .exec();
         });
       });
 
       const removeSignalAndPublish = Effect.fn("realtimeActivity.removeSignalAndPublish")(
         function* ({ key, actor, orgId, scopeKey }: RemoveSignalOptions) {
+          const invalidation = yield* encodeInvalidation({ scopeKey }).pipe(Effect.orDie);
           yield* tryRedis("remove signal and publish invalidation", async () => {
             await connection
               .multi()
               .zrem(key, instanceMember(actor))
-              .publish(orgActivityChannel(orgId), encodeInvalidation({ scopeKey }))
+              .publish(orgActivityChannel(orgId), invalidation)
               .exec();
           });
         },
@@ -293,6 +301,25 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
             actor,
           });
         }),
+
+        pulseAgentConversationViewing: Effect.fn("realtimeActivity.pulseAgentConversationViewing")(
+          function* ({ conversationId, actor }: AgentConversationViewingSignalOptions) {
+            yield* writeSignal({
+              key: agentConversationViewingRedisKey(conversationId),
+              actor,
+              ttl: REALTIME_ACTIVITY_VIEWING_TTL,
+            });
+          },
+        ),
+
+        stopAgentConversationViewing: Effect.fn("realtimeActivity.stopAgentConversationViewing")(
+          function* ({ conversationId, actor }: AgentConversationViewingSignalOptions) {
+            yield* removeSignal({
+              key: agentConversationViewingRedisKey(conversationId),
+              actor,
+            });
+          },
+        ),
 
         /** Record (or heartbeat) that one dashboard connection is focused. */
         pulseFocused: Effect.fn("realtimeActivity.pulseFocused")(function* ({

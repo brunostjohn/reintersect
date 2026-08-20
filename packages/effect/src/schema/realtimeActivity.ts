@@ -101,6 +101,9 @@ export const ActivityStateSchema = Schema.Struct({
   // that introduced them has saturated.
   focused: Schema.optionalWith(Schema.Boolean, { default: () => false }),
   viewingDmMemberId: Schema.optionalWith(Schema.NullOr(Schema.String), { default: () => null }),
+  viewingAgentConversationId: Schema.optionalWith(Schema.NullOr(Schema.String), {
+    default: () => null,
+  }),
 });
 
 export type ActivityState = Schema.Schema.Type<typeof ActivityStateSchema>;

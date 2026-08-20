@@ -34,15 +34,29 @@ export const refreshConnectionPresence = Effect.fn("realtimeActivity.refreshConn
   }
 
   const viewingDmMemberId = state.focused ? state.viewingDmMemberId : null;
-  if (!viewingDmMemberId) return;
+  if (viewingDmMemberId) {
+    yield* activity.pulseMessageViewing({
+      memberId: viewingDmMemberId,
+      actor,
+    });
+    if (!state.focused || state.viewingDmMemberId !== viewingDmMemberId) {
+      yield* activity.stopMessageViewing({
+        memberId: viewingDmMemberId,
+        actor,
+      });
+    }
+  }
 
-  yield* activity.pulseMessageViewing({
-    memberId: viewingDmMemberId,
+  const viewingAgentConversationId = state.focused ? state.viewingAgentConversationId : null;
+  if (!viewingAgentConversationId) return;
+
+  yield* activity.pulseAgentConversationViewing({
+    conversationId: viewingAgentConversationId,
     actor,
   });
-  if (!state.focused || state.viewingDmMemberId !== viewingDmMemberId) {
-    yield* activity.stopMessageViewing({
-      memberId: viewingDmMemberId,
+  if (!state.focused || state.viewingAgentConversationId !== viewingAgentConversationId) {
+    yield* activity.stopAgentConversationViewing({
+      conversationId: viewingAgentConversationId,
       actor,
     });
   }

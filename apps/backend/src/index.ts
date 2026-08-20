@@ -12,6 +12,8 @@ import {
   Composio,
   DrizzleClientLive,
   DrizzleLive,
+  FeatureFlagsService,
+  IntegrationsLive,
   LivePrismaLayer,
   Loops,
   MarketingService,
@@ -48,6 +50,7 @@ import {
   AuthOAuthAuthorizationServer,
   AuthOAuthProtectedResource,
   BetterAuth,
+  ChatApiLive,
   FileApiLive,
   Health,
   InviteApiLive,
@@ -84,6 +87,8 @@ import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCac
 export type { Auth } from "#auth/index";
 export { ac } from "#auth/acl/index";
 
+const SERVER_IDLE_TIMEOUT_SECONDS = 255;
+
 const RPCLayer = AllRPCs.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -117,6 +122,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       ZeroApiLive,
       UserApiLive,
       InviteApiLive,
+      ChatApiLive,
     ),
   ),
 );
@@ -167,6 +173,7 @@ const LayersLive = Layer.mergeAll(
         process.env.PORT ??
         (process.env.IN_PLAYWRIGHT ? 3007 : 3000),
     ),
+    idleTimeout: SERVER_IDLE_TIMEOUT_SECONDS,
   }),
   effectOpenTelemetry,
   dev && !process.env.IN_PLAYWRIGHT
@@ -193,6 +200,7 @@ const LayersLive = Layer.mergeAll(
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive), Layer.provide(Reactivity.layer)),
   AnalyticsService.Default.pipe(Layer.provideMerge(PosthogService.Default)),
+  FeatureFlagsService.Default.pipe(Layer.provide(PosthogService.Default)),
   LoopsLayer,
   AttioService.Default,
   MarketingLayer,
@@ -201,6 +209,16 @@ const LayersLive = Layer.mergeAll(
   ),
   ResumableStreams.Default,
   Composio.Default,
+  IntegrationsLive.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        RedisClientService.Default,
+        PrismaLayer,
+        FetchHttpClient.layer,
+        Composio.Default,
+      ),
+    ),
+  ),
 );
 
 const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(Layer.provide(LayersLive));

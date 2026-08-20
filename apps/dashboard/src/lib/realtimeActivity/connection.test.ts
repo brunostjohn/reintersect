@@ -36,6 +36,7 @@ const makeConnection = () => {
       focused: true,
       observedPostIds: [],
       watchedTypingScopes: [],
+      viewingAgentConversationId: null,
       viewingDmMemberId: null,
       viewingPostId: "post-1",
     }),

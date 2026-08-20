@@ -1,3 +1,4 @@
+import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import {
   HttpApi,
   HttpApiEndpoint,
@@ -6,17 +7,28 @@ import {
   HttpApiSchema,
   Multipart,
 } from "@effect/platform";
+import { ClientToolResultSchema } from "@reintersect/background-jobs/ai/clientTools";
 import {
   AssertionError,
   GenericError,
   MeilisearchError,
+  ModelCredentialsMissingError,
+  ModelNotAvailableError,
   NotAllowedError,
   NotFoundError,
   PosthogError,
   RateLimitError,
+  ReasoningEffortUnsupportedError,
   RedisError,
   S3Error,
 } from "@reintersect/effect/errors";
+import {
+  Cuid2Schema,
+  ModelProviderSchema,
+  ReasoningEffort,
+  UlidSchema,
+  ValidUIMessage,
+} from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import {
   BetterAuthError,
@@ -427,6 +439,67 @@ export const InviteApi = HttpApiGroup.make("Invite").add(
     .addError(S3Error),
 );
 
+export const ChatApi = HttpApiGroup.make("Chat")
+  .add(
+    HttpApiEndpoint.post("chatPost", "/chat")
+      .setPayload(
+        Schema.Struct({
+          message: ValidUIMessage<AgentUIMessage>(),
+          id: Schema.String,
+          modelProvider: ModelProviderSchema,
+          modelId: Schema.String,
+          reasoningEffort: Schema.optional(ReasoningEffort),
+          streamId: Schema.optional(Cuid2Schema),
+          eventId: Schema.optional(UlidSchema),
+          assistantMessageId: Schema.optional(Cuid2Schema),
+          clientToolResult: Schema.optional(ClientToolResultSchema),
+        }),
+      )
+      .addSuccess(
+        Schema.String.pipe(
+          HttpApiSchema.withEncoding({ kind: "Text", contentType: "text/event-stream" }),
+        ),
+      )
+      .addError(HttpApiError.HttpApiDecodeError)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(RateLimitError)
+      .addError(ModelCredentialsMissingError)
+      .addError(ModelNotAvailableError)
+      .addError(NotFoundError)
+      .addError(ReasoningEffortUnsupportedError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("chatStream", "/chat/stream/:id")
+      .setPath(Schema.Struct({ id: Schema.String }))
+      .setUrlParams(Schema.Struct({ wait: Schema.optional(Schema.String) }))
+      .addSuccess(
+        Schema.String.pipe(
+          HttpApiSchema.withEncoding({ kind: "Text", contentType: "text/event-stream" }),
+        ),
+      )
+      .addSuccess(Schema.Void, { status: 204 })
+      .addError(HttpApiError.HttpApiDecodeError)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(RateLimitError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.post("stopGeneration", "/chat/stream/:id/stop")
+      .setPath(Schema.Struct({ id: Schema.String }))
+      .addSuccess(Schema.Void)
+      .addError(HttpApiError.HttpApiDecodeError)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(RateLimitError)
+      .addError(NotFoundError)
+      .middleware(PaidMiddleware),
+  );
+
+
 export const Api = HttpApi.make("Api")
   .add(AssetApi)
   .add(FileApi)
@@ -437,4 +510,5 @@ export const Api = HttpApi.make("Api")
   .add(TeamApi)
   .add(ZeroApi)
   .add(UserApi)
-  .add(InviteApi);
+  .add(InviteApi)
+  .add(ChatApi);

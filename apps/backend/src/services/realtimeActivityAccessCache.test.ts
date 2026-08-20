@@ -123,6 +123,7 @@ describe("RealtimeActivityAccessCache", () => {
         new Set(["post1", "post2"]),
       );
       yield* cache.pruneConnectionAccess(session, {
+        agentConversationIds: new Set(),
         postIds: new Set(["post1"]),
         typingScopeKeys: new Set(),
       });

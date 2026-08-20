@@ -100,6 +100,7 @@ export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
             focused: desiredState.focused,
             hasDesiredViewingPost: desiredState.viewingPostId !== null,
             hasDesiredViewingMessage: desiredState.viewingDmMemberId != null,
+            hasDesiredViewingAgentConversation: desiredState.viewingAgentConversationId != null,
           });
 
           yield* Effect.addFinalizer(() => registry.cleanupConnection(clientId, state));
@@ -134,6 +135,7 @@ export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
             focused: desiredState.focused,
             hasDesiredViewingPost: desiredState.viewingPostId !== null,
             hasDesiredViewingMessage: desiredState.viewingDmMemberId != null,
+            hasDesiredViewingAgentConversation: desiredState.viewingAgentConversationId != null,
           });
           yield* withConnection(clientId, (state) =>
             applyActivityState(desiredState, state, { reindexConnection: broker.reindex }),

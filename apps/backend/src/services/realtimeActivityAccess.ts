@@ -54,6 +54,17 @@ const topLevelCommentAccessibleBy = (
   post: postAccessibleBy(session),
 });
 
+export const agentConversationAccessibleBy = (
+  session: ActivitySession,
+): Prisma.MemberAgentConversationWhereInput => ({
+  deletedAt: null,
+  OR: [
+    { memberId: session.memberId },
+    { sharedWithMembers: { some: { memberId: session.memberId } } },
+    { sharedWithCircles: { some: { team: teamAccessibleBy(session) } } },
+  ],
+});
+
 export class RealtimeActivityAccessPolicy extends Effect.Service<RealtimeActivityAccessPolicy>()(
   "@reintersect/backend/services/RealtimeActivityAccessPolicy",
   {
@@ -137,6 +148,24 @@ export class RealtimeActivityAccessPolicy extends Effect.Service<RealtimeActivit
           if (!activeIds.has(session.memberId)) return new Set<string>();
           return new Set(partners.filter((memberId) => activeIds.has(memberId)));
         }),
+
+        allowedAgentConversations: Effect.fn("realtimeActivityAccess.allowedAgentConversations")(
+          function* (conversationIds: readonly string[], session: ActivitySession) {
+            const ids = [...new Set(conversationIds)];
+            if (ids.length === 0) return new Set<string>();
+
+            const rows = yield* db.memberAgentConversation
+              .findMany({
+                where: {
+                  id: { in: ids },
+                  ...agentConversationAccessibleBy(session),
+                },
+                select: { id: true },
+              })
+              .pipe(Effect.mapError(toDbError("Failed to validate agent conversation access")));
+            return new Set(rows.map(({ id }) => id));
+          },
+        ),
       };
     }),
   },
