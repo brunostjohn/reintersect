@@ -1,6 +1,10 @@
-import type { Tool as AiSdkTool, Context, ExecutableTool } from "@ai-sdk/provider-utils";
-import type { Tool, Toolkit } from "@effect/ai";
-import { Effect, Record, type Runtime, type Schema } from "effect";
+import type {
+  Context as AiSdkContext,
+  Tool as AiSdkTool,
+  ExecutableTool,
+} from "@ai-sdk/provider-utils";
+import { Tool, type Toolkit } from "@effect/ai";
+import { Context, Effect, Option, Record, type Runtime, type Schema } from "effect";
 import { tool as toolDefine } from "#ai/vercelSdk/tool";
 
 export const effectToolkitToAiSdkToolset = Effect.fn("ai.effectToolkitToAiSdkToolset")(function* <
@@ -31,7 +35,7 @@ export const effectToolkitToAiSdkToolset = Effect.fn("ai.effectToolkitToAiSdkToo
     }),
   ]) as {
     [K in keyof Tools]: ExecutableTool<
-      AiSdkTool<Tool.Parameters<Tools[K]>, Tool.SuccessEncoded<Tools[K]>, Context>
+      AiSdkTool<Tool.Parameters<Tools[K]>, Tool.SuccessEncoded<Tools[K]>, AiSdkContext>
     >;
   };
 });
@@ -45,17 +49,26 @@ export const effectToolToAiSdkTool = <T extends Tool.Any, R>(options: {
   transformToolEffect: (
     effect: Effect.Effect<Tool.HandlerResult<T>, Tool.Failure<T>, Tool.Requirements<T>>,
   ) => Effect.Effect<Tool.HandlerResult<T>, Tool.Failure<T>, R>;
-}) =>
-  toolDefine<
+}) => {
+  const title = Context.getOption(options.tool.annotations, Tool.Title).pipe(Option.getOrUndefined);
+  const annotations = {
+    readOnly: Context.get(options.tool.annotations, Tool.Readonly),
+    destructive: Context.get(options.tool.annotations, Tool.Destructive),
+    idempotent: Context.get(options.tool.annotations, Tool.Idempotent),
+    openWorld: Context.get(options.tool.annotations, Tool.OpenWorld),
+  };
+
+  return toolDefine<
     R,
     Tool.Failure<T>,
     R,
     (input: Tool.Parameters<T>) => Effect.Effect<Tool.SuccessEncoded<T>, Tool.Failure<T>, R>,
     Tool.Parameters<T>,
-    Context,
+    AiSdkContext,
     any
   >({
-    title: options.tool.name,
+    title,
+    metadata: { annotations, title },
     description: options.tool.description,
     inputSchema: options.tool.parametersSchema as unknown as Schema.Schema<Tool.Parameters<T>>,
     outputSchema: options.tool.successSchema as unknown as Schema.Schema<any>,
@@ -65,3 +78,4 @@ export const effectToolToAiSdkTool = <T extends Tool.Any, R>(options: {
         .pipe(Effect.map((result) => result.encodedResult as Tool.SuccessEncoded<T>)),
     runtime: options.runtime,
   });
+};

@@ -546,6 +546,7 @@ peerDependencyRules:
 
 patchedDependencies:
   '@better-auth/stripe': patches/@better-auth__stripe.patch
+  '@effect/ai@0.37.0': patches/@effect__ai@0.37.0.patch
   '@effect/experimental': patches/@effect__experimental.patch
   '@egoist/tipc': patches/@egoist__tipc.patch
   '@rivetkit/framework-base': patches/@rivetkit__framework-base.patch

@@ -320,6 +320,14 @@ standard-schema wrapper. An empty struct maps to an explicit empty object schema
 no object JSON Schema representation and providers require tool parameter schemas of type
 `"object"`.
 
+`src/ai/tools` turns an `@effect/ai` `Toolkit` into an AI SDK `ToolSet`. `Tool.Title` becomes both
+the AI SDK's `title` and `metadata.title`, mirroring how `@ai-sdk/mcp` maps an MCP tool title; a tool
+without that annotation leaves both unset rather than falling back to its machine name. The other
+four annotations — `Readonly`, `Destructive`, `Idempotent`, `OpenWorld` — are MCP wire hints with no
+destination in an AI SDK tool, and neither `@ai-sdk/anthropic` nor `@ai-sdk/openai` serializes
+anything equivalent, so the adapter drops them. `apps/backend/src/mcp` reads all five for the MCP
+tool list.
+
 ### Claude Code OAuth compatibility
 
 A Claude Code subscription token is not an Anthropic API key: the Messages endpoint only honours it
