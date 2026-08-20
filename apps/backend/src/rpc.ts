@@ -3,6 +3,7 @@ import {
   GenericError,
   MeilisearchError,
   ModelOauthError,
+  NotFoundError,
   PosthogError,
   RedisError,
   ResendError,
@@ -14,6 +15,7 @@ import {
   ActivityStreamEventSchema,
   CompletedOauthSchema,
   DeviceAuthProgressSchema,
+  ModelDetails,
   ModelProviderSchema,
   NotificationStreamEventSchema,
   SetupFlowKindSchema,
@@ -26,11 +28,12 @@ import {
   DbError,
   HashError,
   InviteError,
+  ModelError,
   PushEndpointUnsupportedError,
   UnauthorizedError,
 } from "#errors/index";
 import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "#middleware/definitions";
-import { InviteSchema, SubscriptionSchema } from "#schema/index";
+import { InviteSchema, SubscriptionSchema, ToolMetaSchema } from "#schema/index";
 
 export class WorkspaceRPC extends RpcGroup.make(
   Rpc.make("WorkspaceCheckInvite", {
@@ -296,14 +299,14 @@ export class ModelRPC extends RpcGroup.make(
     success: Schema.Struct({
       flow: SetupFlowSchema,
     }),
-    error: ModelOauthError,
+    error: Schema.Union(ModelOauthError, NotFoundError),
   }),
   Rpc.make("PollDeviceAuth", {
     payload: {
       provider: ModelProviderSchema,
     },
     success: DeviceAuthProgressSchema,
-    error: ModelOauthError,
+    error: Schema.Union(ModelOauthError, NotFoundError),
   }),
   Rpc.make("CompleteOauth", {
     payload: {
@@ -311,7 +314,21 @@ export class ModelRPC extends RpcGroup.make(
       grant: Schema.String,
     },
     success: CompletedOauthSchema,
-    error: ModelOauthError,
+    error: Schema.Union(ModelOauthError, NotFoundError),
+  }),
+  Rpc.make("GetToolMetas", {
+    payload: {
+      toolIds: Schema.Array(Schema.String),
+    },
+    success: Schema.Array(ToolMetaSchema),
+    error: Schema.Union(DbError, GenericError, NotFoundError, RedisError, ModelError),
+  }),
+  Rpc.make("GetAvailableModels", {
+    success: Schema.Struct({
+      models: Schema.Array(ModelDetails),
+      availableVendors: Schema.Record({ key: ModelProviderSchema, value: Schema.Boolean }),
+    }),
+    error: Schema.Union(DbError, GenericError, NotFoundError, RedisError, ModelError),
   }),
 ).middleware(PaidRpcMiddleware) {}
 
