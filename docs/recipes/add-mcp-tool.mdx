@@ -1,36 +1,42 @@
 ---
 title: "Add an MCP tool"
-description: "How to add MCP tools or widgets safely."
+description: "How to add tools to the backend MCP server safely."
 ---
 
-MCP server work must follow the `mcp-apps-builder` skill and existing `apps/mcp` factories.
+The MCP server lives inside the backend at `apps/backend/src/mcp/` and serves the shared content toolkit plus MCP-only tools. See [MCP server](/architecture/mcp) for the architecture. Decide first whether the tool is shared content behavior or MCP-only plumbing.
 
 <Warning>
-Load the `mcp-apps-builder` skill before changing `server.tool()`, resources, prompts, widgets, or MCP middleware.
+Every tool must declare all five MCP annotations (`Tool.Title`, `Tool.Readonly`, `Tool.Destructive`, `Tool.Idempotent`, `Tool.OpenWorld`) at its definition. The library defaults are destructive and open-world, so an unannotated tool is advertised to clients as unsafe.
 </Warning>
 
 <Steps>
-  <Step title="Find the existing factory pattern">
-    Prefer `createEffectTool`, `createEffectPrompt`, or `createEffectResourceTemplate` patterns over raw handlers. Use `apps/mcp/src/tools/getWorkspaces.ts` as the tool reference.
+  <Step title="Choose the owning toolkit">
+    Content tools shared with the in-app agent (search, circles, conversations) live in `apps/background-jobs/src/ai/tools`. Tools that only make sense over MCP (workspace binding, protocol plumbing) live in `apps/backend/src/mcp/tools/`.
   </Step>
-  <Step title="Define schema and permissions">
-    Validate all inputs and enforce session or workspace permissions before side effects.
+  <Step title="Shared content tool">
+    Add the tool module in `apps/background-jobs/src/ai/tools` following an existing tool such as `getCircles.ts`, then register the tool and its handler in the base `ReintersectToolkit` in `reintersectToolkit.ts`. Register it in `AgentOnlyReintersectToolkit` instead when it must reach the in-app agent but never MCP (for example, tools that depend on the agent's Composio session).
   </Step>
-  <Step title="Instrument failures">
-    Use existing Sentry capture and Effect error patterns.
+  <Step title="MCP-only tool">
+    Add the tool module under `apps/backend/src/mcp/tools/` and register it in `McpToolkit` in `apps/backend/src/mcp/tools/index.ts`. The merged toolkit in `apps/backend/src/mcp/toolkit.ts` picks it up automatically, so no transport or registration code changes.
   </Step>
-  <Step title="Add widget code only when needed">
-    Keep React widget state small and avoid exposing secrets through widget props.
+  <Step title="Shape the schemas">
+    Success schemas must be object-shaped (`Schema.Struct`), because MCP `structuredContent` only carries objects — wrap arrays and scalars in a struct. Validate all inputs and enforce workspace permissions before side effects.
   </Step>
-  <Step title="Document the surface">
-    Update `/apps/mcp` with tool name, purpose, inputs, and operational notes.
+  <Step title="Declare the five MCP annotations">
+    Annotate the tool with `Tool.Title`, `Tool.Readonly`, `Tool.Destructive`, `Tool.Idempotent`, and `Tool.OpenWorld` at its definition, following the existing tools.
+  </Step>
+  <Step title="Update the registration tests">
+    The toolRegistration tests assert the advertised tool list, so update the expectations in `apps/backend/src/mcp/toolRegistration.test.ts` and `apps/backend/src/mcp/toolRegistration.integration.test.ts` whenever the tool list changes.
+  </Step>
+  <Step title="Validate">
+    Run `cd apps/backend && pnpm exec vitest run src/mcp` and the owning package's tests for the tool module itself.
   </Step>
 </Steps>
 
 ## Tool checklist
 
-- Add the tool module under `apps/mcp/src/tools`.
-- Register it through `apps/mcp/src/tools/index.ts` so the side-effect import in `src/index.ts` loads it.
-- Use `returnWidget` only when a graphical widget helps the caller.
-- Keep widget props small and derived from authorized data.
-- Update `/apps/mcp` with the tool name, args, pagination behavior, and widget name.
+- Pick the owning toolkit: `ReintersectToolkit` for shared content tools, `AgentOnlyReintersectToolkit` for agent-only tools, `McpToolkit` for MCP-only tools.
+- Keep the success schema a `Schema.Struct`.
+- Declare all five MCP annotations at the tool definition.
+- Update `toolRegistration.test.ts` and `toolRegistration.integration.test.ts` expectations.
+- Update `/architecture/mcp` when the tool changes the server's surface or behavior.

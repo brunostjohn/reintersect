@@ -1,6 +1,6 @@
 ---
 title: "Deployment"
-description: "How Reintersect deploys backend, worker, MCP, dashboard, desktop, and supporting workflows."
+description: "How Reintersect deploys backend, worker, dashboard, desktop, and supporting workflows."
 ---
 
 Deployment is mostly driven by GitHub Actions on `main` and `dev`.
@@ -17,7 +17,6 @@ It handles:
 
 - backend image `ghcr.io/reintersect/server`
 - worker image `ghcr.io/reintersect/worker`
-- MCP image `ghcr.io/reintersect/mcp`
 - environment-specific database migration followed by the matching monorepo deploy task
 - desktop artifact publishing to S3-compatible storage
 - Sentry releases and sourcemap/debug-id uploads
@@ -25,7 +24,7 @@ It handles:
 
 ## Railway services
 
-Backend, worker, and MCP images are pushed to GHCR, then Railway service variables are updated to point at the new image and a redeploy is triggered.
+Backend and worker images are pushed to GHCR, then Railway service variables are updated to point at the new image and a redeploy is triggered.
 
 ## Desktop publishing
 
@@ -33,12 +32,11 @@ Desktop publish jobs run on Windows, macOS, and Linux. macOS imports certificate
 
 ## Database migrations
 
-GitHub Actions owns deployed database migrations. The `deploy-monorepo` job selects `DATABASE_URL_DEV` or `DATABASE_URL_PROD`, runs `prisma migrate deploy`, and only then invokes `pnpm run deploy:dev` or `pnpm run deploy:prod`. Backend, worker, and MCP deployment jobs depend on that job succeeding.
+GitHub Actions owns deployed database migrations. The `deploy-monorepo` job selects `DATABASE_URL_DEV` or `DATABASE_URL_PROD`, runs `prisma migrate deploy`, and only then invokes `pnpm run deploy:dev` or `pnpm run deploy:prod`. Backend and worker deployment jobs depend on that job succeeding.
 
 The root deploy tasks are post-migration CI substeps, not complete deployment entrypoints. Running either task directly does not migrate the target database. Treat migrations as deployment-critical changes and verify migration checks in PR.
 
 ## Gotchas
 
 - CI uses Blacksmith runners.
-- MCP widget Sentry values are patched in CI before build.
 - Desktop release behavior depends on environment variables for app environment, release type, signing, buckets, and Sentry.

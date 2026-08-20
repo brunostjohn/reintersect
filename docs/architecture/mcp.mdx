@@ -3,7 +3,7 @@ title: "MCP server"
 description: "The backend-hosted MCP server: OAuth, workspace binding, shared tools, and PostHog MCP analytics."
 ---
 
-The backend hosts a Model Context Protocol server at `POST /mcp` on the API origin, built on `@effect/ai`'s `McpServer` over `HttpLayerRouter`. It replaces the standalone `apps/mcp` (mcp-use) server, which keeps running in parallel until this surface is verified in production. The transport registers only the stateless `POST /mcp` route, so the server keeps no session state and is safe across replicas; `GET /mcp` and `DELETE /mcp` answer `405` with `Allow: POST`, which is what the spec requires of a server that offers no SSE stream.
+The backend hosts a Model Context Protocol server at `POST /mcp` on the API origin, built on `@effect/ai`'s `McpServer` over `HttpLayerRouter`. It replaced the standalone `apps/mcp` (mcp-use) app and is the only MCP surface. The transport registers only the stateless `POST /mcp` route, so the server keeps no session state and is safe across replicas; `GET /mcp` and `DELETE /mcp` answer `405` with `Allow: POST`, which is what the spec requires of a server that offers no SSE stream.
 
 All server code lives in `apps/backend/src/mcp/`.
 

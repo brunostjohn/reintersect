@@ -12,7 +12,6 @@ description: "Build, codegen, deploy, package, and Git workflows used across the
 - `dev` is persistent and uncached.
 - deploy tasks pass through Infisical and provider credentials.
 - desktop make/package/publish tasks depend on the dashboard build.
-- MCP has a special `@reintersect/mcp#build` override.
 
 ## Codegen
 
@@ -48,7 +47,7 @@ Root deploy tasks are environment-specific Turbo substeps used by CI after datab
 | `pnpm run deploy:dev` | `dev` branch deploys | Uses `APP_DEPLOYMENT_ENV=dev` and dev provider variables in CI. Does not migrate the database. |
 | `pnpm run deploy:prod` | `main` branch deploys | Uses `APP_DEPLOYMENT_ENV=production` and production provider variables in CI. Does not migrate the database. |
 
-`.github/workflows/push.yml` is the complete deployment entrypoint on pushes to `main` and `dev`. Its `deploy-monorepo` job selects the environment-specific database URL, applies Prisma migrations, and then invokes the matching root deploy task. Backend, worker, and MCP deployments depend on that job.
+`.github/workflows/push.yml` is the complete deployment entrypoint on pushes to `main` and `dev`. Its `deploy-monorepo` job selects the environment-specific database URL, applies Prisma migrations, and then invokes the matching root deploy task. Backend and worker deployments depend on that job.
 
 ## Package export changes
 

@@ -125,18 +125,6 @@ updates:
       - "dependencies"
       - "docker"
 
-  # Docker — mcp
-  - package-ecosystem: "docker"
-    directory: "/apps/mcp"
-    schedule:
-      interval: "monthly"
-    target-branch: "dev"
-    cooldown:
-      default-days: 7
-    labels:
-      - "dependencies"
-      - "docker"
-
   # Docker — connect
   - package-ecosystem: "docker"
     directory: "/apps/connect"

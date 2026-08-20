@@ -15,7 +15,7 @@ values after Infisical so shared secrets cannot replace local infrastructure.
 | --- | --- |
 | `STACK_ID`, `STACK_SLUG`, `STACK_SLOT` | Stable identity and leased slot for the current canonical worktree path. |
 | `STACK_PROJECT_NAME`, `STACK_E2E_PROJECT_NAME` | Exact Compose project names for dev and Playwright. |
-| `STACK_<SERVICE>_PORT` | Dev port for backend, worker, dashboard, MCP, Connect, Landing, Mobile, Postgres, Redis, Meilisearch, Zero, Toxiproxy, Jaeger, and OTLP. |
+| `STACK_<SERVICE>_PORT` | Dev port for backend, worker, dashboard, Connect, Landing, Mobile, Postgres, Redis, Meilisearch, Zero, Toxiproxy, Jaeger, and OTLP. |
 | `STACK_E2E_<SERVICE>_PORT` | Independent E2E port for the same service map. |
 | `STACK_DATABASE_URL`, `STACK_REDIS_URL`, `STACK_MEILISEARCH_URL`, `STACK_ZERO_URL` | Stack-local stateful endpoints. |
 | `STACK_DASHBOARD_URL`, `STACK_BACKEND_URL`, `STACK_WORKER_URL` | Stack-local public or host-process endpoints. |
@@ -23,7 +23,7 @@ values after Infisical so shared secrets cannot replace local infrastructure.
 `DATABASE_URL`, `REDIS_URL`, `MEILISEARCH_URL`, `ZERO_CACHE_URL`, `DASHBOARD_URL`, `BACKEND_URL`,
 and `WORKER_URL` are also set to the current namespace for ordinary application code.
 
-## Backend, worker, and MCP-style services
+## Backend and worker services
 
 | Variable | Use |
 | --- | --- |

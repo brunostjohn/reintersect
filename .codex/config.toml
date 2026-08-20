@@ -28,7 +28,7 @@ args = [
 command = "npx"
 
 [mcp_servers.reintersect]
-url = "https://mcp.reintersect.com/mcp"
+url = "https://api.reintersect.com/mcp"
 
 [mcp_servers.sentry]
 url = "https://mcp.sentry.dev/mcp/reintersect"

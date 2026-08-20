@@ -20,9 +20,9 @@ Use this as a high-level release checklist. App-specific deployment details live
 | `dev` | Development/staging-style environment | `pnpm run deploy:dev` |
 | `main` | Production | `pnpm run deploy:prod` |
 
-`.github/workflows/push.yml` is the complete deployment entrypoint for `dev` and `main`. It migrates the environment-specific database before invoking the root task and before backend, worker, or MCP deployment can proceed. Do not run the root tasks as standalone releases because they do not apply database migrations.
+`.github/workflows/push.yml` is the complete deployment entrypoint for `dev` and `main`. It migrates the environment-specific database before invoking the root task and before backend or worker deployment can proceed. Do not run the root tasks as standalone releases because they do not apply database migrations.
 
-The workflow also builds and deploys backend, worker, MCP, monorepo resources, and desktop publish jobs.
+The workflow also builds and deploys backend, worker, monorepo resources, and desktop publish jobs.
 
 ## Event backfill deployment (one-shot)
 

@@ -17,7 +17,7 @@ the retained tmux pane available for diagnosis.
 
 ```sh
 pnpm dev
-pnpm stack start --profile mcp
+pnpm stack start --profile observability
 pnpm stack tail
 pnpm stack tail --follow
 pnpm stack attach
@@ -38,7 +38,7 @@ Container output remains under `pnpm stack logs`.
 for a foreground watcher when tmux is unavailable or undesirable. Interrupting that foreground
 watcher clears only its supervisor state and leaves the prepared infrastructure intact. Use
 `pnpm stack exec -- <command>` for migrations and diagnostics that must inherit the current stack
-environment. The optional profiles are `mcp`, `connect`, `landing`, `desktop`, `mobile`, and
+environment. The optional profiles are `connect`, `landing`, `desktop`, `mobile`, and
 `observability`.
 
 Only `pnpm stack stop`, `pnpm stack reset`, and `pnpm stack gc --apply` destroy stack resources.
@@ -100,7 +100,6 @@ summary has this shape:
       "dashboard": "http://127.0.0.1:20202",
       "jaeger": null,
       "landing": null,
-      "mcp": "http://127.0.0.1:20203",
       "meilisearch": "http://127.0.0.1:20212",
       "mobile": null,
       "postgres": "127.0.0.1:20210",
@@ -115,7 +114,6 @@ summary has this shape:
       "backend": 20200,
       "worker": 20201,
       "dashboard": 20202,
-      "mcp": 20203,
       "connect": 20204,
       "landing": 20205,
       "mobile": 20206,
@@ -132,7 +130,6 @@ summary has this shape:
       "backend": 20250,
       "worker": 20251,
       "dashboard": 20252,
-      "mcp": 20253,
       "connect": 20254,
       "landing": 20255,
       "mobile": 20256,
@@ -149,7 +146,7 @@ summary has this shape:
   "runtime": {
     "status": "developing",
     "mode": "tmux",
-    "profiles": ["mcp"],
+    "profiles": [],
     "sessionName": "rei-feature-auth-a1b2c3",
     "windowName": "dev",
     "paneState": "running"

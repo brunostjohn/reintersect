@@ -1,5 +1,0 @@
-# mcp-use build artifacts
-.mcp-use/
-.vite/
-deploy
-app-dist/

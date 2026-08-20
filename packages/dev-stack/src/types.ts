@@ -43,7 +43,6 @@ export const StackUrls = Schema.Struct({
 export type StackUrls = typeof StackUrls.Type;
 
 export const StackProfile = Schema.Literal(
-  "mcp",
   "connect",
   "landing",
   "desktop",

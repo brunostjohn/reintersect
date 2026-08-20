@@ -10,7 +10,6 @@ flowchart TD
   Dashboard[Dashboard SvelteKit app]
   Mobile[Expo mobile app]
   Desktop[Electron desktop app]
-  MCP[MCP app]
   Backend[Effect Platform backend]
   Zero[Zero cache and sync]
   Worker[Background jobs]
@@ -25,7 +24,6 @@ flowchart TD
   Mobile --> Backend
   Mobile --> Zero
   Desktop --> Dashboard
-  MCP --> Backend
   Backend --> DB
   Backend --> Redis
   Backend --> Search
@@ -49,7 +47,6 @@ flowchart TD
 | Worker | `apps/background-jobs` | BullMQ jobs, notification fanout, AI summaries, search indexing, cleanup, email delivery, Retool RPC. |
 | Mobile | `apps/mobile` | Expo client with Expo Router, Better Auth, Zero, Sentry, NativeWind, and mobile-specific navigation. |
 | Desktop | `apps/desktop` | Electron wrapper for the dashboard build, app protocol auth, type-safe IPC, updater/publisher. |
-| MCP | `apps/mcp` | MCP tools and widgets backed by the same auth/data/runtime layers. |
 
 ## Deep dives
 
@@ -89,4 +86,4 @@ Development uses Docker Compose and Infisical. CI uses Blacksmith runners, Infis
 
 ## Observability model
 
-Backend, worker, and MCP initialize Sentry before other imports and add OpenTelemetry span processors for Sentry and Axiom. Browser clients tunnel Sentry envelopes through the backend `/envelope` route. PostHog browser events go to the managed reverse proxy at `https://n.reintersect.com`; the backend `/events/*` proxy remains only for cached pre-switch bundles.
+Backend and worker initialize Sentry before other imports and add OpenTelemetry span processors for Sentry and Axiom. Browser clients tunnel Sentry envelopes through the backend `/envelope` route. PostHog browser events go to the managed reverse proxy at `https://n.reintersect.com`; the backend `/events/*` proxy remains only for cached pre-switch bundles.

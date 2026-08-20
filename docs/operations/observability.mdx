@@ -11,9 +11,8 @@ Reintersect uses Sentry for errors/performance/replays/source maps, Axiom for OT
 | --- | --- | --- |
 | `dev-reintersect-backend` / `production-reintersect-backend` | OTel traces and structured logs | `reintersect-backend` |
 | `dev-reintersect-worker` / `production-reintersect-worker` | OTel traces and structured logs | `reintersect-background-jobs` |
-| `dev-reintersect-mcp` / `production-reintersect-mcp` | OTel traces and structured logs | `reintersect-mcp` |
 
-Backend, worker, and MCP export traces to `https://api.axiom.co/v1/traces` with `AXIOM_TOKEN` and `AXIOM_DATASET`. Structured application logs use `@axiomhq/logging` transports and carry the active `trace_id` and `span_id` when one is available.
+Backend and worker export traces to `https://api.axiom.co/v1/traces` with `AXIOM_TOKEN` and `AXIOM_DATASET`. Structured application logs use `@axiomhq/logging` transports and carry the active `trace_id` and `span_id` when one is available.
 
 ## Export routing
 
@@ -38,10 +37,9 @@ A bootstrap module runs its process-global side effects at import: `Sentry.init`
 | App | Entrypoint-private modules |
 | --- | --- |
 | `apps/backend` | `src/sentry.ts` |
-| `apps/mcp` | `src/sentry.ts` |
 | `apps/background-jobs` | `src/instrument.ts`, `src/layers.ts`, `src/runtime.ts` |
 
-`@reintersect/background-jobs` is imported by the backend, the MCP server, and the landing site for its enqueue-side services, so nothing reachable from `src/exports/**` may value-import those three modules. `src/exports/boundary.test.ts` walks the module graph from every export entrypoint and fails if one becomes reachable; type-only imports (`import type { LayersProvidedByMainLive } from "#layers"`) are erased and stay allowed.
+`@reintersect/background-jobs` is imported by the backend and the landing site for its enqueue-side services, so nothing reachable from `src/exports/**` may value-import those three modules. `src/exports/boundary.test.ts` walks the module graph from every export entrypoint and fails if one becomes reachable; type-only imports (`import type { LayersProvidedByMainLive } from "#layers"`) are erased and stay allowed.
 
 When code must cross a Promise boundary — the AI SDK's tool `execute`, `onEnd`, or a `fetch` shim — take the ambient runtime with `yield* Effect.runtime<…>()` and run through `Runtime.runPromise`. Never import a module-global `ManagedRuntime` for this: it drags the owning entrypoint's whole layer graph, and its bootstrap, into every importer.
 
@@ -57,8 +55,6 @@ AI telemetry must keep `recordInputs` and `recordOutputs` set to `false`. Do not
 | --- | --- |
 | `backend` | `apps/backend` |
 | `background-tasks` | `apps/background-jobs` |
-| `mcp` | `apps/mcp` |
-| `mcp-widgets` | React widgets inside `apps/mcp/resources` |
 | `dashboard` | `apps/dashboard` |
 | `desktop` | `apps/desktop` |
 | `mobile` | `apps/mobile` |
@@ -69,7 +65,7 @@ Backend-style apps initialize Sentry and OTel before other imports. They skip or
 
 | Variable | Use |
 | --- | --- |
-| `SENTRY_DSN` | Server-side Sentry DSN for backend, worker, and MCP. |
+| `SENTRY_DSN` | Server-side Sentry DSN for backend and worker. |
 | `SENTRY_ORG` | Sentry org metadata used by PostHog/Sentry integration. |
 | `SENTRY_PROJECT_ID` | Sentry project id metadata used by PostHog/Sentry integration. |
 | `SENTRY_AUTH_TOKEN` | Build-time source map or debug ID upload token. |
@@ -126,5 +122,3 @@ versions.
 ## MCP instrumentation
 
 The backend MCP server (`apps/backend/src/mcp/utils/sentrySpan.ts`) emits the span contract the Sentry Insights MCP module reads: `sentry.op: mcp.server`, a span named `tools/call <ToolName>` per tool call and one named after the method for every other JSON-RPC request, plus `mcp.method.name`, `mcp.tool.name`, `mcp.session.id`, `mcp.protocol.version`, `mcp.client.name`, `mcp.transport`, and the `mcp.server.*` identity. Results add `mcp.tool.result.is_error` and `mcp.tool.result.content_count`. It records argument names and counts, and the MCP session id, but never argument values, resource URIs, or result content. Handler defects are sent with `captureException` under the `auto.ai.mcp_server` mechanism; tool results that merely report an error keep a successful span, matching what Sentry's own MCP instrumentation does.
-
-The retired `apps/mcp/src/lib/sentryMcpMiddleware.ts` wraps the standalone server's calls in Effect-owned root spans with the same attribute policy.

@@ -18,7 +18,7 @@
     },
     "reintersect": {
       "type": "http",
-      "url": "https://mcp.reintersect.com/mcp"
+      "url": "https://api.reintersect.com/mcp"
     },
     "sentry": {
       "type": "http",

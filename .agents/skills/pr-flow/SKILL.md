@@ -110,7 +110,6 @@ PR (the historical dev→main "deploy" PRs are legacy; do not revive them).
    | `Vercel – dashboard (staging)` | status | success |
    | `Deploy backend 🚀` | check-run | success |
    | `Deploy worker 🚀` | check-run | success |
-   | `Deploy MCP server 🚀` | check-run | success |
    | `Deploy monorepo 🚀` | check-run | success |
 
    Ignore entirely: `build-dev-client.yaml /*` statuses (Expo — the mobile app is not
@@ -161,7 +160,7 @@ PR (the historical dev→main "deploy" PRs are legacy; do not revive them).
    just corrected.
 
 4. **Verify.** The deploy is done only when both are clean:
-   - push.yml on `main`: all four deploy jobs (backend, worker, MCP server, monorepo)
+   - push.yml on `main`: all three deploy jobs (backend, worker, monorepo)
      green — `gh run watch` the triggered run. Check the run's `headSha` matches the SHA
      you intended to ship before reading its result.
    - Axiom monitors: run a `checkMonitors` pass via the Axiom MCP and report anything

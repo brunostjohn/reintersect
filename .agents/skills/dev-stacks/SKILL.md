@@ -54,7 +54,7 @@ conflict; do not stop the stack merely to change profiles.
 | Inbound API webhook | `pnpm stack tunnel api --provider ngrok` |
 | Preview stale stacks, state litter, and orphan projects | `pnpm stack gc` |
 
-Profiles are `mcp`, `connect`, `landing`, `desktop`, `mobile`, and `observability`. Pass every
+Profiles are `connect`, `landing`, `desktop`, `mobile`, and `observability`. Pass every
 required profile to one `start` invocation. Do not launch package dev scripts separately to add a
 service to an active stack.
 

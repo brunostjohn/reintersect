@@ -101,7 +101,6 @@ describe("stack environment", () => {
         dashboard: "http://127.0.0.1:20202",
         jaeger: null,
         landing: null,
-        mcp: null,
         meilisearch: "http://127.0.0.1:20212",
         mobile: null,
         postgres: "127.0.0.1:20210",

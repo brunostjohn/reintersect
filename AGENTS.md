@@ -41,7 +41,6 @@ Load the relevant `.agents/skills/<name>/SKILL.md` before acting. Important rout
 | Web Push, browser notifications, service-worker clicks, VAPID, dismissal, or Zero wake-up | `web-push` |
 | Better Auth | `better-auth-best-practices` and the matching auth skill |
 | Tests and Playwright | `running-tests`, `playwright-best-practices` |
-| MCP work | `mcp-apps-builder` |
 | Documentation | `mintlify` |
 | Library builds | `tsdown` |
 | Strict maintainability review | `thermo-nuclear-code-quality-review` |

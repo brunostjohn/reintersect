@@ -11,7 +11,6 @@ const SUPPORTED_PROFILES: ReadonlyArray<StackProfile> = [
   "connect",
   "desktop",
   "landing",
-  "mcp",
   "mobile",
   "observability",
 ];
@@ -20,7 +19,6 @@ const profileFilters: Record<Exclude<StackProfile, "observability">, string> = {
   connect: "@reintersect/connect",
   desktop: "@reintersect/desktop",
   landing: "@reintersect/landing",
-  mcp: "@reintersect/mcp",
   mobile: "@reintersect/mobile",
 };
 
@@ -55,7 +53,6 @@ export const waitForHostServices = Effect.fn("devStack.waitForHostServices")(
       `http-get://127.0.0.1:${lease.ports.dev.dashboard}`,
       `http-get://127.0.0.1:${lease.ports.dev.backend}/healthz`,
       `http-get://127.0.0.1:${lease.ports.dev.worker}/healthz`,
-      ...(profiles.includes("mcp") ? [`tcp:127.0.0.1:${lease.ports.dev.mcp}`] : []),
       ...(profiles.includes("connect") ? [`tcp:127.0.0.1:${lease.ports.dev.connect}`] : []),
       ...(profiles.includes("landing") ? [`tcp:127.0.0.1:${lease.ports.dev.landing}`] : []),
       ...(profiles.includes("mobile") ? [`tcp:127.0.0.1:${lease.ports.dev.mobile}`] : []),

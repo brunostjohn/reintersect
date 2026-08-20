@@ -4,7 +4,6 @@ const portEnvironment = (prefix: string, ports: PortSet) => ({
   [`${prefix}_BACKEND_PORT`]: String(ports.backend),
   [`${prefix}_WORKER_PORT`]: String(ports.worker),
   [`${prefix}_DASHBOARD_PORT`]: String(ports.dashboard),
-  [`${prefix}_MCP_PORT`]: String(ports.mcp),
   [`${prefix}_CONNECT_PORT`]: String(ports.connect),
   [`${prefix}_LANDING_PORT`]: String(ports.landing),
   [`${prefix}_MOBILE_PORT`]: String(ports.mobile),

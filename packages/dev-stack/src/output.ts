@@ -7,7 +7,6 @@ const PROFILE_ORDER: ReadonlyArray<StackProfile> = [
   "connect",
   "desktop",
   "landing",
-  "mcp",
   "mobile",
   "observability",
 ];
@@ -90,7 +89,6 @@ export const stackEndpoints = (lease: StackLease) => {
       dashboard: `http://127.0.0.1:${ports.dashboard}`,
       jaeger: profiles.includes("observability") ? `http://127.0.0.1:${ports.jaeger}` : null,
       landing: profiles.includes("landing") ? `http://127.0.0.1:${ports.landing}` : null,
-      mcp: profiles.includes("mcp") ? `http://127.0.0.1:${ports.mcp}` : null,
       meilisearch: `http://127.0.0.1:${ports.meilisearch}`,
       mobile: profiles.includes("mobile") ? `http://127.0.0.1:${ports.mobile}` : null,
       postgres: `127.0.0.1:${ports.postgres}`,

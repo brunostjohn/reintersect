@@ -106,13 +106,13 @@ describe("detached stack start", () => {
         ...tmuxIdentity,
         cwd: runtime.cwd,
         pid: 321,
-        profiles: ["mcp"],
+        profiles: ["connect"],
         tokenPath: "/tmp/supervisor-token",
       });
       mocks.findStackLease.mockReturnValue(Effect.succeed(lease));
       mocks.requireLease.mockReturnValue(Effect.succeed(lease));
 
-      expect(yield* startStack(runtime, ["mcp"])).toBe(lease);
+      expect(yield* startStack(runtime, ["connect"])).toBe(lease);
       expect(mocks.verifyTmuxSession).toHaveBeenCalledOnce();
       expect(mocks.waitForHostServices).toHaveBeenCalledOnce();
       expect(mocks.upStack).not.toHaveBeenCalled();
@@ -127,7 +127,7 @@ describe("detached stack start", () => {
         ...tmuxIdentity,
         cwd: runtime.cwd,
         pid: 321,
-        profiles: ["mcp"],
+        profiles: ["connect"],
         tokenPath: "/tmp/supervisor-token",
       });
       mocks.findStackLease.mockReturnValue(Effect.succeed(lease));
@@ -221,7 +221,7 @@ describe("detached stack start", () => {
         ...tmuxIdentity,
         cwd: runtime.cwd,
         pid: 321,
-        profiles: ["mcp"],
+        profiles: ["connect"],
         tokenPath: "/tmp/supervisor-token",
       });
       const resumedRunning = stackLease({
@@ -229,7 +229,7 @@ describe("detached stack start", () => {
         ...tmuxIdentity,
         cwd: runtime.cwd,
         pid: 654,
-        profiles: ["mcp"],
+        profiles: ["connect"],
         tokenPath: "/tmp/resumed-token",
       });
       mocks.findStackLease.mockReturnValue(Effect.succeed(staleRunning));
@@ -241,7 +241,7 @@ describe("detached stack start", () => {
       );
       mocks.waitForTmuxLifecycle.mockReturnValue(Effect.succeed(resumedRunning.lifecycle));
 
-      expect(yield* startStack(runtime, ["mcp"])).toBe(resumedRunning);
+      expect(yield* startStack(runtime, ["connect"])).toBe(resumedRunning);
       expect(mocks.startTmuxPane).toHaveBeenCalledOnce();
       expect(mocks.upStack).not.toHaveBeenCalled();
     }).pipe(Effect.provide(BunContext.layer)),
