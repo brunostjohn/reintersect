@@ -23,9 +23,17 @@
     overrideDescription?: string;
     inviteId?: string;
     email?: string;
+    continueTo?: string;
   }
 
-  const { class: className, overrideDescription, inviteId, email, ...props }: Props = $props();
+  const {
+    class: className,
+    overrideDescription,
+    inviteId,
+    email,
+    continueTo,
+    ...props
+  }: Props = $props();
 
   // svelte-ignore state_referenced_locally: initial email should only be read once
   const initialEmail = email ?? "";
@@ -113,7 +121,11 @@
     await sendOtp(trimmedEmail);
 
     await goto(resolve("/auth/otp"), {
-      state: { email: trimmedEmail, ...(inviteId ? { inviteId } : {}) },
+      state: {
+        email: trimmedEmail,
+        ...(inviteId ? { inviteId } : {}),
+        ...(continueTo ? { continueTo } : {}),
+      },
     });
   };
 

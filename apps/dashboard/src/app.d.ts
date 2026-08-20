@@ -1,8 +1,6 @@
 /// <reference types="vite-plugin-pwa/info" />
 /// <reference types="vite-plugin-pwa/svelte" />
 import "vite-plugin-pwa/pwa-assets";
-import type { ModelProvider } from "@reintersect/database/browser";
-import type { ReasoningEffort } from "@reintersect/effect/schema";
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
@@ -66,6 +64,7 @@ declare global {
       invitationExists?: boolean;
       email?: string;
       inviteId?: string;
+      continueTo?: string;
       focusReply?: boolean;
       acceptedInvite?: { organizationId: string };
       settingsReturnMeToUrl?: string;

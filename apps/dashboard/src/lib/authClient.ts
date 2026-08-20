@@ -15,6 +15,7 @@ import { captureException, withScope } from "@sentry/sveltekit";
 import {
   emailOTPClient,
   inferAdditionalFields,
+  oidcClient,
   organizationClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/svelte";
@@ -36,6 +37,7 @@ export const auth = createAuthClient({
     stripeClient({
       subscription: true,
     }),
+    oidcClient(),
     waitlistClient(),
     inferAdditionalFields<Auth>(),
   ],

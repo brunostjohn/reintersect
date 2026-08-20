@@ -190,6 +190,23 @@ describe("getAuthRouteDecision", () => {
     });
   });
 
+  it("keeps the mcp login page reachable for signed-in users", () => {
+    expect(getAuthRouteDecision(fullAuthData, "/auth/mcp")).toEqual({ status: "ready" });
+  });
+
+  it("keeps the mcp consent page reachable for signed-in users", () => {
+    expect(getAuthRouteDecision(fullAuthData, "/auth/mcp/consent")).toEqual({ status: "ready" });
+  });
+
+  it("keeps the mcp consent page reachable without an active organization", () => {
+    expect(
+      getAuthRouteDecision(
+        { ...fullAuthData, session: { activeOrganizationId: null } },
+        "/auth/mcp/consent",
+      ),
+    ).toEqual({ status: "ready" });
+  });
+
   it("redirects signed-in users with no active organization to pick-org", () => {
     expect(
       getAuthRouteDecision({ ...fullAuthData, session: { activeOrganizationId: null } }, "/auth"),

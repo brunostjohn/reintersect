@@ -193,6 +193,11 @@
       return;
     }
 
+    if (page.state.continueTo) {
+      await leaveAppForUrl(page.state.continueTo);
+      return;
+    }
+
     const { data: orgs, error: orgsError } = await auth.organization.list();
     if (orgsError) {
       await genericErrorHandler(orgsError);

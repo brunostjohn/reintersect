@@ -4,6 +4,7 @@ import {
   ConnectionsRPC,
   IntegrationsRPC,
   InviteRPC,
+  McpRPC,
   MemberRPC,
   ModelRPC,
   NotificationsRPC,
@@ -82,6 +83,14 @@ export class IntegrationsRPCClient extends Effect.Service<IntegrationsRPCClient>
   },
 ) {}
 
+export class McpRPCClient extends Effect.Service<McpRPCClient>()(
+  "@reintersect/backend/client/McpRPCClient",
+  {
+    scoped: RpcClient.make(McpRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/mcp`)],
+  },
+) {}
+
 export class NotificationsRPCClient extends AtomRpc.Tag<NotificationsRPCClient>()(
   "@reintersect/dashboard/effect/rpc/NotificationsRPCClient",
   {
@@ -109,6 +118,7 @@ export class PushRPCClient extends Effect.Service<PushRPCClient>()(
 export const RPCClient = Layer.mergeAll(
   WorkspaceRPCClient.Default,
   InviteRPCClient.Default,
+  McpRPCClient.Default,
   MemberRPCClient.Default,
   OrganisationRPCClient.Default,
   PushRPCClient.Default,
