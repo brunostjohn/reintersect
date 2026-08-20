@@ -1,0 +1,65 @@
+import type { PartByType } from "$lib/components/agents/parts/types";
+import type { PartActivity } from "./activity";
+import { lowerFirst, ongoingLabel, settledLabel } from "./sentence";
+
+const getProvisionalReasoningHeading = (text: string) => {
+  const normalized = text.trim();
+
+  if (!normalized.startsWith("**")) return;
+
+  const closingIndex = normalized.indexOf("**", 2);
+
+  if (closingIndex === -1) {
+    const heading = normalized.slice(2);
+
+    if (heading.includes("\n")) return;
+
+    return heading.trim();
+  }
+
+  if (normalized.slice(closingIndex + 2).trim().length > 0) return;
+
+  return normalized.slice(2, closingIndex).trim();
+};
+
+export const getReasoningDetail = (part: PartByType<"reasoning">) => {
+  const firstLineEnd = part.text.indexOf("\n");
+
+  if (firstLineEnd === -1) return "";
+
+  const detail = part.text.slice(firstLineEnd + 1);
+  return detail.trim().length > 0 ? detail : "";
+};
+
+const getHeadingLabel = (heading: string | undefined, streaming: boolean) => {
+  if (!heading) return "Thinking...";
+
+  return streaming ? ongoingLabel(heading) : settledLabel(heading);
+};
+
+export const getReasoningActivity = (part: PartByType<"reasoning">): PartActivity => {
+  const streaming = part.state === "streaming";
+
+  if (getReasoningDetail(part).length === 0) {
+    return {
+      icon: { type: "dot" },
+      label: getHeadingLabel(getProvisionalReasoningHeading(part.text), streaming),
+    };
+  }
+
+  const firstLine = part.text.split("\n").at(0)?.trim() ?? "";
+  const isDescriptive = firstLine.startsWith("**") && firstLine.endsWith("**");
+  const description = isDescriptive ? lowerFirst(firstLine.slice(2, -2).trim()) : "";
+
+  if (streaming) {
+    return {
+      icon: { type: "brain" },
+      label: description ? ongoingLabel(`Thinking about ${description}`) : "Thinking...",
+    };
+  }
+
+  return {
+    icon: { type: "brain" },
+    label: description ? settledLabel(`Thought about ${description}`) : "Reasoned.",
+  };
+};
