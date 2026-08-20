@@ -22,6 +22,10 @@ vi.mock("$lib/components/zero", async () => {
   return { useZeroQuery: () => connectedProviders };
 });
 
+vi.mock("$lib/components/authGuard/context", () => ({
+  useAuthContext: () => ({ userId: "user_1" }),
+}));
+
 vi.mock("$lib/effect", () => ({
   eq: {
     mutationOptions: (options: unknown) => options,
@@ -37,6 +41,7 @@ vi.mock("@tanstack/svelte-query", async (importOriginal) => {
     ...actual,
     createMutation: () => ({ isPending: false, mutate: vi.fn() }),
     createQuery: () => ({ data: undefined, error: null }),
+    useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   };
 });
 

@@ -1,0 +1,133 @@
+<script lang="ts">
+  import type { Connection } from "@reintersect/backend/schema";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import { DropdownContextMenu } from "@reintersect/ui";
+  import {
+    connectionStatusDisplay,
+    formatConnectionDate,
+    isPendingStatus,
+    needsReconnect,
+    ToolkitLogo,
+  } from "$lib/components/connections";
+
+  interface Props {
+    connection: Connection;
+    needsSetup?: boolean;
+    reconnecting?: boolean;
+    onRequestRemove: (connection: Connection) => void;
+    onRequestReconnect: (connection: Connection) => void;
+    onRequestSetup: () => void;
+  }
+
+  const {
+    connection,
+    needsSetup = false,
+    reconnecting = false,
+    onRequestRemove,
+    onRequestReconnect,
+    onRequestSetup,
+  }: Props = $props();
+
+  const PILL_CLASS =
+    "flex shrink-0 items-center gap-1 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-amber-700 transition-colors hover:bg-amber-500/20 disabled:pointer-events-none disabled:opacity-70 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25";
+
+  const isStale = $derived(needsReconnect(connection.status));
+
+  const summary = $derived.by(() => {
+    if (reconnecting) return "Reconnecting";
+
+    if (isPendingStatus(connection.status) || connection.status === "INACTIVE") {
+      return connectionStatusDisplay(connection.status).label;
+    }
+
+    const connectedOn = formatConnectionDate(connection.createdAt);
+
+    return connectedOn === null ? "Connected" : `Connected since ${connectedOn}`;
+  });
+</script>
+
+<DropdownContextMenu.Root>
+  <DropdownContextMenu.Area>
+    <div class="group @container flex items-center gap-3.5 px-4 py-4 sm:px-5">
+      <ToolkitLogo slug={connection.toolkitSlug} />
+
+      <span class="min-w-0 flex-1">
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="truncate text-sm font-medium">{connection.toolkitName}</span>
+          {#if isStale}
+            <button
+              type="button"
+              class={PILL_CLASS}
+              aria-label="Reconnect {connection.toolkitName}"
+              disabled={reconnecting}
+              onclick={() => onRequestReconnect(connection)}
+            >
+              {#if reconnecting}
+                <LoaderCircle class="size-3 animate-spin" />
+                Reconnecting
+              {:else}
+                Needs reconnection
+              {/if}
+            </button>
+          {:else if needsSetup}
+            <button
+              type="button"
+              class={PILL_CLASS}
+              aria-label="Finish setting up {connection.toolkitName}"
+              onclick={onRequestSetup}
+            >
+              Finish setup
+            </button>
+          {/if}
+        </span>
+        <span class="mt-px block truncate text-[13px] text-muted-foreground">{summary}</span>
+        {#if connection.statusReason}
+          <span class="mt-0.5 block truncate text-[13px] text-muted-foreground">
+            {connection.statusReason}
+          </span>
+        {/if}
+      </span>
+
+      <DropdownContextMenu.Button>
+        {#snippet child({ props })}
+          <button
+            type="button"
+            class="rounded-full p-1 transition-colors hover:bg-muted-foreground/10"
+            aria-label="Actions for {connection.toolkitName}"
+            {...props}
+          >
+            <Ellipsis class="size-4 shrink-0 text-muted-foreground transition-colors" />
+          </button>
+        {/snippet}
+      </DropdownContextMenu.Button>
+    </div>
+  </DropdownContextMenu.Area>
+  <DropdownContextMenu.Content>
+    {#if isStale}
+      <DropdownContextMenu.Item
+        class="group flex items-center gap-3.5"
+        disabled={reconnecting}
+        onSelect={() => onRequestReconnect(connection)}
+      >
+        {#if reconnecting}
+          <LoaderCircle class="size-4 shrink-0 animate-spin text-muted-foreground" />
+          <span class="block text-sm font-medium">Reconnecting</span>
+        {:else}
+          <RotateCcw class="size-4 shrink-0 text-muted-foreground transition-colors" />
+          <span class="block text-sm font-medium">Reconnect</span>
+        {/if}
+      </DropdownContextMenu.Item>
+    {/if}
+
+    <DropdownContextMenu.Item
+      class="group flex items-center gap-3.5"
+      onSelect={() => onRequestRemove(connection)}
+    >
+      <Trash2 class="size-4 shrink-0 text-muted-foreground transition-colors" />
+      <span class="block text-sm font-medium">Remove</span>
+    </DropdownContextMenu.Item>
+  </DropdownContextMenu.Content>
+</DropdownContextMenu.Root>

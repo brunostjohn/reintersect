@@ -41,7 +41,7 @@ precached so the poll can observe a deployment change.
 
 The service worker precaches only the application shell and static assets. It does not runtime-cache
 backend, Zero, or Meilisearch responses; user data remains owned by those clients and their own
-storage semantics. Images are the exception, with two runtime caches that store only real `200`
+storage semantics. Images are the exception, with three runtime caches that store only real `200`
 responses so an error response can never be pinned. Apollo CDN images are refetched in CORS mode
 under StaleWhileRevalidate. Backend `/asset/*` images (circle banners, document images) are
 CacheFirst with a three-day TTL — asset keys are content-addressed, so a new image always gets a
@@ -51,6 +51,57 @@ fetches R2 directly. Both caches depend on the apollo and aphrodite R2 buckets (
 `local-dev`) sending `Access-Control-Allow-Origin: *` — configured on each bucket's CORS policy in
 Cloudflare, not in this repository. Removing those policies breaks image loading through the
 worker.
+
+Composio toolkit logos are the third, CacheFirst for thirty days against backend
+`/toolkit-logo/:slug`. They deliberately do **not** point at Composio's logo CDN: it sends no
+`Access-Control-Allow-Origin`, so a CORS refetch fails there and a no-cors one would be opaque —
+which the "only real `200`s" rule rejects. Routing through our own origin is what makes the cache
+possible, and `ToolkitLogo.svelte` therefore takes a toolkit **slug** rather than a URL, building
+the src with `toolkitLogoUrl`. Unlike the Apollo route this one does not force `cache: "no-cache"`
+on its refetch; that flag only exists to re-graft CORS headers onto Apollo entries that predate the
+bucket policy, and a CacheFirst route with no legacy entries has nothing to revalidate.
+
+`ToolkitLogo` renders every toolkit at `md` and `lg` as one ringed rounded square, and it cannot
+pick that rendering from the URL alone: vendor artwork is either a transparent glyph or an opaque tile carrying its own
+background, and the SVG markup does not say which. PostHog's black tile contains no `<rect>` at all
+while Notion's full-canvas `<rect>` is white. So the component profiles the pixels instead. On load
+it draws the image — readable only because of `crossorigin="anonymous"` — into a 64x64
+canvas and reads coverage, corner alpha, ink bounds and tone spread, memoised per slug in
+`toolkitLogoProfile.ts`. Opaque artwork renders full bleed with the ring as its only edge;
+everything else is trimmed to its ink and inset to a fixed span, which is what makes Linear (12%
+built-in margin) and GitHub (none) read at the same weight. Single-tone achromatic marks are painted
+through a CSS mask in `currentColor` so GitHub does not vanish on a dark surface; two-tone outline
+art such as Notion and Attio is deliberately excluded from that path, because masking would flatten
+it to a silhouette. A tainted canvas degrades to the plain inset rendering rather than throwing.
+
+At `sm` — the agent-chat activity column, and the only surface that uses it — there is no plate and
+no ring at any kind. A ring cannot survive there: `ChainStep`'s row is `grid-cols-[1rem_...]`, so
+the icon track is exactly 16px and sits flush against the left edge of a `Collapsible.Content` that
+carries `overflow-hidden` for its expand animation, and `ring-1` paints 1px *outside* the border box.
+Widening the track is not an option either, because the connector rail is centred on it at `left-2`.
+So a tile cannot keep its own background at that size, and `toolkitGlyphMask.ts` extracts the glyph
+out of it: it takes the mean of the opaque frame pixels as the background, scores every pixel by
+alpha-weighted max-channel distance from it, and keeps what clears a quarter of the peak. Real
+artwork separates by 4–6x — Sentry's purple gradient spans 31 against a 208 glyph — so one relative
+threshold covers every tile without per-logo tuning, and the alpha weight is what stops a
+vendor-rounded tile such as Stripe (`rx="64"`) from surviving as four corner blobs. The result is a
+~1KB alpha PNG data URL, memoised per slug like the profile, painted through the same
+`currentColor` mask the `mono` path uses. It is computed lazily and only at `sm`, because folding it
+into profiling would run `toDataURL` for every tile scrolled past in the toolkit picker.
+`mark` artwork keeps its colour there for the same reason it is excluded from the `mono` path: its
+alpha silhouette is not its glyph, so Gmail would flatten to an envelope outline and Notion to a
+solid page.
+
+`toolkitLogoUrl` appends `?v=2`, and that suffix is load-bearing. The proxy only emits
+`Access-Control-Allow-Origin` when the request carries an `Origin`, so a logo fetched by a plain
+`<img>` cached a response with no CORS headers under `max-age=2592000, immutable`. Adding
+`crossorigin` made every one of those cached entries fail the CORS check — reproduced in Chrome: a
+never-before-fetched slug loads, the same slug fetched once without `crossorigin` then fails
+forever. The route now always sends `Vary: Origin` so a no-CORS response can never be reused for a
+CORS request again, but that only protects entries written after the fix; `?v=2` is what moves past
+the ones already cached. `ToolkitLogo` also retries once without `crossorigin` when the CORS
+request fails, so a logo still renders — unprofiled — rather than collapsing to the fallback glyph
+on any origin the backend does not allow.
 
 For browser notifications, the fallback realtime stream (`FallbackNotificationStream`) is always
 mounted. A tab with a synchronized Web Push subscription ignores stream events entirely: the
@@ -100,6 +151,95 @@ only the Portless dashboard origin.
 - `/people/[id]` member/person view.
 - `/search` search UI.
 - `/settings/**` settings shell. On phones and tablets, `/settings` renders a mobile settings index and `/settings/profile` is a dedicated route. `/settings/preferences` holds per-user, per-browser UI preferences, grouped into a Keyboard section (send keys; hidden on phones) and an Appearance section (theme). `Mod+,` navigates to `/settings` everywhere, browser and desktop app alike.
+- `/settings/agents` and `/settings/agents/connections` agent settings, behind the `agents` feature
+  flag. The overview manages model providers over Zero; Connections manages Composio connected
+  accounts over `ConnectionsRPC`, because for Composio-managed toolkits Composio is the system of
+  record and nothing is persisted
+  locally. Query keys there are scoped by member id — the whole TanStack cache is dehydrated to
+  `localStorage`, so an unscoped key would surface one member's connections to another after an
+  account switch. The `available-models` key is the one exception: model providers hang off the user
+  (`ThirdPartyModelAuth.userId`) and the backend caches the list under `models::${userId}`, so it is
+  keyed by user id. A member-id key would give a multi-org user one identical entry per org, and
+  invalidating the current member's key would leave the sibling org's copy stale until `gcTime`
+  reaped it a day later.
+
+  `/settings/agents/connections/add` browses the Composio catalogue. It is a route rather than a
+  dialog because the catalogue runs to thousands of toolkits, and it virtualizes rows with `virtua`'s
+  `Virtualizer`, the same library `EmojiPicker` uses. It deliberately owns **no** scroll container:
+  the page flows normally and the virtualizer takes `appShell.mainContent` as its `scrollRef`, so the
+  header, search and list scroll together as one page. That is the same approach
+  `NotificationsList.svelte` and `PostView.svelte` use, and it is the only one available —
+  `WindowVirtualizer` cannot work anywhere in this app because the shell holds the only scroller and
+  the window never scrolls. A nested scroller does work mechanically but reads as a cramped inner
+  pane, which is why it was removed.
+
+  Scrolling the shell means `startMargin` is load-bearing: it is the distance from the top of the
+  scroller's content to the top of the list, and virtua's offsets are all wrong without it. Measure
+  it against the scroller with `getBoundingClientRect()` rather than `offsetTop` (which
+  `EmojiPicker.svelte` can get away with) because the settings shell has positioned ancestors, and
+  re-measure whenever anything above the list appears or disappears — the error line and the
+  redirect-fallback button both do.
+
+  The `Virtualizer` is also gated on `appShell.mainContent` being bound. virtua reads `scrollRef` once
+  when it is created, and if the shell scroller is still null at that moment it silently falls back to
+  the virtualizer's parent — here an `overflow-hidden` card that never scrolls — which breaks sizing in
+  a way that looks like a viewport-measurement bug.
+
+  Paging is automatic. The trigger is viewport-relative — `PREFETCH_VIEWPORTS = 1.5`, so the next page
+  starts loading with one and a half screens of runway left rather than at a fixed pixel distance that
+  is too eager on a small window and too late on a large one. It is evaluated both on scroll and
+  whenever a page settles, so a page landing while the bottom is still inside the prefetch window
+  immediately queues the next one.
+
+  `listToolkitPage` in `connections.utils.ts` is one upstream call per client page at
+  `DEFAULT_TOOLKIT_PAGE_SIZE = 100`, and the only filter it applies is dropping `no_auth` toolkits —
+  those need no connection, so they have no place in a connect list. Do **not** reintroduce an
+  auth-scheme filter. An earlier version admitted only OAuth1/OAuth2, which cut the catalogue from
+  ~1400 toolkits to 153 and, because it filtered *after* fetching with no upstream auth filter to push
+  down, meant a full upstream page could yield one row while still returning a cursor — the surface
+  appended one toolkit per scroll and then stalled. That filter was a holdover from the project-level
+  `toolkits.authorize`; the session flow hands back a `connect.composio.dev/link/…` URL that collects
+  an API key or runs OAuth as appropriate, so every toolkit is connectable. Verified against the live
+  catalogue: `BeginConnection("stripe")`, an API-key toolkit, returns a working link.
+
+  Composio's cursor is base64 `page-limit` and **the limit baked into the cursor wins over the `limit`
+  parameter**, so the page size is fixed by the first request of a sequence and carried forward. It
+  accepts at least 200.
+
+  The client still dedupes pages by slug before handing them to virtua, since `getKey` is the slug and
+  overlapping cursor pages would otherwise collide.
+
+  The browse page and the agent's `createConnection` consent card share one `ConnectionFlow`
+  (`$lib/components/connections/connectionFlow.svelte.ts`), which owns starting a connection,
+  opening the provider tab, and polling until the account settles. Never pre-open a blank tab and
+  navigate it afterwards: assigning `opener = null` disowns the popup, so the later `location.href`
+  is silently discarded and the tab sits on `about:blank`. `ConnectionFlow` fetches the redirect URL
+  first and opens it in one `window.open(url, "_blank", "noopener,noreferrer")` call. That form
+  always returns `null`, so a blocked popup cannot be detected — the flow keeps `redirectUrl`
+  exposed and both surfaces render a visible "Continue in a new tab" link whenever it is set.
+
+  `useClientTools` reports no pending client tool while `generation.isGenerating`, so the consent
+  card and the question card only mount once the turn that asked has released the conversation
+  mutex. Without that gate `CreateConnectionTool`'s already-connected effect fires the moment the
+  tool part streams in — before the generation ends — and `POST /chat` answers **500
+  `MutexLockAlreadyHeldError`**, stranding the tool call with nothing left to resume it. Only an
+  automatic resolution is fast enough to lose that race; a human answering takes seconds. Keep any
+  new self-resolving client tool behind the same gate.
+
+  A connection row shows one fact — `Connected since <date>` — plus an amber "Needs reconnection" chip
+  when the status is `EXPIRED`, `FAILED`, or `REVOKED`. The chip is a button and the `⋯` menu carries
+  the same action; both restart the connect flow for that toolkit, which creates a fresh connected
+  account rather than mutating the broken one, so the stale row disappears on invalidation. `Connected
+  since` is deliberately absolute, unlike the relative `useTimestamp` on the provider rows above it.
+
+  Composio exposes **no account identity** — a connected account carries credentials, its own
+  `wordId`, an unset `alias`, and per-toolkit connection params, but no email or handle. Showing "the
+  account" would mean an app-tool call per connection behind a per-toolkit mapping and a cache, so the
+  row shows none. `ConnectionSchema` is kept to exactly what the UI renders for this reason:
+  `authScheme` and `updatedAt` were added and then removed once the strings that used them were cut.
+  `state`, `data`, and `params` are raw credentials and are excluded permanently;
+  `connections.test.ts` asserts the exact response shape so a future field addition cannot leak them
+  by accident.
 - `/auth/**` auth flows.
 - `/onboarding/**` onboarding flows.
 
@@ -108,6 +248,87 @@ only the Portless dashboard origin.
 `src/lib/index.ts` exports `authClient`, `backendClient`, `hooks`, and `posthog`.
 
 `src/lib/components/index.ts` exports auth guard/context, logo/signature components, FeatureBase/Intercom wrappers, and avatar wrappers.
+
+## Agent working lines
+
+`src/lib/components/agents/workingLines.ts` holds the pick — the hash, `DEFAULT_WORKING_LINE`,
+`shippedAt`, and `pickWorkingLine` — behind the `agentsWorkingLineRetarded` flag. Every agent chain
+header reads one entry: `active` drives the running row (`Cooking... (12s)`) and `done` drives the
+settled sentence (`Cooked for 12s, used Gmail 6 times.`). Users without the flag always get
+`DEFAULT_WORKING_LINE`. The entries hold bare verbs — punctuation, the clock, and the trailing period
+stay owned by `formatWorkingLabel` and `getChainSummary` in `chainSummary.ts`.
+
+The copy lives in one file per comedic register — `workingLinesGenz.ts`, `workingLinesSelfOwn.ts`,
+`workingLinesCorporate.ts`, `workingLinesDev.ts`, `workingLinesSpicy.ts`, `workingLinesTechBro.ts` —
+and `workingLineCatalogue.ts` concatenates them into `WORKING_LINES`, currently 808 entries. Add a
+new line to the register it belongs to; the split exists so no single file outgrows the size gate as
+the pool keeps growing. Order does not matter anywhere, because the pick ranks by key, not by index.
+
+Each register is one `shippedAt(since, drafts)` call over `[key, active, done]` tuples, so the ship
+date is stated once per batch rather than repeated on every entry. A batch added after the feature is
+in production gets its own `shippedAt(Date.parse("..."), [...])` export in the same file.
+
+Two things a new entry must clear. `done` is spliced mid-sentence as
+`` `${lowerFirst(done)} for ${duration}` ``, so it must read as a bare past-tense verb phrase and
+must not start with a proper noun, and a phrase ending in "for" doubles the word (`Charged you for
+this for 12s`). The header renders inside `min-w-0 truncate`, so a long `active` is clipped on narrow
+widths and the joke has to land in its first few words.
+
+A message keeps the same line on every viewing because the pick is a pure function of its id, and it
+keeps the same line *forever* because of three invariants:
+
+- **Never change a line's `key` or its `since` once shipped.** The winner is
+  `argmax(hash(`key:messageId`))` across eligible lines — rendezvous hashing — so the `key` *is* the
+  assignment. Reordering or retiring entries is safe, and moving one between register files is safe;
+  renaming one silently reshuffles the users who held it.
+- **A new line must carry a real ship date in `since`.** A message only draws from lines whose
+  `since` is at or before its `meta.createdAt`, so a line added today is invisible to every message
+  written before it and no existing assignment moves. Every line present before the feature reached
+  production carries `since: 0` so it applied to the whole back catalogue at launch. Shipping a new
+  line with `since: 0` now would re-roll roughly `1/(N+1)` of all historical messages onto it.
+- **The key `grinding` is reserved.** `workingLines.test.ts` uses it for the synthetic `laterLine`
+  fixture. A real entry under that key would collide inside the grown array and quietly make two of
+  those tests assert nothing.
+
+The pick uses FNV-1a with a murmur3 finalizer rather than `stringHash` from `@reintersect/facehash`;
+that hash is fine for avatar colours but has too little avalanche for rendezvous hashing and collapses
+whole families of structurally similar ids onto one line. `pickWorkingLine` carries the incumbent's
+score through the reduce rather than recomputing it, which halves the hashing — immaterial in
+production, but it halves the one expensive test.
+
+### Testing the pick at this pool size
+
+`workingLines.test.ts` is deliberately split in two, and the split matters:
+
+- **Algorithm tests run against `FIXTURE_LINES`, a five-entry synthetic array** — since-gating,
+  order-independence, stability, minimal churn, default fallback. These describe `pickWorkingLine`,
+  not the shipped copy. Running them against the real array makes them decay as the pool grows: the
+  since-gating test needs at least one sampled id to land on the newly-added line, which is ~1/(N+1)
+  per id, so at 720 lines it drew **zero** hits out of 1,000 and failed outright. Against five
+  fixture lines it draws ~140, with P(zero) around 1e-80. Never repoint these at `WORKING_LINES`.
+- **Data tests run against the real `WORKING_LINES`** — unique keys, leads with the default, and one
+  chi-square uniformity test.
+
+The uniformity test is a **chi-square goodness-of-fit** with the critical value derived from
+`WORKING_LINES.length`, never a hardcoded band:
+
+```ts
+expect(chiSquare).toBeLessThan(degreesOfFreedom + 5 * Math.sqrt(2 * degreesOfFreedom));
+```
+
+A per-bucket percentage or sigma band cannot survive growth. Buckets shrink as the pool grows, so at
+808 lines the expectation is ~6 per bucket and a 5σ band reaches below zero — a line that is never
+picked at all would still pass. Chi-square stays meaningful at any size: measured 858 against a
+critical 1008, while the djb2 `stringHash` control scores over 500,000, so it still catches the
+collapse the test exists to catch.
+
+It samples **one combined 5,000-id pool** holding equal thirds of the three id shapes (cuid-ish,
+`message-N`, uuid) rather than three separate sweeps. Cost is `O(ids × keys)`, so three sweeps at
+this pool size cost several seconds; merging them is ~5× cheaper and loses nothing, because a
+shape-specific collapse still blows the single statistic apart. Two constraints on that number:
+expected-per-bucket must stay above 5 for chi-square to be valid (the test asserts this directly),
+and empty buckets are ordinary sampling noise at this ratio — do **not** add a "no bucket is empty"
+assertion, it would be fragile by construction.
 
 ## Frontend analytics
 
@@ -138,6 +359,29 @@ Current event groups:
 | Errors | `error_boundary_shown` | The app `ErrorBoundary` mounts; it also reports the error to Sentry with `errorBoundary` context. |
 
 Use `$set_once` to set first-seen person properties without overwriting them on later events. See [Observability](/operations/observability) for PostHog proxy and Sentry tunnel details.
+
+## Agent stream recovery
+
+`src/lib/components/agents/Conversation.svelte` owns the AI SDK `Chat` for a conversation and is the
+only consumer of the chat SSE stream. It reattaches through `chat.resumeStream()` on mount and again
+whenever a generation is live but the chat has gone idle.
+
+The reconnect exists because the SDK cannot tell a dropped connection from a finished one:
+`consumeStream` breaks on any body EOF and immediately reports `ready`, with no check that a `finish`
+chunk arrived. The signal the component watches instead is the contradiction between the two sources
+of truth — `chat.status` reads `ready` or `error` while Zero still reports `ongoingStreamId` on the
+conversation row. That is only meaningful after a settle delay, because the worker's finalizer clears
+`ongoingStreamId` in Postgres and Zero syncs that a beat behind the client's own status transition.
+
+Attempts are keyed by stream id, so a new generation always gets a fresh budget, and a single
+in-flight flag keeps the mount-time attach and the recovery timer from racing each other. `onError`
+reports to Sentry on every failure; the user only sees a toast once the retry budget is spent, since
+a recovered drop is not worth interrupting them for.
+
+When a route-provided conversation id resolves to no row (`convo.notFound` with the query settled
+and not stale), the component renders `AgentConversationNotFound` in place of the list and composer
+instead of a typable empty chat. The state is passive — deletion flows keep owning their own
+navigation, and a conversation deleted from another surface or device lands here on its own.
 
 ## Realtime activity
 
@@ -271,6 +515,30 @@ An `onSend` callback must decide whether to send from live content, not from a d
 `readyToSend` flag. The extension consumes the keypress whether or not the callback does anything,
 so a handler that bails on a stale flag swallows the keystroke entirely — it neither sends nor
 inserts a line break.
+
+### Last agent model
+
+`src/lib/preferences/agentModel.svelte.ts` remembers the model and reasoning effort a user last
+picked in the agent composer, under `reintersect::preferences::agent-model::<userId>`. It seeds
+**new** chats only — an existing conversation reads `modelProvider`, `modelId`, and
+`reasoningEffort` off its own `memberAgentConversation` row, and `ai.startGeneration` copies the
+seeded values onto the row it inserts on first send.
+
+Only an explicit pick in `ModelSelector`'s dropdowns writes. Opening or replying in an older
+conversation never overwrites the remembered pick, so the default stays "the last model you chose"
+rather than "the model of the last thread you touched".
+
+The key is scoped by user id, not member id, for the same reason `available-models` is: model
+providers hang off `ThirdPartyModelAuth.userId` (see the query-key note above). A multi-org user
+gets one remembered model across every org, matching the one model list they actually have.
+
+Nothing in storage is trusted. `resolveAgentModelSelection` decodes the stored value through an
+Effect `Schema`, then requires the remembered `modelId` **and** `provider` to still appear in the
+live `available-models` list, and keeps the remembered effort only if that model still advertises
+it. Anything else — corrupt JSON, a disconnected provider, a retired model slug, fixture models
+toggled off — falls back to the first available model and its first effort. That check is what
+keeps a stale id out of the trigger label, which renders empty for a model the list does not
+contain.
 
 ## Zero mutation results
 

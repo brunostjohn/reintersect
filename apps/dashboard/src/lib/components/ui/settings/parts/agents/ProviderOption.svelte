@@ -34,9 +34,7 @@
 
 <DropdownContextMenu.Root>
   <DropdownContextMenu.Area>
-    <div
-      class="group flex items-center gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 sm:px-5"
-    >
+    <div class="group flex items-center gap-3.5 px-4 py-4 transition-colors sm:px-5">
       <ProviderIcon provider={row.provider} />
       <span class="min-w-0 flex-1">
         <span class="flex min-w-0 items-center gap-2">

@@ -6,8 +6,10 @@
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import User from "@lucide/svelte/icons/user";
   import { Button, Stepper } from "@reintersect/ui";
-  import { createMutation } from "@tanstack/svelte-query";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
+  import { refreshAvailableModels } from "$lib/components/agents/modelQueries";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { eq, ModelRPCClient } from "$lib/effect";
   import { ConnectFlowState, failureMessage } from "./connectFlow.svelte";
   import StepAuthorize from "./StepAuthorize.svelte";
@@ -21,7 +23,15 @@
 
   const { provider, onConnected }: Props = $props();
 
+  const auth = useAuthContext();
+  const queryClient = useQueryClient();
+
   const state = new ConnectFlowState();
+
+  const handleConnected = () => {
+    void refreshAvailableModels(queryClient, auth.userId);
+    onConnected();
+  };
 
   const beginMutation = createMutation(() =>
     eq.mutationOptions({
@@ -106,7 +116,7 @@
         flow={state.flow}
         step={state.step === 2 ? 2 : 1}
         onOpened={() => state.advance()}
-        {onConnected}
+        onConnected={handleConnected}
         onExpired={() => state.fail({ _tag: "ModelOauthSessionExpired" })}
         onFailure={(error) => state.fail(error)}
         onUseLinkInstead={() => state.fallBackToPaste()}
@@ -118,7 +128,7 @@
         {provider}
         flow={state.flow}
         failure={state.failure}
-        {onConnected}
+        onConnected={handleConnected}
         onFailure={(error) => state.fail(error)}
         onBack={() => state.back()}
       />

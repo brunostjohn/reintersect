@@ -15,6 +15,10 @@ const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
 }));
 
+vi.mock("$lib/components/authGuard/context", () => ({
+  useAuthContext: () => ({ userId: "user_1" }),
+}));
+
 vi.mock("$lib/effect", () => ({
   eq: {
     mutationOptions: (options: unknown) => options,
@@ -34,6 +38,7 @@ vi.mock("@tanstack/svelte-query", async (importOriginal) => {
       return { isPending: false, mutate: mocks.mutate };
     },
     createQuery: () => ({ data: undefined, error: null, isFetching: false }),
+    useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   };
 });
 

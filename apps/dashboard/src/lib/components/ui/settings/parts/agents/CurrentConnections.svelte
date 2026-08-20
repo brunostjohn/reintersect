@@ -4,6 +4,7 @@
   import { queries } from "@reintersect/zero";
   import AddConnections from "$lib/components/ui/settings/parts/agents/AddConnections.svelte";
   import { useZeroQuery } from "$lib/components/zero";
+  import { useAgentNoun } from "$lib/preferences";
   import ProviderOption from "./ProviderOption.svelte";
   import ProvidersError from "./ProvidersError.svelte";
   import ProvidersSkeleton from "./ProvidersSkeleton.svelte";
@@ -11,6 +12,7 @@
   import { RefreshingIndicator } from "./refreshingIndicator.svelte";
 
   const providersQuery = useZeroQuery(() => queries.ai.modelProviders({}));
+  const agentNoun = useAgentNoun();
 
   const rows = $derived(
     ((providersQuery.current ?? []) as ConnectedProviderRecord[]).map(toProviderRow),
@@ -20,10 +22,11 @@
 
   $effect(() => refreshing.track(providersQuery.incompleteWithData));
 </script>
+
 <div class="space-y-2 mb-8">
   <span class="block text-sm font-medium text-muted-foreground">Providers</span>
   <nav
-    aria-label="Agents settings"
+    aria-label="{agentNoun.titlePlural} settings"
     class="overflow-hidden rounded-xl border border-muted-foreground/20"
   >
     {#if providersQuery.error}
