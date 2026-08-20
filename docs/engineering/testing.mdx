@@ -108,6 +108,21 @@ Common helpers include direct `createCircle` and `createPost`, browser-journey
 `addMemberToCircle`, `removeMemberFromCircle`, `setCircleMemberRole`, `createTestUser`,
 `createTestWorkspace`, `inviteMemberToWorkspace`, `uploadAndCropImage`, and `fillEditor`.
 
+Agent chat helpers in `$e2e/fixtures/agentChat` script the send path without a model. There are two
+mechanisms, and they test different halves of the stack. `routeChatScript` intercepts `POST /chat`
+and fulfills it with an SSE body rendered from a `@reintersect/database/agentFixtures` script
+(`AGENT_SCRIPTS`), rewriting the start chunk to the client-minted assistant message id; Playwright
+fulfillment is buffered, so the whole stream arrives at once — assert on states, not on streaming
+pace. `routeChatFailure` and `routeChatStream` script transport failures, hangs, truncated streams,
+and reconnect sequences. The interception path never runs the worker, so nothing server-side writes
+`ongoingStreamId` and the assistant reply does not persist. For real temporal streaming, stop,
+resume, and persistence, use the `fixture:*` models instead: `AGENT_FIXTURE_MODELS=1` is set for
+the E2E stack, `connectFixtureModelAuth` satisfies the composer's provider gate, and a send runs
+the full BullMQ, resumable-stream, SSE, and Zero pipeline against a deterministic mock model
+(`fixture:echo`, `fixture:slow`, `fixture:flaky`, `fixture:error`). No agent-chat send-path specs
+exist yet by choice — the UI is still moving — so these helpers are the supported entry point when
+they land.
+
 ## Selector priority
 
 1. `data-testid` via `testIdProps`.

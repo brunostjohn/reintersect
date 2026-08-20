@@ -1,4 +1,5 @@
 export * from "./addToCircle";
+export * from "./agentChat";
 export * from "./checkout";
 export * from "./circles";
 export * from "./commentReaction";

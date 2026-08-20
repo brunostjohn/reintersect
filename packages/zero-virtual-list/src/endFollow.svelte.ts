@@ -6,6 +6,7 @@ import { EndGlide } from "./endGlide";
 
 export const END_FOLLOW_REENGAGE_PX = 80;
 const GESTURE_WINDOW_MS = 700;
+const RECORDED_MATCH_PX = 1;
 const GESTURES = ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"] as const;
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
@@ -34,6 +35,7 @@ export class EndFollow {
   #engaged = false;
   #gestureUntil = 0;
   #offset = 0;
+  #recordedOffset: number | null = null;
   #scroller: HTMLElement | null = null;
 
   constructor(options: EndFollowOptions) {
@@ -56,6 +58,7 @@ export class EndFollow {
         this.#scroller = scroller;
         this.#away = false;
         this.#gestureUntil = 0;
+        this.#recordedOffset = null;
       }
       this.#offset = scroller.scrollTop;
 
@@ -65,19 +68,23 @@ export class EndFollow {
 
       if (!this.#engaged) {
         this.#engaged = true;
-        if (options.engageAway?.() === true && !atEnd()) this.#away = true;
+        if (options.engageAway?.() === true) this.#away = true;
       }
 
       /**
        * Growth moves the reader away from the end just as surely as a gesture does, and a damped
        * catch-up leaves the surface short of the end for as long as it runs. Only a gesture that
-       * carries the reader back up the transcript may release the pin; anything else may only
-       * re-engage it.
+       * carries the reader back up the transcript may release the pin, and only a scroll the ledger
+       * attributes to the reader may re-engage it.
        */
       const measure = (now: number) => {
         const offset = scroller.scrollTop;
         const rose = offset < this.#offset - 0.5;
+        const recorded =
+          this.#recordedOffset !== null &&
+          Math.abs(offset - this.#recordedOffset) < RECORDED_MATCH_PX;
         this.#offset = offset;
+        if (recorded) return;
 
         if (atEnd()) {
           this.#away = false;
@@ -108,6 +115,9 @@ export class EndFollow {
       const observer = new ResizeObserver(pin);
       observer.observe(list);
       observer.observe(scroller);
+      const offLedger = options.ledger().subscribe((kind, offset) => {
+        this.#recordedOffset = kind === "programmatic" ? offset : null;
+      });
       const offScroll = on(scroller, "scroll", () => measure(performance.now()), { passive: true });
       const offGestures = GESTURES.map((kind) =>
         on(
@@ -124,6 +134,7 @@ export class EndFollow {
       return () => {
         glide.stop();
         observer.disconnect();
+        offLedger();
         offScroll();
         for (const off of offGestures) off();
       };

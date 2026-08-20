@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, settleSurface, test, waitForRealRows } from "$e2e/fixtures/virtualLists";
 
-const ITERATIONS = 5;
+const ITERATIONS = Number(process.env.PERF_ITERATIONS ?? 5);
 const BUDGET_MULTIPLIER = Number(process.env.PERF_BUDGET_MULTIPLIER ?? 1);
 
 interface Surface {

@@ -1,5 +1,5 @@
 import type { FollowMotion } from "./props";
-import { ScrollWriteLedger } from "@reintersect/virtual-svelte";
+import { recordedScrollTo, ScrollWriteLedger } from "@reintersect/virtual-svelte";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, test } from "vitest";
 import { createScroller, fireResize, installResizeObserver } from "#__test__/listHarness.svelte";
@@ -17,6 +17,10 @@ const mountEndFollow = (motion: FollowMotion = "instant", engageAway?: () => boo
   const list = document.createElement("div");
   scroller.element.append(list);
   const ledger = new ScrollWriteLedger();
+  const classify = () => {
+    ledger.classify(scroller.element.scrollTop);
+  };
+  scroller.element.addEventListener("scroll", classify, { passive: true });
   const clock = { now: 0 };
   const pending: Array<() => void> = [];
   const state = $state({ enabled: true, scrollerElement: scroller.element, list });
@@ -43,8 +47,24 @@ const mountEndFollow = (motion: FollowMotion = "instant", engageAway?: () => boo
     clock.now += FRAME_MS;
     for (const step of pending.splice(0, pending.length)) step();
   };
+  const land = (target: number) => {
+    recordedScrollTo({ ledger, element: scroller.element, target });
+    scroller.writes.length = 0;
+  };
 
-  return { scroller, list, state, wheel, frame, pending, cleanup };
+  return {
+    scroller,
+    list,
+    state,
+    wheel,
+    frame,
+    land,
+    pending,
+    cleanup: () => {
+      scroller.element.removeEventListener("scroll", classify);
+      cleanup();
+    },
+  };
 };
 
 const pinToEnd = (harness: ReturnType<typeof mountEndFollow>) => {
@@ -192,14 +212,71 @@ describe("EndFollow", () => {
     harness.cleanup();
   });
 
-  test("a landing that settles at the end keeps the follow armed", () => {
+  test("a landing that settles at the end still waits for the reader before re-arming", () => {
     const harness = mountEndFollow("instant", () => true);
     settleLanding(harness, 1600);
 
     harness.scroller.setScrollHeight(2400);
     fireResize(harness.list, 2400);
 
+    expect(harness.scroller.writes).toHaveLength(0);
+
+    harness.scroller.gesture(2000);
+    harness.scroller.setScrollHeight(2800);
+    fireResize(harness.list, 2800);
+
+    expect(harness.scroller.writes).toEqual([{ top: 2400, applied: 2400 }]);
+    harness.cleanup();
+  });
+
+  test("an engagement over a collapsed run holds the pin as the brackets grow", () => {
+    const harness = mountEndFollow("instant", () => true);
+    harness.scroller.setScrollHeight(240);
+    fireResize(harness.list, 240);
+    harness.scroller.setScrollHeight(2600);
+    harness.land(1100);
+
+    fireResize(harness.list, 2600);
+
+    expect(harness.scroller.writes).toHaveLength(0);
+    harness.cleanup();
+  });
+
+  test("a recorded write that lands at the end never re-arms the follow", () => {
+    const harness = mountEndFollow("instant", () => true);
+    settleLanding(harness, 800);
+
+    harness.land(1600);
+    harness.scroller.setScrollHeight(2400);
+    fireResize(harness.list, 2400);
+
+    expect(harness.scroller.writes).toHaveLength(0);
+    harness.cleanup();
+  });
+
+  test("a reader scroll to the end re-arms the follow a recorded write could not", () => {
+    const harness = mountEndFollow("instant", () => true);
+    settleLanding(harness, 800);
+    harness.land(1600);
+
+    harness.scroller.gesture(1590);
+    harness.scroller.setScrollHeight(2400);
+    fireResize(harness.list, 2400);
+
     expect(harness.scroller.writes).toEqual([{ top: 2000, applied: 2000 }]);
+    harness.cleanup();
+  });
+
+  test("a recorded write that rises inside the gesture window keeps the follow armed", () => {
+    const harness = mountEndFollow();
+    pinToEnd(harness);
+
+    harness.wheel();
+    harness.land(1200);
+    harness.scroller.setScrollHeight(2600);
+    fireResize(harness.list, 2600);
+
+    expect(harness.scroller.writes).toEqual([{ top: 2200, applied: 2200 }]);
     harness.cleanup();
   });
 

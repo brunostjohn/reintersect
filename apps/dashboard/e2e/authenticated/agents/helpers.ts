@@ -1,0 +1,66 @@
+import { expect, type Page } from "@playwright/test";
+import { connectFixtureModelAuth, isolatedTest } from "$e2e/fixtures";
+
+export const AGENT_CONVERSATION_URL_PATTERN = /\/agents\/[a-z0-9]{20,}$/;
+
+export const titlePattern = (title: string) =>
+  new RegExp(`^(\\(\\d+\\+?\\) )?${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} - Reintersect$`);
+
+export const agentTest = isolatedTest.extend<{ modelAuth: undefined }>({
+  modelAuth: [
+    async ({ workspaceActors }, use) => {
+      await connectFixtureModelAuth({ userId: workspaceActors.admin.userId });
+      await use(undefined);
+    },
+    { auto: true },
+  ],
+});
+
+export const agentComposerInput = (page: Page) =>
+  page.locator("svelte=BottomAccessories").getByRole("textbox");
+
+export const modelSelectorTrigger = (page: Page) =>
+  page.locator("svelte=BottomAccessories").getByRole("button").first();
+
+export const sendMessageButton = (page: Page) =>
+  page.getByRole("button", { name: "Send message", exact: true });
+
+export const stopGeneratingButton = (page: Page) =>
+  page.getByRole("button", { name: "Stop generating", exact: true });
+
+export const conversationRows = (page: Page) => page.locator("[data-permalink-ring]");
+
+export const openAgentComposer = async (page: Page) => {
+  await page.goto("/agents", { waitUntil: "load" });
+
+  const input = agentComposerInput(page);
+  await expect(input).toBeVisible();
+  await expect(input).toBeEditable();
+
+  return input;
+};
+
+export const pickAgentModel = async (page: Page, displayName: string) => {
+  const trigger = modelSelectorTrigger(page);
+  await trigger.click();
+  await page.getByRole("menuitemcheckbox", { name: displayName }).click();
+  await expect(trigger).toContainText(displayName);
+};
+
+export const sendAgentPrompt = async (page: Page, text: string) => {
+  const input = agentComposerInput(page);
+  await input.click();
+  await input.pressSequentially(text);
+  await expect(input).toContainText(text);
+  await input.press("Enter");
+};
+
+export const conversationIdFromPage = (page: Page) => {
+  const id = new URL(page.url()).pathname.split("/").at(-1);
+
+  if (id === undefined || id.length === 0) {
+    throw new Error(`No conversation id in ${page.url()}`);
+  }
+
+  return id;
+};

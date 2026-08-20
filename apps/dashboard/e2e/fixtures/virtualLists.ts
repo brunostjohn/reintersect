@@ -8,6 +8,11 @@ export const AUSTIN_MEMBER_ID = "cmao5w8gb0000slryuzgzh5fz";
 export const FRENS_FEED_URL = "/circles/frens";
 export const LOADTEST_THREAD_URL = "/circles/frens/conversation/loadtest-thread-post";
 export const DISCUSSION_THREAD_URL = "/circles/all-hands/conversation/luhvy7bjek4hkhsqgbslzfm0";
+export const LOADTEST_AGENT_URL = "/agents/loadtestagentconversation";
+export const AGENT_KITCHEN_SINK_URL = "/agents/loadtestagentkitchensink";
+export const AGENT_PENDING_CHOICE_URL = "/agents/loadtestagentpendingchoice";
+export const AGENT_PENDING_CONNECT_URL = "/agents/loadtestagentpendingconnect";
+export const AGENT_CONVERSATIONS_URL = "/agents/all";
 
 const PICSUM_PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -44,6 +49,17 @@ export const expectNoBoundary = async (page: Page) => {
   await expect(page.getByText("Assertion failed")).toHaveCount(0);
 };
 
+export const rowPitchPercentiles = (page: Page) =>
+  page.evaluate(() => {
+    const heights = [...document.querySelectorAll("[data-virtual-sizer] [data-vrow-key]")]
+      .map((wrapper) => Math.round(wrapper.getBoundingClientRect().height))
+      .filter((height) => height > 0)
+      .sort((a, b) => a - b);
+    const at = (fraction: number) => heights[Math.floor(heights.length * fraction)] ?? 0;
+
+    return { count: heights.length, p10: at(0.1), p50: at(0.5), p90: at(0.9) };
+  });
+
 export const waitForRealRows = (page: Page, minimum = 4) =>
   page.waitForFunction(
     (min) =>
@@ -63,6 +79,38 @@ export const settleSurface = async (page: Page, minimumRows = 4) => {
   await waitForRealRows(page, minimumRows);
   await page.waitForTimeout(600);
   await waitForRealRows(page, minimumRows);
+};
+
+const PERMALINK_MISSING_COPY = "That message is no longer available.";
+
+export const waitForPermalinkLanding = async (page: Page, timeout = 30_000) => {
+  const target = page.locator("[data-permalink-target]");
+  const missing = page.getByText(PERMALINK_MISSING_COPY);
+
+  await expect(target.or(missing).first()).toBeAttached({ timeout });
+  if ((await missing.count()) > 0) {
+    throw new Error(`permalink resolved missing: "${PERMALINK_MISSING_COPY}"`);
+  }
+};
+
+export const waitForHydratedTarget = async (page: Page, timeout = 30_000) => {
+  await page.waitForFunction(
+    () => {
+      const wrapper = document.querySelector("[data-permalink-target]");
+      if (wrapper === null || getComputedStyle(wrapper).visibility === "hidden") return false;
+
+      const child = wrapper.firstElementChild;
+      return (
+        child !== null &&
+        child.getAttribute("aria-hidden") !== "true" &&
+        !child.hasAttribute("data-zero-virtual-placeholder")
+      );
+    },
+    undefined,
+    { timeout },
+  );
+
+  return page.locator("[data-permalink-target]");
 };
 
 export const headEdgeState = (page: Page) =>
