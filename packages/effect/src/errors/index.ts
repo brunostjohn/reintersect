@@ -4,6 +4,7 @@ export * from "./attio";
 export * from "./composio";
 export * from "./expo";
 export * from "./generic";
+export * from "./integrations";
 export * from "./loops";
 export * from "./meilisearch";
 export * from "./modelOauth";

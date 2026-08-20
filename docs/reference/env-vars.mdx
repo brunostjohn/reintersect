@@ -94,6 +94,32 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `PUBLIC_VAPID_PUBLIC_KEY_PROD` | Browser-facing VAPID public key for production. |
 | `VITE_PLAYWRIGHT` | Enables test-only Svelte metadata and selectors. |
 
+## Integrations and webhooks
+
+Reintersect owns its own OAuth applications for GitHub and Linear, one per environment. The
+Infisical environment named `dev` is *local development*, not the deployed stage that lives at the
+`dev.` subdomain — that one is `staging`.
+
+| Variable | Use |
+| --- | --- |
+| `LINEAR_CLIENT_ID` | Linear OAuth application client id. |
+| `LINEAR_CLIENT_SECRET` | Linear OAuth application client secret. |
+| `GITHUB_APP_CLIENT_ID` | GitHub App client id. |
+| `GITHUB_APP_CLIENT_SECRET` | GitHub App client secret. |
+| `GITHUB_APP_SLUG` | GitHub App slug. Builds the install URL; a missing value fails `reconcileGithubInstallation` rather than degrading. |
+| `COMPOSIO_API_KEY` | Composio API key. |
+| `COMPOSIO_WEBHOOK_SECRET` | Composio webhook signing secret. Read when the `Composio` service is constructed, so every process that builds that layer needs it or it will not start. |
+| `GITHUB_WEBHOOK_SIGNING_SECRET` | GitHub webhook signing secret, verified over the raw body with `@octokit/webhooks-methods`. |
+| `LINEAR_WEBHOOK_SIGNING_SECRET` | Linear webhook signing secret, verified over the raw body with `@linear/sdk/webhooks`. |
+
+The GitHub App also needs *Request user authorization (OAuth) during installation* enabled and its
+Setup URL left blank, so the post-install redirect returns to the same callback carrying
+`setup_action`.
+
+The OAuth redirect URI is always `{backendUrl}/integrations/{provider}/callback` and the webhook
+receiver is always `{backendUrl}/integrations/{provider}/webhook`, both derived from `backendUrl`
+in `packages/effect/src/utils/appUrl.ts`.
+
 ## Mobile
 
 | Variable | Use |

@@ -10,8 +10,8 @@ generator zero {
   skipBuilder   = true
   skipDeclare   = true
   enumAsUnion   = true
+  excludeTables = ["GithubIntegrationAuth", "LinearIntegrationAuth", "TeamMessageBoardPostDecisionRunPrivate"]
   output        = "../generatedZero"
-  excludeTables = ["TeamMessageBoardPostDecisionRunPrivate"]
 }
 
 generator effect {

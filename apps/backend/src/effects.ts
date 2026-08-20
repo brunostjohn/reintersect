@@ -9,6 +9,7 @@ import {
   Composio,
   DrizzleClientLive,
   DrizzleLive,
+  IntegrationsLive,
   LivePrismaLayer,
   Loops,
   MarketingService,
@@ -68,6 +69,16 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   ),
   ResumableStreams.Default,
   Composio.Default,
+  IntegrationsLive.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        RedisClientService.Default,
+        PrismaLayer,
+        FetchHttpClient.layer,
+        Composio.Default,
+      ),
+    ),
+  ),
 );
 
 const RuntimeLive = MainLiveUnmemoized.pipe(

@@ -137,6 +137,7 @@ model Member {
   memberAgentConversationUserMessages           MemberAgentConversationUserMessage[]
   memberAgentConversationAssistantMessages      MemberAgentConversationAssistantMessage[]
   memberAgentConversationSystemEvents           MemberAgentConversationSystemEvent[]
+  integrationConnections                        IntegrationConnection[]
   postDrafts                                    PostDraft[]
 
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

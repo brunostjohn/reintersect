@@ -1,0 +1,65 @@
+model IntegrationConnection {
+  id                         String                 @id @unique @default(cuid())
+  memberId                   String
+  member                     Member                 @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  provider                   IntegrationProvider
+  githubProviderSpecifics    GithubIntegrationAuth?
+  linearProviderSpecifics    LinearIntegrationAuth?
+  composioConnectedAccountId String?
+  accountLabel               String?
+  accountExternalId          String?
+  tokenExpiresAt             DateTime?
+  refreshFailedAt            DateTime?
+  createdAt                  DateTime               @default(now())
+  updatedAt                  DateTime               @updatedAt
+  /// [IntegrationConnectionMetadata]
+  metadata                   Json?
+
+  @@unique([memberId, provider])
+  @@index([provider, refreshFailedAt, tokenExpiresAt])
+}
+
+enum IntegrationProvider {
+  Github
+  Linear
+}
+
+model GithubIntegrationAuth {
+  id                    String                @id @unique @default(cuid())
+  connection            IntegrationConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  connectionId          String                @unique
+  accessToken           String
+  refreshToken          String
+  expiresAt             DateTime?
+  refreshTokenExpiresAt DateTime?
+  accountId             String?
+  login                 String?
+  tokenType             String?               @default("bearer")
+  revokedAt             DateTime?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  metadata              Json?
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+model LinearIntegrationAuth {
+  id           String                @id @unique @default(cuid())
+  connection   IntegrationConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  connectionId String                @unique
+  accessToken  String
+  refreshToken String
+  expiresAt    DateTime?
+  accountId    String?
+  email        String?
+  scope        String?
+  tokenType    String?               @default("Bearer")
+  revokedAt    DateTime?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  metadata     Json?
+
+  @@index([accountId])
+  @@index([expiresAt])
+}

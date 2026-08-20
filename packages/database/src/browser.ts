@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { UIMessage } from "ai";
 import type { AgentSystemEventPayload } from "./agentSystemEvents";
 import type { LinkArtifactData } from "./artifacts";
+import type { IntegrationConnectionMetadataPayload } from "./integrations";
 
 declare global {
   namespace PrismaJson {
@@ -10,6 +11,7 @@ declare global {
     type VercelAIUIMessage = UIMessage;
     type MemberAgentConversationArtifactData = LinkArtifactData;
     type AgentSystemEventData = AgentSystemEventPayload;
+    type IntegrationConnectionMetadata = IntegrationConnectionMetadataPayload;
   }
 }
 
@@ -19,7 +21,10 @@ export type {
   Apikey,
   FileUpload,
   FileUploadStatus,
+  GithubIntegrationAuth,
+  IntegrationConnection,
   Invitation,
+  LinearIntegrationAuth,
   Member,
   MemberAgentConversation,
   MemberAgentConversationArtifact,
@@ -56,8 +61,13 @@ export type {
   Waitlist,
 } from "../generatedClient/client";
 export type { AgentSystemEventPayload } from "./agentSystemEvents";
+export type {
+  GithubInstallationState,
+  IntegrationConnectionMetadataPayload,
+} from "./integrations";
 export {
   ConversationType,
+  IntegrationProvider,
   ModelProvider,
   ReasoningEffort,
   SharePermission,
