@@ -23,7 +23,6 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
       Effect.fn("workspace.createWorkspace")(
         function* ({ payload: { name, logo } }) {
           const auth = yield* BetterAuth;
-          const kv = yield* KeyValueStore.KeyValueStore;
           const analytics = yield* AnalyticsService;
           const { user } = yield* CurrentSessionAndUser;
           const db = yield* PrismaService;
@@ -40,14 +39,6 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
 
           const org = yield* auth.organisation.create({ name, slug });
           yield* scheduleUserMembersSync(user.id);
-          yield* kv.remove(`reintersect::orgsForUser::${user.id}`).pipe(
-            Effect.mapError(
-              () =>
-                new DbError({
-                  message: "Failed to remove organization from user's key value store",
-                }),
-            ),
-          );
 
           const session = analytics.forSubject({ userId: user.id, orgId: org.id });
 
