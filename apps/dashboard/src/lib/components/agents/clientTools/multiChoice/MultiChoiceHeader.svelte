@@ -10,13 +10,22 @@
     activeIndex: number;
     questionCount: number;
     isResolving: boolean;
+    isAdvancing: boolean;
     onPrevious: () => void;
     onNext: () => void;
     onClose: () => void;
   }
 
-  const { question, activeIndex, questionCount, isResolving, onPrevious, onNext, onClose }: Props =
-    $props();
+  const {
+    question,
+    activeIndex,
+    questionCount,
+    isResolving,
+    isAdvancing,
+    onPrevious,
+    onNext,
+    onClose,
+  }: Props = $props();
 </script>
 
 <div class="flex items-start gap-3 px-3 pt-2.5 pb-2">
@@ -32,7 +41,7 @@
         variant="ghost"
         size="icon"
         class="size-7 [@media(pointer:coarse)]:size-9 rounded-full"
-        disabled={activeIndex === 0}
+        disabled={isAdvancing || activeIndex === 0}
         onclick={onPrevious}
       >
         <ChevronLeftIcon class="size-4" />
@@ -42,7 +51,7 @@
         variant="ghost"
         size="icon"
         class="size-7 [@media(pointer:coarse)]:size-9 rounded-full"
-        disabled={activeIndex === questionCount - 1}
+        disabled={isAdvancing || activeIndex === questionCount - 1}
         onclick={onNext}
       >
         <ChevronRightIcon class="size-4" />

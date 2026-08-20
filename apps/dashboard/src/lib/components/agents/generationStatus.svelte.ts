@@ -6,10 +6,11 @@ const GENERATION_CLOCK_TICK_MS = 5000;
 
 class GenerationClock {
   now = $state(Date.now());
+  readonly tick: ReturnType<typeof setInterval> | undefined;
 
   constructor() {
     if (browser) {
-      setInterval(() => {
+      this.tick = setInterval(() => {
         this.now = Date.now();
       }, GENERATION_CLOCK_TICK_MS);
     }
@@ -17,6 +18,8 @@ class GenerationClock {
 }
 
 const clock = new GenerationClock();
+
+import.meta.hot?.dispose(() => clearInterval(clock.tick));
 
 export const isConversationGenerating = (conversation: GenerationLifecycleFields) =>
   isGenerationActive(conversation, clock.now);

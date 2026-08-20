@@ -455,19 +455,6 @@ jobs:
       pull-requests: write
       checks: write
       actions: read
-    services:
-      # The Redis synchronization primitives ship two Lua state machines. Their fixture suites run
-      # against a TypeScript reimplementation, so a real server is the only thing that verifies the
-      # scripts themselves. Tests skip when REDIS_INTEGRATION_URL is unset.
-      redis:
-        image: redis/redis-stack:latest
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
@@ -505,7 +492,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
-          REDIS_INTEGRATION_URL: redis://localhost:6379
           TURBO_TELEMETRY_DISABLED: 1
       - name: Publish Test Results
         uses: EnricoMi/publish-unit-test-result-action@v2

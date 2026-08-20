@@ -1,3 +1,6 @@
+// The mutex and signal Lua scripts are verified only against a real Redis server: their unit suites
+// run against fake adapters, so this file exercises the scripts through the Testcontainers
+// RedisTestLayer that vitest's global setup provides.
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { Effect, Fiber, Option } from "effect";

@@ -1,14 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { UIMessage } from "ai";
-
-export type ToolPartState =
-  | "input-streaming"
-  | "input-available"
-  | "approval-requested"
-  | "approval-responded"
-  | "output-available"
-  | "output-error"
-  | "output-denied";
+import { isCuid } from "@paralleldrive/cuid2";
 
 export const TOOL_PART_STATES = [
   "input-streaming",
@@ -18,19 +10,11 @@ export const TOOL_PART_STATES = [
   "output-available",
   "output-error",
   "output-denied",
-] as const satisfies readonly ToolPartState[];
+] as const;
+
+export type ToolPartState = (typeof TOOL_PART_STATES)[number];
 
 export type AgentModelProvider = "OpenAICodex" | "AnthropicClaudeCode";
-
-export type AgentErrorKind =
-  | "provider-overloaded"
-  | "provider-rate-limit"
-  | "provider-usage-limit"
-  | "provider-credentials"
-  | "provider-billing"
-  | "provider-rejected"
-  | "provider-unavailable"
-  | "internal";
 
 export const AGENT_ERROR_KINDS = [
   "provider-overloaded",
@@ -41,7 +25,9 @@ export const AGENT_ERROR_KINDS = [
   "provider-rejected",
   "provider-unavailable",
   "internal",
-] as const satisfies readonly AgentErrorKind[];
+] as const;
+
+export type AgentErrorKind = (typeof AGENT_ERROR_KINDS)[number];
 
 export type AgentErrorPhase = "retrying" | "recovered" | "failed";
 
@@ -116,10 +102,8 @@ export interface AgentVariantSummary {
   role: "assistant" | "user";
 }
 
-const CUID2_SHAPE = /^[0-9a-z]{2,32}$/;
-
 export const assertCuid2Shape = (id: string) => {
-  if (!CUID2_SHAPE.test(id)) {
+  if (!isCuid(id)) {
     throw new Error(`Agent fixture id is not cuid2-shaped and Zero mutators will reject it: ${id}`);
   }
 

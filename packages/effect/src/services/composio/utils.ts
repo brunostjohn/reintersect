@@ -1,16 +1,18 @@
-import { Effect, Option, Predicate } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { type ComposioCauseType, ComposioError } from "#errors/index";
 
-const numericProperty = (record: Record<string | symbol, unknown>, key: string) => {
-  const value = record[key];
+const decodeStatusCodeFailure = Schema.decodeUnknownOption(
+  Schema.Struct({ statusCode: Schema.Number }),
+);
 
-  return typeof value === "number" ? value : undefined;
-};
+const decodeStatusFailure = Schema.decodeUnknownOption(Schema.Struct({ status: Schema.Number }));
 
 export const projectComposioFailure = (error: unknown) => {
-  const status = Predicate.isRecord(error)
-    ? (numericProperty(error, "statusCode") ?? numericProperty(error, "status"))
-    : undefined;
+  const status = decodeStatusCodeFailure(error).pipe(
+    Option.map((failure) => failure.statusCode),
+    Option.orElse(() => Option.map(decodeStatusFailure(error), (failure) => failure.status)),
+    Option.getOrUndefined,
+  );
   const name = error instanceof Error ? error.name : typeof error;
 
   return Object.assign(new Error(status === undefined ? name : `${name} (status ${status})`), {

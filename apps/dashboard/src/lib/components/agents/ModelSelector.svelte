@@ -120,9 +120,6 @@
     );
 
     await client;
-
-    modelIdOverride = model.id;
-    modelVendorOverride = model.provider;
   };
 
   const handleReasoningEffortChange = async (
@@ -148,8 +145,6 @@
     );
 
     await client;
-
-    modelReasoningEffortOverride = reasoningEffort;
   };
 </script>
 

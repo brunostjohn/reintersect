@@ -80,7 +80,9 @@
   };
 
   const handleDraftFocus = () => {
-    if (answers[activeIndex]?.selected === "reply") answers[activeIndex] = undefined;
+    const selected = answers[activeIndex]?.selected;
+
+    if (selected === "reply" || selected === "skipped") answers[activeIndex] = undefined;
   };
 
   const handleTypedPill = async () => {
@@ -102,6 +104,7 @@
     {activeIndex}
     {questionCount}
     {isResolving}
+    {isAdvancing}
     onPrevious={() => (activeIndex -= 1)}
     onNext={() => (activeIndex += 1)}
     onClose={() => void closeAll()}

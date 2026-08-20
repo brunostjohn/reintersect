@@ -42,19 +42,29 @@ describe("withRefreshLock", () => {
     Effect.gen(function* () {
       const concurrent = yield* Ref.make(0);
       const peak = yield* Ref.make(0);
+      const first = yield* Effect.makeLatch();
+      const second = yield* Effect.makeLatch();
 
-      const criticalSection = Effect.gen(function* () {
-        const entered = yield* Ref.updateAndGet(concurrent, (count) => count + 1);
+      const criticalSection = (mine: Effect.Latch, other: Effect.Latch) =>
+        Effect.gen(function* () {
+          const entered = yield* Ref.updateAndGet(concurrent, (count) => count + 1);
 
-        yield* Ref.update(peak, (highest) => Math.max(highest, entered));
-        yield* Effect.sleep("25 millis");
-        yield* Ref.update(concurrent, (count) => count - 1);
-      });
+          yield* Ref.update(peak, (highest) => Math.max(highest, entered));
+          yield* mine.open;
+          yield* other.await.pipe(Effect.timeout("10 seconds"));
+          yield* Ref.update(concurrent, (count) => count - 1);
+        });
 
       yield* Effect.all(
         [
-          withRefreshLock({ provider: "OpenAICodex", userId: "usr_first" }, criticalSection),
-          withRefreshLock({ provider: "OpenAICodex", userId: "usr_second" }, criticalSection),
+          withRefreshLock(
+            { provider: "OpenAICodex", userId: "usr_first" },
+            criticalSection(first, second),
+          ),
+          withRefreshLock(
+            { provider: "OpenAICodex", userId: "usr_second" },
+            criticalSection(second, first),
+          ),
         ],
         { concurrency: "unbounded" },
       );
@@ -67,19 +77,29 @@ describe("withRefreshLock", () => {
     Effect.gen(function* () {
       const concurrent = yield* Ref.make(0);
       const peak = yield* Ref.make(0);
+      const first = yield* Effect.makeLatch();
+      const second = yield* Effect.makeLatch();
 
-      const criticalSection = Effect.gen(function* () {
-        const entered = yield* Ref.updateAndGet(concurrent, (count) => count + 1);
+      const criticalSection = (mine: Effect.Latch, other: Effect.Latch) =>
+        Effect.gen(function* () {
+          const entered = yield* Ref.updateAndGet(concurrent, (count) => count + 1);
 
-        yield* Ref.update(peak, (highest) => Math.max(highest, entered));
-        yield* Effect.sleep("25 millis");
-        yield* Ref.update(concurrent, (count) => count - 1);
-      });
+          yield* Ref.update(peak, (highest) => Math.max(highest, entered));
+          yield* mine.open;
+          yield* other.await.pipe(Effect.timeout("10 seconds"));
+          yield* Ref.update(concurrent, (count) => count - 1);
+        });
 
       yield* Effect.all(
         [
-          withRefreshLock({ provider: "OpenAICodex", userId: USER_ID }, criticalSection),
-          withRefreshLock({ provider: "AnthropicClaudeCode", userId: USER_ID }, criticalSection),
+          withRefreshLock(
+            { provider: "OpenAICodex", userId: USER_ID },
+            criticalSection(first, second),
+          ),
+          withRefreshLock(
+            { provider: "AnthropicClaudeCode", userId: USER_ID },
+            criticalSection(second, first),
+          ),
         ],
         { concurrency: "unbounded" },
       );
