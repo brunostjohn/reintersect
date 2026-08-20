@@ -1,3 +1,4 @@
+export { ReintersectSearch } from "#services/reintersectSearch/index";
 export * from "./checkConnections";
 export * from "./getCircles";
 export * from "./getConversation";

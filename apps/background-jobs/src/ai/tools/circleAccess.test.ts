@@ -28,7 +28,7 @@ const asBruno = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.provideService(effect, CurrentUser, BRUNO);
 
 const circleIds = asBruno(GetCirclesLive()).pipe(
-  Effect.map((circles) => circles.map(({ id }) => id)),
+  Effect.map(({ circles }) => circles.map(({ id }) => id)),
 );
 
 const frensConversations = asBruno(GetConversationsLive({ circleIds: [FRENS_TEAM_ID] })).pipe(

@@ -7,19 +7,33 @@ import { GetConversations, GetConversationsLive } from "./getConversations";
 import { SearchReintersect, SearchReintersectLive } from "./searchReintersect";
 
 export const ReintersectToolkit = Toolkit.make(
-  CheckConnections,
   SearchReintersect,
   GetCircles,
   GetConversations,
   GetConversation,
 );
 
-export const ReintersectToolkitLive = ReintersectToolkit.toLayer(
+export const AgentOnlyReintersectToolkit = Toolkit.make(CheckConnections);
+
+export const ReintersectToolkitLive = {
+  SearchReintersect: SearchReintersectLive,
+  GetCircles: GetCirclesLive,
+  GetConversations: GetConversationsLive,
+  GetConversation: GetConversationLive,
+} satisfies Toolkit.HandlersFrom<(typeof ReintersectToolkit)["tools"]>;
+
+export const AgentOnlyReintersectToolkitLive = {
+  CheckConnections: CheckConnectionsLive,
+} satisfies Toolkit.HandlersFrom<(typeof AgentOnlyReintersectToolkit)["tools"]>;
+
+export const FullReintersectToolkit = Toolkit.merge(
+  ReintersectToolkit,
+  AgentOnlyReintersectToolkit,
+);
+
+export const FullReintersectToolkitLive = FullReintersectToolkit.toLayer(
   Effect.succeed({
-    CheckConnections: CheckConnectionsLive,
-    SearchReintersect: SearchReintersectLive,
-    GetCircles: GetCirclesLive,
-    GetConversations: GetConversationsLive,
-    GetConversation: GetConversationLive,
+    ...ReintersectToolkitLive,
+    ...AgentOnlyReintersectToolkitLive,
   }),
 );

@@ -55,6 +55,10 @@
     "./ai/markdown": {
       "types": "./src/ai/markdown/index.ts",
       "default": "./src/ai/markdown/index.ts"
+    },
+    "./ai/tools": {
+      "types": "./src/ai/tools/index.ts",
+      "default": "./src/ai/tools/index.ts"
     }
   },
   "peerDependencies": {

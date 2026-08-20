@@ -10,17 +10,24 @@ export const GetCircles = Tool.make("GetCircles", {
   description:
     "List the circles (team spaces) the current user actively belongs to. Use this to browse the workspace or obtain circle IDs for GetConversations; use SearchReintersect when the user describes a topic or name.",
   dependencies: [CurrentUser, PrismaService],
-  success: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      name: Schema.String,
-      description: Schema.NullOr(Schema.String),
-      emoji: Schema.String,
-      slug: Schema.String,
-    }),
-  ),
+  success: Schema.Struct({
+    circles: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        name: Schema.String,
+        description: Schema.NullOr(Schema.String),
+        emoji: Schema.String,
+        slug: Schema.String,
+      }),
+    ),
+  }),
   failure: Schema.Any,
-});
+})
+  .annotate(Tool.Title, "Get Circles")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
 
 export const GetCirclesLive = Effect.fn("ai.GetCirclesLive")(function* (): EffectToolFn<
   typeof GetCircles
@@ -41,11 +48,13 @@ export const GetCirclesLive = Effect.fn("ai.GetCirclesLive")(function* (): Effec
     }),
   );
 
-  return Array.map(circles, ({ id, name, description, emoji, slug }) => ({
-    id,
-    name,
-    description,
-    emoji,
-    slug,
-  }));
+  return {
+    circles: Array.map(circles, ({ id, name, description, emoji, slug }) => ({
+      id,
+      name,
+      description,
+      emoji,
+      slug,
+    })),
+  };
 });

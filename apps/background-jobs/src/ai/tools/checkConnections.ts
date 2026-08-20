@@ -27,7 +27,12 @@ export const CheckConnections = Tool.make("CheckConnections", {
     }),
   ),
   failure: Schema.Any,
-});
+})
+  .annotate(Tool.Title, "Check Connections")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
 
 export const CheckConnectionsLive = Effect.fn("ai.CheckConnectionsLive")(function* ({
   toolkitSlugs,

@@ -91,7 +91,12 @@ export const GetConversation = Tool.make("GetConversation", {
     replies: Schema.optional(Schema.Array(Reply)),
   }),
   failure: Schema.Any,
-});
+})
+  .annotate(Tool.Title, "Get Conversation")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
 
 interface ReplyAuthorUser {
   readonly firstName: string | null;

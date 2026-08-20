@@ -26,7 +26,7 @@ import { Deferred, Effect, Either, Match, Runtime, Scope, Stream } from "effect"
 import { AgentComposioSession } from "#ai/agentSession";
 import { clientToolsSink } from "#ai/clientTools/sink";
 import { createFixtureAdapter } from "#ai/fixtureModel";
-import { ReintersectToolkit, ReintersectToolkitLive } from "#ai/tools/reintersectToolkit";
+import { FullReintersectToolkit, FullReintersectToolkitLive } from "#ai/tools/reintersectToolkit";
 import { IS_LOCAL_DEVELOPMENT } from "#instrumentEnvironment";
 import { routeAgentInstructions } from "./agentInstructions";
 import { failOnProviderErrorParts, runAgentStream } from "./agentStream";
@@ -122,14 +122,14 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   const composioTools = yield* session.tools();
 
   const tools = yield* effectToolkitToAiSdkToolset({
-    toolkit: ReintersectToolkit,
+    toolkit: FullReintersectToolkit,
     transformToolEffect: (effect) =>
       effect.pipe(
         Effect.provideService(CurrentUser, { memberId, orgId, userId }),
         Effect.provideService(AgentComposioSession, session),
       ),
     runtime,
-  }).pipe(Effect.provide(ReintersectToolkitLive));
+  }).pipe(Effect.provide(FullReintersectToolkitLive));
 
   const timing = yield* makeMessageTiming(uiMessages as AgentUIMessage[], startedAt);
   const scope = yield* Effect.scope;

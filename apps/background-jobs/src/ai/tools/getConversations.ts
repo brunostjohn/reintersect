@@ -66,7 +66,12 @@ export const GetConversations = Tool.make("GetConversations", {
     nextCursor: Schema.optional(Schema.String),
   }),
   failure: Schema.Any,
-});
+})
+  .annotate(Tool.Title, "Get Conversations")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
 
 export const GetConversationsLive = Effect.fn("ai.GetConversationsLive")(function* ({
   circleIds,

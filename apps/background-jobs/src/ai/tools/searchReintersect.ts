@@ -106,7 +106,12 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
     results: Schema.Array(SearchResult),
   }),
   failure: Schema.Any,
-});
+})
+  .annotate(Tool.Title, "Search Reintersect")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
 
 export const SearchReintersectLive = Effect.fn("ai.SearchReintersectLive")(function* (
   input: Tool.Parameters<typeof SearchReintersect>,
