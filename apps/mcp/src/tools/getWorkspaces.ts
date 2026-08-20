@@ -35,6 +35,7 @@ export const GetWorkspaces = createEffectTool(
           members: {
             some: {
               userId,
+              deactivated: false,
             },
           },
         },

@@ -1,3 +1,4 @@
+export type { Schema, SessionContext } from "#index";
 export * from "./db";
 export * from "./dbSetupHelpers";
 export * from "./pgliteZero";

@@ -182,3 +182,4 @@ entrypoints the dashboard imports at runtime:
   `pnpm stack urls --json`. Playwright receives a separate controller-provided E2E port.
 - BullMQ queue names use braces for Redis cluster slotting.
 - Instrumentation short-circuits under `VITEST` and `IN_PLAYWRIGHT`.
+- Vitest runs two global setups: the Zero PGlite snapshot (`packages/zero/src/__test__/dbSetup.ts`) for DB-backed tests such as the agent-tool authorization suite, and the Redis fixture. Local workers are capped at 2 because PGlite at `cpus - 1` concurrency is unstable.

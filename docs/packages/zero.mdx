@@ -17,12 +17,14 @@ Server mutators stay in `apps/backend/src/mutations/server`, along with `defineS
 | `@reintersect/zero/effect/client` | `defineEffectMutator` and client mutator types |
 | `@reintersect/zero/effect/query` | `defineQuery` |
 | `@reintersect/zero/effect/errors` | `InvalidArgumentException`, `AlreadyExistsException`, `NotAllowedException`, `NoActionsOnYourselfException`, `InternalServerError` |
-| `@reintersect/zero/test` | Test-only PGlite/Prisma/Zero harness, mutator/query runners, and shared TipTap content fixtures |
+| `@reintersect/zero/test` | Test-only PGlite/Prisma/Zero harness, mutator/query runners, shared TipTap content fixtures, and a re-export of the root `Schema` / `SessionContext` types |
 | `@reintersect/zero/test/dbSetup` | Vitest global setup for the shared PGlite snapshot |
 
 `defineEffectMutator`, `defineQuery`, and the error classes are exposed only through the `./effect/*` subpaths — the root entrypoint does not re-export them.
 
 The root entrypoint also carries the `declare module "@reintersect/database/zero"` augmentation that registers `Schema` and `SessionContext` (`{ memberId, orgId, userId }`) as the Zero default types. Importing anything from `@reintersect/zero` activates it.
+
+The `./test` entrypoint re-exports those two types so the harness activates the augmentation on its own. A consumer that imports only `@reintersect/zero/test` would otherwise compile `src/effect/client.ts` against an unaugmented `DefaultSchema` and fail with TS2344 on `TSchema extends Schema = DefaultSchema`.
 
 ## Source layout
 
@@ -40,6 +42,7 @@ The root entrypoint also carries the `declare module "@reintersect/database/zero
 - `apps/dashboard` imports `mutators`, `queries`, `schema`, and types from `@reintersect/zero`; the reactive Svelte client comes from `@reintersect/zero-svelte` re-exported through `$lib/components/zero`.
 - `apps/mobile` imports `mutators`, `schema`, and `queries` from `@reintersect/zero`.
 - `apps/backend` imports `queries`/`schema` (`src/services/zero.ts`), client mutator groups from `@reintersect/zero/mutations`, and helpers/errors for its server mutators. Backend tests re-export `@reintersect/zero/test` from `apps/backend/src/__test__/index.ts` so server-mutator tests and backend-only helper tests use the same PGlite/Prisma harness and TipTap content fixtures as `packages/zero`.
+- `apps/background-jobs` takes `@reintersect/zero` as a dev dependency only: its agent-tool authorization tests use the seeded PGlite/Prisma harness from `@reintersect/zero/test`, and its vitest config runs `packages/zero/src/__test__/dbSetup.ts` as a global setup alongside the Redis fixture.
 - `@reintersect/tiptap-svelte` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` for editor-owned interactive UI (see the tiptap-svelte package page). `@reintersect/tiptap` itself never imports Zero.
 
 ### API-key settings data

@@ -140,6 +140,7 @@
     "@reintersect/emails": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@reintersect/ui": "workspace:*",
+    "@reintersect/zero": "workspace:*",
     "@sentry/bun": "catalog:",
     "@sentry/effect": "catalog:",
     "@sentry/node": "catalog:",

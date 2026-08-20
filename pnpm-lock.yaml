@@ -1982,6 +1982,9 @@ importers:
       '@reintersect/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@reintersect/zero':
+        specifier: workspace:*
+        version: link:../../packages/zero
       '@sentry/bun':
         specifier: 'catalog:'
         version: 10.46.0(supports-color@10.2.2)

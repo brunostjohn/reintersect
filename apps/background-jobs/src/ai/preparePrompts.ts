@@ -20,6 +20,7 @@ export const preparePromptsAndUserData = Effect.fn("ai.preparePromptsAndUserData
     .findUnique({
       where: {
         id: memberId,
+        deactivated: false,
       },
       select: {
         user: {
@@ -34,6 +35,7 @@ export const preparePromptsAndUserData = Effect.fn("ai.preparePromptsAndUserData
           select: { id: true, name: true },
         },
         teamMember: {
+          where: { disabled: false },
           select: {
             team: {
               select: {

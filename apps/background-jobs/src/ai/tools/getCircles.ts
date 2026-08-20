@@ -33,6 +33,8 @@ export const GetCirclesLive = Effect.fn("ai.GetCirclesLive")(function* (): Effec
         teamMembers: {
           some: {
             memberId: memberId,
+            disabled: false,
+            member: { deactivated: false },
           },
         },
       },

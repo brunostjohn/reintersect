@@ -67,9 +67,11 @@ export const GetConversationsLive = Effect.fn("ai.GetConversationsLive")(functio
           id: circleId,
           teamMembers: {
             some: {
+              disabled: false,
               member: {
                 userId: userId,
                 organizationId: orgId,
+                deactivated: false,
               },
             },
           },

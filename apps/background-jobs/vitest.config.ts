@@ -2,8 +2,9 @@ import { cpus } from "node:os";
 import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 
-const maxWorkers = Math.max(1, cpus().length - 1);
 const isCI = !!process.env.GITHUB_ACTIONS;
+const LOCAL_MAX_WORKERS = 2;
+const maxWorkers = isCI ? Math.max(1, cpus().length - 1) : LOCAL_MAX_WORKERS;
 
 export default defineConfig({
   resolve: {
@@ -13,7 +14,10 @@ export default defineConfig({
     },
   },
   test: {
-    globalSetup: resolve(__dirname, "../../packages/effect/src/testFixtures/redis/globalSetup.ts"),
+    globalSetup: [
+      resolve(__dirname, "../../packages/zero/src/__test__/dbSetup.ts"),
+      resolve(__dirname, "../../packages/effect/src/testFixtures/redis/globalSetup.ts"),
+    ],
     hookTimeout: 120_000,
     pool: "threads",
     maxWorkers,

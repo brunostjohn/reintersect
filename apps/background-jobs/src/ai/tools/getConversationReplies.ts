@@ -78,9 +78,11 @@ export const GetConversationRepliesLive = Effect.fn("ai.GetConversationRepliesLi
           team: {
             teamMembers: {
               some: {
+                disabled: false,
                 member: {
                   userId: userId,
                   organizationId: orgId,
+                  deactivated: false,
                 },
               },
             },
