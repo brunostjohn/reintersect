@@ -1,4 +1,3 @@
-import type { JSONSchema7 } from "@ai-sdk/provider";
 import type {
   Context,
   ExecutableTool,
@@ -7,41 +6,9 @@ import type {
   ToolResultOutput,
 } from "@ai-sdk/provider-utils";
 import type { EffectFunctionTool } from "#ai/vercelSdk/types";
-import { TypeValidationError } from "@ai-sdk/provider";
-import { jsonSchema, tool as toolVercel } from "ai";
-import { type Effect, JSONSchema, Schema, SchemaAST, Stream } from "effect";
-import { isStream } from "#ai/vercelSdk/utils";
-
-const EMPTY_OBJECT_JSON_SCHEMA: JSONSchema7 = {
-  type: "object",
-  properties: {},
-  additionalProperties: false,
-};
-
-// The `{}` type has no object JSON Schema representation, but providers require
-// tool parameter schemas of type "object".
-const isEmptyStruct = (ast: SchemaAST.AST) =>
-  SchemaAST.isTypeLiteral(ast) &&
-  ast.propertySignatures.length === 0 &&
-  ast.indexSignatures.length === 0;
-
-// The AI SDK only understands the Standard JSON Schema extension of Standard Schema
-// (`~standard.jsonSchema`), which effect's `Schema.standardSchemaV1` does not implement,
-// so the JSON schema has to be generated on our side.
-const toAiSchema = <A, I>(schema: Schema.Schema<A, I, never>) => {
-  const standard = Schema.standardSchemaV1(schema);
-  return jsonSchema<A>(
-    isEmptyStruct(schema.ast) ? EMPTY_OBJECT_JSON_SCHEMA : (JSONSchema.make(schema) as JSONSchema7),
-    {
-      validate: async (value) => {
-        const result = await standard["~standard"].validate(value);
-        return "value" in result
-          ? { success: true, value: result.value }
-          : { success: false, error: new TypeValidationError({ value, cause: result.issues }) };
-      },
-    },
-  );
-};
+import { tool as toolVercel } from "ai";
+import { type Effect, Runtime, Stream } from "effect";
+import { isStream, toAiSchema } from "#ai/vercelSdk/utils";
 
 // Tool outputs are embedded in the next model prompt, which the AI SDK validates
 // against a strict JSONValue schema — Dates, BigInts, and other non-JSON values
@@ -51,9 +18,16 @@ const toJsonValue = (value: unknown) =>
     ? undefined
     : JSON.parse(JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? v.toString() : v)));
 
+const runtimeCallback = <LAYERS, OPTIONS, RESULT>(
+  runtime: Runtime.Runtime<LAYERS>,
+  callback: ((options: OPTIONS) => Effect.Effect<RESULT, unknown, LAYERS>) | undefined,
+) =>
+  callback
+    ? async (options: OPTIONS) => await Runtime.runPromise(runtime)(callback(options))
+    : undefined;
+
 export function tool<
   RUNTIME_LAYERS,
-  RUNTIME_ERRORS,
   ERRORS,
   REQUIREMENTS extends RUNTIME_LAYERS,
   EXECUTE_EFFECT extends (
@@ -90,7 +64,6 @@ export function tool<
 >(
   tool: EffectFunctionTool<
     RUNTIME_LAYERS,
-    RUNTIME_ERRORS,
     ERRORS,
     REQUIREMENTS,
     EXECUTE_EFFECT,
@@ -115,7 +88,6 @@ export function tool<
 ): ExecutableTool<Tool<INPUT, OUTPUT, CONTEXT>>;
 export function tool<
   RUNTIME_LAYERS,
-  RUNTIME_ERRORS,
   ERRORS,
   REQUIREMENTS extends RUNTIME_LAYERS,
   EXECUTE_EFFECT extends (
@@ -152,7 +124,6 @@ export function tool<
 >(
   tool: EffectFunctionTool<
     RUNTIME_LAYERS,
-    RUNTIME_ERRORS,
     ERRORS,
     REQUIREMENTS,
     EXECUTE_EFFECT,
@@ -176,7 +147,6 @@ export function tool<
 export function tool<
   RUNTIME_LAYERS,
   INPUT,
-  RUNTIME_ERRORS,
   REQUIREMENTS extends RUNTIME_LAYERS,
   EXECUTE_EFFECT extends (
     input: INPUT,
@@ -211,7 +181,6 @@ export function tool<
 >(
   tool: EffectFunctionTool<
     RUNTIME_LAYERS,
-    RUNTIME_ERRORS,
     ERRORS,
     REQUIREMENTS,
     EXECUTE_EFFECT,
@@ -234,7 +203,6 @@ export function tool<
 ): Tool<INPUT, never, CONTEXT>;
 export function tool<
   RUNTIME_LAYERS,
-  RUNTIME_ERRORS,
   ERRORS,
   REQUIREMENTS extends RUNTIME_LAYERS,
   EXECUTE_EFFECT extends (
@@ -270,7 +238,6 @@ export function tool<
 >(
   tool: EffectFunctionTool<
     RUNTIME_LAYERS,
-    RUNTIME_ERRORS,
     ERRORS,
     REQUIREMENTS,
     EXECUTE_EFFECT,
@@ -293,7 +260,6 @@ export function tool<
 ): Tool<never, OUTPUT, CONTEXT>;
 export function tool<
   RUNTIME_LAYERS,
-  RUNTIME_ERRORS,
   ERRORS,
   REQUIREMENTS extends RUNTIME_LAYERS,
   EXECUTE_EFFECT extends (
@@ -328,7 +294,6 @@ export function tool<
 >(
   tool: EffectFunctionTool<
     RUNTIME_LAYERS,
-    RUNTIME_ERRORS,
     ERRORS,
     REQUIREMENTS,
     EXECUTE_EFFECT,
@@ -351,7 +316,6 @@ export function tool<
 ): Tool<never, never, CONTEXT>;
 export function tool<
   RUNTIME_LAYERS,
-  RUNTIME_ERRORS,
   ERRORS,
   REQUIREMENTS extends RUNTIME_LAYERS,
   EXECUTE_EFFECT extends (
@@ -398,7 +362,6 @@ export function tool<
   ...rest
 }: EffectFunctionTool<
   RUNTIME_LAYERS,
-  RUNTIME_ERRORS,
   ERRORS,
   REQUIREMENTS,
   EXECUTE_EFFECT,
@@ -432,11 +395,11 @@ export function tool(tool: any): any {
     outputSchema,
     ...rest
   } = tool;
-  const t = toolVercel({
+  return toolVercel({
     ...rest,
     execute: execute
       ? async (input: any, options: any) => {
-          const result = await runtime.runPromise(execute(input, options));
+          const result = await Runtime.runPromise(runtime)(execute(input, options));
 
           if (isStream(result)) {
             const validatedStream = result as Stream.Stream<any>;
@@ -448,25 +411,12 @@ export function tool(tool: any): any {
           return toJsonValue(result);
         }
       : undefined,
-    onInputAvailable: onInputAvailable
-      ? async (options: ToolExecutionOptions<any>) =>
-          await runtime.runPromise(onInputAvailable(options))
-      : undefined,
-    onInputDelta: onInputDelta
-      ? async (options: ToolExecutionOptions<any> & { inputTextDelta: string }) =>
-          await runtime.runPromise(onInputDelta(options))
-      : undefined,
-    onInputStart: onInputStart
-      ? async (options: ToolExecutionOptions<any>) =>
-          await runtime.runPromise(onInputStart(options))
-      : undefined,
-    toModelOutput: toModelOutput
-      ? async (options: ToolResultOutput) => await runtime.runPromise(toModelOutput(options))
-      : undefined,
+    onInputAvailable: runtimeCallback(runtime, onInputAvailable),
+    onInputDelta: runtimeCallback(runtime, onInputDelta),
+    onInputStart: runtimeCallback(runtime, onInputStart),
+    toModelOutput: runtimeCallback(runtime, toModelOutput),
     inputSchema: inputSchema ? toAiSchema(inputSchema) : undefined,
     contextSchema: contextSchema ? toAiSchema(contextSchema) : undefined,
     outputSchema: outputSchema ? toAiSchema(outputSchema) : undefined,
   });
-
-  return t;
 }

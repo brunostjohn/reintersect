@@ -1,10 +1,10 @@
 import { TypeValidationError } from "@ai-sdk/provider";
 import { describe, expect, it } from "@effect/vitest";
 import { asSchema } from "ai";
-import { Context, Effect, Layer, ManagedRuntime, Schema } from "effect";
+import { Context, Effect, Layer, Runtime, Schema } from "effect";
 import { tool } from "./tool";
 
-const runtime = ManagedRuntime.make(Layer.empty);
+const runtime = Runtime.defaultRuntime;
 
 const makeTool = (inputSchema: Schema.Schema<any, any, never>) =>
   tool({
@@ -67,11 +67,13 @@ describe("tool inputSchema conversion", () => {
 describe("tool execute", () => {
   class TestService extends Context.Tag("TestService")<TestService, { readonly value: number }>() {}
 
-  it("runs the effect through the managed runtime, resolving services and spans", async () => {
+  it("runs the effect through the provided runtime, resolving services and spans", async () => {
     // regression: execute used to call Runtime.runPromise(managedRuntime, ...), which
     // throws `undefined is not an object (evaluating 'self.locals')` as soon as the
     // effect accesses a service or span
-    const serviceRuntime = ManagedRuntime.make(Layer.succeed(TestService, { value: 42 }));
+    const serviceRuntime = Effect.runSync(
+      Effect.provide(Effect.runtime<TestService>(), Layer.succeed(TestService, { value: 42 })),
+    );
 
     const t = tool({
       description: "test tool",

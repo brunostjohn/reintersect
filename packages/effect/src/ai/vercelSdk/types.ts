@@ -41,7 +41,7 @@ import type {
   UIMessage,
   UIMessageStreamOptions,
 } from "ai";
-import type { Effect, ManagedRuntime, Schema } from "effect";
+import type { Effect, Runtime, Schema } from "effect";
 
 type Callback<EVENT> = (event: EVENT) => PromiseLike<void> | void;
 
@@ -171,7 +171,6 @@ type ReadFileOptions = {
 
 export type EffectFunctionTool<
   RUNTIME_LAYERS,
-  RUNTIME_ERRORS,
   ERRORS,
   REQUIREMENTS extends RUNTIME_LAYERS,
   EXECUTE_EFFECT extends (
@@ -226,8 +225,20 @@ export type EffectFunctionTool<
   TMO_REQUIREMENTS
 > & {
   type?: undefined | "function";
-  runtime: ManagedRuntime.ManagedRuntime<RUNTIME_LAYERS, RUNTIME_ERRORS>;
+  runtime: Runtime.Runtime<RUNTIME_LAYERS>;
 };
+
+export type EffectClientTool<
+  INPUT,
+  CONTEXT,
+  OUTPUT,
+  OUTPUT_ENCODED = OUTPUT,
+> = BaseToolDataProperties<INPUT, CONTEXT> &
+  FunctionToolProperties<INPUT, CONTEXT> & {
+    type?: undefined | "function";
+    outputSchema: Schema.Schema<OUTPUT, OUTPUT_ENCODED>;
+    execute?: never;
+  };
 
 export type NeverOptional<N, T> = 0 extends 1 & N
   ? Partial<T>
@@ -276,7 +287,10 @@ export type BaseFunctionTool<
   INPUT_AVAIL_REQUIREMENTS,
   TMO_ERRORS,
   TMO_REQUIREMENTS
-> & {
+> &
+  FunctionToolProperties<INPUT, CONTEXT>;
+
+export type FunctionToolProperties<INPUT, CONTEXT> = {
   /**
    * Optional description of what the tool does.
    *
@@ -336,7 +350,18 @@ export type BaseTool<
   INPUT_AVAIL_REQUIREMENTS = never,
   TMO_ERRORS = never,
   TMO_REQUIREMENTS = never,
-> = {
+> = BaseToolProperties<
+  INPUT_START_EFFECT,
+  INPUT_DELTA_EFFECT,
+  INPUT_AVAIL_EFFECT,
+  TMO_EFFECT,
+  INPUT,
+  CONTEXT,
+  OUTPUT
+> &
+  ToolOutputProperties<INPUT, EXECUTE_EFFECT, NoInfer<CONTEXT>, OUTPUT, REQUIREMENTS, ERRORS>;
+
+export type BaseToolDataProperties<INPUT, CONTEXT> = {
   /**
    * An optional title of the tool.
    *
@@ -381,6 +406,17 @@ export type BaseTool<
   needsApproval?:
     | boolean
     | ToolNeedsApprovalFunction<[INPUT] extends [never] ? unknown : INPUT, NoInfer<CONTEXT>>;
+};
+
+export type BaseToolProperties<
+  INPUT_START_EFFECT,
+  INPUT_DELTA_EFFECT,
+  INPUT_AVAIL_EFFECT,
+  TMO_EFFECT,
+  INPUT,
+  CONTEXT,
+  OUTPUT,
+> = BaseToolDataProperties<INPUT, CONTEXT> & {
   /**
    * Optional function that is called when the argument streaming starts.
    * Only called when the tool is used in a streaming context.
@@ -425,7 +461,7 @@ export type BaseTool<
      */
     output: 0 extends 1 & OUTPUT ? any : [OUTPUT] extends [never] ? any : NoInfer<OUTPUT>;
   }) => TMO_EFFECT;
-} & ToolOutputProperties<INPUT, EXECUTE_EFFECT, NoInfer<CONTEXT>, OUTPUT, REQUIREMENTS, ERRORS>;
+};
 
 /**
  * Helper type to determine the outputSchema and execute function properties of a tool.

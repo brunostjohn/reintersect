@@ -1,0 +1,67 @@
+import type { Tool as AiSdkTool, Context, ExecutableTool } from "@ai-sdk/provider-utils";
+import type { Tool, Toolkit } from "@effect/ai";
+import { Effect, Record, type Runtime, type Schema } from "effect";
+import { tool as toolDefine } from "#ai/vercelSdk/tool";
+
+export const effectToolkitToAiSdkToolset = Effect.fn("ai.effectToolkitToAiSdkToolset")(function* <
+  T extends Record<string, Tool.Any>,
+  R,
+>(options: {
+  toolkit: Toolkit.Toolkit<T>;
+  runtime: Runtime.Runtime<R>;
+  transformToolEffect: (
+    effect: Effect.Effect<
+      Tool.HandlerResult<T[keyof T]>,
+      Tool.Failure<T[keyof T]>,
+      Tool.Requirements<T[keyof T]>
+    >,
+  ) => Effect.Effect<Tool.HandlerResult<T[keyof T]>, Tool.Failure<T[keyof T]>, R>;
+}) {
+  const { tools, handle } = yield* options.toolkit;
+
+  type Tools = Toolkit.ToolsByName<T>;
+
+  return Record.mapEntries(tools, (tool, name) => [
+    name,
+    effectToolToAiSdkTool({
+      tool: tool as T[keyof T],
+      handle: (params) => handle(name as keyof T, params),
+      runtime: options.runtime,
+      transformToolEffect: options.transformToolEffect,
+    }),
+  ]) as {
+    [K in keyof Tools]: ExecutableTool<
+      AiSdkTool<Tool.Parameters<Tools[K]>, Tool.SuccessEncoded<Tools[K]>, Context>
+    >;
+  };
+});
+
+export const effectToolToAiSdkTool = <T extends Tool.Any, R>(options: {
+  tool: T;
+  handle: (
+    params: Tool.Parameters<T>,
+  ) => Effect.Effect<Tool.HandlerResult<T>, Tool.Failure<T>, Tool.Requirements<T>>;
+  runtime: Runtime.Runtime<R>;
+  transformToolEffect: (
+    effect: Effect.Effect<Tool.HandlerResult<T>, Tool.Failure<T>, Tool.Requirements<T>>,
+  ) => Effect.Effect<Tool.HandlerResult<T>, Tool.Failure<T>, R>;
+}) =>
+  toolDefine<
+    R,
+    Tool.Failure<T>,
+    R,
+    (input: Tool.Parameters<T>) => Effect.Effect<Tool.SuccessEncoded<T>, Tool.Failure<T>, R>,
+    Tool.Parameters<T>,
+    Context,
+    any
+  >({
+    title: options.tool.name,
+    description: options.tool.description,
+    inputSchema: options.tool.parametersSchema as unknown as Schema.Schema<Tool.Parameters<T>>,
+    outputSchema: options.tool.successSchema as unknown as Schema.Schema<any>,
+    execute: (input) =>
+      options
+        .transformToolEffect(options.handle(input))
+        .pipe(Effect.map((result) => result.encodedResult as Tool.SuccessEncoded<T>)),
+    runtime: options.runtime,
+  });

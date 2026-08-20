@@ -2,6 +2,7 @@ export * from "../errors";
 export * from "./analytics";
 export * from "./attio";
 export * from "./composio";
+export * from "./currentUser";
 export * from "./drizzle";
 export * from "./expo";
 export * from "./log";
