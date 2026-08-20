@@ -48,6 +48,7 @@ export const createStackEnvironment = (
   PORTLESS_TLD: "localhost",
   PORTLESS_LAN: "0",
   PORTLESS_SYNC_HOSTS: "0",
+  AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
 });
 
 export const createE2eEnvironment = (
@@ -88,5 +89,6 @@ export const createE2eEnvironment = (
     VITE_STACK_ZERO_URL: zeroUrl,
     IN_PLAYWRIGHT: "true",
     VITE_PLAYWRIGHT: "true",
+    AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
   };
 };

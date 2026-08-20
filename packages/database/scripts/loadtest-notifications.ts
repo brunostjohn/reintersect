@@ -7,7 +7,7 @@ import {
   PrismaClient,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { LOADTEST_THREAD_POST_ID, picsumAvatarUrl } from "./loadtestContent.ts";
+import { LOADTEST_THREAD_POST_ID, picsumAvatarUrl } from "@reintersect/database/loadtestContent";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is not set");

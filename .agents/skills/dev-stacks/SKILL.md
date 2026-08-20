@@ -96,6 +96,24 @@ manually tear down E2E resources.
 - Diagnose the first failed boundary before resetting anything. A watcher exit retains its pane
   and infrastructure for inspection.
 
+## Configuration loaded only at startup
+
+Watchers hold the Tailwind JS config from process start. Edits to
+`config/tailwind-config/index.js` — `theme.extend.keyframes`, `animation`, colors, spacing — never
+reach the served CSS until the stack restarts, and touching `apps/dashboard/tailwind.config.ts`
+does not invalidate it. Edits to `config/tailwind-config/styles.css` do hot-reload.
+
+The failure is silent: the class lands on the element and unit tests pass while nothing animates.
+Separate the two cases before assuming a component bug:
+
+```sh
+curl -s "http://127.0.0.1:<dashboard port>/@fs$PWD/config/tailwind-config/styles.css?direct" \
+  | grep -E "animate-your-new-utility|your-plain-css-edit"
+```
+
+A plain-CSS edit present with the theme-derived utility absent means a stale config, so restart
+before browser verification.
+
 ## Teardown safety
 
 Persistent stacks are reusable worktree state. Leave a stack running after validation unless the
@@ -103,6 +121,9 @@ user explicitly requests teardown or an approved task requires a fresh disposabl
 
 - `pnpm stack stop` destroys only the current worktree's verified session, aliases, containers,
   volumes, and lease.
+- Teardown and reset drop the Postgres volume, so they destroy every row the seed does not
+  recreate — OAuth integration connections and their stored tokens included. Say that explicitly
+  when asking for approval; "reseeds the database" reads as seed-owned data only.
 - `pnpm stack reset` performs that teardown and recreates the stack from schema and seed while
   keeping the same lease, slot, ports, and aliases.
 - `pnpm stack gc --apply` is destructive and may remove only entries the controller proves stale:

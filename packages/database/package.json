@@ -6,6 +6,7 @@
     "generatedDrizzle/**",
     "generatedEffect/**",
     "generatedZero/**",
+    "seed/**",
     "src/**"
   ],
   "exports": {
@@ -72,6 +73,18 @@
     "./locking": {
       "types": "./src/locking.ts",
       "default": "./src/locking.ts"
+    },
+    "./seedIds": {
+      "types": "./seed/ids.ts",
+      "default": "./seed/ids.ts"
+    },
+    "./loadtestContent": {
+      "types": "./src/loadtestContent.ts",
+      "default": "./src/loadtestContent.ts"
+    },
+    "./agentFixtures": {
+      "types": "./src/agentFixtures/index.ts",
+      "default": "./src/agentFixtures/index.ts"
     }
   },
   "imports": {
@@ -96,7 +109,7 @@
     "db:migrate:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:migrate:reset": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma migrate reset",
     "db:push": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma db push --accept-data-loss --force-reset",
-    "db:loadtest": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" sh -c 'bun scripts/loadtest-heavy-posts.ts && bun scripts/loadtest-replies.ts && bun scripts/loadtest-dms.ts && bun scripts/loadtest-notifications.ts'",
+    "db:loadtest": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" sh -c 'bun scripts/loadtest-heavy-posts.ts && bun scripts/loadtest-replies.ts && bun scripts/loadtest-dms.ts && bun scripts/loadtest-notifications.ts && bun scripts/loadtest-agents.ts && bun scripts/loadtest-agent-conversations.ts'",
     "db:pushseed": "bun db:push && bun db:seed",
     "db:seed": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma db seed",
     "db:studio": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma studio",
@@ -138,6 +151,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "catalog:",
     "@prisma/extension-accelerate": "catalog:",
+    "@shadcn/helpers": "catalog:ai",
     "@tiptap/core": "catalog:",
     "ai": "catalog:ai"
   }

@@ -4,7 +4,7 @@ import {
   FABIA_MEMBER_ID,
   FRENS_TEAM_ID,
   testPostId,
-} from "@reintersect/database";
+} from "@reintersect/database/seedIds";
 
 export const LOADTEST_THREAD_POST_ID = "loadtest-thread-post";
 

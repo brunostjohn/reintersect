@@ -69,6 +69,9 @@ catalogs:
     '@openrouter/ai-sdk-provider':
       specifier: 3.0.0
       version: 3.0.0
+    '@shadcn/helpers':
+      specifier: 0.2.0
+      version: 0.2.0
     ai:
       specifier: 7.0.16
       version: 7.0.16
@@ -3707,6 +3710,9 @@ importers:
       '@prisma/extension-accelerate':
         specifier: 'catalog:'
         version: 1.3.0(@prisma/client@7.9.1(@typescript/typescript6@6.0.2)(prisma@7.9.1(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(magicast@0.5.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0)))
+      '@shadcn/helpers':
+        specifier: catalog:ai
+        version: 0.2.0(ai@7.0.16(patch_hash=e8ffac9c4e6e58007a9aee1b8f7a47bfc32a39c3413b10f69f895c67bcf8c6b3)(zod@4.4.3))
       '@tiptap/core':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/pm@3.23.1)
@@ -16391,6 +16397,20 @@ packages:
   '@sentry/vite-plugin@5.1.1':
     resolution: {integrity: sha512-i6NWUDi2SDikfSUeMJvJTRdwEKYSfTd+mvBO2Ja51S1YK+hnickBuDfD+RvPerIXLuyRu3GamgNPbNqgCGUg/Q==}
     engines: {node: '>= 18'}
+
+  '@shadcn/helpers@0.2.0':
+    resolution: {integrity: sha512-wpcZNuRgdW16jLwjvh4mbREKpVFrGY+nBM3Okgic8b04sijN5CHW1Nl/AEMajsP3INaCTNnqMCouOalZ7OHvEQ==}
+    peerDependencies:
+      '@tanstack/ai': '>=0.40.0 <0.41.0'
+      '@tanstack/ai-client': '>=0.20.0 <0.21.0'
+      ai: '>=7.0.0 <8'
+    peerDependenciesMeta:
+      '@tanstack/ai':
+        optional: true
+      '@tanstack/ai-client':
+        optional: true
+      ai:
+        optional: true
 
   '@shikijs/core@3.23.0':
     resolution: {integrity: sha512-NSWQz0riNb67xthdm5br6lAkvpDJRTgB36fxlo37ZzM2yq0PQFFzbd8psqC2XMPgCzo1fW6cVi18+ArJ44wqgA==}
@@ -48039,6 +48059,10 @@ snapshots:
       - encoding
       - rollup
       - supports-color
+
+  '@shadcn/helpers@0.2.0(ai@7.0.16(patch_hash=e8ffac9c4e6e58007a9aee1b8f7a47bfc32a39c3413b10f69f895c67bcf8c6b3)(zod@4.4.3))':
+    optionalDependencies:
+      ai: 7.0.16(patch_hash=e8ffac9c4e6e58007a9aee1b8f7a47bfc32a39c3413b10f69f895c67bcf8c6b3)(zod@4.4.3)
 
   '@shikijs/core@3.23.0':
     dependencies:

@@ -12,7 +12,7 @@ import {
   imageNode,
   mentionParagraph,
   textDocument,
-} from "./loadtestContent.ts";
+} from "@reintersect/database/loadtestContent";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is not set");

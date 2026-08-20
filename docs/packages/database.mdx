@@ -20,6 +20,14 @@ Package exports include:
 - `@reintersect/database/drizzle/pg`
 - `@reintersect/database/effect`
 - `@reintersect/database/locking`
+- `@reintersect/database/seedIds` — seeded organization, member, circle, and post ids as a
+  Prisma-free leaf, so fixtures and browser tests can import them without pulling `PrismaClient`
+- `@reintersect/database/loadtestContent` — shared Tiptap document builders for the load generators
+- `@reintersect/database/agentFixtures` — agent message, prompt, error, and row-size builders plus
+  the kitchen-sink variant manifest, shared by `prisma db seed` and the load generators; also the
+  `AGENT_SCRIPTS` scripted conversations built on `@shadcn/helpers/ai-sdk` (`createChat`), with SSE
+  serialization (`scriptToSSEBody`, `drainScriptChunks`) and positional transcript alignment
+  (`scriptRequestTranscript`) shared by the dashboard agent devtools and Playwright fixtures
 - generated Prisma and Zero clients
 
 Update this page when those exports change.
