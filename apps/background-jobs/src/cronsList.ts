@@ -19,6 +19,25 @@ type CronJobOptions = Omit<JobSchedulerTemplateOptions, "backoff"> & {
   readonly backoff?: number | CronBackoffOptions;
 };
 
+interface EveryHoursOptions {
+  readonly hours: number;
+  readonly minute: number;
+  readonly timeZone: string;
+}
+
+const everyHours = ({ hours, minute, timeZone }: EveryHoursOptions) => ({
+  cron: Cron.make({
+    days: [],
+    hours: Array.from({ length: Math.ceil(24 / hours) }, (_, index) => index * hours),
+    minutes: [minute],
+    months: [],
+    tz: DateTime.zoneUnsafeMakeNamed(timeZone),
+    weekdays: [],
+  }),
+  pattern: `${minute} */${hours} * * *`,
+  timeZone,
+});
+
 const dailyAt = ({ hour, minute, timeZone }: DailyAtOptions) => ({
   cron: Cron.make({
     days: [],
@@ -38,7 +57,7 @@ type CronJobEntryFor<Job extends Jobs> = Job extends Jobs
       readonly monitorInLocalDevelopment?: boolean;
       readonly opts?: CronJobOptions;
       readonly payload: Schema.Schema.Type<Job["payload"]>;
-      readonly schedule: ReturnType<typeof dailyAt>;
+      readonly schedule: ReturnType<typeof dailyAt> | ReturnType<typeof everyHours>;
       readonly schedulerId: string;
     }
   : never;
@@ -51,6 +70,16 @@ const NIGHTLY_CRON_OPTIONS = {
 } as const satisfies JobSchedulerTemplateOptions;
 
 const NIGHTLY_TIME_ZONE = "America/Los_Angeles";
+
+export const hourlyCrons = [
+  {
+    jobId: "refresh-integration-tokens",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 5, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "refresh-integration-tokens-hourly",
+  },
+] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const nightlyCrons = [
   {
@@ -99,4 +128,9 @@ export const nightlyCrons = [
 
 export const localDevelopmentCrons = [] as const satisfies ReadonlyArray<CronJobEntry>;
 
-export const crons = IS_LOCAL_DEVELOPMENT ? localDevelopmentCrons : nightlyCrons;
+export const scheduledCrons = [
+  ...hourlyCrons,
+  ...nightlyCrons,
+] as const satisfies ReadonlyArray<CronJobEntry>;
+
+export const crons = IS_LOCAL_DEVELOPMENT ? localDevelopmentCrons : scheduledCrons;

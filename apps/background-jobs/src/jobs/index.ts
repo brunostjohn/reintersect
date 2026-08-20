@@ -17,6 +17,7 @@ export * from "./recordUserActivationInMarketing";
 export * from "./recordUserConvertedInMarketing";
 export * from "./recordUserCreatedWorkspaceInMarketing";
 export * from "./recordUserSignupInMarketing";
+export * from "./refreshIntegrationTokens";
 export * from "./removeCommentSubtreeArtifacts";
 export * from "./removeNotifications";
 export * from "./runGeneration";
