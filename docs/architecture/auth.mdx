@@ -48,7 +48,7 @@ The main auth configuration lives in `apps/backend/src/auth/better-auth.ts` and 
 | --- | --- |
 | `expo()` | Expo/mobile auth integration. |
 | `electron()` | Desktop deep-link auth integration. |
-| `mcp(...)` | OAuth/MCP auth flow for `apps/mcp`. |
+| `mcp(...)` | OAuth authorization server for MCP clients. Serves DCR, authorize, token, and session lookup for the backend MCP server at `POST /mcp`; a `hooks.before` on `/mcp/authorize` forces `prompt=consent` so every connect passes through the dashboard consent screen at `/auth/mcp/consent`. See [MCP server](/architecture/mcp). |
 | `organization(...)` | Workspace membership, roles, invitations, and org-scoped auth. |
 | `stripePlugin(...)` | Organization subscription and Stripe customer integration. |
 | `emailOTP(...)` | OTP login flow. Dev and Playwright use `111111`; the static demo OTP is `235678`. |
@@ -61,6 +61,7 @@ The backend also serves OAuth metadata routes:
 - `/.well-known/oauth-authorization-server/auth`
 - `/.well-known/oauth-protected-resource`
 - `/.well-known/oauth-protected-resource/auth`
+- `/.well-known/oauth-protected-resource/mcp` (served from `apps/backend/src/mcp/meta.ts`)
 
 ## Session and cache behavior
 
@@ -72,6 +73,7 @@ Sessions last `365` days and update every `3` hours. Better Auth secondary stora
 | `reintersect::{better-auth}::lastOrg::{userId}` | Last active workspace for the user. |
 | `reintersect::{better-auth}::organization::{userId}::{referenceId}` | Org authorization cache. |
 | `reintersect::{orgForUser}::{orgId}::{userId}` | `OrgMiddleware` workspace/member context cache. |
+| `reintersect::{mcpWorkspace}::{userId}::{clientId}` | MCP workspace binding cache for the backend MCP server. |
 | `reintersect::{paid}::{orgId}` | `PaidMiddleware` paid-status cache. Stores only `{ paid: true }`; user/member/session context is rebuilt per request. |
 
 ## Authorization in Zero

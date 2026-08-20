@@ -1,11 +1,18 @@
 import { type Headers as EffectHeaders, KeyValueStore } from "@effect/platform";
 import { sql } from "@reintersect/database/drizzle";
-import { Drizzle, type DrizzleService, RedisClientService } from "@reintersect/effect/services";
+import {
+  Drizzle,
+  type DrizzleService,
+  makeRedisKeyValueStoreKey,
+  RedisClientService,
+} from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { DbError, UnauthorizedError } from "#errors/index";
 import { AuthMiddlewareImpl } from "#middleware/auth/implementation";
 import { OrgAndMember, OrgMiddleware, OrgRpcMiddleware } from "#middleware/org/definition";
 import { BetterAuth } from "#services/index";
+
+const ORG_CACHE_EXPIRY = Duration.hours(3);
 
 export const OrgMiddlewareImpl = (
   db: DrizzleService,
@@ -21,15 +28,15 @@ export const OrgMiddlewareImpl = (
         return yield* new UnauthorizedError({ message: "No active organization found" });
       }
 
+      const orgCacheKey = `reintersect::{orgForUser}::${session.activeOrganizationId}::${user.id}`;
+
       const orgCachedStore = kv.forSchema(OrgAndMember);
-      const orgCached = yield* orgCachedStore
-        .get(`reintersect::{orgForUser}::${session.activeOrganizationId}::${user.id}`)
-        .pipe(
-          Effect.tapError((error) => Effect.logDebug("Error in OrgMiddleware", { cause: error })),
-          Effect.mapError(
-            (originalError) => new DbError({ message: "Failed to get org cached", originalError }),
-          ),
-        );
+      const orgCached = yield* orgCachedStore.get(orgCacheKey).pipe(
+        Effect.tapError((error) => Effect.logDebug("Error in OrgMiddleware", { cause: error })),
+        Effect.mapError(
+          (originalError) => new DbError({ message: "Failed to get org cached", originalError }),
+        ),
+      );
 
       if (Option.isSome(orgCached)) {
         yield* Effect.annotateCurrentSpan("user.id", user.id);
@@ -91,13 +98,9 @@ export const OrgMiddlewareImpl = (
         ),
       );
 
-      yield* redis.set(
-        `reintersect::{orgForUser}::${session.activeOrganizationId}::${user.id}`,
-        JSON.stringify(found),
-        {
-          expire: Duration.hours(3),
-        },
-      );
+      yield* redis.set(makeRedisKeyValueStoreKey(orgCacheKey), JSON.stringify(found), {
+        expire: ORG_CACHE_EXPIRY,
+      });
 
       yield* Effect.annotateCurrentSpan("user.id", user.id);
       yield* Effect.annotateCurrentSpan("org.id", found.org.id);

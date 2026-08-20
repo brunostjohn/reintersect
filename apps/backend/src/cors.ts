@@ -39,9 +39,45 @@ const publicCors = HttpMiddleware.cors({
   maxAge: CORS_MAX_AGE_SECONDS,
 });
 
+const mcpCors = HttpMiddleware.cors({
+  allowedOrigins: ["*"],
+  allowedMethods: ["GET", "POST", "DELETE", "OPTIONS"],
+  allowedHeaders: [
+    "authorization",
+    "content-type",
+    "mcp-protocol-version",
+    "mcp-session-id",
+    "last-event-id",
+    "x-anthropic-client",
+  ],
+  exposedHeaders: ["WWW-Authenticate", "mcp-session-id"],
+  credentials: false,
+  maxAge: CORS_MAX_AGE_SECONDS,
+});
+
+const mcpAuthCors = HttpMiddleware.cors({
+  allowedOrigins: ["*"],
+  allowedMethods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["authorization", "content-type", "mcp-session-id"],
+  credentials: false,
+  maxAge: CORS_MAX_AGE_SECONDS,
+});
+
 export const isPublicApiPath = (url: string) => /^\/v0(?:\/|\?|$)/u.test(url);
 
-const corsForUrl = (url: string) => (isPublicApiPath(url) ? publicCors : internalCors);
+export const isMcpPath = (url: string) =>
+  /^\/mcp(?:\/|\?|$)/u.test(url) ||
+  /^\/\.well-known\/oauth-(?:protected-resource|authorization-server)(?:\/|\?|$)/u.test(url);
+
+export const isMcpAuthPath = (url: string) =>
+  /^\/auth\/mcp\/(?:register|token|jwks|userinfo)(?:\/|\?|$)/u.test(url);
+
+const corsForUrl = (url: string) => {
+  if (isMcpPath(url)) return mcpCors;
+  if (isMcpAuthPath(url)) return mcpAuthCors;
+
+  return isPublicApiPath(url) ? publicCors : internalCors;
+};
 
 export const CorsMiddleware = HttpLayerRouter.middleware(
   (httpEffect) =>

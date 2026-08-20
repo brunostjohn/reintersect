@@ -1,0 +1,60 @@
+---
+title: "MCP server"
+description: "The backend-hosted MCP server: OAuth, workspace binding, shared tools, and PostHog MCP analytics."
+---
+
+The backend hosts a Model Context Protocol server at `POST /mcp` on the API origin, built on `@effect/ai`'s `McpServer` over `HttpLayerRouter`. It replaces the standalone `apps/mcp` (mcp-use) server, which keeps running in parallel until this surface is verified in production. The transport registers only the stateless `POST /mcp` route, so the server keeps no session state and is safe across replicas; `GET /mcp` and `DELETE /mcp` answer `405` with `Allow: POST`, which is what the spec requires of a server that offers no SSE stream.
+
+All server code lives in `apps/backend/src/mcp/`.
+
+## Authentication
+
+MCP clients authenticate with OAuth 2.1 against the Better Auth `mcp` plugin (see [Auth and authorization](/architecture/auth)):
+
+1. Discovery: clients read `/.well-known/oauth-protected-resource/mcp` (served by `apps/backend/src/mcp/meta.ts` through the plugin, so the `resource` always matches the `mcp({ resource })` config) and the authorization-server metadata, then register via dynamic client registration at `/auth/mcp/register`.
+2. Authorize: `/auth/mcp/authorize` redirects signed-out users to the dashboard login page at `/auth/mcp`, which threads the original query through the OTP flow and returns to the authorize endpoint (`continueTo` page state). A `hooks.before` in `apps/backend/src/auth/better-auth.ts` injects `prompt=consent` (unless the client sent `prompt=none`), so every connect lands on the consent screen.
+3. Consent: `/auth/mcp/consent` shows the requesting client's name and a workspace picker. Approving first persists the workspace selection over RPC (`SetMcpWorkspaceSelection`), then accepts via `POST /auth/oauth2/consent`, which returns the redirect back to the client.
+4. Requests: `McpAuth` (`apps/backend/src/mcp/auth.ts`) validates the bearer token via `auth.api.getMcpSession`, enforces `accessTokenExpiresAt` itself (the upstream lookup does not), resolves the workspace binding, and stores an `McpPrincipal` in a FiberRef for the request. Failures return a JSON-RPC 401 with `WWW-Authenticate` pointing at the protected-resource metadata, and a request carrying an `MCP-Protocol-Version` header the server cannot speak is rejected with 400.
+
+All three `/.well-known/oauth-protected-resource` documents (bare, `/auth`, and `/mcp`) are served from `apps/backend/src/mcp/meta.ts` through one route factory, so the MCP resource metadata lives with the rest of the MCP surface. The authorization-server documents stay in `apps/backend/src/routes/additional.ts`.
+
+## Workspace binding
+
+Tokens are not workspace-scoped by Better Auth, so the binding lives in the `McpWorkspaceSelection` table, unique per `(userId, clientId)`. `McpWorkspace` (`apps/backend/src/mcp/services/workspace.ts`) resolves it per request with a Redis-backed cache and seeds missing or stale bindings in order: the `lastOrg` Redis hint, then the user's first active membership. Members flagged `deactivated` never resolve. The `GetWorkspaces` and `SetWorkspace` tools (`apps/backend/src/mcp/tools/`) let the model inspect and switch the binding; every other tool fails with guidance to call them until a binding exists.
+
+## Tools
+
+Content tools are shared with the in-app agent and live in `apps/background-jobs/src/ai/tools`: `SearchReintersect`, `GetCircles`, `GetConversations`, and `GetConversation`. The `ReintersectToolkit` half of the split is what the MCP server serves; `FullReintersectToolkit` adds agent-only tools such as `CheckConnections`, which depend on the agent's Composio session and never reach MCP. `SearchReintersect` requires the `ReintersectSearch` service, which `McpRoutes` provides alongside the workspace and analytics services.
+
+Registration goes through a local `registerToolkit` variant (`apps/backend/src/mcp/toolRegistration.ts`) instead of `McpServer.toolkit`, because the library captures its layer context around every call and would freeze a static `CurrentUser`. The local registration provides `CurrentUser` per request from the `McpPrincipal` FiberRef, which propagates into handler fibers through the RPC server's runtime. It imports its helpers as leaf modules rather than through `#mcp/utils/index`, which keeps Better Auth — and with it `import { RedisClient } from "bun"` — out of the module graph the unit tests load.
+
+Every tool declares its MCP hints (`Tool.Title`, `Tool.Readonly`, `Tool.Destructive`, `Tool.Idempotent`, `Tool.OpenWorld`) at its own definition; the library defaults are destructive and open-world, so a tool that declares nothing is advertised as unsafe. `packages/effect/src/ai/tools/effectToolToAiSdkTool.ts` carries the same hints into the in-app agent as tool `metadata`, where a `toolApproval` predicate can read them.
+
+## PostHog MCP analytics
+
+The same registration wrapper instruments everything with `@posthog/mcp` (`McpAnalytics`, `apps/backend/src/mcp/services/analytics.ts`):
+
+- `prepareToolList` injects the required `context` intent parameter into every advertised schema and appends the `GetMoreTools` virtual tool; `prepareToolCall` strips `context` before the real handler runs and hands back the stated intent. The virtual tool is renamed from the library default through the `missingCapabilityToolName` constructor option in `services/analytics.ts`, so injection, detection, and the reported `$mcp_resource_name` cannot drift apart.
+- Every call emits `$mcp_tool_call` with intent, parameters, response, duration, and error state; `GetMoreTools` emits `$mcp_missing_capability`.
+- `McpAuth` captures `$mcp_initialize` (client name and version) and `$mcp_tools_list` by peeking the cached JSON-RPC request body.
+- `distinctId` is the user id, `sessionId` is the MCP session id (falling back to the access-token row id), and events carry the workspace as the `organization` group, the reported client name and version, the raw `user-agent`, and the `x-anthropic-client` vendor header.
+
+## Session ids
+
+The server keeps no session table. `apps/backend/src/mcp/utils/session.ts` mints an unsigned `@posthog/mcp` session token on `initialize` — a base64url payload carrying a fresh session id plus the client's self-reported name, version, and protocol version — and `McpAuth` returns it in the `Mcp-Session-Id` response header. Clients replay that header on every later request, so any replica recovers the session and client identity from the header alone, which is what turns one long connection into one PostHog session instead of one session per access token.
+
+The token is client-controlled and unsigned, so it feeds analytics dimensions only. Authorization, workspace binding, and rate limiting read the bearer token and `McpWorkspaceSelection`, never the session header.
+
+## Server metadata
+
+`apps/backend/src/mcp/transport.ts` declares the server name, title, description, website URL, and icon inline in the `McpServer.layerHttpRouter` options, which is the `serverInfo` the handshake returns. The icon lives at `apps/backend/src/mcp/icon.svg` and is imported as text (`with { type: "text" }`, typed by the `apps/backend/src/svg.d.ts` shim since `bun-types` declares no `*.svg` module) and inlined as a `data:` URI, because the spec only accepts `https:` or `data:` sources and the dev backend is served over `http:`. The version is the build's commit SHA through the `COMMIT_SHORT_SHA` Bun define, which `utils/sentrySpan.ts` reads the same way, so `mcp.server.version` cannot drift from what clients see; an unbundled dev run reports `unspecified`. `description`, `websiteUrl`, and `icons` are 2025-11-25 fields that `@effect/ai` models neither on `McpSchema.Implementation` nor in `layerHttpRouter`'s options type, so `patches/@effect__ai@0.37.0.patch` adds them to both; the encoder drops anything the schema does not declare, which is also why the transport's `path` option never reaches the wire.
+
+## Sentry MCP monitoring
+
+`Sentry.wrapMcpServerWithSentry` only understands the official MCP SDK, so the server emits the dashboard's span contract itself from `apps/backend/src/mcp/utils/sentrySpan.ts`. Every `tools/call` runs inside a span named `tools/call <ToolName>` and each other JSON-RPC method inside a span named after the method, both carrying `sentry.op: mcp.server` plus the `mcp.*` and `network.*` attributes the Insights MCP module keys on. Tool results add `mcp.tool.result.is_error` and `mcp.tool.result.content_count`; only argument names and counts are recorded, never argument values or result content. Handler defects also reach Sentry through `captureException` with the `auto.ai.mcp_server` mechanism — the tool call itself still answers with a JSON-RPC error result. Spans only ship from deployed environments: `apps/backend/src/sentry.ts` registers the Sentry span processor when the service is deployed, not on a local stack.
+
+## CORS
+
+`/mcp` and the OAuth well-known routes use a dedicated wildcard-origin policy in `apps/backend/src/cors.ts` that allows the `mcp-protocol-version` and `mcp-session-id` request headers and exposes `WWW-Authenticate` and `mcp-session-id`.
+
+The OAuth endpoints a browser-based client calls directly — `/auth/mcp/register`, `/auth/mcp/token`, `/auth/mcp/jwks`, and `/auth/mcp/userinfo` — get their own wildcard-origin, credential-free policy so dynamic client registration and the token exchange work from any origin. `/auth/mcp/authorize` stays on the credentialed internal policy because it is a top-level navigation carrying the dashboard session, not a cross-origin fetch.

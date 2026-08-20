@@ -1,7 +1,7 @@
 import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
 import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { CorsMiddleware, isPublicApiPath } from "#cors";
+import { CorsMiddleware, isMcpAuthPath, isMcpPath, isPublicApiPath } from "#cors";
 
 const TestRoutes = HttpLayerRouter.add("*", "*", Effect.succeed(HttpServerResponse.empty())).pipe(
   Layer.provide(CorsMiddleware),
@@ -24,6 +24,106 @@ describe("CORS middleware", () => {
     expect(isPublicApiPath("/v00/replies")).toBe(false);
     expect(isPublicApiPath("/auth/v0/replies")).toBe(false);
   });
+
+  it("classifies the MCP endpoint and OAuth well-known namespaces", () => {
+    expect(isMcpPath("/mcp")).toBe(true);
+    expect(isMcpPath("/mcp?session=1")).toBe(true);
+    expect(isMcpPath("/mcpx")).toBe(false);
+    expect(isMcpPath("/.well-known/oauth-protected-resource/mcp")).toBe(true);
+    expect(isMcpPath("/.well-known/oauth-authorization-server")).toBe(true);
+    expect(isMcpPath("/.well-known/other")).toBe(false);
+  });
+
+  it("classifies the browser-reachable MCP auth endpoints", () => {
+    expect(isMcpAuthPath("/auth/mcp/register")).toBe(true);
+    expect(isMcpAuthPath("/auth/mcp/token")).toBe(true);
+    expect(isMcpAuthPath("/auth/mcp/jwks")).toBe(true);
+    expect(isMcpAuthPath("/auth/mcp/userinfo?scope=openid")).toBe(true);
+    expect(isMcpAuthPath("/auth/mcp/authorize")).toBe(false);
+    expect(isMcpAuthPath("/auth/mcp")).toBe(false);
+    expect(isMcpAuthPath("/auth/mcp/registered")).toBe(false);
+  });
+
+  it.effect("serves MCP auth preflight responses without credentials", () =>
+    Effect.gen(function* () {
+      const response = yield* runRequest(
+        new Request("http://localhost/auth/mcp/register", {
+          headers: {
+            "access-control-request-headers": "authorization, content-type",
+            "access-control-request-method": "POST",
+            origin: "https://claude.ai",
+          },
+          method: "OPTIONS",
+        }),
+      );
+
+      expect(response.status).toBe(204);
+      expect(response.headers.get("access-control-allow-origin")).toBe("*");
+      expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+      expect(response.headers.get("access-control-allow-methods")).toBe("GET, POST, OPTIONS");
+      expect(response.headers.get("access-control-allow-headers")).toBe(
+        "authorization,content-type,mcp-session-id",
+      );
+      expect(response.headers.get("access-control-max-age")).toBe("7200");
+    }),
+  );
+
+  it.effect("keeps the dashboard-driven auth endpoints on the internal policy", () =>
+    Effect.gen(function* () {
+      const foreignAuthorizeResponse = yield* runRequest(
+        new Request("http://localhost/auth/mcp/authorize", {
+          headers: {
+            "access-control-request-method": "GET",
+            origin: "https://claude.ai",
+          },
+          method: "OPTIONS",
+        }),
+      );
+      const sessionResponse = yield* runRequest(
+        new Request("http://localhost/auth/get-session", {
+          headers: {
+            "access-control-request-method": "GET",
+            origin: "http://localhost:5173",
+          },
+          method: "OPTIONS",
+        }),
+      );
+
+      expect(foreignAuthorizeResponse.headers.get("access-control-allow-origin")).toBeNull();
+      expect(sessionResponse.headers.get("access-control-allow-origin")).toBe(
+        "http://localhost:5173",
+      );
+      expect(sessionResponse.headers.get("access-control-allow-credentials")).toBe("true");
+    }),
+  );
+
+  it.effect("serves MCP preflight responses with the open MCP policy", () =>
+    Effect.gen(function* () {
+      const response = yield* runRequest(
+        new Request("http://localhost/mcp", {
+          headers: {
+            "access-control-request-headers": "authorization, content-type, mcp-protocol-version",
+            "access-control-request-method": "POST",
+            origin: "https://claude.ai",
+          },
+          method: "OPTIONS",
+        }),
+      );
+
+      expect(response.status).toBe(204);
+      expect(response.headers.get("access-control-allow-origin")).toBe("*");
+      expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+      expect(response.headers.get("access-control-allow-methods")).toBe(
+        "GET, POST, DELETE, OPTIONS",
+      );
+      expect(response.headers.get("access-control-allow-headers")).toBe(
+        "authorization,content-type,mcp-protocol-version,mcp-session-id,last-event-id,x-anthropic-client",
+      );
+      expect(response.headers.get("access-control-expose-headers")).toBe(
+        "WWW-Authenticate,mcp-session-id",
+      );
+    }),
+  );
 
   it.effect("serves public preflight responses with the public policy", () =>
     Effect.gen(function* () {

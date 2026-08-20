@@ -8,6 +8,7 @@ export * from "./integrations";
 export * from "./integrationsCallback";
 export * from "./integrationsWebhook";
 export * from "./invite";
+export * from "./mcp";
 export * from "./member";
 export * from "./model";
 export * from "./notifications";

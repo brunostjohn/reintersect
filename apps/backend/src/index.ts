@@ -36,6 +36,7 @@ import { Api } from "#api";
 import { CorsMiddleware } from "#cors";
 import { DevQueuesApi } from "#devApi";
 import { LoggerLayer } from "#log";
+import { McpRoutes } from "#mcp/routes";
 import {
   AuthRpcMiddlewareLive,
   OrgRpcMiddlewareLive,
@@ -48,7 +49,6 @@ import {
 import {
   AssetApiLive,
   AuthOAuthAuthorizationServer,
-  AuthOAuthProtectedResource,
   BetterAuth,
   ChatApiLive,
   ConnectionsRPCLive,
@@ -60,12 +60,12 @@ import {
   IntegrationWebhookApiLive,
   InviteApiLive,
   InviteRPCLive,
+  McpRPCLive,
   MemberApiLive,
   MemberRPCLive,
   ModelRPCLive,
   NotificationRPCLive,
   OAuthAuthorizationServer,
-  OAuthProtectedResource,
   OnboardingApiLive,
   OrganisationApiLive,
   OrganisationRPCLive,
@@ -100,6 +100,7 @@ const RPCLayer = AllRPCs.pipe(
     Layer.mergeAll(
       WorkspaceRPCLive,
       InviteRPCLive,
+      McpRPCLive,
       MemberRPCLive,
       OrganisationRPCLive,
       NotificationRPCLive,
@@ -153,8 +154,6 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
   BetterAuth,
   OAuthAuthorizationServer,
   AuthOAuthAuthorizationServer,
-  AuthOAuthProtectedResource,
-  OAuthProtectedResource,
   Rivet,
   RivetRoot,
   Health,
@@ -169,6 +168,7 @@ const InternalRoutes = Layer.mergeAll(
   DevQueuesRoutes,
   AdditionalRoutes,
   RPCLayer,
+  McpRoutes,
 );
 
 const ReintersectApiRoutes = HttpLayerRouter.addHttpApi(ReintersectApi).pipe(
@@ -207,6 +207,7 @@ const LayersLive = Layer.mergeAll(
   MeilisearchService.Default,
   S3Service.Default,
   Stripe.Default,
+  LivePrismaLayer,
   BunFileSystem.layer,
   RateLimiter.layer.pipe(Layer.provide(RateLimiterRedisLayer)),
   RedisClientService.Default,

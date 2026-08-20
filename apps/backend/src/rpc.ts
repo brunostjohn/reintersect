@@ -3,6 +3,7 @@ import {
   GenericError,
   MeilisearchError,
   ModelOauthError,
+  NotFoundError,
   PosthogError,
   RedisError,
   ResendError,
@@ -46,6 +47,29 @@ import {
   ToolkitSummarySchema,
   ToolMetaSchema,
 } from "#schema/index";
+
+export class McpRPC extends RpcGroup.make(
+  Rpc.make("SetMcpWorkspaceSelection", {
+    payload: {
+      clientId: Schema.String,
+      organizationId: Schema.String,
+    },
+    success: Schema.Struct({
+      organizationId: Schema.String,
+    }),
+    error: Schema.Union(DbError, UnauthorizedError),
+  }).middleware(AuthRpcMiddleware),
+  Rpc.make("GetMcpClientInfo", {
+    payload: {
+      clientId: Schema.String,
+    },
+    success: Schema.Struct({
+      name: Schema.String,
+      icon: Schema.NullOr(Schema.String),
+    }),
+    error: Schema.Union(DbError, NotFoundError),
+  }).middleware(AuthRpcMiddleware),
+) {}
 
 export class WorkspaceRPC extends RpcGroup.make(
   Rpc.make("WorkspaceCheckInvite", {
@@ -510,6 +534,12 @@ const IntegrationsHttpProtocol = RpcServer.layerHttpRouter({
   protocol: "http",
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
+const McpHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/mcp",
+  group: McpRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
 export const AllRPCs = Layer.mergeAll(
   WorkspaceHttpProtocol,
   InviteHttpProtocol,
@@ -521,4 +551,5 @@ export const AllRPCs = Layer.mergeAll(
   ModelHttpProtocol,
   ConnectionsHttpProtocol,
   IntegrationsHttpProtocol,
+  McpHttpProtocol,
 );

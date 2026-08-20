@@ -1,5 +1,5 @@
 import { HttpLayerRouter, HttpServerRequest, HttpServerResponse } from "@effect/platform";
-import { oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata } from "better-auth/plugins";
+import { oAuthDiscoveryMetadata } from "better-auth/plugins";
 import { Effect } from "effect";
 import { auth } from "#auth/index";
 import { registry } from "#rivet/index";
@@ -24,9 +24,11 @@ export const OAuthAuthorizationServer = HttpLayerRouter.route(
   Effect.fn("oauth-authorization-server.route")(
     function* (request) {
       const webReq = yield* HttpServerRequest.toWeb(request);
+
       const oauthAuthorizationServerRes = yield* Effect.promise(
         async () => await oAuthDiscoveryMetadata(auth)(webReq),
       );
+
       return HttpServerResponse.fromWeb(oauthAuthorizationServerRes);
     },
     Effect.onError((e) =>
@@ -41,47 +43,15 @@ export const AuthOAuthAuthorizationServer = HttpLayerRouter.route(
   Effect.fn("oauth-authorization-server.route")(
     function* (request) {
       const webReq = yield* HttpServerRequest.toWeb(request);
+
       const oauthAuthorizationServerRes = yield* Effect.promise(
         async () => await oAuthDiscoveryMetadata(auth)(webReq),
       );
+
       return HttpServerResponse.fromWeb(oauthAuthorizationServerRes);
     },
     Effect.onError((e) =>
       Effect.logError("Failed to handle oauth-authorization-server.route", { cause: e }),
-    ),
-  ),
-);
-
-export const OAuthProtectedResource = HttpLayerRouter.route(
-  "*",
-  "/.well-known/oauth-protected-resource",
-  Effect.fn("oauth-protected-resource.route")(
-    function* (request) {
-      const webReq = yield* HttpServerRequest.toWeb(request);
-      const oauthProtectedResourceRes = yield* Effect.promise(
-        async () => await oAuthProtectedResourceMetadata(auth)(webReq),
-      );
-      return HttpServerResponse.fromWeb(oauthProtectedResourceRes);
-    },
-    Effect.onError((e) =>
-      Effect.logError("Failed to handle oauth-protected-resource.route", { cause: e }),
-    ),
-  ),
-);
-
-export const AuthOAuthProtectedResource = HttpLayerRouter.route(
-  "*",
-  "/.well-known/oauth-protected-resource/auth",
-  Effect.fn("oauth-protected-resource.route")(
-    function* (request) {
-      const webReq = yield* HttpServerRequest.toWeb(request);
-      const oauthProtectedResourceRes = yield* Effect.promise(
-        async () => await oAuthProtectedResourceMetadata(auth)(webReq),
-      );
-      return HttpServerResponse.fromWeb(oauthProtectedResourceRes);
-    },
-    Effect.onError((e) =>
-      Effect.logError("Failed to handle oauth-protected-resource.route", { cause: e }),
     ),
   ),
 );

@@ -24,7 +24,7 @@ Primary API groups:
 - `UserApi`: auth data.
 - `InviteApi`: invite lookup.
 
-Route implementations live in `apps/backend/src/routes`. `additional.ts` owns Better Auth `/auth/*`, Rivet routes, OAuth metadata, and `/healthz`. `proxies.ts` owns Sentry and PostHog proxy routes.
+Route implementations live in `apps/backend/src/routes`. `additional.ts` owns Better Auth `/auth/*`, Rivet routes, OAuth metadata, and `/healthz`. `proxies.ts` owns Sentry and PostHog proxy routes. The MCP server routes (`POST /mcp` plus its protected-resource metadata) live in `apps/backend/src/mcp` — see [MCP server](/architecture/mcp).
 
 ## Runtime layers
 
@@ -74,4 +74,5 @@ Wrap external async work with `Effect.tryPromise({ try, catch })`, expose depend
 - CORS uses predicate-based origin validation. A worktree stack accepts only its configured
   dashboard origin; it does not wildcard other stack slugs. Legacy non-stack development retains
   its established localhost and private-LAN allowances. Production allows Reintersect subdomains
-  and application origins.
+  and application origins. The `/mcp` endpoint and OAuth well-known routes use a separate
+  wildcard-origin, credential-free policy for MCP clients.

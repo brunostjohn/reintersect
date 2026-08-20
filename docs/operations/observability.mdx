@@ -125,4 +125,6 @@ versions.
 
 ## MCP instrumentation
 
-`apps/mcp/src/lib/sentryMcpMiddleware.ts` wraps MCP tool/resource/prompt calls in Effect-owned root spans. It records stable method and operation names, argument names/counts, result error state, and result content counts. It does not record session IDs, argument values, resource URIs, or result content. MCP error responses explicitly close their root span with error status even though the protocol returns a successful transport response.
+The backend MCP server (`apps/backend/src/mcp/utils/sentrySpan.ts`) emits the span contract the Sentry Insights MCP module reads: `sentry.op: mcp.server`, a span named `tools/call <ToolName>` per tool call and one named after the method for every other JSON-RPC request, plus `mcp.method.name`, `mcp.tool.name`, `mcp.session.id`, `mcp.protocol.version`, `mcp.client.name`, `mcp.transport`, and the `mcp.server.*` identity. Results add `mcp.tool.result.is_error` and `mcp.tool.result.content_count`. It records argument names and counts, and the MCP session id, but never argument values, resource URIs, or result content. Handler defects are sent with `captureException` under the `auto.ai.mcp_server` mechanism; tool results that merely report an error keep a successful span, matching what Sentry's own MCP instrumentation does.
+
+The retired `apps/mcp/src/lib/sentryMcpMiddleware.ts` wraps the standalone server's calls in Effect-owned root spans with the same attribute policy.
