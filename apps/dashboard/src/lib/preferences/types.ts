@@ -1,3 +1,5 @@
+import { Schema } from "effect";
+
 export type SendKey = "enter" | "mod-enter";
 
 export interface SendKeyPreferences {
@@ -5,7 +7,9 @@ export interface SendKeyPreferences {
   replies: SendKey;
 }
 
-export type AgentNoun = "agent" | "clanker";
+export const AgentNounSchema = Schema.Literal("agent", "clanker", "meeseeks");
+
+export type AgentNoun = Schema.Schema.Type<typeof AgentNounSchema>;
 
 export interface AgentNounForms {
   lower: string;

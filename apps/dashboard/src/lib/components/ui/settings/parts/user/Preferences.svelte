@@ -22,6 +22,7 @@
   const AGENT_NOUN_OPTIONS: readonly { value: AgentNoun; label: string }[] = [
     { value: "agent", label: "Agents" },
     { value: "clanker", label: "Clankers" },
+    { value: "meeseeks", label: "Meeseeks" },
   ];
 
   const THEME_OPTIONS = [

@@ -58,6 +58,23 @@ describe("useAgentNoun", () => {
     );
   });
 
+  it("persists a chosen noun and exposes every meeseeks form", () => {
+    const store = useAgentNoun();
+    store.bindUser("user_meeseeks");
+
+    store.set("meeseeks");
+
+    expect(store.current).toBe("meeseeks");
+    expect(store.lower).toBe("meeseeks");
+    expect(store.lowerPlural).toBe("meeseeks");
+    expect(store.title).toBe("Meeseeks");
+    expect(store.titlePlural).toBe("Meeseeks");
+    expect(localStorage.setItem).toHaveBeenCalledWith(
+      agentNounStorageKey("user_meeseeks"),
+      '"meeseeks"',
+    );
+  });
+
   it("does not carry one user's choice over to the next", () => {
     const store = useAgentNoun();
     store.bindUser("user_first");

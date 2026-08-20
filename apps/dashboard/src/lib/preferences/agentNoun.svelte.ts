@@ -1,5 +1,6 @@
-import type { AgentNoun, AgentNounForms } from "$lib/preferences/types";
+import { Schema } from "effect";
 import { PersistedState } from "runed";
+import { type AgentNoun, type AgentNounForms, AgentNounSchema } from "$lib/preferences/types";
 
 export const AGENT_NOUN_STORAGE_PREFIX = "reintersect::preferences::agent-noun";
 
@@ -8,12 +9,15 @@ export const DEFAULT_AGENT_NOUN: AgentNoun = "agent";
 export const AGENT_NOUN_FORMS: Record<AgentNoun, AgentNounForms> = {
   agent: { lower: "agent", lowerPlural: "agents", title: "Agent", titlePlural: "Agents" },
   clanker: { lower: "clanker", lowerPlural: "clankers", title: "Clanker", titlePlural: "Clankers" },
+  meeseeks: {
+    lower: "meeseeks",
+    lowerPlural: "meeseeks",
+    title: "Meeseeks",
+    titlePlural: "Meeseeks",
+  },
 };
 
 export const agentNounStorageKey = (userId: string) => `${AGENT_NOUN_STORAGE_PREFIX}::${userId}`;
-
-const isAgentNoun = (value: unknown): value is AgentNoun =>
-  value === "agent" || value === "clanker";
 
 class AgentNounStore {
   #userId: string | null = null;
@@ -29,7 +33,7 @@ class AgentNounStore {
   get current() {
     const stored = this.#stored?.current;
 
-    return isAgentNoun(stored) ? stored : DEFAULT_AGENT_NOUN;
+    return Schema.is(AgentNounSchema)(stored) ? stored : DEFAULT_AGENT_NOUN;
   }
 
   set(noun: AgentNoun) {
