@@ -19,6 +19,7 @@ export * from "./recordUserCreatedWorkspaceInMarketing";
 export * from "./recordUserSignupInMarketing";
 export * from "./removeCommentSubtreeArtifacts";
 export * from "./removeNotifications";
+export * from "./runGeneration";
 export * from "./sendMagicLinkEmail";
 export * from "./sendOrgInviteEmail";
 export * from "./sendVerificationOTP";

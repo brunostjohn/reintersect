@@ -31,6 +31,20 @@ logs local, while still reporting Sentry error events through the configured `SE
 
 Each server process registers one global OpenTelemetry provider. Effect, automatic instrumentation, and Sentry-created spans use that provider, so deployed spans are exported with identical trace and span IDs to Axiom and Sentry. In deployed environments, the provider uses Sentry's sampler, context manager, propagator, span processor, and event-context hook so Sentry errors retain their active trace link. Local development uses the standard async context manager and Jaeger exporter instead. Do not create a second tracer provider in an application entrypoint.
 
+## Entrypoint-private bootstrap
+
+A bootstrap module runs its process-global side effects at import: `Sentry.init`, `registerInstrumentations`, the Node loader hook, the context manager and propagator, and the tracer provider registration. Those effects belong to exactly one process, so a bootstrap module and everything that reaches it must stay private to its own application entrypoint:
+
+| App | Entrypoint-private modules |
+| --- | --- |
+| `apps/backend` | `src/sentry.ts` |
+| `apps/mcp` | `src/sentry.ts` |
+| `apps/background-jobs` | `src/instrument.ts`, `src/layers.ts`, `src/runtime.ts` |
+
+`@reintersect/background-jobs` is imported by the backend, the MCP server, and the landing site for its enqueue-side services, so nothing reachable from `src/exports/**` may value-import those three modules. `src/exports/boundary.test.ts` walks the module graph from every export entrypoint and fails if one becomes reachable; type-only imports (`import type { LayersProvidedByMainLive } from "#layers"`) are erased and stay allowed.
+
+When code must cross a Promise boundary — the AI SDK's tool `execute`, `onEnd`, or a `fetch` shim — take the ambient runtime with `yield* Effect.runtime<…>()` and run through `Runtime.runPromise`. Never import a module-global `ManagedRuntime` for this: it drags the owning entrypoint's whole layer graph, and its bootstrap, into every importer.
+
 ## Telemetry privacy
 
 The server loggers sanitize structured values before they reach Axiom or local console output: credential-like fields, emails, OTPs, URLs, document and prompt payloads, and nested arbitrary data are redacted or bounded. Use stable IDs, counts, lengths, and safe status fields in logs and span annotations.

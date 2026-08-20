@@ -1,0 +1,46 @@
+import type { AgentMdxTagMeta } from "./types";
+
+export type GalleryAttrs = Record<string, never>;
+
+export const GALLERY_META = {
+  name: "Gallery",
+  placement: "block",
+  selfClosing: false,
+  description:
+    "A horizontal strip of image thumbnails that zoom on click, one self-closing Image child per picture.",
+  example:
+    '<Gallery>\n<Image src="https://images.example.com/desk-1.jpg" alt="Standing desk, front" />\n<Image src="https://images.example.com/desk-2.jpg" alt="Standing desk, side" />\n</Gallery>',
+  whenToUse:
+    "For two or more related images — search results, product shots, screenshots of one flow. A single picture stands alone as Image.",
+  propDescriptions: {},
+} as const satisfies AgentMdxTagMeta<GalleryAttrs>;
+
+export interface ImageAttrs {
+  src?: string;
+  assetId?: string;
+  title?: string;
+  alt: string;
+  width?: number;
+  height?: number;
+}
+
+export const IMAGE_META = {
+  name: "Image",
+  parent: "Gallery",
+  placement: "block",
+  selfClosing: true,
+  description: "An image from an https URL or a workspace asset, with a zoom-on-click full view.",
+  example:
+    '<Image src="https://images.example.com/desk-1.jpg" alt="Standing desk assembled" width={1200} height={800} />',
+  whenToUse:
+    "Inside a Gallery, or alone on its own line for a single picture. Reference workspace uploads by assetId plus title instead of src.",
+  propDescriptions: {
+    src: "Absolute https image URL. Use either src or assetId, never both.",
+    assetId: "Workspace asset id of an uploaded image, always paired with title.",
+    title: "The asset's file name, required with assetId.",
+    alt: "What the image shows, for screen readers — always set it.",
+    width:
+      "Natural pixel width in braces, width={1200}; with height it reserves space before load.",
+    height: "Natural pixel height in braces, height={800}.",
+  },
+} as const satisfies AgentMdxTagMeta<ImageAttrs>;

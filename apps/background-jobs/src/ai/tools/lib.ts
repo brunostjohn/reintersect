@@ -1,0 +1,31 @@
+import { Effect, Schema } from "effect";
+
+export const EntityId = Schema.String.pipe(Schema.pattern(/^c[a-z0-9]{20,32}$/));
+
+class ToolExecutionFailedError extends Schema.TaggedError<ToolExecutionFailedError>()(
+  "ToolExecutionFailedError",
+  { message: Schema.String },
+) {}
+
+const TOOL_FAILURE_MESSAGE =
+  "This tool hit an internal Reintersect error and could not complete. This is not the user's fault; you may retry once or continue without the tool.";
+
+export const withSafeToolFailure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(
+    Effect.catchAll((error) =>
+      Effect.logError("Agent tool failed", { cause: error }).pipe(
+        Effect.zipRight(new ToolExecutionFailedError({ message: TOOL_FAILURE_MESSAGE })),
+      ),
+    ),
+  );
+
+interface DisplayNameParts {
+  firstName: string | null;
+  lastName: string | null;
+}
+
+export const formatDisplayName = ({ firstName, lastName }: DisplayNameParts) => {
+  const name = [firstName, lastName].filter((part) => part !== null).join(" ");
+
+  return name === "" ? null : name;
+};

@@ -31,6 +31,18 @@ import {
   AiGenerationError,
   AiMessageStreamOpaqueCause,
 } from "#errors/index";
+import { checkForAIErrorAndReturnTheRightCause } from "./errorCleanup";
+
+const streamCause = (label: string) => (error: unknown) =>
+  new AiGenerationError({
+    cause: checkForAIErrorAndReturnTheRightCause(
+      error,
+      new AiMessageStreamOpaqueCause({
+        message: `Failed to read the ${label} stream`,
+        originalError: Option.some(error),
+      }),
+    ),
+  });
 
 const wrapAIPromise = <T>(
   promise: () => PromiseLike<T>,
@@ -271,75 +283,24 @@ export const streamTextResultToEffect = <
     "output",
   ),
   get textStream() {
-    return Stream.fromAsyncIterable(
-      res.textStream,
-      (e) =>
-        new AiGenerationError({
-          cause: new AiMessageStreamOpaqueCause({
-            message: "Failed to get text stream",
-            originalError: Option.some(e),
-          }),
-        }),
-    );
+    return Stream.fromAsyncIterable(res.textStream, streamCause("text"));
   },
   get stream() {
-    return Stream.fromAsyncIterable(
-      res.stream,
-      (e) =>
-        new AiGenerationError({
-          cause: new AiMessageStreamOpaqueCause({
-            message: "Failed to get text stream",
-            originalError: Option.some(e),
-          }),
-        }),
-    );
+    return Stream.fromAsyncIterable(res.stream, streamCause("message"));
   },
   get fullStream() {
-    return Stream.fromAsyncIterable(
-      res.fullStream,
-      (e) =>
-        new AiGenerationError({
-          cause: new AiMessageStreamOpaqueCause({
-            message: "Failed to get text stream",
-            originalError: Option.some(e),
-          }),
-        }),
-    );
+    return Stream.fromAsyncIterable(res.fullStream, streamCause("full"));
   },
   get experimental_partialOutputStream() {
     return Stream.fromAsyncIterable(
       res.experimental_partialOutputStream,
-      (e) =>
-        new AiGenerationError({
-          cause: new AiMessageStreamOpaqueCause({
-            message: "Failed to get text stream",
-            originalError: Option.some(e),
-          }),
-        }),
+      streamCause("experimental partial output"),
     );
   },
   get partialOutputStream() {
-    return Stream.fromAsyncIterable(
-      res.partialOutputStream,
-      (e) =>
-        new AiGenerationError({
-          cause: new AiMessageStreamOpaqueCause({
-            message: "Failed to get text stream",
-            originalError: Option.some(e),
-          }),
-        }),
-    );
+    return Stream.fromAsyncIterable(res.partialOutputStream, streamCause("partial output"));
   },
   get elementStream() {
-    return Stream.fromAsyncIterable(
-      res.elementStream,
-      (e) =>
-        new AiGenerationError({
-          cause: new AiMessageStreamOpaqueCause({
-            message: "Failed to get text stream",
-            originalError: Option.some(e),
-          }),
-        }),
-    );
+    return Stream.fromAsyncIterable(res.elementStream, streamCause("element"));
   },
 });

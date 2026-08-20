@@ -115,6 +115,9 @@ export const messageViewingRedisKey = (memberIdA: string, memberIdB: string) => 
   return `${REALTIME_ACTIVITY_KEY_PREFIX}::messages::dm::{${low}}:{${high}}::viewing`;
 };
 
+export const agentConversationViewingRedisKey = (conversationId: string) =>
+  `${REALTIME_ACTIVITY_KEY_PREFIX}::agentConversation::{${conversationId}}::viewing`;
+
 /** Redis ZSET containing the member's focused dashboard connection instances. */
 export const memberFocusedRedisKey = (memberId: string) =>
   `${REALTIME_ACTIVITY_KEY_PREFIX}::member::{${memberId}}::focused`;

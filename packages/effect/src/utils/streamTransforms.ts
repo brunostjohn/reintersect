@@ -1,4 +1,8 @@
-import { Option, pipe, Stream } from "effect";
+import { Duration, Option, pipe, Schedule, Stream } from "effect";
+
+export const SSE_HEARTBEAT_INTERVAL = Duration.seconds(5);
+
+const SSE_HEARTBEAT_FRAME = ":\n\n";
 
 export const toUint8Stream = <E, T extends string | undefined | Option.Option<string> = string>(
   stream: Stream.Stream<T, E>,
@@ -19,9 +23,23 @@ export const toUint8Stream = <E, T extends string | undefined | Option.Option<st
   );
 };
 
+export const frameNdjson = (payload: string) => `${payload}\n`;
+
+export const ndjsonLines = <E, R>(stream: Stream.Stream<string, E, R>) =>
+  pipe(
+    stream,
+    Stream.splitLines,
+    Stream.filter((line) => line.length > 0),
+  );
+
+const sseHeartbeat = Stream.repeatValue(SSE_HEARTBEAT_FRAME).pipe(
+  Stream.schedule(Schedule.spaced(SSE_HEARTBEAT_INTERVAL)),
+);
+
 export const toSSEStream = <T, E = unknown>(stream: Stream.Stream<T, E>) =>
   pipe(
     stream,
     Stream.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`),
+    Stream.merge(sseHeartbeat, { haltStrategy: "left" }),
     toUint8Stream,
   );

@@ -12,6 +12,21 @@ export interface BaseExtensionOptions {
 }
 
 const getStarterKit = ({ type }: BaseExtensionOptions) => {
+  if (type === "agentPrompt") {
+    return StarterKit.configure({
+      heading: false,
+      codeBlock: false,
+      blockquote: false,
+      horizontalRule: false,
+      bold: false,
+      link: false,
+      italic: false,
+      underline: false,
+      strike: false,
+      code: false,
+    });
+  }
+
   if (type === "title") {
     return StarterKit.configure({
       heading: false,
@@ -53,6 +68,10 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
 
   if (options.type === "title") {
     return [starterKit, Emoji.configure()];
+  }
+
+  if (options.type === "agentPrompt") {
+    return [starterKit, Mention().baseNodeCreate(), Emoji.configure()];
   }
 
   const richTextExtensions = [

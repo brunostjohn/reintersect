@@ -51,7 +51,7 @@ export interface CreateUndigestedNotificationJobOptions<
   create: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
     context: CreateNotificationContext,
-  ) => Effect.Effect<Notification, Errors, Dependencies>;
+  ) => Effect.Effect<Notification | undefined, Errors, Dependencies>;
   digest?: undefined;
   /** Fan out through the realtime stream and Web Push without persisting an inbox row. */
   ephemeral?: boolean;

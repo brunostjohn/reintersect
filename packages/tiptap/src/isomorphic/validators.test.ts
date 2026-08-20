@@ -22,7 +22,11 @@ describe("Tiptap document validation", () => {
   it.effect("accepts a canonical document for every content type", () =>
     Effect.forEach(TiptapContentTypeSchema.literals, (type) =>
       validateTiptapDocument({ type, document: documentWith([]) }),
-    ).pipe(Effect.tap((documents) => Effect.sync(() => expect(documents).toHaveLength(5)))),
+    ).pipe(
+      Effect.tap((documents) =>
+        Effect.sync(() => expect(documents).toHaveLength(TiptapContentTypeSchema.literals.length)),
+      ),
+    ),
   );
 
   it.effect("accepts decision details only for decision documents", () =>

@@ -37,6 +37,13 @@ export const createUndigestedNotification = <
       const members = yield* membersToNotify(payload, context);
       if (members.length === 0) return;
       const notification = yield* create(payload, context);
+      if (!notification) {
+        yield* Effect.annotateCurrentSpan({
+          skipped: true,
+          skippedReason: "Notification no longer applies",
+        });
+        return;
+      }
       const notificationWithType = { ...notification, notificationType: id };
       if (ephemeral) {
         const recipients = filterEphemeralRecipients

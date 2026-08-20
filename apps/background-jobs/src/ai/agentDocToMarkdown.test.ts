@@ -1,0 +1,181 @@
+import type { JSONContent } from "@tiptap/core";
+import { describe, expect, it } from "vitest";
+import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
+
+const doc = (...content: JSONContent[]): JSONContent => ({ type: "doc", content });
+const paragraph = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
+const text = (value: string): JSONContent => ({ type: "text", text: value });
+const listItem = (...content: JSONContent[]): JSONContent => ({ type: "listItem", content });
+
+const mention = (itemType: string, id: string, label: string): JSONContent => ({
+  type: "mention",
+  attrs: { id, itemType, text: label },
+});
+
+describe("agentDocToMarkdown", () => {
+  it("returns an empty string for an empty document", () => {
+    expect(agentDocToMarkdown(doc())).toBe("");
+    expect(agentDocToMarkdown(doc(paragraph()))).toBe("");
+  });
+
+  it("joins paragraphs with a blank line", () => {
+    expect(agentDocToMarkdown(doc(paragraph(text("first")), paragraph(text("second"))))).toBe(
+      "first\n\nsecond",
+    );
+  });
+
+  it("renders a hard break as a newline", () => {
+    expect(
+      agentDocToMarkdown(doc(paragraph(text("first"), { type: "hardBreak" }, text("second")))),
+    ).toBe("first\nsecond");
+  });
+
+  it("renders bullet lists", () => {
+    expect(
+      agentDocToMarkdown(
+        doc({
+          type: "bulletList",
+          content: [listItem(paragraph(text("alpha"))), listItem(paragraph(text("beta")))],
+        }),
+      ),
+    ).toBe("- alpha\n- beta");
+  });
+
+  it("renders ordered lists and honours the start attribute", () => {
+    expect(
+      agentDocToMarkdown(
+        doc({
+          type: "orderedList",
+          content: [listItem(paragraph(text("alpha"))), listItem(paragraph(text("beta")))],
+        }),
+      ),
+    ).toBe("1. alpha\n2. beta");
+
+    expect(
+      agentDocToMarkdown(
+        doc({
+          type: "orderedList",
+          attrs: { start: 3 },
+          content: [listItem(paragraph(text("third")))],
+        }),
+      ),
+    ).toBe("3. third");
+  });
+
+  it("indents nested lists under their parent item", () => {
+    expect(
+      agentDocToMarkdown(
+        doc({
+          type: "bulletList",
+          content: [
+            listItem(paragraph(text("outer")), {
+              type: "bulletList",
+              content: [listItem(paragraph(text("inner")))],
+            }),
+          ],
+        }),
+      ),
+    ).toBe("- outer\n  - inner");
+  });
+
+  it("indents nested content under an ordered marker by the marker width", () => {
+    expect(
+      agentDocToMarkdown(
+        doc({
+          type: "orderedList",
+          content: [
+            listItem(paragraph(text("outer")), {
+              type: "bulletList",
+              content: [listItem(paragraph(text("inner")))],
+            }),
+          ],
+        }),
+      ),
+    ).toBe("1. outer\n   - inner");
+  });
+
+  it("encodes every mention type as a tag", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph(
+            text("see "),
+            mention("post", "01JPOST", "Onboarding"),
+            text(" and "),
+            mention("person", "01JPERSON", "Fabia"),
+            text(" in "),
+            mention("circle", "01JCIRCLE", "Design"),
+          ),
+        ),
+      ),
+    ).toBe(
+      [
+        'see <Mention type="conversation" id="01JPOST" label="Onboarding" />',
+        'and <Mention type="person" id="01JPERSON" label="Fabia" />',
+        'in <Mention type="circle" id="01JCIRCLE" label="Design" />',
+      ].join(" "),
+    );
+  });
+
+  it("escapes quotes in a mention label", () => {
+    expect(
+      agentDocToMarkdown(doc(paragraph(mention("circle", "01JCIRCLE", 'The "Design" & <Team>')))),
+    ).toBe(
+      '<Mention type="circle" id="01JCIRCLE" label="The &quot;Design&quot; &amp; &lt;Team&gt;" />',
+    );
+  });
+
+  it("omits the label attribute when the mention has no label", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(paragraph({ type: "mention", attrs: { id: "01JCIRCLE", itemType: "circle" } })),
+      ),
+    ).toBe('<Mention type="circle" id="01JCIRCLE" />');
+  });
+
+  it("falls back to the mention label when the item type is unrecognized", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph({
+            type: "mention",
+            attrs: { id: "01JX", itemType: "workspace", text: "@Rei" },
+          }),
+        ),
+      ),
+    ).toBe("@Rei");
+  });
+
+  it("falls back to the mention label when the token attributes are malformed", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(paragraph({ type: "mention", attrs: { id: null, itemType: null, text: "@Ghost" } })),
+      ),
+    ).toBe("@Ghost");
+  });
+
+  it("renders emoji as shortcodes", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(paragraph(text("nice "), { type: "emoji", attrs: { name: "smile" } })),
+      ),
+    ).toBe("nice :smile:");
+  });
+
+  it("renders a mixed document", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph(text("check "), mention("post", "01JPOST", "Onboarding")),
+          {
+            type: "bulletList",
+            content: [listItem(paragraph(text("one"))), listItem(paragraph(text("two")))],
+          },
+          paragraph(text("thanks")),
+        ),
+      ),
+    ).toBe(
+      'check <Mention type="conversation" id="01JPOST" label="Onboarding" />\n\n- one\n- two\n\nthanks',
+    );
+  });
+});

@@ -10,7 +10,9 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | Path | Purpose |
 | --- | --- |
 | `src/index.ts` | Entrypoint. Starts health server and worker layers. |
-| `src/instrument.ts` | Sentry and OpenTelemetry initialization. |
+| `src/instrument.ts` | Sentry and OpenTelemetry initialization. Entrypoint-private. |
+| `src/layers.ts` | `MainLive` composition. Entrypoint-private. |
+| `src/runtime.ts` | Worker `ManagedRuntime` and `RuntimeService`. Entrypoint-private. |
 | `src/cronsList.ts` | Declarative scheduled-job registry. |
 | `src/jobsList.ts` | Registered jobs. |
 | `src/services/cronScheduler.ts` | Startup reconciliation for BullMQ job schedulers. |
@@ -20,6 +22,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
 | `src/rpcs` | Waitlist RPC implementations. |
 | `src/exports/index.ts` | Package export surface. |
+| `src/exports/boundary.test.ts` | Guards the export surface against reaching entrypoint-private modules. |
 
 ## Registered jobs
 
@@ -48,6 +51,8 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 - `RecordUserSignupInMarketing`
 - `RemoveCommentSubtreeArtifacts`
 - `RemoveNotifications`
+- `RunGeneration`
+- `WatchConnection`
 - `SendVerificationOTP`
 - `SendOrgInviteEmail`
 - `SendWaitlistEmail`
@@ -59,6 +64,37 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 - `SyncPostDecisionToMeilisearch`
 - `SyncPostToMeilisearch`
 - `SyncUserMembersToMeilisearch`
+
+`RefreshIntegrationTokens` is the only cron that runs sub-daily, so `cronsList.ts` carries an
+`everyHours` builder next to `dailyAt` and splits `hourlyCrons` from `nightlyCrons`. It exists because
+the providers we own issue short-lived tokens — eight hours for GitHub, twenty-four for Linear — and
+Composio holds a bearer token it will never refresh itself. The job selects connections inside a
+two-hour horizon whose `refreshFailedAt` is null and calls the same `Integrations.getCredentials` an
+interactive read uses, so refresh, persistence, and the push back to Composio stay in one place.
+Failures are logged and ignored per connection: one dead token must not stall the batch, and
+`refreshFailedAt` already records it for the dashboard to surface.
+
+`WatchConnection` backs the agent's `createConnection` consent card. The browser normally answers
+that tool call within seconds, so the worker only covers a user who starts an OAuth flow and closes
+the tab: it polls Composio on a jittered thirty-second schedule for fifteen minutes, then gives up
+and leaves the tool call pending so the card can offer to sign in again. Both racers answer through
+`resolveClientToolCall`, which refuses to write a part that is no longer `input-available` — the
+persisted part state, not the Redis interrupt, is what decides the winner. The browser calls
+`StopConnectionWatch` after answering so the loser usually stops immediately rather than at its
+next poll. Because the worker holds a slot for up to fifteen minutes while doing almost nothing, its
+queue runs at a much higher concurrency than the default ten.
+
+Losing the race must stay quiet. If the browser's generation already holds the conversation mutex,
+`unsafeLock` fails with `MutexLockAlreadyHeldError`; the worker logs and exits rather than failing,
+because a failed job would be retried into a fresh fifteen-minute poll loop. Everything between
+taking the lock and scheduling the resumed generation runs under `Effect.onError` so a mid-flight
+failure releases the lock instead of wedging the conversation until the lease expires.
+
+`WatchConnection` is also the only job that enqueues another job. `BackgroundJobs` is provided
+*into* `JobSchedulingLive`, not to job `run` functions, so it reaches `run-generation` through the
+narrow `GenerationScheduler` service — the same escape hatch `SearchSyncScheduler` uses. Adding a
+job that schedules work means depending on such a narrow scheduler service, not reaching for
+`BackgroundJobs` directly.
 
 ## Decision processing switch
 
@@ -119,13 +155,19 @@ The first attempt of an actual scheduled run sends an in-progress Sentry check-i
 
 ## Exports
 
-The package exports root APIs, errors, services, and test helpers:
+The package exports root APIs, errors, services, and test helpers, plus two client-safe AI
+entrypoints the dashboard imports at runtime:
 
 - `@reintersect/background-jobs`
 - `@reintersect/background-jobs/errors`
 - `@reintersect/background-jobs/services`
 - `@reintersect/background-jobs/meilisearchDocuments`
 - `@reintersect/background-jobs/test`
+- `@reintersect/background-jobs/ai`
+- `@reintersect/background-jobs/ai/clientTools`
+- `@reintersect/background-jobs/ai/markdown` — the agent MDX tag vocabulary and generated
+  `## Rich responses` prompt section; Svelte-free by rule so both the worker and the dashboard
+  import it.
 
 ## Deployment
 

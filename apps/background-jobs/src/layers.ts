@@ -24,7 +24,10 @@ import {
   type Drizzle,
   DrizzleClientLive,
   DrizzleLive,
+  FeatureFlagsService,
   getLoggerLayer,
+  type Integrations,
+  IntegrationsLive,
   LivePrismaLayer,
   Loops,
   MarketingService,
@@ -61,6 +64,7 @@ const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
 export const MainLive: Layer.Layer<
   | Resource.Resource
   | PrismaService
+  | FeatureFlagsService
   | MeilisearchService
   | PosthogService
   | S3Service
@@ -78,6 +82,7 @@ export const MainLive: Layer.Layer<
   | UserModelCredentials.UserModelCredentialsProvider
   | ResumableStreams
   | Composio
+  | Integrations
   | OpenRouterClient.OpenRouterClient,
   | ConfigError.ConfigError
   | StripeError
@@ -99,6 +104,7 @@ export const MainLive: Layer.Layer<
   PrismaLayer,
   MeilisearchService.Default,
   PosthogService.Default,
+  FeatureFlagsService.Default.pipe(Layer.provide(PosthogService.Default)),
   S3Service.Default,
   Stripe.Default,
   BunFileSystem.layer,
@@ -117,6 +123,16 @@ export const MainLive: Layer.Layer<
   ),
   ResumableStreams.Default,
   Composio.Default,
+  IntegrationsLive.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        RedisClientService.Default,
+        PrismaLayer,
+        FetchHttpClient.layer,
+        Composio.Default,
+      ),
+    ),
+  ),
   OpenRouterLive,
 );
 

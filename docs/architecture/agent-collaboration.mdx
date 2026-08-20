@@ -1,0 +1,98 @@
+---
+title: "Agent collaboration design"
+description: "Decisions the collaborative version of agent conversations must honor, and where v1 already prepared for it."
+---
+
+V1 agent conversations are single-member: the owner is the only reader and the only writer. The
+schema and access paths were shaped so that going collaborative changes policy bodies, not tables.
+This page records what is already in place and the decisions that must be made deliberately before
+shares ship.
+
+## What v1 already prepared
+
+- `SharedMemberToMemberAgentConversation` and `SharedCircleToMemberAgentConversation` exist with a
+  `SharePermission` level, `grantedById`, and timestamps. Nothing writes them yet; the only readers
+  are the chat routes and `realtimeActivityAccess`.
+- Every event payload row records its actor (`authorId`, `triggeredById`, `actorId`) and its
+  `conversationId`, so multi-writer history is attributable and cross-conversation writes are
+  rejected at the write path.
+- `MemberAgentConversation.organizationId` pins the owning workspace. Share mutators must validate
+  that a grantee member or circle belongs to the same organization before inserting a grant; the
+  column exists so queries and integrity checks can enforce it cheaply.
+- Read state (`MemberAgentConversationRead`) and feedback are keyed by `[memberId, …]`, so they
+  already support any number of participants.
+- Generations run on the credentials of the member who triggered them (`ThirdPartyModelAuth` is
+  per-user), which is the correct model under sharing: a grantee spends their own quota, never the
+  owner's.
+
+## Access policy lives in exactly two places
+
+- Zero: `accessibleAgentConversation` / `accessibleAgentConversationById` in
+  `packages/zero/src/helpers/agentConversation.ts`, used by every agent query and mutator guard.
+- Prisma: `agentConversationAccessibleBy` in
+  `apps/backend/src/services/realtimeActivityAccess.ts`, used by the chat routes, realtime
+  presence, and (for v2) the generation job.
+
+Going collaborative means widening those two bodies from owner-only to owner-or-shared and
+relaxing the `where: { id, memberId }` owner filter in `upsertChatAndGetMessages`. Do not add a
+third policy home.
+
+<Warning>
+The event queries wrap the conversation filter in a `{ scalar: true }` subquery. That claim holds
+today because the literal conversation id pins the subquery to one row. An OR across share tables
+inside the same subquery needs a fresh scalar proof per the `zero-scalar-check` skill — the
+documented failure mode is a silent empty result, not an error. Keep a test with a non-matching
+identity next to any widened filter.
+</Warning>
+
+## Permission semantics
+
+- Treat `SharePermission` (and every replicated enum) as append-only. `ALTER TYPE … ADD VALUE` is
+  sync-safe; renames and removals rewrite the column and force a zero-cache resync.
+- Compare permissions through an explicit rank map, never string or declaration-order comparison,
+  and default-deny values the client does not recognize — stale clients will see enum values that
+  did not exist when they were built.
+- Ownership is the `memberId` column, not a permission level. Transfer is an update of that column
+  and should remain an explicit, audited operation.
+
+## Decisions required before shares ship
+
+- **Core memory.** `MemberAgentConversationSystemCoreMemory` is a per-member singleton injected
+  into prompts. In a shared conversation the trigger's personal memory would surface to every
+  viewer through the response. Decide whether shared conversations inject only the owner's memory,
+  no memory, or per-trigger memory with consent — before the first grant is writable.
+- **Children.** Shares attach to one conversation row. `parentId` chains exist in the schema
+  (nothing creates them yet), so decide whether sharing a parent covers its children; child access
+  checks would need parent traversal. Deleting a parent cascades its subtree.
+- **Soft delete.** `deletedAt` currently has no writer. When delete UX ships, decide whether
+  soft-deleting removes share rows — today they would survive, so a restore silently re-exposes
+  the conversation to prior grantees.
+- **Notifications.** `agentNeedsAttention` routes to the conversation owner. Once non-owners can
+  trigger generations it must route to `triggeredById` instead.
+- **Message edits.** `editUserMessage` rewrites history after the edited message. Under sharing,
+  restrict edits to the author (the `authorId` column makes that checkable) or record an editor.
+
+## Concurrency invariants that must survive v2
+
+- One generation at a time per conversation, serialized by the Redis mutex keyed on the
+  conversation id in the chat route. `ongoingStreamId` is a single slot by design.
+- `eventCount` and `messageCount` are authoritative only via `refreshConversationCounts`; the
+  optimistic client increments are cosmetic and may drift transiently. Never make product decisions
+  off the optimistic values.
+- `sortPath` ordering is server-clamped (`clampSortPath`) and tie-broken by `id`. With multiple
+  writers this makes history order server-arrival order, which is also what the model sees.
+
+## Integration and model credentials
+
+`IntegrationConnection` is per-member per-provider (`@@unique([memberId, provider])`) because a
+GitHub or Linear identity is workspace-scoped work identity; `ThirdPartyModelAuth` is per-user
+because a Claude or ChatGPT subscription follows the human across workspaces. The one-account-per-
+provider limit is deliberate for now; relaxing it later is dropping a unique constraint. The token
+tables for both are excluded from the generated Zero schema (`excludeTables` in
+`packages/database/prisma/schema.prisma`), so a query can never relate its way to a stored token —
+any attempt fails to typecheck.
+
+## Related docs
+
+- `/architecture/ai`
+- `/architecture/zero`

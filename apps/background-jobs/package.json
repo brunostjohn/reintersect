@@ -42,6 +42,18 @@
     "./test": {
       "types": "./src/testFixtures/index.ts",
       "default": "./src/testFixtures/index.ts"
+    },
+    "./ai": {
+      "types": "./src/exports/ai/index.ts",
+      "default": "./src/exports/ai/index.ts"
+    },
+    "./ai/clientTools": {
+      "types": "./src/ai/clientTools/index.client.ts",
+      "default": "./src/ai/clientTools/index.client.ts"
+    },
+    "./ai/markdown": {
+      "types": "./src/ai/markdown/index.ts",
+      "default": "./src/ai/markdown/index.ts"
     }
   },
   "peerDependencies": {
@@ -75,6 +87,7 @@
   },
   "devDependencies": {
     "@ai-sdk/anthropic": "catalog:ai",
+    "@ai-sdk/devtools": "catalog:ai",
     "@ai-sdk/harness": "catalog:ai",
     "@ai-sdk/harness-claude-code": "catalog:ai",
     "@ai-sdk/harness-codex": "catalog:ai",

@@ -1,0 +1,75 @@
+import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart } from "@ai-sdk/provider";
+import { APICallError } from "ai";
+import { describe, expect, it } from "vitest";
+import { createFixtureAdapter } from "#ai/fixtureModel";
+
+const CALL_OPTIONS = {
+  prompt: [
+    {
+      role: "user",
+      content: [{ type: "text", text: "Summarise the billing changes." }],
+    },
+  ],
+} as LanguageModelV4CallOptions;
+
+const drain = async (stream: ReadableStream<LanguageModelV4StreamPart>) => {
+  const parts: LanguageModelV4StreamPart[] = [];
+  const reader = stream.getReader();
+
+  while (true) {
+    const { done, value } = await reader.read();
+
+    if (done) return parts;
+
+    parts.push(value);
+  }
+};
+
+describe("createFixtureAdapter", () => {
+  it("echoes the prompt with reasoning and a finish part", async () => {
+    const model = createFixtureAdapter()("fixture:echo");
+    const { stream } = await model.doStream(CALL_OPTIONS);
+    const parts = await drain(stream);
+    const text = parts.map((part) => (part.type === "text-delta" ? part.delta : "")).join("");
+
+    expect(parts[0]?.type).toBe("stream-start");
+    expect(parts.at(-1)?.type).toBe("finish");
+    expect(parts.some((part) => part.type === "reasoning-delta")).toBe(true);
+    expect(text).toContain("Summarise the billing changes.");
+  });
+
+  it("alternates the flaky stream between an overload and a recovery", async () => {
+    const model = createFixtureAdapter()("fixture:flaky");
+
+    const first = await model.doStream(CALL_OPTIONS);
+    const failure = await drain(first.stream).then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    expect(APICallError.isInstance(failure)).toBe(true);
+    expect(failure).toMatchObject({ statusCode: 529, isRetryable: false });
+
+    const second = await createFixtureAdapter()("fixture:flaky").doStream(CALL_OPTIONS);
+    const text = (await drain(second.stream))
+      .map((part) => (part.type === "text-delta" ? part.delta : ""))
+      .join("");
+
+    expect(text).toContain("Recovered after the overload.");
+  });
+
+  it("always errors the error fixture's stream", async () => {
+    const adapter = createFixtureAdapter();
+    const model = adapter("fixture:error");
+
+    for (const attempt of [1, 2, 3]) {
+      const { stream } = await model.doStream(CALL_OPTIONS);
+      const failure = await drain(stream).then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+      expect(APICallError.isInstance(failure), `attempt ${attempt}`).toBe(true);
+    }
+  });
+});

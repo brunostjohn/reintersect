@@ -7,7 +7,7 @@ import {
   type UIMessage,
   type UIMessageStreamOptions,
 } from "ai";
-import { Effect, type ManagedRuntime, Option, Stream } from "effect";
+import { Effect, Option, Runtime, Stream } from "effect";
 import { AiGenerationError, AiMessageStreamOpaqueCause } from "#errors/index";
 
 type UIMessageStreamOnEndCallback<UI_MESSAGE extends UIMessage, Layers> = (event: {
@@ -55,7 +55,7 @@ export const toUIMessageStream = Effect.fn("ai.toUIMessageStream")(function* <
 }: {
   stream: Stream.Stream<TextStreamPart<TOOLS>, AiGenerationError>;
   tools?: TOOLS;
-  runtime: ManagedRuntime.ManagedRuntime<PrismaService, any>;
+  runtime: Runtime.Runtime<PrismaService>;
 } & Omit<UIMessageStreamOptions<UI_MESSAGE>, "onEnd"> & {
     onEnd?: UIMessageStreamOnEndCallback<UI_MESSAGE, PrismaService>;
   }) {
@@ -70,18 +70,20 @@ export const toUIMessageStream = Effect.fn("ai.toUIMessageStream")(function* <
     messageMetadata,
     originalMessages,
     generateMessageId,
-    onEnd: onEnd ? (event) => onEnd(event).pipe(runtime.runPromise) : undefined,
+    onEnd: onEnd ? (event) => onEnd(event).pipe(Runtime.runPromise(runtime)) : undefined,
     onFinish,
   });
 
   return Stream.fromReadableStream({
     evaluate: () => nativeStream,
     onError: (error) =>
-      new AiGenerationError({
-        cause: new AiMessageStreamOpaqueCause({
-          message: "Error reading AI message stream",
-          originalError: Option.some(error),
-        }),
-      }),
+      error instanceof AiGenerationError
+        ? error
+        : new AiGenerationError({
+            cause: new AiMessageStreamOpaqueCause({
+              message: "Error reading AI message stream",
+              originalError: Option.some(error),
+            }),
+          }),
   });
 });

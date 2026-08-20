@@ -72,30 +72,54 @@ const PlaceholderNode = (name: string) =>
     },
   });
 
-const getStarterKit = ({ type }: ServerExtensionOptions) =>
-  StarterKit.configure({
-    heading:
-      type === "title"
-        ? false
-        : {
-            levels: [1, 2, 3],
-          },
-    codeBlock: type === "title" ? false : undefined,
-    blockquote: type === "title" ? false : undefined,
-    horizontalRule: type === "title" ? false : undefined,
-    bulletList: type === "title" ? false : undefined,
-    orderedList: type === "title" ? false : undefined,
-    listItem: type === "title" ? false : undefined,
-    bold: type === "title" ? false : undefined,
-    link: type === "title" ? false : undefined,
-    italic: type === "title" ? false : undefined,
-    strike: type === "title" ? false : undefined,
-    code: type === "title" ? false : undefined,
+const getStarterKit = ({ type }: ServerExtensionOptions) => {
+  if (type === "title") {
+    return StarterKit.configure({
+      heading: false,
+      codeBlock: false,
+      blockquote: false,
+      horizontalRule: false,
+      bulletList: false,
+      orderedList: false,
+      listItem: false,
+      bold: false,
+      link: false,
+      italic: false,
+      strike: false,
+      code: false,
+    });
+  }
+
+  if (type === "agentPrompt") {
+    return StarterKit.configure({
+      heading: false,
+      codeBlock: false,
+      blockquote: false,
+      horizontalRule: false,
+      bold: false,
+      link: false,
+      italic: false,
+      strike: false,
+      code: false,
+    });
+  }
+
+  return StarterKit.configure({
+    heading: {
+      levels: [1, 2, 3],
+    },
   });
+};
 
 export const getServerExtensions = (options: ServerExtensionOptions): Extensions => {
+  const starterKit = getStarterKit(options);
+
+  if (options.type === "agentPrompt") {
+    return [starterKit, Emoji.configure(), Mention];
+  }
+
   const extensions = [
-    getStarterKit(options),
+    starterKit,
     Emoji.configure(),
     Mention,
     File,

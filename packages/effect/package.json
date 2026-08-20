@@ -47,6 +47,10 @@
     "./ai": {
       "types": "./src/ai/index.ts",
       "default": "./src/ai/index.ts"
+    },
+    "./ai/clientTool": {
+      "types": "./src/ai/vercelSdk/clientTool.ts",
+      "default": "./src/ai/vercelSdk/clientTool.ts"
     }
   },
   "scripts": {

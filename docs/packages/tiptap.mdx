@@ -52,9 +52,34 @@ The shared lowlight instance (`lowlight`), `isLanguageRegistered`, `CODE_BLOCK_C
 (for example `svelte`) keep their attr value and fall back to `highlightAuto`. The code-block
 editor UI and node views live in `@reintersect/tiptap-svelte`.
 
+## The `agentPrompt` content type
+
+`agentPrompt` backs the agent chat composer and is the most restrictive sendable content type:
+lists and mentions only. Headings, every mark (bold, italic, underline, strike, code, link), code
+blocks, blockquotes, horizontal rules, files, and images are disabled in `getStarterKit` for both
+`getBaseExtensions` and `getServerExtensions`, so the restriction is enforced by the **schema**
+rather than by a sanitizer — pasted rich content is dropped by ProseMirror's own parser, and
+content smuggled in programmatically cannot round-trip. `getServerExtensions` also omits the
+file/image nodes for this type so server rendering matches the canonical schema. The composer
+preset and its send behavior live in `@reintersect/tiptap-svelte`.
+
 ## Mention conversion
 
 Server conversion helpers render every mention as `@Label` in Markdown and plain text. Mention types remain structured node attributes in TipTap JSON; they are not encoded into display strings. Every valid mention node carries an explicit `itemType` discriminant, including person mentions (`itemType: "person"`).
+
+## Agent mention serialization
+
+`@reintersect/tiptap/isomorphic` exports the vocabulary that carries mentions across the AI model boundary, so the worker that serializes them and the dashboard that renders them cannot drift:
+
+| Export | Purpose |
+| --- | --- |
+| `AgentMentionType` | `"person" \| "circle" \| "conversation"` — matches the public `packages/jsx` `Mention` vocabulary, not the internal `Mentionable` union. |
+| `toMentionable(agentMentionType)` | Maps an agent type name back to `Mentionable` (`conversation` → `post`), or `undefined` when unrecognized. |
+| `serializeAgentMention({ itemType, id, label })` | Renders a mention node as `<Mention type="…" id="…" label="…" />`, escaping attribute values. Returns `undefined` for an unrecognized `itemType` so callers can fall back to the plain label. |
+
+`label` is written for the model's benefit only — the dashboard resolves display names from Zero and never renders a model-supplied label. See `docs/architecture/ai.mdx` for the rendering side.
+
+`@reintersect/tiptap-svelte` exports `InteractiveMention` for hosts that render a mention chip outside an editor document, such as the agent MDX renderer. It resolves the entity through Zero, paints the hover card, and handles navigation, so it requires a `setMentionAdapter` ancestor and shows the unavailable chip for ids the caller cannot read.
 
 ## Image sizing helpers
 

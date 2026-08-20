@@ -36,6 +36,7 @@ const presetCallbacks = {
   posts: getPostsPreset,
   comments: getCommentsPreset,
   title: getTitlePreset,
+  agentPrompt: getMessagesPreset,
 } as const;
 
 export const getPresetExtensions = (
