@@ -2,16 +2,22 @@
 
 import type { JSONContent } from "@tiptap/core";
 import { Editor } from "@tiptap/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { getBaseExtensions } from "#isomorphic/extensions.ts";
 import { agentShiftEnter } from "./agentShiftEnter";
 
-const makeEditor = (content: string) =>
-  new Editor({
+const editors: Editor[] = [];
+
+const makeEditor = (content: string) => {
+  const editor = new Editor({
     content,
     element: document.createElement("div"),
     extensions: [...getBaseExtensions({ type: "agentPrompt" }), agentShiftEnter],
   });
+  editors.push(editor);
+
+  return editor;
+};
 
 const pressShiftEnter = (editor: Editor) =>
   editor.view.dom.dispatchEvent(
@@ -26,6 +32,10 @@ const pressShiftEnter = (editor: Editor) =>
 const countNodes = (content: JSONContent, type: string): number =>
   (content.type === type ? 1 : 0) +
   (content.content ?? []).reduce((total, child) => total + countNodes(child, type), 0);
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+});
 
 describe("agentShiftEnter", () => {
   it("adds a new list item inside a bullet list", () => {

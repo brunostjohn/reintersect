@@ -2,15 +2,21 @@
 
 import type { JSONContent } from "@tiptap/core";
 import { Editor } from "@tiptap/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { getBaseExtensions } from "./extensions";
 
-const makeEditor = (content: string) =>
-  new Editor({
+const editors: Editor[] = [];
+
+const makeEditor = (content: string) => {
+  const editor = new Editor({
     content,
     element: document.createElement("div"),
     extensions: getBaseExtensions({ type: "agentPrompt" }),
   });
+  editors.push(editor);
+
+  return editor;
+};
 
 const nodeNames = (content: JSONContent): string[] => [
   ...(content.type === undefined ? [] : [content.type]),
@@ -21,6 +27,10 @@ const markNames = (content: JSONContent): string[] => [
   ...(content.marks ?? []).map((mark) => mark.type),
   ...(content.content ?? []).flatMap(markNames),
 ];
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+});
 
 describe("agentPrompt schema", () => {
   it("keeps bullet lists", () => {
