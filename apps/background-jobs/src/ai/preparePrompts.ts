@@ -1,14 +1,44 @@
+import type { PromptsAndArgs } from "@reintersect/effect/types";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { GenericError } from "@reintersect/effect/errors";
 import { PosthogService } from "@reintersect/effect/services";
-import { Effect, Option } from "effect";
-import { DEV_PROMPT } from "./devPrompt";
+import { Array, Effect, Option } from "effect";
+import { DEV_PROMPT, promptContextValue } from "./devPrompt";
 import { AGENT_MARKDOWN_CATALOG_PROMPT } from "./markdown";
 
 export interface PreparePromptsOptions {
   memberId: string;
 }
+
+export interface AgentPromptVariableContext {
+  readonly circles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly user: {
+    readonly email: string;
+    readonly firstName: string | null;
+    readonly id: string;
+    readonly lastName: string | null;
+  };
+  readonly workspace: { readonly id: string; readonly name: string };
+}
+
+export const makeAgentPromptVariables = ({
+  circles,
+  user,
+  workspace,
+}: AgentPromptVariableContext) =>
+  ({
+    userId: user.id,
+    userFirstName: promptContextValue(user.firstName ?? ""),
+    userLastName: promptContextValue(user.lastName ?? ""),
+    userEmail: promptContextValue(user.email),
+    workspaceId: workspace.id,
+    workspaceName: promptContextValue(workspace.name),
+    circlesAndIds: Array.map(
+      circles,
+      ({ id, name }) => `${promptContextValue(name)} (ID: ${promptContextValue(id)})`,
+    ).join(", "),
+  }) satisfies PromptsAndArgs["reintersect-agent"];
 
 export const preparePromptsAndUserData = Effect.fn("ai.preparePromptsAndUserData")(function* ({
   memberId,
@@ -53,47 +83,32 @@ export const preparePromptsAndUserData = Effect.fn("ai.preparePromptsAndUserData
     return yield* new GenericError({ message: "User, organization, or team member not found" });
   }
 
+  const promptVariables = makeAgentPromptVariables({
+    circles: teamMember.map(({ team }) => team),
+    user,
+    workspace: organization,
+  });
+
   const compiledPrompt = yield* Effect.if(dev, {
     onTrue: () =>
       Effect.succeed(
         DEV_PROMPT({
-          userId: user.id,
           userFirstName: user.firstName ?? "",
-          userLastName: user.lastName ?? "",
-          userEmail: user.email,
-          workspaceId: organization.id,
           workspaceName: organization.name,
-          circlesAndIds: teamMember.map(({ team }) => `${team.name} (ID: ${team.id})`).join(", "),
         }),
       ),
     onFalse: () =>
       posthog.prompts
-        .get("reintersect-agent", {
-          userId: user.id,
-          userFirstName: user.firstName ?? "",
-          userLastName: user.lastName ?? "",
-          userEmail: user.email,
-          workspaceId: organization.id,
-          workspaceName: organization.name,
-          circlesAndIds: teamMember.map(({ team }) => `${team.name} (ID: ${team.id})`).join(", "),
-        })
-        .pipe(Effect.map(({ compiledPrompt }) => compiledPrompt)),
+        .get("reintersect-agent", promptVariables)
+        .pipe(Effect.map((prompt) => prompt.compiledPrompt)),
   });
 
   return {
     compiledPrompt: `${compiledPrompt}\n\n${AGENT_MARKDOWN_CATALOG_PROMPT}`,
     userData: {
       memberId,
-      orgId: organization?.id ?? "",
-      userId: user?.id ?? "",
-      userFirstName: user?.firstName ?? "",
-      userLastName: user?.lastName ?? "",
-      userEmail: user?.email ?? "",
-      workspaceId: organization?.id ?? "",
-      workspaceName: organization?.name ?? "",
-      circlesAndIds:
-        teamMember?.map(({ team }) => `${team.name} (ID: ${team.id})`).join(", ") ?? "",
-      organizationId: organization?.id ?? "",
+      orgId: organization.id,
+      userId: user.id,
     },
   };
 });

@@ -114,6 +114,22 @@ rebuild it from events — differently, and neither uses the other's output.
 `agentDocToMarkdown` is hand-written rather than reusing `@reintersect/tiptap/utils`
 `convertToMarkdown`, which routes through HTML and would emit mention spans.
 
+### Agent system prompt assembly
+
+`preparePromptsAndUserData` owns the prompt context projection. It loads the current member and
+workspace, builds the `reintersect-agent` variable map declared by `PromptsAndArgs`, and passes that
+typed object to the production PostHog prompt. Adding a PostHog variable therefore requires updating
+the type and this harness boundary together. User-controlled display labels are bounded, collapsed to
+one line, and escaped before interpolation. The local core uses only the user's first name and
+workspace name; ids, email, and the complete Circle list are not projected into its session labels.
+
+PostHog owns production prompt versions. The effective prompt also includes
+`AGENT_MARKDOWN_CATALOG_PROMPT`, exact runtime tool descriptions and schemas, and the
+provider-specific instruction transport. Compare all of those inputs when evaluating behavior, not
+only the PostHog prompt version. The prompt is written for an ongoing conversation: retrieved text is
+evidence rather than instruction, prior user corrections persist across turns, and authorization and
+side-effect policy remain deterministic application boundaries.
+
 ### Custom tags are an MDX catalog in both directions
 
 Mentions cross the model boundary as a self-closing MDX tag, and the syntax is deliberately
@@ -180,10 +196,14 @@ Partial tags need no handling: `svelte-streamdown` runs `parseIncompleteMarkdown
 unconditionally and its `mdx` plugin strips unclosed tags, so a chip appears atomically once the tag
 closes rather than flashing raw text while streaming.
 
-Reaching for a mention requires the model to know an id. Circle ids arrive through the
-`circlesAndIds` prompt variable and `GetCircles`; conversation ids through `GetConversations` and
-`GetConversationContents`. No tool returns member ids, so person mentions are reachable only by
-echoing one the user already sent.
+Reaching for a mention requires the model to know an id. `SearchReintersect` discovers people,
+circles, conversations, replies, and decisions by natural-language query while enforcing the
+current member's active circle access. `GetCircles` also returns Circle ids, and `GetConversations`
+browses recent conversations across all accessible Circles or an optional subset.
+`GetConversation` reads one exact Conversation, its current formal Decision when present, and by
+default its first replies page. A reply id returned by `SearchReintersect` can be passed as the
+inclusive `replyCursor` to open that matched reply directly; continuation cursors likewise point to
+the first unseen reply.
 
 ### Write path
 

@@ -5,7 +5,7 @@ import { AGENT_MDX_CATALOG } from "./catalog";
 const CATALOG: readonly AnyAgentMdxTagMeta[] = AGENT_MDX_CATALOG;
 
 const INTENT =
-  "Your replies render in a rich chat surface. Markdown and the component tags below become live UI, so a well-structured answer is easier to scan, compare, and act on. Plain prose is the default; reach for structure when it genuinely helps — formatting serves comprehension, never decoration.";
+  "Your replies render in a rich chat surface. Markdown and the component tags below become live UI. Use a listed component when it would make information clearer, more consistent, or more cohesive; otherwise prefer plain prose. Formatting serves comprehension, never decoration.";
 
 const COMPONENT_MECHANICS = `### Components
 
