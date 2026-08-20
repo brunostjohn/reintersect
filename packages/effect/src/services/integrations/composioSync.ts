@@ -3,6 +3,8 @@ import { AuthScheme } from "@composio/core";
 import { Config, Effect, Match, Option } from "effect";
 import { IntegrationMisconfiguredCause, IntegrationProviderError } from "#errors/index";
 import { Composio } from "#services/composio/index";
+import { recordComposioAccount } from "#services/integrations/persistCredentials";
+import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
 const authConfigIdKey = Match.type<IntegrationProvider>().pipe(
   Match.when(Match.is("Github"), () => "COMPOSIO_GITHUB_AUTH_CONFIG_ID"),
@@ -67,4 +69,35 @@ export const unlinkComposioAccount = Effect.fn("integrations.composioSync.unlink
   const composio = yield* Composio;
 
   yield* composio.connectedAccounts.delete(composioConnectedAccountId);
+});
+
+export interface LinkConnectionOptions {
+  readonly memberId: string;
+  readonly provider: IntegrationProvider;
+  readonly connectionId: string;
+  readonly accessToken: string;
+}
+
+export const linkComposioAccountForConnection = Effect.fn(
+  "integrations.composioSync.linkForConnection",
+)(function* ({ memberId, provider, connectionId, accessToken }: LinkConnectionOptions) {
+  const composioConnectedAccountId = yield* linkComposioAccount({
+    memberId,
+    provider,
+    accessToken,
+  });
+
+  yield* recordComposioAccount({ connectionId, composioConnectedAccountId }).pipe(
+    logAndIgnoreFailure({
+      label: "integrations.composioSync.recordComposioAccount",
+      context: { provider },
+      onFailure: () =>
+        unlinkComposioAccount(composioConnectedAccountId).pipe(
+          logAndIgnoreFailure({
+            label: "integrations.composioSync.orphanedComposioAccount",
+            context: { provider },
+          }),
+        ),
+    }),
+  );
 });

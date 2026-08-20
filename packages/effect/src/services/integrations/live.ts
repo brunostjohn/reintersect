@@ -4,6 +4,8 @@ import type {
   BeginIntegrationOptions,
   CompleteIntegrationOptions,
   DisconnectIntegrationOptions,
+  EnsureFreshCredentialsOptions,
+  EnsureFreshForMemberOptions,
   GetIntegrationCredentialsOptions,
   IntegrationConnectionSummary,
 } from "#types/integrations";
@@ -19,10 +21,12 @@ import { Integrations } from "#services/integrations/context";
 import { readConnection } from "#services/integrations/readConnection";
 import { reconcileGithubInstallation } from "#services/integrations/reconcileGithubInstallation";
 import { resolveCredentials } from "#services/integrations/resolveCredentials";
-import { dbFailure } from "#services/integrations/utils";
+import { dbFailure, INTEGRATION_PROVIDERS, tokenExpiryOf } from "#services/integrations/utils";
 import { RedisClientService } from "#services/redis";
 import { backendUrl } from "#utils/appUrl";
 import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
+
+const ENSURE_FRESH_CONCURRENCY = 2;
 
 export const redirectUriFor = (provider: IntegrationProvider) =>
   new URL(`/integrations/${provider.toLowerCase()}/callback`, backendUrl).toString();
@@ -41,6 +45,23 @@ export const IntegrationsLive = Layer.effect(
       Layer.succeed(RedisClientService, redis),
       Layer.succeed(Composio, composio),
     );
+
+    const ensureFresh = Effect.fn("Integrations.Live.ensureFresh")(function* <
+      P extends IntegrationProvider,
+    >({ memberId, provider, horizon }: EnsureFreshCredentialsOptions<P>) {
+      const adapter = yield* resolveAdapter<P>(provider);
+
+      const resolved = yield* resolveCredentials({ memberId, provider, adapter, horizon }).pipe(
+        Effect.provide(services),
+      );
+
+      return Option.map(resolved, ({ connectionId, refreshed, specifics }) => ({
+        connectionId,
+        provider,
+        refreshed,
+        tokenExpiresAt: tokenExpiryOf<P>(specifics),
+      }));
+    });
 
     return {
       begin: Effect.fn("Integrations.Live.begin")(function* <P extends IntegrationProvider>({
@@ -91,6 +112,24 @@ export const IntegrationsLive = Layer.effect(
           connectionId,
           provider,
         }));
+      }),
+
+      ensureFresh,
+
+      ensureFreshForMember: Effect.fn("Integrations.Live.ensureFreshForMember")(function* ({
+        memberId,
+        providers,
+        horizon,
+      }: EnsureFreshForMemberOptions) {
+        return yield* Effect.forEach(
+          providers ?? INTEGRATION_PROVIDERS,
+          (provider) =>
+            ensureFresh({ memberId, provider, horizon }).pipe(
+              Effect.either,
+              Effect.map((outcome) => ({ provider, outcome })),
+            ),
+          { concurrency: ENSURE_FRESH_CONCURRENCY },
+        );
       }),
 
       listForMember: Effect.fn("Integrations.Live.listForMember")(function* (memberId: string) {

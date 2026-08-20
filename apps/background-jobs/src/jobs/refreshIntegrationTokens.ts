@@ -4,7 +4,7 @@ import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 
-const REFRESH_HORIZON = Duration.hours(2);
+const SWEEP_HORIZON = Duration.hours(2);
 const REFRESH_CONCURRENCY = 8;
 
 export const RefreshIntegrationTokens = createJob({
@@ -19,7 +19,10 @@ export const RefreshIntegrationTokens = createJob({
     const due = yield* db.integrationConnection.findMany({
       where: {
         refreshFailedAt: null,
-        tokenExpiresAt: { lte: new Date(now + Duration.toMillis(REFRESH_HORIZON)) },
+        OR: [
+          { tokenExpiresAt: null },
+          { tokenExpiresAt: { lte: new Date(now + Duration.toMillis(SWEEP_HORIZON)) } },
+        ],
       },
       select: { memberId: true, provider: true },
     });
@@ -29,9 +32,9 @@ export const RefreshIntegrationTokens = createJob({
     yield* Effect.forEach(
       due,
       ({ memberId, provider }) =>
-        integrations.getCredentials({ memberId, provider }).pipe(
+        integrations.ensureFresh({ memberId, provider, horizon: SWEEP_HORIZON }).pipe(
           logAndIgnoreFailure({
-            label: "RefreshIntegrationTokensJob.getCredentials",
+            label: "RefreshIntegrationTokensJob.ensureFresh",
             context: { provider },
           }),
         ),

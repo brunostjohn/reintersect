@@ -1,6 +1,6 @@
 import type { HttpClient } from "@effect/platform";
 import type { IntegrationProvider } from "@reintersect/database";
-import type { Effect } from "effect";
+import type { Duration, Effect } from "effect";
 import type { IntegrationAdapterError } from "#errors/index";
 import type { AuthorizationGrant } from "#schema/authorizationGrant";
 import type { PKCE } from "#schema/pkce";
@@ -39,9 +39,11 @@ export interface IntegrationAdapter<P extends IntegrationProvider> {
   ) => AdapterEffect<IntegrationSpecificsWithoutDBKeys<P>>;
   readonly needsRefresh: (
     specifics: IntegrationSpecificsWithoutDBKeys<P>,
+    horizon?: Duration.Duration,
   ) => Effect.Effect<boolean>;
   readonly refreshTokenIfExpired: (
     specifics: IntegrationSpecificsWithoutDBKeys<P>,
+    horizon?: Duration.Duration,
   ) => AdapterEffect<RefreshOutcome<P>>;
   readonly readAccountIdentity: (
     specifics: IntegrationSpecificsWithoutDBKeys<P>,

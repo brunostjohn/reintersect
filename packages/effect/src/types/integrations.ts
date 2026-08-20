@@ -3,6 +3,10 @@ import type {
   IntegrationProvider,
   LinearIntegrationAuth,
 } from "@reintersect/database";
+import type { Duration, Either, Option } from "effect";
+import type { IntegrationAdapterError, IntegrationProviderError, RedisError } from "#errors/index";
+
+export type IntegrationsError = IntegrationAdapterError | IntegrationProviderError | RedisError;
 
 export type AllIntegrationAuthTypes = {
   [IntegrationProvider.Github]: {
@@ -83,4 +87,31 @@ export interface GetIntegrationCredentialsOptions<P extends IntegrationProvider>
 export interface DisconnectIntegrationOptions<P extends IntegrationProvider> {
   readonly memberId: string;
   readonly provider: P;
+}
+
+export interface EnsureFreshCredentialsOptions<P extends IntegrationProvider> {
+  readonly memberId: string;
+  readonly provider: P;
+  readonly horizon?: Duration.Duration;
+}
+
+export interface IntegrationFreshness<P extends IntegrationProvider> {
+  readonly connectionId: string;
+  readonly provider: P;
+  readonly refreshed: boolean;
+  readonly tokenExpiresAt: Date | null;
+}
+
+export interface EnsureFreshForMemberOptions {
+  readonly memberId: string;
+  readonly providers?: ReadonlyArray<IntegrationProvider>;
+  readonly horizon?: Duration.Duration;
+}
+
+export interface IntegrationFreshnessOutcome {
+  readonly provider: IntegrationProvider;
+  readonly outcome: Either.Either<
+    Option.Option<IntegrationFreshness<IntegrationProvider>>,
+    IntegrationsError
+  >;
 }

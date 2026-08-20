@@ -1,6 +1,6 @@
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Option } from "effect";
+import { ConfigProvider, Duration, Effect, Option } from "effect";
 import { afterEach, vi } from "vitest";
 import { GithubAdapter } from "#services/integrations/adapters/github/index";
 import { LinearAdapter } from "#services/integrations/adapters/linear/index";
@@ -261,6 +261,75 @@ describe("integration adapters", () => {
 
         expect(outcome.refreshed).toBe(false);
         expect(fetchSpy).not.toHaveBeenCalled();
+      }),
+    ),
+  );
+
+  it.effect("renews a token that is fresh today but expires inside a caller's horizon", () =>
+    withEnv(
+      Effect.gen(function* () {
+        const fetchSpy = jsonOnce({ access_token: "ghu_new", refresh_token: "ghr_new" });
+        const now = yield* Effect.clock.pipe(Effect.andThen((clock) => clock.currentTimeMillis));
+
+        const outcome = yield* GithubAdapter.refreshTokenIfExpired(
+          { ...GITHUB_SPECIFICS, expiresAt: new Date(now + 6 * 60 * 60 * 1000) },
+          Duration.hours(8),
+        );
+
+        expect(outcome.refreshed).toBe(true);
+        expect(outcome.specifics.accessToken).toBe("ghu_new");
+        expect(fetchSpy).toHaveBeenCalledOnce();
+      }),
+    ),
+  );
+
+  it.effect("lets a narrow horizon widen nothing, keeping the adapter's own safety margin", () =>
+    withEnv(
+      Effect.gen(function* () {
+        const fetchSpy = jsonOnce({ access_token: "ghu_new", refresh_token: "ghr_new" });
+        const now = yield* Effect.clock.pipe(Effect.andThen((clock) => clock.currentTimeMillis));
+
+        const outcome = yield* GithubAdapter.refreshTokenIfExpired(
+          { ...GITHUB_SPECIFICS, expiresAt: new Date(now + 6 * 60 * 60 * 1000) },
+          Duration.minutes(1),
+        );
+
+        expect(outcome.refreshed).toBe(false);
+        expect(outcome.specifics.accessToken).toBe("ghu_old");
+        expect(fetchSpy).not.toHaveBeenCalled();
+      }),
+    ),
+  );
+
+  it.effect("still refuses to refresh without a refresh token however wide the horizon", () =>
+    withEnv(
+      Effect.gen(function* () {
+        const fetchSpy = jsonOnce({ access_token: "ghu_new" });
+
+        const outcome = yield* GithubAdapter.refreshTokenIfExpired(
+          { ...GITHUB_SPECIFICS, refreshToken: "", expiresAt: null },
+          Duration.days(30),
+        );
+
+        expect(outcome.refreshed).toBe(false);
+        expect(fetchSpy).not.toHaveBeenCalled();
+      }),
+    ),
+  );
+
+  it.effect("renews a Linear token that would expire before the next sweep", () =>
+    withEnv(
+      Effect.gen(function* () {
+        jsonOnce({ access_token: "lin_new", expires_in: 86_399, scope: ["read"] });
+        const now = yield* Effect.clock.pipe(Effect.andThen((clock) => clock.currentTimeMillis));
+
+        const outcome = yield* LinearAdapter.refreshTokenIfExpired(
+          { ...LINEAR_SPECIFICS, expiresAt: new Date(now + 90 * 60 * 1000) },
+          Duration.hours(2),
+        );
+
+        expect(outcome.refreshed).toBe(true);
+        expect(outcome.specifics.accessToken).toBe("lin_new");
       }),
     ),
   );

@@ -5,6 +5,7 @@ import {
   IntegrationMissingCodeCause,
   IntegrationProviderError,
   IntegrationProviderRejectedGrantCause,
+  IntegrationRefreshRejectedCause,
   IntegrationSetupStateNotFoundCause,
   IntegrationStateMismatchCause,
   RedisError,
@@ -12,7 +13,12 @@ import {
 } from "@reintersect/effect/errors";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { callbackReasonFor, providerFromSlug, toolkitSlugForProvider } from "./integrations.utils";
+import {
+  callbackReasonFor,
+  describeIntegrationFailure,
+  providerFromSlug,
+  toolkitSlugForProvider,
+} from "./integrations.utils";
 
 const adapterFailure = (cause: typeof IntegrationAdapterError.Type.cause) =>
   new IntegrationAdapterError({ cause });
@@ -57,6 +63,19 @@ describe("callbackReasonFor", () => {
     expect(
       callbackReasonFor(new RedisError({ cause: new RedisGetCause({ message: "get failed" }) })),
     ).toBe("integration-unavailable");
+  });
+});
+
+describe("describeIntegrationFailure", () => {
+  it("asks the member to reconnect when a stored refresh token stops being accepted", () => {
+    const failure = describeIntegrationFailure({
+      provider: "Github",
+      operation: "getCredentials",
+      error: adapterFailure(new IntegrationRefreshRejectedCause(noOriginal)),
+    });
+
+    expect(failure.cause._tag).toBe("IntegrationReauthenticationRequiredCause");
+    expect(failure.message).toBe("This connection needs to be reconnected");
   });
 });
 

@@ -2,11 +2,8 @@ import type { IntegrationProvider } from "@reintersect/database";
 import type { AuthorizationGrant } from "#schema/authorizationGrant";
 import type { IntegrationAdapter } from "#services/integrations/adapters/index";
 import { Effect } from "effect";
-import { linkComposioAccount } from "#services/integrations/composioSync";
-import {
-  persistCredentials,
-  recordComposioAccount,
-} from "#services/integrations/persistCredentials";
+import { linkComposioAccountForConnection } from "#services/integrations/composioSync";
+import { persistCredentials } from "#services/integrations/persistCredentials";
 import { clearSetupSession, readSetupSession } from "#services/integrations/setupSession";
 import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
@@ -38,12 +35,12 @@ export const completeFlow = Effect.fn("integrations.completeFlow")(function* <
     logAndIgnoreFailure({ label: "integrations.completeFlow.clearSetupSession" }),
   );
 
-  yield* linkComposioAccount({ memberId, provider, accessToken: specifics.accessToken }).pipe(
-    Effect.andThen((composioConnectedAccountId) =>
-      recordComposioAccount({ connectionId: connection.id, composioConnectedAccountId }),
-    ),
-    logAndIgnoreFailure({ label: "integrations.completeFlow.linkComposioAccount" }),
-  );
+  yield* linkComposioAccountForConnection({
+    memberId,
+    provider,
+    connectionId: connection.id,
+    accessToken: specifics.accessToken,
+  }).pipe(logAndIgnoreFailure({ label: "integrations.completeFlow.linkComposioAccount" }));
 
   return {
     connectionId: connection.id,

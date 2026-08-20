@@ -68,11 +68,14 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 `RefreshIntegrationTokens` is the only cron that runs sub-daily, so `cronsList.ts` carries an
 `everyHours` builder next to `dailyAt` and splits `hourlyCrons` from `nightlyCrons`. It exists because
 the providers we own issue short-lived tokens — eight hours for GitHub, twenty-four for Linear — and
-Composio holds a bearer token it will never refresh itself. The job selects connections inside a
-two-hour horizon whose `refreshFailedAt` is null and calls the same `Integrations.getCredentials` an
-interactive read uses, so refresh, persistence, and the push back to Composio stay in one place.
-Failures are logged and ignored per connection: one dead token must not stall the batch, and
-`refreshFailedAt` already records it for the dashboard to surface.
+Composio holds a bearer token it will never refresh itself. The job sweeps connections whose
+`refreshFailedAt` is null and whose `tokenExpiresAt` is unknown or inside a two-hour horizon, then
+calls `Integrations.ensureFresh` with that same horizon: the sweep horizon widens the adapters'
+shorter refresh margins so nothing expires between hourly ticks, the refresh rides the same locked
+path an interactive read uses, and the job only ever sees a freshness report, never a token.
+Failures are logged and ignored per connection: one dead token must not stall the batch, and only a
+provider rejecting the refresh token stamps `refreshFailedAt` for the dashboard to surface —
+transient failures leave the row eligible for the next tick.
 
 `WatchConnection` backs the agent's `createConnection` consent card. The browser normally answers
 that tool call within seconds, so the worker only covers a user who starts an OAuth flow and closes

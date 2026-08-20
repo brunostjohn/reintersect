@@ -5,7 +5,7 @@ import type {
 } from "#services/integrations/adapters/adapterInterface";
 import type { IntegrationSpecificsWithoutDBKeys } from "#types/integrations";
 import { HttpClient, HttpClientRequest, HttpClientResponse, UrlParams } from "@effect/platform";
-import { Array, Clock, Effect, Option, pipe } from "effect";
+import { Array, Clock, type Duration, Effect, Option, pipe } from "effect";
 import { IntegrationAdapterError, IntegrationFailedToBuildAuthorizeUrlCause } from "#errors/index";
 import {
   isOAuthErrorResponse,
@@ -18,13 +18,14 @@ import {
   LINEAR_CLIENT_SECRET_KEY,
   LINEAR_COMPOSIO_TOOLKIT_SLUG,
   LINEAR_GRAPHQL_URL,
-  LINEAR_REFRESH_MARGIN_MS,
+  LINEAR_REFRESH_MARGIN,
   LINEAR_SCOPES,
   LINEAR_TOKEN_URL,
   LINEAR_VIEWER_QUERY,
 } from "#services/integrations/adapters/linear/constants";
 import {
   expiryFromSeconds,
+  isRefreshDue,
   readOAuthClient,
   rejectedGrant,
   validateGrant,
@@ -64,18 +65,13 @@ const requestToken = Effect.fn("LinearAdapter.requestToken")(function* (
   return response;
 });
 
-const needsRefresh = Effect.fn("LinearAdapter.needsRefresh")(function* (
-  specifics: LinearSpecifics,
-) {
-  if (specifics.refreshToken.length === 0) return false;
-
-  const now = yield* Clock.currentTimeMillis;
-
-  return (
-    specifics.expiresAt === null ||
-    new Date(specifics.expiresAt).getTime() <= now + LINEAR_REFRESH_MARGIN_MS
-  );
-});
+const needsRefresh = (specifics: LinearSpecifics, horizon?: Duration.Duration) =>
+  isRefreshDue({
+    expiresAt: specifics.expiresAt,
+    refreshToken: specifics.refreshToken,
+    margin: LINEAR_REFRESH_MARGIN,
+    horizon,
+  });
 
 export const LinearAdapter = {
   composioToolkitSlug: LINEAR_COMPOSIO_TOOLKIT_SLUG,
@@ -142,8 +138,9 @@ export const LinearAdapter = {
 
   refreshTokenIfExpired: Effect.fn("LinearAdapter.refreshTokenIfExpired")(function* (
     specifics: LinearSpecifics,
+    horizon?: Duration.Duration,
   ) {
-    const shouldRefresh = yield* needsRefresh(specifics);
+    const shouldRefresh = yield* needsRefresh(specifics, horizon);
 
     if (!shouldRefresh) return { refreshed: false, specifics };
 

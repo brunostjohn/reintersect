@@ -454,7 +454,10 @@ OAuth apps, run the dance, store the tokens, and hand Composio a copy.
 
 An adapter per provider carries the whole provider-specific surface — `buildAuthorizeUrl`,
 `completeCallback`, `needsRefresh`, `refreshTokenIfExpired`, `readAccountIdentity`, and the Composio
-toolkit slug. Adding a provider is one adapter, one satellite table, and one `getAdapter` arm.
+toolkit slug. `needsRefresh` and `refreshTokenIfExpired` accept an optional caller horizon that
+`isRefreshDue` combines with the adapter margin via `Duration.max` — a caller like the hourly sweep
+can widen the refresh window but never narrow the adapter's safety margin. Adding a provider is one
+adapter, one satellite table, and one `getAdapter` arm.
 
 Six constraints are not obvious from the code:
 
@@ -471,7 +474,9 @@ Six constraints are not obvious from the code:
   unlocked refresh-on-read in `userModelCredentials/live.ts`.
 - **`refreshFailedAt` is the only reliable "reconnect me" signal.** Access tokens expire in hours by
   design — eight for GitHub, twenty-four for Linear — so expiry alone says nothing about whether the
-  connection still works. Composio cannot know a refresh failed, because it holds a bearer token it
+  connection still works. Only a provider rejecting the refresh token stamps it (surfaced as
+  `IntegrationRefreshRejectedCause`); transient refresh failures pass through unstamped so the
+  hourly sweep keeps retrying them. Composio cannot know a refresh failed, because it holds a bearer token it
   never refreshes, which is why the dashboard reads this column through Zero instead of trusting the
   Composio-side status.
 - **Composio gets a `BEARER_TOKEN` connected account, never OAuth2.** Bearer is the only scheme the
@@ -479,7 +484,10 @@ Six constraints are not obvious from the code:
   Composio refresh on its own schedule and race us for the single-use refresh token. Rotations go out
   through `connectedAccounts.patch` on the raw client, since the typed `update` at `@composio/core`
   0.13.1 only toggles `enabled`. A Composio sync failure is logged and ignored — our token is still
-  valid, so it must not fail the caller. It is not, however, invisible: agent tools come from the
+  valid, so it must not fail the caller. At connect time the pairing is compensated instead: when
+  the freshly initiated connected account cannot be recorded on the connection row,
+  `linkComposioAccountForConnection` unlinks it again so no orphaned account keeps a copy of the
+  token. It is not, however, invisible: agent tools come from the
   Composio session, so an owned connection with a null `composioConnectedAccountId` has no tools.
   The dashboard row says so rather than presenting it as fully connected.
 - **The GitHub App installation is verified, never taken from the redirect.** GitHub documents that

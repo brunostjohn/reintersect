@@ -5,7 +5,7 @@ import type {
 } from "#services/integrations/adapters/adapterInterface";
 import type { IntegrationSpecificsWithoutDBKeys } from "#types/integrations";
 import { HttpClient, HttpClientRequest, HttpClientResponse, UrlParams } from "@effect/platform";
-import { Clock, Effect, Option } from "effect";
+import { Clock, type Duration, Effect, Option } from "effect";
 import { IntegrationAdapterError, IntegrationFailedToBuildAuthorizeUrlCause } from "#errors/index";
 import {
   GithubTokenResponseSchema,
@@ -18,11 +18,12 @@ import {
   GITHUB_CLIENT_ID_KEY,
   GITHUB_CLIENT_SECRET_KEY,
   GITHUB_COMPOSIO_TOOLKIT_SLUG,
-  GITHUB_REFRESH_MARGIN_MS,
+  GITHUB_REFRESH_MARGIN,
   GITHUB_TOKEN_URL,
 } from "#services/integrations/adapters/github/constants";
 import {
   expiryFromSeconds,
+  isRefreshDue,
   readOAuthClient,
   rejectedGrant,
   validateGrant,
@@ -55,18 +56,13 @@ const requestToken = Effect.fn("GithubAdapter.requestToken")(function* (
   return response;
 });
 
-const needsRefresh = Effect.fn("GithubAdapter.needsRefresh")(function* (
-  specifics: GithubSpecifics,
-) {
-  if (specifics.refreshToken.length === 0) return false;
-
-  const now = yield* Clock.currentTimeMillis;
-
-  return (
-    specifics.expiresAt === null ||
-    new Date(specifics.expiresAt).getTime() <= now + GITHUB_REFRESH_MARGIN_MS
-  );
-});
+const needsRefresh = (specifics: GithubSpecifics, horizon?: Duration.Duration) =>
+  isRefreshDue({
+    expiresAt: specifics.expiresAt,
+    refreshToken: specifics.refreshToken,
+    margin: GITHUB_REFRESH_MARGIN,
+    horizon,
+  });
 
 export const GithubAdapter = {
   composioToolkitSlug: GITHUB_COMPOSIO_TOOLKIT_SLUG,
@@ -133,8 +129,9 @@ export const GithubAdapter = {
 
   refreshTokenIfExpired: Effect.fn("GithubAdapter.refreshTokenIfExpired")(function* (
     specifics: GithubSpecifics,
+    horizon?: Duration.Duration,
   ) {
-    const shouldRefresh = yield* needsRefresh(specifics);
+    const shouldRefresh = yield* needsRefresh(specifics, horizon);
 
     if (!shouldRefresh) return { refreshed: false, specifics };
 

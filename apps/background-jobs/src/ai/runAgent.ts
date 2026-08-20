@@ -16,12 +16,13 @@ import {
 import {
   Composio,
   CurrentUser,
+  Integrations,
   RedisClientService,
   ResumableStreams,
   UserModelCredentials,
 } from "@reintersect/effect/services";
 import { isLoopFinished } from "ai";
-import { Deferred, Effect, Match, Runtime, Scope, Stream } from "effect";
+import { Deferred, Effect, Either, Match, Runtime, Scope, Stream } from "effect";
 import { AgentComposioSession } from "#ai/agentSession";
 import { clientToolsSink } from "#ai/clientTools/sink";
 import { createFixtureAdapter } from "#ai/fixtureModel";
@@ -71,6 +72,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
 }: CreateAgentOptions) {
   const rs = yield* ResumableStreams;
   const composio = yield* Composio;
+  const integrations = yield* Integrations;
   const redis = yield* RedisClientService;
   const runtime = yield* Effect.runtime<LayersProvidedByMainLive>();
 
@@ -99,6 +101,21 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
           Effect.flatten,
         ),
     },
+  );
+
+  const freshness = yield* integrations.ensureFreshForMember({ memberId });
+
+  yield* Effect.forEach(
+    freshness,
+    ({ provider, outcome }) =>
+      Either.isLeft(outcome)
+        ? Effect.logWarning("Could not refresh an integration before the agent run", {
+            provider,
+            errorTag: outcome.left._tag,
+            causeTag: outcome.left.cause._tag,
+          })
+        : Effect.void,
+    { discard: true },
   );
 
   const session = yield* composio.create(memberId, { manageConnections: false });

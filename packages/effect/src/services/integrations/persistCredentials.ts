@@ -6,7 +6,7 @@ import type {
 import { PrismaService } from "@reintersect/database";
 import { Clock, Effect } from "effect";
 import { specificsCreate, specificsUpsert } from "#services/integrations/specificsWrite";
-import { dbFailure } from "#services/integrations/utils";
+import { dbFailure, tokenExpiryOf } from "#services/integrations/utils";
 
 export const connectionHealthOf = <P extends IntegrationProvider>(
   specifics: IntegrationSpecificsWithoutDBKeys<P>,
@@ -14,8 +14,7 @@ export const connectionHealthOf = <P extends IntegrationProvider>(
 ) => ({
   accountLabel: identity.accountLabel,
   accountExternalId: identity.accountExternalId,
-  tokenExpiresAt:
-    "expiresAt" in specifics && specifics.expiresAt instanceof Date ? specifics.expiresAt : null,
+  tokenExpiresAt: tokenExpiryOf<P>(specifics),
 });
 
 export interface RecordRefreshFailureOptions {
@@ -70,14 +69,11 @@ export const updateSpecifics = Effect.fn("integrations.updateSpecifics")(functio
 >({ connectionId, provider, specifics }: UpdateSpecificsOptions<P>) {
   const db = yield* PrismaService;
 
-  const tokenExpiresAt =
-    "expiresAt" in specifics && specifics.expiresAt instanceof Date ? specifics.expiresAt : null;
-
   yield* db.integrationConnection
     .update({
       where: { id: connectionId },
       data: {
-        tokenExpiresAt,
+        tokenExpiresAt: tokenExpiryOf<P>(specifics),
         refreshFailedAt: null,
         ...specificsUpsert(provider, specifics),
       },

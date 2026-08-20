@@ -3,7 +3,7 @@ import type { RequestError, ResponseError } from "@effect/platform/HttpClientErr
 import type { ConfigError } from "effect/ConfigError";
 import type { ParseError } from "effect/ParseResult";
 import type { AuthorizationGrant } from "#schema/authorizationGrant";
-import { Config, Effect, Option, Redacted } from "effect";
+import { Clock, Config, Duration, Effect, Option, Redacted } from "effect";
 import {
   IntegrationAdapterError,
   IntegrationAdapterMisconfiguredCause,
@@ -110,3 +110,24 @@ export const validateGrant = Effect.fn("integrations.adapters.validateGrant")(fu
 
 export const expiryFromSeconds = (seconds: number | undefined, now: number) =>
   seconds === undefined ? null : new Date(now + seconds * 1000);
+
+interface RefreshDueOptions {
+  readonly expiresAt: Date | null;
+  readonly refreshToken: string;
+  readonly margin: Duration.Duration;
+  readonly horizon: Duration.Duration | undefined;
+}
+
+export const isRefreshDue = Effect.fn("integrations.adapters.isRefreshDue")(function* ({
+  expiresAt,
+  refreshToken,
+  margin,
+  horizon,
+}: RefreshDueOptions) {
+  if (refreshToken.length === 0) return false;
+
+  const now = yield* Clock.currentTimeMillis;
+  const threshold = Duration.max(margin, horizon ?? Duration.zero);
+
+  return expiresAt === null || new Date(expiresAt).getTime() <= now + Duration.toMillis(threshold);
+});

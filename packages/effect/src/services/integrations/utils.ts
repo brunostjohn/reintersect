@@ -38,6 +38,12 @@ export const INTEGRATION_SPECIFICS_INCLUDE = {
   linearProviderSpecifics: { select: LINEAR_SPECIFICS_SELECT },
 } as const;
 
+export const INTEGRATION_PROVIDERS = Object.values(IntegrationProvider);
+
+export const tokenExpiryOf = <P extends IntegrationProvider>(
+  specifics: IntegrationSpecificsWithoutDBKeys<P>,
+) => ("expiresAt" in specifics && specifics.expiresAt instanceof Date ? specifics.expiresAt : null);
+
 export const providerToSpecificsKey = Match.type<IntegrationProvider>().pipe(
   Match.withReturnType<AnyIntegrationSpecificsKey>(),
   Match.when(Match.is(IntegrationProvider.Github), () => "githubProviderSpecifics"),

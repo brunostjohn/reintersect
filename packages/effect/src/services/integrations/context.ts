@@ -1,17 +1,21 @@
 import type { IntegrationProvider } from "@reintersect/database";
-import type { IntegrationAdapterError, IntegrationProviderError, RedisError } from "#errors/index";
 import type { GithubInstallStatus } from "#schema/integrations";
 import type {
   BeginIntegrationOptions,
   CompleteIntegrationOptions,
   DisconnectIntegrationOptions,
+  EnsureFreshCredentialsOptions,
+  EnsureFreshForMemberOptions,
   GetIntegrationCredentialsOptions,
   IntegrationConnectionSummary,
   IntegrationCredentials,
+  IntegrationFreshness,
+  IntegrationFreshnessOutcome,
+  IntegrationsError,
 } from "#types/integrations";
 import { Context, type Effect, type Option } from "effect";
 
-export type IntegrationsError = IntegrationAdapterError | IntegrationProviderError | RedisError;
+export type { IntegrationsError } from "#types/integrations";
 
 export interface BegunIntegration {
   readonly authorizeUrl: string;
@@ -45,6 +49,12 @@ export class Integrations extends Context.Tag("@reintersect/effect/services/Inte
     getCredentials: <P extends IntegrationProvider>(
       options: GetIntegrationCredentialsOptions<P>,
     ) => Effect.Effect<Option.Option<IntegrationCredentials<P>>, IntegrationsError>;
+    ensureFresh: <P extends IntegrationProvider>(
+      options: EnsureFreshCredentialsOptions<P>,
+    ) => Effect.Effect<Option.Option<IntegrationFreshness<P>>, IntegrationsError>;
+    ensureFreshForMember: (
+      options: EnsureFreshForMemberOptions,
+    ) => Effect.Effect<ReadonlyArray<IntegrationFreshnessOutcome>>;
     listForMember: (
       memberId: string,
     ) => Effect.Effect<
