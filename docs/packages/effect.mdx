@@ -91,6 +91,10 @@ Each index capability supports individual and batch document writes and deletes.
 
 `MeilisearchService.waitForTask` uses a one-minute default timeout for ordinary incremental writes and accepts a caller-owned timeout for larger bounded workflows.
 
+`MeilisearchService.federatedSearch` wraps the abortable multi-index search transport and maps SDK
+failures into `MeilisearchError`. Callers still own tenancy and authorization; the worker's
+`ReintersectSearch` service is the access-scoped boundary for in-product agent search.
+
 Services should expose Effect-returning methods and be provided through layers in apps.
 
 Use `Effect.gen` values for operations without arguments and named `Effect.fn` values for

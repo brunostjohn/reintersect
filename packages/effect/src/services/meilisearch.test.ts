@@ -45,6 +45,32 @@ const documentsResponse = (documentIds: ReadonlyArray<string>, offset: number, t
     },
   );
 
+const searchResponse = () =>
+  new Response(
+    JSON.stringify({
+      hits: [
+        {
+          id: "post-1",
+          _formatted: { contentWithoutMarkdown: "Matched launch excerpt" },
+          _federation: {
+            indexUid: "posts",
+            queriesPosition: 0,
+            weightedRankingScore: 0.91,
+          },
+        },
+      ],
+      estimatedTotalHits: 1,
+      limit: 20,
+      offset: 0,
+      processingTimeMs: 1,
+      query: "launch",
+    }),
+    {
+      headers: { "content-type": "application/json" },
+      status: 200,
+    },
+  );
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -177,6 +203,81 @@ describe("MeilisearchService.listDocumentIdsPage", () => {
             cause: {
               _tag: "MeilisearchListDocumentIdsCause",
               message: "Failed to list document IDs from index posts",
+              originalError: { _tag: "Some" },
+            },
+          },
+        },
+      });
+    }).pipe(
+      Effect.provide(MeilisearchService.Default),
+      Effect.withConfigProvider(TestConfigProvider),
+    );
+  });
+});
+
+describe("MeilisearchService.federatedSearch", () => {
+  it.effect("runs one federated multi-index search", () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(searchResponse());
+    vi.stubGlobal("fetch", fetch);
+
+    return Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchService;
+
+      const response = yield* meilisearch.federatedSearch<{ id: string }>({
+        federation: { limit: 20, offset: 0 },
+        queries: [{ indexUid: "posts", q: "launch" }],
+      });
+
+      expect(response.hits).toMatchObject([
+        {
+          id: "post-1",
+          _formatted: { contentWithoutMarkdown: "Matched launch excerpt" },
+          _federation: {
+            indexUid: "posts",
+            queriesPosition: 0,
+            weightedRankingScore: 0.91,
+          },
+        },
+      ]);
+      expect(fetch).toHaveBeenCalledOnce();
+
+      const [request] = fetch.mock.calls;
+      expect(new URL(String(request?.[0])).pathname).toBe("/multi-search");
+      expect(JSON.parse(String(request?.[1]?.body))).toEqual({
+        federation: { limit: 20, offset: 0 },
+        queries: [{ indexUid: "posts", q: "launch" }],
+      });
+    }).pipe(
+      Effect.provide(MeilisearchService.Default),
+      Effect.withConfigProvider(TestConfigProvider),
+    );
+  });
+
+  it.effect("returns a typed search error", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof globalThis.fetch>().mockRejectedValue(new Error("offline")),
+    );
+
+    return Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchService;
+
+      const exit = yield* meilisearch
+        .federatedSearch({
+          federation: { limit: 20 },
+          queries: [{ indexUid: "posts", q: "launch" }],
+        })
+        .pipe(Effect.exit);
+
+      expect(exit).toMatchObject({
+        _tag: "Failure",
+        cause: {
+          _tag: "Fail",
+          error: {
+            _tag: "MeilisearchError",
+            cause: {
+              _tag: "MeilisearchSearchCause",
+              message: "Failed to search Meilisearch indexes",
               originalError: { _tag: "Some" },
             },
           },

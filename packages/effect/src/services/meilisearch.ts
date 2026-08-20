@@ -1,3 +1,4 @@
+import type { FederatedMultiSearchParams, RecordAny } from "meilisearch";
 import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
@@ -10,6 +11,7 @@ import { type KeysQuery, Meilisearch, type Task } from "meilisearch";
 import {
   MeilisearchError,
   MeilisearchGetKeysCause,
+  MeilisearchSearchCause,
   MeilisearchWaitForTaskCause,
 } from "#errors/index";
 import { createMeilisearchIndexEffects } from "./meilisearchIndex";
@@ -27,6 +29,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
     effect: Effect.gen(function* () {
       const meilisearchUrl = yield* Config.string("MEILISEARCH_URL");
       const appStage = yield* Config.string("APP_STAGE");
+
       const meilisearchMasterKey =
         appStage === "local-dev"
           ? "masterKey"
@@ -64,6 +67,18 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         "decisions",
       );
       return {
+        federatedSearch: <Document extends RecordAny>(params: FederatedMultiSearchParams) =>
+          Effect.tryPromise({
+            try: (signal) =>
+              meilisearch.multiSearch<FederatedMultiSearchParams, Document>(params, { signal }),
+            catch: (error) =>
+              new MeilisearchError({
+                cause: new MeilisearchSearchCause({
+                  originalError: Option.some(error),
+                  message: "Failed to search Meilisearch indexes",
+                }),
+              }),
+          }).pipe(Effect.withSpan("meilisearch.federatedSearch")),
         getKeys: Effect.fn("meilisearch.getKeys")(function* (params: KeysQuery) {
           return yield* Effect.tryPromise({
             try: async () => await meilisearch.getKeys(params),

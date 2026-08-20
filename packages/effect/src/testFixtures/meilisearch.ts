@@ -1,4 +1,11 @@
-import type { Key, KeysQuery, KeysResults } from "meilisearch";
+import type {
+  FederatedMultiSearchParams,
+  Hit,
+  Key,
+  KeysQuery,
+  KeysResults,
+  RecordAny,
+} from "meilisearch";
 import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
@@ -138,6 +145,15 @@ const MeilisearchTestService = Layer.effect(
     const meili = state.fixture;
     return {
       _tag: "@reintersect/backend/meilisearch/MeilisearchService" as const,
+      federatedSearch: <Document extends RecordAny>(_params: FederatedMultiSearchParams) =>
+        Effect.succeed({
+          hits: [] as Hit<Document>[],
+          estimatedTotalHits: 0,
+          limit: 0,
+          offset: 0,
+          processingTimeMs: 0,
+          query: "",
+        }),
       getKeys: Effect.fn("meilisearch.getKeys.test")(function* (_params: KeysQuery) {
         return yield* Effect.succeed({
           results: [] as Key[],
