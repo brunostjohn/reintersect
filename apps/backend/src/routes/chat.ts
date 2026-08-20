@@ -13,7 +13,6 @@ import {
 import { GENERATION_REQUEST_STALE_MS } from "@reintersect/zero/mutations";
 import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Clock, Duration, Effect, Layer, Option, Schedule, Schema } from "effect";
-import { ensureAgentsEnabled } from "#agentsFeature";
 import { Api } from "#api";
 import { CurrentPaid } from "#client";
 import { PaidMiddlewareLive } from "#middleware/index";
@@ -57,13 +56,11 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           clientToolResult,
         },
       }) {
-        const { user, member, org } = yield* CurrentPaid;
+        const { user, member } = yield* CurrentPaid;
         const rs = yield* ResumableStreams;
         const { scheduleJob } = yield* BackgroundJobs;
         const redis = yield* RedisClientService;
         const db = yield* PrismaService;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
 
         const resumable = rs.forAI<AgentUIMessage>();
 
@@ -198,8 +195,6 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
         const { member, org, user } = yield* CurrentPaid;
         const rs = yield* ResumableStreams;
 
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
-
         const resumable = rs.forAI<AgentUIMessage>();
 
         const readStreamState = Effect.gen(function* () {
@@ -280,8 +275,6 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
         const redis = yield* RedisClientService;
         const db = yield* PrismaService;
         const { member, org, user } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
 
         const chat = yield* db.memberAgentConversation
           .findUniqueOrThrow({

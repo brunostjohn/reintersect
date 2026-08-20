@@ -3,7 +3,6 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { Composio, Integrations, RedisClientService } from "@reintersect/effect/services";
 import { Array, Effect, Option, Schema } from "effect";
-import { ensureAgentsEnabled } from "#agentsFeature";
 import { ConnectionError, ConnectionNotConnectableCause, UnauthorizedError } from "#errors/index";
 import { CurrentPaid } from "#middleware/paid/definition";
 import { ConnectionsRPC } from "#rpc";
@@ -45,9 +44,7 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
 
     return {
       ListConnections: Effect.fn("connections.listConnections")(function* () {
-        const { member, user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { member } = yield* CurrentPaid;
 
         const accounts = yield* listMemberConnections(member.id);
 
@@ -77,27 +74,17 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
         cursor,
         limit,
       }) {
-        const { user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
-
         return yield* listToolkitPage({ search, cursor, limit });
       }),
 
       GetToolkit: Effect.fn("connections.getToolkit")(function* ({ slug }) {
-        const { user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
-
         const { name } = yield* readToolkitDetails(slug);
 
         return { slug, name };
       }),
 
       BeginConnection: Effect.fn("connections.beginConnection")(function* ({ toolkitSlug }) {
-        const { member, user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { member } = yield* CurrentPaid;
 
         const owned = providerFromSlug(toolkitSlug);
 
@@ -147,9 +134,7 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
       }),
 
       PollConnection: Effect.fn("connections.pollConnection")(function* ({ connectedAccountId }) {
-        const { member, user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { member } = yield* CurrentPaid;
 
         const accounts = yield* listMemberConnections(member.id);
         const owned = accounts.find((account) => account.id === connectedAccountId);
@@ -170,9 +155,7 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
         connectedAccountId,
         toolkitSlug,
       }) {
-        const { member, user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { member } = yield* CurrentPaid;
 
         yield* db.memberAgentConversation
           .findUniqueOrThrow({ where: { id: chatId, memberId: member.id } })
@@ -223,9 +206,7 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
       }),
 
       StopConnectionWatch: Effect.fn("connections.stopConnectionWatch")(function* ({ watchId }) {
-        const { member, user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { member } = yield* CurrentPaid;
 
         if (!watchId.startsWith(connectionWatchPrefix(member.id))) {
           return yield* new UnauthorizedError({ message: "Watch not found" });
@@ -245,9 +226,7 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
       RemoveConnection: Effect.fn("connections.removeConnection")(function* ({
         connectedAccountId,
       }) {
-        const { member, user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { member } = yield* CurrentPaid;
 
         const ownedConnections = yield* integrations
           .listForMember(member.id)

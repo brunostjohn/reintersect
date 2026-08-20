@@ -3,7 +3,6 @@ import {
   GenericError,
   MeilisearchError,
   ModelOauthError,
-  NotFoundError,
   PosthogError,
   RedisError,
   ResendError,
@@ -312,14 +311,14 @@ export class ModelRPC extends RpcGroup.make(
     success: Schema.Struct({
       flow: SetupFlowSchema,
     }),
-    error: Schema.Union(ModelOauthError, NotFoundError),
+    error: ModelOauthError,
   }),
   Rpc.make("PollDeviceAuth", {
     payload: {
       provider: ModelProviderSchema,
     },
     success: DeviceAuthProgressSchema,
-    error: Schema.Union(ModelOauthError, NotFoundError),
+    error: ModelOauthError,
   }),
   Rpc.make("CompleteOauth", {
     payload: {
@@ -327,28 +326,28 @@ export class ModelRPC extends RpcGroup.make(
       grant: Schema.String,
     },
     success: CompletedOauthSchema,
-    error: Schema.Union(ModelOauthError, NotFoundError),
+    error: ModelOauthError,
   }),
   Rpc.make("GetToolMetas", {
     payload: {
       toolIds: Schema.Array(Schema.String),
     },
     success: Schema.Array(ToolMetaSchema),
-    error: Schema.Union(DbError, GenericError, NotFoundError, RedisError, ModelError),
+    error: Schema.Union(DbError, GenericError, RedisError, ModelError),
   }),
   Rpc.make("GetAvailableModels", {
     success: Schema.Struct({
       models: Schema.Array(ModelDetails),
       availableVendors: Schema.Record({ key: ModelProviderSchema, value: Schema.Boolean }),
     }),
-    error: Schema.Union(DbError, GenericError, NotFoundError, RedisError, ModelError),
+    error: Schema.Union(DbError, GenericError, RedisError, ModelError),
   }),
 ).middleware(PaidRpcMiddleware) {}
 
 export class ConnectionsRPC extends RpcGroup.make(
   Rpc.make("ListConnections", {
     success: Schema.Array(ConnectionSchema),
-    error: Schema.Union(ConnectionError, NotFoundError),
+    error: ConnectionError,
   }),
   Rpc.make("ListAvailableToolkits", {
     payload: {
@@ -360,7 +359,7 @@ export class ConnectionsRPC extends RpcGroup.make(
       items: Schema.Array(ToolkitSummarySchema),
       nextCursor: Schema.NullOr(Schema.String),
     }),
-    error: Schema.Union(ConnectionError, NotFoundError),
+    error: ConnectionError,
   }),
   Rpc.make("BeginConnection", {
     payload: {
@@ -372,7 +371,7 @@ export class ConnectionsRPC extends RpcGroup.make(
       status: ConnectionStatusSchema,
       ownedProvider: Schema.NullOr(IntegrationProviderSchema),
     }),
-    error: Schema.Union(ConnectionError, IntegrationError, NotFoundError),
+    error: Schema.Union(ConnectionError, IntegrationError),
   }),
   Rpc.make("PollConnection", {
     payload: {
@@ -381,14 +380,14 @@ export class ConnectionsRPC extends RpcGroup.make(
     success: Schema.Struct({
       status: ConnectionStatusSchema,
     }),
-    error: Schema.Union(ConnectionError, UnauthorizedError, NotFoundError),
+    error: Schema.Union(ConnectionError, UnauthorizedError),
   }),
   Rpc.make("GetToolkit", {
     payload: {
       slug: Schema.String,
     },
     success: ToolkitDetailsSchema,
-    error: Schema.Union(ConnectionError, NotFoundError),
+    error: ConnectionError,
   }),
   Rpc.make("WatchConnection", {
     payload: {
@@ -401,7 +400,7 @@ export class ConnectionsRPC extends RpcGroup.make(
     success: Schema.Struct({
       watchId: Schema.String,
     }),
-    error: Schema.Union(ConnectionError, UnauthorizedError, NotFoundError),
+    error: Schema.Union(ConnectionError, UnauthorizedError),
   }),
   Rpc.make("StopConnectionWatch", {
     payload: {
@@ -410,7 +409,7 @@ export class ConnectionsRPC extends RpcGroup.make(
     success: Schema.Struct({
       stopped: Schema.Literal(true),
     }),
-    error: Schema.Union(ConnectionError, UnauthorizedError, NotFoundError),
+    error: Schema.Union(ConnectionError, UnauthorizedError),
   }),
   Rpc.make("RemoveConnection", {
     payload: {
@@ -419,14 +418,14 @@ export class ConnectionsRPC extends RpcGroup.make(
     success: Schema.Struct({
       removed: Schema.Literal(true),
     }),
-    error: Schema.Union(ConnectionError, IntegrationError, UnauthorizedError, NotFoundError),
+    error: Schema.Union(ConnectionError, IntegrationError, UnauthorizedError),
   }),
 ).middleware(PaidRpcMiddleware) {}
 
 export class IntegrationsRPC extends RpcGroup.make(
   Rpc.make("ListIntegrations", {
     success: Schema.Array(IntegrationConnectionSchema),
-    error: Schema.Union(IntegrationError, NotFoundError),
+    error: IntegrationError,
   }),
   Rpc.make("BeginIntegration", {
     payload: {
@@ -436,14 +435,14 @@ export class IntegrationsRPC extends RpcGroup.make(
     success: Schema.Struct({
       authorizeUrl: Schema.String,
     }),
-    error: Schema.Union(IntegrationError, NotFoundError),
+    error: IntegrationError,
   }),
   Rpc.make("ReconcileGithubInstallation", {
     success: Schema.Struct({
       status: GithubInstallStatusSchema,
       installUrl: Schema.String,
     }),
-    error: Schema.Union(IntegrationError, NotFoundError),
+    error: IntegrationError,
   }),
 ).middleware(PaidRpcMiddleware) {}
 

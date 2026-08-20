@@ -1,6 +1,5 @@
 import type { AgentUIMessage } from "#exports/ai/index";
 import { PrismaService } from "@reintersect/database";
-import { NotAllowedError } from "@reintersect/effect/errors";
 import {
   Cuid2Schema,
   ModelProviderSchema,
@@ -8,7 +7,7 @@ import {
   UlidSchema,
   ValidUIMessage,
 } from "@reintersect/effect/schema";
-import { FeatureFlagsService, RedisClientService } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services";
 import { Cause, Clock, Duration, Effect, Exit, Fiber, Schema } from "effect";
 import { ClientToolResultSchema } from "#ai/clientTools/index";
 import {
@@ -154,16 +153,6 @@ export const RunGeneration = createJob({
         ),
       ),
     );
-
-    const agentsEnabled = yield* FeatureFlagsService.isEnabled({
-      flag: "agents",
-      distinctId: userData.userId,
-      orgId: userData.orgId,
-    });
-
-    if (!agentsEnabled) {
-      return yield* new NotAllowedError({ message: "Agents are not enabled for this member" });
-    }
 
     yield* deleteNotificationsByDeleteKey(NotificationKeys.agentConversation(chatId)).pipe(
       Effect.catchAllCause((cause) =>

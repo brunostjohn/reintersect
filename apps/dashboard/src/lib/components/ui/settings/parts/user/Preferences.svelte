@@ -6,12 +6,15 @@
   import { IsPhone } from "@reintersect/ui";
   import { userPrefersMode } from "mode-watcher";
   import PreferenceRow from "$lib/components/ui/settings/parts/user/PreferenceRow.svelte";
-  import { cmdOrCtrl, useAgentsFeature } from "$lib/hooks";
+  import { cmdOrCtrl, useFeatureFlag } from "$lib/hooks";
   import { useAgentNoun, useSendKeyPreferences } from "$lib/preferences";
 
   const sendKeys = useSendKeyPreferences();
   const agentNoun = useAgentNoun();
-  const agentsFeature = useAgentsFeature();
+  const agentsFlag = useFeatureFlag(
+    () => "agents",
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
   const isPhone = new IsPhone();
 
   const SEND_KEY_OPTIONS: readonly { value: SendKey; label: string }[] = [
@@ -75,7 +78,7 @@
           userPrefersMode.current = mode;
         }}
       />
-      {#if agentsFeature.enabled}
+      {#if agentsFlag.flagValue}
         <div class="border-t border-border/70"></div>
         <PreferenceRow
           label="Assistant terminology"

@@ -1,7 +1,6 @@
 import type { IntegrationConnection } from "#schema/index";
 import { Integrations } from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
-import { ensureAgentsEnabled } from "#agentsFeature";
 import { PaidRpcMiddlewareLive } from "#middleware/index";
 import { CurrentPaid } from "#middleware/paid/definition";
 import { IntegrationsRPC } from "#rpc";
@@ -13,9 +12,7 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
 
     return {
       ListIntegrations: Effect.fn("integrations.listIntegrations")(function* () {
-        const { member, user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { member } = yield* CurrentPaid;
 
         const connections = yield* integrations
           .listForMember(member.id)
@@ -40,9 +37,7 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
         provider,
         returnTo,
       }) {
-        const { member, user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { member } = yield* CurrentPaid;
 
         return yield* integrations
           .begin({ memberId: member.id, provider, returnTo: returnTo ?? null })
@@ -51,9 +46,7 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
 
       ReconcileGithubInstallation: Effect.fn("integrations.reconcileGithubInstallation")(
         function* () {
-          const { member, user, org } = yield* CurrentPaid;
-
-          yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+          const { member } = yield* CurrentPaid;
 
           return yield* integrations
             .reconcileGithubInstallation({ memberId: member.id, requested: false })

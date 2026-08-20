@@ -82,8 +82,8 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 
 ## Services
 
-`src/services/index.ts` exports services for Analytics, Drizzle, Expo, feature flags, logging,
-Meilisearch, PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, WaitTokens, and Web Push.
+`src/services/index.ts` exports services for Analytics, Drizzle, Expo, logging, Meilisearch,
+PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, WaitTokens, and Web Push.
 
 `src/types/meilisearch.ts` owns the five stored-document contracts, hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. Backend setup scripts consume the validated registry so foreign keys, index settings, and embedder templates have one source of truth.
 
@@ -222,30 +222,6 @@ waiting, and it reattaches when the retained stream expires, so a reused interru
 across signal generations. One-shot observation is ordering-sensitive: an `await` that attaches
 within the five-second retention of a completed send observes it, while one that attaches later
 waits for the next send — attach awaiters before sending whenever the signal must be observed.
-
-### Feature flags service
-
-`FeatureFlagsService` is the server-side answer to "may this caller use this feature?". Call
-`isEnabled({ flag, distinctId, orgId })`; flag names and value types come from
-`src/types/featureFlags.ts`.
-
-Three behaviours, in order:
-
-- **Stage bypass.** `APP_STAGE=local-dev` or `IN_PLAYWRIGHT` returns `true` before any Redis or
-  network work, so local development and Playwright never depend on PostHog being reachable.
-- **Redis cache**, keyed on flag, distinct ID, and organisation, for `FEATURE_FLAG_CACHE_EXPIRY`
-  (60 seconds). Granting or revoking a flag therefore takes up to a minute to reach a server.
-- **Remote evaluation** through `PosthogService.evaluateFlags`. The PostHog client is built without
-  a `personalApiKey`, so there is no local evaluation and every cache miss is a network round trip.
-  The cache is what makes server-side flag checks affordable, not an optimisation.
-
-`distinctId` must be the **user** ID, not the member ID, because the dashboard identifies with
-`posthog.identify(member.user.id, …)`. The service passes `groups: { organization: orgId }` so
-organisation-targeted flags resolve the same way they do on the client.
-
-The service fails closed: a PostHog error is logged and denies access rather than surfacing in the
-error channel, so `isEnabled` never fails and call sites stay a single `if`. A Redis error is
-treated as a cache miss instead.
 
 ### Analytics service
 
@@ -594,7 +570,7 @@ window before the first byte, but the heartbeat is what keeps a live stream open
 
 `PosthogTest` stores transport-level capture, identify, and group identify payloads in memory and can force failures. `AnalyticsTestLayer` is backed by `PosthogTestLayer` so tests can assert emitted PostHog payloads without calling the real service.
 
-Feature-flag evaluation dies until a test calls `setFeatureFlags`, so a test that reaches a flag has to model the answer rather than pass against an invented one; `failFeatureFlags` forces the evaluation error instead. Note that `RedisTestLayer` installs a `ConfigProvider` holding only `REDIS_URL`, and that provider leaks into sibling layer construction in the same build. Any layer composed alongside it that reads `Config` sees only that map, so tests must pin the values they depend on (for example `APP_STAGE`) explicitly instead of relying on the ambient environment.
+Note that `RedisTestLayer` installs a `ConfigProvider` holding only `REDIS_URL`, and that provider leaks into sibling layer construction in the same build. Any layer composed alongside it that reads `Config` sees only that map, so tests must pin the values they depend on (for example `APP_STAGE`) explicitly instead of relying on the ambient environment.
 
 ## Gotchas
 

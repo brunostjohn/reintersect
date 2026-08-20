@@ -3,15 +3,21 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { useAgentsFeature } from "$lib/hooks";
+  import { dev } from "$lib/constants";
+  import { useFeatureFlag, usePosthogIdentified } from "$lib/hooks";
 
   const { children }: LayoutProps = $props();
 
-  const agentsFeature = useAgentsFeature();
-  const agentsState = $derived.by(() => {
-    if (!agentsFeature.resolved) return "loading";
+  const agentsFlag = useFeatureFlag(
+    () => "agents",
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
+  const identified = usePosthogIdentified();
 
-    return agentsFeature.enabled ? "enabled" : "disabled";
+  const agentsState = $derived.by(() => {
+    if (!(dev || (identified.current && agentsFlag.flagResolved))) return "loading";
+
+    return agentsFlag.flagValue ? "enabled" : "disabled";
   });
 
   $effect(() => {

@@ -7,12 +7,7 @@ import {
   ComposioError,
   ComposioSessionCause,
 } from "@reintersect/effect/errors";
-import {
-  Composio,
-  FeatureFlagsService,
-  Integrations,
-  RedisClientService,
-} from "@reintersect/effect/services";
+import { Composio, Integrations, RedisClientService } from "@reintersect/effect/services";
 import { type Context, Effect, Layer, Option, Schema } from "effect";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { ConnectionsRPCLive } from "#routes/connections";
@@ -163,7 +158,6 @@ interface OwnedIntegrationStub {
 interface InfraStubOptions {
   ownedChatIds?: readonly string[];
   messagesByChatId?: Readonly<Record<string, readonly string[]>>;
-  agentsEnabled?: boolean;
   onSchedule?: (jobId: string, request: { payload: Record<string, unknown> }) => void;
   onInterrupt?: (watchId: string) => void;
   ownedIntegrations?: readonly OwnedIntegrationStub[];
@@ -174,7 +168,6 @@ interface InfraStubOptions {
 const infraStub = ({
   ownedChatIds = ["chat_1"],
   messagesByChatId = { chat_1: ["msg_1"] },
-  agentsEnabled = true,
   onSchedule,
   onInterrupt,
   ownedIntegrations = [],
@@ -183,9 +176,6 @@ const infraStub = ({
 }: InfraStubOptions = {}) =>
   Layer.mergeAll(
     KeyValueStore.layerMemory,
-    Layer.succeed(FeatureFlagsService, {
-      isEnabled: () => Effect.succeed(agentsEnabled),
-    } as unknown as FeatureFlagsService),
     Layer.succeed(RedisClientService, {
       expire: () => Effect.void,
       synchronizedFiberInterrupt: (watchId: string) => ({
@@ -336,22 +326,6 @@ describe("ConnectionsRPC ownership", () => {
       ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)), Effect.flip);
 
       expect(error._tag).toBe("UnauthorizedError");
-    }),
-  );
-});
-
-describe("ConnectionsRPC agents gating", () => {
-  it.effect(
-    "hides the connections surface when the agents flag is off",
-    Effect.fn(function* () {
-      const error = yield* runHandler(
-        "ListConnections",
-        composioStub(),
-        (handler) => (handler as unknown as () => Effect.Effect<unknown, { _tag: string }>)(),
-        { agentsEnabled: false },
-      ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)), Effect.flip);
-
-      expect(error._tag).toBe("NotFoundError");
     }),
   );
 });

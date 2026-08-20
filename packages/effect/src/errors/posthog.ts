@@ -49,22 +49,13 @@ export class PosthogFlushCause extends Schema.TaggedError<PosthogFlushCause>()(
   },
 ) {}
 
-export class PosthogEvaluateFlagsCause extends Schema.TaggedError<PosthogEvaluateFlagsCause>()(
-  "PosthogEvaluateFlagsCause",
-  {
-    originalError: Schema.Option(Schema.Unknown),
-    message: Schema.String,
-  },
-) {}
-
 export type PosthogCause =
   | PosthogCaptureCause
   | PosthogIdentifyCause
   | PosthogGroupIdentifyCause
   | PosthogGetPromptsCause
   | PosthogCompilePromptsCause
-  | PosthogFlushCause
-  | PosthogEvaluateFlagsCause;
+  | PosthogFlushCause;
 export const PosthogCause = Schema.Union(
   PosthogCaptureCause,
   PosthogIdentifyCause,
@@ -72,7 +63,6 @@ export const PosthogCause = Schema.Union(
   PosthogGetPromptsCause,
   PosthogCompilePromptsCause,
   PosthogFlushCause,
-  PosthogEvaluateFlagsCause,
 );
 
 export class PosthogError extends Schema.TaggedError<PosthogError>()(

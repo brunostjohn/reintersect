@@ -24,7 +24,6 @@ import {
   type Drizzle,
   DrizzleClientLive,
   DrizzleLive,
-  FeatureFlagsService,
   getLoggerLayer,
   type Integrations,
   IntegrationsLive,
@@ -64,7 +63,6 @@ const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
 export const MainLive: Layer.Layer<
   | Resource.Resource
   | PrismaService
-  | FeatureFlagsService
   | MeilisearchService
   | PosthogService
   | S3Service
@@ -104,7 +102,6 @@ export const MainLive: Layer.Layer<
   PrismaLayer,
   MeilisearchService.Default,
   PosthogService.Default,
-  FeatureFlagsService.Default.pipe(Layer.provide(PosthogService.Default)),
   S3Service.Default,
   Stripe.Default,
   BunFileSystem.layer,

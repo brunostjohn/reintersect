@@ -2,7 +2,6 @@ import { HttpApiBuilder, HttpServerRequest } from "@effect/platform";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option } from "effect";
 import fjsh from "fast-json-stable-hash";
-import { ensureZeroPushAllowed, ensureZeroQueriesAllowed } from "#agentsFeature";
 import { Api } from "#api";
 import { DbError } from "#errors/index";
 import {
@@ -24,8 +23,6 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
           const { org, member, user } = yield* CurrentPaid;
 
           const json = yield* request.json;
-
-          yield* ensureZeroPushAllowed(json, { userId: user.id, orgId: org.id });
 
           yield* Effect.annotateCurrentSpan({
             "zero.app_id": urlParams.appID,
@@ -60,8 +57,6 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
           const redis = yield* RedisClientService;
 
           const json = yield* request.json;
-
-          yield* ensureZeroQueriesAllowed(json, { userId: user.id, orgId: org.id });
 
           const jsonHash = yield* Effect.sync(() => fjsh.hash(json, "sha256"));
           yield* Effect.annotateCurrentSpan({ "zero.request_hash": jsonHash });

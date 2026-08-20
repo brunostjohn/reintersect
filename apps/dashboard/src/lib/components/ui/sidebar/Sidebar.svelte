@@ -6,9 +6,12 @@
   import StaticItems from "$lib/components/ui/sidebar/StaticItems.svelte";
   import Teams from "$lib/components/ui/sidebar/teams/Teams.svelte";
   import UserFooter from "$lib/components/ui/sidebar/UserFooter.svelte";
-  import { useAgentsFeature } from "$lib/hooks";
+  import { useFeatureFlag } from "$lib/hooks";
 
-  const agentsFeature = useAgentsFeature();
+  const agentsFlag = useFeatureFlag(
+    () => "agents",
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
 </script>
 
 <Sidebar.Root
@@ -21,7 +24,7 @@
     <!-- <Lists /> -->
     <!-- <Favourites /> -->
     <Teams />
-    {#if agentsFeature.enabled}
+    {#if agentsFlag.flagValue}
       <Agents />
     {/if}
     <People />

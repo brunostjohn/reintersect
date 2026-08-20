@@ -7,7 +7,6 @@ import {
   UserModelCredentials,
 } from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option } from "effect";
-import { ensureAgentsEnabled } from "#agentsFeature";
 import {
   invalidateAvailableModels,
   readAvailableModels,
@@ -94,10 +93,6 @@ export const ModelRPCLive = ModelRPC.toLayer(
 
     return {
       GetToolMetas: Effect.fn("model.getToolMetas")(function* ({ toolIds }) {
-        const { user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
-
         const results = yield* Effect.forEach(
           toolIds,
           (slug) => readToolMeta(slug).pipe(Effect.option),
@@ -107,9 +102,7 @@ export const ModelRPCLive = ModelRPC.toLayer(
         return Array.getSomes(results);
       }),
       GetAvailableModels: Effect.fn("model.getAvailableModels")(function* () {
-        const { user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { user } = yield* CurrentPaid;
 
         const cachedModels = yield* readAvailableModels(user.id).pipe(
           Effect.tapError((error) => Effect.logError("Failed to get cached models", error)),
@@ -129,18 +122,14 @@ export const ModelRPCLive = ModelRPC.toLayer(
       }),
 
       BeginOauth: Effect.fn("ModelRPCLive.BeginOauth")(function* ({ provider, preferredFlow }) {
-        const { user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { user } = yield* CurrentPaid;
 
         return yield* umc
           .beginOauth({ credentialsType: provider, userId: user.id, preferredFlow })
           .pipe(UserModelCredentials.refineModelOauthFailure);
       }),
       PollDeviceAuth: Effect.fn("ModelRPCLive.PollDeviceAuth")(function* ({ provider }) {
-        const { user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { user } = yield* CurrentPaid;
 
         const progress = yield* umc
           .pollDeviceAuth({ credentialsType: provider, userId: user.id })
@@ -153,9 +142,7 @@ export const ModelRPCLive = ModelRPC.toLayer(
         return progress;
       }),
       CompleteOauth: Effect.fn("ModelRPCLive.CompleteOauth")(function* ({ provider, grant }) {
-        const { user, org } = yield* CurrentPaid;
-
-        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+        const { user } = yield* CurrentPaid;
 
         const completed = yield* umc
           .completeOauth({

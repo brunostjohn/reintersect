@@ -9,18 +9,16 @@ import type {
 import { Prompts } from "@posthog/ai";
 import { startSpan } from "@sentry/node";
 import { Config, Effect, Option, Redacted } from "effect";
-import { type AllFlagsOptions, type EventMessage, PostHog } from "posthog-node";
+import { type EventMessage, PostHog } from "posthog-node";
 import {
   PosthogCaptureCause,
   PosthogCompilePromptsCause,
   PosthogError,
-  PosthogEvaluateFlagsCause,
   PosthogFlushCause,
   PosthogGetPromptsCause,
   PosthogGroupIdentifyCause,
   PosthogIdentifyCause,
 } from "#errors/index";
-import { FeatureFlagEvaluations } from "#services/posthog/flagEvaluations";
 
 export * from "./types";
 
@@ -107,26 +105,6 @@ export class PosthogService extends Effect.Service<PosthogService>()(
               }),
             }),
         }).pipe(Effect.withSpan("posthog.flush")),
-        evaluateFlags: Effect.fn("posthog.evaluateFlags")(function* (
-          distinctId: string,
-          options?: AllFlagsOptions,
-        ) {
-          return yield* Effect.tryPromise({
-            try: () => posthog.evaluateFlags(distinctId, options),
-            catch: (error) =>
-              new PosthogError({
-                cause: new PosthogEvaluateFlagsCause({
-                  originalError: Option.fromNullable(error),
-                  message: "Failed to evaluate flags",
-                }),
-              }),
-          }).pipe(
-            Effect.andThen(
-              (featureFlagEvaluations) => new FeatureFlagEvaluations(featureFlagEvaluations),
-            ),
-            Effect.withSpan("posthog.evaluateFlags"),
-          );
-        }),
         capture: Effect.fn("posthog.capture")(function* (props: EventMessage) {
           return yield* Effect.try(() => posthog.capture(props)).pipe(
             Effect.mapError(

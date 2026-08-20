@@ -1,7 +1,7 @@
 <script lang="ts">
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useAgentsFeature, useOrgPermissions } from "$lib/hooks";
+  import { useFeatureFlag, useOrgPermissions } from "$lib/hooks";
   import AgentPrefetches from "$lib/prefetches/AgentPrefetches.svelte";
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
   import NotificationsPrefetch from "$lib/prefetches/NotificationsPrefetch.svelte";
@@ -11,14 +11,17 @@
   const orgPermissions = useOrgPermissions();
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
   const peopleQuery = useZeroQuery(() => queries.people.myPeople());
-  const agentsFeature = useAgentsFeature();
+  const agentsFlag = useFeatureFlag(
+    () => "agents",
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
 
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
 </script>
 
 <NotificationsPrefetch />
 
-{#if agentsFeature.enabled}
+{#if agentsFlag.flagValue}
   <AgentPrefetches />
 {/if}
 
