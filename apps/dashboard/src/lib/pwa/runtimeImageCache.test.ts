@@ -4,9 +4,11 @@ import {
   isApolloImageRequest,
   isBackendAssetImageRequest,
   isCacheableRuntimeImageResponse,
+  isToolkitLogoRequest,
   resolveServiceWorkerApiOrigin,
   runtimeImageResponsePlugin,
   toAssetPresignUrl,
+  toolkitLogoResponsePlugin,
 } from "$lib/pwa/runtimeImageCache";
 
 const imageRequest = { destination: "image" } as const;
@@ -91,6 +93,61 @@ describe("backend asset routing", () => {
     expect(toAssetPresignUrl(`${apiOrigin}/asset/banner/team-1/banner/key`)).toBe(
       `${apiOrigin}/asset/banner/team-1/banner/key?redirect=false`,
     );
+  });
+});
+
+describe("toolkit logo routing", () => {
+  const apiOrigin = "http://localhost:3007";
+
+  it("matches only image requests for /toolkit-logo/ paths on the API origin", () => {
+    expect(
+      isToolkitLogoRequest({
+        request: imageRequest,
+        url: new URL(`${apiOrigin}/toolkit-logo/gmail`),
+        apiOrigin,
+      }),
+    ).toBe(true);
+    expect(
+      isToolkitLogoRequest({
+        request: fetchRequest,
+        url: new URL(`${apiOrigin}/toolkit-logo/gmail`),
+        apiOrigin,
+      }),
+    ).toBe(false);
+    expect(
+      isToolkitLogoRequest({
+        request: imageRequest,
+        url: new URL("https://logos.composio.dev/toolkit-logo/gmail"),
+        apiOrigin,
+      }),
+    ).toBe(false);
+    expect(
+      isToolkitLogoRequest({
+        request: imageRequest,
+        url: new URL(`${apiOrigin}/asset/image/upload-1/name.png`),
+        apiOrigin,
+      }),
+    ).toBe(false);
+  });
+
+  it("refetches logos in cors mode without revalidating past the browser cache", async () => {
+    const request = new Request(`${apiOrigin}/toolkit-logo/gmail`, { mode: "no-cors" });
+
+    const rewritten = await toolkitLogoResponsePlugin.requestWillFetch({ request });
+
+    expect(rewritten.url).toBe(`${apiOrigin}/toolkit-logo/gmail`);
+    expect(rewritten.mode).toBe("cors");
+    expect(rewritten.cache).toBe("default");
+  });
+
+  it("stores only real 200s, never the proxy's upstream failure", async () => {
+    const upstreamUnavailable = { status: 502, type: "cors" } as Response;
+    const logo = { status: 200, type: "cors" } as Response;
+
+    await expect(
+      toolkitLogoResponsePlugin.cacheWillUpdate({ response: upstreamUnavailable }),
+    ).resolves.toBeNull();
+    await expect(toolkitLogoResponsePlugin.cacheWillUpdate({ response: logo })).resolves.toBe(logo);
   });
 });
 

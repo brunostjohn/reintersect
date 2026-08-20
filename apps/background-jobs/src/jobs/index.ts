@@ -26,3 +26,4 @@ export * from "./sendVerificationOTP";
 export * from "./sendWaitlistEmail";
 export * from "./syncOrganizationSubscriptionSeats";
 export * from "./syncOrgMarketingProperties";
+export * from "./watchConnection";

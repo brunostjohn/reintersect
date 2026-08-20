@@ -21,6 +21,8 @@ import {
   ReasoningEffortUnsupportedError,
   RedisError,
   S3Error,
+  WebhookPayloadError,
+  WebhookSignatureError,
 } from "@reintersect/effect/errors";
 import {
   Cuid2Schema,
@@ -34,6 +36,7 @@ import {
   BetterAuthError,
   DbError,
   HashError,
+  IntegrationError,
   MemberHasNoAccessToAssetError,
   UnauthorizedError,
 } from "#errors/index";
@@ -499,6 +502,54 @@ export const ChatApi = HttpApiGroup.make("Chat")
       .middleware(PaidMiddleware),
   );
 
+export const IntegrationApi = HttpApiGroup.make("Integrations").add(
+  HttpApiEndpoint.get("integrationOAuthCallback", "/integrations/:provider/callback")
+    .setPath(Schema.Struct({ provider: Schema.String }))
+    .setUrlParams(
+      Schema.Struct({
+        code: Schema.OptionFromUndefinedOr(Schema.String),
+        state: Schema.OptionFromUndefinedOr(Schema.String),
+        error: Schema.OptionFromUndefinedOr(Schema.String),
+        error_description: Schema.OptionFromUndefinedOr(Schema.String),
+        installation_id: Schema.OptionFromUndefinedOr(Schema.String),
+        setup_action: Schema.OptionFromUndefinedOr(Schema.String),
+      }),
+    )
+    .addSuccess(
+      Schema.Undefined.annotations({
+        jsonSchema: {
+          type: "undefined",
+        },
+      }),
+    )
+    .addError(BetterAuthError)
+    .addError(HttpApiError.HttpApiDecodeError)
+    .addError(IntegrationError)
+    .addError(GenericError)
+    .middleware(OrgMiddleware),
+);
+
+const WebhookAccepted = Schema.Struct({ status: Schema.Literal("ok") });
+
+export const IntegrationWebhookApi = HttpApiGroup.make("IntegrationWebhooks")
+  .add(
+    HttpApiEndpoint.post("composioWebhook", "/integrations/composio/webhook")
+      .addSuccess(WebhookAccepted)
+      .addError(WebhookSignatureError)
+      .addError(WebhookPayloadError),
+  )
+  .add(
+    HttpApiEndpoint.post("githubWebhook", "/integrations/github/webhook")
+      .addSuccess(WebhookAccepted)
+      .addError(WebhookSignatureError)
+      .addError(WebhookPayloadError),
+  )
+  .add(
+    HttpApiEndpoint.post("linearWebhook", "/integrations/linear/webhook")
+      .addSuccess(WebhookAccepted)
+      .addError(WebhookSignatureError)
+      .addError(WebhookPayloadError),
+  );
 
 export const Api = HttpApi.make("Api")
   .add(AssetApi)
@@ -511,4 +562,6 @@ export const Api = HttpApi.make("Api")
   .add(ZeroApi)
   .add(UserApi)
   .add(InviteApi)
-  .add(ChatApi);
+  .add(ChatApi)
+  .add(IntegrationApi)
+  .add(IntegrationWebhookApi);

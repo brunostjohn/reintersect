@@ -42,6 +42,192 @@ Use package scripts so Infisical and test env are applied correctly:
 pnpm --filter @reintersect/backend test
 ```
 
+## Connections RPC
+
+`src/rpc.ts` exposes `ConnectionsRPC` over `/rpc/connections` behind `PaidRpcMiddleware`. It backs
+both the dashboard's Agents → Connections settings page and the agent's `createConnection` consent
+card, which manage a member's Composio connected accounts. For Composio-managed toolkits Composio is
+the system of record; nothing about those connections is persisted locally, so this surface is RPC
+rather than Zero.
+
+That is no longer true for every toolkit. GitHub and Linear are **owned providers**: we run their
+OAuth flow ourselves and store the tokens, because Composio cannot give a token back. Since its
+2026-05-07 change Composio replaces access tokens, refresh tokens, and authorization headers with
+`"REDACTED"` for Composio-managed auth configs regardless of project settings, and exposes them only
+for custom auth configs behind a project-level masking flag. Anything that needs the raw token — our
+own REST calls, future webhooks — has to own the flow. See `IntegrationsRPC` below.
+
+| Command | Purpose |
+| --- | --- |
+| `ListConnections` | Lists the member's connected accounts, enriched with toolkit name and logo. |
+| `ListAvailableToolkits` | Searches the Composio catalogue, filtered to toolkits this flow can connect. |
+| `GetToolkit` | Reads one toolkit's display name and logo from the Redis metadata cache. |
+| `BeginConnection` | Resolves or creates the Composio-managed auth config and returns a redirect URL. |
+| `PollConnection` | Reports the status of an in-flight connection so the client can stop polling. |
+| `WatchConnection` | Schedules the `watch-connection` worker that answers an agent connection prompt when the browser is gone. |
+| `StopConnectionWatch` | Interrupts that worker once the browser has answered the prompt first. |
+| `RemoveConnection` | Deletes a connected account. |
+
+`src/routes/connections.ts` implements it. Three constraints hold there:
+
+- **The Composio `userId` is the workspace member id**, matching the tool-router session opened in
+  `apps/background-jobs/src/ai/runAgent.ts`. The two must not drift or an agent will see a different
+  set of connections than the settings page shows. Owned providers keep the same mapping, so an owned
+  connection appears in `connectedAccounts.list({ userIds: [member.id] })` like any other.
+- **`BeginConnection` and `RemoveConnection` divert owned toolkit slugs.** `providerFromSlug` in
+  `src/routes/integrations.utils.ts` decides. Begin returns our authorize URL with a non-null
+  `ownedProvider` and a null `connectedAccountId` — there is nothing to poll, because the browser
+  navigates to the provider and returns through our callback. Remove routes to `Integrations.disconnect`
+  so our rows go with the Composio account. Without the diversion a member could create a second,
+  Composio-managed GitHub connection whose token we can never read.
+- **Ownership is checked by listing, not by fetching.** `connectedAccounts.delete` takes a bare
+  nanoid and `ConnectedAccountRetrieveResponse` carries no user id, so `get(id)` cannot prove who
+  owns an account. `RemoveConnection` and `PollConnection` assert the id appears in
+  `connectedAccounts.list({ userIds: [member.id] })` and fail `UnauthorizedError` otherwise.
+  Without that check any member could delete another's connection by guessing an id.
+- **`ComposioError` never reaches the wire.** It carries `Option<unknown>`, so handlers catch it and
+  map to `ConnectionError`, whose causes hold only an operation name or toolkit slug.
+
+Toolkit display metadata is cached per slug in Redis for a day by `readToolkitMetadata` in
+`@reintersect/effect/services`, since `connectedAccounts.list` returns only a toolkit slug. The
+worker shares that helper so the agent's consent card renders its name without a cold read.
+
+`ModelRPC.GetToolMetas` takes a whole batch of tool slugs and answers them in request order,
+fanning out at concurrency 8 over `readToolMetadata` then `readToolkitMetadata`. It is a batch
+rather than a per-slug call because the RPC HTTP protocol sends one POST per request, so an agent
+transcript with fifteen distinct tool slugs was fifteen round trips. A toolkit whose display
+metadata cannot be read falls back to its slug as the name rather than failing the batch.
+
+Toolkit logos are served by `GET /toolkit-logo/:slug`, an unauthenticated route that streams
+`logos.composio.dev` under our own `public, immutable` cache policy. It exists for two reasons.
+Composio's `meta.logo` points at each vendor's own site and a documented set of those URLs 404 or
+fail DNS, while their logo CDN answers for every slug; and that CDN sends no
+`Access-Control-Allow-Origin`, so the dashboard service worker cannot cache it directly. Re-serving
+the bytes from the API origin puts them behind `CorsMiddleware`, which is what makes the worker's
+runtime cache possible — and what lets the dashboard read the artwork back off a canvas to classify
+it. The slug is validated against `^[a-z0-9_-]+$` before it is interpolated — that pattern is the
+whole containment for an unauthenticated route that makes an outbound request.
+
+The CDN answers `200` for every slug, serving a neutral grid SVG when it holds no logo. The route
+detects that body by its `composio-fallback-grid` marker and answers `404`, so the dashboard renders
+its own fallback glyph instead of a foreign placeholder.
+
+`BeginConnection` authorizes through a **tool-router session**, not `composio.toolkits.authorize`.
+The project-level call resolves an auth config itself and fails outright when the toolkit has no
+Composio-managed auth available — Linear, for one — whereas the session's `authorize` posts to
+`toolRouter.session.link` and lets Composio resolve or provision it server-side. That is what the
+`COMPOSIO_MANAGE_CONNECTIONS` meta-tool did, so disabling it with `manageConnections: false` made the
+session path mandatory rather than optional. Both return the same `ConnectionRequest`, and the
+connected account is created for the session's user, so `connectedAccounts.list({ userIds })` and
+everything downstream is unaffected.
+
+Composio failures are classified, not flattened: a 4xx keeps its message as the `reason` on
+`ConnectionNotConnectableCause` so the card and the model can say what is actually wrong, anything
+else becomes `ConnectionUpstreamCause`, and the original error — whose `originalError` is unknown and
+must never reach the wire — is logged server-side.
+
+`WatchConnection` mints the `watchId` server-side and checks that the chat, the message, and the
+connected account all belong to the caller before scheduling anything, since its payload otherwise
+names a conversation and a message row a worker will later write to. Verifying the chat alone is not
+enough: a caller could pair their own `chatId` with someone else's `messageId`, so the message check
+asserts the pairing and `resolveClientToolCall` scopes its own lookup by conversation as well.
+
+## Integrations RPC
+
+`IntegrationsRPC` on `/rpc/integrations` behind `PaidRpcMiddleware` owns the providers whose OAuth we
+run ourselves. `src/routes/integrations.ts` implements it against the `Integrations` service in
+`@reintersect/effect/services`.
+
+| Command | Purpose |
+| --- | --- |
+| `ListIntegrations` | Lists the member's owned connections with health, not tokens. |
+| `BeginIntegration` | Stores state and PKCE in Redis and returns the provider's authorize URL. |
+| `ReconcileGithubInstallation` | Reports whether the GitHub App is installed anywhere and where to install it. |
+
+Disconnecting an owned provider is not an RPC. It is the `integrations.disconnect` Zero mutator, so
+the dashboard row disappears optimistically and Zero rolls it back if the server rejects. The server
+override in `src/mutations/server/integrations.ts` deletes the `integrationConnection` row inside the
+Zero transaction and defers the Composio unlink until after commit. `ConnectionsRPC.RemoveConnection`
+keeps its own owned-provider branch, because `ListConnections` can surface an owned provider's
+Composio account before Zero has synced the owned row.
+
+The browser callback is a typed endpoint rather than an RPC, because the provider redirect is a
+top-level navigation: `GET /integrations/:provider/callback` in `src/routes/integrationsCallback.ts`,
+declared on the `Integrations` HttpApi group under `OrgMiddleware`. Two rules hold there:
+
+- **It always ends in a 302.** Success or failure, the member lands back on
+  `/settings/agents/connections` with a `connected` or `reason` query parameter. Provider error text
+  is logged, never echoed into the redirect.
+- **`returnTo` is origin-checked.** `sameOriginReturnTo` resolves the candidate against the dashboard
+  origin and discards anything that leaves it, so a stored `returnTo` cannot turn the callback into an
+  open redirect.
+
+Error translation mirrors the Composio rule: `IntegrationAdapterError` and `IntegrationProviderError`
+carry `Option<unknown>` and must never reach the wire, so `mapIntegrationFailure` maps them to
+`IntegrationError`, whose causes hold only a provider and an operation name.
+
+## Agent chat streams
+
+`src/routes/chat.ts` owns the three agent chat endpoints. `POST /chat` locks the conversation
+mutex, hands the lock to a `run-generation` job, waits for the worker's one-shot signal, then
+attaches to the worker's resumable stream and replies with SSE. `GET /chat/stream/:id` reattaches to
+whatever generation the conversation's `ongoingStreamId` names. `POST /chat/stream/:id/stop`
+publishes a fiber-interrupt signal to the worker.
+
+`POST /chat` starts two different kinds of turn, which is why `eventId` is optional. A new user
+message carries one: it becomes the id and `sortPath` of the event row wrapping that message. A turn
+that only answers a client tool carries `clientToolResult` instead, because resolving a tool mutates
+the existing assistant message in place and creates no event. The worker applies that result through
+`resolveClientToolCall` before it reads the conversation's history, so
+`cancelUnansweredClientTools` sees an answered part and leaves it alone. Only the resolution travels
+the wire — never the client's own copy of the assistant message — and `ClientToolResultSchema` in
+`@reintersect/background-jobs/ai/clientTools` pins one exact output schema per tool.
+
+`GET /chat/stream/:id` answers **204** for every "nothing to resume" case — no `ongoingStreamId`, a
+sentinel that has expired, or a stream already marked done. That status is a contract, not a
+convenience: the AI SDK's `reconnectToStream` reads 204 as a no-op and treats any other non-2xx as a
+thrown error that parks the chat in a permanent `error` state. Since the dashboard resumes on every
+mount, returning a failure here would break every page load of a finished conversation. Keep 404
+for a conversation the member cannot see.
+
+Both handlers write through `toSSEStream`, which carries the heartbeat that keeps the connection
+alive across a silent tool call. `BunHttpServer.layer` also raises `idleTimeout` above Bun's
+10-second default, which covers the window before the first byte — `oneShot.await` plus the stream
+acquisition retry can legitimately outlast it.
+
+## Integration webhooks
+
+`src/routes/integrationsWebhook.ts` serves `POST /integrations/{composio,github,linear}/webhook`.
+They live in their own `IntegrationWebhooks` group rather than alongside `integrationOAuthCallback`,
+because a group's handlers must be built in one `HttpApiBuilder.group` call and these carry **no**
+middleware — a webhook authenticates itself with a signature, not a session.
+
+None of the three declares `setPayload`. Declaring one would decode and consume the body, and an
+HMAC has to run over the exact bytes that were signed, so each handler takes
+`HttpServerRequest.HttpServerRequest` and reads `text`/`arrayBuffer` itself — the same move
+`routes/zero.ts` makes. Verification lives in `packages/effect`: `Composio.triggers.parse`,
+`GithubWebhooks.parse` and `LinearWebhooks.parse` are each a no-argument Effect that pulls the
+request out of context. Every signing secret is read with `Config.redacted` at **service
+construction**, so a missing one fails layer construction at boot instead of on a delivery nobody is
+watching.
+
+Status codes ride on the errors themselves through `HttpApiSchema.annotations`, so handlers just
+fail: `WebhookSignatureError` is 401 and `WebhookPayloadError` is 400, both from
+`@reintersect/effect/errors`. A `ComposioError` is neither — it means the SDK broke rather than the
+caller, so the route turns it into a defect.
+
+Linear payloads are decoded against `Linear.WebhookPayload`, a closed union of twenty members each
+discriminated by a `type` literal — no open-`type` fallback, so a malformed `Issue` cannot slide
+into some other variant and skip the 400. `ConformsToLinearSdk` proves each member against
+`@linear/sdk`'s generated types, and `CoversEveryLinearEventType` proves the twenty literals are
+exactly `LinearWebhookEventType`; if Linear adds an event type, the typecheck fails rather than
+production. `Schema.Struct` ignores excess properties, so a field Linear *adds* to an existing
+entity is a non-event — which matters, because Linear retries a failed delivery only three times
+before it may disable the webhook.
+
+GitHub deliveries are deliberately not schema-checked past the envelope: 261 event/action shapes
+with no discriminated union to anchor them.
+
 ## Realtime activity RPC
 
 `src/rpc.ts` exposes `RealtimeActivityRPC` over `/wsrpc/activity`. The dashboard uses this WebSocket RPC for ephemeral typing, post viewing, focused-dashboard presence, and focused DM-viewing presence. The protocol uses shared schemas from `@reintersect/effect/schema` for desired state and streamed snapshots.

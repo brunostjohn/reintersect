@@ -17,6 +17,7 @@ import { RetoolRPCService } from "#retoolRpc/index";
 import { AcceptFromWaitlist, AddToWaitlist, GetWaitlist } from "#rpcs/index";
 import { CronSchedulerLive } from "#services/cronScheduler";
 import { DecisionPipelineSchedulerLive } from "#services/decisionPipeline";
+import { GenerationSchedulerLive } from "#services/generationScheduler";
 import { NotificationsOnWorker } from "#services/index";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
 
@@ -58,6 +59,7 @@ const allJobs = Array.map(
 ) as JobLayers[];
 const JobSchedulingLive = Layer.mergeAll(
   SearchSyncSchedulerLive,
+  GenerationSchedulerLive,
   CronSchedulerLive,
   DecisionPipelineSchedulerLive,
 ).pipe(Layer.provide(BackgroundJobs.Default));

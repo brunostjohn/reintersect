@@ -25,15 +25,28 @@ import {
 import { Layer, Schema } from "effect";
 import {
   BetterAuthError,
+  ConnectionError,
   DbError,
   HashError,
+  IntegrationError,
   InviteError,
   ModelError,
   PushEndpointUnsupportedError,
   UnauthorizedError,
 } from "#errors/index";
 import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "#middleware/definitions";
-import { InviteSchema, SubscriptionSchema, ToolMetaSchema } from "#schema/index";
+import {
+  ConnectionSchema,
+  ConnectionStatusSchema,
+  GithubInstallStatusSchema,
+  IntegrationConnectionSchema,
+  IntegrationProviderSchema,
+  InviteSchema,
+  SubscriptionSchema,
+  ToolkitDetailsSchema,
+  ToolkitSummarySchema,
+  ToolMetaSchema,
+} from "#schema/index";
 
 export class WorkspaceRPC extends RpcGroup.make(
   Rpc.make("WorkspaceCheckInvite", {
@@ -332,6 +345,108 @@ export class ModelRPC extends RpcGroup.make(
   }),
 ).middleware(PaidRpcMiddleware) {}
 
+export class ConnectionsRPC extends RpcGroup.make(
+  Rpc.make("ListConnections", {
+    success: Schema.Array(ConnectionSchema),
+    error: Schema.Union(ConnectionError, NotFoundError),
+  }),
+  Rpc.make("ListAvailableToolkits", {
+    payload: {
+      search: Schema.optional(Schema.String),
+      cursor: Schema.optional(Schema.String),
+      limit: Schema.optional(Schema.Number),
+    },
+    success: Schema.Struct({
+      items: Schema.Array(ToolkitSummarySchema),
+      nextCursor: Schema.NullOr(Schema.String),
+    }),
+    error: Schema.Union(ConnectionError, NotFoundError),
+  }),
+  Rpc.make("BeginConnection", {
+    payload: {
+      toolkitSlug: Schema.String,
+    },
+    success: Schema.Struct({
+      connectedAccountId: Schema.NullOr(Schema.String),
+      redirectUrl: Schema.NullOr(Schema.String),
+      status: ConnectionStatusSchema,
+      ownedProvider: Schema.NullOr(IntegrationProviderSchema),
+    }),
+    error: Schema.Union(ConnectionError, IntegrationError, NotFoundError),
+  }),
+  Rpc.make("PollConnection", {
+    payload: {
+      connectedAccountId: Schema.String,
+    },
+    success: Schema.Struct({
+      status: ConnectionStatusSchema,
+    }),
+    error: Schema.Union(ConnectionError, UnauthorizedError, NotFoundError),
+  }),
+  Rpc.make("GetToolkit", {
+    payload: {
+      slug: Schema.String,
+    },
+    success: ToolkitDetailsSchema,
+    error: Schema.Union(ConnectionError, NotFoundError),
+  }),
+  Rpc.make("WatchConnection", {
+    payload: {
+      chatId: Schema.String,
+      messageId: Schema.String,
+      toolCallId: Schema.String,
+      connectedAccountId: Schema.String,
+      toolkitSlug: Schema.String,
+    },
+    success: Schema.Struct({
+      watchId: Schema.String,
+    }),
+    error: Schema.Union(ConnectionError, UnauthorizedError, NotFoundError),
+  }),
+  Rpc.make("StopConnectionWatch", {
+    payload: {
+      watchId: Schema.String,
+    },
+    success: Schema.Struct({
+      stopped: Schema.Literal(true),
+    }),
+    error: Schema.Union(ConnectionError, UnauthorizedError, NotFoundError),
+  }),
+  Rpc.make("RemoveConnection", {
+    payload: {
+      connectedAccountId: Schema.String,
+    },
+    success: Schema.Struct({
+      removed: Schema.Literal(true),
+    }),
+    error: Schema.Union(ConnectionError, IntegrationError, UnauthorizedError, NotFoundError),
+  }),
+).middleware(PaidRpcMiddleware) {}
+
+export class IntegrationsRPC extends RpcGroup.make(
+  Rpc.make("ListIntegrations", {
+    success: Schema.Array(IntegrationConnectionSchema),
+    error: Schema.Union(IntegrationError, NotFoundError),
+  }),
+  Rpc.make("BeginIntegration", {
+    payload: {
+      provider: IntegrationProviderSchema,
+      returnTo: Schema.optional(Schema.String),
+    },
+    success: Schema.Struct({
+      authorizeUrl: Schema.String,
+    }),
+    error: Schema.Union(IntegrationError, NotFoundError),
+  }),
+  Rpc.make("ReconcileGithubInstallation", {
+    success: Schema.Struct({
+      status: GithubInstallStatusSchema,
+      installUrl: Schema.String,
+    }),
+    error: Schema.Union(IntegrationError, NotFoundError),
+  }),
+).middleware(PaidRpcMiddleware) {}
+
 const WorkspaceHttpProtocol = RpcServer.layerHttpRouter({
   path: "/rpc/workspace",
   group: WorkspaceRPC,
@@ -384,6 +499,18 @@ const PushHttpProtocol = RpcServer.layerHttpRouter({
   protocol: "http",
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
+const ConnectionsHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/connections",
+  group: ConnectionsRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const IntegrationsHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/integrations",
+  group: IntegrationsRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
 export const AllRPCs = Layer.mergeAll(
   WorkspaceHttpProtocol,
   InviteHttpProtocol,
@@ -393,4 +520,6 @@ export const AllRPCs = Layer.mergeAll(
   RealtimeActivityHttpProtocol,
   PushHttpProtocol,
   ModelHttpProtocol,
+  ConnectionsHttpProtocol,
+  IntegrationsHttpProtocol,
 );

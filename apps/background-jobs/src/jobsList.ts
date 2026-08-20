@@ -37,6 +37,7 @@ import {
   SyncPostDecisionToMeilisearch,
   SyncPostToMeilisearch,
   SyncUserMembersToMeilisearch,
+  WatchConnection,
 } from "./jobs";
 
 export const decisionJobs = [ComposePostDecision, ExtractPostDecision, GatherPostDecision] as const;
@@ -85,6 +86,7 @@ export const jobs = [
   SendWaitlistEmail,
   SyncOrganizationSubscriptionSeats,
   SyncOrgMarketingProperties,
+  WatchConnection,
 ] as const;
 
 export const jobsToConsume = (decisionProcessingEnabled: boolean) =>

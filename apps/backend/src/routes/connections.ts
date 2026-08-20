@@ -1,0 +1,293 @@
+import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobs } from "@reintersect/background-jobs";
+import { PrismaService } from "@reintersect/database";
+import { Composio, Integrations, RedisClientService } from "@reintersect/effect/services";
+import { Array, Effect, Option, Schema } from "effect";
+import { ensureAgentsEnabled } from "#agentsFeature";
+import { ConnectionError, ConnectionNotConnectableCause, UnauthorizedError } from "#errors/index";
+import { CurrentPaid } from "#middleware/paid/definition";
+import { ConnectionsRPC } from "#rpc";
+import { type Connection, ConnectionStatusSchema } from "#schema/index";
+import {
+  describeComposioFailure,
+  listMemberConnections,
+  listToolkitPage,
+  readToolkitDetails,
+  upstreamFailure,
+} from "./connections.utils";
+import { mapIntegrationFailure, providerFromSlug } from "./integrations.utils";
+
+const UPSTREAM_REASON_MAX_LENGTH = 200;
+
+const clampUpstreamReason = (reason: string) => reason.slice(0, UPSTREAM_REASON_MAX_LENGTH);
+
+const connectionWatchPrefix = (memberId: string) => `connection-watch_${memberId}_`;
+
+const readConnectionStatus = Effect.fn("connections.readConnectionStatus")(function* (
+  status: string,
+) {
+  if (Schema.is(ConnectionStatusSchema)(status)) return status;
+
+  yield* Effect.logWarning("Composio reported a connection status outside the contract", {
+    status: clampUpstreamReason(status),
+  });
+
+  return "FAILED" as const;
+});
+
+export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
+  Effect.gen(function* () {
+    const composio = yield* Composio;
+    const integrations = yield* Integrations;
+    const db = yield* PrismaService;
+    const redis = yield* RedisClientService;
+    const scheduleJob = yield* BackgroundJobs;
+
+    return {
+      ListConnections: Effect.fn("connections.listConnections")(function* () {
+        const { member, user, org } = yield* CurrentPaid;
+
+        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+
+        const accounts = yield* listMemberConnections(member.id);
+
+        return yield* Effect.forEach(
+          accounts,
+          Effect.fn(function* (account) {
+            const metadata = yield* readToolkitDetails(account.toolkit.slug);
+            const status = yield* readConnectionStatus(account.status);
+
+            return {
+              id: account.id,
+              toolkitSlug: account.toolkit.slug,
+              toolkitName: metadata.name,
+              status,
+              statusReason:
+                account.statusReason === null ? null : clampUpstreamReason(account.statusReason),
+              isDisabled: account.isDisabled,
+              createdAt: account.createdAt,
+            } satisfies Connection;
+          }),
+          { concurrency: 8 },
+        );
+      }),
+
+      ListAvailableToolkits: Effect.fn("connections.listAvailableToolkits")(function* ({
+        search,
+        cursor,
+        limit,
+      }) {
+        const { user, org } = yield* CurrentPaid;
+
+        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+
+        return yield* listToolkitPage({ search, cursor, limit });
+      }),
+
+      GetToolkit: Effect.fn("connections.getToolkit")(function* ({ slug }) {
+        const { user, org } = yield* CurrentPaid;
+
+        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+
+        const { name } = yield* readToolkitDetails(slug);
+
+        return { slug, name };
+      }),
+
+      BeginConnection: Effect.fn("connections.beginConnection")(function* ({ toolkitSlug }) {
+        const { member, user, org } = yield* CurrentPaid;
+
+        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+
+        const owned = providerFromSlug(toolkitSlug);
+
+        if (Option.isSome(owned)) {
+          const { authorizeUrl } = yield* integrations
+            .begin({ memberId: member.id, provider: owned.value, returnTo: null })
+            .pipe(mapIntegrationFailure({ provider: owned.value, operation: "begin" }));
+
+          return {
+            connectedAccountId: null,
+            redirectUrl: authorizeUrl,
+            status: "INITIATED" as const,
+            ownedProvider: owned.value,
+          };
+        }
+
+        const request = yield* composio.create(member.id, { manageConnections: false }).pipe(
+          Effect.andThen((session) => session.authorize({ toolkit: toolkitSlug })),
+          Effect.tapError((error) =>
+            Effect.logError("Composio refused to start a connection", { toolkitSlug, error }),
+          ),
+          Effect.catchTag("ComposioError", (error) => {
+            const { reason, isRequestFault } = describeComposioFailure(error);
+
+            return Effect.fail(
+              isRequestFault
+                ? new ConnectionError({
+                    message: "This app cannot be connected right now",
+                    cause: new ConnectionNotConnectableCause({
+                      toolkitSlug,
+                      reason: clampUpstreamReason(reason),
+                    }),
+                  })
+                : upstreamFailure("session.authorize", "Failed to start this connection"),
+            );
+          }),
+        );
+
+        const status = yield* readConnectionStatus(request.status ?? "INITIATED");
+
+        return {
+          connectedAccountId: request.id,
+          redirectUrl: request.redirectUrl ?? null,
+          status,
+          ownedProvider: null,
+        };
+      }),
+
+      PollConnection: Effect.fn("connections.pollConnection")(function* ({ connectedAccountId }) {
+        const { member, user, org } = yield* CurrentPaid;
+
+        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+
+        const accounts = yield* listMemberConnections(member.id);
+        const owned = accounts.find((account) => account.id === connectedAccountId);
+
+        if (!owned) {
+          return yield* new UnauthorizedError({ message: "Connection not found" });
+        }
+
+        const status = yield* readConnectionStatus(owned.status);
+
+        return { status };
+      }),
+
+      WatchConnection: Effect.fn("connections.watchConnection")(function* ({
+        chatId,
+        messageId,
+        toolCallId,
+        connectedAccountId,
+        toolkitSlug,
+      }) {
+        const { member, user, org } = yield* CurrentPaid;
+
+        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+
+        yield* db.memberAgentConversation
+          .findUniqueOrThrow({ where: { id: chatId, memberId: member.id } })
+          .pipe(
+            Effect.catchTags({
+              PrismaRecordNotFoundError: () =>
+                Effect.fail(new UnauthorizedError({ message: "Chat not found" })),
+              PrismaConnectionError: (error) => Effect.die(error),
+            }),
+          );
+
+        yield* db.memberAgentConversationAssistantMessage
+          .findFirstOrThrow({ where: { id: messageId, event: { conversationId: chatId } } })
+          .pipe(
+            Effect.catchTags({
+              PrismaRecordNotFoundError: () =>
+                Effect.fail(new UnauthorizedError({ message: "Message not found" })),
+              PrismaConnectionError: (error) => Effect.die(error),
+            }),
+          );
+
+        const accounts = yield* listMemberConnections(member.id);
+
+        if (!accounts.some((account) => account.id === connectedAccountId)) {
+          return yield* new UnauthorizedError({ message: "Connection not found" });
+        }
+
+        const watchId = `${connectionWatchPrefix(member.id)}${createId()}`;
+
+        yield* scheduleJob("watch-connection", {
+          payload: {
+            memberId: member.id,
+            chatId,
+            messageId,
+            toolCallId,
+            connectedAccountId,
+            toolkitSlug,
+            watchId,
+          },
+          idempotencyKey: watchId,
+        }).pipe(
+          Effect.mapError(() =>
+            upstreamFailure("jobs.watchConnection", "Failed to watch this connection"),
+          ),
+        );
+
+        return { watchId };
+      }),
+
+      StopConnectionWatch: Effect.fn("connections.stopConnectionWatch")(function* ({ watchId }) {
+        const { member, user, org } = yield* CurrentPaid;
+
+        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+
+        if (!watchId.startsWith(connectionWatchPrefix(member.id))) {
+          return yield* new UnauthorizedError({ message: "Watch not found" });
+        }
+
+        yield* redis
+          .synchronizedFiberInterrupt(watchId)
+          .interrupt.pipe(
+            Effect.mapError(() =>
+              upstreamFailure("redis.interrupt", "Failed to stop watching this connection"),
+            ),
+          );
+
+        return { stopped: true as const };
+      }),
+
+      RemoveConnection: Effect.fn("connections.removeConnection")(function* ({
+        connectedAccountId,
+      }) {
+        const { member, user, org } = yield* CurrentPaid;
+
+        yield* ensureAgentsEnabled({ userId: user.id, orgId: org.id });
+
+        const ownedConnections = yield* integrations
+          .listForMember(member.id)
+          .pipe(mapIntegrationFailure({ provider: "Github", operation: "listForMember" }));
+
+        const ownedMatch = Array.findFirst(
+          ownedConnections,
+          (connection) =>
+            connection.id === connectedAccountId ||
+            connection.composioConnectedAccountId === connectedAccountId,
+        );
+
+        if (Option.isSome(ownedMatch)) {
+          const { provider } = ownedMatch.value;
+
+          yield* integrations
+            .disconnect({ memberId: member.id, provider })
+            .pipe(mapIntegrationFailure({ provider, operation: "disconnect" }));
+
+          return { removed: true as const };
+        }
+
+        const accounts = yield* listMemberConnections(member.id);
+
+        if (!accounts.some((account) => account.id === connectedAccountId)) {
+          return yield* new UnauthorizedError({ message: "Connection not found" });
+        }
+
+        yield* composio.connectedAccounts
+          .delete(connectedAccountId)
+          .pipe(
+            Effect.catchTag("ComposioError", () =>
+              Effect.fail(
+                upstreamFailure("connectedAccounts.delete", "Failed to remove the connection"),
+              ),
+            ),
+          );
+
+        return { removed: true as const };
+      }),
+    };
+  }),
+);

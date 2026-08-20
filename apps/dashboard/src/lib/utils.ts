@@ -59,6 +59,11 @@ export const getRedirectUrl = (type: string, id: string) => {
   return `${API_URL}/asset/${type}/${id}`;
 };
 
+export const toolkitLogoUrl = (slug?: string) => {
+  if (!slug) return undefined;
+  return `${API_URL}/toolkit-logo/${encodeURIComponent(slug)}?v=2`;
+};
+
 export const testIdProps = (testId: string) =>
   import.meta.env.VITE_PLAYWRIGHT ? { "data-testid": testId } : {};
 

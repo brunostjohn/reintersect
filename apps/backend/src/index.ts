@@ -51,8 +51,12 @@ import {
   AuthOAuthProtectedResource,
   BetterAuth,
   ChatApiLive,
+  ConnectionsRPCLive,
   FileApiLive,
   Health,
+  IntegrationApiLive,
+  IntegrationsRPCLive,
+  IntegrationWebhookApiLive,
   InviteApiLive,
   InviteRPCLive,
   MemberApiLive,
@@ -72,6 +76,7 @@ import {
   RivetRoot,
   SentryProxy,
   TeamApiLive,
+  ToolkitLogoProxy,
   UserApiLive,
   WorkspaceApiLive,
   WorkspaceRPCLive,
@@ -100,6 +105,8 @@ const RPCLayer = AllRPCs.pipe(
       RealtimeActivityRPCLive,
       PushRPCLive,
       ModelRPCLive,
+      ConnectionsRPCLive,
+      IntegrationsRPCLive,
       AuthRpcMiddlewareLive,
       OrgRpcMiddlewareLive,
       PaidRpcMiddlewareLive,
@@ -123,6 +130,8 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       UserApiLive,
       InviteApiLive,
       ChatApiLive,
+      IntegrationApiLive,
+      IntegrationWebhookApiLive,
     ),
   ),
 );
@@ -145,6 +154,7 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
   Health,
   PosthogProxy,
   SentryProxy,
+  ToolkitLogoProxy,
 ]);
 
 const InternalRoutes = Layer.mergeAll(HttpApiRoutes, DocsRoute, AdditionalRoutes, RPCLayer);

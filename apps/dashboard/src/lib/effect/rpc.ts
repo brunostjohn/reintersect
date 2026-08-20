@@ -1,6 +1,8 @@
 import { BrowserSocket } from "@effect/platform-browser";
 import { RpcClient, RpcSerialization } from "@effect/rpc";
 import {
+  ConnectionsRPC,
+  IntegrationsRPC,
   InviteRPC,
   MemberRPC,
   ModelRPC,
@@ -60,7 +62,23 @@ export class ModelRPCClient extends Effect.Service<ModelRPCClient>()(
   "@reintersect/backend/client/ModelRPCClient",
   {
     scoped: RpcClient.make(ModelRPC),
-    dependencies: [httpProtocol("/rpc/model")],
+    dependencies: [httpProtocol(`${API_URL}/rpc/model`)],
+  },
+) {}
+
+export class ConnectionsRPCClient extends Effect.Service<ConnectionsRPCClient>()(
+  "@reintersect/backend/client/ConnectionsRPCClient",
+  {
+    scoped: RpcClient.make(ConnectionsRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/connections`)],
+  },
+) {}
+
+export class IntegrationsRPCClient extends Effect.Service<IntegrationsRPCClient>()(
+  "@reintersect/backend/client/IntegrationsRPCClient",
+  {
+    scoped: RpcClient.make(IntegrationsRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/integrations`)],
   },
 ) {}
 
@@ -95,4 +113,6 @@ export const RPCClient = Layer.mergeAll(
   OrganisationRPCClient.Default,
   PushRPCClient.Default,
   ModelRPCClient.Default,
+  ConnectionsRPCClient.Default,
+  IntegrationsRPCClient.Default,
 );

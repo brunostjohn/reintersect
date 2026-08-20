@@ -1,0 +1,107 @@
+import type { ComposioError } from "@reintersect/effect/errors";
+import type { ToolkitSummary } from "#schema/index";
+import { Composio, readToolkitMetadata } from "@reintersect/effect/services";
+import { Array, Effect, Option } from "effect";
+import { ConnectionError, ConnectionUpstreamCause } from "#errors/index";
+
+export const DEFAULT_TOOLKIT_PAGE_SIZE = 100;
+
+export const upstreamFailure = (operation: string, message: string) =>
+  new ConnectionError({ message, cause: new ConnectionUpstreamCause({ operation }) });
+
+const composioStatusCode = (error: unknown) =>
+  error instanceof Error && "statusCode" in error && typeof error.statusCode === "number"
+    ? Option.some(error.statusCode)
+    : Option.none();
+
+export const describeComposioFailure = ({ cause }: ComposioError) => {
+  const original = cause.originalError;
+
+  return {
+    reason: Option.match(original, {
+      onNone: () => cause.message,
+      onSome: (error) => (error instanceof Error ? error.message : cause.message),
+    }),
+    isRequestFault: Option.match(Option.flatMap(original, composioStatusCode), {
+      onNone: () => false,
+      onSome: (status) => status >= 400 && status < 500,
+    }),
+  };
+};
+
+export const readToolkitDetails = Effect.fn("connections.readToolkitDetails")(function* (
+  slug: string,
+) {
+  return yield* readToolkitMetadata(slug).pipe(
+    Effect.catchTag("ComposioError", () =>
+      Effect.fail(upstreamFailure("toolkits.getBySlug", "Failed to load toolkit details")),
+    ),
+  );
+});
+
+interface ListToolkitPageOptions {
+  readonly search?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+const needsConnecting = (toolkit: { no_auth?: boolean }) => toolkit.no_auth !== true;
+
+const toToolkitSummary = (toolkit: {
+  slug: string;
+  name: string;
+  meta: { description?: string };
+}): ToolkitSummary => ({
+  slug: toolkit.slug,
+  name: toolkit.name,
+  description: toolkit.meta.description,
+});
+
+export const listToolkitPage = Effect.fn("connections.listToolkitPage")(function* ({
+  search,
+  cursor,
+  limit,
+}: ListToolkitPageOptions) {
+  const composio = yield* Composio;
+
+  const response = yield* composio.toolkits
+    .listRaw({
+      search,
+      cursor,
+      limit: limit ?? DEFAULT_TOOLKIT_PAGE_SIZE,
+      sortBy: search ? undefined : "usage",
+    })
+    .pipe(
+      Effect.catchTag("ComposioError", () =>
+        Effect.fail(upstreamFailure("toolkits.listRaw", "Failed to search available apps")),
+      ),
+    );
+
+  const connectable = Array.filter(response.items, needsConnecting);
+
+  yield* Effect.annotateCurrentSpan({
+    "toolkits.returned": response.items.length,
+    "toolkits.connectable": connectable.length,
+  });
+
+  return {
+    items: Array.map(connectable, toToolkitSummary),
+    nextCursor: response.next_cursor ?? null,
+  };
+});
+
+export const listMemberConnections = Effect.fn("connections.listMemberConnections")(function* (
+  memberId: string,
+) {
+  const composio = yield* Composio;
+
+  const { items } = yield* composio.connectedAccounts
+    .list({ userIds: [memberId] })
+    .pipe(
+      Effect.catchTag("ComposioError", () =>
+        Effect.fail(upstreamFailure("connectedAccounts.list", "Failed to load your connections")),
+      ),
+    );
+
+  return items;
+});

@@ -15,7 +15,7 @@ import {
   precacheAndRoute,
 } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
-import { StaleWhileRevalidate, Strategy } from "workbox-strategies";
+import { CacheFirst, StaleWhileRevalidate, Strategy } from "workbox-strategies";
 import { toAppPath, toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
 import {
   decodeBrowserNotificationData,
@@ -30,9 +30,12 @@ import {
   BACKEND_ASSET_CACHE_NAME,
   isApolloImageRequest,
   isBackendAssetImageRequest,
+  isToolkitLogoRequest,
   resolveServiceWorkerApiOrigin,
   runtimeImageResponsePlugin,
+  TOOLKIT_LOGO_CACHE_NAME,
   toAssetPresignUrl,
+  toolkitLogoResponsePlugin,
 } from "$lib/pwa/runtimeImageCache";
 import { PUBLIC_SENTRY_DSN } from "$env/static/public";
 import { build, files, prerendered, version } from "$service-worker";
@@ -243,6 +246,22 @@ if (!import.meta.env.DEV) {
         new ExpirationPlugin({
           maxEntries: 100,
           maxAgeSeconds: 3 * 24 * 60 * 60,
+          purgeOnQuotaError: true,
+        }),
+      ],
+    }),
+  );
+
+  registerRoute(
+    ({ request, url }) => isToolkitLogoRequest({ request, url, apiOrigin: API_ORIGIN }),
+    new CacheFirst({
+      cacheName: TOOLKIT_LOGO_CACHE_NAME,
+      plugins: [
+        toolkitLogoResponsePlugin,
+        cacheableImageResponsePlugin,
+        new ExpirationPlugin({
+          maxEntries: 200,
+          maxAgeSeconds: 30 * 24 * 60 * 60,
           purgeOnQuotaError: true,
         }),
       ],

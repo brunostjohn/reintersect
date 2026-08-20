@@ -15,6 +15,7 @@ export const createQueryClients = () => {
       queries: {
         refetchOnMount: false,
         gcTime: MAX_AGE,
+        experimental_prefetchInRender: true,
       },
     },
     queryCache: new QueryCache({

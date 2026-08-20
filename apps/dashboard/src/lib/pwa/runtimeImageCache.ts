@@ -13,6 +13,7 @@ interface ResolveServiceWorkerApiOriginOptions {
 
 export const APOLLO_IMAGE_CACHE_NAME = "reintersect-apollo-images";
 export const BACKEND_ASSET_CACHE_NAME = "reintersect-backend-assets";
+export const TOOLKIT_LOGO_CACHE_NAME = "reintersect-toolkit-logos";
 
 const apolloDeploymentEnvironment = import.meta.env.APP_DEPLOYMENT_ENV as string;
 const apolloSubdomain =
@@ -36,6 +37,11 @@ export const isBackendAssetImageRequest = ({
   apiOrigin,
 }: BackendAssetRouteMatchOptions) =>
   request.destination === "image" && url.origin === apiOrigin && url.pathname.startsWith("/asset/");
+
+export const isToolkitLogoRequest = ({ request, url, apiOrigin }: BackendAssetRouteMatchOptions) =>
+  request.destination === "image" &&
+  url.origin === apiOrigin &&
+  url.pathname.startsWith("/toolkit-logo/");
 
 /** Asks the backend for the presigned URL as JSON instead of the 302. */
 export const toAssetPresignUrl = (url: string) => {
@@ -65,6 +71,13 @@ export const runtimeImageResponsePlugin = {
   // 304 re-grafts fresh headers without re-downloading the bytes.
   requestWillFetch: async ({ request }: { request: Request }) =>
     new Request(request.url, { mode: "cors", cache: "no-cache" }),
+  cacheWillUpdate: async ({ response }: { response: Response }) =>
+    isCacheableRuntimeImageResponse(response) ? response : null,
+};
+
+export const toolkitLogoResponsePlugin = {
+  requestWillFetch: async ({ request }: { request: Request }) =>
+    new Request(request.url, { mode: "cors" }),
   cacheWillUpdate: async ({ response }: { response: Response }) =>
     isCacheableRuntimeImageResponse(response) ? response : null,
 };
