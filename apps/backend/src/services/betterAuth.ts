@@ -54,6 +54,21 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
       yield* Effect.logDebug("Initializing BetterAuth");
 
       return {
+        mcp: {
+          getSession: Effect.fn("betterAuth.mcp.getSession")(function* (
+            headersMaybe?: EffectHeaders.Headers,
+          ) {
+            const headers = yield* extractHeaders(headersMaybe);
+
+            const session = yield* Effect.tryPromise({
+              try: async () => await auth.api.getMcpSession({ headers }),
+              catch: (error) =>
+                new BetterAuthError({ message: "Failed to get mcp session", originalError: error }),
+            });
+
+            return session;
+          }),
+        },
         apiKey: {
           create: Effect.fn("betterAuth.apiKey.create")(function* (
             opts: NonNullable<Parameters<typeof auth.api.createApiKey>[0]>["body"],
