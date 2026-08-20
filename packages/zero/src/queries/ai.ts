@@ -38,22 +38,4 @@ export const aiQueries = {
         start,
       }),
   ),
-  conversationMessages: defineQuery(
-    Schema.Struct({
-      conversationId: Schema.String,
-    }).pipe(WithPagination({ optional: true })),
-    ({ args: { conversationId, limit, start, dir }, ctx }) =>
-      paginateOptional(
-        builder.memberAgentConversationMessage
-          .where("memberAgentConversationId", "=", conversationId)
-          .whereExists("memberAgentConversation", (q) => q.where("memberId", "=", ctx.memberId), {
-            scalar: true,
-          }),
-        {
-          limit,
-          dir,
-          start,
-        },
-      ),
-  ),
 };

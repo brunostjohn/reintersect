@@ -1,43 +1,70 @@
 model MemberAgentConversation {
-  id                  String                                  @id @default(cuid())
-  memberId            String
-  member              Member                                  @relation(fields: [memberId], references: [id])
-  parentId            String?
-  parent              MemberAgentConversation?                @relation(fields: [parentId], references: [id], name: "parent")
-  conversationType    ConversationType?
-  title               String?
-  modelProvider       ModelProvider?
-  modelId             String?
-  harnessState        Json?
-  reasoningEffort     ReasoningEffort?
-  contextWindow       Int?
-  messages            MemberAgentConversationMessage[]
-  ongoingStreamId     String?
-  createdAt           DateTime                                @default(now())
-  updatedAt           DateTime                                @updatedAt
-  deletedAt           DateTime?
-  artifacts           MemberAgentConversationArtifact[]
-  memberFavourites    MemberFavourite[]
-  sharedWithMembers   SharedMemberToMemberAgentConversation[]
-  sharedWithCircles   SharedCircleToMemberAgentConversation[]
-  parentOf            MemberAgentConversation[]               @relation("parent")
-  initiatedFromPost   TeamMessageBoardPost?                   @relation(fields: [initiatedFromPostId], references: [id])
-  initiatedFromPostId String?
-  summaries           MemberAgentConversationSummary[]
+  id                    String                                    @id @default(cuid())
+  memberId              String
+  member                Member                                    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  organizationId        String
+  organization          Organization                              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parentId              String?
+  parent                MemberAgentConversation?                  @relation(fields: [parentId], references: [id], name: "parent", onDelete: Cascade)
+  conversationType      ConversationType?
+  title                 String?
+  modelProvider         ModelProvider?
+  modelId               String?
+  harnessState          Json?
+  reasoningEffort       ReasoningEffort?
+  contextWindow         Int?
+  events                MemberAgentConversationEvent[]
+  userMessages          MemberAgentConversationUserMessage[]
+  assistantMessages     MemberAgentConversationAssistantMessage[]
+  systemEvents          MemberAgentConversationSystemEvent[]
+  eventCount            Int                                       @default(0)
+  messageCount          Int                                       @default(0)
+  ongoingStreamId       String?
+  generationRequestedAt DateTime?
+  hasError              Boolean                                   @default(false)
+  lastRespondedAt       DateTime?
+  lastMessageAt         DateTime                                  @default(now())
+  readStates            MemberAgentConversationRead[]
+  createdAt             DateTime                                  @default(now())
+  updatedAt             DateTime                                  @updatedAt
+  deletedAt             DateTime?
+  artifacts             MemberAgentConversationArtifact[]
+  memberFavourites      MemberFavourite[]
+  sharedWithMembers     SharedMemberToMemberAgentConversation[]
+  sharedWithCircles     SharedCircleToMemberAgentConversation[]
+  parentOf              MemberAgentConversation[]                 @relation("parent")
+  initiatedFromPost     TeamMessageBoardPost?                     @relation(fields: [initiatedFromPostId], references: [id])
+  initiatedFromPostId   String?
+  summaries             MemberAgentConversationSummary[]
 
   @@index([memberId])
   @@index([parentId])
   @@index([memberId, createdAt])
+  @@index([memberId, lastMessageAt])
+}
+
+model MemberAgentConversationRead {
+  id             String                  @id @default(cuid())
+  memberId       String
+  member         Member                  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   MemberAgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  lastReadAt     DateTime
+
+  @@unique([memberId, conversationId])
+  @@index([conversationId])
 }
 
 model MemberAgentConversationSummary {
   id                        String                  @id @default(cuid())
   memberAgentConversationId String
-  memberAgentConversation   MemberAgentConversation @relation(fields: [memberAgentConversationId], references: [id])
+  memberAgentConversation   MemberAgentConversation @relation(fields: [memberAgentConversationId], references: [id], onDelete: Cascade)
   summary                   String
   createdAt                 DateTime                @default(now())
   updatedAt                 DateTime                @updatedAt
   deletedAt                 DateTime?
+
+  @@index([memberAgentConversationId])
 }
 
 model MemberAgentConversationSystemCoreMemory {
@@ -60,21 +87,32 @@ model MemberAgentConversationSystemCoreMemory {
 model MemberAgentConversationArtifact {
   id                        String                  @id @default(cuid())
   memberAgentConversationId String
-  memberAgentConversation   MemberAgentConversation @relation(fields: [memberAgentConversationId], references: [id])
+  memberAgentConversation   MemberAgentConversation @relation(fields: [memberAgentConversationId], references: [id], onDelete: Cascade)
   artifactType              ArtifactType
   /// [MemberAgentConversationArtifactData]
   artifactData              Json
   createdAt                 DateTime                @default(now())
   updatedAt                 DateTime                @updatedAt
   deletedAt                 DateTime?
+
+  @@index([memberAgentConversationId])
 }
 
 model SharedMemberToMemberAgentConversation {
   id             String                  @id @default(cuid())
   memberId       String
-  member         Member                  @relation(fields: [memberId], references: [id])
+  member         Member                  @relation("SharedMemberAgentConversationGrantee", fields: [memberId], references: [id], onDelete: Cascade)
   conversationId String
-  conversation   MemberAgentConversation @relation(fields: [conversationId], references: [id])
+  conversation   MemberAgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  permission     SharePermission
+  grantedById    String?
+  grantedBy      Member?                 @relation("SharedMemberAgentConversationGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  @@unique([memberId, conversationId])
+  @@index([conversationId])
+  @@index([grantedById])
 }
 
 model SharedCircleToMemberAgentConversation {
@@ -82,25 +120,102 @@ model SharedCircleToMemberAgentConversation {
   teamId         String
   team           Team                    @relation(fields: [teamId], references: [id], onDelete: Cascade)
   conversationId String
-  conversation   MemberAgentConversation @relation(fields: [conversationId], references: [id])
+  conversation   MemberAgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  permission     SharePermission
+  grantedById    String?
+  grantedBy      Member?                 @relation(fields: [grantedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
 
   @@unique([teamId, conversationId])
   @@index([conversationId])
+  @@index([grantedById])
 }
 
-model MemberAgentConversationMessage {
-  id                        String                  @id @default(cuid())
-  memberAgentConversationId String
-  memberAgentConversation   MemberAgentConversation @relation(fields: [memberAgentConversationId], references: [id])
-  /// [VercelAIUIMessage]
-  message                   Json
-  modelProvider             ModelProvider?
-  modelId                   String?
-  reasoningEffort           ReasoningEffort?
-  createdAt                 DateTime                @default(now())
-  updatedAt                 DateTime                @updatedAt
+model MemberAgentConversationEvent {
+  id                 String                                   @id
+  conversationId     String
+  conversation       MemberAgentConversation                  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sortPath           String
+  userMessageId      String?                                  @unique
+  userMessage        MemberAgentConversationUserMessage?      @relation(fields: [userMessageId], references: [id], onDelete: Cascade)
+  assistantMessageId String?                                  @unique
+  assistantMessage   MemberAgentConversationAssistantMessage? @relation(fields: [assistantMessageId], references: [id], onDelete: Cascade)
+  systemEventId      String?                                  @unique
+  systemEvent        MemberAgentConversationSystemEvent?      @relation(fields: [systemEventId], references: [id], onDelete: Cascade)
 
-  @@index([memberAgentConversationId, createdAt])
+  @@index([conversationId, sortPath])
+}
+
+model MemberAgentConversationUserMessage {
+  id             String                        @id @default(cuid())
+  conversationId String
+  conversation   MemberAgentConversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  authorId       String
+  author         Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  /// [TiptapDocument]
+  content        Json
+  schemaVersion  Int                           @default(1)
+  createdAt      DateTime                      @default(now())
+  updatedAt      DateTime                      @updatedAt
+  event          MemberAgentConversationEvent?
+
+  @@index([conversationId])
+  @@index([authorId])
+}
+
+model MemberAgentConversationAssistantMessage {
+  id              String                                   @id @default(cuid())
+  conversationId  String
+  conversation    MemberAgentConversation                  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  triggeredById   String?
+  triggeredBy     Member?                                  @relation(fields: [triggeredById], references: [id], onDelete: SetNull)
+  /// [VercelAIUIMessage]
+  message         Json
+  schemaVersion   Int                                      @default(1)
+  modelProvider   ModelProvider?
+  modelId         String?
+  reasoningEffort ReasoningEffort?
+  createdAt       DateTime                                 @default(now())
+  updatedAt       DateTime                                 @updatedAt
+  event           MemberAgentConversationEvent?
+  feedback        MemberAgentConversationMessageFeedback[]
+
+  @@index([conversationId])
+  @@index([triggeredById])
+}
+
+model MemberAgentConversationMessageFeedback {
+  id                 String                                  @id @default(cuid())
+  memberId           String
+  member             Member                                  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  assistantMessageId String
+  assistantMessage   MemberAgentConversationAssistantMessage @relation(fields: [assistantMessageId], references: [id], onDelete: Cascade)
+  rating             AgentMessageFeedbackRating
+  reason             String?
+  createdAt          DateTime                                @default(now())
+  updatedAt          DateTime                                @updatedAt
+
+  @@unique([memberId, assistantMessageId])
+  @@index([assistantMessageId])
+}
+
+model MemberAgentConversationSystemEvent {
+  id             String                        @id @default(cuid())
+  conversationId String
+  conversation   MemberAgentConversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  actorId        String?
+  actor          Member?                       @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  kind           String
+  /// [AgentSystemEventData]
+  data           Json
+  schemaVersion  Int                           @default(1)
+  createdAt      DateTime                      @default(now())
+  updatedAt      DateTime                      @updatedAt
+  event          MemberAgentConversationEvent?
+
+  @@index([conversationId])
+  @@index([actorId])
 }
 
 enum ReasoningEffort {
@@ -111,6 +226,11 @@ enum ReasoningEffort {
   xhigh
 }
 
+enum AgentMessageFeedbackRating {
+  Up
+  Down
+}
+
 enum ConversationType {
   reintersect
   claudeCode
@@ -119,4 +239,10 @@ enum ConversationType {
 
 enum ArtifactType {
   link
+}
+
+enum SharePermission {
+  read
+  readReactComment
+  readReactCommentWrite
 }

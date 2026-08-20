@@ -89,6 +89,21 @@ export const sortPathDepth = (sortPath: string): number => {
 
 export const sortPathRootId = (sortPath: string): string => sortPath.slice(0, ULID_LENGTH);
 
+export interface ClampSortPathOptions {
+  candidate: string;
+  lastSortPath: string | null;
+  nowMs: number;
+}
+
+export const clampSortPath = ({ candidate, lastSortPath, nowMs }: ClampSortPathOptions): string => {
+  if (lastSortPath === null || candidate > lastSortPath) return candidate;
+
+  return withUlidTimestamp(
+    candidate,
+    Math.max(nowMs, decodeUlidTime(sortPathRootId(lastSortPath)) + 1),
+  );
+};
+
 export interface SortPathRange {
   min: string;
   max: string;

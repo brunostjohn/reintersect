@@ -44,9 +44,11 @@ model MemberFavourite {
   memberAgentConversation   MemberAgentConversation? @relation(fields: [memberAgentConversationId], references: [id])
   memberAgentConversationId String?
 
+  @@unique([ownerId, memberAgentConversationId])
   @@index([ownerId])
   @@index([personId])
   @@index([teamId])
+  @@index([memberAgentConversationId])
 }
 
 model MemberChatConversation {

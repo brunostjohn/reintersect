@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { UIMessage } from "ai";
+import type { AgentSystemEventPayload } from "./agentSystemEvents";
 import type { LinkArtifactData } from "./artifacts";
 
 declare global {
@@ -8,6 +9,7 @@ declare global {
     type TiptapDocument = JSONContent;
     type VercelAIUIMessage = UIMessage;
     type MemberAgentConversationArtifactData = LinkArtifactData;
+    type AgentSystemEventData = AgentSystemEventPayload;
   }
 }
 
@@ -21,9 +23,12 @@ export type {
   Member,
   MemberAgentConversation,
   MemberAgentConversationArtifact,
-  MemberAgentConversationMessage,
+  MemberAgentConversationAssistantMessage,
+  MemberAgentConversationEvent,
   MemberAgentConversationSummary,
   MemberAgentConversationSystemCoreMemory,
+  MemberAgentConversationSystemEvent,
+  MemberAgentConversationUserMessage,
   MemberChatMessage,
   MemberFavourite,
   Notification,
@@ -50,9 +55,11 @@ export type {
   Verification,
   Waitlist,
 } from "../generatedClient/client";
+export type { AgentSystemEventPayload } from "./agentSystemEvents";
 export {
   ConversationType,
   ModelProvider,
   ReasoningEffort,
+  SharePermission,
   TeamRole,
 } from "../generatedClient/enums";

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSortPath,
+  clampSortPath,
   createUlid,
   decodeUlidTime,
   deterministicUlid,
@@ -128,5 +129,45 @@ describe("sortPath", () => {
     expect(childB > max).toBe(true);
     expect(min).toMatch(/^[0-9A-Z]+$/);
     expect(max).toMatch(/^[0-9A-Z]+$/);
+  });
+});
+
+describe("clampSortPath", () => {
+  it("keeps the candidate when there is no predecessor or it already sorts last", () => {
+    const candidate = deterministicUlid(5000, "candidate");
+
+    expect(clampSortPath({ candidate, lastSortPath: null, nowMs: 5000 })).toBe(candidate);
+    expect(
+      clampSortPath({ candidate, lastSortPath: deterministicUlid(4000, "last"), nowMs: 5000 }),
+    ).toBe(candidate);
+  });
+
+  it("re-stamps a behind-clock candidate past the predecessor, keeping its randomness", () => {
+    const last = deterministicUlid(9000, "last");
+    const candidate = deterministicUlid(5000, "candidate");
+    const clamped = clampSortPath({ candidate, lastSortPath: last, nowMs: 10_000 });
+
+    expect(clamped > last).toBe(true);
+    expect(decodeUlidTime(clamped)).toBe(10_000);
+    expect(clamped.slice(10)).toBe(candidate.slice(10));
+  });
+
+  it("bumps past a predecessor that is ahead of the server clock", () => {
+    const last = deterministicUlid(20_000, "last");
+    const candidate = deterministicUlid(5000, "candidate");
+    const clamped = clampSortPath({ candidate, lastSortPath: last, nowMs: 10_000 });
+
+    expect(clamped > last).toBe(true);
+    expect(decodeUlidTime(clamped)).toBe(20_001);
+  });
+
+  it("clamps against the root of a nested predecessor path", () => {
+    const root = deterministicUlid(9000, "root");
+    const nested = buildSortPath(root, deterministicUlid(9500, "child"));
+    const candidate = deterministicUlid(5000, "candidate");
+    const clamped = clampSortPath({ candidate, lastSortPath: nested, nowMs: 8000 });
+
+    expect(clamped > nested).toBe(true);
+    expect(decodeUlidTime(clamped)).toBe(9001);
   });
 });

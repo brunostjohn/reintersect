@@ -30,7 +30,7 @@ const seedConversation = Effect.fn("test.seedConversation")(function* (memberId:
   const id = createId();
 
   yield* db.memberAgentConversation.create({
-    data: { id, memberId, title: "New Chat" },
+    data: { id, memberId, organizationId: REINTERSECT_ORG_ID, title: "New Chat" },
   });
 
   return id;
