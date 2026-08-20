@@ -13,4 +13,4 @@ The Decisions evaluator is split by responsibility:
 
 Modules import their concrete owner directly through `#evals/decisions/...`; there are no barrel
 exports or legacy path aliases. Workflow and interpretation guidance lives in the repository's
-`decision-evals` skill.
+`ai-evals` skill's Decisions references.

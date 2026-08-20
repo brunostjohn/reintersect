@@ -23,6 +23,7 @@ contract.
 | Add or change a durable notification definition | `references/definition-contract.md` |
 | Add or change a digest or ephemeral alert | `references/digests-and-ephemeral.md` |
 | Test, register, or diagnose a notification | `references/testing-and-troubleshooting.md` |
+| Evaluate or tune a notification prompt, model, corpus, judge, or generated summary | Load `ai-evals` |
 | Browser subscriptions, VAPID, Push payloads, service workers, display, clicks, or dismissal transport | Load `web-push` |
 | Queue definitions, schedules, retries, or worker registration | Load `background-jobs` |
 

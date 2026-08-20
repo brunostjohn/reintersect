@@ -36,6 +36,7 @@ Load the relevant `.agents/skills/<name>/SKILL.md` before acting. Important rout
 | Svelte files | `svelte-code-writer` and `svelte5-best-practices` |
 | Blank-line rhythm in any source file | `whitespace-rhythm` |
 | BullMQ jobs | `background-jobs` |
+| AI eval CLI, prompts, models, judges, corpora, tool calls, system prompts, and Decisions evaluations | `ai-evals` |
 | In-app notification creation and digests | `notifications` |
 | Web Push, browser notifications, service-worker clicks, VAPID, dismissal, or Zero wake-up | `web-push` |
 | Better Auth | `better-auth-best-practices` and the matching auth skill |

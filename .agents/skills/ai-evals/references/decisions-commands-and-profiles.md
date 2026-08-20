@@ -1,0 +1,99 @@
+# Decisions Commands And Profiles
+
+Use this reference only for the Decisions eval domain. The command implementation and profile
+source remain authoritative.
+
+## Contents
+
+- Commands
+- Model boundary and output
+- Fast extraction profiles
+- Model settings and work budget
+- Workflow selection
+
+## Commands
+
+Run from `apps/background-jobs`:
+
+```bash
+pnpm evals decisions validate-corpus src/evals/decisions/fixtures/extraction
+pnpm evals decisions validate-compose-corpus src/evals/decisions/fixtures/composition
+pnpm evals decisions replay /path/to/saved-run.json src/evals/decisions/fixtures/extraction
+pnpm evals decisions rescore-graph /path/to/saved-run.json /path/to/saved-rejudge.json src/evals/decisions/fixtures/extraction
+infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction smoke
+infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction candidate
+infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction baseline
+infisical run --env=dev -- pnpm evals decisions extract-corpus-runs-graded src/evals/decisions/fixtures/extraction 3
+infisical run --env=dev -- pnpm evals decisions compose-corpus src/evals/decisions/fixtures/composition
+infisical run --env=dev -- pnpm evals decisions compose-corpus-standalone src/evals/decisions/fixtures/composition
+infisical run --env=dev -- pnpm evals decisions rejudge /path/to/saved-run.json src/evals/decisions/fixtures/extraction
+```
+
+The full command grammar lives in
+`apps/background-jobs/src/evals/decisions/commands/cli.ts`. Inspect it rather than inferring
+arguments from a similarly named command.
+
+## Model boundary and output
+
+`validate-*`, `replay`, `rescore-graph`, and the current `render` path make no model calls and need
+no model credentials. Extraction, composition, profiles, corpus runs, and `rejudge` are
+model-backed and require `infisical run --env=dev` for the OpenRouter key; without it they fail
+with `Missing data at AI_KEY`.
+
+Model-backed runs cost money, take minutes, and disclose fixture content to the configured external
+models. Obtain explicit user approval first.
+
+Write raw output to an ignored location. Large session JSON belongs under a gitignored experiment
+directory or approved private storage, not committed source.
+
+## Fast extraction profiles
+
+Use `apps/background-jobs/src/evals/decisions/runs/profiles.ts` as the single source of truth.
+
+| Profile | Fixtures | Extraction runs | Graph grading | Intended use |
+| --- | --- | ---: | --- | --- |
+| `smoke` | Fixed twelve-fixture set | 1 | No | Fast prompt diagnosis |
+| `candidate` | All discovered fixtures | 1 | Yes | Candidate acceptance |
+| `baseline` | All discovered fixtures | 3 | Every run | Final prompt or model baseline and variance |
+
+The smoke set preserves the 13/17, 37/38, and 43/44 counterfactual pairs. Named profiles reject
+`--only`; use the ad hoc extraction commands when a partial corpus is intentional.
+
+Candidate and baseline profiles add judge calls for every eligible decided fixture. A baseline
+therefore costs three extraction passes and three judged passes. Overlap reduces wall-clock time,
+not model calls or token cost. Do not call a partial or replayed artifact a baseline.
+
+Profile artifacts record the selected fixtures, run count, grading flag, extraction prompt, model
+and reasoning, plus judge prompt and model when enabled.
+
+## Model settings and work budget
+
+Set reasoning explicitly for model comparisons:
+
+- `AI_DECISION_EXTRACTION_REASONING` defaults to `medium`.
+- `AI_DECISION_COMPOSITION_REASONING` defaults to `medium`.
+- `AI_DECISION_JUDGE_REASONING` defaults to `none`.
+
+Usage includes calls; input, cached-input, output, reasoning, and total tokens; and OpenRouter's
+provider-reported `costUsd`. Aggregate cost stays `null` if any completed response omits cost.
+
+Extraction and judging share one bounded model-work budget, defaulting to eight through
+`DECISION_EVAL_CONCURRENCY`. Judging run one starts after extraction run one completes while later
+extraction can proceed. Separate loops must not each create a full budget of calls. Judge failures
+remain visible without cancelling later extraction, and returned run ordering stays deterministic.
+
+## Workflow selection
+
+| Need | Use |
+| --- | --- |
+| Fixture or schema decode check | `validate-corpus` or `validate-compose-corpus` |
+| Fast prompt diagnosis | `extract-corpus-profile ... smoke` |
+| Candidate acceptance | `extract-corpus-profile ... candidate` |
+| Final prompt or model baseline | `extract-corpus-profile ... baseline` |
+| Assertion, grounding, normalization, or schema change | `replay <saved-run> ...` first |
+| Graph-score implementation change | `rescore-graph <saved-run> <saved-rejudge> ...` |
+| Judge prompt or model change | `rejudge <saved-run> ...` |
+| Model variance | A fresh `baseline` only |
+
+Validate both corpora before a model-backed baseline. Then use the general eval plan to record
+configuration identity, privacy approval, acceptance, and rollback criteria.
