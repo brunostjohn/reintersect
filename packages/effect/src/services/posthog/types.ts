@@ -30,14 +30,14 @@ export type FeatureFlagNames = keyof FeatureFlagsAndTypes;
 
 export type GetFeatureFlagOnlyIfBoolean<T extends FeatureFlagNames> =
   T extends keyof FeatureFlagsAndTypes
-    ? FeatureFlagsAndTypes[T] extends boolean
+    ? FeatureFlagsAndTypes[T]["type"] extends boolean
       ? T
       : never
     : never;
 
 export type GetFeatureFlagOnlyIfString<T extends FeatureFlagNames> =
   T extends keyof FeatureFlagsAndTypes
-    ? FeatureFlagsAndTypes[T] extends string | undefined
+    ? FeatureFlagsAndTypes[T]["type"] extends string | undefined
       ? T
       : never
     : never;

@@ -29,7 +29,10 @@ const posthogMock = vi.hoisted(() => {
   };
 });
 
+const constantsMock = vi.hoisted(() => ({ dev: true, forceNonDevFeatureFlags: false }));
+
 vi.mock("$lib/posthog", () => ({ posthog: posthogMock }));
+vi.mock("$lib/constants", () => constantsMock);
 
 const mount = <T>(create: () => T) => {
   const holder = $state<{ store?: T }>({});
@@ -47,6 +50,7 @@ const mount = <T>(create: () => T) => {
 afterEach(() => {
   posthogMock.handlers.clear();
   posthogMock.results.clear();
+  constantsMock.forceNonDevFeatureFlags = false;
 });
 
 describe("useFeatureFlag", () => {
@@ -166,6 +170,41 @@ describe("useFeatureFlag", () => {
     );
 
     expect(store.flagValue).toBe(true);
+    cleanup();
+  });
+
+  it("skips inDevValue and settles at the fallback when non-dev flags are forced", () => {
+    constantsMock.forceNonDevFeatureFlags = true;
+
+    const { cleanup, store } = mount(() =>
+      useFeatureFlag(
+        () => "agents",
+        () => ({ inDevValue: true, fallbackValue: false }),
+      ),
+    );
+
+    expect(store.flagValue).toBe(false);
+    expect(store.flagResolved).toBe(true);
+    cleanup();
+  });
+
+  it("lets a PostHog delivery override the forced fallback", () => {
+    constantsMock.forceNonDevFeatureFlags = true;
+
+    const { cleanup, store } = mount(() =>
+      useFeatureFlag(
+        () => "agents",
+        () => ({ inDevValue: true, fallbackValue: false }),
+      ),
+    );
+
+    expect(store.flagValue).toBe(false);
+
+    posthogMock.deliver({ key: "agents", enabled: true });
+    flushSync();
+
+    expect(store.flagValue).toBe(true);
+    expect(store.flagResolved).toBe(true);
     cleanup();
   });
 

@@ -25,6 +25,8 @@ const playwrightServiceUrls: Partial<Record<ServiceName, string>> = {
 
 export const dev = svelteDev || isPlaywright;
 export const localRuntime = dev || isPortlessDev;
+export const forceNonDevFeatureFlags =
+  String(import.meta.env.VITE_PLAYWRIGHT_FORCE_NON_DEV_FEATURE_FLAGS) === "true";
 
 const resolveServiceUrl = (service: ServiceName, devPort: string) => {
   if (isPlaywright && playwrightServiceUrls[service]) return playwrightServiceUrls[service];

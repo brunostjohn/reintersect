@@ -1,6 +1,6 @@
 import type { FeatureFlagNames } from "@reintersect/effect/services";
 import type { FeatureFlagsAndTypes } from "@reintersect/effect/types";
-import { dev } from "$app/environment";
+import { dev, forceNonDevFeatureFlags } from "$lib/constants";
 import { posthog } from "$lib/posthog";
 
 interface FeatureFlagOptions<F extends FeatureFlagNames> {
@@ -19,14 +19,20 @@ class FeatureFlagStore<F extends FeatureFlagNames, Options extends FeatureFlagOp
   #flag;
   #options;
   #result;
+  #resolved;
   #value: ReturnsWithFallback<F, Options>;
 
   constructor(flagName: () => F, options?: () => Options) {
     this.#flag = $derived(flagName());
     this.#options = $derived(options?.());
     this.#result = $state.raw(posthog.getFeatureFlagResult(flagName()));
+    this.#resolved = $derived(
+      forceNonDevFeatureFlags ||
+        (dev && this.#options?.inDevValue !== undefined) ||
+        this.#result !== undefined,
+    );
     this.#value = $derived.by(() => {
-      const devValue = dev ? this.#options?.inDevValue : undefined;
+      const devValue = dev && !forceNonDevFeatureFlags ? this.#options?.inDevValue : undefined;
       const resolved = this.#result?.variant ?? this.#result?.enabled;
       const value = devValue ?? resolved ?? this.#options?.fallbackValue;
 
@@ -50,6 +56,10 @@ class FeatureFlagStore<F extends FeatureFlagNames, Options extends FeatureFlagOp
 
   get flagValue() {
     return this.#value;
+  }
+
+  get flagResolved() {
+    return this.#resolved;
   }
 
   get flagPayload() {

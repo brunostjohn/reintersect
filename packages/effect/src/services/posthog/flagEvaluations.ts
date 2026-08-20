@@ -18,8 +18,8 @@ export class FeatureFlagEvaluations {
     return this.#featureFlagEvaluations.isEnabled(flag);
   }
 
-  getFlag<T extends FeatureFlagsOnlyString>(key: T): FeatureFlagsAndTypes[T] {
-    return this.#featureFlagEvaluations.getFlag(key) as FeatureFlagsAndTypes[T];
+  getFlag<T extends FeatureFlagsOnlyString>(key: T): FeatureFlagsAndTypes[T]["type"] {
+    return this.#featureFlagEvaluations.getFlag(key) as FeatureFlagsAndTypes[T]["type"];
   }
 
   getFlagPayload<T extends FeatureFlagsOnlyHasPayload>(key: T): FeatureFlagsAndTypes[T]["payload"] {

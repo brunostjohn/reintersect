@@ -39,4 +39,16 @@ Object.defineProperty(window, "matchMedia", {
   })),
 });
 
+Object.defineProperty(Element.prototype, "animate", {
+  configurable: true,
+  value: vi.fn(),
+  writable: true,
+});
+
+Object.defineProperty(Element.prototype, "scrollIntoView", {
+  configurable: true,
+  value: vi.fn(),
+  writable: true,
+});
+
 // add more mocks here if you need them

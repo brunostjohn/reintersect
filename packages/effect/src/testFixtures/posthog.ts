@@ -1,12 +1,17 @@
-import type { EventMessage } from "posthog-node";
+import type {
+  FeatureFlagEvaluations as BaseFeatureFlagEvaluations,
+  EventMessage,
+} from "posthog-node";
 import { Context, Effect, Layer, Option } from "effect";
 import {
   PosthogCaptureCause,
   PosthogError,
+  PosthogEvaluateFlagsCause,
   PosthogGroupIdentifyCause,
   PosthogIdentifyCause,
 } from "#errors/index";
 import { type GroupIdentifyMessage, type IdentifyMessage, PosthogService } from "#services/index";
+import { FeatureFlagEvaluations } from "#services/posthog/flagEvaluations";
 
 export class PosthogTest extends Context.Tag("@reintersect/effect/testFixtures/posthog")<
   PosthogTest,
@@ -19,8 +24,10 @@ export class PosthogTest extends Context.Tag("@reintersect/effect/testFixtures/p
     getIdentifyAttempts: Effect.Effect<IdentifyMessage[]>;
     failCaptures: Effect.Effect<void>;
     failIdentifies: Effect.Effect<void>;
+    failFeatureFlags: Effect.Effect<void>;
     failGroupIdentifies: Effect.Effect<void>;
     resetFailures: Effect.Effect<void>;
+    setFeatureFlags: (flags: Readonly<Record<string, boolean | string>>) => Effect.Effect<void>;
   }
 >() {}
 
@@ -35,6 +42,8 @@ interface PosthogTestStateService {
   shouldFailCaptures: () => boolean;
   shouldFailIdentifies: () => boolean;
   shouldFailGroupIdentifies: () => boolean;
+  shouldFailFeatureFlags: () => boolean;
+  getFeatureFlags: () => Readonly<Record<string, boolean | string>> | undefined;
 }
 
 class PosthogTestState extends Context.Tag("@reintersect/effect/testFixtures/PosthogTestState")<
@@ -52,6 +61,8 @@ const makePosthogTest = Effect.sync(() => {
   let shouldFailCaptures = false;
   let shouldFailIdentifies = false;
   let shouldFailGroupIdentifies = false;
+  let featureFlags: Readonly<Record<string, boolean | string>> | undefined;
+  let shouldFailFeatureFlags = false;
 
   const fixture = {
     failCaptures: Effect.sync(() => {
@@ -59,6 +70,9 @@ const makePosthogTest = Effect.sync(() => {
     }),
     failGroupIdentifies: Effect.sync(() => {
       shouldFailGroupIdentifies = true;
+    }),
+    failFeatureFlags: Effect.sync(() => {
+      shouldFailFeatureFlags = true;
     }),
     failIdentifies: Effect.sync(() => {
       shouldFailIdentifies = true;
@@ -73,7 +87,12 @@ const makePosthogTest = Effect.sync(() => {
       shouldFailCaptures = false;
       shouldFailIdentifies = false;
       shouldFailGroupIdentifies = false;
+      shouldFailFeatureFlags = false;
     }),
+    setFeatureFlags: (flags: Readonly<Record<string, boolean | string>>) =>
+      Effect.sync(() => {
+        featureFlags = flags;
+      }),
   };
 
   return {
@@ -99,8 +118,23 @@ const makePosthogTest = Effect.sync(() => {
     shouldFailCaptures: () => shouldFailCaptures,
     shouldFailGroupIdentifies: () => shouldFailGroupIdentifies,
     shouldFailIdentifies: () => shouldFailIdentifies,
+    getFeatureFlags: () => featureFlags,
+    shouldFailFeatureFlags: () => shouldFailFeatureFlags,
   } satisfies PosthogTestStateService;
 });
+
+const makeTestFlagEvaluations = (flags: Readonly<Record<string, boolean | string>>) => {
+  const base = {
+    isEnabled: (key: string) => flags[key] !== undefined && flags[key] !== false,
+    getFlag: (key: string) => flags[key],
+    getFlagPayload: () => undefined,
+    onlyAccessed: () => base,
+    only: () => base,
+    keys: Object.keys(flags),
+  } as unknown as BaseFeatureFlagEvaluations;
+
+  return new FeatureFlagEvaluations(base);
+};
 
 const PosthogTestStateLive = Layer.effect(PosthogTestState, makePosthogTest);
 
@@ -163,12 +197,29 @@ const PosthogTestService = Layer.effect(
         posthog.pushIdentify(props);
       }),
       flush: Effect.void,
-      // Feature-flag evaluation and prompt compilation both read from PostHog's own registries,
-      // which this fixture does not model. Dying tells a test that reaches them to model what it
-      // needs, rather than passing against an invented answer.
-      evaluateFlags: Effect.fn("posthog.evaluateFlags.test")(() =>
-        Effect.die(new Error("PostHog feature flags are not modelled by the test fixture.")),
-      ),
+      // Prompt compilation reads from PostHog's own registry, which this fixture does not model.
+      // Dying tells a test that reaches it to model what it needs, rather than passing against an
+      // invented answer. Feature flags die the same way until a test calls setFeatureFlags.
+      evaluateFlags: Effect.fn("posthog.evaluateFlags.test")(function* () {
+        if (posthog.shouldFailFeatureFlags()) {
+          return yield* new PosthogError({
+            cause: new PosthogEvaluateFlagsCause({
+              message: "Forced PostHog feature flag failure",
+              originalError: Option.none(),
+            }),
+          });
+        }
+
+        const flags = posthog.getFeatureFlags();
+
+        if (!flags) {
+          return yield* Effect.die(
+            new Error("PostHog feature flags are not modelled by the test fixture."),
+          );
+        }
+
+        return makeTestFlagEvaluations(flags);
+      }),
       prompts: {
         get: Effect.fn("posthog.prompts.get.test")(() =>
           Effect.die(new Error("PostHog prompts are not modelled by the test fixture.")),

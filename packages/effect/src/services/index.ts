@@ -5,6 +5,7 @@ export * from "./composio";
 export * from "./currentUser";
 export * from "./drizzle";
 export * from "./expo";
+export * from "./featureFlags";
 export * from "./integrations";
 export * from "./log";
 export * from "./loops";
