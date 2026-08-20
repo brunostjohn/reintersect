@@ -253,6 +253,9 @@ catalogs:
     '@posthog/ai':
       specifier: 7.18.10
       version: 7.18.10
+    '@posthog/mcp':
+      specifier: 0.11.4
+      version: 0.11.4
     '@prisma/adapter-pg':
       specifier: 7.9.1
       version: 7.9.1
@@ -1517,6 +1520,9 @@ importers:
       '@composio/vercel':
         specifier: catalog:ai
         version: 0.11.1(@composio/core@0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.6.9)(ws@8.21.1)(zod@4.4.3))(ai@7.0.16(patch_hash=e8ffac9c4e6e58007a9aee1b8f7a47bfc32a39c3413b10f69f895c67bcf8c6b3)(zod@4.4.3))
+      '@effect/ai':
+        specifier: catalog:effect
+        version: 0.37.0(patch_hash=782686772f92aff0a0cc1a43da2c8d1f22ff18d2fe680265b301b9f5eff1b845)(@effect/experimental@0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2)))(@effect/platform@0.97.1(effect@3.22.1))(@effect/rpc@0.76.2(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1))(effect@3.22.1)
       '@effect/cluster':
         specifier: catalog:effect
         version: 0.60.2(@effect/platform@0.97.1(effect@3.22.1))(@effect/rpc@0.76.2(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1))(@effect/sql@0.52.1(@effect/experimental@0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2)))(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1))(@effect/workflow@0.19.1(@effect/experimental@0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2)))(@effect/platform@0.97.1(effect@3.22.1))(@effect/rpc@0.76.2(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1))(effect@3.22.1))(effect@3.22.1)
@@ -1607,6 +1613,9 @@ importers:
       '@posthog/ai':
         specifier: 'catalog:'
         version: 7.18.10(@ai-sdk/provider@4.0.2)(@aws-sdk/credential-provider-node@3.972.71)(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-http@0.205.0(@opentelemetry/api@1.9.1))(@opentelemetry/exporter-trace-otlp-proto@0.202.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.9.0(@opentelemetry/api@1.9.1))(@smithy/signature-v4@5.6.9)(posthog-node@5.34.6(rxjs@7.8.2))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(supports-color@10.2.2)(ws@8.21.1)(zod-to-json-schema@3.25.2(zod@4.4.3))
+      '@posthog/mcp':
+        specifier: 'catalog:'
+        version: 0.11.4(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(posthog-node@5.34.6(rxjs@7.8.2))
       '@prisma/adapter-pg':
         specifier: 'catalog:'
         version: 7.9.1
@@ -13534,8 +13543,27 @@ packages:
   '@posthog/core@1.29.5':
     resolution: {integrity: sha512-Jm5AE95EwBRqO6J8+skDufyf5rnEcmOvjYArCKCOzD4mWdH1xGpfcRXj5TEyZII3mD04Kr7pw9aP2ZbAHQGu2A==}
 
+  '@posthog/core@1.48.0':
+    resolution: {integrity: sha512-ezKjVLw9y3Q235PUY+2hRr5DN9t6j2jF1mFAvnvhCCu/Ha6/qBv3zmVJBaHu9PnqqSNtx2St3ggN8Z3TTu/12A==}
+
+  '@posthog/mcp@0.11.4':
+    resolution: {integrity: sha512-+ke5hLM2CVtRL6W7NmJTXSxpyo2/CC49Zo+aAmZ1auReqGoxlzADbYvF39S36y6GxXuOzXhR4CVN6XiCEB4ztA==}
+    engines: {node: ^20.20.0 || >=22.22.0}
+    peerDependencies:
+      '@modelcontextprotocol/sdk': '>=1.26.0'
+      '@modelcontextprotocol/server': '>=2.0.0'
+      posthog-node: ^5.0.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/sdk':
+        optional: true
+      '@modelcontextprotocol/server':
+        optional: true
+
   '@posthog/types@1.374.2':
     resolution: {integrity: sha512-ZghQSFMi+HFJNPvPjBoyY/jWQ+q6mSQVtWQxOHMSbBidUZjsyYbxYxBFbHy2qWLNe4mEpX+Wqir2Q4I/4AVvJQ==}
+
+  '@posthog/types@1.404.0':
+    resolution: {integrity: sha512-/Y1zKv8SdwkK725SkmgT5QVYnXE7Fi23SPDCZ5Ybu27gTQub4yMTKWuUQekW+gkSKBZ0LyYCQK52mhyMMigMBw==}
 
   '@prisma/adapter-pg@7.9.1':
     resolution: {integrity: sha512-Ho2RK1KanQxLNSC0sR5bpiiVep10sWPLXCcxK+KXfI/Q69TMRbiafSvLPv3V9snimX72rMCqGlyJ4sBO4lKTAw==}
@@ -42956,7 +42984,20 @@ snapshots:
     dependencies:
       '@posthog/types': 1.374.2
 
+  '@posthog/core@1.48.0':
+    dependencies:
+      '@posthog/types': 1.404.0
+
+  '@posthog/mcp@0.11.4(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3))(posthog-node@5.34.6(rxjs@7.8.2))':
+    dependencies:
+      '@posthog/core': 1.48.0
+      posthog-node: 5.34.6(rxjs@7.8.2)
+    optionalDependencies:
+      '@modelcontextprotocol/sdk': 1.29.0(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.4.3)
+
   '@posthog/types@1.374.2': {}
+
+  '@posthog/types@1.404.0': {}
 
   '@prisma/adapter-pg@7.9.1':
     dependencies:

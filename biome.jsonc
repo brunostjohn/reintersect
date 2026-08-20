@@ -434,7 +434,10 @@
         "**/.storybook/**/*.js",
         "packages/emails/src/**/*.ts",
         "packages/emails/src/**/*.tsx",
-        "apps/mcp/resources/**/widget.tsx"
+        "apps/mcp/resources/**/widget.tsx",
+        // Ambient asset modules: Bun's text loader exposes the file body as a
+        // default export, so the shim has to declare one.
+        "**/*.d.ts"
       ],
       "linter": {
         "rules": {
