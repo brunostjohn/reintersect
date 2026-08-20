@@ -50,8 +50,8 @@ const fieldsToRedis = (fields: Readonly<Record<string, string>>) =>
  */
 const resolveBlockMilliseconds = (
   block: RedisStreamReadOptions["block"],
-): Effect.Effect<number | undefined> => {
-  if (block === undefined) return Effect.succeed(undefined);
+): Effect.Effect<Option.Option<number>> => {
+  if (block === undefined) return Effect.succeedNone;
 
   const duration = Duration.decode(block);
   const milliseconds = Duration.toMillis(duration);
@@ -61,7 +61,7 @@ const resolveBlockMilliseconds = (
       new Error("Redis XREAD block duration must be finite and greater than zero."),
     );
 
-  return Effect.succeed(Math.ceil(milliseconds));
+  return Effect.succeedSome(Math.ceil(milliseconds));
 };
 
 const resolveRange = (options: RedisStreamRangeOptions, reverse: boolean) => ({
@@ -94,22 +94,22 @@ export const makeRedisStreamCommands = (transport: RedisStreamTransport) => {
     if (options.streams.length === 0) return Effect.succeed([]);
 
     return resolveBlockMilliseconds(options.block).pipe(
-      Effect.flatMap((blockMilliseconds) => {
-        const readOptions = {
-          streams: options.streams,
-          count: options.count,
-          blockMilliseconds,
-        };
-
-        if (blockMilliseconds === undefined)
-          return transport.xread(readOptions).pipe(Effect.map(readResultsFromRedis));
-
-        return transport.reader.pipe(
-          Effect.using((reader) =>
-            reader.xread(readOptions).pipe(Effect.map(readResultsFromRedis)),
-          ),
-        );
-      }),
+      Effect.flatMap(
+        Option.match({
+          onNone: () =>
+            transport
+              .xread({ streams: options.streams, count: options.count })
+              .pipe(Effect.map(readResultsFromRedis)),
+          onSome: (blockMilliseconds) =>
+            transport.reader.pipe(
+              Effect.using((reader) =>
+                reader
+                  .xread({ streams: options.streams, count: options.count, blockMilliseconds })
+                  .pipe(Effect.map(readResultsFromRedis)),
+              ),
+            ),
+        }),
+      ),
     );
   });
 

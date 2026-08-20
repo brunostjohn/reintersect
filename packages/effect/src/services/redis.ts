@@ -8,8 +8,16 @@ import {
   makeRedisBufferSubscriberStream,
   makeRedisSubscriberStream,
 } from "#services/redis/subscription";
+import { makeRedisSynchronization } from "#services/redis/synchronization/index";
 
 export type * from "#services/redis/streamTypes";
+export type {
+  RedisFiberInterrupt,
+  RedisMutex,
+  RedisOneShot,
+  RedisSynchronization,
+  RedisSynchronizationFailure,
+} from "#services/redis/synchronization/types";
 export type { RedisPubSub, RedisSchemaPubSub, RedisStringPubSub } from "#services/redis/types";
 
 export class RedisClientService extends Effect.Service<RedisClientService>()(
@@ -20,7 +28,13 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
 
       const connections = yield* makeRedisConnections(Redacted.value(redisUrl));
       const commands = makeRedisCommands(connections);
-      const { stream } = makeRedisStreamInfrastructure(connections.io);
+      const { atomicTransition, stream, synchronizationMailbox } = makeRedisStreamInfrastructure(
+        connections.io,
+      );
+      const synchronization = makeRedisSynchronization({
+        atomicTransition,
+        mailbox: synchronizationMailbox,
+      });
       const subscribe = Effect.fn("RedisClientService.subscribe")((channel: string) =>
         Effect.succeed(
           makeRedisStringPubSub({
@@ -38,6 +52,7 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
 
       return {
         ...commands,
+        ...synchronization,
         getConnection: connections.io,
         stream,
         subscribe,

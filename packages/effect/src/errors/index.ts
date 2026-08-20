@@ -9,6 +9,7 @@ export * from "./meilisearch";
 export * from "./modelOauth";
 export * from "./posthog";
 export * from "./redis";
+export * from "./redisSynchronization";
 export * from "./resend";
 export * from "./resumableStreams";
 export * from "./s3";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Array, Effect, Option, pipe, Schema, Stream } from "effect";
+import { Array, Duration, Effect, Option, pipe, Schema, Stream } from "effect";
 import { afterEach, beforeEach } from "vitest";
 import { getRedis, redisTest, resetRedisTest, restoreRedisTest } from "./testHarness";
 
@@ -131,6 +131,49 @@ describe("RedisClientService commands", () => {
         expect(getRedis()?.set).toHaveBeenCalledWith("binary", Buffer.from([0, 255]));
         expect(scan).toStrictEqual(["0", ["first", "second"]]);
         expect(unlinked).toBe(2);
+      }),
+    ),
+  );
+
+  it.effect("acquires an absent key with an expiring NX write", () =>
+    redisTest(
+      Effect.fn("redis.test.setIfAbsentAcquired")(function* (redis) {
+        const acquired = yield* redis.setIfAbsent("lock::owner", "held", Duration.seconds(30));
+
+        expect(acquired).toBe(true);
+        expect(getRedis()?.set).toHaveBeenCalledExactlyOnceWith(
+          "lock::owner",
+          "held",
+          "EX",
+          30,
+          "NX",
+        );
+      }),
+    ),
+  );
+
+  it.effect("reports a held key as unacquired instead of overwriting it", () =>
+    redisTest(
+      Effect.fn("redis.test.setIfAbsentContended")(function* (redis) {
+        getRedis()?.set.mockResolvedValueOnce(null);
+
+        const acquired = yield* redis.setIfAbsent("lock::owner", "held", Duration.seconds(30));
+
+        expect(acquired).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect("reports NX write failures with RedisSetCause", () =>
+    redisTest(
+      Effect.fn("redis.test.setIfAbsentFailure")(function* (redis) {
+        getRedis()?.set.mockRejectedValueOnce(new Error("unavailable"));
+
+        const error = yield* redis
+          .setIfAbsent("lock::owner", "held", Duration.seconds(30))
+          .pipe(Effect.flip);
+
+        expect(error.cause._tag).toBe("RedisSetCause");
       }),
     ),
   );

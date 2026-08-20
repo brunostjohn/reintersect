@@ -114,6 +114,80 @@ remain `RedisError`. `publishAll` validates and encodes every value before sendi
 message. A malformed inbound message fails the stream so callers can choose their own recovery or
 restart policy. Buffer pub/sub remains raw and does not expose `forSchema`.
 
+### Redis streams and synchronization
+
+`RedisClientService.stream` exposes Effect wrappers for `XADD`, `XREAD`, `XRANGE`, `XREVRANGE`,
+`XLEN`, `XDEL`, and `XTRIM`. The wrappers return named stream, entry, and field objects instead of
+ioredis tuples. A blocking `xread` uses a dedicated connection and accepts only a finite block
+duration, so it does not prevent unrelated Redis commands from completing.
+
+Use `stream.mailbox` when a Redis Stream should behave like a durable, schema-checked mailbox:
+
+```ts
+import { RedisClientService } from "@reintersect/effect/services";
+import { Effect, Schema } from "effect";
+
+const ReadyEvent = Schema.Struct({
+  workerId: Schema.String,
+});
+
+const coordinate = Effect.gen(function* () {
+  const redis = yield* RedisClientService;
+  const ready = redis.stream.mailbox({
+    id: "generation-ready",
+    message: ReadyEvent,
+  });
+
+  const reader = yield* ready.attach;
+  yield* ready.offer({ workerId: "worker-01" });
+
+  return yield* reader.take;
+}).pipe(Effect.scoped);
+```
+
+The returned `RedisMailbox` is a write capability whose methods retain typed
+`RedisError | ParseResult.ParseError` failures. Each `attach` creates an independent scoped
+`Mailbox.ReadonlyMailbox`, replays retained entries, and then follows new entries. Attachments are
+fan-out across processes; multiple consumers of one attachment retain ordinary local mailbox queue
+semantics.
+
+`end`, `fail`, `failCause`, and `done` create one distributed terminal state. `destroy` schedules
+the stream to expire after five seconds rather than deleting it immediately, allowing late readers
+to replay the terminal generation. `expire` applies a caller-selected TTL. Reusing an ID after the
+key expires creates a fresh generation.
+
+A mailbox owns its own lifetime: appending never sets a TTL, so a mailbox that is never given
+`expire` or `destroy` keeps its Redis key indefinitely. Blocking `attach` and blocking `xread` each
+hold a dedicated connection for as long as their scope is open. A non-finite or non-positive block
+duration, and a non-finite mailbox TTL, are caller bugs and fail as defects rather than as
+`RedisError`.
+
+The service also exposes three pure synchronization-handle factories:
+
+| Factory | Behavior |
+| --- | --- |
+| `synchronizedMutex(id?, { unlockId? })` | Acquires a 60-second leased mutex. Scoped `lock` and `awaitLock` renew every 20 seconds and release with their scope. Unsafe acquisition requires explicit `renew` and `unlock`. |
+| `synchronizedFiberInterrupt(interruptId?)` | Registers runtime fibers with scoped `attachFiber` and interrupts them across processes with `interrupt`. |
+| `oneShot(oneShotId?)` | Broadcasts one sticky signal with `send`; every `await` attachment can observe it. |
+
+Mutex handoff is exclusive: `passLock(newUnlockId)` suppresses the old scoped finalizer and gives
+the new ID 60 seconds to renew or unlock. An active wrong-owner operation fails with
+`MutexLockNotOwnedError`; an immediate acquisition collision fails with
+`MutexLockAlreadyHeldError`. Awaiting acquisition is competitive and does not promise FIFO order.
+
+`isLocked` is a pure observation and never extends the key's expiry, so polling it cannot keep a
+dead mutex alive. `unlock`, `passLock`, and a manual `renew` all serialize behind the same gate as
+the background renewal, and a manual `renew` extends only the acquisition its own handle holds. A
+mutex stream retains its most recent transitions rather than growing for the lifetime of the lock.
+When a lease expires without a release — the owner died — waiters stagger their retry so they do
+not all wake on the same millisecond.
+
+One-shot sends and fiber interrupts wait up to five seconds for the first semantic acknowledgement,
+then retain the terminal stream for another five seconds. A one-shot acknowledgement means an
+awaiter observed the signal. An interrupt acknowledgement is written only after
+`Fiber.interrupt` completes and the target fiber exits. A timeout is successful best-effort
+cleanup, not an application error.
+
 ### Analytics service
 
 `AnalyticsService` is the backend-facing analytics API. Backend product code should use session helpers instead of calling `PosthogService` directly.

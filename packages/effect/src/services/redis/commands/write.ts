@@ -70,6 +70,30 @@ export const makeRedisWriteCommands = (
     });
   });
 
+  const setIfAbsent = Effect.fn("RedisClientService.setIfAbsent")(function* (
+    key: string,
+    value: string | object,
+    ttl: Duration.Duration,
+  ) {
+    const resolvedValue = yield* resolveRedisValue(value);
+    const seconds = Math.ceil(Duration.toSeconds(ttl));
+
+    const outcome = yield* Option.match(bun, {
+      onNone: () =>
+        Effect.tryPromise({
+          try: () => io.set(key, resolvedValue, "EX", seconds, "NX"),
+          catch: (error) => redisSetError("Failed to set a Redis value if absent.", error),
+        }),
+      onSome: (redis) =>
+        Effect.tryPromise({
+          try: () => redis.set(key, resolvedValue, "EX", String(seconds), "NX"),
+          catch: (error) => redisSetError("Failed to set a Redis value if absent.", error),
+        }),
+    });
+
+    return outcome === "OK";
+  });
+
   const setBytes = Effect.fn("RedisClientService.setBytes")(function* (
     key: string,
     value: Uint8Array,
@@ -115,5 +139,5 @@ export const makeRedisWriteCommands = (
     }).pipe(Effect.map((applied) => applied > 0));
   });
 
-  return { delete: deleteValue, expire, set, setBytes };
+  return { delete: deleteValue, expire, set, setBytes, setIfAbsent };
 };
