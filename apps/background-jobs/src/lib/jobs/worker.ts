@@ -35,7 +35,6 @@ export const makeJobWorker = Effect.fn("worker.make")(function* <
         runInRootTraceContext(
           () =>
             new Worker(`background-jobs#job-{${id}}`, processor, {
-              // @ts-expect-error - BullMQ and the shared Redis client expose different unions.
               connection: redisClient.getConnection,
               concurrency: 10,
               removeOnComplete: { count: 1000 },

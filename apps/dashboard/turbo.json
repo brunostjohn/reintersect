@@ -2,18 +2,14 @@
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
   "tasks": {
+    "codegen": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@reintersect/sdk#build"]
+    },
     "build": {
       "dependsOn": [
-        "@reintersect/ui#codegen",
-        "@reintersect/frecency#codegen",
-        "@reintersect/facehash#codegen",
-        "@reintersect/database#codegen",
-        "@reintersect/effect-atom-svelte#codegen",
-        "@reintersect/rivetkit-svelte#codegen",
-        "@reintersect/rivetkit-effect#codegen",
+        "$TURBO_EXTENDS$",
         "@reintersect/tiptap#build",
-        "@reintersect/tiptap-svelte#build",
-        "@reintersect/backend#codegen"
+        "@reintersect/tiptap-svelte#build"
       ],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
       "env": [
@@ -27,7 +23,7 @@
       ]
     },
     "deploy:dev": {
-      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
+      "dependsOn": ["transit", "@reintersect/dashboard#build"],
       "env": [
         "VERCEL",
         "SENTRY_AUTH_TOKEN",
@@ -38,7 +34,7 @@
       ]
     },
     "deploy:prod": {
-      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
+      "dependsOn": ["transit", "@reintersect/dashboard#build"],
       "env": [
         "VERCEL",
         "SENTRY_AUTH_TOKEN",
@@ -47,41 +43,6 @@
         "NODE_OPTIONS",
         "APP_DEPLOYMENT_ENV"
       ]
-    },
-    "dev": {
-      "dependsOn": [
-        "@reintersect/ui#codegen",
-        "@reintersect/facehash#codegen",
-        "@reintersect/database#db:generate",
-        "@reintersect/database#codegen",
-        "@reintersect/effect-atom-svelte#codegen",
-        "@reintersect/rivetkit-svelte#codegen",
-        "@reintersect/backend#codegen"
-      ],
-      "persistent": true
-    },
-    "e2e": {
-      "dependsOn": [
-        "@reintersect/ui#codegen",
-        "@reintersect/facehash#codegen",
-        "@reintersect/database#codegen",
-        "@reintersect/effect-atom-svelte#codegen",
-        "@reintersect/rivetkit-svelte#codegen",
-        "@reintersect/rivetkit-effect#codegen",
-        "@reintersect/backend#codegen"
-      ]
-    },
-    "e2e:ui": {
-      "dependsOn": [
-        "@reintersect/ui#codegen",
-        "@reintersect/facehash#codegen",
-        "@reintersect/database#codegen",
-        "@reintersect/effect-atom-svelte#codegen",
-        "@reintersect/rivetkit-svelte#codegen",
-        "@reintersect/rivetkit-effect#codegen",
-        "@reintersect/backend#codegen"
-      ],
-      "persistent": true
     }
   }
 }

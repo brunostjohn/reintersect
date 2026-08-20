@@ -29,6 +29,11 @@
     --destructive-foreground: 0 0% 98%;
     --ring: 240 10% 3.9%;
     --radius: 0.5rem;
+    --chart-1: oklch(0.205 0 0);
+    --chart-2: oklch(0.42 0 0);
+    --chart-3: oklch(0.58 0 0);
+    --chart-4: oklch(0.72 0 0);
+    --chart-5: oklch(0.84 0 0);
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
     --sidebar-primary: 240 5.9% 10%;
@@ -68,6 +73,11 @@
     --sidebar-accent-foreground: 240 4.8% 95.9%;
     --sidebar-border: 240 3.7% 15.9%;
     --sidebar-ring: 217.2 91.2% 59.8%;
+    --chart-1: oklch(0.985 0 0);
+    --chart-2: oklch(0.79 0 0);
+    --chart-3: oklch(0.62 0 0);
+    --chart-4: oklch(0.47 0 0);
+    --chart-5: oklch(0.35 0 0);
   }
 }
 
@@ -240,5 +250,81 @@
   }
   100% {
     opacity: 1;
+  }
+}
+
+@keyframes tw-shimmer {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: var(--_travel);
+  }
+}
+
+.shimmer {
+  --_spread: var(--shimmer-spread, calc(3ch + 40px));
+  --_travel: var(--shimmer-travel, 520px);
+  --_base: currentColor;
+  --_highlight: var(--shimmer-color, color-mix(in srgb, currentColor 20%, transparent));
+  background-image: linear-gradient(
+    calc(90deg + var(--shimmer-angle, 20deg)),
+    var(--_base) calc(50% - var(--_spread)),
+    color-mix(in oklch, var(--_highlight), var(--_base) 50%) calc(50% - var(--_spread) * 0.5),
+    var(--_highlight) 50%,
+    color-mix(in oklch, var(--_highlight), var(--_base) 50%) calc(50% + var(--_spread) * 0.5),
+    var(--_base) calc(50% + var(--_spread))
+  );
+  background-repeat: repeat-x;
+  background-size: var(--_travel) 100%;
+  background-position: 0 0;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: tw-shimmer var(--shimmer-duration, 2s) linear infinite;
+}
+
+.dark .shimmer {
+  --_highlight: var(--shimmer-color, color-mix(in oklch, currentColor 25%, white));
+}
+
+.shimmer-block {
+  --_spread: var(--shimmer-spread, calc(3ch + 40px));
+  --_travel: var(--shimmer-travel, 520px);
+  --_sheen: var(--shimmer-sheen, 0.55);
+  background-image: linear-gradient(
+    calc(90deg + var(--shimmer-angle, 20deg)),
+    hsl(0 0% 100% / 0) calc(50% - var(--_spread)),
+    hsl(0 0% 100% / calc(var(--_sheen) * 0.5)) calc(50% - var(--_spread) * 0.5),
+    hsl(0 0% 100% / var(--_sheen)) 50%,
+    hsl(0 0% 100% / calc(var(--_sheen) * 0.5)) calc(50% + var(--_spread) * 0.5),
+    hsl(0 0% 100% / 0) calc(50% + var(--_spread))
+  );
+  background-repeat: repeat-x;
+  background-size: var(--_travel) 100%;
+  background-position: 0 0;
+  animation: tw-shimmer var(--shimmer-duration, 2s) linear infinite;
+}
+
+.dark .shimmer-block {
+  --_sheen: var(--shimmer-sheen, 0.1);
+}
+
+.shimmer:where([dir="rtl"], [dir="rtl"] *),
+.shimmer-block:where([dir="rtl"], [dir="rtl"] *) {
+  animation-direction: reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+    background-image: none;
+    color: hsl(var(--foreground));
+    -webkit-text-fill-color: currentColor;
+  }
+
+  .shimmer-block {
+    animation: none;
+    background-image: none;
   }
 }

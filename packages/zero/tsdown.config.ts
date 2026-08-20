@@ -10,7 +10,7 @@ export default defineConfig([
       "src/effect/query.ts",
       "src/effect/errors.ts",
     ],
-    clean: true,
+    clean: false,
     tsconfig: "./tsconfig.build.json",
     platform: "browser",
     format: "esm",

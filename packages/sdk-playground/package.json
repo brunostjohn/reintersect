@@ -19,14 +19,14 @@
     "typecheck:ci": "tsgo --noEmit"
   },
   "dependencies": {
-    "@effect/platform": "catalog:",
+    "@effect/platform": "catalog:effect",
     "@reintersect/sdk": "workspace:*",
-    "effect": "catalog:",
-    "@effect/platform-bun": "catalog:"
+    "effect": "catalog:effect",
+    "@effect/platform-bun": "catalog:effect"
   },
   "devDependencies": {
-    "@effect/language-service": "catalog:",
-    "@effect/vitest": "catalog:",
+    "@effect/language-service": "catalog:effect",
+    "@effect/vitest": "catalog:effect",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "bun-types": "catalog:",

@@ -10,8 +10,8 @@ or {
     register_diagnostic(span=$location, message="Relative imports must contain exactly one segment after ./; use the owning package export or a '#' subpath import (package.json imports field) otherwise", severity="warn")
   },
   JsExport() as $export where {
-    $export <: r"^export[\s\S]*from[\s\S]*['\"\x60]\.[\s\S]*$",
-    $export <: not r"^export[\s\S]*from[\s\S]*['\"\x60]\./[^/'\"\x60]+['\"\x60][\s\S]*$",
+    $export <: r"^export[\s\S]*from\s*['\"\x60]\.[\s\S]*$",
+    $export <: not r"^export[\s\S]*from\s*['\"\x60]\./[^/'\"\x60]+['\"\x60][\s\S]*$",
     register_diagnostic(span=$export, message="Relative imports must contain exactly one segment after ./; use the owning package export or a '#' subpath import (package.json imports field) otherwise", severity="warn")
   },
   `import $location` where {

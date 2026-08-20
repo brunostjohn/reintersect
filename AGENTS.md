@@ -218,5 +218,5 @@ not invent tool versions or commands when a workspace script owns the workflow.
   user explicitly overrides — `main` is production and only receives `dev` through the
   pr-flow deploy.
 - Use Conventional Commits, `workspace:*` for local packages, and `catalog:` for catalog-managed
-  dependencies.
+  dependencies. Effect-family packages use the named `effect` catalog: `catalog:effect`.
 - Do not stage, commit, push, or create a PR unless the user asks.

@@ -17,6 +17,33 @@ The package is `@reintersect/tailwind-config`. It exports the shared Tailwind co
 
 The Tailwind config defines the full `brand.50` through `brand.950` scale. `styles.css` defines light/dark CSS variables and imports Instrument Serif. The shared config also includes Geist Sans usage, `tailwindcss-animate`, a custom `desktop:` variant, and `.drag` / `.no-drag` utilities for desktop shells. The dashboard's active window drag region lives in `DesktopTitlebarDragStrip.svelte`; keep `.no-drag` for future interactive elements that must sit inside a drag region.
 
+## Shimmer utilities
+
+`styles.css` defines `.shimmer` (clipped to text via `background-clip: text`) and `.shimmer-block`
+(painted over an element's own background, used by `Skeleton`). Both share the `tw-shimmer`
+keyframes.
+
+| Custom property | Default | Effect |
+| --- | --- | --- |
+| `--shimmer-travel` | `520px` | Width of one repeating sheen tile. With the duration, it sets the sweep speed. |
+| `--shimmer-duration` | `2s` | Time to traverse one tile. |
+| `--shimmer-spread` | `calc(3ch + 40px)` | Half-width of the highlight band inside the tile. |
+| `--shimmer-color` | theme-dependent | Highlight colour; the dark rule mixes toward white. |
+| `--shimmer-angle` | `20deg` | Tilt added to the horizontal gradient. |
+
+The sheen is a fixed-pixel tile repeated on the x axis, so its speed is `travel / duration` and does
+not depend on element width. An earlier element-relative sizing made the sweep travel `width + 2 ×
+spread` per cycle, so a short label was swept nearly three times faster than a wide one. Keep the
+geometry width-independent when changing these rules.
+
+Every shimmer must keep the same duration. `syncShimmerPhase` in `packages/ui` pins each animation
+to `startTime = 0` so separate shimmering elements stay in lockstep, which only holds while their
+durations match — deriving a duration from measured width would desynchronise them and would also
+re-time itself whenever the element's text changes width.
+
+Elements wider than one tile show more than one highlight at a time. That is expected for wide
+skeleton bars; raise `--shimmer-travel` locally if a surface needs a single band.
+
 ## Guidelines
 
 - Prefer shared tokens over local one-off color values.

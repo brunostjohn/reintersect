@@ -3,34 +3,12 @@
   "extends": ["//"],
   "tasks": {
     "dev": {
-      "persistent": true,
-      "env": ["$TURBO_EXTENDS$", "APP_ENV"],
-      "dependsOn": [
-        "^codegen",
-        "@reintersect/background-jobs#codegen",
-        "@reintersect/database#db:generate",
-        "@reintersect/database#codegen"
-      ]
+      "env": ["$TURBO_EXTENDS$", "APP_ENV"]
     },
     "build": {
-      "dependsOn": [
-        "codegen",
-        "^codegen",
-        "@reintersect/tiptap#build",
-        "@reintersect/database#db:generate",
-        "@reintersect/database#codegen"
-      ],
+      "dependsOn": ["$TURBO_EXTENDS$", "@reintersect/tiptap#build"],
       "outputs": ["app-dist/**"],
       "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA"]
-    },
-    "codegen": {
-      "dependsOn": [
-        "^codegen",
-        "@reintersect/database#db:generate",
-        "@reintersect/database#codegen"
-      ],
-      "outputs": ["dist/**"],
-      "env": ["DATABASE_URL"]
     }
   }
 }

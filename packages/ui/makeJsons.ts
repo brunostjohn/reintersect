@@ -1,10 +1,6 @@
-import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 
 const initTasks = async () => {
-  if (existsSync("./src/lib/emojiIndex.json") && existsSync("./src/lib/emojiPickerIndex.json"))
-    return;
-
   const { default: Fuse } = await import("fuse.js");
   const { emojis } = await import("@tiptap/extension-emoji");
 

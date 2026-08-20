@@ -5,7 +5,8 @@ description: Reintersect's Effect-first conventions for services, layers, errors
 
 # Effect Best Practices
 
-Use the Effect and language-service versions pinned by the workspace catalog. Verify
+Use the Effect and language-service versions pinned by the named `effect` catalog in
+`pnpm-workspace.yaml`; every Effect-family specifier reads `catalog:effect`. Verify
 version-sensitive examples against the installed declarations and source. Inspect nearby code
 before introducing a new abstraction; this repository already has services, layers, test fixtures,
 and platform adapters for most infrastructure.

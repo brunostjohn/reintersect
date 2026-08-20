@@ -19,8 +19,8 @@
     "typecheck:ci": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json"
   },
   "devDependencies": {
-    "@effect/experimental": "catalog:",
-    "@effect/platform": "catalog:",
+    "@effect/experimental": "catalog:effect",
+    "@effect/platform": "catalog:effect",
     "@lucide/svelte": "catalog:",
     "@prisma/adapter-pg": "catalog:",
     "@qwik.dev/partytown": "catalog:",
@@ -39,7 +39,7 @@
     "@types/bun": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "autoprefixer": "catalog:",
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "fuse.js": "catalog:",
     "jsdom": "catalog:",
     "mode-watcher": "catalog:",

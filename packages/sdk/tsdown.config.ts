@@ -25,7 +25,7 @@ const commonConfig = {
 export default defineConfig([
   {
     ...commonConfig,
-    clean: true,
+    clean: false,
     define: { __REINTERSECT_JSX_NAMESPACE__: '"@reintersect/sdk"' },
     entry: ["src/index.ts", "src/jsx-runtime.ts", "src/jsx-dev-runtime.ts"],
     inlineOnly: [asyncBundledDependency],
@@ -34,7 +34,7 @@ export default defineConfig([
   },
   {
     ...commonConfig,
-    clean: true,
+    clean: false,
     define: { __REINTERSECT_JSX_NAMESPACE__: '"@reintersect/sdk/effect"' },
     entry: {
       index: "src/effect.ts",

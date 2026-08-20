@@ -61,25 +61,52 @@ const unquoteYamlScalar = (value, label) => {
   return withoutComment;
 };
 
+const isTopLevelKey = (line) => /^(?:[A-Za-z0-9_-]+|["'][^"']+["']):/u.test(line);
+
+const blockAfter = (lines, headerIndex, isBlockEnd) => {
+  const tail = lines.slice(headerIndex + 1);
+  const end = tail.findIndex(isBlockEnd);
+  return end === -1 ? tail : tail.slice(0, end);
+};
+
+const defaultCatalogBlock = (lines, label) => {
+  const header = lines.findIndex((line) => /^catalog:\s*(?:#.*)?$/u.test(line));
+  if (header === -1) return fail(`${label} has no top-level catalog.`);
+  return { block: blockAfter(lines, header, isTopLevelKey), indent: 2 };
+};
+
+const effectCatalogBlock = (lines) => {
+  const root = lines.findIndex((line) => /^catalogs:\s*(?:#.*)?$/u.test(line));
+  if (root === -1) return undefined;
+  const named = blockAfter(lines, root, isTopLevelKey);
+  const header = named.findIndex((line) =>
+    /^ {2}(?:["']effect["']|effect):\s*(?:#.*)?$/u.test(line),
+  );
+  if (header === -1) return undefined;
+  return { block: blockAfter(named, header, (line) => /^ {2}\S/u.test(line)), indent: 4 };
+};
+
+const catalogEntryValues = ({ block, indent }, key) => {
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const pattern = new RegExp(
+    `^ {${indent}}(?:["']${escapedKey}["']|${escapedKey}):\\s*(.*?)\\s*$`,
+    "u",
+  );
+  return block.flatMap((line) => {
+    const match = pattern.exec(line);
+    return match === null ? [] : [match[1]];
+  });
+};
+
 const extractCatalogValues = (source, label) => {
   if (typeof source !== "string") return fail(`${label} could not be read.`);
   const lines = source.split(/\r?\n/u);
-  const start = lines.findIndex((line) => /^catalog:\s*(?:#.*)?$/u.test(line));
-  if (start === -1) return fail(`${label} has no top-level catalog.`);
-  const tail = lines.slice(start + 1);
-  const end = tail.findIndex((line) => /^(?:[A-Za-z0-9_-]+|["'][^"']+["']):/u.test(line));
-  const block = end === -1 ? tail : tail.slice(0, end);
+  const searched = [defaultCatalogBlock(lines, label), effectCatalogBlock(lines)].filter(
+    (candidate) => candidate !== undefined,
+  );
   return new Map(
     RELEVANT_CATALOG_KEYS.map((key) => {
-      const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-      const pattern = new RegExp(
-        `^ {2}(?:["']${escapedKey}["']|${escapedKey}):\\s*(.*?)\\s*$`,
-        "u",
-      );
-      const matches = block.flatMap((line) => {
-        const match = pattern.exec(line);
-        return match === null ? [] : [match[1]];
-      });
+      const matches = searched.flatMap((candidate) => catalogEntryValues(candidate, key));
       if (matches.length !== 1) {
         return fail(`${label} must declare catalog key ${key} exactly once.`);
       }

@@ -26,11 +26,11 @@
   "author": "",
   "license": "ISC",
   "peerDependencies": {
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "rivetkit": "catalog:"
   },
   "dependencies": {
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "rivetkit": "catalog:",
     "@standard-schema/spec": "catalog:"
   },
@@ -38,7 +38,7 @@
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@vitest/coverage-v8": "catalog:",
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "rivetkit": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

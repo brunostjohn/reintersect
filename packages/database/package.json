@@ -92,7 +92,7 @@
     "db:format": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma format",
     "db:generate": "rm -rf generatedClient generatedZero generatedDrizzle generatedEffect && DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma generate",
     "db:migrate": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma migrate dev",
-    "db:migrate:check": "prisma migrate diff --exit-code --from-migrations ./prisma/migrations --to-schema-datamodel ./prisma/schema.prisma --shadow-database-url $DATABASE_URL",
+    "db:migrate:check": "prisma migrate diff --exit-code --from-config-datasource --to-schema ./prisma",
     "db:migrate:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:migrate:reset": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma migrate reset",
     "db:push": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma db push --accept-data-loss --force-reset",
@@ -124,13 +124,13 @@
     "prisma-json-types-generator": "^5.1.0"
   },
   "peerDependencies": {
-    "@effect/experimental": "catalog:",
-    "@effect/platform": "catalog:",
-    "@effect/sql": "catalog:",
-    "@effect/sql-pg": "catalog:",
+    "@effect/experimental": "catalog:effect",
+    "@effect/platform": "catalog:effect",
+    "@effect/sql": "catalog:effect",
+    "@effect/sql-pg": "catalog:effect",
     "@paralleldrive/cuid2": "catalog:",
     "drizzle-orm": "catalog:",
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "ioredis": "catalog:",
     "react": "catalog:",
     "typescript": "catalog:"

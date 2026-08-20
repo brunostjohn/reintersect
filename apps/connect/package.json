@@ -14,22 +14,22 @@
     "typecheck:ci": "tsgo --noEmit"
   },
   "peerDependencies": {
-    "@effect/platform": "catalog:",
-    "@effect/platform-bun": "catalog:",
+    "@effect/platform": "catalog:effect",
+    "@effect/platform-bun": "catalog:effect",
     "@paralleldrive/cuid2": "catalog:",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:effect"
   },
   "devDependencies": {
     "@axiomhq/js": "catalog:",
     "@axiomhq/logging": "catalog:",
     "@chat-adapter/slack": "^4.24.0",
     "@chat-adapter/state-redis": "^4.24.0",
-    "@effect/experimental": "catalog:",
-    "@effect/platform": "catalog:",
-    "@effect/platform-bun": "catalog:",
-    "@effect/vitest": "catalog:",
+    "@effect/experimental": "catalog:effect",
+    "@effect/platform": "catalog:effect",
+    "@effect/platform-bun": "catalog:effect",
+    "@effect/vitest": "catalog:effect",
     "@paralleldrive/cuid2": "catalog:",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
@@ -40,7 +40,7 @@
     "@types/bun": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "chat": "^4.24.0",
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

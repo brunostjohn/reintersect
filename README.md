@@ -167,6 +167,21 @@ You can then use it in `package.json` like this:
 }
 ```
 
+There are also **named catalogs** under the `catalogs:` key, for groups of packages that only work
+as a matched set. Reference them with `catalog:<name>`:
+
+```json
+"dependencies": {
+  "effect": "catalog:effect",
+  "@effect/platform": "catalog:effect"
+}
+```
+
+`effect` holds `effect`, every `@effect/*` package, `@effect-atom/*` and `effect-query` — they
+peer-depend on each other, so a partial bump breaks the graph. `ai` and `react-native` work the
+same way. Everything else belongs in the default catalog. See
+`docs/reference/dependency-catalog.mdx`.
+
 ### Use exact package versions
 
 When adding packages to the catalog, prefer exact versions (e.g., `1.2.3`) over ranges (e.g., `^1.2.3`) whenever possible. This prevents surprise breakages when a dependency releases a buggy patch. We control when we upgrade, not npm.
@@ -527,7 +542,7 @@ The dashboard is a pure SPA (`ssr = false`). Don't expect server-side rendering.
 ## Gotchas
 
 - **Infisical for secrets** - Run `pnpm infisical login` before dev
-- **Catalog deps** - All shared deps must use `catalog:` in package.json
+- **Catalog deps** - All shared deps must use `catalog:` in package.json, or `catalog:effect` / `catalog:ai` / `catalog:react-native` for the named catalogs
 - **Codegen after schema changes** - Run `pnpm codegen`, but Turbo should also just do that for you.
 - **Branch strategy** - `dev` -> staging, `main` -> production (immediate deploy)
 - **Special test ports** - Playwright uses ports 5177, 3007, 4747

@@ -1,3 +1,4 @@
+import containerQueries from "@tailwindcss/container-queries";
 import { fontFamily } from "tailwindcss/defaultTheme";
 import plugin from "tailwindcss/plugin";
 import tailwindcssAnimate from "tailwindcss-animate";
@@ -101,6 +102,10 @@ const config = {
           "0%,70%,100%": { opacity: "1" },
           "20%,50%": { opacity: "0" },
         },
+        "chain-step-reveal": {
+          from: { opacity: "0" },
+          to: { opacity: "1" },
+        },
         // bits-ui collapsible, mirroring the accordion pair above.
         "collapsible-down": {
           from: { height: "0" },
@@ -109,6 +114,10 @@ const config = {
         "collapsible-up": {
           from: { height: "var(--bits-collapsible-content-height)" },
           to: { height: "0" },
+        },
+        "message-reveal": {
+          from: { opacity: "0", transform: "translateY(8px)" },
+          to: { opacity: "1", transform: "none" },
         },
         // Ported from SikandarJODD/ai-elements src/app.css (Tailwind v4 @theme block).
         "shiny-text": {
@@ -124,14 +133,17 @@ const config = {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "caret-blink": "caret-blink 1.25s ease-out infinite",
+        "chain-step-reveal": "chain-step-reveal 500ms ease-out both",
         "collapsible-down": "collapsible-down 0.2s ease-out",
         "collapsible-up": "collapsible-up 0.2s ease-out",
+        "message-reveal": "message-reveal 200ms ease-out both",
         "shiny-text": "shiny-text 4s infinite",
       },
     },
   },
   plugins: [
     tailwindcssAnimate,
+    containerQueries,
     plugin(({ addVariant }) => {
       // Targets the page theme rather than the nearest `.dark` scope, so it still works on
       // elements that opt into dark tokens themselves (the billing plan cards). `dark:` is

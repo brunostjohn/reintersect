@@ -3,14 +3,10 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "dependsOn": ["codegen", "^codegen", "@reintersect/tiptap#build"],
+      "dependsOn": ["$TURBO_EXTENDS$", "@reintersect/tiptap#build"],
       "outputs": ["app-dist/**"],
-      "env": ["SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "RAILWAY_GIT_COMMIT_SHA"]
-    },
-    "dev": {
-      "dependsOn": ["^codegen"],
-      "persistent": true,
-      "cache": false
+      "env": ["SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "RAILWAY_GIT_COMMIT_SHA"],
+      "passThroughEnv": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     }
   }
 }

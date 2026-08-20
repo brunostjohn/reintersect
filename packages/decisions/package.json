@@ -33,18 +33,18 @@
   },
   "peerDependencies": {
     "@tiptap/core": "catalog:",
-    "effect": "catalog:"
+    "effect": "catalog:effect"
   },
   "dependencies": {
     "@reintersect/tiptap": "workspace:*",
     "@paralleldrive/cuid2": "catalog:"
   },
   "devDependencies": {
-    "@effect/vitest": "catalog:",
+    "@effect/vitest": "catalog:effect",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@tiptap/core": "catalog:",
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

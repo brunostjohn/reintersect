@@ -30,6 +30,22 @@ packages:
   - packages/*
 
 catalog:
+  emoji-regex: 10.6.0
+  vitest: 4.1.0
+
+catalogs:
+  effect:
+    '@effect/platform': 0.94.5
+    effect: 3.19.18
+  react-native:
+    react-native: 0.83.2
+`;
+
+const LEGACY_WORKSPACE_MANIFEST = `
+packages:
+  - packages/*
+
+catalog:
   '@effect/platform': 0.94.5
   effect: 3.19.18
   emoji-regex: 10.6.0
@@ -142,6 +158,25 @@ test("catalog classification is content-aware for bundled runtime dependencies",
   assert.deepEqual(
     qualifyChangedPaths({ paths: ["pnpm-workspace.yaml"], changedCatalogKeys: [] }),
     [],
+  );
+});
+
+test("catalog keys resolve from either the default or the effect catalog", () => {
+  assert.deepEqual(changedRelevantCatalogKeys(LEGACY_WORKSPACE_MANIFEST, WORKSPACE_MANIFEST), []);
+  assert.deepEqual(
+    changedRelevantCatalogKeys(
+      LEGACY_WORKSPACE_MANIFEST,
+      WORKSPACE_MANIFEST.replace("effect: 3.19.18", "effect: 3.22.1"),
+    ),
+    ["effect"],
+  );
+  assert.throws(
+    () =>
+      changedRelevantCatalogKeys(
+        LEGACY_WORKSPACE_MANIFEST,
+        WORKSPACE_MANIFEST.replace("  vitest: 4.1.0", "  effect: 3.19.18"),
+      ),
+    /must declare catalog key effect exactly once/u,
   );
 });
 

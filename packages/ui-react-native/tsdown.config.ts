@@ -3,7 +3,7 @@ import { defineConfig } from "tsdown";
 export default defineConfig([
   {
     entry: ["./exports.ts"],
-    clean: true,
+    clean: false,
     dts: { enabled: true, sourcemap: false },
     sourcemap: true,
     format: "esm",

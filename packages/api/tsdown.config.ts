@@ -2,7 +2,7 @@ import { defineConfig } from "tsdown";
 
 export default defineConfig({
   entry: ["src/index.ts", "src/errors.ts", "src/schemas/index.ts", "src/server.ts"],
-  clean: true,
+  clean: false,
   codeSplitting: false,
   dts: { enabled: true, resolver: "tsc", sourcemap: true },
   format: "esm",

@@ -1,6 +1,6 @@
 {
   "name": "@reintersect/sdk",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "The official Reintersect SDK for TypeScript applications.",
   "license": "ISC",
   "private": false,
@@ -68,8 +68,8 @@
     "linkDirectory": false
   },
   "peerDependencies": {
-    "@effect/platform": "catalog:",
-    "effect": "catalog:"
+    "@effect/platform": "catalog:effect",
+    "effect": "catalog:effect"
   },
   "peerDependenciesMeta": {
     "@effect/platform": {
@@ -80,15 +80,15 @@
     }
   },
   "devDependencies": {
-    "@effect/language-service": "catalog:",
-    "@effect/platform": "catalog:",
-    "@effect/vitest": "catalog:",
+    "@effect/language-service": "catalog:effect",
+    "@effect/platform": "catalog:effect",
+    "@effect/vitest": "catalog:effect",
     "@reintersect/api": "workspace:*",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/jsx": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@vitest/coverage-v8": "catalog:",
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "publint": "catalog:",
     "tsdown": "0.20.1",
     "typescript": "5.9.3",

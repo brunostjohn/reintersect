@@ -2,8 +2,150 @@
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
   "tasks": {
-    "build": {
-      "dependsOn": ["^codegen"]
+    "make": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"],
+      "env": [
+        "APP_ENV",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "DATABASE_URL",
+        "APP_BUCKET"
+      ]
+    },
+    "make:macos": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"],
+      "env": [
+        "APP_ENV",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET"
+      ]
+    },
+    "make:linux:x64": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"],
+      "env": [
+        "APP_ENV",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "APP_BUCKET",
+        "DATABASE_URL"
+      ]
+    },
+    "package": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"],
+      "env": [
+        "APP_ENV",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET"
+      ]
+    },
+    "package:macos": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"],
+      "env": [
+        "APP_ENV",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET"
+      ]
+    },
+    "publish": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"],
+      "env": [
+        "APP_ENV",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_ENDPOINT"
+      ]
+    },
+    "publish:macos": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"],
+      "env": [
+        "APP_ENV",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_ENDPOINT"
+      ]
+    },
+    "publish:linux:x64": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"],
+      "env": [
+        "APP_ENV",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "DATABASE_URL",
+        "APP_BUCKET",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_ENDPOINT"
+      ]
     }
   }
 }

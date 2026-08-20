@@ -50,4 +50,16 @@ describe("makeGlobalNodeTelemetryLayer", () => {
     expect(effectChild?.parentSpanContext?.spanId).toBe(sentryRoot?.spanContext().spanId);
     expect(effectChild?.spanContext().traceId).toBe(sentryRoot?.spanContext().traceId);
   });
+
+  test("reuses an already registered provider under vitest", () => {
+    const register = () =>
+      makeGlobalNodeTelemetryLayer({
+        serviceName: "telemetry-test-duplicate",
+        spanProcessors: [new SimpleSpanProcessor(new InMemorySpanExporter())],
+      });
+
+    register();
+
+    expect(register).not.toThrow();
+  });
 });

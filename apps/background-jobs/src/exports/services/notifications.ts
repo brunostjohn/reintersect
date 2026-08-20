@@ -22,7 +22,6 @@ export class Notifications extends Effect.Service<Notifications>()(
         try: () =>
           new Queue(
             "background-jobs#{notifications}",
-            // @ts-expect-error - errors because our type union is different than theirs
             createNotificationQueueOptions(redisClient.getConnection),
           ),
         catch: (error) => new CreateQueueError({ originalError: Option.fromNullable(error) }),

@@ -12,6 +12,7 @@ import { defineConfig } from "vitest/config";
 import { generateEmojiColourMaps } from "./scripts/generateEmojiColourMaps";
 
 const isCI = !!process.env.GITHUB_ACTIONS;
+const LOCAL_MAX_WORKERS = 3;
 const isPwaDevEnabled = process.env.PWA_DEV === "true";
 const isPwaPreview = process.env.PWA_PREVIEW === "true";
 
@@ -43,6 +44,7 @@ export default defineConfig({
     // particular sat close enough to the line to fail intermittently.
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    maxWorkers: isCI ? undefined : LOCAL_MAX_WORKERS,
     reporters: isCI ? ["default", "junit"] : ["default"],
     outputFile: isCI ? { junit: "../../test-results/dashboard.xml" } : undefined,
     coverage: {

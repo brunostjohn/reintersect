@@ -40,7 +40,8 @@ Reintersect is a pnpm monorepo with Bun services, SvelteKit apps, Expo mobile, E
 
 - Do not use ESLint or Prettier. Biome owns formatting and linting.
 - Use `workspace:*` for local package dependencies.
-- Use `catalog:` for shared external dependency versions.
+- Use `catalog:` for shared external dependency versions, or `catalog:<name>` for the `effect`, `ai`
+  and `react-native` named catalogs.
 - Use Graphite first for git workflow unless a low-level git command is required.
 - Use `pnpm stack exec -- <command>` for commands that require the worktree's database, Redis,
   Meilisearch, or Zero environment. Direct package tests, typechecks, builds, and `mint dev` remain

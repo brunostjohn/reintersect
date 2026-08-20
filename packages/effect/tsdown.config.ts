@@ -14,9 +14,7 @@ export default defineConfig([
       "src/testFixtures/index.ts",
       "src/ai/index.ts",
     ],
-    // Safe to clean now that codegen no longer aliases build: tsdown runs once
-    // against this dist, and consumers resolve source rather than reading it.
-    clean: true,
+    clean: false,
     unbundle: true,
     tsconfig: "./tsconfig.json",
     external: ["bun"],

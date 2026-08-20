@@ -14,14 +14,14 @@
     "typecheck:ci": "tsgo --noEmit"
   },
   "devDependencies": {
-    "@effect/platform": "catalog:",
-    "@effect/platform-bun": "catalog:",
-    "@effect/vitest": "catalog:",
+    "@effect/platform": "catalog:effect",
+    "@effect/platform-bun": "catalog:effect",
+    "@effect/vitest": "catalog:effect",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@types/bun": "catalog:",
     "bun-types": "catalog:",
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

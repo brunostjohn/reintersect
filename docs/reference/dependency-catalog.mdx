@@ -10,15 +10,51 @@ Dependency policy is defined in `pnpm-workspace.yaml`.
 | Pattern | Use |
 | --- | --- |
 | `workspace:*` | Local packages in this monorepo. |
-| `catalog:` | Shared external dependency versions. |
+| `catalog:` | Shared external dependency versions, from the default catalog. |
+| `catalog:<name>` | Shared versions from a named catalog: `effect`, `ai`, or `react-native`. |
 | `minimumReleaseAge: 10080` | Delay newly published packages by `10080` minutes, or `7` days, before installation. |
 | `engineStrict: true` | Reject dependencies that do not support the active Node.js version. |
 | `allowBuilds` | Explicitly allow or deny dependency lifecycle scripts during installation. |
 
+## Named catalogs
+
+A named catalog exists when a group of packages must move as one release train, because they
+peer-depend on each other and a partial bump produces an unsatisfiable graph.
+
+Use `catalog:effect` for `effect`, every `@effect/*` package, `@effect-atom/*`, and `effect-query`.
+The Effect monorepo bumps every `0.x` package's minor whenever the `effect` peer takes a minor, so
+these versions are only ever valid as a set. `@sentry/effect` is **not** in this catalog — it is
+versioned in lockstep with the other `@sentry/*` packages and stays in the default catalog.
+
+The `effect` override in `overrides` must reference the same catalog (`effect: 'catalog:effect'`).
+It collapses every transitive `effect` peer onto the catalog version, which is why the lockfile
+records concrete `effect` versions rather than ranges.
+
+## Peer dependency allowances
+
+`peerDependencyRules.allowedVersions` narrowly exempts peer ranges that upstream will not widen.
+Each entry needs a removal condition:
+
+| Entry | Reason | Remove when |
+| --- | --- | --- |
+| `@effect/vitest>vitest` | No v3-line release supports vitest 4. Upstream closed the request as `not_planned` under the v3 feature freeze; `Effect-TS/effect#5980` remains open against the `v3` branch as a bug fix. `@effect/vitest` 0.27.0 and 0.30.0 ship byte-identical `dist/`, so this is a metadata mismatch only. | `#5980` lands and ships. |
+| `@effect-atom/atom>@effect/{platform,experimental,rpc}` | npm latest is 0.5.3, capped at platform `^0.94.2`. Upstream `main` holds an unpublished 0.6.0 that only reaches `^0.96.0`. The package imports `Reactivity`, `RpcClient`, `RpcSchema`, `KeyValueStore`, `HttpApiClient` and `Headers`, none of which changed across the 3.19 to 3.22 range. | A release admitting platform 0.97 is published. |
+| `drizzle-orm>@effect/{sql,sql-pg}` | Declares `@effect/sql ^0.48.5` and `@effect/sql-pg ^0.49.7`; the workspace has been outside both ranges since before this catalog existed. | `drizzle-orm` 1.0 stable widens its ranges. |
+
 ## Guidelines
 
 - Add shared dependency versions to the catalog instead of duplicating versions across packages.
+- Put a dependency in a named catalog only when it must version as a train; default catalog otherwise.
+- Bump every member of a named catalog together, and confirm the peer graph resolves cleanly.
 - Keep app-only dependencies scoped to that app.
 - Review and explicitly approve new dependency build scripts in `allowBuilds`.
 - Run targeted typecheck and tests after dependency upgrades.
 - Use `/engineering/workflows` for release and PR process guidance.
+
+## Release coupling
+
+`.github/scripts/sdk-release-paths.mjs` watches the catalog values of `effect`, `@effect/platform`
+and `emoji-regex`, because `packages/sdk` bundles them and pins its published peers to the exact
+installed versions. It resolves each key from either the default or the `effect` catalog, so the
+layout can change without a release being falsely triggered. Changing any of those three versions
+requires a `packages/sdk` version bump in the same change, or CI fails closed.

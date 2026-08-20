@@ -3,8 +3,8 @@
   "extends": ["//"],
   "tasks": {
     "db:generate": {
-      "dependsOn": ["^codegen"],
-      "env": ["STACK_DATABASE_URL"],
+      "dependsOn": ["@reintersect/drizzle-prisma-generator#codegen"],
+      "passThroughEnv": ["DATABASE_URL", "STACK_DATABASE_URL"],
       "inputs": [
         "prisma/*.prisma",
         "prisma/sql/**/*",
@@ -31,13 +31,10 @@
       "cache": false,
       "env": ["DATABASE_URL", "STACK_DATABASE_URL"]
     },
-    "codegen": {
-      "dependsOn": ["^codegen", "@reintersect/database#db:generate"]
-    },
     "build": {
       "outputs": ["dist/**"],
       "inputs": ["src/**/*", "seed/**/*", "tsdown.config.ts"],
-      "dependsOn": ["codegen", "^codegen"]
+      "dependsOn": ["transit", "@reintersect/database#db:generate"]
     }
   }
 }

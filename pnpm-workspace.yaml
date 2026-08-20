@@ -14,6 +14,10 @@ minimumReleaseAgeExclude:
   # Rust svelte2tsx used by the fork's tsgo engine (language server + svelte-check).
   # Released near-daily, so it will regularly be younger than the cutoff.
   - '@rsvelte/*'
+  - '@shadcn/helpers'
+  # blobatar 0.2.0 published 2026-08-17, younger than the 7-day cutoff, and
+  # packages/blobatar-svelte patches it to export _parts. Remove after 2026-08-24.
+  - 'blobatar'
 
 # Electron Forge 7 resolves @electron/node-gyp from Electron's GitHub tarball.
 # Remove this after upgrading to Forge 8, which uses a registry version instead.
@@ -49,25 +53,6 @@ catalog:
   '@commitlint/config-conventional': ^19.6.0
   '@commitlint/cz-commitlint': ^19.6.1
   '@commitlint/types': ^19.5.0
-  '@effect-atom/atom': 0.5.2
-  '@effect-atom/atom-react': 0.5.0
-  '@effect/ai': 0.33.2
-  '@effect/ai-anthropic': 0.23.0
-  '@effect/ai-openai': 0.37.2
-  '@effect/ai-openrouter': 0.8.4
-  '@effect/cluster': 0.56.4
-  '@effect/experimental': 0.58.0
-  '@effect/language-service': 0.87.0
-  '@effect/opentelemetry': 0.61.0
-  '@effect/platform': 0.94.5
-  '@effect/platform-browser': 0.74.0
-  '@effect/platform-bun': 0.87.1
-  '@effect/platform-node': 0.104.1
-  '@effect/rpc': 0.73.2
-  '@effect/sql': 0.49.0
-  '@effect/sql-pg': 0.50.3
-  '@effect/vitest': 0.27.0
-  '@effect/workflow': 0.16.0
   '@egoist/tipc': 0.3.2
   '@electric-sql/pglite': 0.3.14
   '@electron-forge/cli': 7.9.0
@@ -93,7 +78,10 @@ catalog:
   '@infisical/cli': ^0.34.2
   '@infisical/sdk': ^3.0.5
   '@internationalized/date': ^3.7.0
+  '@linear/sdk': 89.0.0
   '@lucide/svelte': 0.482.0
+  '@octokit/openapi-webhooks-types': 12.1.0
+  '@octokit/webhooks-methods': ^6.0.0
   '@openrouter/ai-sdk-provider': 2.2.5
   '@opentelemetry/api': ^1.9.0
   '@opentelemetry/auto-instrumentations-node': ^0.60.1
@@ -110,8 +98,8 @@ catalog:
   '@paralleldrive/cuid2': 2.2.2
   '@playwright/test': 1.57.0
   '@posthog/ai': 7.18.10
-  '@prisma/adapter-pg': 7.3.0
-  '@prisma/client': 7.3.0
+  '@prisma/adapter-pg': 7.9.1
+  '@prisma/client': 7.9.1
   '@prisma/extension-accelerate': ^1.2.2
   '@prisma/instrumentation': 7.2.0
   '@qwik.dev/partytown': 0.13.2
@@ -194,6 +182,8 @@ catalog:
   '@tiptap/suggestion': 3.23.1
   '@turbo/gen': 2.10.5
   '@types/bun': 1.3.12
+  '@types/d3-scale': ^4.0.9
+  '@types/d3-shape': ^3.1.7
   '@types/electron-squirrel-startup': 1.0.2
   '@types/pg': 8.16.0
   '@types/react': 19.2.0
@@ -213,6 +203,7 @@ catalog:
   better-auth: 1.6.11
   better-call: 1.3.5
   bits-ui: 1.8.0
+  blobatar: 0.2.0
   bullmq: 5.58.5
   bullmq-otel: 1.0.1
   bun-types: 1.3.12
@@ -220,14 +211,15 @@ catalog:
   clsx: ^2.1.1
   commitizen: ^4.3.1
   cross-env: ^10.0.0
+  d3-scale: ^4.0.2
+  d3-shape: ^3.2.0
   dompurify: ^3.3.1
   drizzle-orm: 1.0.0-beta.15-859cf75
-  effect: 3.19.18
-  effect-query: 0.2.1
   electron: 34.0.2
   electron-squirrel-startup: 1.0.1
   elysia: 1.3.1
   embla-carousel-svelte: 8.1.6
+  layerchart: ^2.0.0
   emoji-mart: ^5.6.0
   emoji-picker-element: ^1.26.1
   emoji-regex: 10.6.0
@@ -239,14 +231,16 @@ catalog:
   husky: ^9.1.7
   immer: ^10.1.1
   inquirer: ^9.0.0
-  ioredis: 5.2.2
+  ioredis: 5.8.2
   isomorphic-dompurify: ^2.32.0
   joi: 17.13.3
   jsdom: 27.3.0
   lint-staged: ^15.4.3
+  lucide: 1.28.0
   meilisearch: 0.59.0
   mode-watcher: 1.1.0
   moment: ^2.30.1
+  morphicons: 1.4.2
   motion: 12.18.1
   nock: ^14.0.10
   node-html-markdown: 1.3.0
@@ -256,7 +250,7 @@ catalog:
   pg: 8.18.0
   posthog-js: 1.374.2
   posthog-node: ^5.34.6
-  prisma: 7.3.0
+  prisma: 7.9.1
   prisma-zero: 0.1.3
   publint: ^0.3.2
   react: 19.2.0
@@ -283,6 +277,7 @@ catalog:
   svelte-meta-tags: 4.7.0
   svelte-portal: 2.2.1
   svelte-sonner: 1.1.1
+  svelte-streamdown: ^3.1.2
   sveltekit-superforms: 2.30.0
   tailwind-merge: ^2.6.0
   tailwind-variants: 0.2.1
@@ -324,9 +319,33 @@ catalog:
   cross-os: ^1.5.0
 
 catalogs:
+  effect:
+    effect: 3.22.1
+    '@effect/platform': 0.97.1
+    '@effect/platform-browser': 0.77.1
+    '@effect/platform-bun': 0.91.2
+    '@effect/platform-node': 0.108.1
+    '@effect/experimental': 0.61.1
+    '@effect/rpc': 0.76.2
+    '@effect/sql': 0.52.1
+    '@effect/sql-pg': 0.53.0
+    '@effect/cluster': 0.60.2
+    '@effect/workflow': 0.19.1
+    '@effect/opentelemetry': 0.64.0
+    '@effect/ai': 0.37.0
+    '@effect/ai-anthropic': 0.27.0
+    '@effect/ai-openai': 0.41.0
+    '@effect/ai-openrouter': 0.12.0
+    '@effect/vitest': 0.30.0
+    '@effect/language-service': 0.87.0
+    '@effect-atom/atom': 0.5.2
+    '@effect-atom/atom-react': 0.5.0
+    effect-query: 0.2.1
+
   ai:
     "@ai-sdk/anthropic": 4.0.8
     "@ai-sdk/azure": 4.0.8
+    "@ai-sdk/devtools": 1.0.10
     "@ai-sdk/harness": 1.0.19
     "@ai-sdk/harness-claude-code": 1.0.19
     "@ai-sdk/harness-codex": 1.0.20
@@ -341,9 +360,10 @@ catalogs:
     "@ai-sdk/sandbox-just-bash": 1.0.19
     "@ai-sdk/sandbox-vercel": 1.0.19
     "@ai-sdk/svelte": 5.0.16
-    "@composio/core": 0.13.1
-    "@composio/vercel": 0.11.0
+    "@composio/core": 0.16.0
+    "@composio/vercel": 0.11.1
     "@openrouter/ai-sdk-provider": 3.0.0
+    "@shadcn/helpers": 0.2.0
     ai: 7.0.16
     ai-sdk-provider-codex-cli: 1.2.2
     resumable-stream: 2.2.12
@@ -501,16 +521,28 @@ allowBuilds:
 
 overrides:
   '@better-auth/core': 'catalog:'
+  '@effect/experimental': 'catalog:effect'
+  '@effect/platform': 'catalog:effect'
+  '@effect/rpc': 'catalog:effect'
   '@elysiajs/eden': 'catalog:'
   '@tanstack/query-core': 'catalog:'
   better-auth: 'catalog:'
   better-call: 'catalog:'
-  effect: 'catalog:'
+  effect: 'catalog:effect'
   elysia: 'catalog:'
   sveltekit-superforms>typebox: 1.1.38
   'ws@^8.21.0': 8.21.1
   unplugin: 3.0.0-beta.3
   # '@types/react': 'catalog:react-native'
+
+peerDependencyRules:
+  allowedVersions:
+    '@effect/vitest>vitest': '4'
+    '@effect-atom/atom>@effect/platform': '0.97'
+    '@effect-atom/atom>@effect/experimental': '0.61'
+    '@effect-atom/atom>@effect/rpc': '0.76'
+    'drizzle-orm>@effect/sql': '0.52'
+    'drizzle-orm>@effect/sql-pg': '0.53'
 
 patchedDependencies:
   '@better-auth/stripe': patches/@better-auth__stripe.patch
@@ -518,6 +550,7 @@ patchedDependencies:
   '@egoist/tipc': patches/@egoist__tipc.patch
   '@rivetkit/framework-base': patches/@rivetkit__framework-base.patch
   '@rocicorp/zero@1.8.0': patches/@rocicorp__zero@1.8.0.patch
+  ai: patches/ai.patch
   better-auth: patches/better-auth.patch
   bits-ui: patches/bits-ui.patch
   rivetkit: patches/rivetkit.patch

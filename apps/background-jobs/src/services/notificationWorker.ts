@@ -75,7 +75,6 @@ export const makeNotificationWorker = <R>(
               "background-jobs#{notifications}",
               createNotificationProcessor(runtime, processJob),
               {
-                // @ts-expect-error - errors because our type union is different than theirs
                 connection: redis.getConnection,
                 removeOnComplete: {
                   count: 1000,

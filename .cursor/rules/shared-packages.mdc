@@ -27,7 +27,7 @@ alwaysApply: true
 ## Package Management
 
 - Use `workspace:*` in package.json to reference local packages
-- Use `catalog:` for shared dependencies across the monorepo
+- Use `catalog:` for shared dependencies across the monorepo, or `catalog:effect` / `catalog:ai` / `catalog:react-native` for the named catalogs
 - Build shared packages before using them in apps
 - Follow semantic versioning for package releases
 

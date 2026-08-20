@@ -39,10 +39,7 @@ export default defineConfig([
       "src/drizzle/bun.ts",
       "src/drizzle/pg.ts",
     ],
-    // Safe to clean here: no export points at dist any more, so nothing reads
-    // this directory while database#build is running. Before the source-first
-    // change it was shared with consumers' builds and had to stay uncleaned.
-    clean: true,
+    clean: false,
     unbundle: true,
     tsconfig: "./tsconfig.json",
     sourcemap: true,

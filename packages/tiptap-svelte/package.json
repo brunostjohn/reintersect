@@ -15,7 +15,8 @@
       "types": "./src/svelte/index.ts",
       "svelte": "./src/svelte/index.ts",
       "default": "./src/svelte/index.ts"
-    }
+    },
+    "./tiptap.css": "./src/svelte/staticRenderer/tiptap.css"
   },
   "scripts": {
     "clean:dist": "rm -rf dist",
@@ -41,7 +42,7 @@
     "@tiptap/pm": "catalog:",
     "@tiptap/starter-kit": "catalog:",
     "@tiptap/suggestion": "catalog:",
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "svelte": "catalog:"
   },
   "dependencies": {
@@ -97,7 +98,7 @@
     "@tiptap/suggestion": "catalog:",
     "@vitest/browser-playwright": "catalog:react-native",
     "@vitest/coverage-v8": "catalog:",
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "jsdom": "catalog:",
     "playwright": "catalog:react-native",
     "storybook": "catalog:react-native",

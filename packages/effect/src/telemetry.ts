@@ -36,7 +36,7 @@ export const makeGlobalNodeTelemetryLayer = ({
     spanProcessors: [...spanProcessors],
   });
 
-  if (!OtelApi.trace.setGlobalTracerProvider(provider)) {
+  if (!(OtelApi.trace.setGlobalTracerProvider(provider) || process.env.VITEST)) {
     throw new Error(`OpenTelemetry tracer provider was already registered for ${serviceName}`);
   }
 

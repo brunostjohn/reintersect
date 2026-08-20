@@ -63,10 +63,10 @@
     "@reintersect/database": "workspace:*",
     "@reintersect/decisions": "workspace:*",
     "@reintersect/effect": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:effect"
   },
   "devDependencies": {
-    "@effect/vitest": "catalog:",
+    "@effect/vitest": "catalog:effect",
     "@electric-sql/pglite": "catalog:",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",

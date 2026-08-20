@@ -41,12 +41,12 @@
     "typecheck:ci": "tsgo --noEmit"
   },
   "dependencies": {
-    "@effect/platform": "catalog:",
-    "effect": "catalog:"
+    "@effect/platform": "catalog:effect",
+    "effect": "catalog:effect"
   },
   "devDependencies": {
-    "@effect/language-service": "catalog:",
-    "@effect/vitest": "catalog:",
+    "@effect/language-service": "catalog:effect",
+    "@effect/vitest": "catalog:effect",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@vitest/coverage-v8": "catalog:",

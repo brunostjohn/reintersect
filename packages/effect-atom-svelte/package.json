@@ -39,7 +39,7 @@
     "svelte": "catalog:"
   },
   "devDependencies": {
-    "@effect-atom/atom": "catalog:",
+    "@effect-atom/atom": "catalog:effect",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sveltejs/adapter-static": "catalog:",
@@ -49,7 +49,7 @@
     "@testing-library/svelte": "catalog:",
     "@types/scheduler": "^0.26.0",
     "@vitest/coverage-v8": "catalog:",
-    "effect": "catalog:",
+    "effect": "catalog:effect",
     "publint": "catalog:",
     "runed": "catalog:",
     "scheduler": "^0.27.0",
