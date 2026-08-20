@@ -35,6 +35,7 @@ import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
 import { Api } from "#api";
 import { CorsMiddleware } from "#cors";
+import { DevQueuesApi } from "#devApi";
 import { LoggerLayer } from "#log";
 import {
   AuthRpcMiddlewareLive,
@@ -52,6 +53,7 @@ import {
   BetterAuth,
   ChatApiLive,
   ConnectionsRPCLive,
+  DevQueuesApiLive,
   FileApiLive,
   Health,
   IntegrationApiLive,
@@ -143,6 +145,11 @@ const DocsRoute = dev
     })
   : Layer.empty;
 
+const DevQueuesRoutes =
+  process.env.APP_STAGE === "local-dev"
+    ? HttpLayerRouter.addHttpApi(DevQueuesApi).pipe(Layer.provide(DevQueuesApiLive), Layer.fresh)
+    : Layer.empty;
+
 const AdditionalRoutes = HttpLayerRouter.addAll([
   BetterAuth,
   OAuthAuthorizationServer,
@@ -157,7 +164,13 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
   ToolkitLogoProxy,
 ]);
 
-const InternalRoutes = Layer.mergeAll(HttpApiRoutes, DocsRoute, AdditionalRoutes, RPCLayer);
+const InternalRoutes = Layer.mergeAll(
+  HttpApiRoutes,
+  DocsRoute,
+  DevQueuesRoutes,
+  AdditionalRoutes,
+  RPCLayer,
+);
 
 const ReintersectApiRoutes = HttpLayerRouter.addHttpApi(ReintersectApi).pipe(
   Layer.provide(ReintersectApiHandlersLive),

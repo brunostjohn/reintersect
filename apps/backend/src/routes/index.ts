@@ -2,6 +2,7 @@ export * from "./additional";
 export * from "./asset";
 export * from "./chat";
 export * from "./connections";
+export * from "./devQueues";
 export * from "./files";
 export * from "./integrations";
 export * from "./integrationsCallback";

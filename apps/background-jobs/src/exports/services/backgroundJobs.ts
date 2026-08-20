@@ -91,11 +91,16 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
             ),
           );
         }),
+        listQueues: Effect.sync(() =>
+          [...jobsMap.entries()].map(([jobId, queue]) => ({ jobId, queue })),
+        ),
         scheduleJob: scheduleJob,
       };
 
       (scheduleJob as typeof scheduleJob & typeof finalServiceMembers).getQueue =
         finalServiceMembers.getQueue;
+      (scheduleJob as typeof scheduleJob & typeof finalServiceMembers).listQueues =
+        finalServiceMembers.listQueues;
       (scheduleJob as typeof scheduleJob & typeof finalServiceMembers).scheduleJob =
         finalServiceMembers.scheduleJob;
 

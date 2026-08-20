@@ -5,14 +5,23 @@
   import { PersistedState } from "runed";
   import { page } from "$app/state";
   import LogoOnly from "$lib/components/LogoOnly.svelte";
+  import AgentsDevToolsPanel from "$lib/devtools/AgentsDevToolsPanel.svelte";
   import { devToolsStore } from "$lib/devtools/devToolsStore.svelte";
   import MessagesDevToolsPanel from "$lib/devtools/MessagesDevToolsPanel.svelte";
   import NotificationsDevToolsPanel from "$lib/devtools/NotificationsDevToolsPanel.svelte";
+  import QueuesDevToolsPanel from "$lib/devtools/QueuesDevToolsPanel.svelte";
   import TanstackDevToolsPanel from "$lib/devtools/TanstackDevToolsPanel.svelte";
   import TypingIndicatorsDevToolsPanel from "$lib/devtools/TypingIndicatorsDevToolsPanel.svelte";
   import ZeroDevTools from "$lib/devtools/ZeroDevTools.svelte";
 
-  type ToolKey = "messages" | "notifications" | "tanstack" | "typingIndicators" | "zero";
+  type ToolKey =
+    | "agents"
+    | "messages"
+    | "notifications"
+    | "queues"
+    | "tanstack"
+    | "typingIndicators"
+    | "zero";
 
   interface ToolOption {
     label: string;
@@ -23,8 +32,10 @@
 
   const TOOL_KEYS: readonly ToolKey[] = [
     "tanstack",
+    "agents",
     "messages",
     "notifications",
+    "queues",
     "typingIndicators",
     "zero",
   ];
@@ -33,6 +44,12 @@
     tanstack: {
       label: "TanStack Query",
       component: TanstackDevToolsPanel,
+    },
+    agents: {
+      label: "Agents",
+      component: AgentsDevToolsPanel,
+      condition: () => page.route.id?.startsWith("/(app)") ?? false,
+      conditionFailedMessage: "This tool is only available on the app group",
     },
     messages: {
       label: "Messages",
@@ -45,6 +62,10 @@
       component: NotificationsDevToolsPanel,
       condition: () => page.route.id?.startsWith("/(app)") ?? false,
       conditionFailedMessage: "This tool is only available on the app group",
+    },
+    queues: {
+      label: "Queues",
+      component: QueuesDevToolsPanel,
     },
     typingIndicators: {
       label: "Typing indicators",

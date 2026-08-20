@@ -27,6 +27,18 @@ The main frontend is `apps/dashboard`, a SvelteKit 5 SPA with Svelte runes, shar
 - `svelte:boundary` with Sentry capture
 - `#main-content` scroll container used by the virtualized lists
 
+## Agent chat devtools
+
+The devtools overlay's Agents section (`apps/dashboard/src/lib/devtools/AgentsDevToolsPanel.svelte`)
+drives the live agent conversation through the `agentChatDevTools` singleton store. `Conversation.svelte`
+registers a handle and wraps its transport in `DevToolsChatTransport` under the `dev` flag, which lets the
+panel swap in scripted `@shadcn/helpers` transports from `@reintersect/database/agentFixtures`, force the
+model-provider gate and model selection, inject transport and `data-agentError` states, shape or cut live
+streams, and record chunk captures that export as `createChat` scripts. Scripted sends still persist the
+user message and conversation row through the real Zero mutators; assistant replies stay client-side.
+With `AGENT_FIXTURE_MODELS=1` (set by the dev and E2E stacks), the backend also lists `fixture:*` models
+that run through the real worker pipeline without any connected provider credentials.
+
 ## Svelte conventions
 
 - Use Svelte 5 runes: `$state`, `$derived`, `$effect`, `$props`, `$bindable`.

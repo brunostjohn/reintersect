@@ -205,6 +205,10 @@
       "types": "./src/client.ts",
       "default": "./src/client.ts"
     },
+    "./devClient": {
+      "types": "./src/devClient.ts",
+      "default": "./src/devClient.ts"
+    },
     "./schema": {
       "types": "./src/schema/index.ts",
       "default": "./src/schema/index.ts"

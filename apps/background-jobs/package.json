@@ -8,6 +8,7 @@
   "description": "you guessed it",
   "type": "module",
   "scripts": {
+    "ai:devtools": "devtools",
     "build": "bun run build.ts",
     "evals": "bun run src/evals/evalCli.ts",
     "format": "biome format --write .",

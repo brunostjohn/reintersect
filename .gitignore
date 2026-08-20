@@ -244,3 +244,5 @@ docs/project-kaizen-runs/**
 # Decision eval run artifacts (raw model output, regenerated per run)
 .claude/experiments/
 .claude/plans/
+
+.devtools

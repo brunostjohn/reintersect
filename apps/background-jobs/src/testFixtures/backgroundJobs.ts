@@ -1,4 +1,4 @@
-import type { Job } from "bullmq";
+import type { Job, Queue } from "bullmq";
 import type { ScheduledJob, ScheduleJobArguments } from "#exports/services/jobScheduling";
 import { Context, Effect, Layer, Option } from "effect";
 import { GetQueueError } from "#exports/errors/index";
@@ -45,6 +45,7 @@ const BackgroundJobsTestService = Layer.effect(
           originalError: Option.some("Test fixture does not support getQueue"),
         });
       }),
+      listQueues: Effect.sync((): { jobId: string; queue: Queue }[] => []),
       scheduleJob,
     };
 
@@ -53,6 +54,7 @@ const BackgroundJobsTestService = Layer.effect(
         _tag: string;
       };
     result.getQueue = finalServiceMembers.getQueue;
+    result.listQueues = finalServiceMembers.listQueues;
     result.scheduleJob = finalServiceMembers.scheduleJob;
     result._tag = "@reintersect/backend/backgroundJobs/BackgroundJobs";
 
