@@ -1,0 +1,140 @@
+import type {
+  ReintersectSearchKind,
+  SearchReintersectOptions,
+} from "#services/reintersectSearch/types";
+import { PrismaService } from "@reintersect/database";
+import { dev } from "@reintersect/effect";
+import { MeilisearchService } from "@reintersect/effect/services";
+import { Array, Effect, HashSet, Option, pipe } from "effect";
+import { activeCircleWhere } from "#services/reintersectSearch/access";
+import { buildSearchQueries } from "#services/reintersectSearch/queries";
+import {
+  decodeIndexedSearchHits,
+  makeSearchResultHydrator,
+} from "#services/reintersectSearch/results";
+import { InvalidReintersectSearchCursorError } from "#services/reintersectSearch/types";
+
+const DEFAULT_SEARCH_KINDS: ReadonlyArray<ReintersectSearchKind> = [
+  "conversation",
+  "reply",
+  "decision",
+  "circle",
+  "person",
+];
+const DEFAULT_SEARCH_LIMIT = 20;
+
+const decodeCursor = (cursor: string | undefined) => {
+  const offset = Number(cursor ?? 0);
+
+  return Number.isSafeInteger(offset) && offset >= 0
+    ? Effect.succeed(offset)
+    : Effect.fail(
+        new InvalidReintersectSearchCursorError({
+          cursor: cursor ?? "",
+          message: "The search cursor is invalid. Use nextCursor from the previous search page.",
+        }),
+      );
+};
+
+export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
+  "@reintersect/background-jobs/ReintersectSearch",
+  {
+    dependencies: [MeilisearchService.Default, PrismaService.Default],
+    effect: Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const meilisearch = yield* MeilisearchService;
+
+      const hydrateSearchResults = makeSearchResultHydrator(db);
+
+      return {
+        search: Effect.fn("ai.reintersectSearch.search")(function* ({
+          input,
+          subject,
+        }: SearchReintersectOptions) {
+          const offset = yield* decodeCursor(input.cursor);
+          const pageSize = input.limit ?? DEFAULT_SEARCH_LIMIT;
+
+          const activeCaller = yield* db.member.findFirst({
+            where: {
+              id: subject.memberId,
+              deactivated: false,
+              organizationId: subject.orgId,
+              userId: subject.userId,
+            },
+            select: { id: true },
+          });
+
+          if (!activeCaller) return { hasMore: false, results: [] };
+
+          const accessibleCircles = yield* db.team.findMany({
+            where: activeCircleWhere(subject),
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              emoji: true,
+              slug: true,
+            },
+          });
+
+          const requestedCircleIds = pipe(
+            input.circleIds,
+            Option.fromNullable,
+            Option.filter(Array.isNonEmptyReadonlyArray),
+            Option.map(HashSet.fromIterable),
+          );
+          const circles = pipe(
+            accessibleCircles,
+            Array.filter((circle) =>
+              pipe(
+                requestedCircleIds,
+                Option.match({
+                  onNone: () => true,
+                  onSome: HashSet.has(circle.id),
+                }),
+              ),
+            ),
+          );
+          const circleIds = pipe(
+            circles,
+            Array.map(({ id }) => id),
+          );
+          const kinds = pipe(
+            input.kinds,
+            Option.fromNullable,
+            Option.filter(Array.isNonEmptyReadonlyArray),
+            Option.getOrElse(() => DEFAULT_SEARCH_KINDS),
+            Array.dedupe,
+          );
+          const queries = buildSearchQueries({
+            circleIds,
+            keywordOnly: dev,
+            kinds,
+            orgId: subject.orgId,
+            query: input.query,
+          });
+
+          if (queries.length === 0) return { hasMore: false, results: [] };
+
+          const response = yield* meilisearch.federatedSearch<Record<string, unknown>>({
+            federation: { limit: pageSize + 1, offset },
+            queries,
+          });
+          const hits = yield* decodeIndexedSearchHits(response.hits);
+          const hasMore = hits.length > pageSize;
+          const results = yield* hydrateSearchResults({
+            circles,
+            hits: hits.slice(0, pageSize),
+            subject,
+          });
+
+          return {
+            results,
+            hasMore,
+            ...(hasMore && { nextCursor: String(offset + pageSize) }),
+          };
+        }),
+      };
+    }),
+  },
+) {}
