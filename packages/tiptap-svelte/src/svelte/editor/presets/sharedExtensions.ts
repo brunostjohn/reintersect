@@ -35,6 +35,21 @@ export const titleStarterKit = memoExtension(() =>
   }),
 );
 
+export const agentPromptStarterKit = memoExtension(() =>
+  StarterKit.configure({
+    heading: false,
+    codeBlock: false,
+    blockquote: false,
+    horizontalRule: false,
+    bold: false,
+    link: false,
+    italic: false,
+    underline: false,
+    strike: false,
+    code: false,
+  }),
+);
+
 export const richTextLink = memoExtension(() =>
   linkWithKeyboardShortcut.configure({
     enableClickSelection: true,

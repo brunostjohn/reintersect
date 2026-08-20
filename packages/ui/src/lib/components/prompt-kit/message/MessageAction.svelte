@@ -12,12 +12,14 @@
     tooltip,
     side = "top",
     class: className,
+    tooltipEnabled = true,
     children,
     ...restProps
   }: {
     tooltip: Snippet;
     side?: "top" | "bottom" | "left" | "right";
     class?: string;
+    tooltipEnabled?: boolean;
     children: Snippet;
   } & TooltipPrimitive.RootProps = $props();
 </script>
@@ -25,6 +27,9 @@
 <TooltipProvider>
   <Tooltip delayDuration={60} {...restProps}>
     <TooltipTrigger> {@render children()} </TooltipTrigger>
-    <TooltipContent {side} class={className}> {@render tooltip()} </TooltipContent>
+
+    {#if tooltipEnabled}
+      <TooltipContent {side} class={className}> {@render tooltip()} </TooltipContent>
+    {/if}
   </Tooltip>
 </TooltipProvider>

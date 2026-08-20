@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatAgentMessagePermalinkHash,
   formatConversationPermalinkHash,
   formatMessagePermalinkHash,
   formatNotificationPermalinkHash,
@@ -74,7 +75,17 @@ describe("permalink hash union", () => {
     });
   });
 
-  it.each(["", "#conversation-", "#message-", "#notification-", "#other-id"])(
+  it("formats and parses an agent message target", () => {
+    const hash = formatAgentMessagePermalinkHash("agentmsg123");
+
+    expect(hash).toBe("#agent-agentmsg123");
+    expect(parsePermalinkHash(hash)).toStrictEqual({
+      kind: "agentMessage",
+      messageId: "agentmsg123",
+    });
+  });
+
+  it.each(["", "#conversation-", "#message-", "#notification-", "#agent-", "#other-id"])(
     "ignores unsupported hash %s",
     (hash) => {
       expect(parsePermalinkHash(hash)).toBeUndefined();

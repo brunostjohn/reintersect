@@ -6,7 +6,7 @@
   } from "@reintersect/tiptap/isomorphic";
   import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
   import SearchX from "@lucide/svelte/icons/search-x";
-  import { COMPACT_MENU_CONTENT_CLASS, Command, cn } from "@reintersect/ui";
+  import { COMPACT_MENU_CONTENT_CLASS, Command, cn, syncShimmerPhase } from "@reintersect/ui";
   import { useSuggestionState } from "#svelte/editor/editorExtensions/suggestionState.svelte.ts";
   import MentionVisual from "./MentionVisual.svelte";
   import { useMentionAdapter } from "./searchContext";
@@ -86,12 +86,12 @@
           <p class="text-muted-foreground mt-1 text-xs">Search people, circles, and posts</p>
         </div>
       {:else if state.loading && state.items.length === 0}
-        <div class="space-y-1 p-1.5" aria-label="Searching">
+        <div class="space-y-1 p-1.5" aria-label="Searching" {@attach syncShimmerPhase}>
           {#each Array(3) as _, index (index)}
-            <div class="flex animate-pulse items-center gap-2.5 rounded-lg px-2 py-2">
-              <span class="bg-muted size-7 rounded-md"></span>
-              <span class="bg-muted h-3.5 flex-1 rounded"></span>
-              <span class="bg-muted h-4 w-10 rounded"></span>
+            <div class="flex items-center gap-2.5 rounded-lg px-2 py-2">
+              <span class="bg-muted shimmer-block size-7 rounded-md"></span>
+              <span class="bg-muted shimmer-block h-3.5 flex-1 rounded"></span>
+              <span class="bg-muted shimmer-block h-4 w-10 rounded"></span>
             </div>
           {/each}
         </div>

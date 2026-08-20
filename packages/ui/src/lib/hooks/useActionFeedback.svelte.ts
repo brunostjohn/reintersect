@@ -36,6 +36,15 @@ export interface ActionFeedbackOptions {
   visible?: boolean;
   /** Tooltip and optional toast copy for each transient action state. */
   tooltips: ActionFeedbackTooltips;
+  /**
+   * Grace period before the `running` state appears at all.
+   *
+   * Defaults to zero, which enters `running` synchronously. Pass a short delay for actions that
+   * usually settle faster than the eye can follow, so a quick success goes straight to `completed`
+   * instead of flashing a spinner. `runningMinDuration` is measured from the moment `running`
+   * becomes visible, and is skipped entirely when the action settles inside the grace period.
+   */
+  runningDelay?: Duration.Duration;
   /** Minimum duration to show the `running` state before moving to success or failure. */
   runningMinDuration?: Duration.Duration;
   /** Duration to show the transient `completed` state before returning to `idle`. Defaults to 2s. */
@@ -53,6 +62,7 @@ export interface ActionFeedbackOptions {
 export class ActionFeedbackStore {
   #getOptions: () => ActionFeedbackOptions;
   #tooltips: ActionFeedbackTooltips;
+  #runningDelay: Duration.Duration;
   #runningMinDuration: Duration.Duration;
   #completedDuration: Duration.Duration;
   #failedDuration: Duration.Duration;
@@ -60,6 +70,9 @@ export class ActionFeedbackStore {
   #showFailedState;
   #promiseToastShown = false;
   #currentPromise: Promise<unknown> | undefined;
+  #inFlight = false;
+  #runningSince: number | undefined;
+  #runningDelayTimeout: ReturnType<typeof setTimeout> | undefined;
   #completed = $state(false);
   #failed = $state(false);
   #running = $state(false);
@@ -67,6 +80,7 @@ export class ActionFeedbackStore {
   constructor(options: () => ActionFeedbackOptions) {
     this.#getOptions = options;
     this.#tooltips = $derived(this.#getOptions().tooltips);
+    this.#runningDelay = $derived(this.#getOptions().runningDelay ?? Duration.zero);
     this.#runningMinDuration = $derived(
       this.#getOptions().runningMinDuration ?? Duration.millis(DEFAULT_RUNNING_MIN_DURATION),
     );
@@ -147,11 +161,18 @@ export class ActionFeedbackStore {
    * running state and cannot switch to a hidden promise toast.
    */
   run = async <T>(action: () => Promise<T> | T): Promise<T | undefined> => {
-    if (this.#running) return;
+    if (this.#inFlight) return;
 
-    const startedAt = Date.now();
+    const enterRunning = () => {
+      this.#runningSince = Date.now();
+      this.#running = true;
+    };
+
     const waitForMinimumRunningDuration = async () => {
-      const remainingMs = Duration.toMillis(this.#runningMinDuration) - (Date.now() - startedAt);
+      if (this.#runningSince === undefined) return;
+
+      const remainingMs =
+        Duration.toMillis(this.#runningMinDuration) - (Date.now() - this.#runningSince);
       if (remainingMs <= 0) return;
 
       await new Promise<void>((done) => setTimeout(done, remainingMs));
@@ -160,7 +181,19 @@ export class ActionFeedbackStore {
     this.#completed = false;
     this.#failed = false;
     this.#promiseToastShown = false;
-    this.#running = true;
+    this.#inFlight = true;
+    this.#runningSince = undefined;
+
+    const delayMs = Duration.toMillis(this.#runningDelay);
+
+    if (delayMs <= 0) {
+      enterRunning();
+    } else {
+      this.#runningDelayTimeout = setTimeout(() => {
+        this.#runningDelayTimeout = undefined;
+        if (this.#inFlight) enterRunning();
+      }, delayMs);
+    }
 
     try {
       const result = action();
@@ -188,7 +221,10 @@ export class ActionFeedbackStore {
 
       throw error;
     } finally {
+      clearTimeout(this.#runningDelayTimeout);
+      this.#runningDelayTimeout = undefined;
       this.#running = false;
+      this.#inFlight = false;
       this.#currentPromise = undefined;
     }
   };

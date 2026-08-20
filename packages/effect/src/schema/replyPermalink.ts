@@ -60,15 +60,22 @@ export interface NotificationPermalinkTarget {
   notificationId: string;
 }
 
+export interface AgentMessagePermalinkTarget {
+  kind: "agentMessage";
+  messageId: string;
+}
+
 export type PermalinkTarget =
   | ReplyPermalinkTarget
   | ConversationPermalinkTarget
   | MessagePermalinkTarget
-  | NotificationPermalinkTarget;
+  | NotificationPermalinkTarget
+  | AgentMessagePermalinkTarget;
 
 const CONVERSATION_PREFIX = "#conversation-";
 const MESSAGE_PREFIX = "#message-";
 const NOTIFICATION_PREFIX = "#notification-";
+const AGENT_MESSAGE_PREFIX = "#agent-";
 
 export const formatConversationPermalinkHash = (postId: string) =>
   `${CONVERSATION_PREFIX}${postId}`;
@@ -77,6 +84,9 @@ export const formatMessagePermalinkHash = (messageId: string) => `${MESSAGE_PREF
 
 export const formatNotificationPermalinkHash = (notificationId: string) =>
   `${NOTIFICATION_PREFIX}${notificationId}`;
+
+export const formatAgentMessagePermalinkHash = (messageId: string) =>
+  `${AGENT_MESSAGE_PREFIX}${messageId}`;
 
 export const parsePermalinkHash = (hash: string): PermalinkTarget | undefined => {
   const reply = parseReplyPermalinkHash(hash);
@@ -93,6 +103,10 @@ export const parsePermalinkHash = (hash: string): PermalinkTarget | undefined =>
   if (hash.startsWith(NOTIFICATION_PREFIX)) {
     const notificationId = hash.slice(NOTIFICATION_PREFIX.length);
     return notificationId ? { kind: "notification", notificationId } : undefined;
+  }
+  if (hash.startsWith(AGENT_MESSAGE_PREFIX)) {
+    const messageId = hash.slice(AGENT_MESSAGE_PREFIX.length);
+    return messageId ? { kind: "agentMessage", messageId } : undefined;
   }
 
   return undefined;

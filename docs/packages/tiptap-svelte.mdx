@@ -7,7 +7,11 @@ description: "Reference for @reintersect/tiptap-svelte: the Svelte editor, node 
 
 ## Export surface
 
-`@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the upload provider contract, and editor/node option types.
+`@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `InteractiveCodeBlock`, `InteractiveMention`, `StaticImage`, `getAssetUrl`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the upload provider contract, and editor/node option types.
+
+`@reintersect/tiptap-svelte/tiptap.css` exposes the single content stylesheet shared by the editor and both read-only renderers. Hosts that render Tiptap-styled content outside `MaybeStaticContent` (such as the agent-conversation markdown renderer) import it directly and put the `tiptapEditor` class on their content container; the stylesheet's descendant rules — typography rhythm, `hljs-*` code colors, code-block wrap/collapse styles — activate under that class alone. Do not add the `tiptap`, `ProseMirror`, or `empty-p-line-breaks` classes outside real editor/static-render trees: they gate editor machinery and `white-space` behavior that markdown hosts must not inherit.
+
+Component chrome rendered inside a `tiptapEditor` container (agent MDX buttons, step lists, stat tiles) opts out per element with the `notiptap` class: every bare-element content rule carries a zero-specificity `:where(:not(.notiptap))` guard, so a marked element escapes the cascade entirely and plain utilities apply without `!important`. The guard is subject-level only — descendants of a `notiptap` element still receive tiptap styling, which is what keeps markdown children inside such components (paragraphs and code blocks in a step body) styled. Mark exactly the clashing chrome element, never a container whose markdown children should keep the tiptap look.
 
 ## Editor controller
 
@@ -27,6 +31,16 @@ const tiptap = createTiptap({
 ```
 
 The package owns editor mechanics, not product persistence. `controller.restoreContent(content)` replaces the document without emitting an update event, so persistence layers can restore without feeding their own capture callbacks; the dashboard's local draft hooks (`useLocalEditorDraft`, `useLocalPostComposition` in `$lib/hooks`, described in `docs/architecture/local-editor-drafts.mdx`) build on it together with `onContentChangeSync`/`editor.on("update")` capture.
+
+`class` on `<Tiptap>` styles a wrapper around the editor, not the editable element: ProseMirror creates its own `contenteditable` div inside the mount node and sizes it by content. Box metrics placed on the wrapper — padding, `min-height` — therefore become dead space that swallows clicks instead of placing the caret. Put them on `config.editorClass`, which is applied to the editable element itself so ProseMirror's own hit-testing covers the padded area, and reserve `class` for typography and layout the editable should inherit:
+
+```ts
+const tiptap = createTiptap({
+  type: "agentPrompt",
+  placeholder: "Ask anything",
+  editorClass: "min-h-[44px] px-4 pt-3 pb-2",
+});
+```
 
 ## Mention adapter
 
@@ -81,7 +95,24 @@ const extensions = [
 ];
 ```
 
-The `posts`, `comments`, `messages`, and `title` presets enable `collapseSelectionOnEscape`. `posts`, `comments`, and `messages` also enable `linkWithKeyboardShortcut`.
+The `posts`, `comments`, `messages`, `title`, and `agentPrompt` presets enable `collapseSelectionOnEscape`. `posts`, `comments`, and `messages` also enable `linkWithKeyboardShortcut`.
+
+### The `agentPrompt` surface
+
+`agentPrompt` backs the agent chat composer and is the most restrictive sendable surface: lists and
+mentions only. The restriction is enforced at the schema level in `@reintersect/tiptap`'s
+`getBaseExtensions` and `getServerExtensions` (see the [core package page](/packages/tiptap)), so
+pasted rich content is dropped by ProseMirror's own parser.
+
+It installs `sendBehavior` with `surface: "agentPrompt"`. The dashboard's
+`SendKeyPreferencesStore.sendsOnEnter` returns `true` unconditionally for that surface, so the agent
+composer always sends on Enter regardless of the member's message and reply preferences — including
+on a phone, unlike the other two surfaces. The suggestion-open guard still applies, so Enter picks
+a mention while the popup is open instead of submitting.
+
+Sent agent messages are rendered read-only with `MaybeStaticContent type="agentPrompt"`. Because
+`mention` is an interactive node, a message containing one always takes the interactive renderer
+and everything else takes the cached static path.
 
 Extensions are fixed when `createTiptap` builds the editor, and Tiptap's `setOptions` never
 rebuilds the extension manager. Runtime-variable `Enter` behavior therefore lives in `sendBehavior`,
@@ -96,7 +127,7 @@ form layer.
 Code block UI lives in `src/svelte/nodes/codeBlock` and is shared between edit and read-only modes through `CodeBlockShell.svelte`:
 
 - `CodeBlockView.svelte` is the edit-mode node view registered by the `CodeBlock` extension (`extension.ts`, extends `CodeBlockLowlight`). The chrome includes a searchable language dropdown (`LanguageSelect.svelte`) that persists to the node's `language` attr via `updateAttributes`.
-- `InteractiveCodeBlock.svelte` renders read-only code blocks through the static renderer. It shows the language as a static label (not editable).
+- `InteractiveCodeBlock.svelte` renders read-only code blocks through the static renderer. It shows the language as a static label (not editable). It is exported from `@reintersect/tiptap-svelte` so non-editor hosts (the agent-conversation markdown renderer) reuse the exact post code block; it requires a `tiptapEditor`-classed ancestor with `tiptap.css` loaded for its highlight colors and wrap/collapse styles.
 - Both modes get a hover-revealed chrome row (language, line-wrap toggle, copy button) and a collapse system: blocks longer than `CODE_BLOCK_COLLAPSE_LINES` (20) render clamped with a fade-out and an "Expand (N lines)" pill. In edit mode, moving the selection into the block latches it open; it never auto-collapses, only the Collapse pill collapses it. Expansion and wrapping are local UI state, never persisted in the document.
 - The shared lowlight instance and `isLanguageRegistered` come from `@reintersect/tiptap/isomorphic/codeBlock`. Unregistered languages (e.g. `svelte`) keep their attr value and fall back to `highlightAuto`.
 - Presets use `createCodeBlock(contexts)` instead of configuring `CodeBlockLowlight` directly.

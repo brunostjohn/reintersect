@@ -1,0 +1,47 @@
+<script lang="ts">
+  import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+  import type { ConversationMessageMeta } from "./eventsToChatMessages";
+  import PencilIcon from "@lucide/svelte/icons/pencil";
+  import { getUserContent } from "@reintersect/background-jobs/ai";
+  import { contentToPlainText } from "@reintersect/tiptap-svelte";
+  import { Button, cn, MessageKit, Timestamp } from "@reintersect/ui";
+  import MessageCopyButton from "./MessageCopyButton.svelte";
+
+  interface Props {
+    message: AgentUIMessage;
+    meta?: ConversationMessageMeta;
+    canEdit: boolean;
+    interactive: boolean;
+    onEdit: () => void;
+  }
+
+  const { message, meta, canEdit, interactive, onEdit }: Props = $props();
+
+  const copyText = () => {
+    const content = getUserContent(message);
+
+    return content ? contentToPlainText(content, "agentPrompt") : "";
+  };
+</script>
+
+<MessageKit.Actions
+  class={cn(
+    "flex items-center gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100",
+  )}
+>
+  {#if meta}
+    <Timestamp time={meta.createdAt} live={interactive} class="mr-1.5" />
+  {/if}
+  <MessageCopyButton text={copyText} tooltipEnabled={interactive} />
+
+  {#if canEdit}
+    <MessageKit.Action delayDuration={700} tooltipEnabled={interactive}>
+      {#snippet tooltip()}
+        <p>Edit</p>
+      {/snippet}
+      <Button variant="ghost" size="icon" class="h-8 w-8" aria-label="Edit" onclick={onEdit}>
+        <PencilIcon class="h-4 w-4" />
+      </Button>
+    </MessageKit.Action>
+  {/if}
+</MessageKit.Actions>

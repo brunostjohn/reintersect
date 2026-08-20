@@ -1,4 +1,4 @@
-import { parsePermalinkHash, type PermalinkTarget } from "@reintersect/effect/schema";
+import { type PermalinkTarget, parsePermalinkHash } from "@reintersect/effect/schema";
 import { page } from "$app/state";
 
 const targetId = (target: PermalinkTarget | undefined, kind: PermalinkTarget["kind"]) => {
@@ -9,6 +9,7 @@ const targetId = (target: PermalinkTarget | undefined, kind: PermalinkTarget["ki
   if (kind === "conversation" && target.kind === "conversation") return target.postId;
   if (kind === "message" && target.kind === "message") return target.messageId;
   if (kind === "notification" && target.kind === "notification") return target.notificationId;
+  if (kind === "agentMessage" && target.kind === "agentMessage") return target.messageId;
   return null;
 };
 

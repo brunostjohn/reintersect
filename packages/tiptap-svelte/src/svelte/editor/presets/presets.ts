@@ -1,6 +1,7 @@
 import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import { getAgentPromptPreset } from "./agentPrompt";
 import { getCommentsPreset } from "./comments";
 import { getDecisionsPreset } from "./decisions";
 import { getMessagesPreset } from "./messages";
@@ -36,7 +37,7 @@ const presetCallbacks = {
   posts: getPostsPreset,
   comments: getCommentsPreset,
   title: getTitlePreset,
-  agentPrompt: getMessagesPreset,
+  agentPrompt: getAgentPromptPreset,
 } as const;
 
 export const getPresetExtensions = (

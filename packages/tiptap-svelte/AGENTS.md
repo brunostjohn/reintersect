@@ -19,6 +19,10 @@ This package owns the Svelte Tiptap editor: editor components, node views, stati
 
 ## Static Rendering and Interactivity
 
+- `<Tiptap class>` styles a wrapper, not the editable element: ProseMirror builds its own
+  `contenteditable` div inside the mount node and sizes it by content. Padding and `min-height`
+  on the wrapper become dead space that swallows clicks instead of placing the caret. Box metrics
+  belong on `config.editorClass`, which is applied to the editable element itself.
 - Editors are created with `injectCSS: false`; every editor and static-renderer style rule lives
   in `src/svelte/staticRenderer/tiptap.css`. Never rely on Tiptap's injected styles — a rule that
   only exists via injection will be missing from static renders.

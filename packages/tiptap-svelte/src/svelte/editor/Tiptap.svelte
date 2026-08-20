@@ -34,6 +34,19 @@
 
   let editorRoot: HTMLDivElement | null = $state(null);
   let editorContainer: HTMLDivElement | null = $state(null);
+  let focusedOnce = $state(false);
+
+  $effect(() => {
+    if (!controller.isAttached || focusedOnce) return;
+
+    const { editor } = controller;
+    const markFocused = () => (focusedOnce = true);
+
+    editor.on("focus", markFocused);
+    return () => {
+      editor.off("focus", markFocused);
+    };
+  });
 
   const getBubbleMenuAppendTarget = () =>
     editorRoot ?? editorContainer?.closest<HTMLElement>('[role="dialog"]') ?? document.body;
@@ -62,7 +75,7 @@
     </BubbleMenuWrapper>
   {/if}
 
-  {#if controller.isAttached && controller.editable && !disableLinkBubbleMenu && !isPhone.current}
+  {#if focusedOnce && controller.isAttached && controller.editable && !disableLinkBubbleMenu && !isPhone.current}
     <LinkBubbleMenu editor={controller.editor} appendTo={getLinkBubbleMenuAppendTarget} />
   {/if}
 

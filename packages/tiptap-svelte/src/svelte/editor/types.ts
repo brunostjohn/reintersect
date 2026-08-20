@@ -16,6 +16,8 @@ export interface TiptapConfig {
   autofocus?: boolean | "start" | "end" | "all" | number;
   /** Create-time only. */
   placeholder?: string;
+  /** Create-time only. Classes for the editable element itself. */
+  editorClass?: string;
   content?: JSONContent | null;
   /** Reactive getter. */
   scrollMargin?: () => number | undefined;

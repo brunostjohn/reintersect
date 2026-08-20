@@ -1,3 +1,4 @@
+export * from "./agentShiftEnter";
 export * from "./editorIdExtension";
 export * from "./editorNavigation";
 export * from "./ignoreCmdEnter";

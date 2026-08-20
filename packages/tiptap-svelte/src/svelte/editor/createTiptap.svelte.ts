@@ -36,6 +36,7 @@ export class TiptapController {
     const contexts = getAllContexts();
     const scrollMargin = config.scrollMargin?.();
     const scrollThreshold = config.scrollThreshold?.();
+    const editorAttributes = config.editorClass ? { class: config.editorClass } : undefined;
 
     editorSequence += 1;
 
@@ -50,6 +51,7 @@ export class TiptapController {
       element: null,
       injectCSS: false,
       editorProps: {
+        attributes: editorAttributes,
         scrollMargin: scrollMargin ?? DEFAULT_SCROLL_MARGIN,
         scrollThreshold: scrollThreshold ?? DEFAULT_SCROLL_THRESHOLD,
       },
