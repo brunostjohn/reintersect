@@ -126,6 +126,7 @@
     "@ai-sdk/svelte": "catalog:ai",
     "@humanspeak/svelte-render": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
+    "@reintersect/blobatar-svelte": "workspace:*",
     "@reintersect/facehash": "workspace:*",
     "@reintersect/frecency": "workspace:*",
     "@sentry/svelte": "catalog:",

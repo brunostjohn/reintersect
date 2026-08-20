@@ -1,0 +1,29 @@
+<script lang="ts">
+  import type { Animate } from "@reintersect/blobatar-svelte";
+  import type { HTMLAttributes } from "svelte/elements";
+  import { Blobatar } from "@reintersect/blobatar-svelte";
+  import { blobatarPalette } from "#lib/components/ui/blobatarPalette.js";
+  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import { cn } from "#lib/utils.js";
+
+  interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
+    id: string;
+    name?: string;
+    loading?: boolean;
+    animate?: Animate;
+  }
+
+  const { id, name, loading = false, animate, class: className, ...rest }: Props = $props();
+
+  const palette = $derived(blobatarPalette(id));
+</script>
+
+<div class={cn("relative flex size-10 shrink-0 overflow-hidden rounded-full", className)} {...rest}>
+  {#if loading}
+    <Skeleton class="size-full" />
+  {:else if animate}
+    <Blobatar name={id} {palette} title={name} {animate} class="size-full" />
+  {:else}
+    <Blobatar name={id} {palette} title={name} class="size-full" />
+  {/if}
+</div>

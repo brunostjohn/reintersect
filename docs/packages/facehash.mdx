@@ -9,6 +9,15 @@ description: "Reference notes for facehash utilities."
 
 `toFacehashHandler(options)` in `packages/facehash/src/lib/sveltekit/handler.ts` returns SVG avatar responses. It requires a `name` query param and supports `size`, `variant`, `showInitial`, and `colors`. The default cache header is `public, max-age=31536000, immutable`.
 
+## Shared identity colours
+
+`DEFAULT_COLORS`, `getColor`, and `stringHash` are the identity-colour source for agent avatars too:
+`@reintersect/ui`'s `BlobatarAvatar` colours its creature with `getColor(DEFAULT_COLORS, stringHash(id))`,
+so a person and an agent drawn from the same id agree. Changing `DEFAULT_COLORS` therefore moves both
+marks, and any new entry has to stay readable against black — the pairing is asserted in
+`packages/ui/src/lib/components/ui/blobatarPalette.test.ts`. See
+[`@reintersect/blobatar-svelte`](/packages/blobatar-svelte).
+
 ## Rendering constraints
 
 The `Facehash` face layer must stay free of CSS transforms. Chromium fails to rasterize

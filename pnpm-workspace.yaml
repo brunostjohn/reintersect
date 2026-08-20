@@ -553,6 +553,7 @@ patchedDependencies:
   ai: patches/ai.patch
   better-auth: patches/better-auth.patch
   bits-ui: patches/bits-ui.patch
+  blobatar@0.2.0: patches/blobatar@0.2.0.patch
   rivetkit: patches/rivetkit.patch
 
 publicHoistPattern:

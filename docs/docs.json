@@ -46,6 +46,7 @@
               "architecture/notifications",
               "architecture/marketing",
               "architecture/ai",
+              "architecture/agent-collaboration",
               "architecture/zero",
               "architecture/frontend",
               "architecture/local-editor-drafts",
@@ -94,6 +95,7 @@
               "packages/rivetkit",
               "packages/frecency",
               "packages/facehash",
+              "packages/blobatar-svelte",
               "packages/drizzle-prisma-generator",
               "packages/tailwind-config",
               "packages/ui-react-native"

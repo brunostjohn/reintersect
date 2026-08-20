@@ -44,6 +44,7 @@ if (!(process.env.KNIP_RUNNING || process.env.VITEST)) {
 export default defineConfig({
   test: {
     environment: "jsdom",
+    server: { deps: { inline: ["blobatar"] } },
     watch: false,
     include: ["src/**/*.test.ts"],
     reporters: isCI ? ["default", "junit"] : ["default"],

@@ -1,0 +1,160 @@
+---
+title: "Blobatar Svelte package"
+description: "Svelte 5 binding for blobatar: deterministic geometric avatars, static as an image or animated as inline SVG."
+---
+
+`packages/blobatar-svelte` renders [blobatar](https://github.com/Alain00/blobatar) avatars in
+Svelte. The same name always produces the same creature, so it works as a default avatar wherever a
+user has no uploaded image.
+
+Upstream ships a framework-agnostic core and a React binding. This package is the Svelte binding;
+all geometry, colour, and motion still come from the `blobatar` npm package, which is a normal
+catalog dependency rather than vendored source.
+
+For the existing facehash-based avatar surfaces, see
+[`@reintersect/facehash`](/packages/facehash). This package stays palette-agnostic; the alignment
+with facehash's colours lives in `@reintersect/ui`'s `BlobatarAvatar`.
+
+## Export surface
+
+Single entrypoint (`.`), resolved from source through the `svelte` condition.
+
+| Export | Kind | Purpose |
+| --- | --- | --- |
+| `Blobatar` | component | The avatar. Renders an `<img>` by default, inline SVG when `animate` is set. |
+| `BlobatarProps` | type | Mode-discriminated props: image attributes when static, SVG attributes when animated. |
+| `blobatar` | function | Raw SVG markup for a name. For server-rendered images and OG cards. |
+| `blobatarUri` | function | The same markup as a `data:` URI, for `background-image`. |
+| `palette`, `traits`, `normalizeSeed` | functions | Upstream derivation helpers, re-exported so consumers need one import site. |
+| `Animate`, `BlobatarOptions`, `Expression`, `Palette`, `Traits`, `TraitOverrides` | types | Upstream option and derivation types. |
+
+Expressions are not re-exported. Import the pose you want from `blobatar/expression` directly, which
+is what keeps the poses you do not use out of the bundle.
+
+## Two rendering modes
+
+The mode is chosen by `animate`, and it changes the element that renders.
+
+- **Static** (default) — one `<img>` whose `src` is a `data:` URI. A list of several hundred avatars
+  is exactly the case this default exists for.
+- **Animated** — inline SVG, roughly a dozen nodes, with a seeded idle loop (breathe, bob, blink,
+  the occasional glance) and optional held expressions. `"hover"` animates one avatar at a time;
+  `"always"` is for a single large avatar such as a profile header.
+
+Animation cannot work inside an `<img>`: its content is an isolated document that `:hover` and
+host-page CSS cannot reach. That is why the modes are distinct elements rather than a flag, and why
+`BlobatarProps` is a union — `onload` stops type-checking the moment you turn animation on, because
+it stops firing.
+
+`blobatar/motion.css` is imported by the component itself, so nothing animates silently. The package
+declares `"sideEffects": ["**/*.css"]` to stop bundlers treating that import as dead weight.
+
+Motion respects `prefers-reduced-motion` by going fully static, and does not latch on touch.
+
+## The upstream patch
+
+Animated rendering needs `_parts(name, opts)`, which returns the `<svg>` contents split into
+`{ cls, bg, inner, vars }` so the caller can own the outer element. Upstream does not list `_parts`
+in its published `exports` map — only `blobatar/react` reaches it, and the string API returns static
+markup regardless of `animate`.
+
+`patches/blobatar@0.2.0.patch` adds `_parts` to the barrel's export statement in `dist/index.js` and
+to the re-export line in `dist/index.d.ts`. It authors no JavaScript: the function is already in the
+bundle, and `dist/blobatar.d.ts` already declares it.
+
+The patch is keyed to the exact version because its context is minified output, where the local
+identifier for `_parts` is not stable across releases. A version bump therefore fails at install
+rather than mis-applying. `Blobatar.svelte.test.ts` also asserts `_parts` resolves, so a patch that
+stops applying turns the suite red instead of failing at runtime.
+
+`blobatar` is listed in `minimumReleaseAgeExclude` while its 0.2.0 release is younger than the
+workspace's seven-day cutoff. That line carries a removal date and should be deleted once it lapses.
+
+## Why the morph works without extra machinery
+
+Upstream splits `cls` and `vars` out of `inner` because React re-assigns `dangerouslySetInnerHTML`
+whenever its `{__html}` object identity changes, which destroys and rebuilds the subtree. A fresh
+element has no previous computed value, so no transition runs on it and every idle animation
+underneath restarts from phase zero.
+
+Svelte's `{@html}` block compares the string before touching the DOM, so a byte-identical `inner`
+across an expression change is a no-op, and `cls` and `vars` land on attributes Svelte updates in
+place. The invariant that makes this work — that `inner` never varies with `expression` while
+animating — is upstream's, and is pinned here by a test asserting node identity survives a pose
+change.
+
+`{@html}` is safe here: `inner` is built from hashed numbers and palette colours, and contains only
+`<g>` and `<path>` elements. Neither `name` nor `title` is interpolated into it.
+
+## Matching facehash's colours
+
+Blobatars mark AI agents and sit beside facehash avatars, which mark people, so the two share one
+colour vocabulary. `@reintersect/ui`'s `blobatarPalette(id)` returns
+`{ head: getColor(DEFAULT_COLORS, stringHash(id)), eye: "#000000" }` — facehash's own five
+Tailwind-500 hexes, chosen by facehash's own hash, with facehash's black ink. The same id renders the
+same colour whichever mark is used.
+
+`eye` is not optional. Upstream spreads `opts.palette` over its ramp *after* contrast enforcement,
+and derives eye polarity from the *seeded* body rather than from the override — so a head colour
+supplied on its own leaves the roughly 7% of ids that seed the near-black `ink` tone wearing a light
+eye on a mid-lightness body.
+
+Overriding the palette also bypasses upstream's WCAG floors, so the pairing is asserted rather than
+assumed: black clears 5.71:1 against the weakest of the five (blue-500) and 9.78:1 against the
+strongest, and all five clear upstream's own dark-surface floor.
+
+The creature keeps its transparent ground, so a filled facehash disc and a floating blobatar read as
+siblings rather than duplicates. One consequence worth knowing: a blobatar's silhouette covers
+roughly 53–81% of its box against a disc's 100%, so an agent's mark is optically lighter than a
+person's at the same size.
+
+## Build, typecheck, test
+
+| Task | Command |
+| --- | --- |
+| Build | `svelte-package -i src -o dist` (test files stripped afterwards) |
+| Typecheck | `svelte-check --tsgo --tsconfig ./tsconfig.json` |
+| Test | `vitest` with `jsdom` |
+
+## Dependencies
+
+| Kind | Packages |
+| --- | --- |
+| Dependencies | `blobatar` |
+| Peer dependencies | `svelte` |
+
+blobatar declares React as an optional peer dependency. This package never imports
+`blobatar/react`, so that peer goes unresolved by design.
+
+## Driving the idle loop from an ancestor
+
+`"hover"` animates on hover of the creature itself. Waking it from a whole row instead — the
+dashboard's agent surfaces do this — takes one specific rule, because of how the amplitude is wired.
+
+Every idle channel multiplies by `--mo-amp`. The animations run continuously at zero amplitude and
+`.mo-root:hover` transitions the variable to `1`, which is what keeps phase intact instead of
+restarting the loop on every pointer entry. `--mo-amp` is a registered property with
+`inherits: true`, but `.mo-root` declares `--mo-amp: 0` **on itself**, and a direct declaration
+always beats an inherited value. Setting the variable on an ancestor therefore does nothing at all.
+
+The override has to match the `.mo-root` element, from the group:
+
+```
+[@media(hover:hover)]:group-hover/agent:[&_.mo-root]:[--mo-amp:1]
+```
+
+which resolves to `.group\/agent:hover .wrapper .mo-root` — three classes against `.mo-root`'s one.
+The avatar must be in animated mode for any of this to apply; a static blobatar is an `<img>` and
+nothing outside it can reach in.
+
+## Consumers
+
+`@reintersect/ui` exports `BlobatarAvatar`, the agent-facing counterpart to `FacehashAvatar`, and
+`blobatarPalette` for call sites that render `Blobatar` directly.
+
+The dashboard mounts `BlobatarAvatar` through `$lib/components/agents/AgentAvatar.svelte`, which
+owns both the seed (the conversation id) and the group-hover rule above, and picks the mode:
+`"always"` while a conversation is generating, so a working agent is visibly alive without a
+pointer on it, and `"hover"` otherwise. Swapping between the two modes leaves `parts.inner`
+byte-identical, so the `{@html}` subtree is never replaced and the loop never restarts. It is used
+by the `/agents/all` row and the agent sidebar item.

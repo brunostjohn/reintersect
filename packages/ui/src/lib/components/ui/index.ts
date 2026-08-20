@@ -52,7 +52,9 @@ import * as Tooltip from "#lib/components/ui/tooltip/index.js";
 import { Typers } from "#lib/components/ui/typers/index.js";
 
 export type { CommandRef } from "#lib/components/ui/command/index.js";
+export { default as BlobatarAvatar } from "#lib/components/ui/BlobatarAvatar.svelte";
 export { Badge, badgeVariants } from "#lib/components/ui/badge/index.js";
+export { blobatarPalette } from "#lib/components/ui/blobatarPalette.js";
 export { BlurhashCanvas } from "#lib/components/ui/blurhash/index.js";
 export { Button, type ButtonProps, buttonVariants } from "#lib/components/ui/button/index.js";
 export { Checkbox } from "#lib/components/ui/checkbox/index.js";
