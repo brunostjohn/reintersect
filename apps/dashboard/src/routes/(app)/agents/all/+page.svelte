@@ -1,5 +1,5 @@
 <script lang="ts">
-  import AgentConversationList from "$lib/components/agents/AgentConversationList.svelte";
+  import { AgentConversationList } from "$lib/components/agents";
   import { useTitle } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
 

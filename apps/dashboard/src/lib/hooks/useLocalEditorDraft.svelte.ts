@@ -7,7 +7,7 @@ import { onDestroy } from "svelte";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { DraftDebouncer } from "$lib/hooks/draftDebounce";
 
-export type LocalEditorDraftScope = "reply" | "message";
+export type LocalEditorDraftScope = "reply" | "message" | "agentPrompt";
 
 interface LocalEditorDraftOptions {
   scope: LocalEditorDraftScope;
@@ -40,11 +40,13 @@ const LOCAL_EDITOR_DRAFT_TTL = Duration.weeks(2);
 const LEGACY_SCOPE_SEGMENTS: Record<LocalEditorDraftScope, readonly string[]> = {
   reply: ["postReply", "threadReply"],
   message: ["dms"],
+  agentPrompt: [],
 };
 
 const EDITOR_DRAFT_KEY_KINDS: ReadonlySet<string> = new Set([
   "reply",
   "message",
+  "agentPrompt",
   ...Object.values(LEGACY_SCOPE_SEGMENTS).flat(),
 ]);
 
