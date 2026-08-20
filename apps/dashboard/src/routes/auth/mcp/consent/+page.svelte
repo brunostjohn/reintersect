@@ -175,7 +175,7 @@
       <div class="mt-4 flex flex-col gap-3">
         <Button
           class="w-full bg-brand-700 text-white hover:bg-brand-600"
-          disabled={decideMutation.isPending || !effectiveOrgId}
+          disabled={decideMutation.isPending || !effectiveOrgId || !clientId}
           onclick={() => decideMutation.mutate(true)}
         >
           {#if decideMutation.isPending && decideMutation.variables === true}
