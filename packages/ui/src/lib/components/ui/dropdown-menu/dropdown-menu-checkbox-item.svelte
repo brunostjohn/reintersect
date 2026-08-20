@@ -3,7 +3,7 @@
   import Check from "@lucide/svelte/icons/check";
   import Minus from "@lucide/svelte/icons/minus";
   import { DropdownMenu as DropdownMenuPrimitive, type WithoutChildrenOrChild } from "bits-ui";
-  import { COMPACT_MENU_INDICATOR_ITEM_CLASS } from "#lib/components/ui/menuAppearance.js";
+  import { COMPACT_MENU_ITEM_CLASS } from "#lib/components/ui/menuAppearance.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -23,19 +23,17 @@
   bind:checked
   bind:indeterminate
   class={cn(
-    COMPACT_MENU_INDICATOR_ITEM_CLASS,
+    COMPACT_MENU_ITEM_CLASS,
     className
   )}
   {...restProps}
 >
   {#snippet children({ checked, indeterminate })}
-    <span class="absolute left-2 flex size-3.5 items-center justify-center">
-      {#if indeterminate}
-        <Minus class="size-4" />
-      {:else}
-        <Check class={cn("size-4", !checked && "text-transparent")} />
-      {/if}
-    </span>
     {@render childrenProp?.()}
+    {#if indeterminate}
+      <Minus class="ml-auto" />
+    {:else}
+      <Check class={cn("ml-auto", !checked && "text-transparent")} />
+    {/if}
   {/snippet}
 </DropdownMenuPrimitive.CheckboxItem>
