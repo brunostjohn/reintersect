@@ -16,5 +16,6 @@ export * from "./s3";
 export * from "./stripe";
 export * from "./userModelCredentialsAdapter";
 export * from "./userModelCredentialsProvider";
+export * from "./webhooks";
 export * from "./webPush";
 export * from "./zeroTxn";
