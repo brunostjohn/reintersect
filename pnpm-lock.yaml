@@ -1271,7 +1271,7 @@ patchedDependencies:
   '@rivetkit/framework-base': 3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb
   '@rocicorp/zero@1.8.0': 5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741
   ai: e8ffac9c4e6e58007a9aee1b8f7a47bfc32a39c3413b10f69f895c67bcf8c6b3
-  better-auth: c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816
+  better-auth: 74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6
   bits-ui: 481a413dc5204b01230a41f49072ba21cdae1100de6822e369e08378b50b7019
   blobatar@0.2.0: 3fd71ae2c7625193f088d40825d80fd4f9f310df35589e5b77b554b740a9a259
   rivetkit: b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8
@@ -1397,16 +1397,16 @@ importers:
         version: 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/expo':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2)))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2)))
       '@better-auth/passkey':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
       '@better-auth/sso':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@25.7.0))
+        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@25.7.0))
       '@better-fetch/fetch':
         specifier: 'catalog:'
         version: 1.1.21
@@ -1418,7 +1418,7 @@ importers:
         version: link:../../packages/zero
       better-auth:
         specifier: 1.6.11
-        version: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8)
+        version: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8)
       better-call:
         specifier: 1.3.5
         version: 1.3.5(zod@4.4.3)
@@ -1506,10 +1506,10 @@ importers:
         version: 0.2.0(@axiomhq/js@1.6.0)
       '@better-auth/api-key':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))
       '@better-auth/electron':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@39.2.7(supports-color@10.2.2))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@39.2.7(supports-color@10.2.2))
       '@composio/core':
         specifier: catalog:ai
         version: 0.16.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.6.9)(ws@8.21.1)(zod@4.4.3)
@@ -1707,7 +1707,7 @@ importers:
         version: 2.1.25
       better-auth-attio-plugin:
         specifier: ^0.3.3
-        version: 0.3.3(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(zod@4.4.3)
+        version: 0.3.3(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(zod@4.4.3)
       bullmq:
         specifier: 'catalog:'
         version: 5.58.5(supports-color@10.2.2)
@@ -2135,31 +2135,31 @@ importers:
     dependencies:
       '@better-auth/api-key':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))
       '@better-auth/core':
         specifier: 1.6.11
         version: 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/electron':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@39.2.7(supports-color@10.2.2))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@39.2.7(supports-color@10.2.2))
       '@better-auth/expo':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.7))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2)))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.7))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2)))
       '@better-auth/passkey':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
       '@better-auth/sso':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))
+        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))
       '@better-fetch/fetch':
         specifier: 'catalog:'
         version: 1.1.21
       better-auth:
         specifier: 1.6.11
-        version: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa)
+        version: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa)
       better-call:
         specifier: 1.3.5
         version: 1.3.5(zod@4.4.3)
@@ -2725,19 +2725,19 @@ importers:
     devDependencies:
       '@better-auth/api-key':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92))
       '@better-auth/electron':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@34.0.2(supports-color@10.2.2))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@34.0.2(supports-color@10.2.2))
       '@better-auth/passkey':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
       '@better-auth/sso':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@25.7.0))
+        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@25.7.0))
       '@electron-forge/cli':
         specifier: 'catalog:'
         version: 7.9.0(bluebird@3.7.2)(encoding@0.1.13)(supports-color@10.2.2)
@@ -2800,7 +2800,7 @@ importers:
         version: 4.1.0(@vitest/browser@4.1.0(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))(vitest@4.1.0))(vitest@4.1.0)
       better-auth:
         specifier: 1.6.11
-        version: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92)
+        version: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92)
       better-call:
         specifier: 1.3.5
         version: 1.3.5(zod@4.4.3)
@@ -3141,7 +3141,7 @@ importers:
         version: 6.0.1(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.0(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.2.0)(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@25.7.0)(esbuild@0.27.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(babel-plugin-react-compiler@1.0.0)(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@25.7.0)(esbuild@0.27.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
       better-auth:
         specifier: 1.6.11
-        version: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(5a7483699ee8357b442bc502e573aa9c)
+        version: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(5a7483699ee8357b442bc502e573aa9c)
       effect:
         specifier: 3.22.1
         version: 3.22.1
@@ -3196,19 +3196,19 @@ importers:
     devDependencies:
       '@better-auth/api-key':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42))
       '@better-auth/expo':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.0)(react@19.2.0)(supports-color@8.1.1)))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.0)(react@19.2.0)(supports-color@8.1.1)))
       '@better-auth/passkey':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
       '@better-auth/sso':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))
+        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))
       '@effect-atom/atom-react':
         specifier: catalog:effect
         version: 0.5.0(@effect/experimental@0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@8.1.1)))(@effect/platform@0.97.1(effect@3.22.1))(@effect/rpc@0.76.2(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1))(effect@3.22.1)(react@19.2.0)(scheduler@0.27.0)
@@ -3454,7 +3454,7 @@ importers:
         version: 55.0.10(@babel/core@7.29.0(supports-color@8.1.1))(@babel/runtime@7.29.2)(expo-widgets@55.0.2)(expo@55.0.5)(react-refresh@0.18.0)(supports-color@8.1.1)
       better-auth:
         specifier: 1.6.11
-        version: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42)
+        version: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42)
       better-call:
         specifier: 1.3.5
         version: 1.3.5(zod@4.4.3)
@@ -4600,19 +4600,19 @@ importers:
     devDependencies:
       '@better-auth/api-key':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))
       '@better-auth/expo':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2)))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2)))
       '@better-auth/passkey':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
       '@better-auth/sso':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))
+        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))
       '@chromatic-com/storybook':
         specifier: catalog:react-native
         version: 5.1.2(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))
@@ -4858,7 +4858,7 @@ importers:
         version: 55.0.10(@babel/core@7.29.0(supports-color@10.2.2))(@babel/runtime@7.29.2)(expo-widgets@55.0.2)(expo@55.0.5)(react-refresh@0.18.0)(supports-color@10.2.2)
       better-auth:
         specifier: 1.6.11
-        version: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172)
+        version: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172)
       better-call:
         specifier: 1.3.5
         version: 1.3.5(zod@4.4.3)
@@ -5524,19 +5524,19 @@ importers:
     devDependencies:
       '@better-auth/api-key':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))
       '@better-auth/expo':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2)))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2)))
       '@better-auth/passkey':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)
       '@better-auth/sso':
         specifier: 'catalog:'
-        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))
+        version: 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))
+        version: 1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))
       '@chromatic-com/storybook':
         specifier: catalog:react-native
         version: 5.1.2(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))
@@ -5797,7 +5797,7 @@ importers:
         version: 55.0.10(@babel/core@7.29.0(supports-color@10.2.2))(@babel/runtime@7.29.2)(expo-widgets@55.0.2)(expo@55.0.5)(react-refresh@0.18.0)(supports-color@10.2.2)
       better-auth:
         specifier: 1.6.11
-        version: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172)
+        version: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172)
       better-call:
         specifier: 1.3.5
         version: 1.3.5(zod@4.4.3)
@@ -34265,39 +34265,39 @@ snapshots:
 
   '@bcoe/v8-coverage@1.0.2': {}
 
-  '@better-auth/api-key@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))':
+  '@better-auth/api-key@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8)
       zod: 4.4.3
 
-  '@better-auth/api-key@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42))':
+  '@better-auth/api-key@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42)
       zod: 4.4.3
 
-  '@better-auth/api-key@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))':
+  '@better-auth/api-key@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172)
       zod: 4.4.3
 
-  '@better-auth/api-key@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92))':
+  '@better-auth/api-key@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92)
       zod: 4.4.3
 
-  '@better-auth/api-key@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))':
+  '@better-auth/api-key@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa)
       zod: 4.4.3
 
   '@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)':
@@ -34320,47 +34320,47 @@ snapshots:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
 
-  '@better-auth/electron@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@39.2.7(supports-color@10.2.2))':
+  '@better-auth/electron@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@39.2.7(supports-color@10.2.2))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8)
       better-call: 1.3.5(zod@4.4.3)
       zod: 4.4.3
     optionalDependencies:
       conf: 15.1.0
       electron: 39.2.7(supports-color@10.2.2)
 
-  '@better-auth/electron@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@34.0.2(supports-color@10.2.2))':
+  '@better-auth/electron@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@34.0.2(supports-color@10.2.2))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92)
       better-call: 1.3.5(zod@4.4.3)
       zod: 4.4.3
     optionalDependencies:
       conf: 15.1.0
       electron: 34.0.2(supports-color@10.2.2)
 
-  '@better-auth/electron@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@39.2.7(supports-color@10.2.2))':
+  '@better-auth/electron@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(conf@15.1.0)(electron@39.2.7(supports-color@10.2.2))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa)
       better-call: 1.3.5(zod@4.4.3)
       zod: 4.4.3
     optionalDependencies:
       conf: 15.1.0
       electron: 39.2.7(supports-color@10.2.2)
 
-  '@better-auth/expo@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2)))':
+  '@better-auth/expo@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2)))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8)
       better-call: 1.3.5(zod@4.4.3)
       zod: 4.4.3
     optionalDependencies:
@@ -34369,11 +34369,11 @@ snapshots:
       expo-network: 55.0.8(expo@55.0.5)(react@19.2.0)
       expo-web-browser: 55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2))
 
-  '@better-auth/expo@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.0)(react@19.2.0)(supports-color@8.1.1)))':
+  '@better-auth/expo@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.0)(react@19.2.0)(supports-color@8.1.1)))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42)
       better-call: 1.3.5(zod@4.4.3)
       zod: 4.4.3
     optionalDependencies:
@@ -34382,11 +34382,11 @@ snapshots:
       expo-network: 55.0.8(expo@55.0.5)(react@19.2.0)
       expo-web-browser: 55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@8.1.1))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.0)(react@19.2.0)(supports-color@8.1.1))
 
-  '@better-auth/expo@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2)))':
+  '@better-auth/expo@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2)))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172)
       better-call: 1.3.5(zod@4.4.3)
       zod: 4.4.3
     optionalDependencies:
@@ -34395,11 +34395,11 @@ snapshots:
       expo-network: 55.0.8(expo@55.0.5)(react@19.2.0)
       expo-web-browser: 55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.0)(react@19.2.0)(supports-color@10.2.2))
 
-  '@better-auth/expo@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.7))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2)))':
+  '@better-auth/expo@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.7))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.7)(supports-color@10.2.2)))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa)
       better-call: 1.3.5(zod@4.4.3)
       zod: 4.4.3
     optionalDependencies:
@@ -34427,62 +34427,62 @@ snapshots:
     optionalDependencies:
       mongodb: 7.1.0(@mongodb-js/zstd@7.0.0)(socks@2.8.9)
 
-  '@better-auth/passkey@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)':
+  '@better-auth/passkey@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
       '@simplewebauthn/browser': 13.2.2
       '@simplewebauthn/server': 13.3.0
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8)
       better-call: 1.3.5(zod@4.4.3)
       nanostores: 1.1.1
       zod: 4.4.3
 
-  '@better-auth/passkey@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)':
+  '@better-auth/passkey@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
       '@simplewebauthn/browser': 13.2.2
       '@simplewebauthn/server': 13.3.0
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42)
       better-call: 1.3.5(zod@4.4.3)
       nanostores: 1.1.1
       zod: 4.4.3
 
-  '@better-auth/passkey@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)':
+  '@better-auth/passkey@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
       '@simplewebauthn/browser': 13.2.2
       '@simplewebauthn/server': 13.3.0
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172)
       better-call: 1.3.5(zod@4.4.3)
       nanostores: 1.1.1
       zod: 4.4.3
 
-  '@better-auth/passkey@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)':
+  '@better-auth/passkey@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
       '@simplewebauthn/browser': 13.2.2
       '@simplewebauthn/server': 13.3.0
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92)
       better-call: 1.3.5(zod@4.4.3)
       nanostores: 1.1.1
       zod: 4.4.3
 
-  '@better-auth/passkey@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)':
+  '@better-auth/passkey@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(nanostores@1.1.1)':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
       '@simplewebauthn/browser': 13.2.2
       '@simplewebauthn/server': 13.3.0
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa)
       better-call: 1.3.5(zod@4.4.3)
       nanostores: 1.1.1
       zod: 4.4.3
@@ -34519,12 +34519,12 @@ snapshots:
       '@prisma/client': 7.9.1(@typescript/typescript6@6.0.2)(prisma@7.9.1(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(magicast@0.5.2)(react-dom@19.2.3(react@19.2.7))(react@19.2.7))
       prisma: 7.9.1(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(magicast@0.5.2)(react-dom@19.2.3(react@19.2.7))(react@19.2.7)
 
-  '@better-auth/sso@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))':
+  '@better-auth/sso@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8)
       better-call: 1.3.5(zod@4.4.3)
       fast-xml-parser: 5.8.0
       jose: 6.2.3
@@ -34532,12 +34532,12 @@ snapshots:
       tldts: 6.1.86
       zod: 4.4.3
 
-  '@better-auth/sso@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))':
+  '@better-auth/sso@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42)
       better-call: 1.3.5(zod@4.4.3)
       fast-xml-parser: 5.8.0
       jose: 6.2.3
@@ -34545,12 +34545,12 @@ snapshots:
       tldts: 6.1.86
       zod: 4.4.3
 
-  '@better-auth/sso@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))':
+  '@better-auth/sso@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172)
       better-call: 1.3.5(zod@4.4.3)
       fast-xml-parser: 5.8.0
       jose: 6.2.3
@@ -34558,12 +34558,12 @@ snapshots:
       tldts: 6.1.86
       zod: 4.4.3
 
-  '@better-auth/sso@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))':
+  '@better-auth/sso@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92)
       better-call: 1.3.5(zod@4.4.3)
       fast-xml-parser: 5.8.0
       jose: 6.2.3
@@ -34571,12 +34571,12 @@ snapshots:
       tldts: 6.1.86
       zod: 4.4.3
 
-  '@better-auth/sso@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))':
+  '@better-auth/sso@1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/utils': 0.4.0
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa)
       better-call: 1.3.5(zod@4.4.3)
       fast-xml-parser: 5.8.0
       jose: 6.2.3
@@ -34584,46 +34584,46 @@ snapshots:
       tldts: 6.1.86
       zod: 4.4.3
 
-  '@better-auth/stripe@1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@25.7.0))':
+  '@better-auth/stripe@1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@25.7.0))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8)
       better-call: 1.3.5(zod@4.4.3)
       defu: 6.1.7
       stripe: 20.2.0(@types/node@25.7.0)
       zod: 4.4.3
 
-  '@better-auth/stripe@1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))':
+  '@better-auth/stripe@1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42)
       better-call: 1.3.5(zod@4.4.3)
       defu: 6.1.7
       stripe: 20.2.0(@types/node@20.19.43)
       zod: 4.4.3
 
-  '@better-auth/stripe@1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))':
+  '@better-auth/stripe@1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172)
       better-call: 1.3.5(zod@4.4.3)
       defu: 6.1.7
       stripe: 20.2.0(@types/node@20.19.43)
       zod: 4.4.3
 
-  '@better-auth/stripe@1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@25.7.0))':
+  '@better-auth/stripe@1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@25.7.0))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92)
       better-call: 1.3.5(zod@4.4.3)
       defu: 6.1.7
       stripe: 20.2.0(@types/node@25.7.0)
       zod: 4.4.3
 
-  '@better-auth/stripe@1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))':
+  '@better-auth/stripe@1.6.11(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa))(better-call@1.3.5(zod@4.4.3))(stripe@20.2.0(@types/node@20.19.43))':
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa)
       better-call: 1.3.5(zod@4.4.3)
       defu: 6.1.7
       stripe: 20.2.0(@types/node@20.19.43)
@@ -52934,12 +52934,12 @@ snapshots:
     dependencies:
       tweetnacl: 0.14.5
 
-  better-auth-attio-plugin@0.3.3(better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8))(zod@4.4.3):
+  better-auth-attio-plugin@0.3.3(better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8))(zod@4.4.3):
     dependencies:
-      better-auth: 1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8)
+      better-auth: 1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8)
       zod: 4.4.3
 
-  better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(15704eeb39812d1445c36ab0f72878d8):
+  better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(15704eeb39812d1445c36ab0f72878d8):
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/drizzle-adapter': 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)
@@ -52975,7 +52975,7 @@ snapshots:
       - '@cloudflare/workers-types'
       - '@opentelemetry/api'
 
-  better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(4d324657697b21655d4999d0cc089e42):
+  better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(4d324657697b21655d4999d0cc089e42):
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/drizzle-adapter': 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)
@@ -53011,7 +53011,7 @@ snapshots:
       - '@cloudflare/workers-types'
       - '@opentelemetry/api'
 
-  better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(5a7483699ee8357b442bc502e573aa9c):
+  better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(5a7483699ee8357b442bc502e573aa9c):
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/drizzle-adapter': 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)
@@ -53047,7 +53047,7 @@ snapshots:
       - '@cloudflare/workers-types'
       - '@opentelemetry/api'
 
-  better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(9a901e6c268d94be32f56e3fd28b7172):
+  better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(9a901e6c268d94be32f56e3fd28b7172):
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/drizzle-adapter': 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)
@@ -53083,7 +53083,7 @@ snapshots:
       - '@cloudflare/workers-types'
       - '@opentelemetry/api'
 
-  better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(d91fd9929e0d8e5a49ac0ca300915c92):
+  better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(d91fd9929e0d8e5a49ac0ca300915c92):
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/drizzle-adapter': 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)
@@ -53119,7 +53119,7 @@ snapshots:
       - '@cloudflare/workers-types'
       - '@opentelemetry/api'
 
-  better-auth@1.6.11(patch_hash=c1abecfa3b5a1d046cab3545b8aa0895778c0c51ecf8cad12f4a210734094816)(f0da671b60bd8770a172ce933f1e70aa):
+  better-auth@1.6.11(patch_hash=74064199d4e0eac8022b180f02f0085840fd91e281e69816b53e736e8aaa91e6)(f0da671b60bd8770a172ce933f1e70aa):
     dependencies:
       '@better-auth/core': 1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1)
       '@better-auth/drizzle-adapter': 1.6.11(@better-auth/core@1.6.11(@better-auth/utils@0.4.0)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(@opentelemetry/api@1.9.1)(better-call@1.3.5(zod@4.4.3))(jose@6.2.3)(kysely@0.28.17)(nanostores@1.1.1))(@better-auth/utils@0.4.0)

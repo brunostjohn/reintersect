@@ -1,3 +1,18 @@
+diff --git a/dist/db/internal-adapter.mjs b/dist/db/internal-adapter.mjs
+index a83fbfcc2833071aecf514bc318722e319d9c1cc..a2165ee6767cceffa77f098be8e77da1291d7ba6 100644
+--- a/dist/db/internal-adapter.mjs
++++ b/dist/db/internal-adapter.mjs
+@@ -719,7 +719,9 @@ const createInternalAdapter = (adapter, ctx) => {
+ 						};
+ 						const expiresAt = updated.expiresAt ?? parsed.expiresAt;
+ 						const ttl = getTTLSeconds(expiresAt instanceof Date ? expiresAt : new Date(expiresAt));
+-						if (ttl > 0) await secondaryStorage.set(`verification:${storedIdentifier}`, JSON.stringify(updated), ttl);
++						const nextStoredIdentifier = data.identifier ? await processIdentifier(data.identifier, getStorageOption(data.identifier, options.verification?.storeIdentifier)) : storedIdentifier;
++						if (ttl > 0) await secondaryStorage.set(`verification:${nextStoredIdentifier}`, JSON.stringify(updated), ttl);
++						if (nextStoredIdentifier !== storedIdentifier) await secondaryStorage.delete(`verification:${storedIdentifier}`);
+ 						if (!options.verification?.storeInDatabase) return updated;
+ 					}
+ 				}
 diff --git a/dist/plugins/index.d.mts b/dist/plugins/index.d.mts
 index 5bcbe873274e2773ff3305b797ae5a3b977af265..4a24b2ebe56d04a8a618e4a487c053d502ee1c6d 100644
 --- a/dist/plugins/index.d.mts
