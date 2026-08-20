@@ -55,6 +55,27 @@ export const notificationsClientMutators = {
       );
     }),
   ),
+  deleteByDeleteKey: defineEffectMutator(
+    Schema.Struct({
+      deleteKey: NotificationKeySchema,
+    }),
+    Effect.fn("notifications.deleteByDeleteKey.client")(function* ({ args: { deleteKey }, ctx }) {
+      const tx = yield* TransactionService;
+
+      const notifications = yield* tx.run(
+        builder.notification.where("memberId", "=", ctx.memberId),
+      );
+
+      yield* Effect.forEach(
+        pipe(
+          notifications,
+          Array.filter((notification) => notification.deleteKeys.includes(deleteKey)),
+        ),
+        ({ id }) => tx.mutate.notification.delete({ id }),
+        { discard: true },
+      );
+    }),
+  ),
   changeArchivedStatus: defineEffectMutator(
     Schema.Struct({
       id: Schema.String,

@@ -1,10 +1,12 @@
 import type { PaginationDir, TimeStartRow } from "#helpers/index";
+import type { AgentConversationFilter } from "#queries/ai";
 import { defineQueries } from "@reintersect/database/zero";
 import { aiQueries } from "#queries/ai";
 import { circleQueries } from "#queries/circles";
 import { citationQueries } from "#queries/citations";
 import { developerQueries } from "#queries/developer";
 import { eventQueries } from "#queries/events";
+import { integrationQueries } from "#queries/integrations";
 import { mySearches } from "#queries/mySearches";
 import { notificationQueries } from "#queries/notifications";
 import { orgQueries } from "#queries/orgs";
@@ -26,8 +28,11 @@ export const queries = defineQueries({
   replies: repliesQueries,
   events: eventQueries,
   developer: developerQueries,
+  integrations: integrationQueries,
 });
 
+export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 30;
+export const AGENT_CONVERSATIONS_PAGE_SIZE = 50;
 export const CIRCLE_FEED_PAGE_SIZE = 50;
 export const CONVERSATION_EVENTS_PAGE_SIZE = 50;
 export const DM_MESSAGES_PAGE_SIZE = 100;
@@ -45,6 +50,61 @@ export const getConversationEventPageQuery = ({
   start,
 }: ConversationEventPageQueryOptions): ConversationEventPageQueryResult =>
   queries.events.conversationEvents({ postId, teamId, dir, limit, start });
+
+type AgentConversationEventPageQuery = typeof queries.ai.conversationEvents;
+type AgentConversationEventPageQueryOptions = Parameters<AgentConversationEventPageQuery>[0];
+type AgentConversationEventPageQueryResult = ReturnType<AgentConversationEventPageQuery>;
+
+export const getAgentConversationEventPageQuery = ({
+  conversationId,
+  dir,
+  limit,
+  start,
+}: AgentConversationEventPageQueryOptions): AgentConversationEventPageQueryResult =>
+  queries.ai.conversationEvents({ conversationId, dir, limit, start });
+
+export const getInitialAgentConversationEventPageQuery = (options: {
+  conversationId: string;
+}): AgentConversationEventPageQueryResult =>
+  getAgentConversationEventPageQuery({
+    ...options,
+    dir: "backward",
+    limit: AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
+    start: null,
+  });
+
+type AgentConversationsPageQuery = typeof queries.ai.conversations;
+type AgentConversationsPageQueryOptions = Parameters<AgentConversationsPageQuery>[0];
+type AgentConversationsPageQueryResult = ReturnType<AgentConversationsPageQuery>;
+
+export type { AgentConversationFilter } from "#queries/ai";
+
+export const AGENT_CONVERSATION_FILTER_COUNT_LIMIT = 100;
+
+export const getAgentConversationsPageQuery = ({
+  dir,
+  limit,
+  start,
+  filter,
+}: AgentConversationsPageQueryOptions): AgentConversationsPageQueryResult =>
+  queries.ai.conversations({ dir, limit, start, filter });
+
+export const getInitialAgentConversationsPageQuery = (): AgentConversationsPageQueryResult =>
+  getAgentConversationsPageQuery({
+    dir: "backward",
+    limit: AGENT_CONVERSATIONS_PAGE_SIZE,
+    start: null,
+  });
+
+export const getAgentConversationsFilterCountQuery = (
+  filter: AgentConversationFilter,
+): AgentConversationsPageQueryResult =>
+  getAgentConversationsPageQuery({
+    dir: "backward",
+    limit: AGENT_CONVERSATION_FILTER_COUNT_LIMIT,
+    start: null,
+    filter,
+  });
 
 export const getCircleFeedPageQuery = ({
   teamId,

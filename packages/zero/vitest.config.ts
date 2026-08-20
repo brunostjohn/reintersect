@@ -2,8 +2,9 @@ import { cpus } from "node:os";
 import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 
-const maxWorkers = Math.max(1, cpus().length - 1);
 const isCI = !!process.env.GITHUB_ACTIONS;
+const LOCAL_MAX_WORKERS = 2;
+const maxWorkers = isCI ? Math.max(1, cpus().length - 1) : LOCAL_MAX_WORKERS;
 
 export default defineConfig({
   resolve: {

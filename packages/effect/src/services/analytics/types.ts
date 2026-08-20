@@ -23,6 +23,24 @@ export interface AnalyticsSpecialProperties {
 }
 
 export interface BackendAnalyticsEventProperties {
+  agent_message_regenerated: {
+    conversation_id: string;
+    message_id: string;
+  };
+  agent_message_edited: {
+    conversation_id: string;
+    message_id: string;
+  };
+  agent_message_feedback: {
+    conversation_id: string;
+    message_id: string;
+    rating: "Up" | "Down";
+    reason?: string;
+  };
+  agent_message_feedback_cleared: {
+    conversation_id: string;
+    message_id: string;
+  };
   workspace_created: {
     workspace_id: string;
     workspace_slug: string;

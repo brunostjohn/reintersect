@@ -1,5 +1,9 @@
 export type { SessionCtx, WithMemberId, WithOrgId, WithUserId } from "./types";
 export {
+  accessibleAgentConversation,
+  accessibleAgentConversationById,
+} from "./agentConversation";
+export {
   commentReactions,
   inAccessiblePost,
   inAccessiblePostBySession,

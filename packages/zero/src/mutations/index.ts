@@ -1,6 +1,14 @@
 import type {} from "@reintersect/effect";
 import { defineMutators } from "@reintersect/database/zero";
-import { aiClientMutators } from "#mutations/ai";
+import {
+  AGENT_MESSAGE_SCHEMA_VERSION,
+  aiClientMutators,
+  assistantPlaceholderMessage,
+  GENERATION_REQUEST_STALE_MS,
+  type GenerationLifecycleFields,
+  isGenerationActive,
+  StartGenerationArgsSchema,
+} from "#mutations/ai";
 import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
 import { commentWatermarkClientMutators } from "#mutations/comment.watermarks";
@@ -11,6 +19,7 @@ import {
   DecisionPostNotFoundError,
   decisionClientMutators,
 } from "#mutations/decision";
+import { integrationsClientMutators } from "#mutations/integrations";
 import {
   findLockedAccessiblePost,
   findLockedAccessibleTeamById,
@@ -45,6 +54,7 @@ const __clientMutators = {
   comment: commentClientMutators,
   commentReaction: commentReactionClientMutators,
   decision: decisionClientMutators,
+  integrations: integrationsClientMutators,
   member: memberClientMutators,
   message: messageClientMutators,
   messageReaction: messageReactionClientMutators,
@@ -63,7 +73,9 @@ export type ClientMutatorsUntouched = typeof __clientMutators;
 export const clientMutators = defineMutators(__clientMutators);
 
 export {
+  AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
+  assistantPlaceholderMessage,
   CircleDescriptionSchema,
   commentReactionClientMutators,
   DecideArgsSchema,
@@ -75,6 +87,10 @@ export {
   findLockedAccessibleTeamBySlug,
   findLockedCommentPost,
   findLockedOwnedPostByTeamSlug,
+  GENERATION_REQUEST_STALE_MS,
+  type GenerationLifecycleFields,
+  integrationsClientMutators,
+  isGenerationActive,
   memberClientMutators,
   messageClientMutators,
   messageReactionClientMutators,
@@ -83,6 +99,7 @@ export {
   postClientMutators,
   postDraftClientMutators,
   postReactionClientMutators,
+  StartGenerationArgsSchema,
   searchesClientMutators,
   TEAM_DESCRIPTION_MAX_LENGTH,
   teamClientMutators,

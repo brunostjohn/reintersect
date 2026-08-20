@@ -59,9 +59,9 @@ export const meMember = defineQuery(Schema.Struct({}), ({ ctx }) =>
 
 ## Mutators
 
-Client mutators live in `apps/backend/src/mutations/client`. Server overrides live in `apps/backend/src/mutations/server`.
+Client mutators live in `packages/zero/src/mutations`. Server overrides live in `apps/backend/src/mutations/server`.
 
-Registered client groups include comments, comment reactions, members, messages, message reactions, notifications, orgs, posts, post reactions, searches, teams, and team members.
+Registered client groups include ai, comments, comment reactions, integrations, members, messages, message reactions, notifications, orgs, posts, post reactions, searches, teams, and team members.
 
 Server mutators are composed with `defineMutators(clientMutators, __serverOverrides)`.
 
@@ -115,10 +115,26 @@ Zero maintains derived views incrementally. When a source row changes, only the 
 
 `apps/dashboard/src/lib/prefetches/` registers `usePrefetch(...)` calls so source rows are synced into IndexedDB before any UI subscribes:
 
-- `AppPrefetches.svelte` — fans out per circle/person.
+- `AppPrefetches.svelte` — fans out per circle/person, and mounts `AgentPrefetches.svelte` when the `agents` flag is on.
 - `CirclePrefetches.svelte` — `circles.thisCircle`, `circles.meMember`, `circles.postsInCircle({ limit: 20, dir: "backward" })`.
 - `PersonPrefetches.svelte` — DM-related queries per person.
+- `AgentPrefetches.svelte` — the initial agent conversations page, `ai.modelProviders`, the
+  `available-models` RPC through TanStack, and a fan-out over the conversations the sidebar shows.
+- `AgentConversationPrefetches.svelte` — `ai.conversation` plus the initial event page, per conversation.
 - `PendingInvitationsPrefetch.svelte` — for admin/owner accounts.
+
+Agent prefetches are mounted from `AppPrefetches.svelte` rather than from the sidebar, because
+`Sidebar.Root` renders a `Sheet` on mobile and unmounts its whole subtree while the drawer is closed.
+
+Connecting or disconnecting a model provider refreshes the `available-models` entry through
+`refreshAvailableModels` in `lib/components/agents/modelQueries.ts`, which passes
+`refetchType: "all"`. The default `"active"` would not do: `ModelSelector` lives in the agent
+composer while connect and disconnect happen in `/settings/agents`, so the query has no observers at
+that moment, and the global `refetchOnMount: false` means a stale-marked entry that already holds
+data never refetches when the selector finally mounts. On the disconnect path the refresh is chained
+onto the Zero `server` promise rather than the optimistic `client` one, because the backend deletes
+the Redis key in a post-commit `defer` — refetching off the optimistic delete would race it and pull
+the stale list straight back in.
 
 Zero's raw `preload(...)` API defaults to no caching (`ttl: "none"` in current docs, equivalent to the older `ttl: 0` behavior), so data is discarded as soon as the component that owns the preload handle unmounts. Use `usePrefetch(...)` from `@reintersect/zero-svelte` instead of calling `preload(...)` directly in Svelte code. It applies a `"10m"` default TTL (exported as `DEFAULT_PREFETCH_TTL`) when callers omit one, which keeps prefetched rows warm across route transitions and matches the longest TTL currently documented for Zero 1.5.
 

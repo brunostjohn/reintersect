@@ -8,10 +8,12 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "#__test__/index";
-import { aiClientMutators } from "#mutations/index";
+import { createAllDbsLayer, runMutator, validParagraphContent } from "#__test__/index";
+import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
+import { aiClientMutators, GENERATION_REQUEST_STALE_MS } from "#mutations/index";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,
@@ -25,18 +27,765 @@ const fabiaContext = {
   userId: FABIA_USER_ID,
 };
 
+const SEEDED_LAST_MESSAGE_AT = new Date("2026-01-01T00:00:00.000Z");
+
 const seedConversation = Effect.fn("test.seedConversation")(function* (memberId: string) {
   const db = yield* PrismaService;
   const id = createId();
 
   yield* db.memberAgentConversation.create({
-    data: { id, memberId, organizationId: REINTERSECT_ORG_ID, title: "New Chat" },
+    data: {
+      id,
+      memberId,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "New Chat",
+      lastMessageAt: SEEDED_LAST_MESSAGE_AT,
+    },
   });
 
   return id;
 });
 
+const seedTurn = Effect.fn("test.seedTurn")(function* (memberId: string) {
+  const db = yield* PrismaService;
+  const conversationId = createId();
+  const userMessageId = createId();
+  const assistantMessageId = createId();
+  const userEventId = createUlid(Date.now());
+  const assistantEventId = createUlid(Date.now() + 1);
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: conversationId,
+      memberId,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "New Chat",
+      eventCount: 2,
+      messageCount: 2,
+    },
+  });
+
+  yield* db.memberAgentConversationUserMessage.create({
+    data: { id: userMessageId, conversationId, authorId: memberId, content: validParagraphContent },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: { id: userEventId, conversationId, sortPath: userEventId, userMessageId },
+  });
+
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
+      id: assistantMessageId,
+      conversationId,
+      message: { id: assistantMessageId, role: "assistant", parts: [] },
+    },
+  });
+  yield* db.memberAgentConversationEvent.create({
+    data: {
+      id: assistantEventId,
+      conversationId,
+      sortPath: assistantEventId,
+      assistantMessageId,
+    },
+  });
+
+  return { assistantEventId, assistantMessageId, conversationId, userEventId, userMessageId };
+});
+
+const startGenerationArgs = (conversationId: string) => ({
+  conversationId,
+  streamId: createId(),
+  eventId: createUlid(Date.now()),
+  assistantMessageId: createId(),
+  assistantEventId: createUlid(Date.now() + 1),
+  startedAt: Date.now() + 2500,
+  modelProvider: "OpenAICodex" as const,
+  modelId: "gpt-5.5",
+  userMessage: { id: createId(), content: validParagraphContent },
+});
+
+describe("[zero.client] ai turn rewrite mutators", () => {
+  it.effect(
+    "drops the assistant turn so the next run regenerates it",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        const result = yield* runMutator(aiClientMutators.regenerateAssistantMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId: turn.conversationId },
+          orderBy: { sortPath: "asc" },
+        });
+
+        expect(events.map(({ id }) => id)).toStrictEqual([turn.userEventId]);
+
+        const assistantMessage = yield* db.memberAgentConversationAssistantMessage.findFirst({
+          where: { id: turn.assistantMessageId },
+        });
+
+        expect(assistantMessage).toBeNull();
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: turn.conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.eventCount).toBe(1);
+        expect(conversation.messageCount).toBe(1);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to regenerate while a generation is streaming into the turn",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* db.memberAgentConversation.update({
+          where: { id: turn.conversationId },
+          data: { ongoingStreamId: "stream-owned-by-the-job" },
+        });
+
+        const result = yield* runMutator(aiClientMutators.regenerateAssistantMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new GenerationInProgressException({
+              message: "A generation is already running for this conversation.",
+            }),
+          ),
+        );
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId: turn.conversationId },
+        });
+
+        expect(events).toHaveLength(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to regenerate inside another member's conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        const result = yield* runMutator(aiClientMutators.regenerateAssistantMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+          },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId: turn.conversationId },
+        });
+
+        expect(events).toHaveLength(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rewrites the user message and drops everything after it",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        const content = {
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Reworded" }] }],
+        };
+
+        const result = yield* runMutator(aiClientMutators.editUserMessage, {
+          args: { conversationId: turn.conversationId, userMessageId: turn.userMessageId, content },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const userMessage = yield* db.memberAgentConversationUserMessage
+          .findFirst({ where: { id: turn.userMessageId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(userMessage.content).toStrictEqual(content);
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId: turn.conversationId },
+        });
+
+        expect(events.map(({ id }) => id)).toStrictEqual([turn.userEventId]);
+
+        const assistantMessage = yield* db.memberAgentConversationAssistantMessage.findFirst({
+          where: { id: turn.assistantMessageId },
+        });
+
+        expect(assistantMessage).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to edit a message while a generation is streaming into the turn",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* db.memberAgentConversation.update({
+          where: { id: turn.conversationId },
+          data: { ongoingStreamId: "stream-owned-by-the-job" },
+        });
+
+        const result = yield* runMutator(aiClientMutators.editUserMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            userMessageId: turn.userMessageId,
+            content: validParagraphContent,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new GenerationInProgressException({
+              message: "A generation is already running for this conversation.",
+            }),
+          ),
+        );
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId: turn.conversationId },
+        });
+
+        expect(events).toHaveLength(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to edit a message in another member's conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        const result = yield* runMutator(aiClientMutators.editUserMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            userMessageId: turn.userMessageId,
+            content: validParagraphContent,
+          },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId: turn.conversationId },
+        });
+
+        expect(events).toHaveLength(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] ai message feedback mutators", () => {
+  it.effect(
+    "records a vote and then attaches a reason without losing when it was cast",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+        const feedbackId = createId();
+
+        yield* runMutator(aiClientMutators.setMessageFeedback, {
+          args: {
+            id: feedbackId,
+            assistantMessageId: turn.assistantMessageId,
+            rating: "Down",
+            reason: null,
+          },
+          ctx: brunoContext,
+        });
+
+        const cast = yield* db.memberAgentConversationMessageFeedback
+          .findFirst({ where: { id: feedbackId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(cast.rating).toBe("Down");
+        expect(cast.reason).toBeNull();
+        expect(cast.memberId).toBe(BRUNO_MEMBER_ID);
+
+        yield* runMutator(aiClientMutators.setMessageFeedback, {
+          args: {
+            id: feedbackId,
+            assistantMessageId: turn.assistantMessageId,
+            rating: "Down",
+            reason: "It ignored half the question",
+          },
+          ctx: brunoContext,
+        });
+
+        const explained = yield* db.memberAgentConversationMessageFeedback
+          .findFirst({ where: { id: feedbackId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(explained.reason).toBe("It ignored half the question");
+        expect(explained.createdAt).toStrictEqual(cast.createdAt);
+
+        const all = yield* db.memberAgentConversationMessageFeedback.findMany({
+          where: { assistantMessageId: turn.assistantMessageId },
+        });
+
+        expect(all).toHaveLength(1);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "revotes from a second device onto the existing feedback row",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+        const firstDeviceFeedbackId = createId();
+
+        yield* runMutator(aiClientMutators.setMessageFeedback, {
+          args: {
+            id: firstDeviceFeedbackId,
+            assistantMessageId: turn.assistantMessageId,
+            rating: "Down",
+            reason: null,
+          },
+          ctx: brunoContext,
+        });
+
+        const secondDevice = yield* runMutator(aiClientMutators.setMessageFeedback, {
+          args: {
+            id: createId(),
+            assistantMessageId: turn.assistantMessageId,
+            rating: "Up",
+            reason: null,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(secondDevice).toStrictEqual(Exit.succeed(undefined));
+
+        const all = yield* db.memberAgentConversationMessageFeedback.findMany({
+          where: { assistantMessageId: turn.assistantMessageId },
+        });
+
+        expect(all).toHaveLength(1);
+        expect(all[0]?.id).toBe(firstDeviceFeedbackId);
+        expect(all[0]?.rating).toBe("Up");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to vote on a message in another member's conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        const result = yield* runMutator(aiClientMutators.setMessageFeedback, {
+          args: {
+            id: createId(),
+            assistantMessageId: turn.assistantMessageId,
+            rating: "Up",
+            reason: null,
+          },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const all = yield* db.memberAgentConversationMessageFeedback.findMany({
+          where: { assistantMessageId: turn.assistantMessageId },
+        });
+
+        expect(all).toHaveLength(0);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "clears only the caller's own vote",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+        const feedbackId = createId();
+
+        yield* runMutator(aiClientMutators.setMessageFeedback, {
+          args: {
+            id: feedbackId,
+            assistantMessageId: turn.assistantMessageId,
+            rating: "Up",
+            reason: null,
+          },
+          ctx: brunoContext,
+        });
+
+        const stolen = yield* runMutator(aiClientMutators.clearMessageFeedback, {
+          args: { id: feedbackId },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(stolen).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const cleared = yield* runMutator(aiClientMutators.clearMessageFeedback, {
+          args: { id: feedbackId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(cleared).toStrictEqual(Exit.succeed(undefined));
+
+        const remaining = yield* db.memberAgentConversationMessageFeedback.findFirst({
+          where: { id: feedbackId },
+        });
+
+        expect(remaining).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "takes the vote with the message when the turn is regenerated",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+        const feedbackId = createId();
+
+        yield* runMutator(aiClientMutators.setMessageFeedback, {
+          args: {
+            id: feedbackId,
+            assistantMessageId: turn.assistantMessageId,
+            rating: "Down",
+            reason: "wrong",
+          },
+          ctx: brunoContext,
+        });
+
+        yield* runMutator(aiClientMutators.regenerateAssistantMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+          },
+          ctx: brunoContext,
+        });
+
+        const remaining = yield* db.memberAgentConversationMessageFeedback.findFirst({
+          where: { id: feedbackId },
+        });
+
+        expect(remaining).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("[zero.client] ai conversation mutators", () => {
+  it.effect(
+    "creates a conversation owned by the caller",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+
+        const result = yield* runMutator(aiClientMutators.createConversation, {
+          args: { id, modelProvider: "OpenAICodex", modelId: "gpt-5.5", reasoningEffort: "low" },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.memberId).toBe(BRUNO_MEMBER_ID);
+        expect(conversation.title).toBe("New Chat");
+        expect(conversation.modelProvider).toBe("OpenAICodex");
+        expect(conversation.modelId).toBe("gpt-5.5");
+        expect(conversation.reasoningEffort).toBe("low");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "leaves an existing conversation untouched on a replayed create",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+        const args = { id, modelProvider: "OpenAICodex" as const, modelId: "gpt-5.5" };
+
+        yield* runMutator(aiClientMutators.createConversation, { args, ctx: brunoContext });
+        yield* db.memberAgentConversation.update({
+          where: { id },
+          data: { title: "Named by the model", eventCount: 4, messageCount: 4 },
+        });
+
+        const replay = yield* runMutator(aiClientMutators.createConversation, {
+          args,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(replay).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.title).toBe("Named by the model");
+        expect(conversation.eventCount).toBe(4);
+        expect(conversation.messageCount).toBe(4);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "stages the whole optimistic turn including the assistant placeholder",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+        const args = startGenerationArgs(conversationId);
+
+        const result = yield* runMutator(aiClientMutators.startGeneration, {
+          args,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.ongoingStreamId).toBeNull();
+        expect(conversation.generationRequestedAt).not.toBeNull();
+        expect(conversation.hasError).toBe(false);
+        expect(conversation.modelProvider).toBe("OpenAICodex");
+        expect(conversation.modelId).toBe("gpt-5.5");
+        expect(conversation.eventCount).toBe(2);
+        expect(conversation.messageCount).toBe(2);
+        expect(conversation.lastMessageAt.getTime()).toBeGreaterThan(
+          SEEDED_LAST_MESSAGE_AT.getTime(),
+        );
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId },
+          orderBy: { sortPath: "asc" },
+          include: { userMessage: true, assistantMessage: true },
+        });
+
+        expect(events.map(({ id }) => id)).toStrictEqual([args.eventId, args.assistantEventId]);
+        expect(events[0]?.userMessageId).toBe(args.userMessage.id);
+        expect(events[0]?.userMessage?.content).toStrictEqual(validParagraphContent);
+        expect(events[1]?.assistantMessageId).toBe(args.assistantMessageId);
+        expect(events[1]?.assistantMessage?.message).toStrictEqual({
+          id: args.assistantMessageId,
+          role: "assistant",
+          parts: [{ type: "step-start", startedAt: args.startedAt }],
+          metadata: { timing: { startedAt: args.startedAt, steps: [] } },
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "creates the conversation itself for a first send",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = createId();
+        const args = startGenerationArgs(conversationId);
+
+        const result = yield* runMutator(aiClientMutators.startGeneration, {
+          args,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.memberId).toBe(BRUNO_MEMBER_ID);
+        expect(conversation.title).toBe("New Chat");
+        expect(conversation.generationRequestedAt).not.toBeNull();
+        expect(conversation.eventCount).toBe(2);
+        expect(conversation.messageCount).toBe(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "re-applies idempotently over rows the generation job already wrote",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = createId();
+        const args = startGenerationArgs(conversationId);
+
+        yield* runMutator(aiClientMutators.startGeneration, {
+          args,
+          ctx: brunoContext,
+        });
+
+        const replay = yield* runMutator(aiClientMutators.startGeneration, {
+          args,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(replay).toStrictEqual(Exit.succeed(undefined));
+
+        const events = yield* db.memberAgentConversationEvent.findMany({
+          where: { conversationId },
+          orderBy: { sortPath: "asc" },
+        });
+
+        expect(events.map(({ id }) => id)).toStrictEqual([args.eventId, args.assistantEventId]);
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.eventCount).toBe(2);
+        expect(conversation.messageCount).toBe(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects a send while a generation is already pending",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: { generationRequestedAt: new Date() },
+        });
+
+        const result = yield* runMutator(aiClientMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new GenerationInProgressException({
+              message: "A generation is already running for this conversation.",
+            }),
+          ),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "treats a stale pending generation as dead and sends anyway",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: {
+            generationRequestedAt: new Date(Date.now() - GENERATION_REQUEST_STALE_MS - 1000),
+          },
+        });
+
+        const result = yield* runMutator(aiClientMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "does not touch or shadow another member's conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        const result = yield* runMutator(aiClientMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({ message: "This conversation belongs to another member." }),
+          ),
+        );
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.generationRequestedAt).toBeNull();
+        expect(conversation.ongoingStreamId).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
   it.effect(
     "renames a conversation the caller owns",
     Effect.fn(
@@ -56,6 +805,7 @@ describe("[zero.client] ai conversation mutators", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(conversation.title).toBe("Renamed");
+        expect(conversation.lastMessageAt).toStrictEqual(SEEDED_LAST_MESSAGE_AT);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -108,6 +858,163 @@ describe("[zero.client] ai conversation mutators", () => {
         expect(conversation.modelProvider).toBe("AnthropicClaudeCode");
         expect(conversation.modelId).toBe("claude-opus-4");
         expect(conversation.reasoningEffort).toBe("high");
+        expect(conversation.lastMessageAt).toStrictEqual(SEEDED_LAST_MESSAGE_AT);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "drops the read watermark when the owner marks a conversation unread",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* runMutator(aiClientMutators.markConversationRead, {
+          args: { conversationId, readStateId: createId(), lastReadAt: Date.now() },
+          ctx: brunoContext,
+        });
+
+        const marked = yield* db.memberAgentConversationRead.findMany({
+          where: { conversationId },
+        });
+
+        expect(marked).toHaveLength(1);
+
+        const result = yield* runMutator(aiClientMutators.markConversationUnread, {
+          args: { conversationId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const cleared = yield* db.memberAgentConversationRead.findMany({
+          where: { conversationId },
+        });
+
+        expect(cleared).toStrictEqual([]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "treats marking an already unread conversation as a no-op",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        const result = yield* runMutator(aiClientMutators.markConversationUnread, {
+          args: { conversationId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const reads = yield* db.memberAgentConversationRead.findMany({ where: { conversationId } });
+
+        expect(reads).toStrictEqual([]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to mark a conversation belonging to another member unread",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* runMutator(aiClientMutators.markConversationRead, {
+          args: { conversationId, readStateId: createId(), lastReadAt: Date.now() },
+          ctx: brunoContext,
+        });
+
+        const result = yield* runMutator(aiClientMutators.markConversationUnread, {
+          args: { conversationId },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const reads = yield* db.memberAgentConversationRead.findMany({ where: { conversationId } });
+
+        expect(reads).toHaveLength(1);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("ai.deleteConversation", () => {
+  it.effect(
+    "soft-deletes a conversation the caller owns",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        const result = yield* runMutator(aiClientMutators.deleteConversation, {
+          args: { id },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.deletedAt).not.toBeNull();
+        expect(conversation.lastMessageAt).toStrictEqual(SEEDED_LAST_MESSAGE_AT);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to delete a conversation belonging to another member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        const result = yield* runMutator(aiClientMutators.deleteConversation, {
+          args: { id },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.deletedAt).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to delete a conversation that is already deleted",
+    Effect.fn(
+      function* () {
+        const id = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* runMutator(aiClientMutators.deleteConversation, {
+          args: { id },
+          ctx: brunoContext,
+        });
+        const result = yield* runMutator(aiClientMutators.deleteConversation, {
+          args: { id },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

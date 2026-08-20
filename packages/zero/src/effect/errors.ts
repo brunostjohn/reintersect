@@ -30,6 +30,13 @@ export class NoActionsOnYourselfException extends Schema.TaggedError<NoActionsOn
   },
 ) {}
 
+export class GenerationInProgressException extends Schema.TaggedError<GenerationInProgressException>()(
+  "GenerationInProgressException",
+  {
+    message: Schema.String,
+  },
+) {}
+
 export class InternalServerError extends Schema.TaggedError<InternalServerError>()(
   "InternalServerError",
   {

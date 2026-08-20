@@ -36,17 +36,26 @@ export type Schema = typeof schema;
 export type Mutators = typeof clientMutators;
 
 export type { ClientMutatorsUntouched } from "#mutations/index";
+export type { AgentConversationFilter } from "#queries/index";
 export {
   clientMutators as mutators,
   TEAM_DESCRIPTION_MAX_LENGTH,
 } from "#mutations/index";
 export {
+  AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
+  AGENT_CONVERSATION_FILTER_COUNT_LIMIT,
+  AGENT_CONVERSATIONS_PAGE_SIZE,
   CIRCLE_FEED_PAGE_SIZE,
   CONVERSATION_EVENTS_PAGE_SIZE,
   DM_MESSAGES_PAGE_SIZE,
+  getAgentConversationEventPageQuery,
+  getAgentConversationsFilterCountQuery,
+  getAgentConversationsPageQuery,
   getCircleFeedPageQuery,
   getConversationEventPageQuery,
   getDmMessagesPageQuery,
+  getInitialAgentConversationEventPageQuery,
+  getInitialAgentConversationsPageQuery,
   getInitialCircleFeedQuery,
   getInitialConversationEventPageQuery,
   getInitialDmMessagesQuery,

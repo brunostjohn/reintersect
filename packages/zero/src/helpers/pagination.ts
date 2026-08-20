@@ -10,6 +10,7 @@ export const PaginationCursor = Schema.NullOr(
     id: Schema.optional(Schema.NullOr(Schema.String)),
     sortPath: Schema.optional(Schema.String),
     createdAt: Schema.optional(Schema.Number),
+    lastMessageAt: Schema.optional(Schema.Number),
   }),
 );
 export type PaginationCursor = typeof PaginationCursor.Type;

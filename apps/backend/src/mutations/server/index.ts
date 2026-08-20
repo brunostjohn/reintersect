@@ -1,9 +1,11 @@
 import type { Mutators } from "@reintersect/zero";
 import { defineMutators } from "@reintersect/database/zero";
 import { clientMutators } from "@reintersect/zero/mutations";
+import { aiServerMutators } from "#mutations/server/ai";
 import { commentServerMutators } from "#mutations/server/comment";
 import { commentReactionServerMutators } from "#mutations/server/commentReaction";
 import { decisionServerMutators } from "#mutations/server/decision";
+import { integrationsServerMutators } from "#mutations/server/integrations";
 import { memberServerMutators } from "#mutations/server/member";
 import { messageServerMutators } from "#mutations/server/message";
 import { messageReactionServerMutators } from "#mutations/server/messageReaction";
@@ -17,9 +19,11 @@ import { teamServerMutators } from "#mutations/server/team";
 import { teamMemberServerMutators } from "#mutations/server/teamMember";
 
 const __serverOverrides = {
+  ai: aiServerMutators,
   comment: commentServerMutators,
   commentReaction: commentReactionServerMutators,
   decision: decisionServerMutators,
+  integrations: integrationsServerMutators,
   member: memberServerMutators,
   message: messageServerMutators,
   messageReaction: messageReactionServerMutators,
