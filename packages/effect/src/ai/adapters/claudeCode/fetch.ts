@@ -1,76 +1,75 @@
-import type { KeyValueStore } from "@effect/platform";
-import type { ClaudeCodeTimeouts, CloakingConfig } from "#ai/adapters/claudeCode/types";
-import type { ClaudeCodeTokenResponse } from "#schema/claudeCode";
-import type { RedisClientService } from "#services/index";
-import type { AllPossibleModelAuthTypesWithIgnoredDBAKeys } from "#types/modelAuth";
-import { Duration, type ManagedRuntime } from "effect";
+import type {
+  ClaudeCodeFetch,
+  ClaudeCodeRequestContextResolver,
+  ClaudeCodeTimeouts,
+} from "#ai/adapters/claudeCode/types";
+import { Duration } from "effect";
+import { patchClaudeCodeCch } from "#ai/adapters/claudeCode/checksum";
 import { applyCloaking } from "#ai/adapters/claudeCode/cloaking";
-import { buildHeaders, extractPassthroughHeaders } from "#ai/adapters/claudeCode/headers";
-import { extractApiKey, hashApiKey, inferredBetasFromBody } from "#ai/adapters/claudeCode/utils";
+import {
+  ANTHROPIC_API_ORIGIN,
+  ANTHROPIC_MESSAGES_PATH,
+  MESSAGES_TIMEOUT,
+  STREAM_TIMEOUT,
+} from "#ai/adapters/claudeCode/constants";
+import { buildHeaders } from "#ai/adapters/claudeCode/headers";
+import { isJsonObject } from "#ai/adapters/claudeCode/utils";
 
 export interface ClaudeCodeFetchOptions {
+  fetchImplementation?: ClaudeCodeFetch;
+  resolveRequestContext: ClaudeCodeRequestContextResolver;
   timeouts?: ClaudeCodeTimeouts;
-  structured?: boolean;
-  tokens: AllPossibleModelAuthTypesWithIgnoredDBAKeys<"AnthropicClaudeCode">;
-  cloaking?: CloakingConfig;
-  runtime: ManagedRuntime.ManagedRuntime<RedisClientService | KeyValueStore.KeyValueStore, any>;
-  onRefresh?: (tokens: ClaudeCodeTokenResponse) => void | Promise<void>;
 }
+
+const readMessagesBody = async (request: Request) => {
+  const text = await request.clone().text();
+  const parsed: unknown = text.length > 0 ? JSON.parse(text) : undefined;
+
+  if (!isJsonObject(parsed)) {
+    throw new Error("Claude Code OAuth Messages request has no JSON object body");
+  }
+
+  return parsed;
+};
 
 export const createClaudeCodeFetch =
   ({
-    tokens,
-    structured,
-    cloaking = {},
-    timeouts: { streamMessages, messages } = {},
-    runtime,
+    fetchImplementation = globalThis.fetch,
+    resolveRequestContext,
+    timeouts = {},
   }: ClaudeCodeFetchOptions) =>
-  async (input: string | URL | Request, init?: RequestInit) => {
-    const request = input instanceof Request ? input : new Request(input, init);
-    const body = init?.body ?? (input instanceof Request ? input.body : undefined);
-    const url = "https://api.anthropic.com/v1/messages?beta=true";
-    const bodyEntries = body instanceof FormData ? Object.fromEntries(body.entries()) : null;
-    const bodyJson = typeof body === "string" ? JSON.parse(body) : bodyEntries;
-    const stream = bodyJson?.stream === true;
-    const model = bodyJson?.model || "claude-sonnet-4-6";
-    const apiKeyHash = hashApiKey(extractApiKey(request.headers));
-    // Streaming default must outlast long generations — the signal also aborts mid-body-read.
-    const timeoutMs = (
-      stream ? (streamMessages ?? Duration.minutes(10)) : (messages ?? Duration.seconds(30))
-    ).pipe(Duration.toMillis);
-    const newHeaders = await runtime.runPromise(
-      buildHeaders(
-        tokens.accessToken,
-        stream,
-        timeoutMs,
-        model,
-        cloaking,
-        apiKeyHash,
-        structured,
-        extractPassthroughHeaders(request.headers),
-        inferredBetasFromBody(body),
-      ),
-    );
+  async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
 
-    // Impersonate Claude Code at the body level: inject the "You are Claude Code"
-    // system prefix, the billing header, and metadata.user_id. Without this the
-    // OAuth credential is rejected as not authorized for non-Claude-Code requests.
-    let outgoingBody: string | undefined;
-    if (bodyJson) {
-      const cloaked = await runtime.runPromise(
-        applyCloaking({ body: bodyJson, request, account: tokens, cloaking }),
-      );
-      outgoingBody = JSON.stringify(cloaked);
-    } else if (typeof body === "string") {
-      outgoingBody = body;
+    if (url.origin !== ANTHROPIC_API_ORIGIN) {
+      throw new Error("Claude Code OAuth credentials must not be sent to a non-Anthropic origin");
     }
 
-    const response = await fetch(url, {
-      method: "POST",
-      headers: newHeaders,
-      body: outgoingBody,
-      signal: AbortSignal.timeout(timeoutMs),
+    const { account, sessionId } = await resolveRequestContext();
+    const headers = buildHeaders({
+      accessToken: account.accessToken,
+      headers: request.headers,
+      sessionId,
     });
 
-    return response;
+    if (request.method !== "POST" || url.pathname !== ANTHROPIC_MESSAGES_PATH) {
+      return fetchImplementation(new Request(request, { headers }));
+    }
+
+    const body = await readMessagesBody(request);
+    const timeout =
+      body.stream === true
+        ? (timeouts.streamMessages ?? STREAM_TIMEOUT)
+        : (timeouts.messages ?? MESSAGES_TIMEOUT);
+
+    const outgoingBody = patchClaudeCodeCch(
+      JSON.stringify(applyCloaking({ account, body, sessionId })),
+    );
+    const signal = AbortSignal.any([
+      request.signal,
+      AbortSignal.timeout(Duration.toMillis(timeout)),
+    ]);
+
+    return fetchImplementation(new Request(request, { body: outgoingBody, headers, signal }));
   };

@@ -1,4 +1,5 @@
 export * from "./ai";
+export * from "./aiProvider";
 export * from "./assert";
 export * from "./attio";
 export * from "./composio";
@@ -8,6 +9,7 @@ export * from "./integrations";
 export * from "./loops";
 export * from "./meilisearch";
 export * from "./modelOauth";
+export * from "./modelSelection";
 export * from "./posthog";
 export * from "./redis";
 export * from "./redisSynchronization";

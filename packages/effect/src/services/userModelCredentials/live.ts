@@ -3,9 +3,9 @@ import type {
   BeginOauthOptions,
   CompleteOauthOptions,
   GetCredentialsOptions,
+  ModelAuthTypeWithIgnoredDBAKeys,
   OnlyOauthModelProvider,
   PollDeviceAuthOptions,
-  Specifics,
   SpecificsWithoutDBAKeys,
 } from "#types/modelAuth";
 import { HttpClient } from "@effect/platform";
@@ -14,23 +14,14 @@ import { Effect, Layer, Option } from "effect";
 import {
   UserModelCredentialsAdapterError,
   UserModelCredentialsAdapterNotFoundCause,
-  UserModelCredentialsProviderDBConnectionCause,
-  UserModelCredentialsProviderError,
 } from "#errors/index";
 import { RedisClientService } from "#services/redis";
 import { getAdapter, resolveAdapter } from "#services/userModelCredentials/adapters/index";
 import { startFlow } from "#services/userModelCredentials/beginFlow";
 import { completePasteFlow, pollDeviceFlow } from "#services/userModelCredentials/completeFlow";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
-import {
-  connectionHealthOf,
-  recordRefreshFailure,
-} from "#services/userModelCredentials/persistCredentials";
-import {
-  modelProviderToInclude,
-  modelProviderToSpecificsKey,
-} from "#services/userModelCredentials/utils";
-import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
+import { readCredentials } from "#services/userModelCredentials/readCredentials";
+import { refreshCredentials } from "#services/userModelCredentials/refreshCredentials";
 
 export const Live = Layer.effect(
   UserModelCredentialsProvider,
@@ -88,78 +79,27 @@ export const Live = Layer.effect(
       >({ userId, credentialsType }: GetCredentialsOptions<MP>) {
         const adapter = yield* resolveAdapter<MP>(credentialsType);
 
-        const credentialsMaybe = yield* db.thirdPartyModelAuth
-          .findFirst({
-            where: {
+        const stored = yield* readCredentials({ userId, provider: credentialsType }).pipe(
+          Effect.provide(services),
+        );
+
+        if (Option.isNone(stored)) return Option.none();
+
+        const shouldRefresh = yield* adapter.needsRefresh(stored.value.specifics);
+
+        const specifics = shouldRefresh
+          ? (yield* refreshCredentials({
               userId,
               provider: credentialsType,
-            },
-            ...modelProviderToInclude(credentialsType),
-          })
-          .pipe(
-            Effect.map(Option.fromNullable),
-            Effect.catchTags({
-              PrismaConnectionError: (e) =>
-                Effect.fail(
-                  new UserModelCredentialsProviderError({
-                    cause: new UserModelCredentialsProviderDBConnectionCause({
-                      originalError: Option.some(e),
-                    }),
-                  }),
-                ),
-            }),
-          );
-
-        if (Option.isNone(credentialsMaybe)) return Option.none();
-
-        const credentials = credentialsMaybe.value;
-
-        const modelProviderSpecificsKey = modelProviderToSpecificsKey<MP>(credentials.provider);
-
-        const modelProviderSpecifics = credentials[modelProviderSpecificsKey] as Specifics<MP>;
-
-        const { refreshed, specifics } = yield* adapter
-          .refreshTokenIfExpired(modelProviderSpecifics)
-          .pipe(
-            Effect.provide(services),
-            Effect.tapError(() =>
-              recordRefreshFailure({ userId, provider: credentialsType }).pipe(
-                Effect.provide(services),
-                logAndIgnoreFailure({ label: "userModelCredentials.recordRefreshFailure" }),
-              ),
-            ),
-          );
-
-        if (refreshed) {
-          yield* db.thirdPartyModelAuth
-            .update({
-              where: {
-                id: credentials.id,
-                userId,
-                provider: credentialsType,
-              },
-              data: {
-                [modelProviderSpecificsKey]: specifics,
-                ...connectionHealthOf(specifics),
-                refreshFailedAt: null,
-              },
-            })
-            .pipe(
-              Effect.mapError(
-                (e) =>
-                  new UserModelCredentialsProviderError({
-                    cause: new UserModelCredentialsProviderDBConnectionCause({
-                      originalError: Option.some(e),
-                    }),
-                  }),
-              ),
-            );
-        }
+              adapter,
+              specifics: stored.value.specifics,
+            }).pipe(Effect.provide(services))).specifics
+          : stored.value.specifics;
 
         return Option.some({
-          ...(specifics as Specifics<MP>),
-          type: credentials.provider as MP,
-          id: credentials.id,
+          ...(specifics as ModelAuthTypeWithIgnoredDBAKeys<MP>),
+          type: stored.value.provider,
+          id: stored.value.id,
         });
       }),
       listModels: Effect.fn("UserModelCredentials.Live.listModels")(function* <

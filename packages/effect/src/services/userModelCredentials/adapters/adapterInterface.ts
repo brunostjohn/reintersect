@@ -2,8 +2,8 @@ import type { HttpClient } from "@effect/platform";
 import type { ModelProvider } from "@reintersect/database";
 import type { Effect } from "effect";
 import type { UserModelCredentialsAdapterError } from "#errors/index";
-import type { ModelDetails, PKCE } from "#schema/index";
 import type { AuthorizationGrant } from "#schema/authorizationGrant";
+import type { ModelDetails, PKCE } from "#schema/index";
 import type { PasteCallback } from "#schema/modelSetupFlow";
 import type {
   DevicePollResult,
@@ -32,6 +32,7 @@ export interface UserModelCredentialsAdapter<MP extends ModelProvider> {
     verifier: string,
     state: string,
   ) => AdapterEffect<SpecificsWithoutDBAKeys<MP>>;
+  readonly needsRefresh: (specifics: SpecificsWithoutDBAKeys<MP>) => Effect.Effect<boolean>;
   refreshTokenIfExpired: (
     specifics: SpecificsWithoutDBAKeys<MP>,
   ) => AdapterEffect<{ refreshed: boolean; specifics: SpecificsWithoutDBAKeys<MP> }>;

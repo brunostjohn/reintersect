@@ -1,100 +1,122 @@
+import type { JsonObject } from "#ai/adapters/claudeCode/types";
 import { createHash } from "node:crypto";
-import { Duration } from "effect";
+import { Array, Duration, Effect, Option, pipe, Random } from "effect";
 import {
-  COMPACT_BETA,
+  AGENT_SDK_SYSTEM_PROMPT,
+  BILLING_HEADER_PREFIX,
+  CCH_PLACEHOLDER,
+  CLAUDE_CODE_ENTRYPOINT,
+  CLAUDE_CODE_VERSION,
   FINGERPRINT_SALT,
   SESSION_TTL_MAX,
   SESSION_TTL_MIN,
 } from "#ai/adapters/claudeCode/constants";
 
-export function extractApiKey(headers: Headers): string {
-  const authorization = headers.get("Authorization");
-  const xApiKey = headers.get("x-api-key");
+const FINGERPRINT_INDICES = [4, 7, 20];
+const DEVICE_ID_PATTERN = /^[0-9a-f]{64}$/u;
+const ACCOUNT_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+const BILLING_TEXT_PATTERN = new RegExp(
+  `^${BILLING_HEADER_PREFIX}cc_version=${CLAUDE_CODE_VERSION.replaceAll(".", "\\.")}\\.[0-9a-f]{3}; cc_entrypoint=${CLAUDE_CODE_ENTRYPOINT}; cch=[0-9a-f]{5};$`,
+  "u",
+);
 
-  if (authorization?.startsWith("Bearer ")) {
-    return authorization.slice(7);
-  }
+export const isJsonObject = (value: unknown): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
-  if (typeof xApiKey === "string") {
-    return xApiKey;
-  }
+export const systemBlocks = (body: JsonObject): ReadonlyArray<unknown> =>
+  Array.isArray(body.system) ? body.system : [];
 
-  return "";
-}
-
-export function hashApiKey(apiKey: string): string {
-  return createHash("sha256").update(apiKey).digest("hex");
-}
-
-export function inferredBetasFromBody(body: any): string[] {
-  const edits = body?.context_management?.edits;
-  if (Array.isArray(edits) && edits.some((edit: any) => edit?.type === "compact_20260112")) {
-    return [COMPACT_BETA];
-  }
-  return [];
-}
-
-function extractFirstUserMessageText(messages: any[]): string {
+export const firstUserPromptText = (messages: unknown) => {
   if (!Array.isArray(messages)) return "";
-  const first = messages.find((m: any) => m.role === "user");
-  if (!first) return "";
-  if (typeof first.content === "string") return first.content;
-  if (Array.isArray(first.content)) {
-    const textBlock = first.content.find((b: any) => b.type === "text");
-    if (textBlock) return textBlock.text || "";
-  }
-  return "";
+
+  const firstUserMessage = messages.find(
+    (message) => isJsonObject(message) && message.role === "user",
+  );
+
+  if (!isJsonObject(firstUserMessage)) return "";
+  if (typeof firstUserMessage.content === "string") return firstUserMessage.content;
+  if (!Array.isArray(firstUserMessage.content)) return "";
+
+  return pipe(
+    firstUserMessage.content,
+    Array.filterMap((block) =>
+      isJsonObject(block) && block.type === "text" && typeof block.text === "string"
+        ? Option.some(block.text)
+        : Option.none(),
+    ),
+    Array.join(""),
+  );
+};
+
+export const claudeCodeVersionFingerprint = (promptText: string) => {
+  const selected = pipe(
+    FINGERPRINT_INDICES,
+    Array.map((index) => promptText[index] || "0"),
+    Array.join(""),
+  );
+
+  return createHash("sha256")
+    .update(`${FINGERPRINT_SALT}${selected}${CLAUDE_CODE_VERSION}`)
+    .digest("hex")
+    .slice(0, 3);
+};
+
+export const buildBillingHeaderText = (messages: unknown) => {
+  const fingerprint = claudeCodeVersionFingerprint(firstUserPromptText(messages));
+
+  return `${BILLING_HEADER_PREFIX}cc_version=${CLAUDE_CODE_VERSION}.${fingerprint}; cc_entrypoint=${CLAUDE_CODE_ENTRYPOINT}; ${CCH_PLACEHOLDER};`;
+};
+
+const isTextOnlyBlock = (value: unknown): value is { type: string; text: string } => {
+  if (!isJsonObject(value)) return false;
+
+  const keys = Object.keys(value);
+
+  return (
+    keys.length === 2 &&
+    keys.includes("type") &&
+    keys.includes("text") &&
+    value.type === "text" &&
+    typeof value.text === "string"
+  );
+};
+
+export const hasCanonicalCompatibilityPrefix = (system: ReadonlyArray<unknown>) => {
+  const [billing, agentSdk] = system;
+
+  return (
+    isTextOnlyBlock(billing) &&
+    BILLING_TEXT_PATTERN.test(billing.text) &&
+    isTextOnlyBlock(agentSdk) &&
+    agentSdk.text === AGENT_SDK_SYSTEM_PROMPT
+  );
+};
+
+export interface IdentityUserIdOptions {
+  accountId: string | null;
+  deviceId: string;
+  sessionId: string;
 }
 
-function computeFingerprint(messageText: string, version: string): string {
-  const indices = [4, 7, 20];
-  const chars = indices.map((i) => messageText[i] || "0").join("");
-  const input = `${FINGERPRINT_SALT}${chars}${version}`;
-  return createHash("sha256").update(input).digest("hex").slice(0, 3);
-}
+export const buildIdentityUserId = ({ accountId, deviceId, sessionId }: IdentityUserIdOptions) =>
+  Option.fromNullable(accountId).pipe(
+    Option.filter(
+      (account) =>
+        ACCOUNT_ID_PATTERN.test(account) &&
+        DEVICE_ID_PATTERN.test(deviceId) &&
+        sessionId.length > 0,
+    ),
+    Option.map((account) =>
+      JSON.stringify({ device_id: deviceId, account_uuid: account, session_id: sessionId }),
+    ),
+  );
 
-export function generateBillingHeader(
-  messages: any[],
-  version: string,
-  entrypoint: string,
-  workload?: string,
-): string {
-  const msgText = extractFirstUserMessageText(messages);
-  const fp = computeFingerprint(msgText, version);
+export const randomTTL = Effect.gen(function* () {
+  const seconds = yield* Random.nextRange(
+    Duration.toSeconds(SESSION_TTL_MIN),
+    Duration.toSeconds(SESSION_TTL_MAX),
+  );
 
-  // cc_workload: optional workload tag (e.g., for cron-initiated requests)
-  const workloadPair = workload ? ` cc_workload=${workload};` : "";
-
-  return `x-anthropic-billing-header: cc_version=${version}.${fp}; cc_entrypoint=${entrypoint};${workloadPair}`;
-}
-
-/**
- * Build metadata.user_id — JSON-stringified object matching real Claude Code.
- *
- * - device_id: fixed per auth2api instance (one "installation")
- * - account_uuid: fixed per OAuth account
- * - session_id: varies per API key (each downstream user = separate CLI session)
- */
-export function buildUserId(deviceId: string, accountUuid: string, sessionId: string): string {
-  return JSON.stringify({
-    device_id: deviceId,
-    account_uuid: accountUuid,
-    session_id: sessionId,
-  });
-}
-
-/** Checks if system block is a billing header */
-export function isBillingHeaderBlock(block: any): boolean {
-  return typeof block.text === "string" && block.text.includes("x-anthropic-billing-header");
-}
-
-/** Checks if system block is the CLI prefix */
-export function isPrefixBlock(block: any): boolean {
-  return typeof block.text === "string" && block.text.includes("You are Claude Code");
-}
-
-export function randomTTL(): Duration.Duration {
-  const minimum = Duration.toSeconds(SESSION_TTL_MIN);
-  const maximum = Duration.toSeconds(SESSION_TTL_MAX);
-  return Duration.seconds(Math.round(minimum + Math.random() * (maximum - minimum)));
-}
+  return Duration.seconds(Math.round(seconds));
+});

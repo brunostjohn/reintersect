@@ -1,0 +1,61 @@
+import type { ModelDetails } from "#schema/modelDetails";
+import { Config, Effect } from "effect";
+
+export const FIXTURE_MODEL_PREFIX = "fixture:";
+
+export const isFixtureModelId = (modelId: string) => modelId.startsWith(FIXTURE_MODEL_PREFIX);
+
+const FIXTURE_FLAG = Config.boolean("AGENT_FIXTURE_MODELS").pipe(Config.withDefault(false));
+const APP_STAGE = Config.string("APP_STAGE").pipe(Config.withDefault(""));
+const IN_PLAYWRIGHT = Config.boolean("IN_PLAYWRIGHT").pipe(Config.withDefault(false));
+
+export const agentFixtureModelsEnabled = Effect.gen(function* () {
+  const enabled = yield* FIXTURE_FLAG;
+
+  if (!enabled) return false;
+
+  const stage = yield* APP_STAGE;
+  const inPlaywright = yield* IN_PLAYWRIGHT;
+
+  return stage === "local-dev" || inPlaywright;
+}).pipe(Effect.orDie);
+
+const FIXTURE_EFFORTS = ["low", "medium", "high"] as const;
+
+export const FIXTURE_MODEL_DETAILS: readonly ModelDetails[] = [
+  {
+    provider: "AnthropicClaudeCode",
+    id: "fixture:echo",
+    displayName: "Fixture: Echo",
+    description: "Streams reasoning, then echoes your prompt through the real pipeline.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
+  {
+    provider: "AnthropicClaudeCode",
+    id: "fixture:kitchen-sink",
+    displayName: "Fixture: Kitchen sink",
+    description: "Streams reasoning and a long markdown answer.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
+  {
+    provider: "AnthropicClaudeCode",
+    id: "fixture:slow",
+    displayName: "Fixture: Slow stream",
+    description: "Streams slowly for a long time, for stop and resume testing.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
+  {
+    provider: "AnthropicClaudeCode",
+    id: "fixture:flaky",
+    displayName: "Fixture: Flaky",
+    description: "Alternates between an overload failure and a recovery, so retry flows land.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
+  {
+    provider: "AnthropicClaudeCode",
+    id: "fixture:error",
+    displayName: "Fixture: Always fails",
+    description: "Every generation fails with an overload and ends in a failed error card.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
+];

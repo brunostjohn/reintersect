@@ -4,10 +4,10 @@ import type { UserModelCredentialsAdapter } from "#services/userModelCredentials
 import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { randomBytes } from "node:crypto";
 import { HttpClient, HttpClientRequest, HttpClientResponse, UrlParams } from "@effect/platform";
-import { Array, Effect, Option, pipe, Schema } from "effect";
-import { DEFAULT_CLI_VERSION, OAUTH_BETA } from "#ai/adapters/claudeCode/constants";
-import { InputModality, type ModelDetails, ReasoningEffort } from "#schema/index";
+import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
+import { CLAUDE_CODE_USER_AGENT, OAUTH_BETA } from "#ai/adapters/claudeCode/constants";
 import { AnthropicModelsResponseSchema, ClaudeCodeTokenResponseSchema } from "#schema/claudeCode";
+import { InputModality, type ModelDetails, ReasoningEffort } from "#schema/index";
 import {
   AUTH_URL,
   CLIENT_ID,
@@ -20,6 +20,17 @@ import {
   validateAuthorizationGrant,
   wrapRequestEffectErrors,
 } from "#services/userModelCredentials/adapters/utils";
+
+const needsRefresh = Effect.fn("ClaudeCodeAdapter.needsRefresh")(function* (
+  specifics: SpecificsWithoutDBAKeys<"AnthropicClaudeCode">,
+) {
+  const now = yield* Clock.currentTimeMillis;
+
+  return (
+    specifics.expiresAt === null ||
+    new Date(specifics.expiresAt).getTime() <= now + REFRESH_MARGIN_MS
+  );
+});
 
 export const ClaudeCodeAdapter = {
   pasteCallback: "ProviderPage",
@@ -99,16 +110,16 @@ export const ClaudeCodeAdapter = {
       deviceId,
     };
   }),
-  refreshTokenIfExpired: Effect.fn("ClaudeCodeAdapter.refreshTokenIfExpired")(function* ({
-    accessToken,
-    refreshToken,
-    expiresAt,
-    ...rest
-  }: SpecificsWithoutDBAKeys<"AnthropicClaudeCode">) {
+  needsRefresh,
+
+  refreshTokenIfExpired: Effect.fn("ClaudeCodeAdapter.refreshTokenIfExpired")(function* (
+    specifics: SpecificsWithoutDBAKeys<"AnthropicClaudeCode">,
+  ) {
     const client = yield* HttpClient.HttpClient;
 
-    if (expiresAt && new Date(expiresAt).getTime() > Date.now() + REFRESH_MARGIN_MS)
-      return { refreshed: false, specifics: { ...rest, accessToken, refreshToken, expiresAt } };
+    const shouldRefresh = yield* needsRefresh(specifics);
+
+    if (!shouldRefresh) return { refreshed: false, specifics };
 
     const request = yield* HttpClientRequest.post(TOKEN_URL).pipe(
       HttpClientRequest.setHeaders({
@@ -117,7 +128,7 @@ export const ClaudeCodeAdapter = {
       HttpClientRequest.bodyJson({
         client_id: CLIENT_ID,
         grant_type: "refresh_token",
-        refresh_token: refreshToken,
+        refresh_token: specifics.refreshToken,
       }),
       wrapRequestEffectErrors,
     );
@@ -133,15 +144,15 @@ export const ClaudeCodeAdapter = {
         wrapRequestEffectErrors,
       );
 
-    const newExpiresAt = new Date(Date.now() + newExpiresIn * 1000);
+    const now = yield* Clock.currentTimeMillis;
 
     return {
       refreshed: true,
       specifics: {
-        ...rest,
+        ...specifics,
         accessToken: newAccessToken,
         refreshToken: newRefreshToken,
-        expiresAt: newExpiresAt,
+        expiresAt: new Date(now + newExpiresIn * 1000),
       },
     };
   }),
@@ -155,7 +166,7 @@ export const ClaudeCodeAdapter = {
         Authorization: `Bearer ${accessToken}`,
         "anthropic-version": "2023-06-01",
         "anthropic-beta": OAUTH_BETA,
-        "User-Agent": `claude-cli/${DEFAULT_CLI_VERSION} (external, cli)`,
+        "User-Agent": CLAUDE_CODE_USER_AGENT,
       }),
     );
 

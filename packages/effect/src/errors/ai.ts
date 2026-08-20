@@ -1,5 +1,14 @@
 import { HttpApiSchema } from "@effect/platform";
 import { Schema } from "effect";
+import {
+  AIProviderBillingCause,
+  AIProviderCredentialsRejectedCause,
+  AIProviderOverloadedCause,
+  AIProviderRateLimitedCause,
+  AIProviderRequestRejectedCause,
+  AIProviderUnavailableCause,
+  AIProviderUsageLimitReachedCause,
+} from "./aiProvider";
 
 export class AiGenerateTextCause extends Schema.TaggedError<AiGenerateTextCause>()(
   "AiGenerateTextCause",
@@ -659,6 +668,13 @@ export const AiGenerationCause = Schema.Union(
   AIHarnessAgentSessionPromptTurnWaitDoneErrorCause,
   AIHarnessAgentSessionContinueTurnWaitDoneErrorCause,
   AIValidationErrorCause,
+  AIProviderOverloadedCause,
+  AIProviderRateLimitedCause,
+  AIProviderUsageLimitReachedCause,
+  AIProviderCredentialsRejectedCause,
+  AIProviderBillingCause,
+  AIProviderRequestRejectedCause,
+  AIProviderUnavailableCause,
 );
 export type AiGenerationCause = Schema.Schema.Type<typeof AiGenerationCause>;
 

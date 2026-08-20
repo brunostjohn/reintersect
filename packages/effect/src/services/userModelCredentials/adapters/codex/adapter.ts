@@ -3,13 +3,13 @@ import type { PKCE } from "#schema/pkce";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/adapterInterface";
 import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { HttpClient, HttpClientRequest, HttpClientResponse, UrlParams } from "@effect/platform";
-import { Array, Effect, Option, Order, pipe, Schema } from "effect";
+import { Array, Clock, Effect, Option, Order, pipe, Schema } from "effect";
 import {
   UserModelCredentialsAdapterError,
   UserModelCredentialsAdapterFailedToBuildAuthorizeUrlCause,
 } from "#errors/index";
-import { InputModality, type ModelDetails, ReasoningEffort } from "#schema/index";
 import { CodexModelsResponseSchema, OpenAITokenResponseSchema } from "#schema/codex";
+import { InputModality, type ModelDetails, ReasoningEffort } from "#schema/index";
 import { readCodexIdentity } from "#services/userModelCredentials/adapters/codex/claims";
 import {
   CLIENT_ID,
@@ -77,6 +77,17 @@ const exchangeAuthorizationCode = Effect.fn("CodexAdapter.exchangeAuthorizationC
   };
 });
 
+const needsRefresh = Effect.fn("CodexAdapter.needsRefresh")(function* (
+  specifics: SpecificsWithoutDBAKeys<"OpenAICodex">,
+) {
+  const now = yield* Clock.currentTimeMillis;
+
+  return (
+    specifics.expiresAt === null ||
+    new Date(specifics.expiresAt).getTime() <= now + REFRESH_MARGIN_MS
+  );
+});
+
 export const CodexAdapter = {
   pasteCallback: "DeadLoopback",
   buildAuthorizeUrl: Effect.fn("CodexAdapter.buildAuthorizeUrl")(function* (
@@ -134,16 +145,16 @@ export const CodexAdapter = {
       });
     }),
   },
-  refreshTokenIfExpired: Effect.fn("CodexAdapter.refreshTokenIfExpired")(function* ({
-    accessToken,
-    refreshToken,
-    expiresAt,
-    ...rest
-  }: SpecificsWithoutDBAKeys<"OpenAICodex">) {
+  needsRefresh,
+
+  refreshTokenIfExpired: Effect.fn("CodexAdapter.refreshTokenIfExpired")(function* (
+    specifics: SpecificsWithoutDBAKeys<"OpenAICodex">,
+  ) {
     const client = yield* HttpClient.HttpClient;
 
-    if (expiresAt && new Date(expiresAt).getTime() > Date.now() + REFRESH_MARGIN_MS)
-      return { refreshed: false, specifics: { ...rest, accessToken, refreshToken, expiresAt } };
+    const shouldRefresh = yield* needsRefresh(specifics);
+
+    if (!shouldRefresh) return { refreshed: false, specifics };
 
     const request = HttpClientRequest.post(`${ISSUER}/oauth/token`).pipe(
       HttpClientRequest.setHeaders({
@@ -151,7 +162,7 @@ export const CodexAdapter = {
       }),
       HttpClientRequest.bodyUrlParams({
         grant_type: "refresh_token",
-        refresh_token: refreshToken,
+        refresh_token: specifics.refreshToken,
         client_id: CLIENT_ID,
       }),
     );
@@ -168,14 +179,16 @@ export const CodexAdapter = {
         wrapRequestEffectErrors,
       );
 
+    const now = yield* Clock.currentTimeMillis;
+
     return {
       refreshed: true,
       specifics: {
-        ...rest,
+        ...specifics,
         accessToken: newAccessToken,
         refreshToken: newRefreshToken,
         idToken: newIdToken,
-        expiresAt: newExpiresIn ? new Date(Date.now() + newExpiresIn * 1000) : null,
+        expiresAt: newExpiresIn ? new Date(now + newExpiresIn * 1000) : null,
       },
     };
   }),

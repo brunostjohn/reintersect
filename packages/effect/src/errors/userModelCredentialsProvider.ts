@@ -43,6 +43,13 @@ export class UserModelCredentialsProviderStateNotFoundCause extends Schema.Tagge
   },
 ) {}
 
+export class UserModelCredentialsRefreshContendedCause extends Schema.TaggedError<UserModelCredentialsRefreshContendedCause>()(
+  "UserModelCredentialsRefreshContendedCause",
+  {
+    originalError: Schema.Option(Schema.Unknown),
+  },
+) {}
+
 export const UserModelCredentialsProviderErrorCause = Schema.Union(
   UserModelCredentialsProviderDBConnectionCause,
   UserModelCredentialsNotFoundCause,
@@ -50,6 +57,7 @@ export const UserModelCredentialsProviderErrorCause = Schema.Union(
   UserModelCredentialsFailedToGeneratePKCECause,
   UserModelCredentialsRedisCause,
   UserModelCredentialsProviderStateNotFoundCause,
+  UserModelCredentialsRefreshContendedCause,
 );
 export type UserModelCredentialsProviderErrorCause = Schema.Schema.Type<
   typeof UserModelCredentialsProviderErrorCause

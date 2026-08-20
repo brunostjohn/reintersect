@@ -1,74 +1,40 @@
-import type { ChatGPTTokens, CodexResponsesOptions } from "@opencoredev/loginwithchatgpt-core";
+import type {
+  ReasoningEffort as CodexReasoningEffort,
+  CodexResponsesOptions,
+} from "@opencoredev/loginwithchatgpt-core";
+import type { ReasoningEffort } from "#schema/index";
 import { createChatGPT } from "@opencoredev/loginwithchatgpt-ai";
-import { PrismaService } from "@reintersect/database";
-import { Effect, Option } from "effect";
+import { Effect, Runtime } from "effect";
+import { CODEX_CLIENT_VERSION } from "#services/userModelCredentials/adapters/codex/constants";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 
-export const createCodex = Effect.fn("createChatGPT")(function* (
+export interface CreateCodexOptions extends Omit<CodexResponsesOptions, "reasoningEffort"> {
+  readonly reasoningEffort?: ReasoningEffort;
+}
+
+export const createCodex = Effect.fn("createCodex")(function* (
   userId: string,
-  options?: CodexResponsesOptions,
+  options?: CreateCodexOptions,
 ) {
   const umc = yield* UserModelCredentialsProvider;
-  const db = yield* PrismaService;
+  const runtime = yield* Effect.runtime();
 
-  const credentials = yield* umc
-    .getCredentials({ userId, credentialsType: "OpenAICodex" })
-    .pipe(Effect.flatten);
+  const loadCredentials = () =>
+    umc.getCredentials({ userId, credentialsType: "OpenAICodex" }).pipe(
+      Effect.flatten,
+      Effect.map((credentials) => ({
+        idToken: credentials.idToken ?? undefined,
+        accessToken: credentials.accessToken,
+        accountId: credentials.accountId ?? undefined,
+        expiresAt: credentials.expiresAt?.getTime(),
+      })),
+      Runtime.runPromise(runtime),
+    );
 
-  let newTokens: ChatGPTTokens | undefined;
-
-  const provider = createChatGPT({
+  return createChatGPT({
     ...options,
-    credentials: {
-      idToken: credentials.idToken ?? undefined,
-      accessToken: credentials.accessToken ?? undefined,
-      refreshToken: credentials.refreshToken ?? undefined,
-      accountId: credentials.accountId ?? undefined,
-    },
-    onRefresh: (tokens) => {
-      newTokens = tokens;
-    },
+    reasoningEffort: options?.reasoningEffort as CodexReasoningEffort | undefined,
+    clientVersion: CODEX_CLIENT_VERSION,
+    credentials: loadCredentials,
   });
-
-  yield* Effect.addFinalizer(
-    Effect.fn("createCodex.saveTokensIfNew")(
-      function* () {
-        if (!newTokens) return;
-
-        const auth = yield* db.thirdPartyModelAuth
-          .findFirst({
-            where: {
-              userId,
-              provider: "OpenAICodex",
-            },
-          })
-          .pipe(Effect.andThen(Option.fromNullable));
-
-        yield* db.thirdPartyModelAuth.update({
-          where: {
-            id: auth.id,
-          },
-          data: {
-            codexProviderSpecifics: {
-              update: {
-                accessToken: newTokens.accessToken,
-                refreshToken: newTokens.refreshToken,
-                idToken: newTokens.idToken,
-                accountId: newTokens.accountId,
-              },
-            },
-          },
-        });
-
-        return provider;
-      },
-      Effect.catchAll(
-        Effect.fn(function* (e) {
-          yield* Effect.logError(e);
-        }),
-      ),
-    ),
-  );
-
-  return provider;
 });

@@ -1,28 +1,11 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { PrismaService } from "@reintersect/database";
-import { Clock, Effect, Option, pipe } from "effect";
-import {
-  UserModelCredentialsProviderDBConnectionCause,
-  UserModelCredentialsProviderError,
-} from "#errors/index";
-import {
-  modelProviderToInclude,
-  modelProviderToSpecificsKey,
-} from "#services/userModelCredentials/utils";
+import { Clock, Effect } from "effect";
+import { specificsCreate, specificsUpsert } from "#services/userModelCredentials/specificsWrite";
+import { dbFailure } from "#services/userModelCredentials/utils";
 
-const UNUSED_ID = "NEVER_SHOULD_BE_USED";
-
-const dbFailure = (error: unknown) =>
-  new UserModelCredentialsProviderError({
-    cause: new UserModelCredentialsProviderDBConnectionCause({
-      originalError: Option.some(error),
-    }),
-  });
-
-export const connectionHealthOf = <MP extends ModelProvider>(
-  specifics: SpecificsWithoutDBAKeys<MP>,
-) => ({
+const connectionHealthOf = <MP extends ModelProvider>(specifics: SpecificsWithoutDBAKeys<MP>) => ({
   accountEmail:
     "email" in specifics && typeof specifics.email === "string" ? specifics.email : null,
   tokenExpiresAt:
@@ -60,35 +43,6 @@ export const persistCredentials = Effect.fn("UserModelCredentials.persistCredent
 >({ userId, provider, specifics }: PersistCredentialsOptions<MP>) {
   const db = yield* PrismaService;
 
-  const specificsKey = modelProviderToSpecificsKey<MP>(provider);
-
-  const existing = yield* db.thirdPartyModelAuth
-    .findFirst({
-      where: { userId, provider },
-      ...modelProviderToInclude(provider),
-    })
-    .pipe(Effect.mapError(dbFailure), Effect.map(Option.fromNullable));
-
-  const id = pipe(
-    existing,
-    Option.map((credentials) => credentials.id),
-    Option.getOrElse(() => UNUSED_ID),
-  );
-
-  const specificsId = pipe(
-    existing,
-    Option.map((credentials) => credentials[specificsKey]?.id),
-    Option.andThen(Option.fromNullable),
-    Option.getOrElse(() => UNUSED_ID),
-  );
-
-  const connectOrCreate = {
-    connectOrCreate: {
-      where: { id: specificsId },
-      create: { ...specifics },
-    },
-  };
-
   const health = {
     ...connectionHealthOf(specifics),
     refreshFailedAt: null,
@@ -96,9 +50,32 @@ export const persistCredentials = Effect.fn("UserModelCredentials.persistCredent
 
   yield* db.thirdPartyModelAuth
     .upsert({
-      where: { id, userId, provider },
-      update: { ...health, [specificsKey]: connectOrCreate },
-      create: { userId, provider, ...health, [specificsKey]: connectOrCreate },
+      where: { userId_provider: { userId, provider } },
+      update: { ...health, ...specificsUpsert(provider, specifics) },
+      create: { userId, provider, ...health, ...specificsCreate(provider, specifics) },
+    })
+    .pipe(Effect.mapError(dbFailure));
+});
+
+export interface UpdateSpecificsOptions<MP extends ModelProvider> {
+  readonly userId: string;
+  readonly provider: MP;
+  readonly specifics: SpecificsWithoutDBAKeys<MP>;
+}
+
+export const updateSpecifics = Effect.fn("UserModelCredentials.updateSpecifics")(function* <
+  MP extends ModelProvider,
+>({ userId, provider, specifics }: UpdateSpecificsOptions<MP>) {
+  const db = yield* PrismaService;
+
+  yield* db.thirdPartyModelAuth
+    .update({
+      where: { userId_provider: { userId, provider } },
+      data: {
+        ...connectionHealthOf(specifics),
+        refreshFailedAt: null,
+        ...specificsUpsert(provider, specifics),
+      },
     })
     .pipe(Effect.mapError(dbFailure));
 });

@@ -13,6 +13,7 @@ import {
   UserModelCredentialsAdapterSetupFailedCause,
   UserModelCredentialsAdapterStateMismatchCause,
 } from "#errors/index";
+import { projectRequestFailure } from "#utils/safeErrorProjection";
 
 export const wrapRequestEffectErrors = <A, E>(
   effect: Effect.Effect<A, ParseError | RequestError | ResponseError | HttpBodyError, E>,
@@ -23,7 +24,7 @@ export const wrapRequestEffectErrors = <A, E>(
         Effect.fail(
           new UserModelCredentialsAdapterError({
             cause: new UserModelCredentialsAdapterFailedToParseTokenResponseCause({
-              originalError: Option.some(e),
+              originalError: Option.some(projectRequestFailure(e)),
             }),
           }),
         ),
@@ -31,7 +32,7 @@ export const wrapRequestEffectErrors = <A, E>(
         Effect.fail(
           new UserModelCredentialsAdapterError({
             cause: new UserModelCredentialsAdapterFailedToExecuteRequestCause({
-              originalError: Option.some(e),
+              originalError: Option.some(projectRequestFailure(e)),
             }),
           }),
         ),
@@ -39,7 +40,7 @@ export const wrapRequestEffectErrors = <A, E>(
         Effect.fail(
           new UserModelCredentialsAdapterError({
             cause: new UserModelCredentialsAdapterFailedToResponseCause({
-              originalError: Option.some(e),
+              originalError: Option.some(projectRequestFailure(e)),
             }),
           }),
         ),
@@ -47,7 +48,7 @@ export const wrapRequestEffectErrors = <A, E>(
         Effect.fail(
           new UserModelCredentialsAdapterError({
             cause: new UserModelCredentialsAdapterFailedToCreateBodyCause({
-              originalError: Option.some(e),
+              originalError: Option.some(projectRequestFailure(e)),
             }),
           }),
         ),

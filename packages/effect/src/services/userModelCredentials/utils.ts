@@ -1,26 +1,44 @@
-import type { ModelProviderToSpecificsKey } from "#types/modelAuth";
+import type { ModelProviderToSpecificsKey, SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { ModelProvider } from "@reintersect/database";
-import { Match } from "effect";
+import { Match, Option } from "effect";
+import {
+  UserModelCredentialsProviderDBConnectionCause,
+  UserModelCredentialsProviderError,
+} from "#errors/index";
 
-export const modelProviderToInclude = Match.type<ModelProvider>().pipe(
-  Match.when(Match.is(ModelProvider.OpenAICodex), () => ({
-    select: {
-      codexProviderSpecifics: true,
-      anthropicClaudeCodeProviderSpecifics: false,
-      provider: true,
-      id: true,
-    },
-  })),
-  Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () => ({
-    select: {
-      anthropicClaudeCodeProviderSpecifics: true,
-      codexProviderSpecifics: false,
-      provider: true,
-      id: true,
-    },
-  })),
-  Match.exhaustive,
-);
+export const dbFailure = (error: unknown) =>
+  new UserModelCredentialsProviderError({
+    cause: new UserModelCredentialsProviderDBConnectionCause({
+      originalError: Option.some(error),
+    }),
+  });
+
+const CODEX_SPECIFICS_SELECT = {
+  accessToken: true,
+  refreshToken: true,
+  idToken: true,
+  expiresAt: true,
+  accountId: true,
+  email: true,
+  scope: true,
+  tokenType: true,
+} as const satisfies Record<keyof SpecificsWithoutDBAKeys<"OpenAICodex">, true>;
+
+const CLAUDE_CODE_SPECIFICS_SELECT = {
+  accessToken: true,
+  refreshToken: true,
+  expiresAt: true,
+  accountId: true,
+  email: true,
+  deviceId: true,
+} as const satisfies Record<keyof SpecificsWithoutDBAKeys<"AnthropicClaudeCode">, true>;
+
+export const MODEL_AUTH_SPECIFICS_SELECT = {
+  id: true,
+  provider: true,
+  codexProviderSpecifics: { select: CODEX_SPECIFICS_SELECT },
+  anthropicClaudeCodeProviderSpecifics: { select: CLAUDE_CODE_SPECIFICS_SELECT },
+} as const;
 
 export const modelProviderToSpecificsKey = <MP extends ModelProvider>(provider: ModelProvider) =>
   Match.value(provider).pipe(

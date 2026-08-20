@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { KeyValueStore } from "@effect/platform";
-import { Duration, Effect, Option, Schema } from "effect";
+import { Clock, Duration, Effect, Option, Schema } from "effect";
 import { randomTTL } from "#ai/adapters/claudeCode/utils";
 import { RedisClientService } from "#services/index";
 import { makeRedisKeyValueStoreKey } from "#services/redisKeyValueStore";
@@ -11,34 +11,45 @@ const RedisSessionSchema = Schema.Struct({
   ttl: Schema.Number,
 });
 
-export const getSessionId = Effect.fn("claudeCode.getSessionId")(function* (apiKeyHash: string) {
-  const key = `{claude-code}:session-id:${apiKeyHash}`;
+export const getSessionId = Effect.fn("claudeCode.getSessionId")(function* (credentialsId: string) {
   const kv = yield* KeyValueStore.KeyValueStore;
-  const fs = kv.forSchema(RedisSessionSchema);
   const redis = yield* RedisClientService;
 
-  const session = yield* fs.get(key);
+  const key = `{claude-code}:session-id:${credentialsId}`;
+  const sessions = kv.forSchema(RedisSessionSchema);
+  const stored = yield* sessions.get(key);
 
-  if (Option.isSome(session)) {
-    const ttl = Duration.seconds(session.value.ttl);
+  if (Option.isSome(stored)) {
+    const now = yield* Clock.currentTimeMillis;
+
     yield* redis.set(
       makeRedisKeyValueStoreKey(key),
-      { id: session.value.id, lastUsed: Date.now(), ttl: session.value.ttl },
-      { expire: ttl },
+      { id: stored.value.id, lastUsed: now, ttl: stored.value.ttl },
+      { expire: Duration.seconds(stored.value.ttl) },
     );
 
-    return session.value.id;
+    return stored.value.id;
   }
 
-  const id = randomUUID();
+  const ttl = yield* randomTTL;
+  const now = yield* Clock.currentTimeMillis;
+  const candidate = {
+    id: yield* Effect.sync(randomUUID),
+    lastUsed: now,
+    ttl: Duration.toSeconds(ttl),
+  };
 
-  const ttl = randomTTL();
+  const claimed = yield* redis.setIfAbsent(makeRedisKeyValueStoreKey(key), candidate, ttl);
 
-  yield* redis.set(
-    makeRedisKeyValueStoreKey(key),
-    { id, lastUsed: Date.now(), ttl: ttl.pipe(Duration.toSeconds) },
-    { expire: ttl },
-  );
+  if (claimed) return candidate.id;
 
-  return id;
+  const winner = yield* sessions.get(key);
+
+  return yield* Option.match(winner, {
+    onNone: () =>
+      Effect.die(
+        new Error("Claude Code session was absent immediately after another writer claimed it"),
+      ),
+    onSome: (session) => Effect.succeed(session.id),
+  });
 });
