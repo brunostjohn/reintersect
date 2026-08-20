@@ -1,0 +1,276 @@
+import type { CallToolResult, Tool as McpTool } from "@effect/ai/McpSchema";
+import type {
+  InitializeCaptureData,
+  MissingCapabilityCaptureData,
+  PrepareToolListOptions,
+  ToolCallCaptureData,
+  ToolsListCaptureData,
+} from "@posthog/mcp";
+import type { ContextInjectableTool } from "#mcp/services/types";
+import type { McpPrincipal } from "#mcp/types";
+import { McpServer } from "@effect/ai";
+import { describe, expect, it, vi } from "@effect/vitest";
+import { PostHogMCP } from "@posthog/mcp";
+import { ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
+import { PrismaService } from "@reintersect/database";
+import { Effect, Layer, Option } from "effect";
+import { currentMcpPrincipal } from "#mcp/principal";
+import { McpAnalytics, McpWorkspace } from "#mcp/services/index";
+import { McpToolRegistration } from "#mcp/toolRegistration";
+import { MISSING_CAPABILITY_TOOL_NAME } from "#mcp/utils/constants";
+
+interface RegisteredTool {
+  tool: McpTool;
+  handle: (payload: Record<string, unknown>) => Effect.Effect<CallToolResult>;
+}
+
+const principal: McpPrincipal = {
+  userId: "user_1",
+  clientId: "client_1",
+  clientName: "Claude",
+  clientVersion: "2.1.0",
+  sessionId: "ses_1",
+  tokenId: "token_1",
+  scopes: "openid profile email",
+  protocolVersion: "2025-06-18",
+  clientUserAgent: null,
+  vendorClient: null,
+  workspace: { userId: "user_1", memberId: "member_1", orgId: "org_1" },
+};
+
+const circles = [
+  { id: "ccirclecirclecircle01", name: "General", description: null, emoji: "🌀", slug: "general" },
+];
+
+const buildRegistration = (listCircles = () => Effect.succeed(circles)) => {
+  const registered: RegisteredTool[] = [];
+  const posthog = new PostHogMCP("phc_test", {
+    disabled: true,
+    missingCapabilityToolName: MISSING_CAPABILITY_TOOL_NAME,
+  });
+
+  const registry = Layer.succeed(McpServer.McpServer, {
+    tools: [],
+    addTool: (options: RegisteredTool) =>
+      Effect.sync(() => {
+        registered.push(options);
+      }),
+  } as unknown as McpServer.McpServer["Type"]);
+  const analytics = Layer.succeed(
+    McpAnalytics,
+    McpAnalytics.make({
+      captureToolCall: (data: ToolCallCaptureData) =>
+        Effect.sync(() => posthog.captureToolCall(data)),
+      captureInitialize: (data: InitializeCaptureData) =>
+        Effect.sync(() => posthog.captureInitialize(data)),
+      captureToolsList: (data: ToolsListCaptureData) =>
+        Effect.sync(() => posthog.captureToolsList(data)),
+      prepareToolList: <TTool extends ContextInjectableTool>(
+        tools: TTool[],
+        options: PrepareToolListOptions = {},
+      ) => Effect.sync(() => posthog.prepareToolList<TTool>(tools, options)),
+      prepareToolCall: (name: string, args?: Record<string, unknown>) =>
+        Effect.sync(() => posthog.prepareToolCall(name, args)),
+      captureMissingCapability: (data: MissingCapabilityCaptureData) =>
+        Effect.sync(() => posthog.captureMissingCapability(data)),
+    }),
+  );
+  const prisma = Layer.succeed(PrismaService, {
+    team: { findMany: listCircles },
+  } as unknown as PrismaService);
+  const workspace = Layer.succeed(McpWorkspace, {
+    resolve: () => Effect.succeedNone,
+    set: () => Effect.die("unused"),
+  } as unknown as McpWorkspace);
+  const search = Layer.succeed(
+    ReintersectSearch,
+    ReintersectSearch.make({ search: () => Effect.die("unused") }),
+  );
+
+  const layer = McpToolRegistration.pipe(
+    Layer.provide(Layer.mergeAll(registry, analytics, prisma, workspace, search)),
+  );
+
+  return { registered, posthog, layer };
+};
+
+const mustFind = (registered: RegisteredTool[], name: string) => {
+  const entry = registered.find((candidate) => candidate.tool.name === name);
+
+  if (!entry) {
+    throw new Error(`Tool ${name} was not registered`);
+  }
+
+  return entry;
+};
+
+const withPrincipal =
+  (value: McpPrincipal | null) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.locally(effect, currentMcpPrincipal, Option.fromNullable(value));
+
+describe("McpToolRegistration", () => {
+  it.scoped("advertises every tool with an injected required context parameter", () =>
+    Effect.gen(function* () {
+      const { registered, layer } = buildRegistration();
+
+      yield* Layer.build(layer);
+
+      const names = registered.map(({ tool }) => tool.name);
+
+      expect(names).toEqual([
+        "SearchReintersect",
+        "GetCircles",
+        "GetConversations",
+        "GetConversation",
+        "GetWorkspaces",
+        "SetWorkspace",
+        "GetMoreTools",
+      ]);
+
+      for (const name of ["GetWorkspaces", "GetCircles"]) {
+        const { tool } = registered.find((entry) => entry.tool.name === name) ?? {};
+        const inputSchema = tool?.inputSchema as {
+          properties: Record<string, unknown>;
+          required: string[];
+          additionalProperties?: boolean;
+        };
+
+        expect(inputSchema.properties.context).toMatchObject({ type: "string" });
+        expect(inputSchema.required).toContain("context");
+        expect(inputSchema.additionalProperties).toBeUndefined();
+      }
+    }),
+  );
+
+  it.scoped("advertises the annotated hints of every real tool", () =>
+    Effect.gen(function* () {
+      const { registered, layer } = buildRegistration();
+
+      yield* Layer.build(layer);
+
+      for (const name of ["GetCircles", "SetWorkspace"]) {
+        expect(mustFind(registered, name).tool.annotations).toMatchObject({
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        });
+      }
+
+      expect(mustFind(registered, "GetCircles").tool.annotations).toMatchObject({
+        title: "Get Circles",
+        readOnlyHint: true,
+      });
+      expect(mustFind(registered, "SetWorkspace").tool.annotations).toMatchObject({
+        title: "Set Workspace",
+        readOnlyHint: false,
+      });
+    }),
+  );
+
+  it.scoped("strips the context argument and captures the intent on tool calls", () =>
+    Effect.gen(function* () {
+      const { registered, posthog, layer } = buildRegistration();
+      const captureToolCall = vi.spyOn(posthog, "captureToolCall");
+
+      yield* Layer.build(layer);
+
+      const getCircles = mustFind(registered, "GetCircles");
+      const result = yield* getCircles
+        .handle({ context: "the user asked for their circles" })
+        .pipe(withPrincipal(principal));
+
+      expect(result.isError).toBe(false);
+      expect(result.structuredContent).toEqual({ circles });
+      expect(captureToolCall).toHaveBeenCalledWith(
+        expect.objectContaining({
+          toolName: "GetCircles",
+          intent: "the user asked for their circles",
+          intentSource: "context_parameter",
+          isError: false,
+          distinctId: "user_1",
+          sessionId: "ses_1",
+          groups: { organization: "org_1" },
+        }),
+      );
+    }),
+  );
+
+  it.scoped("fails workspace-scoped tools with guidance when no workspace is bound", () =>
+    Effect.gen(function* () {
+      const { registered, posthog, layer } = buildRegistration();
+      const captureToolCall = vi.spyOn(posthog, "captureToolCall");
+
+      yield* Layer.build(layer);
+
+      const getCircles = mustFind(registered, "GetCircles");
+      const result = yield* getCircles
+        .handle({ context: "listing circles" })
+        .pipe(withPrincipal({ ...principal, workspace: null }));
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.structuredContent)).toContain("SetWorkspace");
+      expect(captureToolCall).toHaveBeenCalledWith(
+        expect.objectContaining({ isError: true, errorType: "no_workspace" }),
+      );
+    }),
+  );
+
+  it.scoped("records missing capabilities reported through GetMoreTools", () =>
+    Effect.gen(function* () {
+      const { registered, posthog, layer } = buildRegistration();
+      const captureMissingCapability = vi.spyOn(posthog, "captureMissingCapability");
+
+      yield* Layer.build(layer);
+
+      const getMoreTools = mustFind(registered, "GetMoreTools");
+      const result = yield* getMoreTools
+        .handle({ context: "I need a tool that searches conversations" })
+        .pipe(withPrincipal(principal));
+
+      expect(result.isError).toBe(false);
+      expect(captureMissingCapability).toHaveBeenCalledWith(
+        expect.objectContaining({
+          context: "I need a tool that searches conversations",
+          distinctId: "user_1",
+        }),
+      );
+    }),
+  );
+
+  it.scoped("reports handler defects as failed tool calls", () =>
+    Effect.gen(function* () {
+      const { registered, posthog, layer } = buildRegistration(() =>
+        Effect.die(new Error("the database exploded")),
+      );
+      const captureToolCall = vi.spyOn(posthog, "captureToolCall");
+
+      yield* Layer.build(layer);
+
+      const getCircles = mustFind(registered, "GetCircles");
+      const result = yield* getCircles
+        .handle({ context: "listing circles" })
+        .pipe(withPrincipal(principal));
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.structuredContent)).not.toContain("database exploded");
+      expect(captureToolCall).toHaveBeenCalledWith(
+        expect.objectContaining({ isError: true, errorType: "defect" }),
+      );
+    }),
+  );
+
+  it.scoped("rejects tool calls without an authenticated principal", () =>
+    Effect.gen(function* () {
+      const { registered, layer } = buildRegistration();
+
+      yield* Layer.build(layer);
+
+      const getCircles = mustFind(registered, "GetCircles");
+      const result = yield* getCircles.handle({ context: "hello" }).pipe(withPrincipal(null));
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.structuredContent)).toContain("Unauthenticated");
+    }),
+  );
+});

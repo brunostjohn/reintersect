@@ -1,0 +1,168 @@
+import type { CurrentUser } from "@reintersect/effect/services";
+import type { ToolDescriptor } from "#mcp/types";
+import { type Tool as AiTool, McpServer } from "@effect/ai";
+import { CallToolResult, Tool as McpTool } from "@effect/ai/McpSchema";
+import { getMoreToolsResult } from "@posthog/mcp";
+import { Clock, Context, Effect, FiberRef, Layer, Option, pipe } from "effect";
+import { WorkspaceNotRequired } from "#mcp/annotations/workspaceNotRequired";
+import { currentMcpPrincipal } from "#mcp/principal";
+import { McpAnalytics } from "#mcp/services/index";
+import { FullToolkit, FullToolkitLive } from "#mcp/toolkit";
+import { captureCommon } from "#mcp/utils/captureCommon";
+import { MISSING_CAPABILITY_TOOL_NAME, NO_WORKSPACE_MESSAGE } from "#mcp/utils/constants";
+import { ensureNoReservedContextParameter } from "#mcp/utils/reservedParameters";
+import { toInputSchema } from "#mcp/utils/schemaAST";
+import {
+  principalSpanAttributes,
+  toolArgumentSpanAttributes,
+  toolCallSpanAttributes,
+  toolResultSpanAttributes,
+} from "#mcp/utils/sentrySpan";
+import { advertisedAnnotations, toolAnnotations, toolTitle } from "#mcp/utils/toolAnnotations";
+import { errorResult } from "#mcp/utils/toolResult";
+import { withExecuteToolCall } from "#mcp/utils/withExecuteToolCall";
+
+export const McpToolRegistration = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const registry = yield* McpServer.McpServer;
+    const posthog = yield* McpAnalytics;
+    const built = yield* FullToolkit;
+
+    const context =
+      yield* Effect.context<
+        Exclude<AiTool.Requirements<(typeof built.tools)[keyof typeof built.tools]>, CurrentUser>
+      >();
+
+    const handleToolCall = Effect.fnUntraced(function* (
+      tool: AiTool.Any,
+      payload: Record<string, unknown>,
+    ) {
+      const principalOption = yield* FiberRef.get(currentMcpPrincipal);
+
+      if (Option.isNone(principalOption)) {
+        return errorResult({ message: "Unauthenticated MCP request" });
+      }
+
+      const principal = principalOption.value;
+      const prepared = yield* posthog.prepareToolCall(tool.name, payload);
+      const args = prepared.args ?? {};
+      const common = captureCommon(principal);
+
+      yield* Effect.annotateCurrentSpan({
+        ...principalSpanAttributes(principal),
+        ...toolArgumentSpanAttributes(args),
+      });
+
+      const capture = {
+        toolName: tool.name,
+        toolDescription: tool.description,
+        intent: prepared.intent,
+        intentSource: prepared.intentSource,
+        parameters: args,
+        ...common,
+      };
+
+      const workspaceNotRequired = Context.get(tool.annotations, WorkspaceNotRequired);
+
+      if (principal.workspace === null && !workspaceNotRequired) {
+        yield* posthog.captureToolCall({
+          ...capture,
+          isError: true,
+          errorType: "no_workspace",
+          error: NO_WORKSPACE_MESSAGE,
+        });
+
+        return errorResult({ message: NO_WORKSPACE_MESSAGE });
+      }
+
+      const currentUser = principal.workspace ?? {
+        userId: principal.userId,
+        memberId: "",
+        orgId: "",
+      };
+
+      const startedAt = yield* Clock.currentTimeMillis;
+
+      return yield* built
+        .handle<keyof typeof built.tools>(
+          tool.name as keyof typeof built.tools,
+          args as (typeof built.tools)[keyof typeof built.tools]["parametersSchema"]["Type"],
+        )
+        .pipe(
+          withExecuteToolCall<typeof context, (typeof built.tools)[keyof typeof built.tools]>({
+            context,
+            currentUser,
+            posthog,
+            startedAt,
+            capture,
+          }),
+        );
+    });
+
+    const handleMissingCapability = Effect.fn("mcp.handleMissingCapability")(function* (
+      payload: Record<string, unknown>,
+    ) {
+      const principalOption = yield* FiberRef.get(currentMcpPrincipal);
+      const prepared = yield* posthog.prepareToolCall(MISSING_CAPABILITY_TOOL_NAME, payload);
+
+      yield* posthog.captureMissingCapability({
+        context: prepared.intent,
+        parameters: prepared.args,
+        ...pipe(
+          principalOption,
+          Option.map(captureCommon),
+          Option.getOrElse(() => ({})),
+        ),
+      });
+
+      const acknowledgement = getMoreToolsResult();
+
+      return new CallToolResult({
+        isError: false,
+        content: acknowledgement.content,
+      });
+    });
+
+    yield* ensureNoReservedContextParameter(Object.values(built.tools));
+
+    const descriptors: ToolDescriptor[] = Object.values(built.tools).map((tool) => ({
+      name: tool.name,
+      title: toolTitle(tool),
+      description: tool.description ?? "",
+      inputSchema: toInputSchema(tool.parametersSchema.ast),
+      source: tool,
+    }));
+
+    const prepared = yield* posthog.prepareToolList(descriptors, { reportMissing: true });
+
+    yield* Effect.forEach(prepared, (descriptor) =>
+      registry.addTool({
+        tool: new McpTool({
+          name: descriptor.name,
+          title: descriptor.title,
+          description: descriptor.description,
+          inputSchema: descriptor.inputSchema,
+          annotations: descriptor.source
+            ? toolAnnotations(descriptor.source)
+            : advertisedAnnotations(descriptor.annotations),
+        }),
+        handle: (payload: Record<string, unknown>) => {
+          const { source } = descriptor;
+
+          const call =
+            source === undefined
+              ? handleMissingCapability(payload ?? {})
+              : handleToolCall(source, payload ?? {});
+
+          return call.pipe(
+            Effect.tap((result) => Effect.annotateCurrentSpan(toolResultSpanAttributes(result))),
+            Effect.withSpan(`tools/call ${descriptor.name}`, {
+              kind: "server",
+              attributes: toolCallSpanAttributes(descriptor.name),
+            }),
+          );
+        },
+      }),
+    );
+  }),
+).pipe(Layer.provide(FullToolkitLive));
