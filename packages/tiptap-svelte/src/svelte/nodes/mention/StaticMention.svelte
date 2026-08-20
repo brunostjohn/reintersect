@@ -3,6 +3,7 @@
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import FileText from "@lucide/svelte/icons/file-text";
   import { cn } from "@reintersect/ui";
+  import { useZero } from "@reintersect/zero-svelte";
   import { normalizeMentionType } from "./mentionType";
 
   interface Props {
@@ -16,9 +17,11 @@
 
   const { id, text, itemType, emoji, contextLabel, class: className }: Props = $props();
 
+  const z = useZero();
   const type = $derived(normalizeMentionType(itemType));
   const label = $derived(text ?? id ?? "");
   const glyph = $derived(emoji ?? "#");
+  const isSelf = $derived(type === "person" && id === z.context?.memberId);
 </script>
 
 <span
@@ -30,7 +33,10 @@
   data-mention-emoji={emoji ?? undefined}
   data-mention-context={contextLabel ?? undefined}
   class={cn(
-    "mention-chip inline-flex h-[1lh] max-w-full items-center gap-1 rounded-md border border-border/80 bg-muted/80 px-1.5 align-middle font-normal leading-[inherit] text-foreground/85 no-underline decoration-transparent",
+    "mention-chip inline-flex h-[1lh] max-w-full items-center gap-1 rounded-md border px-1.5 align-middle font-normal leading-[inherit] no-underline decoration-transparent",
+    isSelf
+      ? "border-brand-500/35 bg-brand-500/15 text-brand-800 dark:border-brand-400/40 dark:bg-brand-400/20 dark:text-brand-200"
+      : "border-border/80 bg-muted/80 text-foreground/85",
     className,
   )}
 >
