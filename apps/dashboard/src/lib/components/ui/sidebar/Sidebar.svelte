@@ -1,10 +1,14 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
+  import Agents from "$lib/components/ui/sidebar/agents/Agents.svelte";
   import OrgPickerHeader from "$lib/components/ui/sidebar/OrgPickerHeader.svelte";
   import People from "$lib/components/ui/sidebar/people/People.svelte";
   import StaticItems from "$lib/components/ui/sidebar/StaticItems.svelte";
   import Teams from "$lib/components/ui/sidebar/teams/Teams.svelte";
   import UserFooter from "$lib/components/ui/sidebar/UserFooter.svelte";
+  import { useAgentsFeature } from "$lib/hooks";
+
+  const agentsFeature = useAgentsFeature();
 </script>
 
 <Sidebar.Root
@@ -17,6 +21,9 @@
     <!-- <Lists /> -->
     <!-- <Favourites /> -->
     <Teams />
+    {#if agentsFeature.enabled}
+      <Agents />
+    {/if}
     <People />
     <!-- <Projects /> -->
   </Sidebar.Content>

@@ -89,6 +89,7 @@
     "@playwright/test": "catalog:",
     "@qwik.dev/partytown": "catalog:",
     "@reintersect/backend": "workspace:*",
+    "@reintersect/background-jobs": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/decisions": "workspace:*",
     "@reintersect/desktop": "workspace:*",

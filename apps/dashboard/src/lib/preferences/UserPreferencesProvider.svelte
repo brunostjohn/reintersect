@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { useAgentNoun } from "$lib/preferences/agentNoun.svelte";
   import { setSendKeyPreferencesContext } from "$lib/preferences/context";
 
   interface Props {
@@ -10,7 +11,9 @@
   const { children }: Props = $props();
 
   const auth = useAuthContext();
+
   setSendKeyPreferencesContext(auth.userId);
+  useAgentNoun().bindUser(auth.userId);
 </script>
 
 {@render children()}

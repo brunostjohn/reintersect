@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { syncShimmerPhase } from "@reintersect/ui";
   import { onMount } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { fade } from "svelte/transition";
@@ -50,8 +51,8 @@
         {#key phrase}
           <span
             transition:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }}
-            class="t-shimmer col-start-1 row-start-1"
-            data-text={phrase}
+            class="shimmer col-start-1 row-start-1 text-muted-foreground"
+            {@attach syncShimmerPhase}
           >
             {phrase}
           </span>
@@ -60,57 +61,3 @@
     </div>
   </StaggeredShow>
 </div>
-
-<style>
-  :global(:root) {
-    --shimmer-dur: 2000ms;
-    --shimmer-base: hsl(var(--muted-foreground));
-    --shimmer-highlight: hsl(var(--foreground));
-    --shimmer-band: 400%;
-    --shimmer-ease: linear;
-  }
-
-  .t-shimmer {
-    position: relative;
-    display: inline-block;
-    color: var(--shimmer-base);
-  }
-
-  .t-shimmer::before {
-    position: absolute;
-    inset: 0;
-    color: transparent;
-    pointer-events: none;
-    content: attr(data-text);
-    background-image: linear-gradient(
-      90deg,
-      transparent 0%,
-      transparent 40%,
-      var(--shimmer-highlight) 50%,
-      transparent 60%,
-      transparent 100%
-    );
-    background-repeat: no-repeat;
-    background-size: var(--shimmer-band) 100%;
-    background-clip: text;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: t-shimmer var(--shimmer-dur) var(--shimmer-ease) infinite;
-  }
-
-  @keyframes t-shimmer {
-    0% {
-      background-position: 100% 0;
-    }
-
-    100% {
-      background-position: 0% 0;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .t-shimmer::before {
-      animation: none;
-    }
-  }
-</style>

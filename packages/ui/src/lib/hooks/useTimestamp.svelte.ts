@@ -54,7 +54,7 @@ export class TimestampStore {
     this.#currentTime = new Date();
 
     watch(
-      () => [this.timestampInfo?.nextUpdate, this.#isLive()],
+      () => [this.#isLive() ? this.timestampInfo?.nextUpdate : undefined, this.#isLive()],
       () => {
         this.#clearTimeout();
 

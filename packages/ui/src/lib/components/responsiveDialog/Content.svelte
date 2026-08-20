@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { SurfaceSnippets } from "./surface";
-  import { Dialog, Drawer } from "#lib/components/ui/index.js";
+  import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
+  import * as Dialog from "#lib/components/ui/dialog/index.js";
+  import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { cn } from "#lib/utils.js";
   import { resolveSnippet, useSurface } from "./surface";
 
@@ -10,6 +12,7 @@
     dialogClass?: string;
     dialogHideClose?: boolean;
     drawerHideHandle?: boolean;
+    onClosed?: () => void;
     dialogOnCloseAutoFocus?: (event: Event) => void;
     dialogOnOpenAutoFocus?: (event: Event) => void;
     dialogOnEscapeKeydown?: (event: KeyboardEvent) => void;
@@ -22,6 +25,7 @@
     dialogClass,
     dialogHideClose = false,
     drawerHideHandle = false,
+    onClosed,
     dialogOnCloseAutoFocus,
     dialogOnOpenAutoFocus,
     dialogOnEscapeKeydown,
@@ -35,13 +39,24 @@
 </script>
 
 {#if surface.current === "drawer"}
-  <Drawer.Content class={cn(className, drawerClass)} hideHandle={drawerHideHandle}>
+  <Drawer.Content class={cn(className, drawerClass)} hideHandle={drawerHideHandle} {onClosed}>
     {@render body?.()}
   </Drawer.Content>
+{:else if surface.variant === "alert"}
+  <AlertDialog.Content
+    class={cn(className, dialogClass)}
+    {onClosed}
+    onCloseAutoFocus={dialogOnCloseAutoFocus}
+    onOpenAutoFocus={dialogOnOpenAutoFocus}
+    onEscapeKeydown={dialogOnEscapeKeydown}
+  >
+    {@render body?.()}
+  </AlertDialog.Content>
 {:else}
   <Dialog.Content
     class={cn(className, dialogClass)}
     hideClose={dialogHideClose}
+    {onClosed}
     onCloseAutoFocus={dialogOnCloseAutoFocus}
     onOpenAutoFocus={dialogOnOpenAutoFocus}
     onEscapeKeydown={dialogOnEscapeKeydown}

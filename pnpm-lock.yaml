@@ -2256,6 +2256,9 @@ importers:
       '@reintersect/backend':
         specifier: workspace:*
         version: link:../backend
+      '@reintersect/background-jobs':
+        specifier: workspace:*
+        version: link:../background-jobs
       '@reintersect/database':
         specifier: workspace:*
         version: link:../../packages/database

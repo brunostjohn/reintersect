@@ -1,0 +1,1 @@
+export const SIDEBAR_CONVERSATION_LIMIT = 10;

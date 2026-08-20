@@ -1,11 +1,13 @@
 <script lang="ts" module>
   import Bell from "@lucide/svelte/icons/bell";
+  import Bot from "@lucide/svelte/icons/bot";
   import Gavel from "@lucide/svelte/icons/gavel";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import MessageCircleReply from "@lucide/svelte/icons/message-circle-reply";
   import MessageSquare from "@lucide/svelte/icons/message-square";
 
   export const workflowIdToIconMap = {
+    "agent-needs-attention": Bot,
     "new-circle-post": MessageCircle,
     "new-direct-message": MessageSquare,
     "new-post-reply": MessageCircleReply,
@@ -14,24 +16,6 @@
   } as Record<string, typeof Bell>;
 
   export type WorkflowId = keyof typeof workflowIdToIconMap;
-
-  const dayLabelCache = new Map<string, string>();
-
-  const dayLabelFor = (dayKey: string, createdAt: number | string, format: "weekday" | "date") => {
-    const cacheKey = `${format}:${dayKey}`;
-    const cached = dayLabelCache.get(cacheKey);
-    if (cached !== undefined) return cached;
-    const label =
-      format === "weekday"
-        ? new Date(createdAt).toLocaleDateString("en-US", { weekday: "long" })
-        : new Date(createdAt).toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-          });
-    dayLabelCache.set(cacheKey, label);
-    return label;
-  };
 </script>
 
 <script lang="ts">
@@ -40,7 +24,7 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Button, ContextMenu, cn, Dropdown, FacehashAvatar, mergeProps } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
-  import { getNotificationDayKey } from "$lib/components/notifications/dateGrouping";
+  import { getDayGroupLabel, getDayKey } from "$lib/components/dateGrouping";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
   import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
   import ReplyAuthorAvatars from "$lib/components/notifications/ReplyAuthorAvatars.svelte";
@@ -65,14 +49,12 @@
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
 
-  const currentDayKey = $derived(getNotificationDayKey(notification.createdAt));
+  const currentDayKey = $derived(getDayKey(notification.createdAt));
   const previousDayKey = $derived(
-    previousNotification?.createdAt
-      ? getNotificationDayKey(previousNotification.createdAt)
-      : undefined,
+    previousNotification?.createdAt ? getDayKey(previousNotification.createdAt) : undefined,
   );
   const nextDayKey = $derived(
-    nextNotification?.createdAt ? getNotificationDayKey(nextNotification.createdAt) : undefined,
+    nextNotification?.createdAt ? getDayKey(nextNotification.createdAt) : undefined,
   );
   const isFirstNotificationOfDay = $derived(
     previousNotification === null ? false : previousDayKey !== currentDayKey,
@@ -81,24 +63,9 @@
     nextNotification === null ? false : nextDayKey !== currentDayKey,
   );
 
-  const notificationGroupTitle = $derived.by(() => {
-    if (!isFirstNotificationOfDay) return;
-
-    const dayKeyDaysAgo = (daysAgo: number) => {
-      // eslint-disable-next-line svelte/prefer-svelte-reactivity
-      const date = new Date();
-      date.setDate(date.getDate() - daysAgo);
-      return getNotificationDayKey(date);
-    };
-
-    if (currentDayKey === dayKeyDaysAgo(0)) return "Today";
-    if (currentDayKey === dayKeyDaysAgo(1)) return "Yesterday";
-
-    if (currentDayKey === dayKeyDaysAgo(2) || currentDayKey === dayKeyDaysAgo(3)) {
-      return dayLabelFor(currentDayKey, notification.createdAt, "weekday");
-    }
-    return dayLabelFor(currentDayKey, notification.createdAt, "date");
-  });
+  const notificationGroupTitle = $derived(
+    isFirstNotificationOfDay ? getDayGroupLabel(currentDayKey, notification.createdAt) : undefined,
+  );
 
   const notificationVisual = $derived(
     getNotificationVisual({ avatar: notification.avatar, data: notification.data }),

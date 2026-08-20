@@ -25,7 +25,7 @@
   import { ZeroInit } from "$lib/components/zero";
   import DevToolsLoader from "$lib/devtools/DevToolsLoader.svelte";
   import { scheduleStaleLocalEditorDraftSweep, useIdleArmed, useIsDesktop } from "$lib/hooks";
-  import { SendKeyPreferencesProvider } from "$lib/preferences";
+  import { UserPreferencesProvider } from "$lib/preferences";
   import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
   import { PushNotificationsProvider } from "$lib/pushNotifications";
   import AppShortcutLaunchHandler from "$lib/pwa/AppShortcutLaunchHandler.svelte";
@@ -90,7 +90,7 @@
 <AuthGuard>
   <NotificationNavigationMessageListener />
   <AppShortcutLaunchHandler />
-  <SendKeyPreferencesProvider>
+  <UserPreferencesProvider>
     <PushNotificationsProvider>
       <ZeroInit>
         <TipTapContextProvider>
@@ -168,5 +168,5 @@
         </TipTapContextProvider>
       </ZeroInit>
     </PushNotificationsProvider>
-  </SendKeyPreferencesProvider>
+  </UserPreferencesProvider>
 </AuthGuard>

@@ -1,7 +1,9 @@
 <script lang="ts">
-  import type { ResponsiveSurface, SurfaceSnippets } from "./surface";
+  import type { ResponsiveSurface, ResponsiveVariant, SurfaceSnippets } from "./surface";
   import { untrack } from "svelte";
-  import { Dialog, Drawer } from "#lib/components/ui/index.js";
+  import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
+  import * as Dialog from "#lib/components/ui/dialog/index.js";
+  import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { IsPhone } from "#lib/hooks/index.js";
   import { resolveSnippet, setSurfaceContext } from "./surface";
 
@@ -9,6 +11,7 @@
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
     surface?: ResponsiveSurface;
+    variant?: ResponsiveVariant;
     drawerShouldScaleBackground?: boolean;
     drawerFixed?: boolean;
     drawerRepositionInputs?: boolean;
@@ -21,6 +24,7 @@
     open = $bindable(false),
     onOpenChange,
     surface: forcedSurface,
+    variant = "dialog",
     drawerShouldScaleBackground = true,
     drawerFixed,
     drawerRepositionInputs,
@@ -31,6 +35,7 @@
   }: Props = $props();
 
   const override = untrack(() => forcedSurface);
+  const resolvedVariant = untrack(() => variant);
   const viewport = override ? undefined : new IsPhone();
 
   const surface = $derived<ResponsiveSurface>(
@@ -41,6 +46,7 @@
     get current() {
       return surface;
     },
+    variant: resolvedVariant,
   });
 
   const body = $derived(resolveSnippet(surface, snippets));
@@ -59,6 +65,8 @@
   >
     {@render body?.()}
   </Drawer.Root>
+{:else if resolvedVariant === "alert"}
+  <AlertDialog.Root bind:open {onOpenChange}> {@render body?.()} </AlertDialog.Root>
 {:else}
   <Dialog.Root bind:open {onOpenChange}> {@render body?.()} </Dialog.Root>
 {/if}

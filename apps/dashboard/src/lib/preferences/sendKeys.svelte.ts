@@ -1,3 +1,4 @@
+import type { SendSurface } from "@reintersect/tiptap-svelte";
 import type { SendKey, SendKeyPreferences } from "$lib/preferences/types";
 import { IsPhone } from "@reintersect/ui";
 import { PersistedState } from "runed";
@@ -49,5 +50,12 @@ export class SendKeyPreferencesStore {
 
   get repliesSendOnEnter() {
     return this.replies === "enter" && !this.#isPhone.current;
+  }
+
+  sendsOnEnter(surface: SendSurface) {
+    if (surface === "agentPrompt") return true;
+    if (surface === "messages") return this.messagesSendOnEnter;
+
+    return this.repliesSendOnEnter;
   }
 }

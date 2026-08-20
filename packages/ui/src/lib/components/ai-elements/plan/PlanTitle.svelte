@@ -10,13 +10,9 @@
 </script>
 
 <CardTitle data-slot="plan-title" {...restProps}>
-  {#if isStreaming}
-    <Shimmer content_length={50}>
-      {#snippet children()}
-        {@render children()}
-      {/snippet}
-    </Shimmer>
-  {:else}
-    {@render children()}
-  {/if}
+  <Shimmer active={isStreaming}>
+    {#snippet children()}
+      {@render children()}
+    {/snippet}
+  </Shimmer>
 </CardTitle>

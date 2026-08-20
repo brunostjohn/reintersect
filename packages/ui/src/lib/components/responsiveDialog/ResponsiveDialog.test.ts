@@ -1,6 +1,7 @@
 import type { ResponsiveSurface } from "./";
-import { cleanup, render, screen } from "@testing-library/svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import ResponsiveAlertDialogTest from "./ResponsiveAlertDialog.test.svelte";
 import ResponsiveDialogTest from "./ResponsiveDialog.test.svelte";
 
 const surfaces: ResponsiveSurface[] = ["drawer", "dialog"];
@@ -61,5 +62,50 @@ describe("ResponsiveDialog parts outside a Root", () => {
     const { default: Content } = await import("./Content.svelte");
 
     expect(() => render(Content)).toThrow(/must be used inside <ResponsiveDialog.Root>/);
+  });
+});
+
+describe("ResponsiveDialog alert variant", () => {
+  const openState = () => screen.getByTestId("open-state").textContent;
+
+  it("renders an alertdialog without a close button on the dialog surface", async () => {
+    render(ResponsiveAlertDialogTest, { surface: "dialog" });
+
+    expect(await screen.findByRole("alertdialog")).toBeInstanceOf(HTMLElement);
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("throws when Action and Cancel render outside an alert root", () => {
+    expect(() =>
+      render(ResponsiveAlertDialogTest, { surface: "dialog", variant: "dialog" }),
+    ).toThrowError(/variant="alert"/);
+  });
+
+  describe.each(surfaces)("on the %s surface", (surface) => {
+    it("fires the action without closing", async () => {
+      const onAction = vi.fn();
+      render(ResponsiveAlertDialogTest, { surface, onAction });
+
+      await fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+
+      expect(onAction).toHaveBeenCalledOnce();
+      expect(openState()).toBe("true");
+    });
+
+    it("closes on cancel", async () => {
+      render(ResponsiveAlertDialogTest, { surface });
+
+      await fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => expect(openState()).toBe("false"));
+    });
+
+    it("ignores a disabled cancel", async () => {
+      render(ResponsiveAlertDialogTest, { surface, cancelDisabled: true });
+
+      await fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+      expect(openState()).toBe("true");
+    });
   });
 });

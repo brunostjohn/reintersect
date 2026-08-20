@@ -1,3 +1,10 @@
+<script module lang="ts">
+  const timeOfDayFormatter = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+</script>
+
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
   import * as Tooltip from "#lib/components/ui/tooltip/index.js";
@@ -11,6 +18,7 @@
     format?: TimestampFormat;
     includeTime?: boolean;
     tooltipPrefix?: string;
+    variant?: "relative" | "timeOfDay";
   }
 
   const {
@@ -20,12 +28,21 @@
     format,
     includeTime = false,
     tooltipPrefix,
+    variant = "relative",
     class: className,
     ...rest
   }: Props = $props();
 
   const dateTime = $derived(time instanceof Date ? time : new Date(time));
-  const timestamp = useTimestamp(() => ({ time: dateTime, live, format, includeTime }));
+  const timestamp = useTimestamp(() => ({
+    time: dateTime,
+    live: live && variant === "relative",
+    format,
+    includeTime,
+  }));
+  const displayTime = $derived(
+    variant === "timeOfDay" ? timeOfDayFormatter.format(dateTime) : timestamp.time,
+  );
 
   let tooltipOpen = $state(false);
 
@@ -47,7 +64,7 @@
     {...rest}
     {...triggerProps}
   >
-    <time datetime={dateTime.toISOString()}> {timestamp.time} </time>
+    <time datetime={dateTime.toISOString()}> {displayTime} </time>
   </p>
 {/snippet}
 

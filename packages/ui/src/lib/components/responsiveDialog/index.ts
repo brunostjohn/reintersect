@@ -1,8 +1,11 @@
 export type {
   ResponsiveSurface,
+  ResponsiveVariant,
   SurfaceContext,
   SurfaceSnippets,
 } from "./surface";
+export { default as Action } from "./Action.svelte";
+export { default as Cancel } from "./Cancel.svelte";
 export { default as Close } from "./Close.svelte";
 export { default as Content } from "./Content.svelte";
 export { default as Description } from "./Description.svelte";

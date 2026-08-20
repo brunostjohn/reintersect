@@ -2,6 +2,7 @@
   import type { WithElementRef, WithoutChildren } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
   import { getContext } from "svelte";
+  import { syncShimmerPhase } from "#lib/attachments.js";
   import { useSkeleton } from "#lib/hooks/useSkeleton.svelte.js";
   import { cn } from "#lib/utils.js";
 
@@ -21,10 +22,11 @@
 <div
   bind:this={ref}
   class={cn(
-    "rounded-md bg-muted animate-pulse",
+    "rounded-md bg-muted shimmer-block",
     skeleton.showSkeleton ? "opacity-100" : "pointer-events-none opacity-0",
     className,
   )}
   aria-hidden={!skeleton.showSkeleton}
   {...restProps}
+  {@attach syncShimmerPhase}
 ></div>

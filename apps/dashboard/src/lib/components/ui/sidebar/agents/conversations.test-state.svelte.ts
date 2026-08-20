@@ -1,0 +1,51 @@
+export interface ConversationFixture {
+  id: string;
+  title: string | null;
+  ongoingStreamId?: string | null;
+  hasError?: boolean;
+  lastRespondedAt?: number | null;
+  readStates?: { lastReadAt: number } | null;
+}
+
+export const conversationsQuery = $state<{
+  current: ConversationFixture[];
+  loading: boolean;
+  notFound: boolean;
+  incompleteWithData: boolean;
+  error: unknown;
+  refetch: () => void;
+}>({
+  current: [],
+  loading: false,
+  notFound: false,
+  incompleteWithData: false,
+  error: undefined,
+  refetch: () => {},
+});
+
+export const offListConversationQuery = $state<{
+  current: ConversationFixture | undefined;
+  enabledFor: string | undefined;
+}>({
+  current: undefined,
+  enabledFor: undefined,
+});
+
+export const makeConversations = (count: number): ConversationFixture[] =>
+  Array.from({ length: count }, (_, index) => ({
+    id: `conversation-${index}`,
+    title: `Conversation ${index}`,
+    ongoingStreamId: null,
+  }));
+
+export const resetConversationsQuery = (overrides: Partial<typeof conversationsQuery> = {}) => {
+  conversationsQuery.current = overrides.current ?? [];
+  conversationsQuery.loading = overrides.loading ?? false;
+  conversationsQuery.notFound = overrides.notFound ?? false;
+  conversationsQuery.incompleteWithData = overrides.incompleteWithData ?? false;
+  conversationsQuery.error = overrides.error;
+  conversationsQuery.refetch = overrides.refetch ?? (() => {});
+
+  offListConversationQuery.current = undefined;
+  offListConversationQuery.enabledFor = undefined;
+};

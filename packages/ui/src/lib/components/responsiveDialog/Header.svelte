@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { SurfaceSnippets } from "./surface";
-  import { Dialog, Drawer } from "#lib/components/ui/index.js";
+  import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
+  import * as Dialog from "#lib/components/ui/dialog/index.js";
+  import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { cn } from "#lib/utils.js";
   import { resolveSnippet, useSurface } from "./surface";
 
@@ -21,6 +23,8 @@
   <Drawer.Header class={cn("text-left", className, drawerClass)}>
     {@render body?.()}
   </Drawer.Header>
+{:else if surface.variant === "alert"}
+  <AlertDialog.Header class={cn(className, dialogClass)}> {@render body?.()} </AlertDialog.Header>
 {:else}
   <Dialog.Header class={cn(className, dialogClass)}> {@render body?.()} </Dialog.Header>
 {/if}

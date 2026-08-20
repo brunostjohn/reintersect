@@ -110,4 +110,27 @@ describe("SendKeyPreferencesStore", () => {
     expect(sendKeys.messagesSendOnEnter).toBe(false);
     expect(sendKeys.repliesSendOnEnter).toBe(true);
   });
+
+  it("maps each send surface to its own preference", () => {
+    const sendKeys = new SendKeyPreferencesStore(USER_ID);
+
+    sendKeys.set("messages", "enter");
+    sendKeys.set("replies", "mod-enter");
+
+    expect(sendKeys.sendsOnEnter("messages")).toBe(true);
+    expect(sendKeys.sendsOnEnter("comments")).toBe(false);
+  });
+
+  it("always sends the agent composer on Enter, whatever is stored", () => {
+    const sendKeys = new SendKeyPreferencesStore(USER_ID);
+
+    sendKeys.set("messages", "mod-enter");
+    sendKeys.set("replies", "mod-enter");
+
+    expect(sendKeys.sendsOnEnter("agentPrompt")).toBe(true);
+
+    setPhoneViewport(true);
+
+    expect(sendKeys.sendsOnEnter("agentPrompt")).toBe(true);
+  });
 });

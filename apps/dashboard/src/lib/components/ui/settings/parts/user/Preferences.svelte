@@ -1,20 +1,27 @@
 <script lang="ts">
-  import type { SendKey } from "$lib/preferences";
+  import type { AgentNoun, SendKey } from "$lib/preferences";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Moon from "@lucide/svelte/icons/moon";
   import Sun from "@lucide/svelte/icons/sun";
   import { IsPhone } from "@reintersect/ui";
   import { userPrefersMode } from "mode-watcher";
   import PreferenceRow from "$lib/components/ui/settings/parts/user/PreferenceRow.svelte";
-  import { cmdOrCtrl } from "$lib/hooks";
-  import { useSendKeyPreferences } from "$lib/preferences";
+  import { cmdOrCtrl, useAgentsFeature } from "$lib/hooks";
+  import { useAgentNoun, useSendKeyPreferences } from "$lib/preferences";
 
   const sendKeys = useSendKeyPreferences();
+  const agentNoun = useAgentNoun();
+  const agentsFeature = useAgentsFeature();
   const isPhone = new IsPhone();
 
   const SEND_KEY_OPTIONS: readonly { value: SendKey; label: string }[] = [
     { value: "enter", label: "Enter" },
     { value: "mod-enter", label: `${cmdOrCtrl} Enter` },
+  ];
+
+  const AGENT_NOUN_OPTIONS: readonly { value: AgentNoun; label: string }[] = [
+    { value: "agent", label: "Agents" },
+    { value: "clanker", label: "Clankers" },
   ];
 
   const THEME_OPTIONS = [
@@ -67,6 +74,16 @@
           userPrefersMode.current = mode;
         }}
       />
+      {#if agentsFeature.enabled}
+        <div class="border-t border-border/70"></div>
+        <PreferenceRow
+          label="Assistant terminology"
+          description="What we call the things that answer you"
+          options={AGENT_NOUN_OPTIONS}
+          value={agentNoun.current}
+          onChange={(noun) => agentNoun.set(noun)}
+        />
+      {/if}
     </div>
   </section>
 </div>

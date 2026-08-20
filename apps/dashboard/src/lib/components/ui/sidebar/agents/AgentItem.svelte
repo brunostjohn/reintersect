@@ -1,0 +1,188 @@
+<script lang="ts">
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
+  import type { Attachment } from "svelte/attachments";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
+  import { mutators } from "@reintersect/zero";
+  import { useZero } from "@reintersect/zero-svelte";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import AgentAvatar from "$lib/components/agents/AgentAvatar.svelte";
+  import ConversationMenuItems from "$lib/components/agents/ConversationMenuItems.svelte";
+  import ConversationStatusIcon from "$lib/components/agents/ConversationStatusIcon.svelte";
+  import DeleteConversationDialog from "$lib/components/agents/DeleteConversationDialog.svelte";
+  import { isConversationGenerating } from "$lib/components/agents/generationStatus.svelte";
+  import { useConversationReadState } from "$lib/components/agents/useConversationReadState.svelte";
+  import { getActiveConversationId } from "$lib/components/ui/sidebar/agents/activeConversation";
+  import { testIdProps } from "$lib/utils";
+
+  interface Props {
+    agent: QueryResultType<typeof queries.ai.conversations>[number];
+  }
+
+  const { agent }: Props = $props();
+
+  const sidebar = Sidebar.useSidebar();
+  const z = useZero();
+
+  let isEditing = $state(false);
+  let pendingRename = $state(false);
+  let draft = $state("");
+  let deleteDialogMounted = $state(false);
+  let deleteDialogOpen = $state(false);
+
+  const readState = useConversationReadState(() => agent);
+
+  const isActiveConversation = $derived(getActiveConversationId() === agent.id);
+  const canRename = $derived(!!agent.title && agent.title !== "New Chat");
+  const isGenerating = $derived(isConversationGenerating(agent));
+
+  const closeMobileSidebar = () => {
+    if (sidebar.isMobile) sidebar.setOpenMobile(false);
+  };
+
+  const requestRename = () => {
+    pendingRename = true;
+  };
+
+  const requestDelete = () => {
+    deleteDialogMounted = true;
+    deleteDialogOpen = true;
+  };
+
+  const handleDeleted = () => {
+    if (isActiveConversation) void goto(resolve("/agents"));
+  };
+
+  const handleMenuCloseAutoFocus = (event: Event) => {
+    event.preventDefault();
+    if (!pendingRename) return;
+
+    pendingRename = false;
+    draft = agent.title ?? "";
+    isEditing = true;
+  };
+
+  const selectOnMount: Attachment<HTMLInputElement> = (node) => {
+    node.focus();
+    node.select();
+  };
+
+  const commitRename = () => {
+    if (!isEditing) return;
+    isEditing = false;
+
+    const title = draft.trim();
+    if (!title || title === agent.title) return;
+
+    z.mutate(mutators.ai.conversationTitle({ id: agent.id, title }));
+  };
+
+  const cancelRename = () => {
+    isEditing = false;
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitRename();
+    }
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      cancelRename();
+    }
+  };
+</script>
+
+{#snippet agentAvatar()}
+  <AgentAvatar
+    conversationId={agent.id}
+    {isGenerating}
+    class="size-6 shrink-0 relative -left-1.5"
+  />
+{/snippet}
+
+<DropdownContextMenu.Root>
+  <DropdownContextMenu.Area shouldOpen={() => !isEditing}>
+    <Sidebar.MenuItem class="group/agent">
+      {#if isEditing}
+        <Sidebar.MenuButton
+          isActive={isActiveConversation}
+          class="desktop:data-[active=true]:bg-muted-foreground/25"
+        >
+          {#snippet child({ props })}
+            <div {...props}>
+              {@render agentAvatar()}
+              <input
+                type="text"
+                aria-label="Conversation title"
+                class="min-w-0 flex-1 bg-transparent focus:outline-none relative -left-2"
+                onblur={commitRename}
+                onkeydown={handleKeyDown}
+                bind:value={draft}
+                {@attach selectOnMount}
+              >
+            </div>
+          {/snippet}
+        </Sidebar.MenuButton>
+      {:else}
+        <Sidebar.MenuButton
+          isActive={isActiveConversation}
+          {...testIdProps("agentButton")}
+          class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
+        >
+          {#snippet child({ props })}
+            <a
+              href={resolve(`/agents/${agent.id}`)}
+              {...props}
+              data-sveltekit-preload-code="viewport"
+              onclick={closeMobileSidebar}
+            >
+              {@render agentAvatar()}
+              <p class="truncate relative -left-2" class:font-medium={readState.hasUnread}>
+                {agent.title ?? "New Chat"}
+              </p>
+            </a>
+          {/snippet}
+        </Sidebar.MenuButton>
+        {#if readState.hasUnread || isGenerating || agent.hasError}
+          <Sidebar.MenuBadge class="gap-1 transition-opacity group-hover/menu-item:md:opacity-0">
+            <ConversationStatusIcon {isGenerating} hasError={agent.hasError} class="size-3.5" />
+            {#if readState.hasUnread}
+              <span class="bg-primary size-2 rounded-full">
+                <span class="sr-only">Unread response</span>
+              </span>
+            {/if}
+          </Sidebar.MenuBadge>
+        {/if}
+        <div class="max-lg:hidden">
+          <DropdownContextMenu.Button>
+            {#snippet child({ props: dropdownProps })}
+              <Sidebar.MenuAction showOnHover aria-label="Conversation actions" {...dropdownProps}>
+                <Ellipsis />
+              </Sidebar.MenuAction>
+            {/snippet}
+          </DropdownContextMenu.Button>
+        </div>
+      {/if}
+    </Sidebar.MenuItem>
+  </DropdownContextMenu.Area>
+  <DropdownContextMenu.Content onCloseAutoFocus={handleMenuCloseAutoFocus}>
+    <ConversationMenuItems
+      {canRename}
+      {readState}
+      onRename={requestRename}
+      onDelete={requestDelete}
+    />
+  </DropdownContextMenu.Content>
+</DropdownContextMenu.Root>
+
+{#if deleteDialogMounted}
+  <DeleteConversationDialog
+    conversationId={agent.id}
+    bind:open={deleteDialogOpen}
+    onDeleted={handleDeleted}
+  />
+{/if}

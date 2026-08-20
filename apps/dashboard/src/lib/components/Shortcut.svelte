@@ -31,7 +31,7 @@
   const iconClass = $derived(cn("size-3", iconClassName));
   const textClass = $derived(cn("text-xs", textClassName));
 
-  const isMac = navigator.userAgent.includes("Mac");
+  const isMac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
 
   const CommandKey = Command;
   const ControlKey = ChevronUp;

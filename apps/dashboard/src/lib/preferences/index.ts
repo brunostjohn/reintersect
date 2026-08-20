@@ -1,4 +1,6 @@
+export * from "./agentModel.svelte";
+export * from "./agentNoun.svelte";
 export * from "./context";
-export { default as SendKeyPreferencesProvider } from "./SendKeyPreferencesProvider.svelte";
 export * from "./sendKeys.svelte";
 export * from "./types";
+export { default as UserPreferencesProvider } from "./UserPreferencesProvider.svelte";

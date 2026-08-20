@@ -1,0 +1,205 @@
+import { cleanup, render, screen } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { page } from "$app/state";
+import Agents from "$lib/components/ui/sidebar/agents/Agents.svelte";
+import {
+  conversationsQuery,
+  makeConversations,
+  offListConversationQuery,
+  resetConversationsQuery,
+} from "$lib/components/ui/sidebar/agents/conversations.test-state.svelte";
+
+const { CONVERSATIONS_PAGE_QUERY, conversationQuery } = vi.hoisted(() => ({
+  CONVERSATIONS_PAGE_QUERY: { query: "conversationsPage" },
+  conversationQuery: vi.fn(({ id }: { id: string }) => ({ query: "conversation", id })),
+}));
+
+vi.mock("@reintersect/zero", () => ({
+  getInitialAgentConversationsPageQuery: () => CONVERSATIONS_PAGE_QUERY,
+  queries: { ai: { conversations: vi.fn(), conversation: conversationQuery } },
+}));
+
+vi.mock("@reintersect/zero-svelte", () => ({
+  useZero: () => ({ mutate: vi.fn() }),
+  usePrefetch: vi.fn(),
+}));
+
+vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+
+vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+
+vi.mock("$app/state", () => ({
+  page: { url: new URL("http://localhost/agents"), state: {} },
+}));
+
+vi.mock("$lib/components/zero", async () => {
+  const testState = await import(
+    "$lib/components/ui/sidebar/agents/conversations.test-state.svelte"
+  );
+
+  return {
+    useZeroQuery: (getQuery: () => unknown) => {
+      const requested = getQuery();
+      if (requested === CONVERSATIONS_PAGE_QUERY) return testState.conversationsQuery;
+
+      return {
+        get current() {
+          return requested === undefined ? undefined : testState.offListConversationQuery.current;
+        },
+      };
+    },
+  };
+});
+
+const visitConversation = (pathname: string, shallowRoutedId?: string) => {
+  page.url.href = `http://localhost${pathname}`;
+  Object.assign(page.state, { activeAgentConversationId: shallowRoutedId });
+};
+
+const seeMoreLink = () => screen.getByText("See more").closest("a");
+
+beforeEach(() => {
+  cleanup();
+  resetConversationsQuery();
+  conversationQuery.mockClear();
+  visitConversation("/agents");
+});
+
+describe("Agents sidebar", () => {
+  it("hides See more when the page exactly fills the sidebar", () => {
+    resetConversationsQuery({ current: makeConversations(10) });
+
+    render(Agents);
+
+    expect(screen.getAllByTestId("agentButton")).toHaveLength(10);
+    expect(screen.queryByText("See more")).toBeNull();
+  });
+
+  it("hides See more for a single conversation", () => {
+    resetConversationsQuery({ current: makeConversations(1) });
+
+    render(Agents);
+
+    expect(screen.getAllByTestId("agentButton")).toHaveLength(1);
+    expect(screen.queryByText("See more")).toBeNull();
+  });
+
+  it("shows See more once the page overflows the sidebar, without rendering the overflow", () => {
+    resetConversationsQuery({ current: makeConversations(11) });
+
+    render(Agents);
+
+    expect(screen.getAllByTestId("agentButton")).toHaveLength(10);
+    expect(screen.getByText("See more")).toBeTruthy();
+    expect(screen.queryByText("Conversation 10")).toBeNull();
+  });
+
+  it("pins the conversation being viewed when it falls outside the sidebar page", () => {
+    resetConversationsQuery({ current: makeConversations(20) });
+    offListConversationQuery.current = {
+      id: "conversation-15",
+      title: "Conversation 15",
+      ongoingStreamId: null,
+    };
+    visitConversation("/agents/conversation-15");
+
+    render(Agents);
+
+    const rows = screen.getAllByTestId("agentButton");
+
+    expect(rows).toHaveLength(11);
+    expect(rows[0]?.textContent).toContain("Conversation 15");
+    expect(rows[0]?.dataset.active).toBe("true");
+    expect(screen.getByText("See more")).toBeTruthy();
+  });
+
+  it("pins a shallow-routed conversation that falls outside the sidebar page", () => {
+    resetConversationsQuery({ current: makeConversations(20) });
+    offListConversationQuery.current = {
+      id: "conversation-15",
+      title: "Conversation 15",
+      ongoingStreamId: null,
+    };
+    visitConversation("/agents", "conversation-15");
+
+    render(Agents);
+
+    const rows = screen.getAllByTestId("agentButton");
+
+    expect(rows).toHaveLength(11);
+    expect(rows[0]?.textContent).toContain("Conversation 15");
+    expect(rows[0]?.dataset.active).toBe("true");
+  });
+
+  it("collapses the pinned row into the list once the conversation becomes recent", async () => {
+    resetConversationsQuery({ current: makeConversations(20) });
+    offListConversationQuery.current = {
+      id: "conversation-15",
+      title: "Conversation 15",
+      ongoingStreamId: null,
+    };
+    visitConversation("/agents/conversation-15");
+
+    render(Agents);
+
+    expect(screen.getAllByTestId("agentButton")).toHaveLength(11);
+
+    conversationsQuery.current = [
+      { id: "conversation-15", title: "Conversation 15", ongoingStreamId: null },
+      ...makeConversations(20).filter(({ id }) => id !== "conversation-15"),
+    ];
+    await tick();
+
+    const rows = screen.getAllByTestId("agentButton");
+
+    expect(rows).toHaveLength(10);
+    expect(rows[0]?.textContent).toContain("Conversation 15");
+    expect(rows[0]?.dataset.active).toBe("true");
+  });
+
+  it("does not pin a conversation the sidebar page already lists", () => {
+    resetConversationsQuery({ current: makeConversations(20) });
+    offListConversationQuery.current = {
+      id: "conversation-3",
+      title: "Conversation 3",
+      ongoingStreamId: null,
+    };
+    visitConversation("/agents/conversation-3");
+
+    render(Agents);
+
+    const rows = screen.getAllByTestId("agentButton");
+
+    expect(rows).toHaveLength(10);
+    expect(rows[3]?.dataset.active).toBe("true");
+    expect(conversationQuery).not.toHaveBeenCalled();
+  });
+
+  it("marks See more active only on the full conversation list", () => {
+    resetConversationsQuery({ current: makeConversations(20) });
+    visitConversation("/agents/all");
+
+    render(Agents);
+
+    expect(seeMoreLink()?.dataset.active).toBe("true");
+    expect(screen.getAllByTestId("agentButton")).toHaveLength(10);
+
+    cleanup();
+    visitConversation("/agents/conversation-3");
+
+    render(Agents);
+
+    expect(seeMoreLink()?.dataset.active).toBe("false");
+  });
+
+  it("offers a new conversation even when there are none to list", () => {
+    resetConversationsQuery({ notFound: true });
+
+    render(Agents);
+
+    expect(screen.getByText("New Agent")).toBeTruthy();
+    expect(screen.queryByText("Start a conversation and it will show up here.")).toBeNull();
+    expect(screen.queryByText("See more")).toBeNull();
+  });
+});

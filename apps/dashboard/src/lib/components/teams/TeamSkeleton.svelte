@@ -3,9 +3,9 @@
 </script>
 
 <div class="relative mx-auto w-full max-w-screen-xl p-4 pb-4 sm:p-6 lg:p-8 lg:pb-4 desktop:pt-4">
-  <div
-    class="relative aspect-[3_/_1] h-fit w-full animate-pulse overflow-hidden rounded-lg bg-muted after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-45% after:to-background after:content-[''] sm:aspect-[44_/_9]"
-  ></div>
+  <Skeleton
+    class="relative aspect-[3_/_1] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-45% after:to-background after:content-[''] sm:aspect-[44_/_9]"
+  />
 
   <div
     class="relative z-10 -mt-[1.6667%] flex min-h-11 items-end gap-3 pl-2 pt-0.5 sm:-mt-[1.0227%] sm:min-h-8 sm:pl-3"

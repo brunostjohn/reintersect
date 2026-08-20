@@ -11,7 +11,7 @@
 
 <script lang="ts">
   import { Facehash } from "@reintersect/facehash";
-  import { Avatar, cn } from "@reintersect/ui";
+  import { Avatar, cn, syncShimmerPhase } from "@reintersect/ui";
   import { flip } from "svelte/animate";
   import { cubicInOut, cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
@@ -123,16 +123,16 @@
             "typing-item",
             item.kind === "avatar" && "relative inline-flex",
             item.kind === "avatar" && item.index > 0 && "-ml-1.5",
-            item.kind === "text" && "typing-shimmer ml-2",
+            item.kind === "text" && "shimmer ml-2",
           )}
           style:z-index={item.kind === "avatar" ? avatarsToShow.length - item.index : undefined}
-          data-text={item.kind === "text" ? typingText : undefined}
           aria-hidden={item.kind === "avatar" ? "true" : undefined}
           aria-live={item.kind === "text" ? "polite" : undefined}
           aria-atomic={item.kind === "text" ? "true" : undefined}
           in:scale={itemEnter(item.kind)}
           out:scale={itemExit(item.kind)}
           animate:flip={layoutMove()}
+          {@attach item.kind === "text" ? syncShimmerPhase : undefined}
         >
           {#if item.kind === "avatar"}
             <Avatar.Root class="size-6 overflow-hidden bg-transparent">
@@ -166,49 +166,5 @@
 
   .typing-item {
     will-change: transform, opacity;
-  }
-
-  .typing-shimmer {
-    position: relative;
-    display: inline-block;
-    color: hsl(var(--muted-foreground));
-  }
-
-  .typing-shimmer::before {
-    position: absolute;
-    inset: 0;
-    color: transparent;
-    pointer-events: none;
-    content: attr(data-text);
-    background-image: linear-gradient(
-      90deg,
-      transparent 0%,
-      transparent 40%,
-      hsl(var(--foreground)) 50%,
-      transparent 60%,
-      transparent 100%
-    );
-    background-repeat: no-repeat;
-    background-size: 400% 100%;
-    background-clip: text;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: typing-shimmer 2000ms linear infinite;
-  }
-
-  @keyframes typing-shimmer {
-    0% {
-      background-position: 100% 0;
-    }
-
-    100% {
-      background-position: 0% 0;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .typing-shimmer::before {
-      animation: none;
-    }
   }
 </style>

@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { SVGAttributes } from "svelte/elements";
-  import { cn } from "@reintersect/ui";
 
   interface Props extends SVGAttributes<SVGSVGElement> {
     class?: string;

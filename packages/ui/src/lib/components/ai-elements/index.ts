@@ -19,7 +19,7 @@ import * as PromptInput from "#lib/components/ai-elements/prompt-input/index.js"
 import * as Queue from "#lib/components/ai-elements/queue/index.js";
 import * as Reasoning from "#lib/components/ai-elements/reasoning/index.js";
 import * as Response from "#lib/components/ai-elements/response/index.js";
-import * as Shimmer from "#lib/components/ai-elements/shimmer/index.js";
+import { Shimmer } from "#lib/components/ai-elements/shimmer/index.js";
 import * as Sources from "#lib/components/ai-elements/sources/index.js";
 import * as Suggestion from "#lib/components/ai-elements/suggestion/index.js";
 import * as Task from "#lib/components/ai-elements/task/index.js";

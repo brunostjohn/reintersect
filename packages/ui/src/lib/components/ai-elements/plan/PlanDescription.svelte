@@ -11,13 +11,9 @@
 </script>
 
 <CardDescription class={cn("text-balance", className)} data-slot="plan-description" {...restProps}>
-  {#if isStreaming}
-    <Shimmer content_length={80}>
-      {#snippet children()}
-        {@render children()}
-      {/snippet}
-    </Shimmer>
-  {:else}
-    {@render children()}
-  {/if}
+  <Shimmer active={isStreaming}>
+    {#snippet children()}
+      {@render children()}
+    {/snippet}
+  </Shimmer>
 </CardDescription>

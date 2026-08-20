@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { SurfaceSnippets } from "./surface";
-  import { Dialog, Drawer } from "#lib/components/ui/index.js";
+  import * as Dialog from "#lib/components/ui/dialog/index.js";
+  import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { resolveSnippet, useSurface } from "./surface";
 
   interface Props extends SurfaceSnippets {

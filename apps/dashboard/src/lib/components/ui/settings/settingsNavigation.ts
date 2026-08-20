@@ -37,6 +37,7 @@ interface GetSettingsNavigationOptions {
   managedCircles?: ManagedCircleNavigationItem[];
   pendingInvitesCount: number;
   hasAgentsFeatureFlag?: boolean;
+  agentsLabel: string;
 }
 
 export interface ManagedCircleNavigationItem {
@@ -60,6 +61,7 @@ export const getSettingsNavigation = ({
   managedCircles = [],
   pendingInvitesCount,
   hasAgentsFeatureFlag = false,
+  agentsLabel,
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
   {
     id: "personal",
@@ -95,10 +97,9 @@ export const getSettingsNavigation = ({
         ? [
             {
               id: "agents",
-              name: "Agents",
+              name: agentsLabel,
               icon: Bot,
               href: "/settings/agents",
-              mustExactMatch: true,
             },
           ]
         : []),

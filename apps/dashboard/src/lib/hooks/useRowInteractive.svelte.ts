@@ -13,7 +13,10 @@ class RowInteractiveStore {
     $effect(() => {
       const target = getTarget();
       if (!target) return;
-      if (!this.#rowVisibility) return;
+      if (!this.#rowVisibility) {
+        this.#ready = true;
+        return;
+      }
 
       let cancelUpgrade: (() => void) | undefined;
 

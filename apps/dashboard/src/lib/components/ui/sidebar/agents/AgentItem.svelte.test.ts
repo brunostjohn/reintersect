@@ -1,0 +1,261 @@
+import type { ConversationFixture } from "$lib/components/ui/sidebar/agents/conversations.test-state.svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { goto } from "$app/navigation";
+import { page } from "$app/state";
+import AgentItem from "$lib/components/ui/sidebar/agents/AgentItem.svelte";
+
+const mutate = vi.fn(() => ({
+  client: Promise.resolve({ type: "success" as const }),
+  server: Promise.resolve({ type: "success" as const }),
+}));
+
+vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+
+vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+
+vi.mock("$app/state", () => ({
+  page: { url: new URL("http://localhost/agents"), state: {} },
+}));
+
+vi.mock("@reintersect/zero-svelte", () => ({ useZero: () => ({ mutate }) }));
+
+vi.mock("@reintersect/zero", () => ({
+  mutators: {
+    ai: {
+      conversationTitle: (args: { id: string; title: string }) => ({
+        mutator: "ai.conversationTitle",
+        args,
+      }),
+      markConversationRead: (args: {
+        conversationId: string;
+        readStateId: string;
+        lastReadAt: number;
+      }) => ({
+        mutator: "ai.markConversationRead",
+        args,
+      }),
+      markConversationUnread: (args: { conversationId: string }) => ({
+        mutator: "ai.markConversationUnread",
+        args,
+      }),
+      deleteConversation: (args: { id: string }) => ({
+        mutator: "ai.deleteConversation",
+        args,
+      }),
+    },
+  },
+}));
+
+const AGENT: ConversationFixture = {
+  id: "conversation-1",
+  title: "Ship the thing",
+  ongoingStreamId: null,
+  hasError: false,
+};
+
+const renderItem = (agent: ConversationFixture) => render(AgentItem, { props: { agent } as never });
+
+const openMenu = async () => {
+  await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+
+  return screen.findByRole("menuitem", { name: "Rename" });
+};
+
+const startRenaming = async () => {
+  await fireEvent.click(await openMenu());
+
+  return screen.findByLabelText<HTMLInputElement>("Conversation title");
+};
+
+beforeEach(() => {
+  cleanup();
+  mutate.mockClear();
+  vi.mocked(goto).mockClear();
+  page.url.href = "http://localhost/agents";
+});
+
+describe("AgentItem", () => {
+  it("shows no warning on a conversation that ended cleanly", () => {
+    renderItem(AGENT);
+
+    expect(screen.queryByLabelText("Last response failed")).toBeNull();
+  });
+
+  it("warns on a conversation whose last response failed", () => {
+    renderItem({ ...AGENT, hasError: true });
+
+    expect(screen.getByLabelText("Last response failed")).toBeTruthy();
+  });
+
+  it("prefers the streaming spinner over the warning while a new turn is running", () => {
+    renderItem({ ...AGENT, hasError: true, ongoingStreamId: "stream-1" });
+
+    expect(screen.queryByLabelText("Last response failed")).toBeNull();
+  });
+
+  it("falls back to New Chat when the conversation has no title yet", () => {
+    renderItem({ ...AGENT, title: null });
+
+    expect(screen.getByText("New Chat")).toBeTruthy();
+  });
+
+  it("saves the trimmed title on enter", async () => {
+    renderItem(AGENT);
+    const input = await startRenaming();
+
+    await fireEvent.input(input, { target: { value: "  Renamed thing  " } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(mutate).toHaveBeenCalledOnce();
+    expect(mutate).toHaveBeenCalledWith({
+      mutator: "ai.conversationTitle",
+      args: { id: "conversation-1", title: "Renamed thing" },
+    });
+    expect(screen.queryByLabelText("Conversation title")).toBeNull();
+  });
+
+  it("saves the title when the input loses focus", async () => {
+    renderItem(AGENT);
+    const input = await startRenaming();
+
+    await fireEvent.input(input, { target: { value: "Renamed by blur" } });
+    await fireEvent.blur(input);
+
+    expect(mutate).toHaveBeenCalledOnce();
+    expect(mutate).toHaveBeenCalledWith({
+      mutator: "ai.conversationTitle",
+      args: { id: "conversation-1", title: "Renamed by blur" },
+    });
+  });
+
+  it("discards the edit on escape, including the blur that follows it", async () => {
+    renderItem(AGENT);
+    const input = await startRenaming();
+
+    await fireEvent.input(input, { target: { value: "Never saved" } });
+    await fireEvent.keyDown(input, { key: "Escape" });
+    await fireEvent.blur(input);
+
+    expect(mutate).not.toHaveBeenCalled();
+    expect(screen.getByText("Ship the thing")).toBeTruthy();
+  });
+
+  it("saves nothing when the title is cleared or unchanged", async () => {
+    renderItem(AGENT);
+    const blanked = await startRenaming();
+
+    await fireEvent.input(blanked, { target: { value: "   " } });
+    await fireEvent.keyDown(blanked, { key: "Enter" });
+
+    const unchanged = await startRenaming();
+
+    await fireEvent.keyDown(unchanged, { key: "Enter" });
+
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("blocks renaming a conversation the agent has not titled yet", async () => {
+    renderItem({ ...AGENT, title: "New Chat" });
+
+    const item = await openMenu();
+
+    expect(item.hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it("marks a response the member has never opened as unread", () => {
+    renderItem({ ...AGENT, lastRespondedAt: 2000, readStates: null });
+
+    expect(screen.getByText("Unread response")).toBeTruthy();
+  });
+
+  it("clears the dot once the member has read past the last response", () => {
+    renderItem({ ...AGENT, lastRespondedAt: 2000, readStates: { lastReadAt: 3000 } });
+
+    expect(screen.queryByText("Unread response")).toBeNull();
+  });
+
+  it("holds the dot back until the running generation finishes", () => {
+    renderItem({
+      ...AGENT,
+      lastRespondedAt: 2000,
+      readStates: { lastReadAt: 1000 },
+      ongoingStreamId: "stream-1",
+    });
+
+    expect(screen.queryByText("Unread response")).toBeNull();
+  });
+
+  it("marks the conversation read from the menu", async () => {
+    renderItem({ ...AGENT, lastRespondedAt: 2000, readStates: { lastReadAt: 1000 } });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Mark as read" }));
+
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ mutator: "ai.markConversationRead" }),
+    );
+  });
+
+  it("marks the conversation unread from the menu once it has been read", async () => {
+    renderItem({ ...AGENT, lastRespondedAt: 2000, readStates: { lastReadAt: 3000 } });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Mark as unread" }));
+
+    expect(mutate).toHaveBeenCalledWith({
+      mutator: "ai.markConversationUnread",
+      args: { conversationId: "conversation-1" },
+    });
+  });
+
+  it("holds the read toggle back until the running generation finishes", async () => {
+    renderItem({
+      ...AGENT,
+      lastRespondedAt: 2000,
+      readStates: { lastReadAt: 1000 },
+      ongoingStreamId: "stream-1",
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    const item = await screen.findByRole("menuitem", { name: "Mark as read" });
+
+    expect(item.hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it("disables the read toggle when the agent has never responded", async () => {
+    renderItem(AGENT);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    const item = await screen.findByRole("menuitem", { name: "Mark as unread" });
+
+    expect(item.hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it("deletes the conversation after confirming the dialog", async () => {
+    renderItem(AGENT);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+
+    expect(mutate).toHaveBeenCalledWith({
+      mutator: "ai.deleteConversation",
+      args: { id: "conversation-1" },
+    });
+    expect(goto).not.toHaveBeenCalled();
+  });
+
+  it("returns to the composer when deleting the open conversation", async () => {
+    page.url.href = "http://localhost/agents/conversation-1";
+    renderItem(AGENT);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(goto).toHaveBeenCalledWith("/agents");
+    });
+  });
+});
