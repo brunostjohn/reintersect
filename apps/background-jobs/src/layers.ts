@@ -48,6 +48,7 @@ import { type ConfigError, Layer, type Scope } from "effect";
 import { OpenRouterLive } from "#ai";
 import { env } from "#env";
 import { effectOpenTelemetry, SentryLayer } from "#instrument";
+import { ReintersectSearch } from "#services/reintersectSearch/index";
 
 const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN, () => {
   const spanContext = OtelApi.trace.getActiveSpan()?.spanContext();
@@ -55,7 +56,11 @@ const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN, () => {
   return spanContext ? { span_id: spanContext.spanId, trace_id: spanContext.traceId } : {};
 });
 const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
+const MeilisearchLayer = MeilisearchService.Default;
 const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
+const ReintersectSearchLayer = ReintersectSearch.DefaultWithoutDependencies.pipe(
+  Layer.provide(Layer.mergeAll(MeilisearchLayer, PrismaLayer)),
+);
 const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
   Layer.provide(Layer.mergeAll(AttioService.Default, LoopsLayer, PrismaLayer, S3Service.Default)),
 );
@@ -63,6 +68,7 @@ const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
 export const MainLive: Layer.Layer<
   | Resource.Resource
   | PrismaService
+  | ReintersectSearch
   | MeilisearchService
   | PosthogService
   | S3Service
@@ -100,7 +106,8 @@ export const MainLive: Layer.Layer<
     : Layer.empty,
   getLoggerLayer(log),
   PrismaLayer,
-  MeilisearchService.Default,
+  MeilisearchLayer,
+  ReintersectSearchLayer,
   PosthogService.Default,
   S3Service.Default,
   Stripe.Default,

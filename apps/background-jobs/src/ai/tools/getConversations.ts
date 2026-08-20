@@ -4,17 +4,29 @@ import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Effect, Schema } from "effect";
+import { Effect, Option, pipe, Schema } from "effect";
 import { EntityId, formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
+import { activeCircleWhere } from "#services/reintersectSearch/access";
 
 const PAGE_SIZE = 20;
 
+export class InvalidGetConversationsCursorError extends Schema.TaggedError<InvalidGetConversationsCursorError>()(
+  "InvalidGetConversationsCursorError",
+  {
+    cursor: Schema.String,
+    message: Schema.String,
+  },
+) {}
+
 export const GetConversations = Tool.make("GetConversations", {
   parameters: {
-    circleId: EntityId.pipe(
+    circleIds: Schema.Array(EntityId).pipe(
+      Schema.maxItems(50),
       Schema.annotations({
-        description: "ID of the circle to list conversations from, as returned by GetCircles.",
+        description:
+          "Optional circle IDs to browse. Omit to list recent conversations from every accessible circle in the current workspace.",
       }),
+      Schema.optional,
     ),
     cursor: Schema.String.pipe(
       Schema.annotations({
@@ -32,7 +44,7 @@ export const GetConversations = Tool.make("GetConversations", {
     ),
   },
   description:
-    "List conversations (message-board posts) in one circle, newest first. Each result is a summary: id, plain-text title, an AI-generated summary when available, authorName, and creation date. Paginated: returns up to limit results plus hasMore and nextCursor. Does not include a conversation's body or replies — pass a returned id to GetConversationContents or GetConversationReplies for those.",
+    "Browse recent conversations newest first across the current workspace or selected circles. Use SearchReintersect instead when the user describes a topic, phrase, or name.",
   dependencies: [CurrentUser, PrismaService],
   success: Schema.Struct({
     conversations: Schema.Array(
@@ -41,6 +53,12 @@ export const GetConversations = Tool.make("GetConversations", {
         title: Schema.String,
         summary: Schema.NullOr(Schema.String),
         authorName: Schema.NullOr(Schema.String),
+        circle: Schema.Struct({
+          emoji: Schema.String,
+          id: Schema.String,
+          name: Schema.String,
+          slug: Schema.String,
+        }),
         createdAt: Schema.Date,
       }),
     ),
@@ -51,32 +69,52 @@ export const GetConversations = Tool.make("GetConversations", {
 });
 
 export const GetConversationsLive = Effect.fn("ai.GetConversationsLive")(function* ({
-  circleId,
+  circleIds,
   cursor,
   limit,
 }: Tool.Parameters<typeof GetConversations>): EffectToolFn<typeof GetConversations> {
-  const { userId, orgId } = yield* CurrentUser;
+  const currentUser = yield* CurrentUser;
   const db = yield* PrismaService;
 
   const pageSize = limit ?? PAGE_SIZE;
+  const selectedCircleIds = circleIds?.length ? Array.from(circleIds) : undefined;
+  const where = {
+    team: {
+      ...activeCircleWhere(currentUser),
+      ...(selectedCircleIds && { id: { in: selectedCircleIds } }),
+    },
+  };
+
+  yield* pipe(
+    cursor,
+    Option.fromNullable,
+    Option.match({
+      onNone: () => Effect.void,
+      onSome: (conversationCursor) =>
+        withSafeToolFailure(
+          db.teamMessageBoardPost.findFirst({
+            where: { id: conversationCursor, ...where },
+            select: { id: true },
+          }),
+        ).pipe(
+          Effect.andThen(Option.fromNullable),
+          Effect.asVoid,
+          Effect.catchTag(
+            "NoSuchElementException",
+            () =>
+              new InvalidGetConversationsCursorError({
+                cursor: conversationCursor,
+                message:
+                  "The conversation cursor is invalid for this selection. Use nextCursor from the previous page with the same circle selection.",
+              }),
+          ),
+        ),
+    }),
+  );
 
   const conversations = yield* db.teamMessageBoardPost
     .findMany({
-      where: {
-        team: {
-          id: circleId,
-          teamMembers: {
-            some: {
-              disabled: false,
-              member: {
-                userId: userId,
-                organizationId: orgId,
-                deactivated: false,
-              },
-            },
-          },
-        },
-      },
+      where,
       select: {
         id: true,
         title: true,
@@ -91,6 +129,14 @@ export const GetConversationsLive = Effect.fn("ai.GetConversationsLive")(functio
             },
           },
         },
+        team: {
+          select: {
+            emoji: true,
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
         createdAt: true,
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -100,13 +146,14 @@ export const GetConversationsLive = Effect.fn("ai.GetConversationsLive")(functio
     })
     .pipe(
       Effect.andThen((rows) =>
-        Effect.forEach(rows, ({ id, title, author, createdAt, aiGeneratedSummary }) =>
+        Effect.forEach(rows, ({ id, title, author, team, createdAt, aiGeneratedSummary }) =>
           convertToPlainText("title", title as JSONContent).pipe(
             Effect.map((titleText) => ({
               id,
               title: titleText,
               summary: aiGeneratedSummary,
               authorName: formatDisplayName(author.user),
+              circle: team,
               createdAt,
             })),
           ),

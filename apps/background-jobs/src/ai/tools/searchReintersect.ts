@@ -1,0 +1,118 @@
+import type { EffectToolFn } from "@reintersect/effect/ai";
+import { Tool } from "@effect/ai";
+import { CurrentUser } from "@reintersect/effect/services";
+import { Effect, Schema } from "effect";
+import { withSafeToolFailure } from "#ai/tools/lib";
+import { ReintersectSearch, ReintersectSearchKind } from "#services/reintersectSearch/index";
+
+const CircleContext = Schema.Struct({
+  emoji: Schema.String,
+  id: Schema.String,
+  name: Schema.String,
+  slug: Schema.String,
+});
+
+const SearchResult = Schema.Union(
+  Schema.Struct({
+    kind: Schema.Literal("circle"),
+    description: Schema.NullOr(Schema.String),
+    emoji: Schema.String,
+    id: Schema.String,
+    name: Schema.String,
+    slug: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("conversation"),
+    authorName: Schema.String,
+    circle: CircleContext,
+    createdAt: Schema.Date,
+    excerpt: Schema.String,
+    id: Schema.String,
+    title: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("decision"),
+    circle: CircleContext,
+    conversationId: Schema.String,
+    decidedAt: Schema.Date,
+    excerpt: Schema.String,
+    id: Schema.String,
+    title: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("person"),
+    id: Schema.String,
+    name: Schema.String,
+    subtitle: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("reply"),
+    authorName: Schema.String,
+    circle: CircleContext,
+    conversationId: Schema.String,
+    conversationTitle: Schema.String,
+    createdAt: Schema.Date,
+    excerpt: Schema.String,
+    id: Schema.String,
+  }),
+);
+
+export const SearchReintersect = Tool.make("SearchReintersect", {
+  parameters: {
+    query: Schema.Trim.pipe(
+      Schema.nonEmptyString(),
+      Schema.maxLength(500),
+      Schema.annotations({
+        description:
+          "What to find in Reintersect. Natural-language topics, names, phrases, and questions are accepted.",
+      }),
+    ),
+    kinds: Schema.Array(ReintersectSearchKind).pipe(
+      Schema.maxItems(5),
+      Schema.annotations({
+        description:
+          "Optional result kinds. Omit to search conversations, replies, decisions, circles, and people together.",
+      }),
+      Schema.optional,
+    ),
+    circleIds: Schema.Array(Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(128))).pipe(
+      Schema.maxItems(50),
+      Schema.annotations({
+        description:
+          "Optional circle IDs to scope circle-bound results. Inaccessible or unknown IDs are ignored. People remain workspace-wide.",
+      }),
+      Schema.optional,
+    ),
+    cursor: Schema.String.pipe(
+      Schema.pattern(/^\d+$/),
+      Schema.annotations({
+        description:
+          "Pagination cursor returned as nextCursor by the previous identical search. Omit for the first page.",
+      }),
+      Schema.optional,
+    ),
+    limit: Schema.Int.pipe(
+      Schema.between(1, 50),
+      Schema.annotations({ description: "Maximum results per page, 1-50. Defaults to 20." }),
+      Schema.optional,
+    ),
+  },
+  description:
+    "Search accessible conversations, replies, decisions, circles, and people in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. Use this first when the user describes a topic or name instead of providing an exact ID.",
+  dependencies: [CurrentUser, ReintersectSearch],
+  success: Schema.Struct({
+    hasMore: Schema.Boolean,
+    nextCursor: Schema.optional(Schema.String),
+    results: Schema.Array(SearchResult),
+  }),
+  failure: Schema.Any,
+});
+
+export const SearchReintersectLive = Effect.fn("ai.SearchReintersectLive")(function* (
+  input: Tool.Parameters<typeof SearchReintersect>,
+): EffectToolFn<typeof SearchReintersect> {
+  const subject = yield* CurrentUser;
+  const search = yield* ReintersectSearch;
+
+  return yield* withSafeToolFailure(search.search({ input, subject }));
+});

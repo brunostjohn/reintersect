@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 
-export const EntityId = Schema.String.pipe(Schema.pattern(/^c[a-z0-9]{20,32}$/));
+export const EntityId = Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(128));
 
 class ToolExecutionFailedError extends Schema.TaggedError<ToolExecutionFailedError>()(
   "ToolExecutionFailedError",

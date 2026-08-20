@@ -2,24 +2,24 @@ import { Toolkit } from "@effect/ai";
 import { Effect } from "effect";
 import { CheckConnections, CheckConnectionsLive } from "./checkConnections";
 import { GetCircles, GetCirclesLive } from "./getCircles";
-import { GetConversationContents, GetConversationContentsLive } from "./getConversationContents";
-import { GetConversationReplies, GetConversationRepliesLive } from "./getConversationReplies";
+import { GetConversation, GetConversationLive } from "./getConversation";
 import { GetConversations, GetConversationsLive } from "./getConversations";
+import { SearchReintersect, SearchReintersectLive } from "./searchReintersect";
 
 export const ReintersectToolkit = Toolkit.make(
   CheckConnections,
+  SearchReintersect,
   GetCircles,
   GetConversations,
-  GetConversationReplies,
-  GetConversationContents,
+  GetConversation,
 );
 
 export const ReintersectToolkitLive = ReintersectToolkit.toLayer(
   Effect.succeed({
     CheckConnections: CheckConnectionsLive,
+    SearchReintersect: SearchReintersectLive,
     GetCircles: GetCirclesLive,
     GetConversations: GetConversationsLive,
-    GetConversationReplies: GetConversationRepliesLive,
-    GetConversationContents: GetConversationContentsLive,
+    GetConversation: GetConversationLive,
   }),
 );

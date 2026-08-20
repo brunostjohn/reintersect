@@ -1,0 +1,298 @@
+import type { EffectToolFn } from "@reintersect/effect/ai";
+import type { JSONContent } from "@tiptap/core";
+import { Tool } from "@effect/ai";
+import { PrismaService } from "@reintersect/database";
+import { CurrentUser } from "@reintersect/effect/services";
+import { convertToPlainText } from "@reintersect/tiptap/server";
+import { Effect, Option, pipe, Schema } from "effect";
+import { EntityId, formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
+import { decisionDocumentText } from "#decisions/decisionText";
+import { activeCircleWhere } from "#services/reintersectSearch/access";
+
+const PAGE_SIZE = 20;
+
+export class ConversationNotFoundError extends Schema.TaggedError<ConversationNotFoundError>()(
+  "ConversationNotFoundError",
+  { conversationId: Schema.String, message: Schema.String },
+) {}
+
+export class InvalidConversationReplyCursorError extends Schema.TaggedError<InvalidConversationReplyCursorError>()(
+  "InvalidConversationReplyCursorError",
+  {
+    conversationId: Schema.String,
+    cursor: Schema.String,
+    message: Schema.String,
+  },
+) {}
+
+const Reply = Schema.Struct({
+  id: Schema.String,
+  parentReplyId: Schema.NullOr(Schema.String),
+  content: Schema.String,
+  authorName: Schema.NullOr(Schema.String),
+  createdAt: Schema.Date,
+});
+
+export const GetConversation = Tool.make("GetConversation", {
+  parameters: {
+    conversationId: EntityId.pipe(
+      Schema.annotations({
+        description: "Exact conversation ID returned by SearchReintersect or GetConversations.",
+      }),
+    ),
+    includeReplies: Schema.Boolean.pipe(
+      Schema.annotations({
+        description:
+          "Whether to include the first page of replies with the conversation. Defaults to true.",
+      }),
+      Schema.optional,
+    ),
+    replyCursor: Schema.String.pipe(
+      Schema.annotations({
+        description:
+          "Reply ID to include as the first reply in the page. Pass a reply id returned by SearchReintersect to open that result, or nextReplyCursor to continue pagination. Omit for the first replies page.",
+      }),
+      Schema.optional,
+    ),
+    replyLimit: Schema.Int.pipe(
+      Schema.between(1, 50),
+      Schema.annotations({ description: "Maximum replies per page, 1-50. Defaults to 20." }),
+      Schema.optional,
+    ),
+  },
+  description:
+    "Read one conversation by exact ID, including its formal Decision when present and its first page of replies by default. To open a reply found by SearchReintersect, pass the result's conversationId and use its reply id as replyCursor. Set includeReplies to false when only the conversation and Decision are needed.",
+  dependencies: [CurrentUser, PrismaService],
+  success: Schema.Struct({
+    id: Schema.String,
+    title: Schema.String,
+    content: Schema.String,
+    authorName: Schema.NullOr(Schema.String),
+    circle: Schema.Struct({
+      emoji: Schema.String,
+      id: Schema.String,
+      name: Schema.String,
+      slug: Schema.String,
+    }),
+    createdAt: Schema.Date,
+    replyCount: Schema.Number,
+    decision: Schema.NullOr(
+      Schema.Struct({
+        id: Schema.String,
+        title: Schema.String,
+        summary: Schema.String,
+        content: Schema.String,
+        decidedAt: Schema.Date,
+        resolvedByName: Schema.NullOr(Schema.String),
+      }),
+    ),
+    hasMoreReplies: Schema.optional(Schema.Boolean),
+    nextReplyCursor: Schema.optional(Schema.String),
+    replies: Schema.optional(Schema.Array(Reply)),
+  }),
+  failure: Schema.Any,
+});
+
+interface ReplyAuthorUser {
+  readonly firstName: string | null;
+  readonly lastName: string | null;
+}
+
+interface ReplyAuthor {
+  readonly user: ReplyAuthorUser;
+}
+
+interface ReplyRow {
+  readonly author: ReplyAuthor;
+  readonly content: unknown;
+  readonly createdAt: Date;
+  readonly id: string;
+  readonly repliesToId: string | null;
+}
+
+const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(function* (reply: ReplyRow) {
+  const content = yield* convertToPlainText("comments", reply.content as JSONContent);
+
+  return {
+    id: reply.id,
+    parentReplyId: reply.repliesToId,
+    content,
+    authorName: formatDisplayName(reply.author.user),
+    createdAt: reply.createdAt,
+  };
+});
+
+export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function* ({
+  conversationId,
+  includeReplies,
+  replyCursor,
+  replyLimit,
+}: Tool.Parameters<typeof GetConversation>): EffectToolFn<typeof GetConversation> {
+  const currentUser = yield* CurrentUser;
+  const db = yield* PrismaService;
+
+  const conversation = yield* withSafeToolFailure(
+    db.teamMessageBoardPost.findUnique({
+      where: {
+        id: conversationId,
+        team: activeCircleWhere(currentUser),
+      },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        createdAt: true,
+        commentCount: true,
+        author: {
+          select: {
+            user: {
+              select: { firstName: true, lastName: true },
+            },
+          },
+        },
+        team: {
+          select: {
+            emoji: true,
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
+        currentDecision: {
+          select: {
+            id: true,
+            titleText: true,
+            summaryText: true,
+            document: true,
+            createdAt: true,
+            resolvedBy: {
+              select: {
+                user: {
+                  select: { firstName: true, lastName: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    }),
+  ).pipe(
+    Effect.andThen(Option.fromNullable),
+    Effect.catchTag(
+      "NoSuchElementException",
+      () =>
+        new ConversationNotFoundError({
+          conversationId,
+          message: `Conversation ${conversationId} was not found or is not accessible. Use an id returned by SearchReintersect or GetConversations.`,
+        }),
+    ),
+  );
+
+  const [title, content] = yield* withSafeToolFailure(
+    Effect.all([
+      convertToPlainText("title", conversation.title as JSONContent),
+      convertToPlainText("posts", conversation.content as JSONContent),
+    ]),
+  );
+  const decision = yield* pipe(
+    conversation.currentDecision,
+    Option.fromNullable,
+    Option.match({
+      onNone: () => Effect.succeed(null),
+      onSome: (currentDecision) =>
+        decisionDocumentText(currentDecision.document as JSONContent).pipe(
+          Effect.map((decisionContent) => ({
+            id: currentDecision.id,
+            title: currentDecision.titleText,
+            summary: currentDecision.summaryText,
+            content: decisionContent,
+            decidedAt: currentDecision.createdAt,
+            resolvedByName: currentDecision.resolvedBy
+              ? formatDisplayName(currentDecision.resolvedBy.user)
+              : null,
+          })),
+        ),
+    }),
+    withSafeToolFailure,
+  );
+  const result = {
+    id: conversation.id,
+    title,
+    content,
+    authorName: formatDisplayName(conversation.author.user),
+    circle: conversation.team,
+    createdAt: conversation.createdAt,
+    replyCount: conversation.commentCount,
+    decision,
+  };
+
+  if (includeReplies === false) return result;
+
+  yield* pipe(
+    replyCursor,
+    Option.fromNullable,
+    Option.match({
+      onNone: () => Effect.void,
+      onSome: (cursor) =>
+        withSafeToolFailure(
+          db.teamMessageBoardPostComment.findFirst({
+            where: {
+              id: cursor,
+              postId: conversationId,
+              post: { team: activeCircleWhere(currentUser) },
+            },
+            select: { id: true },
+          }),
+        ).pipe(
+          Effect.andThen(Option.fromNullable),
+          Effect.asVoid,
+          Effect.catchTag(
+            "NoSuchElementException",
+            () =>
+              new InvalidConversationReplyCursorError({
+                conversationId,
+                cursor,
+                message:
+                  "The reply cursor is invalid for this conversation. Use nextReplyCursor from the previous page of this conversation.",
+              }),
+          ),
+        ),
+    }),
+  );
+
+  const pageSize = replyLimit ?? PAGE_SIZE;
+  const replyRows = yield* withSafeToolFailure(
+    db.teamMessageBoardPostComment.findMany({
+      where: {
+        postId: conversationId,
+        post: { team: activeCircleWhere(currentUser) },
+      },
+      select: {
+        id: true,
+        repliesToId: true,
+        content: true,
+        createdAt: true,
+        author: {
+          select: {
+            user: {
+              select: { firstName: true, lastName: true },
+            },
+          },
+        },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: pageSize + 1,
+      cursor: replyCursor ? { id: replyCursor } : undefined,
+    }),
+  );
+  const page = replyRows.slice(0, pageSize);
+  const replies = yield* withSafeToolFailure(Effect.forEach(page, resolveReply));
+  const hasMoreReplies = replyRows.length > pageSize;
+
+  return {
+    ...result,
+    replies,
+    hasMoreReplies,
+    ...(hasMoreReplies && { nextReplyCursor: replyRows.at(pageSize)?.id }),
+  };
+});

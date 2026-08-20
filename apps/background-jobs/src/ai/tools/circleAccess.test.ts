@@ -9,12 +9,13 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { CurrentUser } from "@reintersect/effect/services";
+import { CurrentUser, MeilisearchService } from "@reintersect/effect/services";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
+import { vi } from "vitest";
+import { ReintersectSearch } from "#services/reintersectSearch/service";
 import { GetCirclesLive } from "./getCircles";
-import { GetConversationContentsLive } from "./getConversationContents";
-import { GetConversationRepliesLive } from "./getConversationReplies";
+import { GetConversationLive } from "./getConversation";
 import { GetConversationsLive } from "./getConversations";
 
 const BRUNO = {
@@ -30,15 +31,17 @@ const circleIds = asBruno(GetCirclesLive()).pipe(
   Effect.map((circles) => circles.map(({ id }) => id)),
 );
 
-const frensConversations = asBruno(GetConversationsLive({ circleId: FRENS_TEAM_ID })).pipe(
+const frensConversations = asBruno(GetConversationsLive({ circleIds: [FRENS_TEAM_ID] })).pipe(
   Effect.map(({ conversations }) => conversations),
 );
 
-const firstFrensPost = asBruno(GetConversationContentsLive({ conversationId: testPostId(0) }));
+const firstFrensPost = asBruno(
+  GetConversationLive({ conversationId: testPostId(0), includeReplies: false }),
+);
 
-const allHandsReplies = asBruno(
-  GetConversationRepliesLive({ conversationId: ALL_HANDS_DISCUSSION_POST_ID }),
-).pipe(Effect.map(({ replies }) => replies));
+const allHandsConversation = asBruno(
+  GetConversationLive({ conversationId: ALL_HANDS_DISCUSSION_POST_ID }),
+);
 
 const disableTeamMember = (teamId: string) =>
   Effect.flatMap(PrismaService, (db) =>
@@ -79,28 +82,44 @@ describe("agent tool circle access", () => {
     "stops serving a conversation's replies once the member is removed from its circle",
     () =>
       Effect.gen(function* () {
-        expect(yield* allHandsReplies).not.toHaveLength(0);
+        expect((yield* allHandsConversation).replies).not.toHaveLength(0);
 
         yield* disableTeamMember(ALL_HANDS_TEAM_ID);
 
-        expect(yield* allHandsReplies).toHaveLength(0);
+        expect((yield* Effect.flip(allHandsConversation))._tag).toBe("ConversationNotFoundError");
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 60_000 },
   );
 
   it.effect(
     "stops serving every circle once the member is removed from the workspace",
-    () =>
-      Effect.gen(function* () {
+    () => {
+      const federatedSearch = vi.fn(() => Effect.succeed({ hits: [] }));
+      const searchPeople = Effect.flatMap(ReintersectSearch, (search) =>
+        search.search({ input: { kinds: ["person"], query: "Bruno" }, subject: BRUNO }),
+      ).pipe(
+        Effect.provide(
+          ReintersectSearch.DefaultWithoutDependencies.pipe(
+            Layer.provide(Layer.succeed(MeilisearchService, { federatedSearch } as never)),
+          ),
+        ),
+      );
+
+      return Effect.gen(function* () {
         expect(yield* circleIds).not.toHaveLength(0);
+        yield* searchPeople;
+        expect(federatedSearch).toHaveBeenCalledOnce();
 
         yield* deactivateMember;
 
         expect(yield* circleIds).toHaveLength(0);
         expect(yield* frensConversations).toHaveLength(0);
-        expect(yield* allHandsReplies).toHaveLength(0);
+        expect((yield* Effect.flip(allHandsConversation))._tag).toBe("ConversationNotFoundError");
         expect((yield* Effect.flip(firstFrensPost))._tag).toBe("ConversationNotFoundError");
-      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+        expect(yield* searchPeople).toEqual({ hasMore: false, results: [] });
+        expect(federatedSearch).toHaveBeenCalledOnce();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true })));
+    },
     { timeout: 60_000 },
   );
 });
