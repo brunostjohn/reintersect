@@ -298,6 +298,47 @@ textarea and the browser's selection-based copy command. The function resolves o
 mechanism reports success and rejects when neither mechanism succeeds. Call it directly from a
 user gesture such as a button click so browsers can authorize the write.
 
+## The svelte-sonner patch
+
+`Toaster` wraps `svelte-sonner`, which renders one `<ol data-sonner-toaster>` per distinct toast
+position and tracks every toast's measured height in a single global `toastState.heights` array.
+The dashboard uses two positions at once: `UpdatePlease` and `DesktopUpdater` post to `top-right`,
+and `FallbackNotificationStream` posts notification banners to `top-left`.
+
+Unpatched, that combination misplaces toasts. `toastsHeightBefore` summed every earlier `heights`
+entry regardless of which list it belonged to, so each arriving notification banner pushed the
+update prompt down by the banner's full height — measured at 96px per banner, reaching 768px after
+eight. `setHeight` compounded it by indexing `heights` with the toast's index into `toasts`, which
+`addToast` mutates with `unshift`, so the two arrays desynchronised as toasts came and went.
+
+`patches/svelte-sonner@1.1.1.patch` gives each `HeightT` the position it was measured in, then
+scopes the bookkeeping to that list: `heightIndex` and `toastsHeightBefore` read a
+`positionHeights` view, `--front-toast-height` resolves against the first height in its own list,
+and `heightIndex` normalises a missing entry to `0` rather than leaving `findIndex`'s truthy `-1`.
+It also fixes `(rectHeight / scale + Number.EPSILON) & 100`, where the bitwise AND made the
+`offsetHeight` comparison that follows it dead.
+
+Two invariants keep the patch honest and are worth re-checking by hand after a version bump:
+
+- `heights` must stay ordered newest-first to match `toasts`, so `setHeight` inserts with
+  `unshift`. Appending instead inverts the stack — the front toast takes the largest offset and
+  hover-expansion animates inside-out.
+- `setHeight` and `removeHeight` must not read `heights` reactively. They are called from
+  `Toast.svelte`'s measurement effect, so an untracked read is what stops that effect from
+  depending on the array it writes and failing with `effect_update_depth_exceeded`.
+
+A toast that does not fill its own list stacks diagonally. sonner collapses a stack by scaling
+each toast behind the front one, and that scale pivots on the toast's own box. The in-app
+notification banner used to be a `max-w-[1px]` toast wrapping a `w-[100vw]` child, so every
+collapse step shrank that child toward a one-pixel origin and walked the card 43px further left
+per level. It now takes a full-width `top-center` list, which puts the pivot on the viewport
+centre and holds every card centred at any scale.
+
+A full-width toast also makes the wrapper's default `toastOptions.classes.toast` visible: those
+`group-[.toaster]:` surface classes paint the `<li>` itself, which reads as a full-width band once
+the element is no longer a pixel wide. Any unstyled full-width toast must neutralise them under the
+same variant, as `FallbackNotificationStream` does.
+
 ## `@reintersect/effect-atom-svelte`
 
 This package wraps `@effect-atom/atom` for Svelte.

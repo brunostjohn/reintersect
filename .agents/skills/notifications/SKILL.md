@@ -44,6 +44,9 @@ current implementation.
 - Register every new definition in `apps/background-jobs/src/notificationsList.ts`.
 - Use Effect services and typed failures. Preserve the worker's retry boundary; do not swallow a
   definition failure to make the job appear successful.
+- Render the in-app banner through `GlobalNotificationDisplay` on a full-width `top-center` sonner
+  list, with the toast element itself full width and its surface classes neutralised. A banner
+  narrower than its list stacks diagonally, and one wider than its list paints a full-width band.
 - Keep secrets, endpoints, document bodies, and raw private payloads out of logs and spans.
 - Keep notification fields flat in the published transport envelope and add `organizationId` for
   workspace routing. Derive it from the recipient member when delivering; do not duplicate it on

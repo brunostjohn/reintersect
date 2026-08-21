@@ -1,0 +1,95 @@
+diff --git a/dist/Toast.svelte b/dist/Toast.svelte
+index a7f08aded437b9f34cbf3878043fe5426c1cd050..f18b3227f2f3ae8503b6a2566fee4e95e4cb237c 100644
+--- a/dist/Toast.svelte
++++ b/dist/Toast.svelte
+@@ -70,13 +70,13 @@ const dismissible = $derived(toast.dismissible !== undefined
+ const toastClass = $derived(toast.class || '');
+ const toastDescriptionClass = $derived(toast.descriptionClass || '');
+ // height index is used to calculate the offset as it gets updated before the toast array, which means we can calculate the new layout faster.
+-const heightIndex = $derived(toastState.heights.findIndex((height) => height.toastId === toast.id) ||
+-    0);
++const positionHeights = $derived(toastState.heights.filter((height) => height.position === position));
++const heightIndex = $derived(Math.max(0, positionHeights.findIndex((height) => height.toastId === toast.id)));
+ const closeButton = $derived(toast.closeButton ?? closeButtonFromToaster);
+ const duration = $derived(toast.duration ?? durationFromToaster ?? TOAST_LIFETIME);
+ let pointerStart = null;
+ const coords = $derived(position.split('-'));
+-const toastsHeightBefore = $derived(toastState.heights.reduce((prev, curr, reducerIndex) => {
++const toastsHeightBefore = $derived(positionHeights.reduce((prev, curr, reducerIndex) => {
+     if (reducerIndex >= heightIndex)
+         return prev;
+     return prev + curr.height;
+@@ -106,7 +106,7 @@ $effect(() => {
+     toastEl.style.setProperty('height', 'auto');
+     const offsetHeight = toastEl.offsetHeight;
+     const rectHeight = toastEl.getBoundingClientRect().height;
+-    const scaledRectHeight = Math.round((rectHeight / scale + Number.EPSILON) & 100) / 100;
++    const scaledRectHeight = Math.round((rectHeight / scale + Number.EPSILON) * 100) / 100;
+     toastEl.style.removeProperty('height');
+     let finalHeight;
+     if (Math.abs(scaledRectHeight - offsetHeight) < 1) {
+@@ -118,7 +118,7 @@ $effect(() => {
+         finalHeight = offsetHeight;
+     }
+     initialHeight = finalHeight;
+-    toastState.setHeight({ toastId: toast.id, height: finalHeight });
++    toastState.setHeight({ toastId: toast.id, height: finalHeight, position });
+ });
+ function deleteToast() {
+     removed = true;
+diff --git a/dist/Toaster.svelte b/dist/Toaster.svelte
+index 4f1d7e42cd1765bc6fdec56828493c914d603576..d34fd2358d4ab0b98ce663d93172e5dc6882f4f9 100644
+--- a/dist/Toaster.svelte
++++ b/dist/Toaster.svelte
+@@ -258,7 +258,7 @@ sonnerContext.set(new SonnerState());
+ 				data-sonner-theme={actualTheme}
+ 				data-y-position={y}
+ 				data-x-position={x}
+-				style:--front-toast-height={`${toastState.heights[0]?.height}px`}
++				style:--front-toast-height={`${toastState.heights.find((height) => height.position === position)?.height}px`}
+ 				style:--width={`${TOAST_WIDTH}px`}
+ 				style:--gap={`${gap}px`}
+ 				style:--offset-top={offsetObject['--offset-top']}
+diff --git a/dist/toast-state.svelte.js b/dist/toast-state.svelte.js
+index 5923dfcdec11deaf99940bc73a4aa1065f801d59..dbf23780b27f8b4717a0b3490a81e893236bcabf 100644
+--- a/dist/toast-state.svelte.js
++++ b/dist/toast-state.svelte.js
+@@ -152,15 +152,19 @@ class ToastState {
+         return id;
+     };
+     removeHeight = (id) => {
+-        this.heights = this.heights.filter((height) => height.toastId !== id);
++        untrack(() => {
++            this.heights = this.heights.filter((height) => height.toastId !== id);
++        });
+     };
+     setHeight = (data) => {
+-        const toastIdx = this.#findToastIdx(data.toastId);
+-        if (toastIdx === null) {
+-            this.heights.push(data);
+-            return;
+-        }
+-        this.heights[toastIdx] = data;
++        untrack(() => {
++            const heightIdx = this.heights.findIndex((height) => height.toastId === data.toastId);
++            if (heightIdx === -1) {
++                this.heights.unshift(data);
++                return;
++            }
++            this.heights[heightIdx] = data;
++        });
+     };
+     reset = () => {
+         this.toasts = [];
+diff --git a/dist/types.d.ts b/dist/types.d.ts
+index ac2ebd014d034d91b66dfae0d0ca977594d9ba57..7466aa5c02102c8bb868deb6a432be124dfc888a 100644
+--- a/dist/types.d.ts
++++ b/dist/types.d.ts
+@@ -74,6 +74,7 @@ export type Position = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+ export type HeightT = {
+     height: number;
+     toastId: number | string;
++    position: Position;
+ };
+ export type Theme = 'light' | 'dark';
+ export type ToastToDismiss = {

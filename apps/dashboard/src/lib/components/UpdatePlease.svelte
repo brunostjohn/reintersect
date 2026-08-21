@@ -40,6 +40,8 @@
     }
 
     const { severity } = appUpdate;
+    if (lastPromptedSeverity === severity) return;
+
     const blocking = severity === "blocking";
 
     toast(blocking ? "Reintersect must update to keep syncing." : "Reintersect is out of date.", {
@@ -69,14 +71,12 @@
       },
     });
 
-    if (lastPromptedSeverity !== severity) {
-      lastPromptedSeverity = severity;
-      analytics.capture("app_update_prompted", {
-        severity,
-        sw_waiting: appUpdate.swWaiting,
-        kit_updated: appUpdate.kitUpdated,
-        zero_reason: appUpdate.zeroReason ?? undefined,
-      });
-    }
+    lastPromptedSeverity = severity;
+    analytics.capture("app_update_prompted", {
+      severity,
+      sw_waiting: appUpdate.swWaiting,
+      kit_updated: appUpdate.kitUpdated,
+      zero_reason: appUpdate.zeroReason ?? undefined,
+    });
   });
 </script>

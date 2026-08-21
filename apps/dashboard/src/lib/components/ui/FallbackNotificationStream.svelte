@@ -41,9 +41,10 @@
       },
       duration: 5000,
       classes: {
-        toast: "max-w-[1px]",
+        toast:
+          "w-full group-[.toaster]:border-transparent group-[.toaster]:bg-transparent group-[.toaster]:shadow-none",
       },
-      position: "top-left",
+      position: "top-center",
       unstyled: true,
     });
   };

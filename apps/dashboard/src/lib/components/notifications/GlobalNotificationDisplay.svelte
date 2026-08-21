@@ -100,7 +100,7 @@
 
 <div
   data-notification-toast
-  class="flex w-[100vw] items-center justify-center"
+  class="flex w-full items-center justify-center"
   bind:this={toastParent}
 >
   {#if notification.redirectUrl}
@@ -135,11 +135,7 @@
 </div>
 
 <style>
-  :global(:where([data-sonner-toaster]:has([data-notification-toast]))) {
+  :global([data-sonner-toaster]:has([data-notification-toast])) {
     width: 100vw;
-  }
-
-  :global(:where([data-sonner-toaster]:has([data-notification-toast])) li:first-child) {
-    background-color: transparent !important;
   }
 </style>
