@@ -53,6 +53,13 @@ export const createStackPorts = (slot: number): StackPorts => {
   };
 };
 
+export const STACK_ALIAS_SERVICES = ["dashboard", "api", "zero", "search", "inspector"] as const;
+
+export type StackAliasService = (typeof STACK_ALIAS_SERVICES)[number];
+
+export const createAliasName = (service: StackAliasService, slug: string) =>
+  `${service}.${slug}.reintersect`;
+
 export const createStackUrls = (slug: string): StackUrls => ({
   dashboard: `https://dashboard.${slug}.reintersect.localhost:${PORTLESS_PROXY_PORT}`,
   api: `https://api.${slug}.reintersect.localhost:${PORTLESS_PROXY_PORT}`,

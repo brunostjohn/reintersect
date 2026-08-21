@@ -117,7 +117,7 @@ describe("CORS middleware", () => {
         "GET, POST, DELETE, OPTIONS",
       );
       expect(response.headers.get("access-control-allow-headers")).toBe(
-        "authorization,content-type,mcp-protocol-version,mcp-session-id,last-event-id,x-anthropic-client",
+        "authorization,content-type,mcp-protocol-version,mcp-session-id,mcp-method,last-event-id,x-anthropic-client",
       );
       expect(response.headers.get("access-control-expose-headers")).toBe(
         "WWW-Authenticate,mcp-session-id",

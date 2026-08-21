@@ -1,6 +1,7 @@
 import { dirname } from "node:path";
 import { FileSystem } from "@effect/platform";
 import { Effect, Schema } from "effect";
+import { createAliasName, STACK_ALIAS_SERVICES } from "#identity";
 import { readCommand, runCommand } from "#process";
 import { StackConfigurationError, type StackLease, type StackRuntime } from "#types";
 
@@ -55,7 +56,7 @@ export const findOrphanComposeProjects = Effect.fn("devStack.findOrphanComposePr
 
 const orphanAliases = (project: string) => {
   const slug = project.replace(/^rei-/u, "").replace(/-e2e$/u, "");
-  return ["dashboard", "api", "zero", "search"].map((service) => `${service}.${slug}.reintersect`);
+  return STACK_ALIAS_SERVICES.map((service) => createAliasName(service, slug));
 };
 
 export const downOrphanProject = Effect.fn("devStack.downOrphanProject")(function* (

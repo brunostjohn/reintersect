@@ -1,15 +1,20 @@
 import { Effect } from "effect";
 import { createE2eEnvironment, createStackEnvironment } from "#environment";
+import { createAliasName, STACK_ALIAS_SERVICES, type StackAliasService } from "#identity";
 import { readCommand, runCommand } from "#process";
 import { findStackLease } from "#registry";
 import { StackConfigurationError, type StackLease, type StackRuntime } from "#types";
 
-const aliasNames = (lease: StackLease) => ({
-  dashboard: `dashboard.${lease.slug}.reintersect`,
-  api: `api.${lease.slug}.reintersect`,
-  zero: `zero.${lease.slug}.reintersect`,
-  search: `search.${lease.slug}.reintersect`,
+const aliasPorts = (lease: StackLease): Record<StackAliasService, number> => ({
+  dashboard: lease.ports.dev.dashboard,
+  api: lease.ports.dev.backend,
+  zero: lease.ports.dev.zero,
+  search: lease.ports.dev.meilisearch,
+  inspector: lease.ports.dev.mcp,
 });
+
+const aliasNames = (lease: StackLease) =>
+  STACK_ALIAS_SERVICES.map((service) => createAliasName(service, lease.slug));
 
 export const requireLease = Effect.fn("devStack.requireLease")((runtime: StackRuntime) =>
   findStackLease(runtime.stateDirectory, runtime.cwd).pipe(
@@ -69,13 +74,10 @@ export const registerAliases = Effect.fn("devStack.registerAliases")(function* (
   lease: StackLease,
 ) {
   const environment = createStackEnvironment(lease, runtime.environment);
-  const aliases = aliasNames(lease);
-  const routes = [
-    [aliases.dashboard, lease.ports.dev.dashboard],
-    [aliases.api, lease.ports.dev.backend],
-    [aliases.zero, lease.ports.dev.zero],
-    [aliases.search, lease.ports.dev.meilisearch],
-  ] as const;
+  const ports = aliasPorts(lease);
+  const routes = STACK_ALIAS_SERVICES.map(
+    (service) => [createAliasName(service, lease.slug), ports[service]] as const,
+  );
 
   yield* runCommand({
     command: "pnpm",
@@ -99,7 +101,7 @@ export const registerAliases = Effect.fn("devStack.registerAliases")(function* (
 export const unregisterAliases = Effect.fn("devStack.unregisterAliases")(
   (runtime: StackRuntime, lease: StackLease) =>
     Effect.forEach(
-      Object.values(aliasNames(lease)),
+      aliasNames(lease),
       (name) =>
         runCommand({
           command: "pnpm",

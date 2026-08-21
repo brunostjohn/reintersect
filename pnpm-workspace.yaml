@@ -80,6 +80,7 @@ catalog:
   '@internationalized/date': ^3.7.0
   '@linear/sdk': 89.0.0
   '@lucide/svelte': 0.482.0
+  '@mcp-use/inspector': 20.2.3
   '@octokit/openapi-webhooks-types': 12.1.0
   '@octokit/webhooks-methods': ^6.0.0
   '@openrouter/ai-sdk-provider': 2.2.5

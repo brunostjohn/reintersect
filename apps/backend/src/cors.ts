@@ -47,6 +47,7 @@ const mcpCors = HttpMiddleware.cors({
     "content-type",
     "mcp-protocol-version",
     "mcp-session-id",
+    "mcp-method",
     "last-event-id",
     "x-anthropic-client",
   ],
