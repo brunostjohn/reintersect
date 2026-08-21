@@ -17,6 +17,8 @@
     "e2e:ci:sharded:chromium": "infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test --project=chromium --project='authenticated chromium' --project='public API' --project='public API browser' --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}",
     "e2e:perf": "infisical run --env=dev -- playwright test --project='perf chromium'",
     "e2e:perf:ci": "PLAYWRIGHT_JSON_OUTPUT_NAME=perf-report.json infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test --project='perf chromium'",
+    "e2e:pwa": "infisical run --env=dev -- playwright test --config playwright.pwa.config.ts update.pwa.ts",
+    "e2e:pwa:ci": "PLAYWRIGHT_JSON_OUTPUT_NAME=pwa-update-report.json infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test --config playwright.pwa.config.ts update.pwa.ts",
     "e2e:report": "playwright show-report",
     "e2e:ui": "infisical run --env=dev -- playwright test --ui",
     "e2e:chrome": "infisical run --env=dev -- playwright test --project='authenticated chromium'",

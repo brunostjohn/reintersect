@@ -21,7 +21,7 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 | `src/lib/updates` | Unified app-update controller: update signals, the skip-waiting handshake, navigation-forced and hidden-tab updates. |
 | `vite.config.ts` | SvelteKit, PWA/Workbox, Sentry, Partytown, aliases, optimizeDeps. |
 | `playwright.config.ts` | E2E services, projects, env, sharding behavior. |
-| `playwright.pwa.config.ts` | Isolated Chrome smoke coverage for the running Portless PWA preview. |
+| `playwright.pwa.config.ts` | Chrome PWA coverage: `offline.pwa.ts` attaches to a running `preview:pwa` (manual-only); `update.pwa.ts` self-provisions two builds, drives the app-update flow (incl. hidden-tab auto-apply), and runs in CI. |
 
 ## PWA and offline shell
 
@@ -148,6 +148,31 @@ There are two local PWA workflows:
   and unscoped Portless aliases, so it is not safe for concurrent agent worktrees. Do not run it
   during ordinary agent work or stop the global Portless proxy to make it work. Surface this
   limitation when a production-mode PWA preview is required.
+
+`e2e/pwa/update.pwa.ts` exercises the `$lib/updates` flow end to end and provisions itself rather
+than attaching to `preview:pwa`. Its `beforeAll` runs two `PWA_PREVIEW=true` builds with distinct
+`KIT_VERSION_NAME` values — `svelte.config.js` maps that variable onto the SvelteKit version, so it
+becomes both `$service-worker.version` and `_app/version.json` — stashes each `.svelte-kit/output`,
+serves build A on a `vite preview` it owns on `127.0.0.1:5173`, and simulates a deploy by swapping
+build B into place and restarting the preview. The restart is load-bearing: `vite preview` serves
+the client directory through a `sirv` instance that indexes files once at startup, so build B's new
+content-hashed precache assets would 404 on a preview booted on build A and its service worker would
+never finish installing. The two version names are the same length so `service-worker.js` and
+`version.json` keep the byte length `sirv` froze at startup. The suite asserts the flow's four
+invariants: a single update-toast click runs the skip-waiting handshake and lands on the new build,
+a client-side navigation beside a waiting worker becomes a full-page load of the destination on the
+new build, a backgrounded tab auto-applies the waiting update (driven by CDP
+`Emulation.setVisibilityState`, because the store re-reads `document.visibilityState` rather than
+trusting the event), and a reload while the old worker still controls never loops. Because it drives
+its own `127.0.0.1:5173` preview — a secure context where service workers register — it needs no
+Portless proxy or alias, only sole ownership of port 5173. Run it on its own, with no `preview:pwa`
+running: `pnpm --filter @reintersect/dashboard e2e:pwa`.
+
+CI runs it on PRs that touch the update surface — a `dorny/paths-filter` gate over `src/lib/updates`,
+`src/service-worker.js`, `UpdatePlease.svelte`, the root layout, and the PWA test and config.
+`run-pwa-update` installs bundled Chromium (`PWA_CHANNEL=chromium` maps to an omitted Playwright
+channel; unset locally it stays the real Chrome channel) and gates the PR on the four invariants;
+`report-pwa-update` then posts the sticky `pwa-update` PR comment with the pass/fail summary.
 
 In Chrome DevTools, open **Application → Service workers** and confirm there is exactly one
 root-scoped registration. Reload once so the page is controlled before testing offline navigation.

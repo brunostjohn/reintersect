@@ -2,13 +2,16 @@ import { defineConfig, devices } from "@playwright/test";
 
 const baseURL = process.env.PWA_BASE_URL ?? "https://dashboard.reintersect.localhost:1355";
 
+const channel =
+  process.env.PWA_CHANNEL === "chromium" ? undefined : (process.env.PWA_CHANNEL ?? "chrome");
+
 export default defineConfig({
   testDir: "./e2e/pwa",
   testMatch: "**/*.pwa.ts",
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  reporter: "list",
+  reporter: process.env.GITHUB_ACTIONS ? "json" : "list",
   timeout: 45_000,
   use: {
     baseURL,
@@ -25,7 +28,7 @@ export default defineConfig({
       name: "pwa chrome",
       use: {
         ...devices["Desktop Chrome"],
-        channel: "chrome",
+        channel,
       },
     },
   ],

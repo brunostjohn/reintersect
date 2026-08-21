@@ -32,6 +32,7 @@ const config = {
       register: false,
     },
     version: {
+      name: process.env.KIT_VERSION_NAME || undefined,
       pollInterval: 10 * 1000,
     },
     typescript: {

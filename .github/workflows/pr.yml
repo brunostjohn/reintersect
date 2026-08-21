@@ -792,6 +792,146 @@ jobs:
           comment-tag: perf
           message: ${{ steps.perf-report-summary.outputs.summary }}
 
+  pwa-changes:
+    name: Check PWA changes 🔍
+    timeout-minutes: 5
+    needs: optimize_ci
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' }}
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pwa: ${{ steps.pwa-changes.outputs.pwa }}
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout stack head 🔍
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Check for PWA changes 🔍
+        id: pwa-changes
+        uses: dorny/paths-filter@v4
+        with:
+          base: dev
+          token: ""
+          filters: |
+            pwa:
+              - 'apps/dashboard/src/lib/updates/**'
+              - 'apps/dashboard/src/service-worker.js'
+              - 'apps/dashboard/src/lib/components/UpdatePlease.svelte'
+              - 'apps/dashboard/src/routes/+layout.svelte'
+              - 'apps/dashboard/e2e/pwa/**'
+              - 'apps/dashboard/playwright.pwa.config.ts'
+              - 'apps/dashboard/svelte.config.js'
+              - 'apps/dashboard/vite.config.ts'
+
+  run-pwa-update:
+    name: Run PWA update flow 🔄
+    timeout-minutes: 30
+    needs: [optimize_ci, pwa-changes]
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' && needs.pwa-changes.outputs.pwa == 'true' && !github.event.pull_request.draft && github.actor != 'dependabot[bot]' }}
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - name: Mount Playwright browsers 💾
+        uses: useblacksmith/stickydisk@v1
+        continue-on-error: true
+        with:
+          key: ${{ github.repository }}-playwright-browsers
+          path: /home/runner/.cache/ms-playwright
+      - name: Install Node 🌍
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache/restore@v5
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Login to Infisical 🔐
+        run: |
+          echo "INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)" >> $GITHUB_ENV
+        env:
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+      - name: Install Playwright browsers and system deps 🎭
+        run: cd apps/dashboard && pnpm playwright install --with-deps chromium
+      - name: Codegen everything 🔨
+        run: pnpm codegen
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
+      - name: Run PWA update flow 🔄
+        run: pnpm --filter @reintersect/dashboard e2e:pwa:ci
+        env:
+          GITHUB_ACTIONS: 1
+          PWA_CHANNEL: chromium
+          INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          TURBO_TELEMETRY_DISABLED: 1
+      - name: Upload PWA update report 📦
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pwa-update-report
+          path: apps/dashboard/pwa-update-report.json
+          retention-days: 7
+      - name: Upload PWA traces on failure 📦
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pwa-update-traces
+          path: apps/dashboard/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  report-pwa-update:
+    name: Report PWA update flow 📊
+    timeout-minutes: 10
+    needs: [optimize_ci, pwa-changes, run-pwa-update]
+    if: ${{ !cancelled() && needs.optimize_ci.outputs.skip == 'false' && needs.pwa-changes.outputs.pwa == 'true' && !github.event.pull_request.draft && github.actor != 'dependabot[bot]' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - name: Download PWA update report 📥
+        uses: actions/download-artifact@v8
+        with:
+          name: pwa-update-report
+          path: apps/dashboard
+      - name: Generate report summary 📝
+        if: always()
+        uses: daun/playwright-report-summary@v3
+        id: pwa-report-summary
+        with:
+          report-file: apps/dashboard/pwa-update-report.json
+          comment-title: "🔄 PWA update flow"
+          test-command: pnpm --filter @reintersect/dashboard e2e:pwa
+          create-comment: false
+      - name: Create comment on PR 🔔
+        if: always()
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          comment-tag: pwa-update
+          message: ${{ steps.pwa-report-summary.outputs.summary }}
+
   typechecks:
     name: Typechecks 📝
     timeout-minutes: 15

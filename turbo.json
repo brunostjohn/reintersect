@@ -20,7 +20,9 @@
     "LOADTEST_AGENT_SHAPE",
     "LOADTEST_CLEAN",
     "PERF_BUDGET_MULTIPLIER",
-    "PERF_ITERATIONS"
+    "PERF_ITERATIONS",
+    "PWA_BASE_URL",
+    "PWA_CHANNEL"
   ],
   "tasks": {
     "transit": {
@@ -71,6 +73,7 @@
         "VERCEL",
         "NODE_OPTIONS",
         "APP_DEPLOYMENT_ENV",
+        "KIT_VERSION_NAME",
         "RAILWAY_GIT_COMMIT_SHA"
       ],
       "passThroughEnv": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
