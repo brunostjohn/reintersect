@@ -10,6 +10,7 @@ import {
   type Query,
   type ReadonlyJSONValue,
   type Schema,
+  type UpdateNeededReason,
   Zero,
   type ZeroOptions,
   type ZeroSchema,
@@ -27,6 +28,9 @@ export const MAX_DETACHED_VIEWS = 32;
 
 const RECONNECT_BASE_DELAY_MS = 1000;
 const RECONNECT_MAX_DELAY_MS = 30_000;
+
+const ROTATION_WINDOW_MS = 60_000;
+const MAX_ROTATIONS_PER_WINDOW = 3;
 
 type ServerMutationOutcome =
   | { readonly type: "result"; readonly result: MutatorResultDetails }
@@ -143,10 +147,16 @@ export class Z<
   #connection = $state<ConnectionState>();
   #connectionOverride = $state<ConnectionState | null>(null);
   #context = $state<C | undefined>(undefined);
+  #rotationCount = $state(0);
+  #rotationLimited = $state(false);
 
+  readonly #rebuildFromOptions: () => void;
   #connectionUnsubscribe?: () => void;
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   #reconnectAttempt = 0;
+  #rotationPending = false;
+  #rotationTimes: readonly number[] = [];
+  #updateNeededTerminal = false;
   #views = new SvelteMap<
     string,
     { queryArgs: ReadonlyJSONValue | undefined; queryName: string | undefined; view: SvelteView }
@@ -176,6 +186,7 @@ export class Z<
   }
 
   constructor(z_options: () => ZeroOptions<TSchema, MD, C>) {
+    this.#rebuildFromOptions = () => this.build(z_options());
     this.build(z_options());
 
     // watch.pre ensures Zero rebuilds before Query effects fire,
@@ -190,6 +201,8 @@ export class Z<
         () => z_options().kvStore,
       ],
       () => {
+        this.#rotationTimes = [];
+        this.#rotationLimited = false;
         this.build(z_options());
         return () => this.close();
       },
@@ -366,6 +379,19 @@ export class Z<
   get closed() {
     return this.connection?.name === "closed";
   }
+
+  /**
+   * Number of in-place client rotations performed after `onClientStateNotFound`.
+   * Watch for transitions to report rotations to telemetry.
+   */
+  get rotationCount(): number {
+    return this.#rotationCount;
+  }
+
+  /** True once the rotation circuit breaker suppressed further rotations. */
+  get rotationLimited(): boolean {
+    return this.#rotationLimited;
+  }
   /**
    * @deprecated Use direct accessors or methods instead. ie z.query, z?.mutate, z.build
    */
@@ -464,8 +490,13 @@ export class Z<
     // We'll clean up what we can for local state, and the old instance
     // can be closed asynchronously on its own time.
     void this.#teardown()?.close();
+    this.#updateNeededTerminal = false;
 
-    this.#zero = new Zero<TSchema, MD, C>(z_options);
+    this.#zero = new Zero<TSchema, MD, C>({
+      ...z_options,
+      onUpdateNeeded: (reason) => this.#handleUpdateNeeded(reason, z_options.onUpdateNeeded),
+      onClientStateNotFound: z_options.onClientStateNotFound ?? (() => this.#rotateClient()),
+    });
     this.#context = z_options.context;
 
     // Subscribe to connection status changes
@@ -477,12 +508,48 @@ export class Z<
 
   #superviseReconnect(connection: ConnectionState) {
     if (connection.name === "error") {
-      this.#armReconnect();
+      if (!this.#updateNeededTerminal) this.#armReconnect();
       return;
     }
 
     this.#cancelReconnect();
     if (connection.name === "connected") this.#reconnectAttempt = 0;
+  }
+
+  #handleUpdateNeeded(
+    reason: UpdateNeededReason,
+    forward: ((reason: UpdateNeededReason) => void) | undefined,
+  ) {
+    if (reason.type !== "NewClientGroup") {
+      this.#updateNeededTerminal = true;
+      this.#cancelReconnect();
+    }
+
+    forward?.(reason);
+  }
+
+  #rotateClient() {
+    if (this.#rotationPending || !this.#recordRotation()) return;
+
+    this.#rotationPending = true;
+    queueMicrotask(() => {
+      this.#rotationPending = false;
+      this.#rebuildFromOptions();
+    });
+  }
+
+  #recordRotation() {
+    const now = Date.now();
+    const recent = this.#rotationTimes.filter((time) => now - time < ROTATION_WINDOW_MS);
+
+    if (recent.length >= MAX_ROTATIONS_PER_WINDOW) {
+      this.#rotationLimited = true;
+      return false;
+    }
+
+    this.#rotationTimes = [...recent, now];
+    this.#rotationCount += 1;
+    return true;
   }
 
   #armReconnect() {

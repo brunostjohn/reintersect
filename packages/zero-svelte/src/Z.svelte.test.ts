@@ -15,9 +15,15 @@ const { MockZero, zeroMocks } = vi.hoisted(() => {
     materialize: vi.fn(),
   };
 
+  interface CapturedZeroOptions {
+    onUpdateNeeded?: (reason: { type: string }) => void;
+    onClientStateNotFound?: () => void;
+  }
+
   class MockZeroClient {
     static instances: MockZeroClient[] = [];
     connectCalls = 0;
+    readonly options: CapturedZeroOptions;
     readonly #listeners = new Set<(state: ConnectionState) => void>();
     readonly connection = {
       state: {
@@ -35,7 +41,8 @@ const { MockZero, zeroMocks } = vi.hoisted(() => {
     close = mocks.close;
     materialize = mocks.materialize;
 
-    constructor() {
+    constructor(options: CapturedZeroOptions = {}) {
+      this.options = options;
       MockZeroClient.instances.push(this);
     }
 
@@ -108,10 +115,11 @@ interface TestContext {
 
 type TestOptions = ZeroOptions<DefaultSchema, undefined, TestContext>;
 
-const testOptions = (userID: string) =>
+const testOptions = (userID: string, extra?: Partial<TestOptions>) =>
   ({
     userID,
     context: { memberId: "member-1", orgId: "org-1", userId: userID },
+    ...extra,
   }) as unknown as TestOptions;
 
 const createZ = (options: () => TestOptions) => {
@@ -415,6 +423,108 @@ describe("Z reconnect supervision", () => {
 
     expect(first.connectCalls).toBe(0);
     expect(second?.connectCalls).toBe(0);
+    cleanup();
+  });
+
+  test("a terminal update-needed reason suppresses reconnect retries", () => {
+    const { zero, cleanup } = createZ(() => testOptions("user-1"));
+
+    zero.emit({ name: "error", reason: "protocol mismatch" });
+    zero.options.onUpdateNeeded?.({ type: "VersionNotSupported" });
+    vi.advanceTimersByTime(120_000);
+    expect(zero.connectCalls).toBe(0);
+
+    zero.emit({ name: "error", reason: "protocol mismatch" });
+    vi.advanceTimersByTime(120_000);
+    expect(zero.connectCalls).toBe(0);
+
+    cleanup();
+  });
+
+  test("NewClientGroup keeps reconnect supervision armed", () => {
+    const { zero, cleanup } = createZ(() => testOptions("user-1"));
+
+    zero.options.onUpdateNeeded?.({ type: "NewClientGroup" });
+    zero.emit({ name: "error", reason: "boom" });
+    vi.advanceTimersByTime(1000);
+
+    expect(zero.connectCalls).toBe(1);
+    cleanup();
+  });
+
+  test("forwards update-needed reasons to the caller's handler", () => {
+    const onUpdateNeeded = vi.fn();
+    const { zero, cleanup } = createZ(() => testOptions("user-1", { onUpdateNeeded }));
+
+    zero.options.onUpdateNeeded?.({ type: "SchemaVersionNotSupported" });
+
+    expect(onUpdateNeeded).toHaveBeenCalledWith({ type: "SchemaVersionNotSupported" });
+    cleanup();
+  });
+});
+
+describe("Z client rotation", () => {
+  beforeEach(() => {
+    MockZero.instances.length = 0;
+    zeroMocks.close.mockClear();
+  });
+
+  const settleRotation = async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+
+  test("client-state-not-found rotates the client in place", async () => {
+    const { z, zero, cleanup } = createZ(() => testOptions("user-1"));
+
+    zero.options.onClientStateNotFound?.();
+    await settleRotation();
+
+    const replacement = MockZero.instances.at(-1);
+    expect(MockZero.instances).toHaveLength(2);
+    expect(replacement).not.toBe(zero);
+    expect(zeroMocks.close).toHaveBeenCalledTimes(1);
+    expect(z.rotationCount).toBe(1);
+    expect(z.current).toBe(replacement);
+    cleanup();
+  });
+
+  test("re-entrant callbacks rotate once", async () => {
+    const { z, zero, cleanup } = createZ(() => testOptions("user-1"));
+
+    zero.options.onClientStateNotFound?.();
+    zero.options.onClientStateNotFound?.();
+    await settleRotation();
+
+    expect(MockZero.instances).toHaveLength(2);
+    expect(z.rotationCount).toBe(1);
+    cleanup();
+  });
+
+  test("the circuit breaker stops runaway rotations", async () => {
+    const { z, cleanup } = createZ(() => testOptions("user-1"));
+
+    for (const _attempt of [1, 2, 3, 4]) {
+      MockZero.instances.at(-1)?.options.onClientStateNotFound?.();
+      await settleRotation();
+    }
+
+    expect(MockZero.instances).toHaveLength(4);
+    expect(z.rotationCount).toBe(3);
+    expect(z.rotationLimited).toBe(true);
+    cleanup();
+  });
+
+  test("a caller-supplied handler replaces the built-in rotation", async () => {
+    const onClientStateNotFound = vi.fn();
+    const { z, zero, cleanup } = createZ(() => testOptions("user-1", { onClientStateNotFound }));
+
+    zero.options.onClientStateNotFound?.();
+    await settleRotation();
+
+    expect(onClientStateNotFound).toHaveBeenCalledTimes(1);
+    expect(MockZero.instances).toHaveLength(1);
+    expect(z.rotationCount).toBe(0);
     cleanup();
   });
 });

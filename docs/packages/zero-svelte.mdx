@@ -19,7 +19,7 @@ The export uses `svelte` and `import` conditions pointing at `dist/`, built with
 
 | File | Purpose |
 | --- | --- |
-| `src/Z.svelte.ts` | `Z` reactive wrapper around the Zero client. Rebuilds on option changes via `watch.pre`, manages materialized views deduped by query hash, exposes the session context through the `z.context` getter (backed by `$state`), and wakes runnable hidden clients through `z.wakeUp()`. |
+| `src/Z.svelte.ts` | `Z` reactive wrapper around the Zero client. Rebuilds on option changes via `watch.pre`, manages materialized views deduped by query hash, exposes the session context through the `z.context` getter (backed by `$state`), wakes runnable hidden clients through `z.wakeUp()`, and owns the client lifecycle callbacks (see below). |
 | `src/ZeroProvider.svelte` | Creates a `Z` instance and `setContext`s it under `ZERO_CONTEXT_KEY`. |
 | `src/context.ts` | `ZERO_CONTEXT_KEY = Symbol.for("zero-provider")` — a global symbol so embedded consumers (for example tiptap node views) can read the client from a forwarded context map. |
 | `src/query.svelte.ts` | `useZero()` (reads the client from context, throws without a provider), the `Query` class, `useZeroQuery(query, options?)` (the everyday hook), and `useZeroQueryWithContext(query, options?, zeroOverride?, contextGetter?)` (test escape hatches: `zeroOverride` swaps the client, `contextGetter` swaps the session context). The session context defaults to the resolved client's own `z.context`. Function-form queries are disabled (return `undefined`) while the context is `undefined`, giving graceful degradation when unauthenticated. |
@@ -33,6 +33,24 @@ The export uses `svelte` and `import` conditions pointing at `dist/`, built with
 restarts Zero's normal hidden-tab timeout; `z.wakeUp({ keepAlive: true })` keeps the client active
 for the current hidden period instead. Browsers can freeze or discard background pages entirely,
 so callers must treat wake-up as best effort until the page resumes.
+
+## Client lifecycle callbacks
+
+Zero's defaults for `onUpdateNeeded` and `onClientStateNotFound` reload the page, which loops
+under a prompt-mode service worker that keeps serving the old precached shell. `Z.build` therefore
+always injects both callbacks:
+
+- `onClientStateNotFound` rotates the client in place — the same `build()` path as a reactive
+  option change, so mounted queries re-materialize automatically — mirroring Zero's own React and
+  Solid providers. Rotations are deduped while one is pending, counted on the reactive
+  `z.rotationCount`, and stopped by a circuit breaker (more than three rotations per minute sets
+  `z.rotationLimited` and leaves the connection in its error state). A caller-supplied
+  `onClientStateNotFound` replaces the built-in rotation entirely.
+- `onUpdateNeeded` forwards to the caller's handler when one is supplied and never reloads. A
+  terminal reason (`VersionNotSupported`, `SchemaVersionNotSupported`) also stops the reconnect
+  supervisor, because reconnecting against a protocol or schema rejection can never succeed;
+  `NewClientGroup` leaves supervision armed since that client still syncs. The dashboard wires
+  this handler to `$lib/updates` (see `docs/apps/dashboard.mdx`).
 
 ## Build, typecheck, test
 
