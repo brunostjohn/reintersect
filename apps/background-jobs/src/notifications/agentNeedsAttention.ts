@@ -5,8 +5,10 @@ import {
   agentConversationViewingRedisKey,
   REALTIME_ACTIVITY_VIEWING_TTL,
 } from "@reintersect/effect/schema";
+import { readToolkitMetadata } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Option, Schema } from "effect";
+import { connectionPurposeSentence } from "#ai/clientTools/createConnection.client";
 import { pendingClientTools } from "#ai/pendingClientTool";
 import { createNotification } from "#lib/notifications/index";
 import { readLivePresenceInstances } from "#lib/notifications/redis";
@@ -22,22 +24,43 @@ interface PendingAttention {
   readonly part: PendingClientToolPart;
 }
 
-const describePendingTool = (part: PendingClientToolPart) => {
-  switch (part.type) {
-    case "tool-createConnection":
-      return {
-        reason: "authorization" as const,
-        subject: `Your agent needs access to ${part.input.toolkitSlug}.`,
-        body: `Sign in to ${part.input.toolkitSlug} so your agent can keep going.`,
-      };
-    case "tool-multiChoice":
-      return {
-        reason: "question" as const,
-        subject: "Your agent has a question for you.",
-        body: part.input.questions[0]?.title ?? "Open the conversation to answer.",
-      };
-  }
-};
+const describePendingTool = Effect.fn("AgentNeedsAttentionNotification.describePendingTool")(
+  function* (part: PendingClientToolPart) {
+    switch (part.type) {
+      case "tool-createConnection": {
+        const { purpose, toolkitSlug } = part.input;
+
+        const toolkitName = yield* readToolkitMetadata(toolkitSlug).pipe(
+          Effect.map(({ name }) => name),
+          Effect.catchAll((cause) =>
+            Effect.logWarning("Failed to read the toolkit name for an agent notification", {
+              cause,
+              toolkitSlug,
+            }).pipe(Effect.as(toolkitSlug)),
+          ),
+        );
+
+        return {
+          reason: "authorization" as const,
+          subject: `Your agent needs access to ${toolkitName}.`,
+          body: connectionPurposeSentence({ toolkitName, purpose }),
+        };
+      }
+      case "tool-multiChoice": {
+        const question = Array.head(part.input.questions);
+
+        return {
+          reason: "question" as const,
+          subject: "Your agent has a question for you.",
+          body: Option.match(question, {
+            onNone: () => "Open the conversation to answer.",
+            onSome: ({ subtitle, title }) => (subtitle ? `${title} ${subtitle}` : title),
+          }),
+        };
+      }
+    }
+  },
+);
 
 const loadPendingAttention = Effect.fn("AgentNeedsAttentionNotification.loadPendingAttention")(
   function* (conversationId: string) {
@@ -110,7 +133,7 @@ export const AgentNeedsAttentionNotification = createNotification({
 
     if (Option.isNone(pending)) return undefined;
 
-    const { reason, subject, body } = describePendingTool(pending.value.part);
+    const { reason, subject, body } = yield* describePendingTool(pending.value.part);
 
     return {
       tags: TAGS,

@@ -107,6 +107,12 @@ export const RunGeneration = createJob({
       ),
     );
 
+    yield* deleteNotificationsByDeleteKey(NotificationKeys.agentConversation(chatId)).pipe(
+      Effect.catchAllCause((cause) =>
+        Effect.logError("Failed to clear agent attention notifications", cause),
+      ),
+    );
+
     const { compiledPrompt, userData } = yield* preparePromptsAndUserData({
       memberId,
     });
@@ -161,12 +167,6 @@ export const RunGeneration = createJob({
         Effect.catchAllCause((cause) =>
           Effect.logError("Error updating member agent conversation in finalizer", cause),
         ),
-      ),
-    );
-
-    yield* deleteNotificationsByDeleteKey(NotificationKeys.agentConversation(chatId)).pipe(
-      Effect.catchAllCause((cause) =>
-        Effect.logError("Failed to clear agent attention notifications", cause),
       ),
     );
 

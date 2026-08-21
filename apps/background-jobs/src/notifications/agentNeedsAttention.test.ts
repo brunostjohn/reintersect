@@ -1,11 +1,13 @@
 import type { RedisClientService, S3Service, WebPush } from "@reintersect/effect/services";
+import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { ComposioError, ComposioToolkitsCause } from "@reintersect/effect/errors";
 import { agentConversationViewingRedisKey, NotificationKeys } from "@reintersect/effect/schema";
-import { RedisClientService as RedisClient } from "@reintersect/effect/services";
+import { Composio, RedisClientService as RedisClient } from "@reintersect/effect/services";
 import { RedisTestLayer, S3TestLayer, WebPushTestLayer } from "@reintersect/effect/test";
 import { appUrl } from "@reintersect/effect/utils";
-import { Clock, Effect, Layer } from "effect";
+import { Clock, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { AgentNeedsAttentionNotification } from "#notifications/agentNeedsAttention";
 
@@ -16,24 +18,51 @@ interface RunnableAgentNeedsAttentionNotification {
   run: (
     payload: { conversationId: string },
     context: { actorId?: string },
-  ) => Effect.Effect<void, unknown, PrismaService | RedisClientService | S3Service | WebPush>;
+  ) => Effect.Effect<
+    void,
+    unknown,
+    | Composio
+    | KeyValueStore.KeyValueStore
+    | PrismaService
+    | RedisClientService
+    | S3Service
+    | WebPush
+  >;
 }
 
 const notification =
   AgentNeedsAttentionNotification as unknown as RunnableAgentNeedsAttentionNotification;
 
-const multiChoicePart = (state: "input-available" | "output-available") => ({
+interface QuestionFixture {
+  readonly title: string;
+  readonly subtitle?: string;
+}
+
+const multiChoicePart = (
+  state: "input-available" | "output-available",
+  question: QuestionFixture = { title: "Ship   it?" },
+) => ({
   type: "tool-multiChoice",
   toolCallId: "call-1",
   state,
-  input: { questions: [{ title: "Ship   it?", replies: ["yes", "no"] }] },
+  input: { questions: [{ ...question, replies: ["yes", "no"] }] },
 });
 
-const assistantMessage = (state: "input-available" | "output-available") => ({
+const createConnectionPart = (input: { toolkitSlug: string; purpose: string }) => ({
+  type: "tool-createConnection",
+  toolCallId: "call-1",
+  state: "input-available",
+  input,
+});
+
+const messageWithPart = (part: unknown) => ({
   id: "assistant-1",
   role: "assistant",
-  parts: [multiChoicePart(state)],
+  parts: [part],
 });
+
+const assistantMessage = (state: "input-available" | "output-available") =>
+  messageWithPart(multiChoicePart(state));
 
 interface CreatedNotificationRow {
   readonly memberId: string;
@@ -69,8 +98,23 @@ const makePrismaLayer = ({
     notification: { createManyAndReturn },
   } as never);
 
-const NotificationTestLayer = (prismaLayer: Layer.Layer<PrismaService>) =>
-  Layer.mergeAll(prismaLayer, RedisTestLayer, S3TestLayer, WebPushTestLayer);
+const makeComposioLayer = (getBySlug: () => Effect.Effect<{ name: string }, unknown>) =>
+  Layer.succeed(Composio, { toolkits: { getBySlug } } as never);
+
+const NotificationTestLayer = (
+  prismaLayer: Layer.Layer<PrismaService>,
+  composioLayer: Layer.Layer<Composio> = makeComposioLayer(() =>
+    Effect.succeed({ name: "GitHub" }),
+  ),
+) =>
+  Layer.mergeAll(
+    prismaLayer,
+    composioLayer,
+    KeyValueStore.layerMemory,
+    RedisTestLayer,
+    S3TestLayer,
+    WebPushTestLayer,
+  );
 
 const addViewingPresence = Effect.fn("test.addViewingPresence")(function* (memberId: string) {
   const redis = yield* RedisClient;
@@ -177,6 +221,114 @@ describe("AgentNeedsAttentionNotification", () => {
     }).pipe(
       Effect.provide(
         NotificationTestLayer(makePrismaLayer({ createManyAndReturn, conversation: null })),
+      ),
+    );
+  });
+  it.effect("names the app the agent needs and says what the access is for", () => {
+    const createManyAndReturn = makeCreateManyAndReturn();
+
+    return Effect.gen(function* () {
+      yield* notification.run({ conversationId: CONVERSATION_ID }, {});
+
+      const [row] = createManyAndReturn.mock.calls[0]?.[0]?.data ?? [];
+      expect(row?.subject).toBe("Your agent needs access to GitHub.");
+      expect(row?.body).toBe("To read the issues assigned to you this sprint.");
+    }).pipe(
+      Effect.provide(
+        NotificationTestLayer(
+          makePrismaLayer({
+            createManyAndReturn,
+            message: messageWithPart(
+              createConnectionPart({
+                toolkitSlug: "github",
+                purpose: "read the issues assigned to you this sprint",
+              }),
+            ),
+          }),
+        ),
+      ),
+    );
+  });
+
+  it.effect("still notifies with the slug when the app's name cannot be read", () => {
+    const createManyAndReturn = makeCreateManyAndReturn();
+
+    return Effect.gen(function* () {
+      yield* notification.run({ conversationId: CONVERSATION_ID }, {});
+
+      const [row] = createManyAndReturn.mock.calls[0]?.[0]?.data ?? [];
+      expect(row?.subject).toBe("Your agent needs access to github.");
+      expect(row?.body).toBe("To post the summary to your design channel.");
+    }).pipe(
+      Effect.provide(
+        NotificationTestLayer(
+          makePrismaLayer({
+            createManyAndReturn,
+            message: messageWithPart(
+              createConnectionPart({
+                toolkitSlug: "github",
+                purpose: "post the summary to your design channel",
+              }),
+            ),
+          }),
+          makeComposioLayer(() =>
+            Effect.fail(
+              new ComposioError({
+                cause: new ComposioToolkitsCause({
+                  message: "composio unavailable",
+                  operation: "toolkits.getBySlug",
+                  originalError: Option.none(),
+                }),
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  });
+
+  it.effect("names the account when the agent asked for access without a purpose", () => {
+    const createManyAndReturn = makeCreateManyAndReturn();
+
+    return Effect.gen(function* () {
+      yield* notification.run({ conversationId: CONVERSATION_ID }, {});
+
+      const [row] = createManyAndReturn.mock.calls[0]?.[0]?.data ?? [];
+      expect(row?.body).toBe("To use your GitHub account.");
+    }).pipe(
+      Effect.provide(
+        NotificationTestLayer(
+          makePrismaLayer({
+            createManyAndReturn,
+            message: messageWithPart(createConnectionPart({ toolkitSlug: "github", purpose: "" })),
+          }),
+        ),
+      ),
+    );
+  });
+
+  it.effect("carries the question and the context behind it", () => {
+    const createManyAndReturn = makeCreateManyAndReturn();
+
+    return Effect.gen(function* () {
+      yield* notification.run({ conversationId: CONVERSATION_ID }, {});
+
+      const [row] = createManyAndReturn.mock.calls[0]?.[0]?.data ?? [];
+      expect(row?.subject).toBe("Your agent has a question for you.");
+      expect(row?.body).toBe("Ship it? The release train leaves at 5.");
+    }).pipe(
+      Effect.provide(
+        NotificationTestLayer(
+          makePrismaLayer({
+            createManyAndReturn,
+            message: messageWithPart(
+              multiChoicePart("input-available", {
+                title: "Ship   it?",
+                subtitle: "The release train leaves at 5.",
+              }),
+            ),
+          }),
+        ),
       ),
     );
   });

@@ -1,10 +1,14 @@
 import type { InferUITools } from "ai";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
-import { CreateConnectionOutput, createConnection } from "#ai/clientTools/createConnection.client";
+import {
+  CreateConnectionOutput,
+  connectionPurposeSentence,
+  createConnection,
+} from "#ai/clientTools/createConnection.client";
 import { MultiChoiceOutput, multiChoice } from "#ai/clientTools/multiChoice.client";
 
-export { createConnection, multiChoice };
+export { connectionPurposeSentence, createConnection, multiChoice };
 
 export const clientTools = {
   createConnection,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { Either, Schema } from "effect";
-import { ClientToolResultSchema } from "#ai/clientTools/index";
+import { ClientToolResultSchema, connectionPurposeSentence } from "#ai/clientTools/index";
 
 const decode = Schema.decodeUnknownEither(ClientToolResultSchema);
 
@@ -65,5 +65,28 @@ describe("ClientToolResultSchema", () => {
     });
 
     expect(Either.isLeft(forged)).toBe(true);
+  });
+});
+
+describe("connectionPurposeSentence", () => {
+  it("turns the model's purpose into the sentence the consent card shows", () => {
+    expect(
+      connectionPurposeSentence({
+        toolkitName: "Linear",
+        purpose: "read the issues assigned to you this sprint",
+      }),
+    ).toBe("To read the issues assigned to you this sprint.");
+  });
+
+  it("normalizes a purpose the model punctuated or capitalized itself", () => {
+    expect(
+      connectionPurposeSentence({ toolkitName: "Gmail", purpose: "  Draft your reply.  " }),
+    ).toBe("To draft your reply.");
+  });
+
+  it("falls back to naming the account when the purpose is empty", () => {
+    expect(connectionPurposeSentence({ toolkitName: "Notion", purpose: "   " })).toBe(
+      "To use your Notion account.",
+    );
   });
 });

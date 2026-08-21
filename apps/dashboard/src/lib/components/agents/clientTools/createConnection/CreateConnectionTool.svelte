@@ -2,7 +2,10 @@
   import type { ClientToolProps } from "$lib/components/agents/parts/types";
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
-  import { clientToolCancellations } from "@reintersect/background-jobs/ai/clientTools";
+  import {
+    clientToolCancellations,
+    connectionPurposeSentence,
+  } from "@reintersect/background-jobs/ai/clientTools";
   import { Button } from "@reintersect/ui";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -90,13 +93,7 @@
   );
 
   const toolkitName = $derived(toolkitQuery.data?.name ?? toolkitSlug);
-  const subtitle = $derived.by(() => {
-    const clause = purpose.trim().replace(/[.\s]+$/, "");
-
-    if (clause === "") return `To use your ${toolkitName} account.`;
-
-    return `To ${clause.charAt(0).toLowerCase()}${clause.slice(1)}.`;
-  });
+  const subtitle = $derived(connectionPurposeSentence({ toolkitName, purpose }));
   const activeConnection = $derived(
     connectionsQuery.data?.find(
       (connection) => connection.toolkitSlug === toolkitSlug && connection.status === "ACTIVE",

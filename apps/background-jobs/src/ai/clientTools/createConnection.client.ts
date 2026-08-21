@@ -65,3 +65,19 @@ export const createConnection = clientTool({
   }),
   outputSchema: CreateConnectionOutput,
 });
+
+interface ConnectionPurposeSentenceOptions {
+  readonly toolkitName: string;
+  readonly purpose: string;
+}
+
+export const connectionPurposeSentence = ({
+  toolkitName,
+  purpose,
+}: ConnectionPurposeSentenceOptions) => {
+  const clause = purpose.trim().replace(/[.\s]+$/, "");
+
+  if (clause === "") return `To use your ${toolkitName} account.`;
+
+  return `To ${clause.charAt(0).toLowerCase()}${clause.slice(1)}.`;
+};
