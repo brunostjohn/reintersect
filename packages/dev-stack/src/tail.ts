@@ -11,6 +11,12 @@ import {
 } from "#types";
 import { followWatcherLog, readWatcherLog } from "#watcher-log";
 
+interface TailStackOptions {
+  readonly all: boolean;
+  readonly follow: boolean;
+  readonly lines: number;
+}
+
 type TmuxLifecycle = Extract<
   ActiveStackRuntime,
   { readonly _tag: "TmuxExited" | "TmuxRunning" | "TmuxStarting" }
@@ -53,13 +59,15 @@ const capturedPaneOutput = Effect.fn("devStack.capturedPaneOutput")(function* (
 
 export const tailStack = Effect.fn("devStack.tailStack")(function* (
   runtime: StackRuntime,
-  follow: boolean,
+  options: TailStackOptions,
 ) {
   const lease = yield* requireLease(runtime);
 
-  const log = yield* readWatcherLog(runtime, lease);
+  const log = yield* readWatcherLog(runtime, lease, options);
   if (Option.isSome(log)) {
-    return yield* follow ? followWatcherLog(runtime, lease) : Console.log(log.value);
+    return yield* options.follow
+      ? followWatcherLog(runtime, lease, options)
+      : Console.log(log.value);
   }
 
   const output = yield* capturedPaneOutput(runtime, lease);

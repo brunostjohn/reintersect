@@ -10,6 +10,7 @@ import { attachStack, tailStack } from "#tail";
 const mocks = vi.hoisted(() => ({
   attachTmuxSession: vi.fn(),
   captureTmuxPane: vi.fn(),
+  readCommand: vi.fn(),
   requireLease: vi.fn(),
   runCommand: vi.fn(),
   switchTmuxClient: vi.fn(),
@@ -17,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("#compose", () => ({ requireLease: mocks.requireLease }));
-vi.mock("#process", () => ({ runCommand: mocks.runCommand }));
+vi.mock("#process", () => ({ readCommand: mocks.readCommand, runCommand: mocks.runCommand }));
 vi.mock("#tmux", () => ({
   attachTmuxSession: mocks.attachTmuxSession,
   captureTmuxPane: mocks.captureTmuxPane,
@@ -65,6 +66,7 @@ beforeEach(() => {
   mocks.attachTmuxSession.mockReset().mockReturnValue(Effect.void);
   mocks.captureTmuxPane.mockReset().mockReturnValue(Effect.succeed("captured output"));
   mocks.requireLease.mockReset().mockReturnValue(Effect.succeed(lease));
+  mocks.readCommand.mockReset().mockReturnValue(Effect.succeed("one\ntwo"));
   mocks.runCommand.mockReset().mockReturnValue(Effect.void);
   mocks.switchTmuxClient.mockReset().mockReturnValue(Effect.void);
   mocks.verifyTmuxSession.mockReset().mockReturnValue(Effect.succeed(true));
@@ -83,11 +85,31 @@ describe("watcher tail", () => {
       yield* fileSystem.writeFileString(watcherLog(stateDirectory), "one\ntwo\n");
       const logged = spyOnConsole();
 
-      yield* tailStack(runtime(stateDirectory), false);
+      yield* tailStack(runtime(stateDirectory), { all: true, follow: false, lines: 500 });
 
       expect(logged).toHaveBeenCalledWith("one\ntwo\n");
       expect(mocks.captureTmuxPane).not.toHaveBeenCalled();
       expect(mocks.attachTmuxSession).not.toHaveBeenCalled();
+    }).pipe(Effect.scoped, Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("prints only the requested trailing lines by default", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      yield* fileSystem.writeFileString(watcherLog(stateDirectory), "large log");
+      mocks.readCommand.mockReturnValue(Effect.succeed("recent output"));
+      const logged = spyOnConsole();
+
+      yield* tailStack(runtime(stateDirectory), { all: false, follow: false, lines: 500 });
+
+      expect(mocks.readCommand).toHaveBeenCalledWith({
+        command: "tail",
+        args: ["-n", "500", watcherLog(stateDirectory)],
+        cwd: lifecycle.cwd,
+      });
+      expect(logged).toHaveBeenCalledWith("recent output");
     }).pipe(Effect.scoped, Effect.provide(BunContext.layer)),
   );
 
@@ -100,7 +122,7 @@ describe("watcher tail", () => {
       yield* fileSystem.writeFileString(watcherLog(stateDirectory), "exited watcher output\n");
       const logged = spyOnConsole();
 
-      yield* tailStack(runtime(stateDirectory), false);
+      yield* tailStack(runtime(stateDirectory), { all: true, follow: false, lines: 500 });
 
       expect(logged).toHaveBeenCalledWith("exited watcher output\n");
     }).pipe(Effect.scoped, Effect.provide(BunContext.layer)),
@@ -113,7 +135,7 @@ describe("watcher tail", () => {
       const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
       const logged = spyOnConsole();
 
-      yield* tailStack(runtime(stateDirectory), false);
+      yield* tailStack(runtime(stateDirectory), { all: false, follow: false, lines: 500 });
 
       expect(mocks.captureTmuxPane).toHaveBeenCalledOnce();
       expect(logged).toHaveBeenCalledWith("captured output");
@@ -127,7 +149,11 @@ describe("watcher tail", () => {
       mocks.requireLease.mockReturnValue(Effect.succeed(bareLease));
       const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
 
-      const exit = yield* tailStack(runtime(stateDirectory), false).pipe(Effect.exit);
+      const exit = yield* tailStack(runtime(stateDirectory), {
+        all: false,
+        follow: false,
+        lines: 500,
+      }).pipe(Effect.exit);
 
       expect(exit._tag).toBe("Failure");
       expect(mocks.captureTmuxPane).not.toHaveBeenCalled();
@@ -141,7 +167,7 @@ describe("watcher tail", () => {
       const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
       yield* fileSystem.writeFileString(watcherLog(stateDirectory), "streaming\n");
 
-      yield* tailStack(runtime(stateDirectory), true);
+      yield* tailStack(runtime(stateDirectory), { all: true, follow: true, lines: 500 });
 
       expect(mocks.runCommand).toHaveBeenCalledOnce();
       expect(mocks.runCommand.mock.calls[0]?.[0]).toMatchObject({

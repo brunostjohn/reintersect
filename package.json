@@ -56,7 +56,7 @@
   "scripts": {
     "build": "turbo run build",
     "cache:prune": "find .turbo/cache -type f -mtime +14 -delete && turbo daemon restart",
-    "clean": "pnpm stack stop",
+    "clean": "pnpm stack destroy",
     "commit": "git-cz",
     "containers:up": "pnpm stack up",
     "containers:reset": "pnpm stack reset",

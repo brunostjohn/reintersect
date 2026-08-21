@@ -82,6 +82,9 @@ const runtimeSummary = (lease: StackLease) => {
     ...(lifecycle._tag === "TmuxExited" && lifecycle.exitCode !== undefined
       ? { exitCode: lifecycle.exitCode }
       : {}),
+    ...(lifecycle._tag === "TmuxExited" && lifecycle.failureBoundary !== undefined
+      ? { failureBoundary: lifecycle.failureBoundary }
+      : {}),
   };
 };
 

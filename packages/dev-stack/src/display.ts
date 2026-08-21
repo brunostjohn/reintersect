@@ -1,3 +1,4 @@
+import type { StackHealth } from "#health";
 import type { StackLease } from "#types";
 import { Console, Effect } from "effect";
 import { stackEndpoints, stackSummary } from "#output";
@@ -33,6 +34,13 @@ const stackText = (lease: StackLease, includeCommands: boolean) => {
       "  watcher logs pnpm stack tail",
       "  containers   pnpm stack logs -f",
     );
+    if (summary.runtime.status === "exited") {
+      lines.push(
+        "Last watcher exit",
+        `  code         ${summary.runtime.exitCode ?? "unknown"}`,
+        `  boundary     ${summary.runtime.failureBoundary ?? "unknown"}`,
+      );
+    }
   } else if (includeCommands) {
     lines.push("Logs", "  containers   pnpm stack logs -f");
   }
@@ -47,6 +55,29 @@ export const printLease = Effect.fn("devStack.printLease")(
 
 export const printUrls = Effect.fn("devStack.printUrls")((lease: StackLease, json: boolean) =>
   printValue(json ? stackEndpoints(lease) : stackText(lease, false), json),
+);
+
+export const printStackStatus = Effect.fn("devStack.printStackStatus")(
+  (lease: StackLease, health: StackHealth, json: boolean) =>
+    printValue(
+      json
+        ? { ...stackSummary(lease), health }
+        : [
+            stackText(lease, false),
+            "Health",
+            `  watcher      ${health.watcher}`,
+            `  listeners    ${
+              health.hostServices.healthy
+                ? "healthy"
+                : `missing: ${health.hostServices.missing.map((service) => service.name).join(", ")}`
+            }`,
+            `  infrastructure ${health.infrastructure}`,
+            `  checkout     ${health.checkout}`,
+            `  e2e          ${health.e2e.status}`,
+            `  watcher log  ${health.logPath}`,
+          ].join("\n"),
+      json,
+    ),
 );
 
 interface GarbageCollectionReport {

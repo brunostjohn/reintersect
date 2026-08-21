@@ -11,7 +11,13 @@ import {
   clearStackLifecycle,
   replaceStackLifecycle,
 } from "#registry-lifecycle";
-import { type ActiveStackRuntime, StackConfigurationError, type StackRuntime } from "#types";
+import { currentDatabaseHash } from "#source";
+import {
+  type ActiveStackRuntime,
+  StackConfigurationError,
+  type StackLease,
+  type StackRuntime,
+} from "#types";
 
 const lifecycleFailure = (message: string) => new StackConfigurationError({ message });
 
@@ -37,12 +43,21 @@ const commandExitCode = (exit: Exit.Exit<unknown, unknown>) => {
   return typeof failure.exitCode === "number" ? failure.exitCode : undefined;
 };
 
+const commandFailureBoundary = (exit: Exit.Exit<unknown, unknown>) => {
+  if (Exit.isSuccess(exit)) return undefined;
+  const failure = Option.getOrUndefined(Cause.failureOption(exit.cause));
+  if (typeof failure !== "object" || failure === null || !("_tag" in failure)) return undefined;
+  if (failure._tag !== "StackCommandError" || !("command" in failure)) return undefined;
+  return typeof failure.command === "string" ? failure.command : undefined;
+};
+
 const tmuxExitedLifecycle = (
   lifecycle: Extract<ActiveStackRuntime, { readonly _tag: "TmuxRunning" }>,
   exit: Exit.Exit<unknown, unknown>,
 ) => ({
   _tag: "TmuxExited" as const,
   exitCode: commandExitCode(exit),
+  failureBoundary: commandFailureBoundary(exit),
   ownershipToken: lifecycle.ownershipToken,
   paneId: lifecycle.paneId,
   profiles: lifecycle.profiles,
@@ -50,6 +65,31 @@ const tmuxExitedLifecycle = (
   sessionName: lifecycle.sessionName,
   windowName: lifecycle.windowName,
 });
+
+const monitorDatabaseInputs = Effect.fn("devStack.monitorDatabaseInputs")(
+  (runtime: StackRuntime, lease: StackLease) => {
+    if (!lease.source) return Effect.never;
+
+    return Effect.sleep(Duration.seconds(1)).pipe(
+      Effect.andThen(
+        currentDatabaseHash(runtime).pipe(
+          Effect.flatMap((databaseHash) =>
+            databaseHash === lease.source?.databaseHash
+              ? Effect.void
+              : compose(runtime, lease, ["stop", "zero-cache"]).pipe(
+                  Effect.zipRight(
+                    lifecycleFailure(
+                      "Database inputs changed; Zero was stopped. Run pnpm stack sync or pnpm stack reset.",
+                    ),
+                  ),
+                ),
+          ),
+        ),
+      ),
+      Effect.forever,
+    );
+  },
+);
 
 export const devStack = Effect.fn("devStack.devStack")(function* (
   runtime: StackRuntime,
@@ -138,7 +178,9 @@ export const devStack = Effect.fn("devStack.devStack")(function* (
         });
       });
 
-      return yield* watch.pipe(Effect.onExit((exit) => finalize(exit).pipe(Effect.orDie)));
+      return yield* Effect.raceFirst(watch, monitorDatabaseInputs(runtime, lease)).pipe(
+        Effect.onExit((exit) => finalize(exit).pipe(Effect.orDie)),
+      );
     }).pipe(Effect.ensuring(fileSystem.remove(tokenPath, { force: true }).pipe(Effect.orDie))),
   );
 });

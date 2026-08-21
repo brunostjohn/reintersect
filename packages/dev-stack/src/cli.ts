@@ -1,36 +1,45 @@
 import { Console, Effect } from "effect";
-import { printLease, printUrls, printValue } from "#display";
+import { syncDatabase } from "#database";
+import { destroyAllStacks } from "#destroy-all";
+import { printLease, printStackStatus, printUrls, printValue } from "#display";
 import { e2eServices, runE2e } from "#e2e";
 import { runGarbageCollection } from "#gc";
+import { inspectStackHealth } from "#health";
 import { execInStack, stackLogs, stackLogsJson, tunnelStack } from "#operations";
 import { findStackLease } from "#registry";
 import { upStack } from "#stack";
-import { devStack, startStack, stopStack } from "#supervisor";
+import { devStack, restartStack, startStack, stopStack } from "#supervisor";
 import { attachStack, tailStack } from "#tail";
 import { StackConfigurationError, type StackRuntime } from "#types";
 
 const commandHelp = `Usage: pnpm stack <command>
 
-Commands:
-  start [--profile name]       Provision and launch a detached tmux stack
-  up                           Provision an isolated stack
-  dev [--profile name]         Run the prepared stack in the foreground
-  tail [--follow]              Print the full watcher log; --follow keeps streaming
-  attach                       Attach to this stack's tmux session
-  stop                         Destroy this worktree's stack
-  reset                        Destroy and recreate this stack
-  exec -- <command>            Run a command with stack environment
-  status [--json]              Show this worktree's stack
-  urls [--json]                Show browser and local service endpoints
-  logs [compose log args]      Stream this stack's container logs
-  e2e [playwright args]        Run isolated Playwright infrastructure
-  e2e-services                 Run Playwright-managed services
-  tunnel api --provider ngrok  Expose inbound API webhooks
-  gc [--apply] [--json]        Find or destroy stale worktree stacks`;
+Core commands:
+  start [--profile name]          Ensure a detached stack is healthy
+  status [--json]                 Show stack health, state, and URLs
+  sync [--dry-run] [--json]       Synchronize database inputs with Zero stopped
+  reset                           Destroy and recreate this stack
+  destroy                         Destroy this stack
+  destroy --all [--apply]         Preview or destroy every stack
 
-const lifecycleCommands = new Set(["attach", "dev", "reset", "start", "stop", "tail", "up"]);
+Tasks and diagnostics:
+  exec -- <command>               Run a command with stack environment
+  e2e [playwright args]           Run isolated Playwright infrastructure
+  tail [--lines n|--all]          Print bounded watcher output; --follow keeps streaming
+  logs [compose log args]         Stream this stack's container logs
+  urls [--json]                   Show browser and local service endpoints
+
+Advanced commands:
+  restart [--profile name]        Restart watchers without destroying stack data
+  up                              Provision infrastructure without watchers
+  dev [--profile name]            Run the prepared stack in the foreground
+  attach                          Attach to this stack's tmux session
+  gc [--apply] [--json]           Find or destroy proven stale resources
+  tunnel api --provider ngrok     Expose inbound API webhooks`;
+
+const lifecycleCommands = new Set(["attach", "dev", "reset", "restart", "start", "tail", "up"]);
 const inspectionCommands = new Set(["logs", "status", "urls"]);
-const taskCommands = new Set(["e2e", "e2e-services", "exec", "gc", "tunnel"]);
+const taskCommands = new Set(["destroy", "e2e", "e2e-services", "exec", "gc", "sync", "tunnel"]);
 
 const parseProfiles = (args: ReadonlyArray<string>) =>
   args.flatMap((arg, index) => {
@@ -51,9 +60,13 @@ const showStatus = Effect.fn("devStack.showStatus")(function* (
   json: boolean,
 ) {
   const lease = yield* findStackLease(runtime.stateDirectory, runtime.cwd);
-  return yield* lease
-    ? printLease(lease, json)
-    : printValue(json ? { status: "not-running" } : "No stack allocated for this worktree", json);
+  if (!lease) {
+    return yield* printValue(
+      json ? { status: "not-running" } : "No stack allocated for this worktree",
+      json,
+    );
+  }
+  return yield* printStackStatus(lease, yield* inspectStackHealth(runtime, lease), json);
 });
 
 const showUrls = Effect.fn("devStack.showUrls")(function* (runtime: StackRuntime, json: boolean) {
@@ -80,12 +93,24 @@ const runLifecycleCommand = Effect.fn("devStack.runLifecycleCommand")(function* 
     const lease = yield* startStack(runtime, parseProfiles(args));
     return yield* printLease(lease, json, true);
   }
+  if (command === "restart") {
+    const lease = yield* restartStack(runtime, parseProfiles(args));
+    return yield* printLease(lease, json, true);
+  }
   if (command === "dev") return yield* devStack(runtime, parseProfiles(args));
   if (command === "tail") {
-    return yield* tailStack(runtime, args.includes("--follow") || args.includes("-f"));
+    const requestedLines = optionValue(args, "--lines");
+    const lines = requestedLines === undefined ? 500 : Number(requestedLines);
+    if (!Number.isInteger(lines) || lines < 1) {
+      return yield* new StackConfigurationError({ message: "--lines must be a positive integer" });
+    }
+    return yield* tailStack(runtime, {
+      all: args.includes("--all"),
+      follow: args.includes("--follow") || args.includes("-f"),
+      lines,
+    });
   }
   if (command === "attach") return yield* attachStack(runtime);
-  if (command === "stop") return yield* stopStack(runtime);
   if (command === "reset") {
     yield* stopStack(runtime, { retainLease: true });
     const { lease } = yield* upStack(runtime);
@@ -111,6 +136,36 @@ const runInspectionCommand = Effect.fn("devStack.runInspectionCommand")(function
   return undefined;
 });
 
+const runSyncCommand = Effect.fn("devStack.runSyncCommand")(function* (
+  runtime: StackRuntime,
+  args: ReadonlyArray<string>,
+  json: boolean,
+) {
+  if (args.includes("--apply")) {
+    return yield* new StackConfigurationError({
+      message: "pnpm stack sync applies changes by default; use --dry-run to preview",
+    });
+  }
+  return yield* syncDatabase(runtime, { dryRun: args.includes("--dry-run"), json });
+});
+
+const runDestroyCommand = Effect.fn("devStack.runDestroyCommand")(function* (
+  runtime: StackRuntime,
+  args: ReadonlyArray<string>,
+  json: boolean,
+) {
+  const all = args.includes("--all");
+  if (!all && args.includes("--apply")) {
+    return yield* new StackConfigurationError({
+      message: "--apply is only required with pnpm stack destroy --all",
+    });
+  }
+  if (all) {
+    return yield* destroyAllStacks(runtime, { apply: args.includes("--apply"), json });
+  }
+  return yield* stopStack(runtime);
+});
+
 const runTaskCommand = Effect.fn("devStack.runTaskCommand")(function* (
   runtime: StackRuntime,
   command: string,
@@ -126,6 +181,8 @@ const runTaskCommand = Effect.fn("devStack.runTaskCommand")(function* (
   if (command === "gc") {
     return yield* runGarbageCollection(runtime, { apply: args.includes("--apply"), json });
   }
+  if (command === "sync") return yield* runSyncCommand(runtime, args, json);
+  if (command === "destroy") return yield* runDestroyCommand(runtime, args, json);
   if (command === "tunnel") {
     if (args[0] !== "api") {
       return yield* new StackConfigurationError({
