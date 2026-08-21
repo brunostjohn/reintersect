@@ -1,17 +1,15 @@
-import * as Sentry from "@sentry/effect/client";
 import { Layer, ManagedRuntime } from "effect";
 import { createEffectQueryFromManagedRuntime } from "effect-query";
 import { APIClient } from "$lib/effect/api";
 import { RPCClient } from "$lib/effect/rpc";
 import { ToolMetadataLoader } from "$lib/effect/toolMetadataLoader";
-import { sentryOptions } from "$lib/sentry";
-import { dev } from "$lib/utils";
+import { BrowserTracerLayer } from "$lib/effect/tracer";
 
 const LiveLayer = Layer.mergeAll(
   APIClient.Default,
   RPCClient,
   ToolMetadataLoader.Default,
-  dev ? Layer.empty : Sentry.effectLayer(sentryOptions),
+  BrowserTracerLayer,
 );
 export const ReintersectClientRuntime = ManagedRuntime.make(LiveLayer);
 

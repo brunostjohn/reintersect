@@ -17,14 +17,18 @@ import { AtomRpc } from "@reintersect/effect-atom-svelte";
 import { Effect, Layer } from "effect";
 import { API_URL } from "$lib/constants";
 import { httpProtocol } from "$lib/effect/httpProtocol";
+import { BrowserTracerLayer } from "$lib/effect/tracer";
 
 /** NDJSON-over-WebSocket protocol, for streaming RPC groups. */
 const socketProtocol = (path: string) =>
-  RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
-    Layer.provide([
-      BrowserSocket.layerWebSocket(`${API_URL}${path}`),
-      RpcSerialization.layerNdjson,
-    ]),
+  Layer.mergeAll(
+    RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
+      Layer.provide([
+        BrowserSocket.layerWebSocket(`${API_URL}${path}`),
+        RpcSerialization.layerNdjson,
+      ]),
+    ),
+    BrowserTracerLayer,
   );
 
 export class WorkspaceRPCClient extends Effect.Service<WorkspaceRPCClient>()(
@@ -94,6 +98,7 @@ export class McpRPCClient extends Effect.Service<McpRPCClient>()(
 export class NotificationsRPCClient extends AtomRpc.Tag<NotificationsRPCClient>()(
   "@reintersect/dashboard/effect/rpc/NotificationsRPCClient",
   {
+    disableTracing: true,
     group: NotificationsRPC,
     protocol: socketProtocol("/wsrpc/notifications"),
   },

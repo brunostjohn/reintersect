@@ -40,6 +40,7 @@ export const sentryOptions: BrowserOptions = {
 
   tracesSampleRate: 0.5,
   tracePropagationTargets: ["localhost", API_URL],
+  propagateTraceparent: true,
 
   integrations: [
     extraErrorDataIntegration(),

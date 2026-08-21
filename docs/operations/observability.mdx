@@ -49,6 +49,22 @@ Local zero-cache exports to the worktree's Jaeger through the `OTEL_*` variables
 
 The browser decides sampling once and every downstream service honors the flag it receives, so a trace is captured everywhere or nowhere. `tracesSampleRate` in `apps/dashboard/src/lib/sentry.ts` is the volume control for the whole chain.
 
+### Browser trace identity
+
+`BrowserTracerLayer` in `apps/dashboard/src/lib/effect/tracer.ts` installs `SentryEffectTracer` as the dashboard's Effect tracer, so a browser Effect span *is* a Sentry span and carries Sentry's trace ID and sampling decision. Every dashboard transport propagates that identity without further configuration:
+
+- `@effect/platform`'s HTTP client stamps `traceparent` on each request it makes, which covers the typed `APIClient` and the nine `/rpc/*` groups.
+- `@effect/rpc` carries the trace ID, span ID and sampled flag inside its request envelope, which is how the `/wsrpc/*` groups propagate. Browsers cannot set headers on a WebSocket handshake, so the envelope is the only channel available there.
+- Sentry's `propagateTraceparent` adds the same header to requests that never reach Effect, such as Better Auth and the AI chat transport.
+
+The backend adopts whichever arrives: `@effect/platform` applies its tracer middleware to every route and reads the header, and the WebSocket RPC protocol reads the envelope. The HTTP RPC protocol deliberately ignores the envelope, so those calls join through the header and the RPC handler span nests under the request span.
+
+Without this tracer the propagation machinery still runs, but it carries Effect's native tracer IDs, which are random per span and exported nowhere. The backend then parents its work on a trace whose root does not exist and whose ID disagrees with the `sentry-trace` header on the same request.
+
+Local development initializes no browser Sentry client, so `BrowserTracerLayer` is empty there and Effect's native tracer applies. An uninitialized Sentry returns non-recording spans, which would mark every browser trace unsampled and build Sentry spans that no client ever receives. This does not change what reaches Jaeger, because the local exporter is configured with no sampler and OpenTelemetry falls back to sampling everything, so the backend records a request whose incoming flag says otherwise. It matters in deployed environments, where the Sentry sampler honors the flag it is given.
+
+The notifications RPC group sets `disableTracing`, so its subscription sends no trace context and `ws.ListenNotifications` starts its own trace on the backend. That span lives as long as the WebSocket, and a session-length span inside a page trace is worse than a separate trace. The activity group mixes a subscription with short commands and keeps propagation, because `@effect/rpc` scopes the setting to the whole client rather than to one call, so `ws.ListenActivity` remains a connection-scoped span inside the page trace.
+
 ## Entrypoint-private bootstrap
 
 A bootstrap module runs its process-global side effects at import: `Sentry.init`, `registerInstrumentations`, the Node loader hook, the context manager and propagator, and the tracer provider registration. Those effects belong to exactly one process, so a bootstrap module and everything that reaches it must stay private to its own application entrypoint:
