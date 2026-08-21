@@ -1,6 +1,6 @@
+import type { TraceContext } from "@reintersect/effect/utils";
 import type { Job, WorkerOptions } from "bullmq";
 import type { Cause, Effect, Option, Runtime, Schema } from "effect";
-import type { JobTraceContext } from "./traceContext";
 
 export interface MakeOptions<
   Id extends string,
@@ -25,7 +25,7 @@ export interface WorkerData<Fields extends Schema.Struct.Fields> {
   id: string;
   timestamp: number;
   jobId: string;
-  traceContext?: JobTraceContext;
+  traceContext?: TraceContext;
   mutationId?: number;
   cron?: CronJobMetadata;
   cronCheckInId?: string;

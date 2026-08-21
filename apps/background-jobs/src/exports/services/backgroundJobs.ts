@@ -3,11 +3,11 @@ import type { ScheduleJobArguments } from "#exports/services/jobScheduling";
 import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { RedisClientService } from "@reintersect/effect/services";
+import { currentTraceContext } from "@reintersect/effect/utils";
 import { Clock, Effect, Option } from "effect";
 import { AddJobError, GetQueueError } from "#exports/errors/index";
 import { encodeJobPayload } from "#jobRegistry";
 import { jobs } from "#jobsList";
-import { currentJobTraceContext } from "#lib/jobs/traceContext";
 
 export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
   "@reintersect/backend/backgroundJobs/BackgroundJobs",
@@ -46,7 +46,7 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
         });
 
         const tx = yield* Effect.serviceOption(TransactionService);
-        const traceContext = yield* currentJobTraceContext;
+        const traceContext = yield* currentTraceContext;
         const timestamp = yield* Clock.currentTimeMillis;
 
         return yield* Effect.tryPromise({

@@ -1,12 +1,12 @@
+import type { TraceContext } from "@reintersect/effect/utils";
 import type { Job } from "bullmq";
-import type { JobTraceContext } from "#lib/jobs/traceContext";
 import { RedisClientService } from "@reintersect/effect/services";
+import { traceContextLinks } from "@reintersect/effect/utils";
 import * as Sentry from "@sentry/node";
 import { Worker } from "bullmq";
 import { BullMQOtel } from "bullmq-otel";
 import { Cause, Clock, Effect, Option, Runtime } from "effect";
 import { CreateWorkerError } from "#exports/errors/index";
-import { jobTraceLinks } from "#lib/jobs/traceContext";
 import { withActiveOtelSpanContext } from "#lib/telemetry/withActiveOtelSpanContext";
 import { runInRootTraceContext } from "./workerTraceContext";
 
@@ -17,7 +17,7 @@ export interface NotificationQueueData {
   notificationId: string;
   timestamp: number;
   actorId?: string;
-  traceContext?: JobTraceContext;
+  traceContext?: TraceContext;
 }
 
 export type QueuedNotificationJob = Job<NotificationQueueData>;
@@ -57,7 +57,7 @@ export const createNotificationProcessor =
           Effect.withSpan("worker.notification.process", {
             attributes: { "sentry.op": "queue.process" },
             kind: "consumer",
-            links: jobTraceLinks(job.data.traceContext),
+            links: traceContextLinks(job.data.traceContext),
           }),
         ),
       ),

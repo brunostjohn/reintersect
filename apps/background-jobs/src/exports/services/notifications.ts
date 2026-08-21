@@ -2,10 +2,10 @@ import type { NotificationIds, NotificationPayloads } from "#notificationsList";
 import type { NotificationQueueData } from "#services/notificationWorker";
 import { createId } from "@paralleldrive/cuid2";
 import { RedisClientService } from "@reintersect/effect/services";
+import { currentTraceContext } from "@reintersect/effect/utils";
 import { type JobsOptions, Queue } from "bullmq";
 import { Effect, Option, type Schema } from "effect";
 import { AddNotificationError, CreateQueueError } from "#exports/errors/index";
-import { currentJobTraceContext } from "#lib/jobs/traceContext";
 import { createNotificationQueueOptions } from "#lib/notifications/jobOptions";
 
 export interface AddNotificationOptions<Id extends NotificationIds> extends JobsOptions {
@@ -33,7 +33,7 @@ export class Notifications extends Effect.Service<Notifications>()(
         options: AddNotificationOptions<Id>,
       ) {
         const { actorId, idempotencyKey, payload, ...jobOptions } = options;
-        const traceContext = yield* currentJobTraceContext;
+        const traceContext = yield* currentTraceContext;
 
         return yield* Effect.tryPromise({
           try: () =>
