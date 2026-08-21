@@ -1,6 +1,7 @@
 import { Clock, Effect, Option } from "effect";
 import { createStackLease, createStackPorts } from "#identity";
 import { busyPorts, stackPortList } from "#ports";
+import { processIsAlive } from "#process";
 import { withRegistryLock } from "#registry-lock";
 import { readRegistry, writeRegistry } from "#registry-storage";
 import {
@@ -8,6 +9,7 @@ import {
   STACK_REGISTRY_VERSION,
   STACK_SLOT_COUNT,
   StackConfigurationError,
+  type StackSource,
 } from "#types";
 
 export const findStackLease = Effect.fn("devStack.findStackLease")(
@@ -25,12 +27,16 @@ export const listStackLeases = Effect.fn("devStack.listStackLeases")((stateDirec
 
 interface LeaseStackOptions {
   readonly ownerPid: number;
+  readonly preparationToken?: string;
+  readonly source?: StackSource;
   readonly stateDirectory: string;
   readonly worktreePath: string;
 }
 
 export const leaseStack = Effect.fn("devStack.leaseStack")(function* ({
   ownerPid,
+  preparationToken,
+  source,
   stateDirectory,
   worktreePath,
 }: LeaseStackOptions) {
@@ -38,10 +44,47 @@ export const leaseStack = Effect.fn("devStack.leaseStack")(function* ({
     stateDirectory,
     Effect.gen(function* () {
       const registry = yield* readRegistry(stateDirectory);
+      if (registry.maintenance) {
+        return yield* new StackConfigurationError({
+          message: `Dev-stack maintenance is active in process ${registry.maintenance.ownerPid}`,
+        });
+      }
       const existing = registry.leases.find(
         (candidateLease) => candidateLease.worktreePath === worktreePath,
       );
-      if (existing) return { lease: existing, created: false } satisfies LeaseResult;
+      if (existing) {
+        if (!preparationToken) return { lease: existing, created: false } satisfies LeaseResult;
+        if (
+          existing.lifecycle &&
+          (existing.lifecycle._tag !== "Preparing" ||
+            (yield* processIsAlive(existing.lifecycle.ownerPid)))
+        ) {
+          return yield* new StackConfigurationError({
+            message: `Stack already has an active ${existing.lifecycle._tag} lifecycle`,
+          });
+        }
+        const preparing = {
+          ...existing,
+          preparationIncomplete: true,
+          lifecycle: {
+            _tag: "Preparing" as const,
+            ownerPid,
+            ownershipToken: preparationToken,
+            profiles: [],
+          },
+        };
+        yield* writeRegistry({
+          stateDirectory,
+          registry: {
+            ...registry,
+            version: STACK_REGISTRY_VERSION,
+            leases: registry.leases.map((candidate) =>
+              candidate.worktreePath === worktreePath ? preparing : candidate,
+            ),
+          },
+        });
+        return { lease: preparing, created: false } satisfies LeaseResult;
+      }
 
       const occupiedSlots = new Set(registry.leases.map((candidateLease) => candidateLease.slot));
       const freeSlots = Array.from({ length: STACK_SLOT_COUNT }, (_, index) => index).filter(
@@ -69,7 +112,25 @@ export const leaseStack = Effect.fn("devStack.leaseStack")(function* ({
       }
 
       const createdAt = yield* Clock.currentTimeMillis;
-      const lease = createStackLease({ createdAt, ownerPid, slot: slot.value, worktreePath });
+      const allocated = createStackLease({
+        createdAt,
+        ownerPid,
+        source,
+        slot: slot.value,
+        worktreePath,
+      });
+      const lease = preparationToken
+        ? {
+            ...allocated,
+            preparationIncomplete: true,
+            lifecycle: {
+              _tag: "Preparing" as const,
+              ownerPid,
+              ownershipToken: preparationToken,
+              profiles: [],
+            },
+          }
+        : allocated;
       if (registry.leases.some((candidate) => candidate.slug === lease.slug)) {
         return yield* new StackConfigurationError({
           message: `Stack slug collision for ${lease.slug}; move or rename the worktree`,
@@ -78,12 +139,91 @@ export const leaseStack = Effect.fn("devStack.leaseStack")(function* ({
       yield* writeRegistry({
         stateDirectory,
         registry: {
+          ...registry,
           version: STACK_REGISTRY_VERSION,
           leases: [...registry.leases, lease],
         },
       });
 
       return { lease, created: true } satisfies LeaseResult;
+    }),
+  );
+});
+
+interface UpdateStackSourceOptions {
+  readonly source: StackSource;
+  readonly stateDirectory: string;
+  readonly worktreePath: string;
+}
+
+export const updateStackSource = Effect.fn("devStack.updateStackSource")(function* ({
+  source,
+  stateDirectory,
+  worktreePath,
+}: UpdateStackSourceOptions) {
+  return yield* withRegistryLock(
+    stateDirectory,
+    Effect.gen(function* () {
+      const registry = yield* readRegistry(stateDirectory);
+      const lease = registry.leases.find((candidate) => candidate.worktreePath === worktreePath);
+      if (!lease) {
+        return yield* new StackConfigurationError({
+          message: "No stack is allocated for this worktree",
+        });
+      }
+
+      const updated = { ...lease, source };
+      yield* writeRegistry({
+        stateDirectory,
+        registry: {
+          ...registry,
+          version: STACK_REGISTRY_VERSION,
+          leases: registry.leases.map((candidate) =>
+            candidate.worktreePath === worktreePath ? updated : candidate,
+          ),
+        },
+      });
+      return updated;
+    }),
+  );
+});
+
+interface CompleteStackPreparationOptions extends UpdateStackSourceOptions {
+  readonly ownershipToken: string;
+}
+
+export const completeStackPreparation = Effect.fn("devStack.completeStackPreparation")(function* ({
+  ownershipToken,
+  source,
+  stateDirectory,
+  worktreePath,
+}: CompleteStackPreparationOptions) {
+  return yield* withRegistryLock(
+    stateDirectory,
+    Effect.gen(function* () {
+      const registry = yield* readRegistry(stateDirectory);
+      const lease = registry.leases.find((candidate) => candidate.worktreePath === worktreePath);
+      if (
+        lease?.lifecycle?._tag !== "Preparing" ||
+        lease.lifecycle.ownershipToken !== ownershipToken
+      ) {
+        return yield* new StackConfigurationError({
+          message: "Stack preparation ownership changed",
+        });
+      }
+
+      const completed = { ...lease, preparationIncomplete: false, source };
+      yield* writeRegistry({
+        stateDirectory,
+        registry: {
+          ...registry,
+          version: STACK_REGISTRY_VERSION,
+          leases: registry.leases.map((candidate) =>
+            candidate.worktreePath === worktreePath ? completed : candidate,
+          ),
+        },
+      });
+      return completed;
     }),
   );
 });
@@ -97,10 +237,33 @@ export const releaseStack = Effect.fn("devStack.releaseStack")(
         yield* writeRegistry({
           stateDirectory,
           registry: {
+            ...registry,
             version: STACK_REGISTRY_VERSION,
             leases: registry.leases.filter((lease) => lease.worktreePath !== worktreePath),
           },
         });
+      }),
+    ),
+);
+
+export const releaseStackIfUnused = Effect.fn("devStack.releaseStackIfUnused")(
+  (stateDirectory: string, worktreePath: string) =>
+    withRegistryLock(
+      stateDirectory,
+      Effect.gen(function* () {
+        const registry = yield* readRegistry(stateDirectory);
+        const lease = registry.leases.find((candidate) => candidate.worktreePath === worktreePath);
+        if (!lease || lease.lifecycle || lease.e2eLifecycle) return false;
+
+        yield* writeRegistry({
+          stateDirectory,
+          registry: {
+            ...registry,
+            version: STACK_REGISTRY_VERSION,
+            leases: registry.leases.filter((candidate) => candidate.worktreePath !== worktreePath),
+          },
+        });
+        return true;
       }),
     ),
 );

@@ -7,16 +7,29 @@ import { createStackLease } from "#identity";
 import { upStack } from "#stack";
 
 const registryMocks = vi.hoisted(() => ({
+  completeStackPreparation: vi.fn(),
   compose: vi.fn(),
   leaseStack: vi.fn(),
   releaseStack: vi.fn(),
+  updateStackSource: vi.fn(),
 }));
 
 vi.mock("#registry", () => ({
+  completeStackPreparation: registryMocks.completeStackPreparation,
   findStackLease: () => Effect.void,
   leaseStack: registryMocks.leaseStack,
   releaseStack: registryMocks.releaseStack,
   setStackSupervisor: () => Effect.void,
+  updateStackSource: registryMocks.updateStackSource,
+}));
+vi.mock("#source", () => ({
+  currentStackSource: () =>
+    Effect.succeed({ databaseHash: "database", head: "head", workspaceHash: "workspace" }),
+}));
+vi.mock("#ownership", () => ({ ownershipToken: () => Effect.succeed("preparing") }));
+vi.mock("#registry-lifecycle", () => ({
+  claimStackLifecycle: () => Effect.void,
+  clearStackLifecycle: () => Effect.void,
 }));
 
 vi.mock("#compose", () => ({
@@ -43,7 +56,9 @@ describe("stack provisioning", () => {
         worktreePath: runtime.cwd,
       });
       registryMocks.leaseStack.mockReturnValue(Effect.succeed({ lease, created: true }));
+      registryMocks.completeStackPreparation.mockReturnValue(Effect.succeed(lease));
       registryMocks.releaseStack.mockReturnValue(Effect.void);
+      registryMocks.updateStackSource.mockReturnValue(Effect.succeed(lease));
       const provisioningStarted = yield* Deferred.make<void>();
       registryMocks.compose.mockImplementation(
         (_runtime: StackRuntime, _lease: unknown, args: ReadonlyArray<string>) =>

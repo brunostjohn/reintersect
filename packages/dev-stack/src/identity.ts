@@ -7,6 +7,7 @@ import {
   STACK_PORT_BLOCK_SIZE,
   type StackLease,
   type StackPorts,
+  type StackSource,
   type StackUrls,
 } from "#types";
 
@@ -62,6 +63,7 @@ export const createStackUrls = (slug: string): StackUrls => ({
 interface CreateStackLeaseOptions {
   readonly createdAt: number;
   readonly ownerPid: number;
+  readonly source?: StackSource;
   readonly slot: number;
   readonly worktreePath: string;
 }
@@ -75,6 +77,7 @@ export const createStackLease = (options: CreateStackLeaseOptions): StackLease =
     projectName: `rei-${slug}`,
     e2eProjectName: `rei-${slug}-e2e`,
     ownerPid: options.ownerPid,
+    source: options.source,
     createdAt: options.createdAt,
     ports: createStackPorts(options.slot),
     urls: createStackUrls(slug),

@@ -1,4 +1,4 @@
-import { Command } from "@effect/platform";
+import { Command, type CommandExecutor } from "@effect/platform";
 import { Effect, pipe } from "effect";
 import { type CommandOptions, StackCommandError, StackProcessError } from "#types";
 
@@ -112,6 +112,30 @@ export const signalProcess = Effect.fn("devStack.signalProcess")(
     ),
 );
 
+const directChildProcessIds = Effect.fn("devStack.directChildProcessIds")(function* (
+  cwd: string,
+  pid: number,
+) {
+  const output = yield* readCommand({ command: "pgrep", args: ["-P", String(pid)], cwd }).pipe(
+    Effect.catchTag("StackCommandError", (error) =>
+      error.exitCode === 1 ? Effect.succeed("") : Effect.fail(error),
+    ),
+  );
+  return output.split("\n").filter(Boolean).map(Number).filter(Number.isSafeInteger);
+});
+
+export const descendantProcessIds = (
+  cwd: string,
+  pid: number,
+): Effect.Effect<ReadonlyArray<number>, StackCommandError, CommandExecutor.CommandExecutor> =>
+  directChildProcessIds(cwd, pid).pipe(
+    Effect.flatMap((direct) =>
+      Effect.forEach(direct, (childPid) => descendantProcessIds(cwd, childPid)).pipe(
+        Effect.map((nested) => [...nested.flat(), ...direct]),
+      ),
+    ),
+  );
+
 interface VerifyManagedProcessOptions {
   readonly cwd: string;
   readonly expectedCwd: string;
@@ -142,7 +166,9 @@ export const verifyManagedProcess = Effect.fn("devStack.verifyManagedProcess")(f
   });
 
   const matches =
-    processCwd.split("\n").includes(`n${expectedCwd}`) &&
+    processCwd
+      .split("\n")
+      .some((entry) => entry === `n${expectedCwd}` || entry === `n${expectedCwd} (deleted)`) &&
     token.split("\n").includes(`n${tokenPath}`);
 
   return matches ? { _tag: "Verified" as const } : { _tag: "IdentityMismatch" as const };

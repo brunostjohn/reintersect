@@ -1,6 +1,11 @@
 import { Duration, Effect, Schedule } from "effect";
 import { ownershipToken } from "#ownership";
-import { processIsAlive, signalProcess, verifyManagedProcess } from "#process";
+import {
+  descendantProcessIds,
+  processIsAlive,
+  signalProcess,
+  verifyManagedProcess,
+} from "#process";
 import { findStackLease, releaseStack } from "#registry";
 import {
   claimStackTeardown,
@@ -72,9 +77,15 @@ const waitForProcessExit = Effect.fn("devStack.waitForProcessExit")((pid: number
   ),
 );
 
-const stopManagedProcess = Effect.fn("devStack.stopManagedProcess")(function* (
+interface ManagedProcess {
+  readonly cwd: string;
+  readonly pid: number;
+  readonly tokenPath: string;
+}
+
+export const stopManagedProcess = Effect.fn("devStack.stopManagedProcess")(function* (
   runtime: StackRuntime,
-  lifecycle: Extract<ActiveStackRuntime, { readonly _tag: "Foreground" | "TmuxRunning" }>,
+  lifecycle: ManagedProcess,
 ) {
   const managed = yield* verifyManagedProcess({
     cwd: runtime.cwd,
@@ -87,7 +98,12 @@ const stopManagedProcess = Effect.fn("devStack.stopManagedProcess")(function* (
     return yield* lifecycleFailure("Supervisor process failed ownership checks");
   }
 
-  yield* signalProcess({ pid: lifecycle.pid, signal: "SIGTERM" });
+  const descendants = yield* descendantProcessIds(runtime.cwd, lifecycle.pid);
+  yield* Effect.forEach(
+    [...descendants, lifecycle.pid],
+    (pid) => signalProcess({ pid, signal: "SIGTERM" }),
+    { discard: true },
+  );
   const stopped = yield* waitForProcessExit(lifecycle.pid);
   if (stopped) return;
 
@@ -102,13 +118,19 @@ const stopManagedProcess = Effect.fn("devStack.stopManagedProcess")(function* (
     return yield* lifecycleFailure("Supervisor ownership changed while stopping");
   }
 
-  yield* signalProcess({ pid: lifecycle.pid, signal: "SIGKILL" });
+  const remainingDescendants = yield* descendantProcessIds(runtime.cwd, lifecycle.pid);
+  yield* Effect.forEach(
+    [...remainingDescendants, lifecycle.pid],
+    (pid) => signalProcess({ pid, signal: "SIGKILL" }),
+    { discard: true },
+  );
   const killed = yield* waitForProcessExit(lifecycle.pid);
   if (!killed) return yield* lifecycleFailure("Supervisor did not exit after SIGKILL");
 });
 
 interface StopStackOptions {
-  readonly retainLease: boolean;
+  readonly retainLease?: boolean;
+  readonly retainResources?: boolean;
 }
 
 export const stopStack = Effect.fn("devStack.stopStack")(function* (
@@ -120,6 +142,7 @@ export const stopStack = Effect.fn("devStack.stopStack")(function* (
 
   const teardownToken = yield* ownershipToken(runtime, lease);
   const claimed = yield* claimStackTeardown({
+    maintenanceToken: runtime.environment.REINTERSECT_STACK_MAINTENANCE_TOKEN,
     ownershipToken: teardownToken,
     stateDirectory: runtime.stateDirectory,
     worktreePath: runtime.cwd,
@@ -136,8 +159,15 @@ export const stopStack = Effect.fn("devStack.stopStack")(function* (
 
     const supervisor = processLifecycle(claimed.lifecycle);
     if (supervisor) yield* stopManagedProcess(runtime, supervisor);
+    if (claimed.e2eLifecycle) {
+      yield* stopManagedProcess(runtime, {
+        cwd: claimed.e2eLifecycle.cwd,
+        pid: claimed.e2eLifecycle.ownerPid,
+        tokenPath: claimed.e2eLifecycle.tokenPath,
+      });
+    }
 
-    yield* downStackResources(runtime, claimed);
+    if (!options?.retainResources) yield* downStackResources(runtime, claimed);
     if (tmux && tmuxExists) yield* killTmuxSession({ lifecycle: tmux, runtime });
     yield* options?.retainLease
       ? clearStackLifecycle({
@@ -146,7 +176,7 @@ export const stopStack = Effect.fn("devStack.stopStack")(function* (
           worktreePath: runtime.cwd,
         })
       : releaseStack(runtime.stateDirectory, claimed.worktreePath);
-    yield* removeWatcherLog(runtime, claimed).pipe(Effect.ignore);
+    if (!options?.retainResources) yield* removeWatcherLog(runtime, claimed).pipe(Effect.ignore);
   });
 
   return yield* teardown.pipe(

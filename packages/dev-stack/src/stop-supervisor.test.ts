@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   claimStackTeardown: vi.fn(),
   clearStackLifecycle: vi.fn(),
   downStackResources: vi.fn(),
+  descendantProcessIds: vi.fn(),
   findStackLease: vi.fn(),
   processIsAlive: vi.fn(),
   releaseStack: vi.fn(),
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("#ownership", () => ({ ownershipToken: () => Effect.succeed("teardown-owner") }));
 vi.mock("#process", () => ({
+  descendantProcessIds: mocks.descendantProcessIds,
   processIsAlive: mocks.processIsAlive,
   signalProcess: mocks.signalProcess,
   verifyManagedProcess: mocks.verifyManagedProcess,
@@ -69,6 +71,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.claimStackTeardown.mockReturnValue(Effect.succeed(lease));
   mocks.clearStackLifecycle.mockReturnValue(Effect.void);
+  mocks.descendantProcessIds.mockReturnValue(Effect.succeed([]));
   mocks.downStackResources.mockReturnValue(Effect.void);
   mocks.findStackLease.mockReturnValue(Effect.succeed(lease));
   mocks.releaseStack.mockReturnValue(Effect.void);
@@ -76,7 +79,7 @@ beforeEach(() => {
   mocks.verifyManagedProcess.mockReturnValue(Effect.succeed({ _tag: "Verified" }));
 });
 
-describe("stack stop", () => {
+describe("stack destroy", () => {
   it.effect("continues teardown after TERM timeout and successful KILL", () =>
     Effect.gen(function* () {
       const termSent = yield* Deferred.make<void>();
@@ -120,6 +123,22 @@ describe("stack stop", () => {
         stateDirectory: runtime.stateDirectory,
         worktreePath: runtime.cwd,
       });
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("signals verified controller descendants before the controller", () =>
+    Effect.gen(function* () {
+      mocks.descendantProcessIds.mockReturnValue(Effect.succeed([777]));
+      mocks.processIsAlive.mockReturnValue(Effect.succeed(false));
+      mocks.signalProcess.mockReturnValue(Effect.succeed(true));
+
+      yield* stopStack(runtime);
+
+      expect(
+        mocks.signalProcess.mock.calls
+          .filter(([options]) => options.signal === "SIGTERM")
+          .map(([options]) => options.pid),
+      ).toStrictEqual([777, lease.lifecycle.pid]);
     }).pipe(Effect.provide(BunContext.layer)),
   );
 });

@@ -42,6 +42,14 @@ export const StackUrls = Schema.Struct({
 
 export type StackUrls = typeof StackUrls.Type;
 
+export const StackSource = Schema.Struct({
+  head: Schema.String,
+  workspaceHash: Schema.String,
+  databaseHash: Schema.String,
+});
+
+export type StackSource = typeof StackSource.Type;
+
 export const StackProfile = Schema.Literal(
   "connect",
   "landing",
@@ -72,6 +80,11 @@ export const ForegroundRuntime = Schema.TaggedStruct("Foreground", {
   tokenPath: Schema.String,
 });
 
+export const PreparingRuntime = Schema.TaggedStruct("Preparing", {
+  ...RuntimeIdentity,
+  ownerPid: Schema.Number,
+});
+
 export const TmuxClaimedRuntime = Schema.TaggedStruct("TmuxClaimed", {
   ...RuntimeIdentity,
   ownerPid: Schema.Number,
@@ -91,10 +104,12 @@ export const TmuxRunningRuntime = Schema.TaggedStruct("TmuxRunning", {
 export const TmuxExitedRuntime = Schema.TaggedStruct("TmuxExited", {
   ...TmuxIdentity,
   exitCode: Schema.optional(Schema.Number),
+  failureBoundary: Schema.optional(Schema.String),
 });
 
 export const ActiveStackRuntime = Schema.Union(
   ForegroundRuntime,
+  PreparingRuntime,
   TmuxClaimedRuntime,
   TmuxStartingRuntime,
   TmuxRunningRuntime,
@@ -112,6 +127,24 @@ export const StackLifecycle = Schema.Union(ActiveStackRuntime, StoppingRuntime);
 
 export type StackLifecycle = typeof StackLifecycle.Type;
 
+export const E2eLifecycle = Schema.Struct({
+  cwd: Schema.String,
+  ownershipToken: Schema.String,
+  ownerPid: Schema.Number,
+  startedAt: Schema.Number,
+  tokenPath: Schema.String,
+});
+
+export type E2eLifecycle = typeof E2eLifecycle.Type;
+
+export const StackMaintenance = Schema.Struct({
+  ownershipToken: Schema.String,
+  ownerPid: Schema.Number,
+  startedAt: Schema.Number,
+});
+
+export type StackMaintenance = typeof StackMaintenance.Type;
+
 export const StackLease = Schema.Struct({
   worktreePath: Schema.String,
   slug: Schema.String,
@@ -120,6 +153,9 @@ export const StackLease = Schema.Struct({
   e2eProjectName: Schema.String,
   ownerPid: Schema.Number,
   lifecycle: Schema.optional(StackLifecycle),
+  e2eLifecycle: Schema.optional(E2eLifecycle),
+  preparationIncomplete: Schema.optional(Schema.Boolean),
+  source: Schema.optional(StackSource),
   createdAt: Schema.Number,
   ports: StackPorts,
   urls: StackUrls,
@@ -130,6 +166,7 @@ export type StackLease = typeof StackLease.Type;
 export const StackRegistry = Schema.Struct({
   version: Schema.Literal(STACK_REGISTRY_VERSION),
   leases: Schema.Array(StackLease),
+  maintenance: Schema.optional(StackMaintenance),
 });
 
 export type StackRegistry = typeof StackRegistry.Type;

@@ -4,10 +4,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { beforeEach, vi } from "vitest";
 import { createStackLease } from "#identity";
-import { downStackResources, upStack } from "#stack";
+import { downStackResources, stackIsPrepared, upStack } from "#stack";
 import { StackCommandError, StackPortUnavailableError } from "#types";
 
 const mocks = vi.hoisted(() => ({
+  claimStackLifecycle: vi.fn(),
+  clearStackLifecycle: vi.fn(),
+  completeStackPreparation: vi.fn(),
   compose: vi.fn(),
   leaseStack: vi.fn(),
   readCompose: vi.fn(),
@@ -15,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   releaseStack: vi.fn(),
   runCommand: vi.fn(),
   unregisterAliases: vi.fn(),
+  updateStackSource: vi.fn(),
   validatePorts: vi.fn(),
   waitFor: vi.fn(),
 }));
@@ -27,8 +31,22 @@ vi.mock("#compose", () => ({
   waitFor: mocks.waitFor,
 }));
 vi.mock("#ports", () => ({ validatePorts: mocks.validatePorts }));
+vi.mock("#ownership", () => ({ ownershipToken: () => Effect.succeed("preparing") }));
 vi.mock("#process", () => ({ runCommand: mocks.runCommand }));
-vi.mock("#registry", () => ({ leaseStack: mocks.leaseStack, releaseStack: mocks.releaseStack }));
+vi.mock("#registry", () => ({
+  completeStackPreparation: mocks.completeStackPreparation,
+  leaseStack: mocks.leaseStack,
+  releaseStack: mocks.releaseStack,
+  updateStackSource: mocks.updateStackSource,
+}));
+vi.mock("#registry-lifecycle", () => ({
+  claimStackLifecycle: mocks.claimStackLifecycle,
+  clearStackLifecycle: mocks.clearStackLifecycle,
+}));
+vi.mock("#source", () => ({
+  currentStackSource: () =>
+    Effect.succeed({ databaseHash: "database", head: "head", workspaceHash: "workspace" }),
+}));
 
 const runtime: StackRuntime = {
   cwd: "/tmp/rei-stack-reuse",
@@ -53,6 +71,9 @@ const composeFailure = (args: ReadonlyArray<string>) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.claimStackLifecycle.mockReturnValue(Effect.succeed(lease));
+  mocks.clearStackLifecycle.mockReturnValue(Effect.void);
+  mocks.completeStackPreparation.mockReturnValue(Effect.succeed(lease));
   mocks.compose.mockReturnValue(Effect.void);
   mocks.leaseStack.mockReturnValue(Effect.succeed({ created: false, lease }));
   mocks.readCompose.mockReturnValue(
@@ -62,11 +83,37 @@ beforeEach(() => {
   mocks.releaseStack.mockReturnValue(Effect.void);
   mocks.runCommand.mockReturnValue(Effect.void);
   mocks.unregisterAliases.mockReturnValue(Effect.void);
+  mocks.updateStackSource.mockReturnValue(Effect.succeed(lease));
   mocks.validatePorts.mockReturnValue(Effect.void);
   mocks.waitFor.mockReturnValue(Effect.void);
 });
 
 describe("stack reuse validation", () => {
+  it.effect("treats an interrupted preparation as incomplete even when services remain", () =>
+    Effect.gen(function* () {
+      expect(yield* stackIsPrepared(runtime, { ...lease, preparationIncomplete: true })).toBe(
+        false,
+      );
+      expect(mocks.readCompose).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("refuses database drift before provisioning reused infrastructure", () =>
+    Effect.gen(function* () {
+      const drifted = {
+        ...lease,
+        source: { databaseHash: "old", head: "head", workspaceHash: "workspace" },
+      };
+      mocks.leaseStack.mockReturnValue(Effect.succeed({ created: false, lease: drifted }));
+
+      const exit = yield* upStack(runtime).pipe(Effect.exit);
+
+      expect(exit._tag).toBe("Failure");
+      expect(mocks.compose).not.toHaveBeenCalled();
+      expect(mocks.runCommand).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
   it.effect("skips port probing when every published service is running", () =>
     Effect.gen(function* () {
       yield* upStack(runtime);

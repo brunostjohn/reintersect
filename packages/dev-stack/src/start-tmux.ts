@@ -29,6 +29,7 @@ const lifecycleFailure = (message: string) => new StackConfigurationError({ mess
 export const exitedTmuxLifecycle = (lifecycle: TmuxLifecycle) => ({
   _tag: "TmuxExited" as const,
   exitCode: undefined,
+  failureBoundary: undefined,
   ownershipToken: lifecycle.ownershipToken,
   paneId: lifecycle.paneId,
   profiles: lifecycle.profiles,

@@ -20,6 +20,7 @@ const lifecycleProfiles = (lease: StackLease) =>
 const stackStatus = (lease: StackLease) => {
   const lifecycle = activeLifecycle(lease.lifecycle);
   if (!lifecycle) return "prepared" as const;
+  if (lifecycle._tag === "Preparing") return "preparing" as const;
   if (lifecycle._tag === "TmuxClaimed" || lifecycle._tag === "TmuxStarting") {
     return "starting" as const;
   }
@@ -61,6 +62,13 @@ const runtimeSummary = (lease: StackLease) => {
       sessionName: lifecycle.sessionName,
       status: "starting" as const,
       windowName: lifecycle.windowName,
+    };
+  }
+  if (lifecycle._tag === "Preparing") {
+    return {
+      mode: "provisioning" as const,
+      profiles: sortedProfiles(lifecycle.profiles),
+      status: "preparing" as const,
     };
   }
 

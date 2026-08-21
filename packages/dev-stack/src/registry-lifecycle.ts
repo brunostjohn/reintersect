@@ -20,6 +20,11 @@ export const claimStackLifecycle = Effect.fn("devStack.claimStackLifecycle")(fun
     stateDirectory,
     Effect.gen(function* () {
       const registry = yield* readRegistry(stateDirectory);
+      if (registry.maintenance) {
+        return yield* new StackConfigurationError({
+          message: `Dev-stack maintenance is active in process ${registry.maintenance.ownerPid}`,
+        });
+      }
       const lease = registry.leases.find((candidate) => candidate.worktreePath === worktreePath);
       if (!lease) {
         return yield* new StackConfigurationError({
@@ -29,8 +34,10 @@ export const claimStackLifecycle = Effect.fn("devStack.claimStackLifecycle")(fun
       if (lease.lifecycle) {
         const abandonedForegroundPid =
           lease.lifecycle._tag === "Foreground" ? lease.lifecycle.pid : undefined;
-        const abandoned =
-          abandonedForegroundPid !== undefined && !(yield* processIsAlive(abandonedForegroundPid));
+        const abandonedPreparingPid =
+          lease.lifecycle._tag === "Preparing" ? lease.lifecycle.ownerPid : undefined;
+        const abandonedPid = abandonedForegroundPid ?? abandonedPreparingPid;
+        const abandoned = abandonedPid !== undefined && !(yield* processIsAlive(abandonedPid));
         if (!abandoned) {
           return yield* new StackConfigurationError({
             message: `Stack already has an active ${lease.lifecycle._tag} lifecycle`,
@@ -42,6 +49,7 @@ export const claimStackLifecycle = Effect.fn("devStack.claimStackLifecycle")(fun
       yield* writeRegistry({
         stateDirectory,
         registry: {
+          ...registry,
           version: STACK_REGISTRY_VERSION,
           leases: registry.leases.map((candidate) =>
             candidate.worktreePath === worktreePath ? claimed : candidate,
@@ -76,6 +84,7 @@ export const replaceStackLifecycle = Effect.fn("devStack.replaceStackLifecycle")
       yield* writeRegistry({
         stateDirectory,
         registry: {
+          ...registry,
           version: STACK_REGISTRY_VERSION,
           leases: registry.leases.map((candidate) =>
             candidate.worktreePath === worktreePath ? replaced : candidate,
@@ -88,6 +97,7 @@ export const replaceStackLifecycle = Effect.fn("devStack.replaceStackLifecycle")
 });
 
 interface OwnedStackLifecycleOptions {
+  readonly maintenanceToken?: string;
   readonly ownershipToken: string;
   readonly stateDirectory: string;
   readonly worktreePath: string;
@@ -108,6 +118,7 @@ export const clearStackLifecycle = Effect.fn("devStack.clearStackLifecycle")(fun
       yield* writeRegistry({
         stateDirectory,
         registry: {
+          ...registry,
           version: STACK_REGISTRY_VERSION,
           leases: registry.leases.map((candidate) =>
             candidate.worktreePath === worktreePath
@@ -121,6 +132,7 @@ export const clearStackLifecycle = Effect.fn("devStack.clearStackLifecycle")(fun
 });
 
 export const claimStackTeardown = Effect.fn("devStack.claimStackTeardown")(function* ({
+  maintenanceToken,
   ownershipToken,
   stateDirectory,
   worktreePath,
@@ -129,6 +141,11 @@ export const claimStackTeardown = Effect.fn("devStack.claimStackTeardown")(funct
     stateDirectory,
     Effect.gen(function* () {
       const registry = yield* readRegistry(stateDirectory);
+      if (registry.maintenance && registry.maintenance.ownershipToken !== maintenanceToken) {
+        return yield* new StackConfigurationError({
+          message: `Dev-stack maintenance is active in process ${registry.maintenance.ownerPid}`,
+        });
+      }
       const lease = registry.leases.find((candidate) => candidate.worktreePath === worktreePath);
       if (!lease) return undefined;
       if (lease.lifecycle?._tag === "Stopping") {
@@ -141,6 +158,14 @@ export const claimStackTeardown = Effect.fn("devStack.claimStackTeardown")(funct
             message: "Stack teardown is already active",
           });
         }
+      }
+      if (
+        lease.lifecycle?._tag === "Preparing" &&
+        (yield* processIsAlive(lease.lifecycle.ownerPid))
+      ) {
+        return yield* new StackConfigurationError({
+          message: `Stack provisioning is active in process ${lease.lifecycle.ownerPid}`,
+        });
       }
 
       const previous =
@@ -156,6 +181,7 @@ export const claimStackTeardown = Effect.fn("devStack.claimStackTeardown")(funct
       yield* writeRegistry({
         stateDirectory,
         registry: {
+          ...registry,
           version: STACK_REGISTRY_VERSION,
           leases: registry.leases.map((candidate) =>
             candidate.worktreePath === worktreePath ? stopping : candidate,
@@ -192,6 +218,7 @@ export const restoreStackLifecycle = Effect.fn("devStack.restoreStackLifecycle")
       yield* writeRegistry({
         stateDirectory,
         registry: {
+          ...registry,
           version: STACK_REGISTRY_VERSION,
           leases: registry.leases.map((candidate) =>
             candidate.worktreePath === worktreePath ? { ...candidate, lifecycle } : candidate,

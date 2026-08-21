@@ -1,9 +1,11 @@
-import { Effect, Exit, Option } from "effect";
+import { Clock, Effect, Exit, Option } from "effect";
 import { compose, readCompose, registerAliases, unregisterAliases, waitFor } from "#compose";
 import { createStackEnvironment } from "#environment";
 import { validatePorts } from "#ports";
 import { runCommand } from "#process";
-import { leaseStack, releaseStack } from "#registry";
+import { completeStackPreparation, leaseStack, releaseStack } from "#registry";
+import { clearStackLifecycle } from "#registry-lifecycle";
+import { currentStackSource } from "#source";
 import {
   StackCommandError,
   StackConfigurationError,
@@ -77,7 +79,10 @@ const provisionStack = Effect.fn("devStack.provisionStack")(function* (
 
 export const stackIsPrepared = Effect.fn("devStack.stackIsPrepared")(
   (runtime: StackRuntime, lease: StackLease) =>
-    readCompose(runtime, lease, ["ps", "--status", "running", "--services"]).pipe(
+    (lease.preparationIncomplete
+      ? Effect.succeed("")
+      : readCompose(runtime, lease, ["ps", "--status", "running", "--services"])
+    ).pipe(
       Effect.map((output) => {
         const runningServices = new Set(output.split("\n").filter(Boolean));
         return ["meilisearch", "postgres", "redis", "toxiproxy", "zero-cache"].every((service) =>
@@ -179,21 +184,51 @@ export const destroyStackResources = Effect.fn("devStack.destroyStackResources")
   yield* releaseStack(runtime.stateDirectory, lease.worktreePath);
 });
 
-export const upStack = Effect.fn("devStack.upStack")((runtime: StackRuntime) =>
-  Effect.acquireUseRelease(
-    leaseStack({
-      ownerPid: runtime.pid,
-      stateDirectory: runtime.stateDirectory,
-      worktreePath: runtime.cwd,
-    }),
-    (result) =>
-      (result.created ? Effect.void : validateReusedPorts(runtime, result.lease)).pipe(
-        Effect.zipRight(provisionStack(runtime, result.lease)),
-        Effect.as(result),
-      ),
-    (result, exit) =>
+export const upStack = Effect.fn("devStack.upStack")(function* (runtime: StackRuntime) {
+  const source = yield* currentStackSource(runtime);
+  const preparationToken = `preparing-${runtime.pid}-${yield* Clock.currentTimeMillis}`;
+
+  const result = yield* leaseStack({
+    ownerPid: runtime.pid,
+    preparationToken,
+    source,
+    stateDirectory: runtime.stateDirectory,
+    worktreePath: runtime.cwd,
+  });
+  const validateSource =
+    !result.created &&
+    result.lease.source &&
+    result.lease.source.databaseHash !== source.databaseHash
+      ? new StackConfigurationError({
+          message: "Database schema inputs changed. Run pnpm stack sync or pnpm stack reset.",
+        })
+      : Effect.void;
+  const provision = validateSource.pipe(
+    Effect.zipRight(result.created ? Effect.void : validateReusedPorts(runtime, result.lease)),
+    Effect.zipRight(provisionStack(runtime, result.lease)),
+    Effect.zipRight(
+      completeStackPreparation({
+        ownershipToken: preparationToken,
+        source,
+        stateDirectory: runtime.stateDirectory,
+        worktreePath: runtime.cwd,
+      }),
+    ),
+    Effect.map((lease) => ({
+      created: result.created,
+      lease: { ...lease, lifecycle: undefined },
+    })),
+  );
+
+  return yield* provision.pipe(
+    Effect.onExit((exit) =>
       result.created && Exit.isFailure(exit)
         ? bestEffortCleanup(runtime, result.lease).pipe(Effect.orDie)
-        : Effect.void,
-  ),
-);
+        : clearStackLifecycle({
+            ownershipToken: preparationToken,
+            stateDirectory: runtime.stateDirectory,
+            worktreePath: runtime.cwd,
+          }).pipe(Effect.orDie),
+    ),
+  );
+});
