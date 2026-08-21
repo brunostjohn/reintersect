@@ -84,6 +84,21 @@ export const cacheBinding = Effect.fn("mcpWorkspace.cacheBinding")(function* (
     );
 });
 
+export const clearBinding = Effect.fn("mcpWorkspace.clearBinding")(function* (
+  userId: string,
+  clientId: string,
+) {
+  const redis = yield* RedisClientService;
+
+  yield* redis
+    .delete(makeRedisKeyValueStoreKey(bindingKey(userId, clientId)))
+    .pipe(
+      Effect.catchAll((error) =>
+        Effect.logDebug("Failed to clear cached workspace binding", { cause: error }),
+      ),
+    );
+});
+
 export const persist = Effect.fn("mcpWorkspace.persist")(function* (
   clientId: string,
   binding: McpWorkspaceBinding,

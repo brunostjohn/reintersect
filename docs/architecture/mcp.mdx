@@ -20,13 +20,22 @@ All three `/.well-known/oauth-protected-resource` documents (bare, `/auth`, and 
 
 ## Workspace binding
 
-Tokens are not workspace-scoped by Better Auth, so the binding lives in the `McpWorkspaceSelection` table, unique per `(userId, clientId)`. `McpWorkspace` (`apps/backend/src/mcp/services/workspace.ts`) resolves it per request with a Redis-backed cache and seeds missing or stale bindings in order: the `lastOrg` Redis hint, then the user's first active membership. Members flagged `deactivated` never resolve. The `GetWorkspaces` and `SetWorkspace` tools (`apps/backend/src/mcp/tools/`) let the model inspect and switch the binding; every other tool fails with guidance to call them until a binding exists.
+Tokens are not workspace-scoped by Better Auth, so the binding lives in the `McpWorkspaceSelection` table, unique per `(userId, clientId)`. `McpWorkspace` (`apps/backend/src/mcp/services/workspace.ts`) resolves it per request with a Redis-backed cache and seeds missing or stale bindings in order: the `lastOrg` Redis hint, then the user's first active membership. Members flagged `deactivated` never resolve. The `GetWorkspaces` and `SetWorkspace` tools (`apps/backend/src/mcp/tools/`) let the model inspect and switch the binding; every other tool fails with guidance to call them until a binding exists. `McpWorkspace.clear` drops the cached binding when a connection is revoked.
 
 ## Connection activity
 
 `McpWorkspaceSelection` is also the per-connection record the dashboard reads, so it carries `lastUsedAt`, `clientName`, and `clientVersion`. `recordActivity` (`apps/backend/src/mcp/utils/recordActivity.ts`) stamps them from the `McpPrincipal` after every authenticated request. The write is one `updateMany` guarded on `lastUsedAt` older than `MCP_ACTIVITY_THROTTLE`, so a busy client touches the row at most once per window and no separate throttle state is needed; a user with no active membership has no row and the statement is a no-op. `McpAuth` swallows the whole cause, so neither a failure nor a defect in this stamp can break a tool call.
 
 `clientName` and `clientVersion` come from the client's own `initialize` payload and are length-capped before storage. Like `OAuthApplication.name` — which any client can choose during dynamic registration — they are untrusted display text, never an identity the server acts on.
+
+## Connections RPC
+
+`McpRPC` (`apps/backend/src/rpc.ts`, handlers in `apps/backend/src/routes/mcp.ts`, mounted at `/rpc/mcp`) backs `Settings → MCP` in the dashboard:
+
+- `ListMcpConnections` joins the caller's `McpWorkspaceSelection` rows to `OAuthApplication` for the display name and icon, and reads only `clientId` and `refreshTokenExpiresAt` from `OAuthAccessToken` to derive a `connected` / `expired` status. Status keys off the **refresh** token: access tokens last about an hour and clients refresh them silently, so only refresh-token expiry means the user has to approve again.
+- `DisconnectMcpClient` deletes the caller's access tokens, consent, and selection row in one transaction, then clears the cached binding. It answers `NotFoundError` when the caller has no selection for that `clientId`, which is also what stops one user revoking another's connection. The `OAuthApplication` row survives — it is the client's registration, not the user's grant.
+
+Reads go over RPC rather than Zero because `OAuthAccessToken` stores plaintext bearer and refresh tokens and `OAuthApplication` stores `clientSecret`; Zero has no column projection, so a synchronized query would put live tokens in every browser's IndexedDB. The RPC returns a fixed display projection instead (`apps/backend/src/schema/mcp.ts`).
 
 ## Tools
 

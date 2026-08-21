@@ -9,6 +9,7 @@ import {
   activeMember,
   bindingKey,
   cacheBinding,
+  clearBinding,
   persist,
   seed,
 } from "#mcp/services/workspaceUtils";
@@ -125,6 +126,14 @@ export class McpWorkspace extends Effect.Service<McpWorkspace>()(
             ...binding,
             orgName: member.organization.name,
           };
+        }),
+        clear: Effect.fn("mcpWorkspace.clear")(function* (options: {
+          userId: string;
+          clientId: string;
+        }) {
+          yield* clearBinding(options.userId, options.clientId).pipe(
+            Effect.provideService(RedisClientService, redis),
+          );
         }),
       };
     }),

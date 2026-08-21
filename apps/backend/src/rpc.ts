@@ -42,6 +42,7 @@ import {
   IntegrationConnectionSchema,
   IntegrationProviderSchema,
   InviteSchema,
+  McpConnectionSchema,
   SubscriptionSchema,
   ToolkitDetailsSchema,
   ToolkitSummarySchema,
@@ -67,6 +68,17 @@ export class McpRPC extends RpcGroup.make(
       name: Schema.String,
       icon: Schema.NullOr(Schema.String),
     }),
+    error: Schema.Union(DbError, NotFoundError),
+  }).middleware(AuthRpcMiddleware),
+  Rpc.make("ListMcpConnections", {
+    success: Schema.Array(McpConnectionSchema),
+    error: DbError,
+  }).middleware(AuthRpcMiddleware),
+  Rpc.make("DisconnectMcpClient", {
+    payload: {
+      clientId: Schema.String,
+    },
+    success: Schema.Void,
     error: Schema.Union(DbError, NotFoundError),
   }).middleware(AuthRpcMiddleware),
 ) {}
