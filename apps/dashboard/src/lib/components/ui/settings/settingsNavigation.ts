@@ -5,6 +5,7 @@ import Bot from "@lucide/svelte/icons/bot";
 import CreditCard from "@lucide/svelte/icons/credit-card";
 import Key from "@lucide/svelte/icons/key";
 import Mail from "@lucide/svelte/icons/mail";
+import Plug from "@lucide/svelte/icons/plug";
 import Settings from "@lucide/svelte/icons/settings";
 import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
 import User from "@lucide/svelte/icons/user";
@@ -103,6 +104,12 @@ export const getSettingsNavigation = ({
             },
           ]
         : []),
+      {
+        id: "mcp",
+        name: "MCP",
+        icon: Plug,
+        href: "/settings/mcp",
+      },
     ],
   },
   {
