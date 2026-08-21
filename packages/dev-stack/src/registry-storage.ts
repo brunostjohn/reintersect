@@ -27,7 +27,7 @@ export const readRegistry = Effect.fn("devStack.readRegistry")(
     });
 
     return yield* Schema.decodeUnknown(StackRegistry)(parsed, {
-      onExcessProperty: "error",
+      onExcessProperty: "preserve",
     }).pipe(Effect.mapError(() => registryFailure(`Invalid stack registry in ${path}`)));
   },
   Effect.mapError((error) =>
