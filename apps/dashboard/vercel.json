@@ -1,4 +1,5 @@
 {
+  "buildCommand": "pnpm -w turbo run build --filter=@reintersect/dashboard",
   "routes": [
     { "src": "/download/[^/]+/.*", "dest": "/", "status": 200 },
     { "src": "/[^.]+", "dest": "/", "status": 200 }

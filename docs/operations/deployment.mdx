@@ -26,6 +26,14 @@ It handles:
 
 Backend and worker images are pushed to GHCR, then Railway service variables are updated to point at the new image and a redeploy is triggered.
 
+## Vercel projects
+
+Dashboard and landing deploy through Vercel's Git integration, separately from the GitHub Actions pipeline above.
+
+Each project pins its own build command in `apps/dashboard/vercel.json` and `apps/landing/vercel.json` rather than letting Vercel fall back to its Turborepo default of `turbo run build --filter=<app>...`. The trailing `...` widens the package selection to every workspace dependency, which makes Vercel cross-compile the Railway Bun binaries owned by `apps/backend` and `apps/background-jobs` — artifacts Vercel can never deploy. Turbo follows `dependsOn` edges regardless of `--filter`, so the un-suffixed filter still builds every prerequisite the SvelteKit apps actually consume.
+
+Both commands use `pnpm -w` so they resolve the workspace root regardless of each project's Vercel root directory.
+
 ## Desktop publishing
 
 Desktop publish jobs run on Windows, macOS, and Linux. macOS imports certificates and can notarize. Artifacts are published through Electron Forge to S3-compatible buckets.

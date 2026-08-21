@@ -1,0 +1,3 @@
+{
+  "buildCommand": "pnpm -w turbo run build --filter=@reintersect/landing"
+}

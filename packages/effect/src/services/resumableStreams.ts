@@ -2,7 +2,7 @@ import type { InferUIMessageChunk, UIMessage } from "ai";
 import type { AiGenerationError } from "#errors/index";
 import { createId } from "@paralleldrive/cuid2";
 import { Effect, Either, Option, pipe, Schema, Stream } from "effect";
-import { createResumableStreamContext } from "resumable-stream/ioredis";
+import { createResumableStreamContext } from "resumable-stream/generic";
 import {
   ResumableStreamNotFoundError,
   ResumableStreamsCreateContextCause,
