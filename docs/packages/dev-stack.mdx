@@ -1,49 +1,121 @@
 ---
 title: "Dev Stack"
-description: "The internal Effect CLI that owns worktree-scoped development infrastructure."
+description: "The Effect CLI that owns reusable, worktree-scoped development infrastructure."
 ---
 
-`@reintersect/dev-stack` is the single entrypoint for local stack lifecycle. Root scripts delegate
-to its Bun/Effect CLI rather than constructing ports, Compose names, or Portless aliases
-independently.
+`@reintersect/dev-stack` is the only entrypoint for local application and stateful-service
+lifecycle. Root scripts delegate to its Bun/Effect CLI. Do not construct ports, Compose projects,
+Portless aliases, or independent supervisors outside this controller.
+
+## Agent workflow
+
+Use this path for ordinary development work:
+
+```sh
+pnpm stack status --json
+pnpm stack start
+pnpm stack urls --json
+```
+
+`start` is convergent and safe for multiple callers in the same worktree. It provisions missing
+infrastructure, waits for an existing preparation or teardown owner, recovers a dead owner, repairs
+a failed watcher, or returns the healthy existing stack and its URLs. It does not reseed healthy
+infrastructure.
+
+Pass every required optional application to the same start call:
+
+```sh
+pnpm stack start --profile connect --profile observability
+```
+
+An active stack with a different profile set fails rather than silently replacing its watcher.
+
+Use the remaining lifecycle commands only for a specific reason:
+
+| Need | Command |
+| --- | --- |
+| Prepare containers without host watchers | `pnpm stack up` |
+| Run watchers in the foreground | `pnpm stack up`, then `pnpm stack dev` |
+| Replace only the watcher | `pnpm stack restart` |
+| Destroy the current stack and its volumes | `pnpm stack destroy` |
+| Destroy and recreate the current stack | `pnpm stack reset` |
+| Synchronize database inputs safely | `pnpm stack sync`; add `--dry-run` to preview |
+| Preview or destroy every registered stack | `pnpm stack destroy --all`, then `pnpm stack destroy --all --apply` |
+
+`destroy`, `reset`, and applied `destroy --all` delete unseeded local rows, including stored OAuth or
+integration tokens. They are not routine recovery commands.
+
+## Ownership and recovery
 
 The package owns:
 
-- canonical-path stack identity and collision detection;
-- the atomic 16-slot machine registry with squatted-slot fallback;
-- deterministic dev and E2E port maps probed on loopback and wildcard before lease and reuse;
-- exact Compose project lifecycle;
-- stack-specific environment injection after Infisical;
-- Portless alias registration without global proxy teardown;
-- strict prepared, starting, foreground, running tmux, retained-exit, and stopping states;
-- atomic supervisor ownership and fail-closed process and tmux verification;
-- detached host watchers with retained tmux output and foreground watcher support;
-- independently scoped Playwright process and Compose lifecycles;
-- secret-free status, URL, and content-free log metadata JSON.
+- canonical worktree identity and collision detection;
+- an atomic 16-slot registry with deterministic dev and E2E ports;
+- exact Compose and Portless alias ownership;
+- preparing, foreground, tmux, retained-exit, stopping, E2E, and global-maintenance ownership;
+- verified process, descendant-process, tmux session, and tmux pane teardown;
+- checkout, package-graph, and database-source identity;
+- secret-free status, URLs, health, and content-free log metadata.
 
-Use the root `pnpm stack` command. Other packages should consume inherited `STACK_*` variables and
-must not read or mutate the registry directly.
+Preparation ownership is worktree-scoped. Concurrent callers wait for the owner and then reuse its
+result; unrelated worktrees continue independently. The registry records an incomplete preparation
+before provisioning starts and only the matching owner can mark it complete after Compose, Prisma,
+seed, Zero, Meilisearch, aliases, and readiness checks all succeed. A crash therefore causes the
+next caller to rerun the full preparation boundary instead of trusting partially running services.
 
-`pnpm stack start` requires tmux, prepares the stack if needed, launches the `dev` window in the
-deterministic session named after the Compose project, waits for the supervisor and host services,
-prints the endpoints, and returns. The pane pipes its full output to `watcher-<slug>.log` in the
-state directory, truncated at each respawn. `pnpm stack tail` prints that whole log;
-`pnpm stack tail --follow` streams it; `pnpm stack attach` attaches or switches to the verified
-session. A dead pane remains visible and can be respawned by another matching `start` without
-reseeding, and its log stays readable after the session is gone.
+Teardown and global maintenance use separate ownership. A controller only signals a process after
+verifying its canonical worktree and open ownership token. It terminates the verified descendant
+tree before the controller process and verifies tmux session and pane identity before acting.
+Ambiguous ownership fails closed.
 
-The controller never attaches, respawns, signals, or kills from a tmux name alone. Registry state
-stores the tmux session and pane identities together with the canonical worktree and an ownership
-marker. Teardown first claims the lease atomically and verifies those identities. Ambiguous
-ownership fails closed and leaves infrastructure intact.
+## Checkout and database changes
 
-Watcher exit is not a teardown signal. Only `stop`, `reset`, or applied GC destroys infrastructure.
-Teardown always removes both the dev and E2E Compose projects. GC first proves that the worktree
-is gone and its recorded process is dead, then verifies any tmux session before touching
-exact-project aliases, Compose resources, volumes, or registry state; entries that fail
-verification are reported without blocking the rest. GC also sweeps state-directory litter whose
-recorded owner pid is dead and downs orphaned `rei-*` Compose projects whose lease is gone and
-whose recorded compose directory has been deleted, always preview-first. Teardown ownership tokens
-embed the stopping process id, so a teardown killed mid-flight is reclaimed by the next `stop`
-once that process is provably dead, and a dead foreground watcher is cleared by the next `dev` or
-`start` instead of blocking it.
+The lease records the checkout HEAD, workspace package inputs, and database inputs used by the
+stack. `start` replaces only the watcher after ordinary checkout drift.
+
+Database drift is a hard fence. The running supervisor monitors database inputs and stops Zero plus
+the watcher when they change. It does not assume that an edited Prisma schema has been applied.
+Generic `stack exec` also rejects schema-mutating Prisma and package scripts.
+
+Synchronize the database, or preview the operation without applying it:
+
+```sh
+pnpm stack sync
+pnpm stack sync --dry-run
+```
+
+`sync` holds maintenance ownership, refreshes the current lease, stops the watcher and Zero,
+generates Prisma clients, runs `prisma db push --accept-data-loss`, restarts Zero, records the new
+source identity, and starts the previous profile set. It preserves the volume and does not reseed,
+although the schema change may alter or drop unseeded data. Use `reset` only when a fresh, seeded
+database is intended.
+
+## Commands and diagnostics
+
+| Need | Command |
+| --- | --- |
+| Health and lifecycle state | `pnpm stack status --json` |
+| Browser and local endpoints | `pnpm stack urls --json` |
+| Recent watcher output | `pnpm stack tail` |
+| Different watcher-history bound | `pnpm stack tail --lines 1000` |
+| Complete current-run watcher log | `pnpm stack tail --all` |
+| Follow watcher output | `pnpm stack tail --follow` |
+| Container logs | `pnpm stack logs -f` |
+| Interactive tmux session | `pnpm stack attach` |
+| Stack-scoped command | `pnpm stack exec -- <command>` |
+| Isolated Playwright run | `pnpm stack e2e <playwright arguments>` |
+| Preview proven stale resources | `pnpm stack gc` |
+
+`status` reports checkout drift, preparation state, infrastructure state, required host listeners,
+watcher identity, E2E ownership, and the retained log path. `tail` defaults to the last 500 watcher
+lines and remains available after watcher exit. Use `attach` only when a human needs an interactive
+tmux session.
+
+E2E ownership is exclusive per worktree for the complete run, including setup, seed, managed host
+processes, and final Compose teardown. A second run in the same worktree fails before touching E2E
+resources. Different worktrees remain independent.
+
+`gc --apply` removes only resources proven stale. `destroy --all --apply` is the explicit
+machine-wide recovery boundary: it blocks new claims, continues across registered stacks, removes
+their dev and E2E projects and volumes, runs proven-orphan cleanup, and resets controller state.
+Neither command prunes Git worktree metadata or touches unrelated Docker projects.

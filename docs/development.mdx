@@ -7,8 +7,9 @@ Most changes follow the same loop: understand the owning app or package, make th
 
 ## Worktree-scoped development stacks
 
-Every Git worktree owns an isolated, disposable local stack. Run `pnpm dev` from the worktree you
-are changing. The stack controller leases a machine-wide port block, starts namespaced Postgres,
+Every Git worktree owns an isolated, reusable local stack. Run `pnpm stack start` from the worktree
+you are changing. The root `pnpm dev` command is an alias. The stack controller leases a
+machine-wide port block, starts namespaced Postgres,
 Redis, Meilisearch, Zero, and Toxiproxy containers, applies the current schema and deterministic
 seed, registers stack-specific HTTPS routes, then runs the dashboard, backend, and worker on the
 host in a detached, worktree-owned tmux session. The command waits for readiness, prints every
@@ -16,7 +17,8 @@ safe endpoint and log command, then returns to the shell. Watcher exit leaves in
 the retained tmux pane available for diagnosis.
 
 ```sh
-pnpm dev
+pnpm stack status --json
+pnpm stack start
 pnpm stack start --profile observability
 pnpm stack tail
 pnpm stack tail --follow
@@ -24,36 +26,39 @@ pnpm stack attach
 pnpm stack status --json
 pnpm stack urls --json
 pnpm stack logs -f
-pnpm stack stop
+pnpm stack destroy
 ```
 
 The tmux pane pipes its full output to a per-stack watcher log in the state directory, truncated
-at each watcher respawn. `pnpm stack tail` prints that entire log to stdout, so scrollback lives in
-the invoking terminal and the log survives watcher exit and session teardown.
-`pnpm stack tail --follow` prints the log and keeps streaming new output. `pnpm stack attach`
+at each watcher respawn. `pnpm stack tail` prints the most recent 500 lines; use `--lines <count>`
+for another bound or `--all` for the complete current-run log. The log survives watcher exit and
+session teardown. `pnpm stack tail --follow` prints the recent bound and keeps streaming new
+output. `pnpm stack attach`
 attaches to the verified tmux session outside tmux and switches the current client inside it.
 Container output remains under `pnpm stack logs`.
 
 `pnpm stack up` prepares infrastructure without starting watchers. Follow it with `pnpm stack dev`
 for a foreground watcher when tmux is unavailable or undesirable. Interrupting that foreground
 watcher clears only its supervisor state and leaves the prepared infrastructure intact. Use
-`pnpm stack exec -- <command>` for migrations and diagnostics that must inherit the current stack
-environment. The optional profiles are `connect`, `landing`, `desktop`, `mobile`, and
-`observability`.
+`pnpm stack exec -- <command>` for diagnostics and other non-schema commands that must inherit the
+current stack environment. Use `pnpm stack sync` for schema changes so the controller stops Zero
+first; add `--dry-run` to preview. The optional profiles are `connect`, `landing`, `desktop`,
+`mobile`, and `observability`.
 
-Only `pnpm stack stop`, `pnpm stack reset`, and `pnpm stack gc --apply` destroy stack resources.
-`stop` and `reset` remove only the current worktree's aliases, exact Compose projects, volumes,
-and verified tmux session; `stop` also releases the lease, while `reset` retains it so the slot,
+Only `pnpm stack destroy`, `pnpm stack reset`, applied GC, and applied `destroy --all` destroy stack
+resources. `destroy` and `reset` remove only the current worktree's aliases, exact Compose projects,
+volumes, and verified tmux session; `destroy` also releases the lease, while `reset` retains it so the slot,
 ports, and slug survive the rebuild. When teardown cannot remove the containers, the lease is
 retained instead of released so the slot cannot be re-leased while its ports are still bound;
-rerun `pnpm stack stop` after fixing Docker. A repeated `start` with the same profiles reuses the
-active watcher; a different active profile set is rejected. An exited retained pane is respawned
-without rerunning schema or seed setup.
+rerun `pnpm stack destroy` after fixing Docker. Concurrent or repeated `start` calls with the same
+profiles converge on the same stack and URLs; a different active profile set is rejected. An
+exited or unhealthy watcher is replaced without rerunning schema or seed setup.
 
 Playwright gets a second namespace within the worktree's leased block. Run tests through
 `pnpm stack e2e <playwright arguments>` or the root `pnpm e2e` alias; the controller always tears
 down the E2E containers and managed processes. Two worktrees can therefore run Playwright at the
 same time without sharing ports, databases, Redis, Meilisearch, Zero replicas, or Compose names.
+Two E2E runs in the same worktree cannot overlap; the second fails before touching its resources.
 
 One global Portless HTTPS proxy routes all stacks. Ordinary stack teardown removes only aliases
 for the current worktree and never stops the proxy. The URLs use a path-derived slug, for example:
@@ -154,8 +159,8 @@ summary has this shape:
 }
 ```
 
-`status` is `prepared`, `starting`, `developing`, or `exited`; an unallocated worktree returns
-`{"status":"not-running"}`. The runtime object never includes PIDs, ownership markers, token
+`status` is `preparing`, `prepared`, `starting`, `developing`, or `exited`; an unallocated worktree
+returns `{"status":"not-running"}`. The runtime object never includes PIDs, ownership markers, token
 paths, or injected secrets. `urls --json` returns `{ "browser": {...}, "local": {...} }` with a
 fixed local key set and `null` for disabled optional services. `logs --json` returns only
 `{"lineCount":123,"slug":"..."}` because arbitrary container output cannot be guaranteed
@@ -172,11 +177,16 @@ dead (orphaned supervisor locks, registry temp files, stale lock tombstones, and
 no lease) and `rei-*` Compose projects whose lease is gone and whose recorded compose directory no
 longer exists. `pnpm stack gc --apply` removes those proven-stale entries, the litter, and the
 orphan projects with their Portless aliases; one unreclaimable lease no longer aborts the rest,
-failures are reported per entry, and the command exits nonzero. Teardown — `stop`,
+failures are reported per entry, and the command exits nonzero. Teardown — `destroy`,
 `reset`, and applied GC — removes both the dev and E2E Compose projects, so Playwright ports are
-released with the rest of the block. A killed `stop` no longer wedges the lease in a permanent
+released with the rest of the block. A killed `destroy` no longer wedges the lease in a permanent
 `Stopping` state, and a dead foreground watcher is cleared automatically by the next
 `pnpm stack dev` or `pnpm stack start`.
+
+When per-worktree cleanup is insufficient, `pnpm stack destroy --all` previews the machine-wide
+recovery operation. `pnpm stack destroy --all --apply` blocks new claims while it destroys every
+registered dev and E2E stack, runs proven-orphan cleanup, and resets controller state. It does not
+touch unrelated Docker projects or prune Git worktree metadata.
 
 ## Default loop
 

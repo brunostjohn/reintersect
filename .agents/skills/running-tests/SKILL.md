@@ -104,7 +104,7 @@ Use read-only evidence first:
 - inspect the first failing server and its complete output;
 - inspect the active Playwright configuration and package scripts;
 - inspect `pnpm stack status --json` and `pnpm stack urls --json`;
-- use `pnpm stack tail --print` for host watchers and `pnpm stack logs` for containers;
+- use `pnpm stack tail` for host watchers and `pnpm stack logs` for containers;
 - inspect the Zero replica path and current database/container state;
 - regenerate or build the owning contract package before downstream tests/typechecks consume its
   `dist`; do not patch consumers around stale generated output;

@@ -13,7 +13,7 @@ URLs, containers, and disposable data.
 - pnpm `11.15.1` from the root `packageManager` field.
 - Bun `1.3.12`.
 - Docker for Postgres, Redis, Meilisearch, Toxiproxy, and Jaeger.
-- tmux for detached application watchers started by `pnpm dev`.
+- tmux for detached application watchers started by `pnpm stack start`.
 - Infisical CLI for app secrets.
 - Stripe CLI only when testing billing webhooks.
 - Graphite CLI for stacked branch and PR workflow.
@@ -25,12 +25,12 @@ URLs, containers, and disposable data.
     Run `pnpm install` from the repository root.
   </Step>
   <Step title="Start the worktree stack">
-    Run `pnpm dev`. The stack controller provisions isolated services, applies the schema and seed,
+    Run `pnpm stack start`. The stack controller provisions or reuses isolated services,
     starts dashboard, backend, and worker watchers in a detached tmux session, and prints the URLs.
   </Step>
   <Step title="Open the dashboard">
     Open the printed dashboard origin. Run `pnpm stack urls` to print it again or
-    `pnpm stack tail` to attach to the watcher session.
+    `pnpm stack tail` to inspect recent watcher output.
   </Step>
 </Steps>
 
@@ -38,12 +38,12 @@ URLs, containers, and disposable data.
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm dev` | Prepare this worktree's stack and start detached dashboard, backend, and worker watchers. |
+| `pnpm stack start` | Start or reuse this worktree's detached dashboard, backend, and worker stack. |
 | `pnpm stack status --json` | Inspect this worktree's stack before starting or reusing it. |
 | `pnpm stack urls` | Print this worktree's browser origins and local service endpoints. |
-| `pnpm stack tail` | Attach to host watcher output; add `--print` for a noninteractive snapshot. |
+| `pnpm stack tail` | Print the most recent host watcher output; add `--follow` to keep streaming. |
 | `pnpm stack logs -f` | Follow this worktree's container logs. |
-| `pnpm stack stop` | Explicitly destroy only this worktree's stack and disposable data. |
+| `pnpm stack destroy` | Explicitly destroy only this worktree's stack and disposable data. |
 | `pnpm build` | Build all packages and apps through Turbo. |
 | `pnpm typecheck` | Typecheck through Turbo with dependency-aware continuation. |
 | `pnpm test` | Run unit tests through Turbo. |
@@ -78,7 +78,7 @@ worktree's API endpoint.
 - Backend tests need Infisical secrets: use package scripts instead of invoking Vitest blindly.
 - Zero depends on generated database artifacts. If generated files look stale, run `pnpm codegen` or the relevant database generation script.
 - Inspect `pnpm stack status --json` before starting services and reuse a matching prepared or
-  running stack. Persistent development stacks remain running until `stack stop` or `stack reset`.
+  running stack. Persistent development stacks remain running until `stack destroy` or `stack reset`.
 - Use `pnpm stack exec -- <command>` for service-backed database, Redis, Meilisearch, or Zero
   commands so they inherit the current worktree environment.
 - Do not use direct Compose lifecycle commands, stop the global Portless proxy, or reuse another

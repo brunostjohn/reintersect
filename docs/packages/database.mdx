@@ -69,11 +69,15 @@ of declaring generated files as their own source inputs.
 Use package scripts for Prisma generate, migrate, deploy, seed, and studio. Root Turbo tasks depend on database generation before builds, tests, and E2E runs.
 
 The worktree stack controller owns local Postgres, Redis, Meilisearch, and Zero lifecycles. Use
-`pnpm stack up` to prepare the current worktree or `pnpm dev` to prepare it and launch application
-watchers. Use `pnpm stack reset` only when explicitly discarding that worktree's data. Run
-service-backed database scripts through `pnpm stack exec -- <command>` so migrations, seed, studio,
-and diagnostics inherit the leased database URL. `pnpm stack e2e` follows the same initialization
-ordering in an independent tmpfs-backed namespace and removes it after the run.
+`pnpm stack start` for ordinary work; it reuses a healthy stack and safely converges concurrent
+callers. Use `pnpm stack reset` only when explicitly discarding that worktree's data. Run seed,
+studio, diagnostics, and other non-schema service-backed scripts through
+`pnpm stack exec -- <command>` so they inherit the leased database URL. Generic `stack exec` blocks
+schema mutation because Zero cannot remain active across it. Use `pnpm stack sync` to stop Zero,
+generate the clients, apply the schema, and restore the previous profiles. Add `--dry-run` to
+preview the synchronization without changing anything.
+`pnpm stack e2e` follows the same initialization ordering in an independent tmpfs-backed namespace
+and removes it after the run.
 
 The main entrypoint exports Prisma model types, `PrismaClient`, `TeamRole`, generated Effect Prisma services, and seed helpers. The Zero entrypoints re-export `@rocicorp/zero` plus generated schema and React/server integrations. Drizzle entrypoints re-export `drizzle-orm`, generated schema, Redis cache helpers, `EffectCache`, `EffectLogger`, and `PgDrizzle`.
 

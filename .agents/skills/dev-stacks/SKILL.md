@@ -22,30 +22,40 @@ Interpret the result before acting:
 | Status | Action |
 | --- | --- |
 | `not-running` | Start the required stack or use `up` when watchers are unnecessary. |
+| `preparing` | Wait; another caller owns provisioning. Do not launch a competing supervisor. |
 | `prepared` | Reuse infrastructure; run `start` or foreground `dev` if applications are needed. |
 | `starting` | Wait and inspect status or logs; do not launch a competing supervisor. |
 | `developing` | Reuse it when profiles match. Do not restart or reseed it. |
 | `exited` | Read retained watcher output, then run matching `start` to respawn without reseeding. |
 
-A `developing` stack whose service boundary is dead — a watcher pane still runs but its
-application no longer listens (wedged Vite restart, crashed dev server) — cannot be repaired
-with `start`: `start` fails against an active session. Diagnose the broken pane first, then run
-`pnpm stack stop` followed by `pnpm stack start`; the restart reseeds.
+A `developing` stack whose required listeners are dead is reconciled by `start`: the controller
+replaces only the verified watcher and preserves infrastructure, volumes, slot, ports, aliases, and
+URLs. Use `pnpm stack restart` to request that watcher-only replacement explicitly.
+
+Multiple callers in the same worktree may use `pnpm stack start`. A healthy matching stack is
+returned as-is with the same URLs. The controller serializes lifecycle ownership, refuses profile
+replacement, and does not reseed healthy infrastructure.
 
 An active stack with different profiles must fail rather than replace its watcher. Report the
 conflict; do not stop the stack merely to change profiles.
 
 ## Choose the command
 
+For ordinary agent work, use `pnpm stack start`. The root `pnpm dev` script is an alias for that
+same convergent workflow. Treat `up`, foreground `dev`, `restart`, `destroy`, and `reset` as advanced
+lifecycle controls, not alternative ways to begin routine work.
+
 | Need | Command |
 | --- | --- |
-| Dashboard, backend, and worker | `pnpm dev` |
+| Dashboard, backend, and worker | `pnpm stack start` |
 | HTTPS PWA development worker | `pnpm dev:portless` |
 | Optional application | `pnpm stack start --profile <name>` |
 | Infrastructure without watchers | `pnpm stack up` |
 | Foreground watchers | `pnpm stack up`, then `pnpm stack dev` |
 | Service URLs and ports | `pnpm stack urls --json` |
-| Watcher output (full log, scrollable) | `pnpm stack tail` |
+| Recent watcher output | `pnpm stack tail` |
+| Watcher-only restart preserving data | `pnpm stack restart` |
+| Synchronize database changes with Zero stopped | `pnpm stack sync`; add `--dry-run` to preview |
 | Follow watcher output | `pnpm stack tail --follow` |
 | Interactive tmux session | `pnpm stack attach` |
 | Container output | `pnpm stack logs` or `pnpm stack logs -f` |
@@ -53,6 +63,7 @@ conflict; do not stop the stack merely to change profiles.
 | Playwright | `pnpm stack e2e <playwright arguments>` |
 | Inbound API webhook | `pnpm stack tunnel api --provider ngrok` |
 | Preview stale stacks, state litter, and orphan projects | `pnpm stack gc` |
+| Preview or destroy every registered stack | `pnpm stack destroy --all`, then `pnpm stack destroy --all --apply` |
 
 Profiles are `connect`, `landing`, `desktop`, `mobile`, and `observability`. Pass every
 required profile to one `start` invocation. Do not launch package dev scripts separately to add a
@@ -60,8 +71,9 @@ service to an active stack.
 
 ## Service-backed commands
 
-Run migrations, seeds, load generators, diagnostics, and service clients through `stack exec` so
-the leased endpoints override shared Infisical values:
+Run seeds, load generators, diagnostics, and service clients through `stack exec` so the leased
+endpoints override shared Infisical values. Schema mutations are blocked through this generic path;
+use `stack sync` for them so Zero is stopped first.
 
 ```sh
 pnpm stack exec -- pnpm --filter @reintersect/database db:loadtest
@@ -82,19 +94,35 @@ pnpm stack e2e apps/dashboard/e2e/authenticated/feature.spec.ts \
 ```
 
 The controller owns the worktree's E2E Compose project, ports, managed processes, seed, and final
-cleanup. Do not run the deleted shell supervisor, choose a Compose project, reuse dev ports, or
-manually tear down E2E resources.
+cleanup. Ownership is exclusive for the complete run: a second E2E invocation in the same worktree
+fails before teardown, while different worktrees remain independent. Do not run the deleted shell
+supervisor, choose a Compose project, reuse dev ports, or manually tear down E2E resources.
 
 ## Diagnostics and output safety
 
 - Use `status --json` and `urls --json` for machine-readable, secret-free state.
-- Use `tail` for watcher output; it prints the full log without attaching tmux and keeps working
-  after the watcher exits. Reserve `attach` for interactive humans.
+- Use `tail` for the last 500 watcher lines without attaching tmux. Pass `--lines <count>` for a
+  different bound or `--all` for the complete current-run log. Reserve `attach` for interactive
+  humans.
 - Use `tail` for host watchers and `logs` for containers; do not conflate them.
 - Treat human log streams as potentially sensitive. Do not paste credentials, tokens, cookies, or
   signed URLs into responses.
 - Diagnose the first failed boundary before resetting anything. A watcher exit retains its pane
   and infrastructure for inspection.
+
+## Checkout and database drift
+
+The lease records the checkout HEAD, workspace/package-graph inputs, and database inputs used to
+launch the watcher. Ordinary checkout drift causes `start` to replace only the watcher. Database
+drift is a hard fence because Zero cannot remain active across an uncontrolled schema change.
+While the watcher is running, the controller checks those database inputs and stops Zero plus the
+watcher when they drift; it does not guess that an edited schema has already been applied.
+
+Use `pnpm stack sync` to stop the watcher and Zero, generate Prisma clients, apply
+`prisma db push --accept-data-loss`, restart Zero, and then start the watcher. It retains the
+database volume and does not reseed, but the schema operation may alter or drop unseeded data. Add
+`--dry-run` to preview without changing anything. Use `pnpm stack reset` instead when a completely
+fresh seeded database is intended.
 
 ## Configuration loaded only at startup
 
@@ -119,7 +147,7 @@ before browser verification.
 Persistent stacks are reusable worktree state. Leave a stack running after validation unless the
 user explicitly requests teardown or an approved task requires a fresh disposable state.
 
-- `pnpm stack stop` destroys only the current worktree's verified session, aliases, containers,
+- `pnpm stack destroy` destroys only the current worktree's verified session, aliases, containers,
   volumes, and lease.
 - Teardown and reset drop the Postgres volume, so they destroy every row the seed does not
   recreate — OAuth integration connections and their stored tokens included. Say that explicitly
@@ -130,6 +158,12 @@ user explicitly requests teardown or an approved task requires a fresh disposabl
   dead-worktree leases, state-directory litter with dead owner pids, and `rei-*` Compose projects
   whose lease and compose directory are both gone. Failures are reported per entry without
   blocking the rest.
+- `pnpm stack destroy --all --apply` is the explicit global recovery boundary. It blocks new stack
+  and E2E claims, stops every verified registered owner, removes every registered dev/E2E project
+  and volume, runs proven-orphan cleanup, clears controller artifacts, and leaves an empty valid
+  registry. It continues across targets and reports partial failures. It destroys all unseeded
+  local rows, including stored integration/OAuth connections and tokens.
+- Global cleanup never prunes Git worktree metadata or touches unrelated Docker projects.
 - Never run direct `docker compose down`, delete stack volumes, kill processes by guessed ports or
   names, stop global Portless, or remove another worktree's aliases.
 

@@ -9,7 +9,7 @@ The worker lives in `apps/background-jobs`. It uses BullMQ only at the queue ada
 definitions, dependencies, retry policy, resource lifecycle, and tests Effect-native.
 
 Use isolated fixtures for unit tests. When validation needs the live worker, backend, Redis, or
-Postgres, reuse `pnpm stack start`, inspect host output with `pnpm stack tail --print`, and run
+Postgres, reuse `pnpm stack start`, inspect host output with `pnpm stack tail`, and run
 service-backed diagnostics through `pnpm stack exec --`; do not launch a second worker directly.
 
 ## Read these sources first

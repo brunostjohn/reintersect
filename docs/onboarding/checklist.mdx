@@ -26,10 +26,10 @@ Use this checklist when setting up a new machine or onboarding a new engineer.
     Run `pnpm install` from the repository root.
   </Step>
   <Step title="Start the worktree stack">
-    Run `pnpm dev` to provision isolated infrastructure and launch the application watchers in tmux.
+    Run `pnpm stack start` to provision isolated infrastructure and launch the application watchers in tmux.
   </Step>
   <Step title="Inspect the stack">
-    Run `pnpm stack urls` to open the dashboard and `pnpm stack tail --print` to inspect watcher output. E2E uses its own self-cleaning subnamespace.
+    Run `pnpm stack urls` to open the dashboard and `pnpm stack tail` to inspect recent watcher output. E2E uses its own self-cleaning subnamespace.
   </Step>
   <Step title="Validate the setup">
     Run `pnpm typecheck`, then run a targeted app or package test before starting feature work.
@@ -47,6 +47,6 @@ Use this checklist when setting up a new machine or onboarding a new engineer.
 ## Done criteria
 
 - You can run root `pnpm install` successfully.
-- You can start an isolated worktree stack with `pnpm dev` and open its printed dashboard URL.
+- You can start or reuse an isolated worktree stack with `pnpm stack start` and open its printed dashboard URL.
 - You can run a targeted package test.
 - You can preview docs with `nvm use 20.20.0 && mint dev` from `docs/`.

@@ -13,7 +13,7 @@ Reintersect is a pnpm monorepo with Bun services, SvelteKit apps, Expo mobile, E
 | `pnpm` | Workspace package manager. The repository expects pnpm 11.15.1 from the root `packageManager` field. |
 | `bun` | Runtime for backend, worker, connect, and scripts. |
 | Docker Desktop | Local Postgres, Redis Stack, Meilisearch, Toxiproxy, and Jaeger. |
-| tmux | Detached worktree-owned application watchers started by `pnpm dev`. |
+| tmux | Detached worktree-owned application watchers started by `pnpm stack start`. |
 | Infisical CLI | Inject development and build secrets. |
 | Graphite CLI `gt` | Preferred branch, stack, commit, and PR workflow. |
 | Mintlify CLI `mint` | Preview and validate `docs/`. |
@@ -31,8 +31,8 @@ Reintersect is a pnpm monorepo with Bun services, SvelteKit apps, Expo mobile, E
 | `pnpm format` | Format with Biome. |
 | `pnpm typecheck` | Typecheck all apps and packages. |
 | `pnpm stack status --json` | Inspect this worktree's stack before starting or reusing services. |
-| `pnpm dev` | Provision this worktree's services and start detached application watchers. |
-| `pnpm stack tail --print` | Capture recent host watcher output without attaching to tmux. |
+| `pnpm stack start` | Start or reuse this worktree's services and detached application watchers. |
+| `pnpm stack tail` | Capture recent host watcher output without attaching to tmux. |
 | `pnpm e2e` | Run dashboard Playwright E2E tests in a self-cleaning worktree namespace. |
 | `pnpm dev:stripe` | Forward Stripe webhooks to the current worktree's API endpoint. |
 
