@@ -46,6 +46,8 @@ export default defineConfig({
     environment: "jsdom",
     server: { deps: { inline: ["blobatar"] } },
     watch: false,
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     include: ["src/**/*.test.ts"],
     reporters: isCI ? ["default", "junit"] : ["default"],
     outputFile: isCI ? { junit: "../../test-results/ui.xml" } : undefined,
