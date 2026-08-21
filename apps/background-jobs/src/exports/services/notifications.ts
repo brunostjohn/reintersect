@@ -5,6 +5,7 @@ import { RedisClientService } from "@reintersect/effect/services";
 import { type JobsOptions, Queue } from "bullmq";
 import { Effect, Option, type Schema } from "effect";
 import { AddNotificationError, CreateQueueError } from "#exports/errors/index";
+import { currentJobTraceContext } from "#lib/jobs/traceContext";
 import { createNotificationQueueOptions } from "#lib/notifications/jobOptions";
 
 export interface AddNotificationOptions<Id extends NotificationIds> extends JobsOptions {
@@ -32,6 +33,7 @@ export class Notifications extends Effect.Service<Notifications>()(
         options: AddNotificationOptions<Id>,
       ) {
         const { actorId, idempotencyKey, payload, ...jobOptions } = options;
+        const traceContext = yield* currentJobTraceContext;
 
         return yield* Effect.tryPromise({
           try: () =>
@@ -44,6 +46,7 @@ export class Notifications extends Effect.Service<Notifications>()(
                 id: createId(),
                 jobId: id,
                 actorId,
+                ...(Option.isSome(traceContext) ? { traceContext: traceContext.value } : {}),
               } satisfies NotificationQueueData,
               {
                 ...jobOptions,

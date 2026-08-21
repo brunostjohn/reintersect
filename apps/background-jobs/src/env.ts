@@ -5,6 +5,7 @@ export const env = createValidatedEnv(
   Schema.Struct({
     AXIOM_TOKEN: Schema.String,
     AXIOM_DATASET: Schema.String,
+    AXIOM_TRACES_DATASET: Schema.optional(Schema.String),
     SENTRY_DSN: Schema.String,
     SENTRY_ORG: Schema.String,
     SENTRY_PROJECT_ID: Schema.String,

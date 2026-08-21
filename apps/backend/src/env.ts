@@ -38,6 +38,7 @@ export const env = createValidatedEnv(
     MEILISEARCH_MASTER_KEY: Schema.String,
     AXIOM_TOKEN: Schema.String,
     AXIOM_DATASET: Schema.String,
+    AXIOM_TRACES_DATASET: Schema.optional(Schema.String),
     APOLLO_BUCKET_NAME: Schema.String,
     APHRODITE_BUCKET_NAME: Schema.String,
     APP_STAGE: Schema.String,

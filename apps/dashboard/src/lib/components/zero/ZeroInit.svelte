@@ -5,6 +5,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { ZeroProvider } from "$lib/components/zero";
   import { ZERO_URL } from "$lib/constants";
+  import { zeroTraceparent } from "$lib/traceparent";
   import { useAppUpdate } from "$lib/updates";
   import { dev } from "$lib/utils";
   import ZeroRotationTelemetry from "./ZeroRotationTelemetry.svelte";
@@ -30,6 +31,7 @@
     ...rest,
     cacheURL: ZERO_URL,
     schema,
+    getTraceparent: zeroTraceparent,
     logLevel: dev ? "debug" : "error",
     userID: userId,
     kvStore: kvStore ?? "idb",

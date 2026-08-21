@@ -25,6 +25,11 @@ const isTelemetryExporterHost = (value: string | null | undefined) => {
 export const isTelemetryExporterRequest = ({ hostname, host }: RequestOptions) =>
   Boolean(isTelemetryExporterHost(hostname) || isTelemetryExporterHost(host));
 
+export const localOtlpTraceExporterOptions = () =>
+  process.env.STACK_OTLP_HTTP_PORT
+    ? { url: `http://127.0.0.1:${process.env.STACK_OTLP_HTTP_PORT}/v1/traces` }
+    : {};
+
 export const makeGlobalNodeTelemetryLayer = ({
   sampler,
   serviceName,

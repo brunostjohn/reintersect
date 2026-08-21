@@ -3,6 +3,7 @@ import { RedisClientService } from "@reintersect/effect/services";
 import { type JobsOptions, Queue } from "bullmq";
 import { Array, Effect, Option, Schema } from "effect";
 import { CreateQueueError } from "#exports/errors/index";
+import { currentJobTraceContext } from "#lib/jobs/traceContext";
 import { createNotificationQueueOptions } from "#lib/notifications/jobOptions";
 
 export class AddBulkError extends Schema.TaggedError<AddBulkError>()("AddBulkError", {
@@ -35,11 +36,17 @@ export class NotificationsOnWorker extends Effect.Service<NotificationsOnWorker>
         addBulk: Effect.fn("notificationsOnWorker.addBulk")(function* (
           addBulkOptions: AddBulkJobOptions[],
         ) {
+          const traceContext = yield* currentJobTraceContext;
+
           return yield* Effect.tryPromise({
             try: () =>
               queue.addBulk(
                 Array.map(addBulkOptions, (job) => ({
                   ...job,
+                  data: {
+                    ...job.data,
+                    ...(Option.isSome(traceContext) ? { traceContext: traceContext.value } : {}),
+                  },
                   opts: { ...job.opts, telemetry: { omitContext: true } },
                 })),
               ),

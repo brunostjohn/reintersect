@@ -12,6 +12,7 @@ import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
 import {
   isTelemetryExporterRequest,
+  localOtlpTraceExporterOptions,
   makeGlobalNodeTelemetryLayer,
 } from "@reintersect/effect/telemetry";
 import { effectIntegration } from "@reintersect/effect/utils";
@@ -118,7 +119,7 @@ if (sentryClient) {
 const makeSpanProcessors = () => {
   if (IS_TEST_ENVIRONMENT) return [];
   if (!IS_DEPLOYED_ENVIRONMENT) {
-    return [new BatchSpanProcessor(new OTLPTraceExporter({}))];
+    return [new BatchSpanProcessor(new OTLPTraceExporter(localOtlpTraceExporterOptions()))];
   }
 
   return [
@@ -127,7 +128,7 @@ const makeSpanProcessors = () => {
         url: "https://api.axiom.co/v1/traces",
         headers: {
           Authorization: `Bearer ${env.AXIOM_TOKEN}`,
-          "X-Axiom-Dataset": env.AXIOM_DATASET,
+          "X-Axiom-Dataset": env.AXIOM_TRACES_DATASET ?? env.AXIOM_DATASET,
         },
       }),
     ),

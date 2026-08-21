@@ -38,12 +38,8 @@ export const sentryOptions: BrowserOptions = {
     return event;
   },
 
-  tracesSampleRate: dev ? 1.0 : 0.5,
-  tracePropagationTargets: [
-    "localhost",
-    /^https:\/\/api\.reintersect\.com/,
-    "https://api.reintersect.com",
-  ],
+  tracesSampleRate: 0.5,
+  tracePropagationTargets: ["localhost", API_URL],
 
   integrations: [
     extraErrorDataIntegration(),

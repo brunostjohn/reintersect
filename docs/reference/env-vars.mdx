@@ -50,7 +50,8 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `DECISION_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, decision pipeline jobs remain queued without consumers. Defaults to `true`. |
 | `MEILISEARCH_MASTER_KEY` | Meilisearch administrative key. |
 | `AXIOM_TOKEN` | Axiom ingestion token. |
-| `AXIOM_DATASET` | Axiom dataset name. |
+| `AXIOM_DATASET` | Axiom dataset name for structured logs, and for traces when `AXIOM_TRACES_DATASET` is unset. |
+| `AXIOM_TRACES_DATASET` | Optional shared Axiom dataset for spans. Set it so every service writes traces to one dataset and Axiom can render a request as a single waterfall. |
 | `APOLLO_BUCKET_NAME` | Public/CDN object bucket. |
 | `APHRODITE_BUCKET_NAME` | Private file object bucket. |
 | `APP_STAGE` | Runtime stage selector. |
@@ -119,6 +120,17 @@ Setup URL left blank, so the post-install redirect returns to the same callback 
 The OAuth redirect URI is always `{backendUrl}/integrations/{provider}/callback` and the webhook
 receiver is always `{backendUrl}/integrations/{provider}/webhook`, both derived from `backendUrl`
 in `packages/effect/src/utils/appUrl.ts`.
+
+## Zero cache
+
+Container variables set on the `zero-cache` service in `compose.yml`, not application env. Hosted
+zero-cache is configured by Rocicorp and does not read these.
+
+| Variable | Use |
+| --- | --- |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Trace collector endpoint. Enabling it also registers zero-cache's W3C propagator, which is what forwards `traceparent` to the backend. |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | OTLP wire format. zero-cache defaults to `http/json`; Axiom requires `http/protobuf`. |
+| `OTEL_SERVICE_NAME` | Service name attached to zero-cache spans. |
 
 ## Mobile
 

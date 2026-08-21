@@ -50,4 +50,41 @@ describe("NotificationsOnWorker", () => {
       ]);
     }).pipe(Effect.provide(NOTIFICATIONS_TEST_LAYER)),
   );
+
+  it.effect("records the enqueue span on every bulk notification", () =>
+    Effect.gen(function* () {
+      const notifications = yield* NotificationsOnWorker;
+
+      const enqueue = Effect.fn("notificationsOnWorker.addBulk.test")(function* () {
+        yield* notifications.addBulk([
+          {
+            data: {
+              id: "data-1",
+              jobId: "digest-job",
+              notificationId: "digest-notification",
+              payload: {},
+              timestamp: 1,
+            },
+            name: "digest-job-member-1",
+            opts: {},
+          },
+        ]);
+
+        return yield* Effect.currentSpan;
+      });
+      const callerSpan = yield* enqueue();
+
+      expect(queueMocks.addBulk).toHaveBeenLastCalledWith([
+        expect.objectContaining({
+          data: expect.objectContaining({
+            traceContext: {
+              sampled: expect.any(Boolean),
+              spanId: expect.stringMatching(/^[0-9a-f]{16}$/u),
+              traceId: callerSpan.traceId,
+            },
+          }),
+        }),
+      ]);
+    }).pipe(Effect.provide(NOTIFICATIONS_TEST_LAYER)),
+  );
 });

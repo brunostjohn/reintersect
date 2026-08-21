@@ -9,10 +9,11 @@ Reintersect uses Sentry for errors/performance/replays/source maps, Axiom for OT
 
 | Dataset | Kind | Service name |
 | --- | --- | --- |
-| `dev-reintersect-backend` / `production-reintersect-backend` | OTel traces and structured logs | `reintersect-backend` |
-| `dev-reintersect-worker` / `production-reintersect-worker` | OTel traces and structured logs | `reintersect-background-jobs` |
+| `dev-traces` / `production-traces` | OTel traces from every service | `reintersect-backend`, `reintersect-background-jobs` |
+| `dev-reintersect-backend` / `production-reintersect-backend` | Structured logs | `reintersect-backend` |
+| `dev-reintersect-worker` / `production-reintersect-worker` | Structured logs | `reintersect-background-jobs` |
 
-Backend and worker export traces to `https://api.axiom.co/v1/traces` with `AXIOM_TOKEN` and `AXIOM_DATASET`. Structured application logs use `@axiomhq/logging` transports and carry the active `trace_id` and `span_id` when one is available.
+Backend and worker export traces to `https://api.axiom.co/v1/traces` with `AXIOM_TOKEN`. The exporter selects `AXIOM_TRACES_DATASET` and falls back to `AXIOM_DATASET`, so spans from every service can share one dataset. Axiom renders a waterfall per dataset, so a trace that crosses services is only readable end to end when those services write to the same one. Structured application logs always use `AXIOM_DATASET` through `@axiomhq/logging` transports and carry the active `trace_id` and `span_id` when one is available.
 
 ## Export routing
 
@@ -23,12 +24,30 @@ Backend and worker export traces to `https://api.axiom.co/v1/traces` with `AXIOM
 | Deployed development/staging | Axiom and Sentry | Sentry |
 | Production | Axiom and Sentry | Sentry |
 
-The local OTLP exporter and Jaeger UI use the current worktree's leased observability ports. Start
-them with `pnpm stack start --profile observability` and inspect the endpoints with
-`pnpm stack urls --json`. Local development sends traces only to that Jaeger instance and keeps
+The local OTLP exporter and Jaeger UI use the current worktree's leased observability ports. The backend
+and worker exporters read `STACK_OTLP_HTTP_PORT` to reach the leased Jaeger instead of the OpenTelemetry
+default port, and zero-cache reaches it over the Compose network. Start them with
+`pnpm stack start --profile observability` and inspect the endpoints with `pnpm stack urls --json`. Local development sends traces only to that Jaeger instance and keeps
 logs local, while still reporting Sentry error events through the configured `SENTRY_DSN`.
 
 Each server process registers one global OpenTelemetry provider. Effect, automatic instrumentation, and Sentry-created spans use that provider, so deployed spans are exported with identical trace and span IDs to Axiom and Sentry. In deployed environments, the provider uses Sentry's sampler, context manager, propagator, span processor, and event-context hook so Sentry errors retain their active trace link. Local development uses the standard async context manager and Jaeger exporter instead. Do not create a second tracer provider in an application entrypoint.
+
+## Distributed tracing
+
+One trace follows a dashboard interaction through Zero into the backend and on to the jobs it schedules.
+
+The dashboard passes `getTraceparent` to the Zero client (`apps/dashboard/src/lib/traceparent.ts`). Zero calls it before each `push`, `changeDesiredQueries`, and `initConnection` message and carries the returned W3C traceparent inside that message. Deployed environments take the value from Sentry's propagation context, so a browser session and the backend spans it causes share one trace ID. Local development initializes no browser Sentry client, so each message starts its own trace, which keeps a single mutation readable in Jaeger.
+
+zero-cache relays that traceparent to `/zero/push` two independent ways:
+
+- In the push body, which it always forwards verbatim. `apps/backend/src/routes/zero.ts` reads it, makes the mutate work a child of the browser span, and records `zero.trace_continued` on the `zero.push` span.
+- As a `traceparent` request header, which requires zero-cache to be running its own OpenTelemetry SDK. `@effect/platform` applies its tracer middleware to every route, so the header needs no backend configuration.
+
+The header path exists only where we run zero-cache ourselves. Hosted zero-cache is configured by Rocicorp, so production depends on the body path and zero-cache's own spans are absent from the production waterfall. `/zero/queries` carries no traceparent in its body, so queries join a trace only where the header path is active, and a cached query response returns before the handler runs and produces no query spans at all.
+
+Local zero-cache exports to the worktree's Jaeger through the `OTEL_*` variables on its `compose.yml` service. Enabling an exporter is what registers its W3C propagator: OpenTelemetry's Node SDK installs a propagator only when a span processor exists, so a zero-cache with no trace exporter cannot forward the header either. It has no Sentry SDK, so its spans reach Jaeger and Axiom only.
+
+The browser decides sampling once and every downstream service honors the flag it receives, so a trace is captured everywhere or nowhere. `tracesSampleRate` in `apps/dashboard/src/lib/sentry.ts` is the volume control for the whole chain.
 
 ## Entrypoint-private bootstrap
 
@@ -72,7 +91,8 @@ Backend-style apps initialize Sentry and OTel before other imports. They skip or
 | `PUBLIC_SENTRY_DSN` | Dashboard browser Sentry DSN. |
 | `EXPO_SENTRY_DSN` | Mobile Sentry DSN. |
 | `AXIOM_TOKEN` | Axiom trace/log ingestion token. |
-| `AXIOM_DATASET` | Dataset selected by the app script or environment. |
+| `AXIOM_DATASET` | Dataset selected by the app script or environment. Receives structured logs, and traces when `AXIOM_TRACES_DATASET` is unset. |
+| `AXIOM_TRACES_DATASET` | Optional shared traces dataset so spans from every service land together. |
 
 See `/reference/env-vars` for the broader variable inventory.
 
@@ -93,7 +113,7 @@ Dashboard uses the backend Sentry tunnel to reduce ad blocker interference.
 
 Long-running realtime-activity fibers must not inherit the request span that created them. Each invalidation, broker flush, self-heal, and viewing refresh starts an independent root span, which is exported normally to both Sentry and Axiom and ends with that unit of work. This prevents completed background spans from accumulating beneath a long-lived WebSocket or broker parent.
 
-BullMQ deliveries follow the same lifecycle rule. Each registered job, notification, and retry attempt gets its own trace. Producers omit parent context from queue data, every single and bulk enqueue sets BullMQ's `telemetry.omitContext`, and autorun workers start under the root OpenTelemetry context so acquisition and layer spans cannot become multi-run parents. Registered jobs carry only a validated trace ID, span ID, and sampling flag from their enqueue span; the Effect consumer span records that context as an OpenTelemetry span link. Post-commit deferred scheduling preserves a link to the mutator that registered it, so Axiom can traverse worker to enqueue to mutator while each delivery remains an independent trace. Job and mutation identifiers provide searchable correlation across the same boundary. A scheduled occurrence keeps one Sentry Cron check-in across its retry attempts: failed attempts emit ordinary error telemetry, while the monitor finishes green on eventual success and red only after terminal failure.
+BullMQ deliveries follow the same lifecycle rule. Each registered job, notification, and retry attempt gets its own trace. Producers omit parent context from queue data, every single and bulk enqueue sets BullMQ's `telemetry.omitContext`, and autorun workers start under the root OpenTelemetry context so acquisition and layer spans cannot become multi-run parents. Registered jobs and notifications carry only a validated trace ID, span ID, and sampling flag from their enqueue span; the Effect consumer span records that context as an OpenTelemetry span link. Post-commit deferred scheduling preserves a link to the mutator that registered it, so Axiom can traverse worker to enqueue to mutator while each delivery remains an independent trace. Job and mutation identifiers provide searchable correlation across the same boundary. A scheduled occurrence keeps one Sentry Cron check-in across its retry attempts: failed attempts emit ordinary error telemetry, while the monitor finishes green on eventual success and red only after terminal failure.
 
 ## Decision pipeline telemetry
 

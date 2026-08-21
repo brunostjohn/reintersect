@@ -1,6 +1,7 @@
 import { HttpApiBuilder, HttpServerRequest } from "@effect/platform";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Duration, Effect, Layer, Option } from "effect";
+import { externalSpanFromTraceparent } from "@reintersect/effect/utils";
+import { Duration, Effect, Layer, Option, pipe, Schema } from "effect";
 import fjsh from "fast-json-stable-hash";
 import { Api } from "#api";
 import { DbError } from "#errors/index";
@@ -11,6 +12,8 @@ import {
   PaidMiddlewareLive,
 } from "#middleware/index";
 import { Zero } from "#services/index";
+
+const ZeroPushTraceparent = Schema.Struct({ traceparent: Schema.String });
 
 export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
   handlers
@@ -23,26 +26,34 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
           const { org, member, user } = yield* CurrentPaid;
 
           const json = yield* request.json;
+          const originSpan = pipe(
+            Schema.decodeUnknownOption(ZeroPushTraceparent)(json),
+            Option.flatMap(({ traceparent }) => externalSpanFromTraceparent(traceparent)),
+          );
 
           yield* Effect.annotateCurrentSpan({
             "zero.app_id": urlParams.appID,
             "zero.schema": urlParams.schema,
+            "zero.trace_continued": Option.isSome(originSpan),
           });
 
-          return yield* zero
-            .handleMutateRequest(json, urlParams, {
-              memberId: member.id,
-              orgId: org.id,
-              userId: user.id,
-            })
-            .pipe(
-              Effect.onError((error) =>
-                Effect.gen(function* () {
-                  yield* Effect.logError("Failed to handle mutate request", { cause: error });
-                  yield* Effect.annotateCurrentSpan({ failed: true });
-                }),
-              ),
-            );
+          const mutate = zero.handleMutateRequest(json, urlParams, {
+            memberId: member.id,
+            orgId: org.id,
+            userId: user.id,
+          });
+
+          return yield* Option.match(originSpan, {
+            onNone: () => mutate,
+            onSome: (span) => Effect.withParentSpan(mutate, span),
+          }).pipe(
+            Effect.onError((error) =>
+              Effect.gen(function* () {
+                yield* Effect.logError("Failed to handle mutate request", { cause: error });
+                yield* Effect.annotateCurrentSpan({ failed: true });
+              }),
+            ),
+          );
         },
         Effect.onError((e) => Effect.logError("Failed to handle /zero/push", { cause: e })),
       ),
