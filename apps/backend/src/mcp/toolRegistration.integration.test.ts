@@ -78,6 +78,7 @@ const McpServerRoutes = Layer.provide(McpToolRegistration, McpTransport).pipe(
       } as unknown as McpWorkspace),
       Layer.succeed(PrismaService, {
         oAuthApplication: { findUnique: () => Effect.succeed({ name: "Claude" }) },
+        mcpWorkspaceSelection: { updateMany: () => Effect.succeed({ count: 1 }) },
         team: { findMany: () => Effect.succeed(circles) },
       } as unknown as PrismaService),
       Layer.succeed(

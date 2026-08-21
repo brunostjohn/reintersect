@@ -58,6 +58,9 @@ model McpWorkspaceSelection {
   client         OAuthApplication @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
   organizationId String
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  clientName     String?
+  clientVersion  String?
+  lastUsedAt     DateTime?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 

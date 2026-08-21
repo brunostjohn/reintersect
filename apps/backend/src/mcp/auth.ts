@@ -9,6 +9,7 @@ import {
   internalError,
   observeHandshake,
   readJsonRpcMessages,
+  recordActivity,
   resolvePrincipal,
   resolveSession,
   withMcpRequestSpan,
@@ -45,6 +46,13 @@ export const McpAuth = HttpLayerRouter.middleware(
         yield* observeHandshake(outcome, messages).pipe(
           Effect.catchAll((error) =>
             Effect.logDebug("Failed to observe MCP handshake", { cause: error }),
+          ),
+        );
+
+        yield* recordActivity(outcome).pipe(
+          Effect.provideService(PrismaService, db),
+          Effect.catchAllCause((cause) =>
+            Effect.logDebug("Failed to record MCP client activity", { cause }),
           ),
         );
 
