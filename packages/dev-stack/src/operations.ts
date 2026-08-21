@@ -6,6 +6,7 @@ import { stackLogSummary } from "#output";
 import { processIsAlive, runCommand } from "#process";
 import { releaseStack } from "#registry";
 import { downStackResources } from "#stack";
+import { stopManagedProcess } from "#stop-supervisor";
 import { killTmuxSession } from "#tmux";
 import { recoverClaimedTmuxSession, tmuxSessionExists, verifyTmuxSession } from "#tmux-inspection";
 import {
@@ -16,6 +17,23 @@ import {
 } from "#types";
 import { removeWatcherLog } from "#watcher-log";
 
+const mutatesDatabaseSchema = (command: ReadonlyArray<string>) => {
+  const prisma = command.indexOf("prisma");
+  const prismaArgs = prisma < 0 ? [] : command.slice(prisma + 1);
+  const prismaMutation =
+    (prismaArgs[0] === "db" && prismaArgs[1] === "push") || prismaArgs[0] === "migrate";
+  const packageScriptMutation = command.some(
+    (argument) =>
+      argument === "db:push" ||
+      argument === "db:pushseed" ||
+      argument === "db:deploy" ||
+      argument === "db:migrate" ||
+      argument.startsWith("db:migrate:") ||
+      argument.startsWith("migrate:"),
+  );
+  return prismaMutation || packageScriptMutation;
+};
+
 export const execInStack = Effect.fn("devStack.execInStack")(function* (
   runtime: StackRuntime,
   command: ReadonlyArray<string>,
@@ -24,6 +42,12 @@ export const execInStack = Effect.fn("devStack.execInStack")(function* (
   const [executable, ...args] = command;
   if (!executable) {
     return yield* new StackConfigurationError({ message: "stack exec requires a command" });
+  }
+  if (mutatesDatabaseSchema(command)) {
+    return yield* new StackConfigurationError({
+      message:
+        "Schema mutation is blocked while Zero may be active. Use pnpm stack sync or pnpm stack reset.",
+    });
   }
 
   yield* runCommand({
@@ -119,6 +143,18 @@ export const destroyLease = Effect.fn("devStack.destroyLease")(function* (
   runtime: StackRuntime,
   lease: StackLease,
 ) {
+  const activeLifecycle =
+    lease.lifecycle?._tag === "Stopping" ? lease.lifecycle.previous : lease.lifecycle;
+  if (activeLifecycle?._tag === "Foreground") {
+    yield* stopManagedProcess(runtime, activeLifecycle);
+  }
+  if (lease.e2eLifecycle) {
+    yield* stopManagedProcess(runtime, {
+      cwd: lease.e2eLifecycle.cwd,
+      pid: lease.e2eLifecycle.ownerPid,
+      tokenPath: lease.e2eLifecycle.tokenPath,
+    });
+  }
   const tmux =
     leaseTmuxLifecycle(lease) ??
     (lease.lifecycle?._tag === "TmuxClaimed"

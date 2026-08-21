@@ -8,6 +8,7 @@ import { listStackLeases } from "#registry";
 import { StackConfigurationError, type StackLease, type StackRuntime } from "#types";
 
 const deadPidPatterns = [
+  /^e2e-.+-(\d+)-\d+\.lock$/u,
   /^supervisor-.+-(\d+)-\d+\.lock$/u,
   /^registry\.json\.(\d+)\.tmp$/u,
   /^registry\.lock\.stale-(\d+)-\d+$/u,
@@ -40,6 +41,7 @@ const findStateDirectoryLitter = Effect.fn("devStack.findStateDirectoryLitter")(
 interface GarbageCollectionOptions {
   readonly apply: boolean;
   readonly json: boolean;
+  readonly quiet?: boolean;
 }
 
 export const runGarbageCollection = Effect.fn("devStack.runGarbageCollection")(function* (
@@ -53,17 +55,20 @@ export const runGarbageCollection = Effect.fn("devStack.runGarbageCollection")(f
   const litter = yield* findStateDirectoryLitter(runtime, leases);
   const orphans = yield* findOrphanComposeProjects(runtime, leases);
   if (!options.apply) {
-    return yield* printValue(
-      garbageCollectionOutput({
-        apply: false,
-        failures: [],
-        json: options.json,
-        litter,
-        orphans,
-        stale,
-      }),
-      options.json,
-    );
+    if (!options.quiet) {
+      yield* printValue(
+        garbageCollectionOutput({
+          apply: false,
+          failures: [],
+          json: options.json,
+          litter,
+          orphans,
+          stale,
+        }),
+        options.json,
+      );
+    }
+    return;
   }
 
   const describeFailure = (target: string) => (error: { readonly message: string }) => ({
@@ -83,17 +88,19 @@ export const runGarbageCollection = Effect.fn("devStack.runGarbageCollection")(f
   );
 
   const failures = [...staleFailures, ...litterFailures, ...orphanFailures];
-  yield* printValue(
-    garbageCollectionOutput({
-      apply: true,
-      failures,
-      json: options.json,
-      litter,
-      orphans,
-      stale,
-    }),
-    options.json,
-  );
+  if (!options.quiet) {
+    yield* printValue(
+      garbageCollectionOutput({
+        apply: true,
+        failures,
+        json: options.json,
+        litter,
+        orphans,
+        stale,
+      }),
+      options.json,
+    );
+  }
   if (failures.length > 0) {
     return yield* new StackConfigurationError({
       message: `Garbage collection failed for: ${failures

@@ -1,8 +1,11 @@
-import { Effect } from "effect";
+import { FileSystem } from "@effect/platform";
+import { Clock, Effect } from "effect";
 import { compose, requireLease, waitFor } from "#compose";
+import { claimE2eLifecycle, releaseE2eLifecycle, requireE2eLifecycle } from "#e2e-lifecycle";
 import { createE2eEnvironment } from "#environment";
 import { runCommand, startCommand } from "#process";
-import { leaseStack, releaseStack } from "#registry";
+import { leaseStack, releaseStackIfUnused } from "#registry";
+import { currentStackSource } from "#source";
 import { StackConfigurationError, type StackLease, type StackRuntime } from "#types";
 
 const prepareE2eData = Effect.fn("devStack.prepareE2eData")(function* (
@@ -162,9 +165,12 @@ const startE2eProcesses = Effect.fn("devStack.startE2eProcesses")(
     }).pipe(Effect.ensuring(teardownE2e(runtime, lease).pipe(Effect.orDie))),
 );
 
-export const e2eServices = Effect.fn("devStack.e2eServices")((runtime: StackRuntime) =>
-  requireLease(runtime).pipe(Effect.flatMap((lease) => startE2eProcesses(runtime, lease))),
-);
+export const e2eServices = Effect.fn("devStack.e2eServices")(function* (runtime: StackRuntime) {
+  const lease = yield* requireLease(runtime);
+  yield* requireE2eLifecycle(runtime, lease);
+
+  return yield* startE2eProcesses(runtime, lease);
+});
 
 export const runE2e = Effect.fn("devStack.runE2e")(function* (
   runtime: StackRuntime,
@@ -175,25 +181,51 @@ export const runE2e = Effect.fn("devStack.runE2e")(function* (
     return yield* new StackConfigurationError({ message: `Unsupported E2E script: ${script}` });
   }
 
+  const source = yield* currentStackSource(runtime);
+
   return yield* Effect.acquireUseRelease(
     leaseStack({
       ownerPid: runtime.pid,
+      source,
       stateDirectory: runtime.stateDirectory,
       worktreePath: runtime.cwd,
     }),
     (result) =>
-      runCommand({
-        command: "pnpm",
-        args: ["--filter", "@reintersect/dashboard", script, ...args],
-        cwd: runtime.cwd,
-        environment: createE2eEnvironment(result.lease, runtime.environment),
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+
+        const startedAt = yield* Clock.currentTimeMillis;
+        const tokenPath = `${runtime.stateDirectory}/e2e-${result.lease.slug}-${runtime.pid}-${startedAt}.lock`;
+        return yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* fileSystem.open(tokenPath, { flag: "wx" });
+            const lifecycle = yield* claimE2eLifecycle({
+              lease: result.lease,
+              runtime,
+              tokenPath,
+            });
+
+            return yield* runCommand({
+              command: "pnpm",
+              args: ["--filter", "@reintersect/dashboard", script, ...args],
+              cwd: runtime.cwd,
+              environment: createE2eEnvironment(result.lease, {
+                ...runtime.environment,
+                REINTERSECT_STACK_E2E_OWNERSHIP_TOKEN: lifecycle.ownershipToken,
+              }),
+            }).pipe(
+              Effect.ensuring(teardownE2e(runtime, result.lease).pipe(Effect.orDie)),
+              Effect.ensuring(releaseE2eLifecycle({ lifecycle, runtime }).pipe(Effect.orDie)),
+            );
+          }).pipe(
+            Effect.ensuring(fileSystem.remove(tokenPath, { force: true }).pipe(Effect.orDie)),
+          ),
+        );
       }),
     (result) =>
-      teardownE2e(runtime, result.lease).pipe(
-        Effect.zipRight(
-          result.created ? releaseStack(runtime.stateDirectory, runtime.cwd) : Effect.void,
-        ),
-        Effect.orDie,
-      ),
+      (result.created
+        ? releaseStackIfUnused(runtime.stateDirectory, runtime.cwd)
+        : Effect.void
+      ).pipe(Effect.orDie),
   );
 });
