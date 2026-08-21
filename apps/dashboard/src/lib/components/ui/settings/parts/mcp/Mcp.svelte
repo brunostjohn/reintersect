@@ -1,6 +1,24 @@
 <script lang="ts">
   import Plug from "@lucide/svelte/icons/plug";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { Effect } from "effect";
+  import { eq, McpRPCClient } from "$lib/effect";
+  import { toMcpConnectionRow } from "./connectionRows";
+  import McpConnections from "./McpConnections.svelte";
   import McpSetup from "./McpSetup.svelte";
+
+  const connectionsQuery = createQuery(() =>
+    eq.queryOptions({
+      queryKey: ["mcpConnections"],
+      queryFn: Effect.fnUntraced(function* () {
+        const client = yield* McpRPCClient;
+
+        return yield* client.ListMcpConnections();
+      }),
+    }),
+  );
+
+  const rows = $derived((connectionsQuery.data ?? []).map(toMcpConnectionRow));
 </script>
 
 <section class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11">
@@ -16,8 +34,19 @@
     </div>
   </header>
 
-  <div class="space-y-2">
+  <div class="mb-8 space-y-2">
     <span class="block text-sm font-medium text-muted-foreground">Setup</span>
     <McpSetup />
+  </div>
+
+  <div class="space-y-2">
+    <span class="block text-sm font-medium text-muted-foreground">Connected clients</span>
+    <McpConnections
+      {rows}
+      loading={connectionsQuery.isPending}
+      failed={connectionsQuery.isError}
+      onRetry={() => connectionsQuery.refetch()}
+      onDisconnected={() => connectionsQuery.refetch()}
+    />
   </div>
 </section>

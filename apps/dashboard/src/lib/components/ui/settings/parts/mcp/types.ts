@@ -22,3 +22,14 @@ export interface McpClient {
   readonly icon: Component;
   readonly steps: (serverUrl: string) => ReadonlyArray<McpSetupStep>;
 }
+
+export interface McpConnectionRow {
+  readonly clientId: string;
+  readonly name: string;
+  readonly client: McpClientId | undefined;
+  readonly logo: string | null;
+  readonly version: string | null;
+  readonly connectedAt: Date;
+  readonly lastUsedAt: Date | null;
+  readonly needsReconnect: boolean;
+}
