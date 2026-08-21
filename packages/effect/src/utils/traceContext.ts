@@ -13,7 +13,9 @@ export type TraceContext = typeof TraceContextSchema.Type;
 
 export const currentTraceContext = Effect.option(Effect.currentSpan).pipe(
   Effect.map(
-    Option.map(({ sampled, spanId, traceId }): TraceContext => ({ sampled, spanId, traceId })),
+    Option.flatMap(({ sampled, spanId, traceId }) =>
+      Schema.decodeUnknownOption(TraceContextSchema)({ sampled, spanId, traceId }),
+    ),
   ),
 );
 

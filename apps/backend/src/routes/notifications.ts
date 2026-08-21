@@ -1,11 +1,12 @@
 import {
-  NotificationDeliverySchema,
+  NotificationDeliveryEnvelopeSchema,
   type NotificationStreamEvent,
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Effect, Mailbox, pipe, Schema, Stream } from "effect";
+import { currentTraceContext, traceContextLinks } from "@reintersect/effect/utils";
+import { Effect, Mailbox, Option, pipe, Schema, Stream } from "effect";
 import { parse } from "superjson";
-import { CurrentOrgAndMember } from "#middleware/index";
+import { CurrentOrgAndMember } from "#middleware/org/definition";
 import { NotificationsRPC } from "#rpc";
 
 export const NotificationRPCLive = NotificationsRPC.toLayer(
@@ -19,7 +20,10 @@ export const NotificationRPCLive = NotificationsRPC.toLayer(
 
         yield* Effect.logDebug("Listening for notifications");
 
-        const { subscribe } = yield* redis.subscribe(`reintersect::notifications::{${member.id}}`);
+        const socketTrace = yield* currentTraceContext;
+        const socketLinks = traceContextLinks(Option.getOrUndefined(socketTrace));
+        const channel = `reintersect::notifications::{${member.id}}`;
+        const { subscribe } = yield* redis.subscribe(channel);
 
         const mailbox = yield* Mailbox.make<NotificationStreamEvent>();
         const stream = yield* subscribe;
@@ -28,19 +32,19 @@ export const NotificationRPCLive = NotificationsRPC.toLayer(
           stream,
           Stream.tap((event) =>
             Effect.gen(function* () {
-              yield* Effect.logDebug("New notification received", {
-                operation: "notification-subscription",
-                status: "received",
-              });
+              const { traceContext, ...delivery } = yield* Schema.decodeUnknown(
+                NotificationDeliveryEnvelopeSchema,
+              )(parse(event));
+              const publishLinks = traceContextLinks(traceContext);
 
-              const delivery = yield* Schema.decodeUnknown(NotificationDeliverySchema)(
-                parse(event),
-              );
-
-              yield* Effect.logDebug("Notification validated", {
-                notificationId: delivery.id,
-                operation: "notification-subscription",
-                status: "validated",
+              yield* Effect.linkSpanCurrent(publishLinks);
+              yield* Effect.annotateCurrentSpan({
+                "messaging.destination.name": channel,
+                "messaging.operation.name": "receive",
+                "messaging.system": "redis",
+                "notification.id": delivery.id,
+                "notification.trace_continued": publishLinks.length > 0,
+                "notification.type": delivery.notificationType,
               });
 
               yield* mailbox.offer(delivery);
@@ -51,7 +55,11 @@ export const NotificationRPCLive = NotificationsRPC.toLayer(
                   status: "invalid",
                 }),
               ),
-              Effect.withSpan("notifications.listenNotifications.stream.offer"),
+              Effect.withSpan("notifications.listenNotifications.deliver", {
+                kind: "consumer",
+                links: socketLinks,
+                root: true,
+              }),
             ),
           ),
           Stream.runDrain,

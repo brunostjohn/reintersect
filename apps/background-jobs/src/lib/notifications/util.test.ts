@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
+import { parse } from "superjson";
 import { afterEach, vi } from "vitest";
 import { publishNotifications } from "./util";
 
@@ -60,5 +61,45 @@ describe("publishNotifications", () => {
       );
       expect(sentryMock.captureException).toHaveBeenCalledOnce();
     }).pipe(Effect.provide(redisLayer));
+  });
+});
+
+describe("publishNotifications trace context", () => {
+  const publishingLayer = (publish: ReturnType<typeof vi.fn>) =>
+    Layer.succeed(RedisClientService, {
+      getConnection: { pipeline: () => ({ exec: () => Promise.resolve([]), publish }) },
+    } as never);
+
+  it.effect("stamps the publishing span so the subscriber can link back to it", () => {
+    const publish = vi.fn();
+
+    return Effect.gen(function* () {
+      yield* publishNotifications([{ ...notification, organizationId: "organization-id" }]);
+
+      const [, payload] = publish.mock.calls[0] as [string, string];
+      const { traceContext } = parse<{ traceContext: Record<string, unknown> }>(payload);
+      const span = yield* Effect.currentSpan;
+
+      expect(traceContext).toEqual({
+        sampled: span.sampled,
+        spanId: expect.stringMatching(/^[0-9a-f]{16}$/u),
+        traceId: span.traceId,
+      });
+    }).pipe(
+      Effect.withSpan("notifications.publishNotifications.test"),
+      Effect.provide(publishingLayer(publish)),
+    );
+  });
+
+  it.effect("publishes nothing extra when tracing is disabled", () => {
+    const publish = vi.fn();
+
+    return Effect.gen(function* () {
+      yield* publishNotifications([{ ...notification, organizationId: "organization-id" }]);
+
+      const [, payload] = publish.mock.calls[0] as [string, string];
+
+      expect(parse<Record<string, unknown>>(payload)).not.toHaveProperty("traceContext");
+    }).pipe(Effect.withTracerEnabled(false), Effect.provide(publishingLayer(publish)));
   });
 });

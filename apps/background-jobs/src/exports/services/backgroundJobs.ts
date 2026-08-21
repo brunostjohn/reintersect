@@ -49,6 +49,14 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
         const traceContext = yield* currentTraceContext;
         const timestamp = yield* Clock.currentTimeMillis;
 
+        yield* Effect.annotateCurrentSpan({
+          "job.definition_id": jobId,
+          "messaging.destination.name": queue.name,
+          "messaging.message.id": `${jobId}-${idempotencyKey}`,
+          "messaging.operation.name": "send",
+          "messaging.system": "bullmq",
+        });
+
         return yield* Effect.tryPromise({
           try: () =>
             queue.add(

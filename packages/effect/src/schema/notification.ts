@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { TraceContextSchema } from "#utils/traceContext";
 import { NotificationKeySchema } from "./notificationKeys";
 
 const NotificationDate = Schema.Union(Schema.Date, Schema.DateFromSelf);
@@ -42,6 +43,15 @@ export const NotificationDeliverySchema = Schema.extend(
 
 export type NotificationDelivery = Schema.Schema.Type<typeof NotificationDeliverySchema>;
 export type NotificationDeliveryEncoded = Schema.Schema.Encoded<typeof NotificationDeliverySchema>;
+
+export const NotificationDeliveryEnvelopeSchema = Schema.extend(
+  NotificationDeliverySchema,
+  Schema.Struct({ traceContext: Schema.optional(TraceContextSchema) }),
+);
+
+export type NotificationDeliveryEnvelopeEncoded = Schema.Schema.Encoded<
+  typeof NotificationDeliveryEnvelopeSchema
+>;
 
 /** Control event emitted after the member's Redis notification subscription is live. */
 export const NotificationReadySchema = Schema.Struct({

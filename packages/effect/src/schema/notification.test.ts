@@ -1,6 +1,10 @@
 import { Schema } from "effect";
 import { describe, expect, test } from "vitest";
-import { NotificationDeliverySchema, NotificationSchema } from "./notification";
+import {
+  NotificationDeliveryEnvelopeSchema,
+  NotificationDeliverySchema,
+  NotificationSchema,
+} from "./notification";
 import { NotificationKeys } from "./notificationKeys";
 
 const notificationBase = {
@@ -104,5 +108,63 @@ describe("NotificationDeliverySchema", () => {
         updatedAt: "2026-06-02T19:34:12.924Z",
       }),
     ).toThrow();
+  });
+});
+
+describe("notification delivery envelope", () => {
+  const delivery = {
+    ...notificationBase,
+    createdAt: new Date(),
+    deliveredAt: [],
+    organizationId: "organization-id",
+    updatedAt: new Date(),
+  };
+  const traceContext = {
+    sampled: true,
+    spanId: "4444444444444444",
+    traceId: "44444444444444444444444444444444",
+  };
+
+  test("carries a validated trace context across the pub/sub boundary", () => {
+    const decoded = Schema.decodeUnknownSync(NotificationDeliveryEnvelopeSchema)({
+      ...delivery,
+      traceContext,
+    });
+
+    expect(decoded.traceContext).toEqual(traceContext);
+  });
+
+  test("accepts a publisher that sent no trace context", () => {
+    const decoded = Schema.decodeUnknownSync(NotificationDeliveryEnvelopeSchema)(delivery);
+
+    expect(decoded.traceContext).toBeUndefined();
+  });
+
+  test("rejects a forged trace context rather than linking to it", () => {
+    const forged = [
+      { ...traceContext, traceId: "private-untrusted-value" },
+      { ...traceContext, traceId: "0".repeat(32) },
+      { ...traceContext, spanId: "0".repeat(16) },
+    ];
+
+    expect(Schema.decodeUnknownSync(NotificationDeliveryEnvelopeSchema)(delivery)).toBeDefined();
+
+    for (const candidate of forged) {
+      expect(() =>
+        Schema.decodeUnknownSync(NotificationDeliveryEnvelopeSchema)({
+          ...delivery,
+          traceContext: candidate,
+        }),
+      ).toThrow(/traceContext/u);
+    }
+  });
+
+  test("keeps the trace context out of the schema clients receive", () => {
+    const decoded = Schema.decodeUnknownSync(NotificationDeliverySchema)({
+      ...delivery,
+      traceContext,
+    });
+
+    expect(decoded).not.toHaveProperty("traceContext");
   });
 });

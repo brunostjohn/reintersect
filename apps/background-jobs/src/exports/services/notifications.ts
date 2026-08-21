@@ -35,6 +35,14 @@ export class Notifications extends Effect.Service<Notifications>()(
         const { actorId, idempotencyKey, payload, ...jobOptions } = options;
         const traceContext = yield* currentTraceContext;
 
+        yield* Effect.annotateCurrentSpan({
+          "messaging.destination.name": queue.name,
+          "messaging.message.id": `${id}-${idempotencyKey}`,
+          "messaging.operation.name": "send",
+          "messaging.system": "bullmq",
+          "notification.type": id,
+        });
+
         return yield* Effect.tryPromise({
           try: () =>
             queue.add(

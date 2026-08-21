@@ -7,6 +7,7 @@ import type { ChainableCommander } from "ioredis";
 import type { Notification as NotificationContent } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
+import { currentTraceContext } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
 import { Array, Effect, HashMap, Option, pipe, Record, Schema } from "effect";
 import { stringify } from "superjson";
@@ -81,11 +82,27 @@ export const publishNotifications = Effect.fn("notifications.publishNotification
   txn?: ChainableCommander,
 ) {
   const redis = yield* RedisClientService;
+  const traceContext = yield* currentTraceContext;
+
   const pipeline = txn ?? redis.getConnection.pipeline();
+
+  yield* Effect.annotateCurrentSpan({
+    "messaging.batch.message_count": deliveries.length,
+    "messaging.operation.name": "send",
+    "messaging.system": "redis",
+  });
 
   yield* Effect.forEach(deliveries, (delivery) =>
     Effect.try(() =>
-      pipeline.publish(notificationKey(delivery.memberId), stringify(delivery)),
+      pipeline.publish(
+        notificationKey(delivery.memberId),
+        stringify(
+          Option.match(traceContext, {
+            onNone: () => delivery,
+            onSome: (context) => ({ ...delivery, traceContext: context }),
+          }),
+        ),
+      ),
     ).pipe(
       Effect.catchAll((cause) =>
         reportRealtimePublishError({

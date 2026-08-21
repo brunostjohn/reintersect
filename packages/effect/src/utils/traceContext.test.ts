@@ -22,6 +22,14 @@ describe("trace context", () => {
     }),
   );
 
+  it.effect("yields nothing when the tracer is disabled, rather than a noop placeholder", () =>
+    Effect.gen(function* () {
+      const captured = yield* currentTraceContext;
+
+      expect(Option.isNone(captured)).toBe(true);
+    }).pipe(Effect.withTracerEnabled(false)),
+  );
+
   it("creates links only from valid trace metadata", () => {
     const [link] = traceContextLinks(LINKED_TRACE_CONTEXT);
 
