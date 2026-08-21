@@ -19,9 +19,12 @@
     UpdatePlease,
   } from "$lib/components";
   import DevToolsLoader from "$lib/devtools/DevToolsLoader.svelte";
+  import { setAppUpdateContext } from "$lib/updates";
   import { createQueryClients, posthog } from "$lib";
 
   const { children }: LayoutProps = $props();
+
+  setAppUpdateContext();
 
   afterNavigate(() => posthog.capture("$pageview"));
 

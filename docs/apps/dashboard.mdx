@@ -17,7 +17,8 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 | `src/lib/stores/appShell.svelte.ts` | App-shell context that controls mobile topbar padding for the main scroll area. |
 | `src/lib/sentry.ts` | Sentry SvelteKit/browser setup and backend tunnel. |
 | `src/service-worker.js` | Workbox precache, offline navigation, Web Push, and notification click handling. |
-| `src/lib/components/UpdatePlease.svelte` | Single service-worker registration owner and update prompt. |
+| `src/lib/components/UpdatePlease.svelte` | Single service-worker registration owner and the update toast over `$lib/updates`. |
+| `src/lib/updates` | Unified app-update controller: update signals, the skip-waiting handshake, navigation-forced and hidden-tab updates. |
 | `vite.config.ts` | SvelteKit, PWA/Workbox, Sentry, Partytown, aliases, optimizeDeps. |
 | `playwright.config.ts` | E2E services, projects, env, sharding behavior. |
 | `playwright.pwa.config.ts` | Isolated Chrome smoke coverage for the running Portless PWA preview. |
@@ -33,11 +34,25 @@ worker is compiled, and adds `/manifest.webmanifest` because VitePWA generates t
 SvelteKit's static-file inventory.
 
 `svelte.config.js` disables SvelteKit's automatic service-worker registration.
-`UpdatePlease.svelte` owns the single `virtual:pwa-register/svelte` registration and uses prompt
-mode. An updated worker waits while the current UI is open; accepting the existing refresh toast
-sends `SKIP_WAITING`, then workbox-window reloads after the new worker controls the page. The
-SvelteKit version poll starts a worker update check, but `_app/version.json` is deliberately not
-precached so the poll can observe a deployment change.
+`UpdatePlease.svelte` owns the single `virtual:pwa-register/svelte` registration in prompt mode and
+renders the update toast; every other update decision belongs to the `$lib/updates`
+`AppUpdateStore`, provided from the root layout. The store unifies three update signals: a waiting
+service worker (tracked with its own permanent `updatefound`/`statechange` listeners, because
+workbox-window stops firing `waiting` for updates that supersede the first one), the SvelteKit
+version poll (`updated.current`; `_app/version.json` is deliberately not precached so the poll can
+observe a deployment change), and Zero's `onUpdateNeeded` callback (`VersionNotSupported` and
+`SchemaVersionNotSupported` make the toast blocking and non-dismissable; `NewClientGroup` stays
+soft because that tab still syncs).
+
+Navigations are served from the active worker's precache, and a reload never releases a client, so
+a bare `location.reload()` while a new worker waits always re-serves the old build. Every path onto
+a new build therefore goes through `applyUpdate`: a best-effort `registration.update()`, a re-read
+of `registration.waiting` at action time, `SKIP_WAITING`, then one full navigation on
+`controllerchange` with a bounded timeout fallback. The store also applies a ready update on the
+next SvelteKit navigation (a root-layout `beforeNavigate` navigates to the destination on the new
+build), auto-applies in hidden tabs, and reloads a controlled tab when another tab activates the
+new worker. Nothing else may reload the page to pick up an update — route through
+`useAppUpdate().applyUpdate`, as `ZeroClosed.svelte` does.
 
 The service worker precaches only the application shell and static assets. It does not runtime-cache
 backend, Zero, or Meilisearch responses; user data remains owned by those clients and their own

@@ -5,7 +5,9 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { ZeroProvider } from "$lib/components/zero";
   import { ZERO_URL } from "$lib/constants";
+  import { useAppUpdate } from "$lib/updates";
   import { dev } from "$lib/utils";
+  import ZeroRotationTelemetry from "./ZeroRotationTelemetry.svelte";
   import ZeroWakeListener from "./ZeroWakeListener.svelte";
 
   interface Props
@@ -16,6 +18,7 @@
   const { children, kvStore, ...rest }: Props = $props();
 
   const auth = useAuthContext();
+  const appUpdate = useAppUpdate();
 
   // Keep Zero tied to the auth ids only. Auth Query refetches can replace the auth model
   // without changing these strings, and Svelte will stop propagation in that case.
@@ -32,6 +35,7 @@
     kvStore: kvStore ?? "idb",
     mutators: memberId && orgId && userId ? mutators : undefined,
     context: { memberId, orgId, userId },
+    onUpdateNeeded: (reason) => appUpdate.zeroUpdateNeeded(reason),
   });
   const zeroE2eMutationControl = import.meta.env.VITE_PLAYWRIGHT
     ? import("./ZeroE2eMutationControl.svelte")
@@ -46,5 +50,6 @@
     {/await}
   {/if}
   <ZeroWakeListener />
+  <ZeroRotationTelemetry />
   {@render children?.()}
 </ZeroProvider>

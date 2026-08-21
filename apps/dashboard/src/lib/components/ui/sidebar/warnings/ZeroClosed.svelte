@@ -1,9 +1,12 @@
 <script lang="ts">
   import Unplug from "@lucide/svelte/icons/unplug";
   import { Button } from "@reintersect/ui";
+  import { useAppUpdate } from "$lib/updates";
+
+  const appUpdate = useAppUpdate();
 
   const refresh = () => {
-    location.reload();
+    void appUpdate.applyUpdate("zero_warning");
   };
 </script>
 

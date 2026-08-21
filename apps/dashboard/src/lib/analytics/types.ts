@@ -1,3 +1,5 @@
+import type { AppUpdateSeverity, AppUpdateTrigger, ZeroUpdateReasonType } from "$lib/updates/types";
+
 export type AnalyticsPropertyValue =
   | string
   | number
@@ -128,6 +130,25 @@ export interface FrontendAnalyticsEventProperties {
   zero_offline_shown: {
     connection_state: "disconnected";
     reason?: string;
+  };
+  app_update_prompted: {
+    severity: AppUpdateSeverity;
+    sw_waiting: boolean;
+    kit_updated: boolean;
+    zero_reason?: ZeroUpdateReasonType;
+  };
+  app_update_applied: {
+    trigger: AppUpdateTrigger;
+    severity: AppUpdateSeverity;
+    sw_waiting: boolean;
+    kit_updated: boolean;
+    zero_reason?: ZeroUpdateReasonType;
+  };
+  zero_update_needed: {
+    reason: ZeroUpdateReasonType;
+  };
+  zero_client_rotated: {
+    rotation_count: number;
   };
 }
 

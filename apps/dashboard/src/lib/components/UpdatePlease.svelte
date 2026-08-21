@@ -1,109 +1,81 @@
 <script lang="ts">
+  import type { AppUpdateSeverity } from "$lib/updates";
   import { useRegisterSW } from "virtual:pwa-register/svelte";
   import { toast } from "svelte-sonner";
   import { dev } from "$app/environment";
-  import { updated } from "$app/state";
+  import { analytics } from "$lib/analytics";
+  import { useAppUpdate } from "$lib/updates";
 
-  const UPDATE_CHECK_INTERVAL_MS = 60 * 1000;
+  const appUpdate = useAppUpdate();
 
-  let serviceWorkerRegistration = $state<ServiceWorkerRegistration>();
-  let updateCheckFailed = $state(false);
+  let lastPromptedSeverity: AppUpdateSeverity | null = null;
 
-  const debugServiceWorker = (message: string, details?: unknown) => {
-    if (!dev) return;
-
-    // biome-ignore lint/suspicious/noConsole: PWA dev mode intentionally exposes lifecycle state
-    console.info(`[service-worker] ${message}`, details ?? "");
-  };
-
-  const { needRefresh, updateServiceWorker } = useRegisterSW({
+  useRegisterSW({
     immediate: true,
     onRegisteredSW: (serviceWorkerUrl, registration) => {
-      serviceWorkerRegistration = registration;
-      debugServiceWorker("registered", {
-        scope: registration?.scope,
-        serviceWorkerUrl,
-      });
+      appUpdate.adoptRegistration(registration);
+      if (dev) {
+        // biome-ignore lint/suspicious/noConsole: PWA dev mode intentionally exposes lifecycle state
+        console.info("[service-worker] registered", {
+          scope: registration?.scope,
+          serviceWorkerUrl,
+        });
+      }
     },
-    onOfflineReady: () => {
-      debugServiceWorker("offline shell ready");
-    },
-    onNeedRefresh: () => {
-      debugServiceWorker("update waiting");
+    onNeedReload: () => {
+      appUpdate.completeUpdate();
     },
     onRegisterError: (error) => {
-      updateCheckFailed = true;
+      appUpdate.markUpdateCheckFailed();
       // biome-ignore lint/suspicious/noConsole: registration failures need to be visible
       console.error("Failed to register the service worker", error);
     },
   });
 
-  const shouldPromptRefresh = $derived(
-    $needRefresh || (updated.current && (!serviceWorkerRegistration || updateCheckFailed)),
-  );
-
-  const checkForServiceWorkerUpdate = (registration: ServiceWorkerRegistration) => {
-    void registration
-      .update()
-      .then(() => {
-        updateCheckFailed = false;
-      })
-      .catch((error) => {
-        updateCheckFailed = true;
-        // biome-ignore lint/suspicious/noConsole: update failures need to be visible
-        console.error("Failed to check for a service worker update", error);
-      });
-  };
-
-  // Checking once per page is not enough: updated.current flips only once,
-  // so a waiting worker found by an early check can be older than the latest
-  // deploy and the banner would apply a stale build. Re-check on an interval
-  // so the waiting worker (and the banner) always track the newest build.
   $effect(() => {
-    if (!(updated.current && serviceWorkerRegistration)) return;
+    if (!appUpdate.updateAvailable) {
+      lastPromptedSeverity = null;
+      toast.dismiss("update-please");
+      return;
+    }
 
-    checkForServiceWorkerUpdate(serviceWorkerRegistration);
-  });
+    const { severity } = appUpdate;
+    const blocking = severity === "blocking";
 
-  $effect(() => {
-    const registration = serviceWorkerRegistration;
-    if (!registration) return;
-
-    const interval = setInterval(
-      () => checkForServiceWorkerUpdate(registration),
-      UPDATE_CHECK_INTERVAL_MS,
-    );
-    return () => clearInterval(interval);
-  });
-
-  $effect(() => {
-    if (shouldPromptRefresh) {
-      toast("Reintersect is out of date.", {
-        id: "update-please",
-        description: "To access the latest features and improvements, please refresh the page.",
-        position: "top-right",
-        dismissable: true,
-        classes: {
-          actionButton: "!bg-primary !text-primary-foreground",
-        },
-        cancel: {
-          label: "Dismiss",
-          onClick: () => {
-            toast.dismiss("update-please");
+    toast(blocking ? "Reintersect must update to keep syncing." : "Reintersect is out of date.", {
+      id: "update-please",
+      description: blocking
+        ? "Syncing is paused until the app updates. Update now to reconnect."
+        : "To access the latest features and improvements, please refresh the page.",
+      position: "top-right",
+      dismissable: !blocking,
+      classes: {
+        actionButton: "!bg-primary !text-primary-foreground",
+      },
+      cancel: blocking
+        ? undefined
+        : {
+            label: "Dismiss",
+            onClick: () => {
+              toast.dismiss("update-please");
+            },
           },
+      duration: Infinity,
+      action: {
+        label: blocking ? "Update now" : "Refresh",
+        onClick: () => {
+          void appUpdate.applyUpdate("click");
         },
-        duration: Infinity,
-        action: {
-          label: "Refresh",
-          onClick: () => {
-            if ($needRefresh) {
-              void updateServiceWorker(true);
-              return;
-            }
+      },
+    });
 
-            location.reload();
-          },
-        },
+    if (lastPromptedSeverity !== severity) {
+      lastPromptedSeverity = severity;
+      analytics.capture("app_update_prompted", {
+        severity,
+        sw_waiting: appUpdate.swWaiting,
+        kit_updated: appUpdate.kitUpdated,
+        zero_reason: appUpdate.zeroReason ?? undefined,
       });
     }
   });

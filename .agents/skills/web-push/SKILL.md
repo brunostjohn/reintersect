@@ -46,6 +46,9 @@ first affected boundary.
 - Suppress Push only through the established member-scoped focused-presence contract.
 - Use exact durable notification IDs for dismissal propagation.
 - Keep service-worker click navigation independent from best-effort mark-read failure.
+- App-update flow (`SKIP_WAITING`, `controllerchange`, update reloads) is owned by
+  `apps/dashboard/src/lib/updates`; never add a competing reload or skip-waiting path in worker or
+  push code.
 - Do not construct raw Zero or the dashboard runtime in a service worker. Wake page Zero through
   the established message bridge.
 - Treat ephemeral alerts as transport-only: no durable row, unread count, archive state, or
