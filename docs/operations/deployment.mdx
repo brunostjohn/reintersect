@@ -26,6 +26,8 @@ It handles:
 
 Backend and worker images are pushed to GHCR, then Railway service variables are updated to point at the new image and a redeploy is triggered.
 
+The same `serviceInstanceUpdate` mutation declares the replica count through `multiRegionConfig`, keyed by region. Production runs two backend replicas and two worker replicas; dev runs one of each. Change a count by editing `REPLICAS` in the matching step of `.github/workflows/push.yml` — a replica count set in the Railway dashboard is overwritten on the next deploy, because the mutation sends the region-to-replica map on every run. Sending Railway's legacy single-region `region` field instead is what silently reset both services to one replica, since it re-derives that map and falls back to the API default of one.
+
 ## Vercel projects
 
 Dashboard and landing deploy through Vercel's Git integration, separately from the GitHub Actions pipeline above.

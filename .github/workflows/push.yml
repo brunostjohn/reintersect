@@ -219,6 +219,8 @@ jobs:
           SERVICE_ID: ${{ github.ref_name == 'main' && secrets.RAILWAY_BACKEND_PROD_SERVICE_ID || secrets.RAILWAY_BACKEND_DEV_SERVICE_ID }}
           ENVIRONMENT_ID: ${{ github.ref_name == 'main' && secrets.RAILWAY_PROD_ENVIRONMENT_ID || secrets.RAILWAY_DEV_ENVIRONMENT_ID }}
           DOCKER_IMAGES: ${{ steps.meta.outputs.tags }}
+          REGION: us-east4-eqdc4a
+          REPLICAS: ${{ github.ref_name == 'main' && 2 || 1 }}
         run: |
           # GraphQL API endpoint
           GRAPHQL_ENDPOINT="https://backboard.railway.com/graphql/v2"
@@ -226,7 +228,7 @@ jobs:
           # get second tag. newline delimited list
           DOCKER_IMAGE_URL=$(echo "$DOCKER_IMAGES" | tr '\n' ' ' | cut -d ' ' -f 2)
 
-          # --- Step 1: Update the service instance image ---
+          # --- Step 1: Update the service instance image and replica count ---
 
           UPDATE_IMAGE_QUERY='mutation ServiceInstanceUpdate($serviceId: String!, $environmentId: String!, $input: ServiceInstanceUpdateInput!) {
             serviceInstanceUpdate(serviceId: $serviceId, environmentId: $environmentId, input: $input)
@@ -235,6 +237,8 @@ jobs:
             --arg serviceId "$SERVICE_ID" \
             --arg environmentId "$ENVIRONMENT_ID" \
             --arg image "$DOCKER_IMAGE_URL" \
+            --arg region "$REGION" \
+            --argjson replicas "$REPLICAS" \
             --arg query "$UPDATE_IMAGE_QUERY" \
             '{
               query: $query,
@@ -242,7 +246,11 @@ jobs:
                 serviceId: $serviceId,
                 environmentId: $environmentId,
                 input: {
-                  region: "us-east4-eqdc4a",
+                  multiRegionConfig: {
+                    ($region): {
+                      numReplicas: $replicas
+                    }
+                  },
                   source: {
                     image: $image
                   }
@@ -251,10 +259,17 @@ jobs:
             }')
 
           echo "Updating image to: $DOCKER_IMAGE_URL"
-          curl --fail --silent -X POST "$GRAPHQL_ENDPOINT" \
+          echo "Scaling to $REPLICAS replica(s) in $REGION"
+          UPDATE_RESPONSE=$(curl --fail --silent --show-error -X POST "$GRAPHQL_ENDPOINT" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $RAILWAY_API_TOKEN" \
-            -d "$UPDATE_IMAGE_PAYLOAD"
+            -d "$UPDATE_IMAGE_PAYLOAD")
+
+          if echo "$UPDATE_RESPONSE" | jq -e '.errors' >/dev/null; then
+            echo "Railway rejected the service instance update:" >&2
+            echo "$UPDATE_RESPONSE" | jq '.errors' >&2
+            exit 1
+          fi
 
           # --- Step 2: Trigger a redeploy ---
           REDEPLOY_QUERY='mutation serviceInstanceDeployV2($serviceId: String!, $environmentId: String!) {
@@ -274,10 +289,16 @@ jobs:
             }')
 
           echo "Triggering redeploy..."
-          curl --fail --silent -X POST "$GRAPHQL_ENDPOINT" \
+          REDEPLOY_RESPONSE=$(curl --fail --silent --show-error -X POST "$GRAPHQL_ENDPOINT" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $RAILWAY_API_TOKEN" \
-            -d "$REDEPLOY_PAYLOAD"
+            -d "$REDEPLOY_PAYLOAD")
+
+          if echo "$REDEPLOY_RESPONSE" | jq -e '.errors' >/dev/null; then
+            echo "Railway rejected the redeploy:" >&2
+            echo "$REDEPLOY_RESPONSE" | jq '.errors' >&2
+            exit 1
+          fi
   deploy-worker:
     name: Deploy worker 🚀
     timeout-minutes: 20
@@ -379,6 +400,8 @@ jobs:
           SERVICE_ID: ${{ github.ref_name == 'main' && secrets.RAILWAY_WORKER_PROD_SERVICE_ID || secrets.RAILWAY_WORKER_DEV_SERVICE_ID }}
           ENVIRONMENT_ID: ${{ github.ref_name == 'main' && secrets.RAILWAY_PROD_ENVIRONMENT_ID || secrets.RAILWAY_DEV_ENVIRONMENT_ID }}
           DOCKER_IMAGES: ${{ steps.meta.outputs.tags }}
+          REGION: us-east4-eqdc4a
+          REPLICAS: ${{ github.ref_name == 'main' && 2 || 1 }}
         run: |
           # GraphQL API endpoint
           GRAPHQL_ENDPOINT="https://backboard.railway.com/graphql/v2"
@@ -386,7 +409,7 @@ jobs:
           # get second tag. newline delimited list
           DOCKER_IMAGE_URL=$(echo "$DOCKER_IMAGES" | tr '\n' ' ' | cut -d ' ' -f 2)
 
-          # --- Step 1: Update the service instance image ---
+          # --- Step 1: Update the service instance image and replica count ---
 
           UPDATE_IMAGE_QUERY='mutation ServiceInstanceUpdate($serviceId: String!, $environmentId: String!, $input: ServiceInstanceUpdateInput!) {
             serviceInstanceUpdate(serviceId: $serviceId, environmentId: $environmentId, input: $input)
@@ -395,6 +418,8 @@ jobs:
             --arg serviceId "$SERVICE_ID" \
             --arg environmentId "$ENVIRONMENT_ID" \
             --arg image "$DOCKER_IMAGE_URL" \
+            --arg region "$REGION" \
+            --argjson replicas "$REPLICAS" \
             --arg query "$UPDATE_IMAGE_QUERY" \
             '{
               query: $query,
@@ -402,7 +427,11 @@ jobs:
                 serviceId: $serviceId,
                 environmentId: $environmentId,
                 input: {
-                  region: "us-east4-eqdc4a",
+                  multiRegionConfig: {
+                    ($region): {
+                      numReplicas: $replicas
+                    }
+                  },
                   source: {
                     image: $image
                   }
@@ -411,10 +440,17 @@ jobs:
             }')
 
           echo "Updating image to: $DOCKER_IMAGE_URL"
-          curl --fail --silent -X POST "$GRAPHQL_ENDPOINT" \
+          echo "Scaling to $REPLICAS replica(s) in $REGION"
+          UPDATE_RESPONSE=$(curl --fail --silent --show-error -X POST "$GRAPHQL_ENDPOINT" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $RAILWAY_API_TOKEN" \
-            -d "$UPDATE_IMAGE_PAYLOAD"
+            -d "$UPDATE_IMAGE_PAYLOAD")
+
+          if echo "$UPDATE_RESPONSE" | jq -e '.errors' >/dev/null; then
+            echo "Railway rejected the service instance update:" >&2
+            echo "$UPDATE_RESPONSE" | jq '.errors' >&2
+            exit 1
+          fi
 
           # --- Step 2: Trigger a redeploy ---
           REDEPLOY_QUERY='mutation serviceInstanceDeployV2($serviceId: String!, $environmentId: String!) {
@@ -434,10 +470,16 @@ jobs:
             }')
 
           echo "Triggering redeploy..."
-          curl --fail --silent -X POST "$GRAPHQL_ENDPOINT" \
+          REDEPLOY_RESPONSE=$(curl --fail --silent --show-error -X POST "$GRAPHQL_ENDPOINT" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $RAILWAY_API_TOKEN" \
-            -d "$REDEPLOY_PAYLOAD"
+            -d "$REDEPLOY_PAYLOAD")
+
+          if echo "$REDEPLOY_RESPONSE" | jq -e '.errors' >/dev/null; then
+            echo "Railway rejected the redeploy:" >&2
+            echo "$REDEPLOY_RESPONSE" | jq '.errors' >&2
+            exit 1
+          fi
   deploy-monorepo:
     name: Deploy monorepo 🚀
     timeout-minutes: 20
