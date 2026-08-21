@@ -18,6 +18,13 @@ export const GenerationSchedulerLive = Layer.effect(
         streamId,
         unlockId,
       }: ScheduleGenerationOptions) {
+        yield* Effect.annotateCurrentSpan({
+          "chat.stream_id": streamId,
+          "gen_ai.conversation.id": chatId,
+          "gen_ai.provider.name": modelProvider,
+          "gen_ai.request.model": modelId,
+        });
+
         yield* schedule("run-generation", {
           payload: {
             memberId,

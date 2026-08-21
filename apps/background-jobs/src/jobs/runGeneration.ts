@@ -7,7 +7,7 @@ import {
   UlidSchema,
   ValidUIMessage,
 } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
+import { publishGenerationTrace, RedisClientService } from "@reintersect/effect/services";
 import { Cause, Clock, Duration, Effect, Exit, Fiber, Schema } from "effect";
 import { ClientToolResultSchema } from "#ai/clientTools/index";
 import {
@@ -56,6 +56,14 @@ export const RunGeneration = createJob({
     const db = yield* PrismaService;
     const redis = yield* RedisClientService;
     const notify = yield* Notifications;
+
+    yield* Effect.annotateCurrentSpan({
+      "chat.stream_id": streamId,
+      "gen_ai.conversation.id": chatId,
+      "gen_ai.operation.name": "invoke_agent",
+      "gen_ai.provider.name": modelProvider,
+      "gen_ai.request.model": modelId,
+    });
 
     const mutex = redis.synchronizedMutex(chatId, { unlockId });
 
@@ -123,6 +131,8 @@ export const RunGeneration = createJob({
       organizationId: userData.orgId,
       clientToolResult,
     });
+
+    yield* publishGenerationTrace(streamId);
 
     yield* Effect.addFinalizer((exit) =>
       Effect.gen(function* () {

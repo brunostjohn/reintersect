@@ -107,6 +107,13 @@ export const aiServerMutators = {
       const scheduleJob = yield* BackgroundJobs;
       const now = yield* Clock.currentTimeMillis;
 
+      yield* Effect.annotateCurrentSpan({
+        "chat.stream_id": streamId,
+        "gen_ai.conversation.id": conversationId,
+        "gen_ai.provider.name": modelProvider,
+        "gen_ai.request.model": modelId,
+      });
+
       const existingEvent = yield* tx.run(
         builder.memberAgentConversationEvent.where("id", "=", eventId).one(),
       );

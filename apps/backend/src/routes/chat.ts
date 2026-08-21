@@ -6,6 +6,7 @@ import { PrismaService } from "@reintersect/database";
 import { toSSEStream } from "@reintersect/effect";
 import { GenericError, NotFoundError } from "@reintersect/effect/errors";
 import {
+  generationTraceLinks,
   RedisClientService,
   ResumableStreams,
   validateModelSelection,
@@ -63,6 +64,13 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
         const db = yield* PrismaService;
 
         const resumable = rs.forAI<AgentUIMessage>();
+
+        yield* Effect.annotateCurrentSpan({
+          "chat.stream_id": streamId,
+          "gen_ai.conversation.id": id,
+          "gen_ai.provider.name": modelProvider,
+          "gen_ai.request.model": modelId,
+        });
 
         yield* validateModelSelection({
           modelProvider,
@@ -168,6 +176,11 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           Effect.mapError(() => new GenericError({ message: "Failed to await one shot" })),
         );
 
+        const postLinks = yield* generationTraceLinks(streamId);
+
+        yield* Effect.linkSpanCurrent(postLinks);
+        yield* Effect.annotateCurrentSpan({ "chat.trace_continued": postLinks.length > 0 });
+
         return yield* resumable.get(streamId).pipe(
           Effect.retry({
             schedule: Schedule.spaced(Duration.millis(50)),
@@ -196,6 +209,8 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
         const rs = yield* ResumableStreams;
 
         const resumable = rs.forAI<AgentUIMessage>();
+
+        yield* Effect.annotateCurrentSpan({ "gen_ai.conversation.id": id });
 
         const readStreamState = Effect.gen(function* () {
           const chat = yield* db.memberAgentConversation
@@ -246,7 +261,22 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
               }),
             );
 
-        if (Option.isNone(state.streamId)) return nothingToResume;
+        if (Option.isNone(state.streamId)) {
+          yield* Effect.annotateCurrentSpan({
+            "chat.stream_state": state.isPending ? "pending" : "absent",
+          });
+
+          return nothingToResume;
+        }
+
+        const streamLinks = yield* generationTraceLinks(state.streamId.value);
+
+        yield* Effect.linkSpanCurrent(streamLinks);
+        yield* Effect.annotateCurrentSpan({
+          "chat.stream_id": state.streamId.value,
+          "chat.stream_state": "attached",
+          "chat.trace_continued": streamLinks.length > 0,
+        });
 
         return yield* resumable.get(state.streamId.value).pipe(
           Effect.retry({
@@ -299,6 +329,15 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
         if (!chat.ongoingStreamId) {
           return yield* new GenericError({ message: "Chat is not in progress" });
         }
+
+        const stopLinks = yield* generationTraceLinks(chat.ongoingStreamId);
+
+        yield* Effect.linkSpanCurrent(stopLinks);
+        yield* Effect.annotateCurrentSpan({
+          "chat.stream_id": chat.ongoingStreamId,
+          "chat.trace_continued": stopLinks.length > 0,
+          "gen_ai.conversation.id": id,
+        });
 
         const interrupt = redis.synchronizedFiberInterrupt(chat.ongoingStreamId);
 
