@@ -19,7 +19,7 @@ const BackgroundJobsTestLive = Layer.effect(
     const scheduledJobs = [] as ScheduledJob[];
 
     return {
-      getScheduledJobs: Effect.succeed(scheduledJobs),
+      getScheduledJobs: Effect.yieldNow().pipe(Effect.as(scheduledJobs)),
     };
   }),
 );

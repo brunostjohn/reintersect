@@ -81,6 +81,11 @@ Do not end a worker-wide `catchAll` with `Effect.void` for a failure BullMQ must
 best-effort side effect needs a narrowly named log-and-ignore helper at that side-effect boundary,
 not a catch around the whole job.
 
+Queue adapters retry transient enqueue failures three times with bounded jitter. Each retry emits a
+structured warning and increments `bullmq.enqueue.retry_count` on the enqueue span. Only the final
+exhausted failure is logged as an error; it then propagates unchanged to the owning request or
+deferred-effect boundary for error reporting.
+
 Use `withExternalServiceResilience` for supported external integrations instead of rebuilding
 retry loops in each job. The shared policy must remain:
 
@@ -138,6 +143,11 @@ correlation intact so schema transformations are applied before BullMQ persists 
   cannot retain the acquisition or layer span. A layer may trace bounded worker acquisition, but
   never wrap its full lifetime or `Effect.never` in a span. Correlate across the queue with links,
   job identifiers, and mutation identifiers.
+- The shared queue adapters report every enqueue failure to Sentry and apply their bounded,
+  jittered retry schedule. This is distinct from BullMQ execution attempts because a failed enqueue
+  has no Redis record to retry. Enqueue reports contain the job definition and a hash of the
+  constructed BullMQ ID because callers may embed private values in idempotency keys. Payloads are
+  never included, and the final queue error is returned unchanged after retries are exhausted.
 
 ## Schedule a job on a cron
 

@@ -11,39 +11,17 @@ import type {
 } from "./types";
 import { PrismaClientService } from "@reintersect/database";
 import { zeroPrisma } from "@reintersect/database/zero/server";
-import { deferredJobStore } from "@reintersect/effect/utils";
-import { Cause, Effect, Context as EffectContext, Option } from "effect";
+import { deferredJobStore, drainDeferredFibers } from "@reintersect/effect/utils";
+import { Cause, Effect, type Context as EffectContext, Fiber, FiberSet, Option } from "effect";
 import { schema } from "#schema";
 import { mutationDefect, mutationFailure } from "./failure";
 
-const flushDeferred = <Requirements>(
-  effects: ReadonlyArray<Effect.Effect<unknown, unknown, Requirements>>,
-  context: Option.Option<EffectContext.Context<Requirements>>,
-) =>
-  Effect.gen(function* () {
-    const services = Option.getOrElse(
-      context,
-      () => EffectContext.empty() as EffectContext.Context<Requirements>,
-    );
-
-    yield* Effect.forEach(
-      effects,
-      (effect) =>
-        effect.pipe(
-          Effect.provide(services),
-          Effect.catchAllCause((cause) =>
-            Effect.logError("Deferred mutation effect failed after commit", {
-              cause: Cause.pretty(cause),
-            }),
-          ),
-        ),
-      { concurrency: "unbounded", discard: true },
-    );
-  });
-
 export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/ServerZero", {
-  effect: Effect.gen(function* () {
+  scoped: Effect.gen(function* () {
     const prisma = yield* PrismaClientService;
+    const deferredFibers = yield* FiberSet.make<void, never>();
+
+    yield* Effect.addFinalizer(() => drainDeferredFibers(deferredFibers));
 
     const database = zeroPrisma(
       { ...schema, enableLegacyQueries: false, enableLegacyMutators: false },
@@ -69,10 +47,10 @@ export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/
         Requirements
       >,
       { args, ctx }: RunServerMutatorOptions<Output, Context>,
-      runtime: Option.Option<ServerZeroMutatorRuntime<Requirements>>,
+      runtime: ServerZeroMutatorRuntime<Requirements>,
     ) =>
       Effect.gen(function* () {
-        const deferred: Effect.Effect<unknown, unknown, Requirements>[] = [];
+        const deferred: Effect.Effect<unknown, unknown, never>[] = [];
 
         const result = yield* Effect.tryPromise({
           try: () =>
@@ -80,7 +58,7 @@ export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/
               database.transaction((tx) =>
                 (mutator.fn as unknown as ServerZeroMutatorRunner<Output, Context, Requirements>)(
                   { args, ctx, tx },
-                  Option.getOrUndefined(runtime),
+                  runtime,
                 ),
               ),
             ),
@@ -96,12 +74,27 @@ export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/
           ),
         );
 
-        yield* flushDeferred(
-          deferred,
-          runtime.pipe(Option.flatMap(({ context }) => Option.fromNullable(context))),
+        const deferredFiber = yield* FiberSet.run(
+          deferredFibers,
+          Effect.forEach(
+            deferred,
+            (effect) =>
+              effect.pipe(
+                Effect.catchAllCause((cause) =>
+                  Effect.logError("Deferred mutation effect failed after commit", {
+                    cause: Cause.pretty(cause),
+                  }),
+                ),
+              ),
+            { concurrency: "unbounded", discard: true },
+          ).pipe(
+            Effect.withSpan("zero.deferred", {
+              attributes: { "zero.deferred.count": deferred.length },
+            }),
+          ),
         );
 
-        return result as Success;
+        return [result as Success, deferredFiber] as const;
       });
 
     const runMutator = Effect.fn("ServerZero.runMutator")(function* <
@@ -129,14 +122,14 @@ export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/
         Effect.configProviderWith(Effect.succeed),
       ]);
 
-      return yield* executeMutator(
-        mutator,
-        options,
-        Option.some({
-          configProvider,
-          context: context as EffectContext.Context<Requirements>,
-        }),
-      );
+      const [result, deferredFiber] = yield* executeMutator(mutator, options, {
+        configProvider,
+        context: context as EffectContext.Context<Requirements>,
+      });
+
+      yield* Fiber.join(deferredFiber);
+
+      return result;
     });
 
     const runServerMutator = Effect.fn("ServerZero.runServerMutator")(function* <
@@ -164,7 +157,9 @@ export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/
         Effect.configProviderWith(Effect.succeed),
       ]);
 
-      return yield* executeMutator(mutator, options, Option.some({ configProvider, context }));
+      const [result] = yield* executeMutator(mutator, options, { configProvider, context });
+
+      return result;
     });
 
     return { runMutator, runServerMutator } as const;

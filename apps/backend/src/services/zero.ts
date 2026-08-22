@@ -7,10 +7,10 @@ import {
 } from "@reintersect/database/zero";
 import { zeroDrizzle } from "@reintersect/database/zero/drizzle";
 import { handleMutateRequest, handleQueryRequest } from "@reintersect/database/zero/server";
-import { deferredJobStore } from "@reintersect/effect/utils";
+import { deferredJobStore, drainDeferredFibers } from "@reintersect/effect/utils";
 import { queries, schema } from "@reintersect/zero";
 import { captureException } from "@sentry/bun";
-import { Cause, Effect } from "effect";
+import { Cause, Effect, FiberSet } from "effect";
 import { drizzle } from "#db";
 import { ZeroError } from "#errors/index";
 import { serverMutators } from "#mutations/server/index";
@@ -18,8 +18,11 @@ import { serverMutators } from "#mutations/server/index";
 const tracer = OtelApi.trace.getTracer("reintersect-backend");
 
 export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/zero", {
-  effect: Effect.gen(function* () {
+  scoped: Effect.gen(function* () {
     yield* Effect.logTrace("zero.init");
+
+    const deferredFibers = yield* FiberSet.make();
+    yield* Effect.addFinalizer(() => drainDeferredFibers(deferredFibers));
 
     const txn = zeroDrizzle(schema, drizzle);
 
@@ -70,24 +73,37 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
               new ZeroError({ message: "Failed to handle mutate request", originalError: error }),
           });
 
-          // Transaction committed — run all deferred effects
-          yield* Effect.all(
-            deferred.map((effect) =>
-              effect.pipe(
-                Effect.catchAllCause((cause) =>
-                  Effect.gen(function* () {
-                    yield* Effect.logError(
-                      "Deferred mutator effect failed after transaction commit",
-                      {
-                        cause,
-                      },
-                    );
-                    yield* captureExceptionBestEffort(Cause.squash(cause));
-                  }),
+          yield* FiberSet.run(
+            deferredFibers,
+            Effect.forEach(
+              deferred,
+              (effect) =>
+                effect.pipe(
+                  Effect.catchAllCause((cause) =>
+                    Effect.gen(function* () {
+                      yield* Effect.logError(
+                        "Deferred mutator effect failed after transaction commit",
+                        {
+                          cause,
+                        },
+                      );
+                      yield* Effect.sync(() => captureException(Cause.squash(cause))).pipe(
+                        Effect.asVoid,
+                        Effect.catchAllCause((reportingCause) =>
+                          Effect.logError("Failed to capture deferred mutator failure", {
+                            cause: reportingCause,
+                          }),
+                        ),
+                      );
+                    }),
+                  ),
                 ),
-              ),
+              { concurrency: "unbounded", discard: true },
+            ).pipe(
+              Effect.withSpan("zero.deferred", {
+                attributes: { "zero.deferred.count": deferred.length },
+              }),
             ),
-            { concurrency: "unbounded" },
           );
 
           return result;
@@ -120,11 +136,3 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
     };
   }),
 }) {}
-
-const captureExceptionBestEffort = (error: unknown) =>
-  Effect.sync(() => captureException(error)).pipe(
-    Effect.asVoid,
-    Effect.catchAllCause((cause) =>
-      Effect.logError("Failed to capture deferred mutator failure", { cause }),
-    ),
-  );

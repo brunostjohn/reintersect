@@ -6,6 +6,7 @@ import { currentTraceContext } from "@reintersect/effect/utils";
 import { type JobsOptions, Queue } from "bullmq";
 import { Effect, Option, type Schema } from "effect";
 import { AddNotificationError, CreateQueueError } from "#exports/errors/index";
+import { enqueueWithResilience } from "#lib/jobs/enqueueWithResilience";
 import { createNotificationQueueOptions } from "#lib/notifications/jobOptions";
 
 export interface AddNotificationOptions<Id extends NotificationIds> extends JobsOptions {
@@ -19,6 +20,7 @@ export class Notifications extends Effect.Service<Notifications>()(
   {
     effect: Effect.gen(function* () {
       const redisClient = yield* RedisClientService;
+
       const queue = yield* Effect.try({
         try: () =>
           new Queue(
@@ -43,26 +45,30 @@ export class Notifications extends Effect.Service<Notifications>()(
           "notification.type": id,
         });
 
-        return yield* Effect.tryPromise({
-          try: () =>
-            queue.add(
-              `${id}-${idempotencyKey}`,
-              {
-                payload,
-                notificationId: id,
-                timestamp: Date.now(),
-                id: createId(),
-                jobId: id,
-                actorId,
-                ...(Option.isSome(traceContext) ? { traceContext: traceContext.value } : {}),
-              } satisfies NotificationQueueData,
-              {
-                ...jobOptions,
-                jobId: `${id}-${idempotencyKey}`,
-                telemetry: { omitContext: true },
-              },
-            ),
-          catch: (error) => new AddNotificationError({ originalError: Option.fromNullable(error) }),
+        return yield* enqueueWithResilience({
+          effect: Effect.tryPromise({
+            try: () =>
+              queue.add(
+                `${id}-${idempotencyKey}`,
+                {
+                  payload,
+                  notificationId: id,
+                  timestamp: Date.now(),
+                  id: createId(),
+                  jobId: id,
+                  actorId,
+                  ...(Option.isSome(traceContext) ? { traceContext: traceContext.value } : {}),
+                } satisfies NotificationQueueData,
+                {
+                  ...jobOptions,
+                  jobId: `${id}-${idempotencyKey}`,
+                  telemetry: { omitContext: true },
+                },
+              ),
+            catch: (error) =>
+              new AddNotificationError({ originalError: Option.fromNullable(error) }),
+          }),
+          jobId: id,
         });
       });
     }),

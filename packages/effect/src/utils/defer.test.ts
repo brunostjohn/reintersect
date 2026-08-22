@@ -1,6 +1,22 @@
-import { Effect, Option, Ref, Runtime, type Tracer } from "effect";
+import { it } from "@effect/vitest";
+import {
+  Duration,
+  Effect,
+  Fiber,
+  FiberSet,
+  Option,
+  Ref,
+  Runtime,
+  TestClock,
+  type Tracer,
+} from "effect";
 import { describe, expect, test } from "vitest";
-import { defer, deferredJobStore } from "./defer";
+import {
+  DEFERRED_SHUTDOWN_GRACE_PERIOD,
+  defer,
+  deferredJobStore,
+  drainDeferredFibers,
+} from "./defer";
 
 describe("defer", () => {
   test("links post-commit spans to the span that registered them", async () => {
@@ -40,4 +56,47 @@ describe("defer", () => {
       ]);
     }).pipe(Effect.runPromise);
   });
+});
+
+describe("drainDeferredFibers", () => {
+  it.effect("waits for deferred fibers to complete", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const completed = yield* Ref.make(false);
+        const fibers = yield* FiberSet.make<void, never>();
+
+        yield* FiberSet.run(
+          fibers,
+          Effect.sleep(Duration.seconds(1)).pipe(Effect.andThen(Ref.set(completed, true))),
+        );
+        const drain = yield* drainDeferredFibers(fibers).pipe(Effect.fork);
+
+        yield* TestClock.adjust(Duration.seconds(1));
+        yield* Fiber.join(drain);
+
+        expect(yield* Ref.get(completed)).toBe(true);
+      }),
+    ),
+  );
+
+  it.effect("interrupts deferred fibers after the shutdown grace period", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const interrupted = yield* Ref.make(false);
+        const fibers = yield* FiberSet.make<void, never>();
+
+        yield* FiberSet.run(
+          fibers,
+          Effect.never.pipe(Effect.onInterrupt(() => Ref.set(interrupted, true))),
+        );
+        const drain = yield* drainDeferredFibers(fibers).pipe(Effect.fork);
+
+        yield* TestClock.adjust(DEFERRED_SHUTDOWN_GRACE_PERIOD);
+        yield* Fiber.join(drain);
+
+        expect(yield* Ref.get(interrupted)).toBe(true);
+        expect(yield* FiberSet.size(fibers)).toBe(0);
+      }),
+    ),
+  );
 });

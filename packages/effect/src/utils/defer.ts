@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { Array, Effect, Option, Tracer } from "effect";
+import { Array, Duration, Effect, FiberSet, Option, Tracer } from "effect";
+
+export const DEFERRED_SHUTDOWN_GRACE_PERIOD = Duration.seconds(10);
 
 // biome-ignore lint/suspicious/noExplicitAny: type erasure is intentional for deferred storage
 export const deferredJobStore = new AsyncLocalStorage<Effect.Effect<any, any, any>[]>();
@@ -30,3 +32,16 @@ export const defer = <R>(
     yield* Effect.logWarning("Effect was deferred outside of defer context, running immediately");
     yield* Effect.all(effects);
   });
+
+export const drainDeferredFibers = Effect.fn("defer.drainFibers")(function* <A, E>(
+  fibers: FiberSet.FiberSet<A, E>,
+) {
+  const drained = yield* FiberSet.awaitEmpty(fibers).pipe(
+    Effect.timeoutOption(DEFERRED_SHUTDOWN_GRACE_PERIOD),
+  );
+
+  yield* Effect.logWarning("Deferred effects exceeded the shutdown grace period").pipe(
+    Effect.when(() => Option.isNone(drained)),
+  );
+  yield* FiberSet.clear(fibers);
+});

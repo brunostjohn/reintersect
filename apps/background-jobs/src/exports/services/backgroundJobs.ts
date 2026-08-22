@@ -8,6 +8,7 @@ import { Clock, Effect, Option } from "effect";
 import { AddJobError, GetQueueError } from "#exports/errors/index";
 import { encodeJobPayload } from "#jobRegistry";
 import { jobs } from "#jobsList";
+import { enqueueWithResilience } from "#lib/jobs/enqueueWithResilience";
 
 export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
   "@reintersect/backend/backgroundJobs/BackgroundJobs",
@@ -57,30 +58,29 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
           "messaging.system": "bullmq",
         });
 
-        return yield* Effect.tryPromise({
-          try: () =>
-            queue.add(
-              `${jobId}-${idempotencyKey}`,
-              {
-                payload: encodedPayload,
-                timestamp,
-                id: createId(),
-                jobId,
-                ...(Option.isSome(traceContext) ? { traceContext: traceContext.value } : {}),
-                mutationId: tx._tag === "Some" ? tx.value.mutationID : undefined,
-              },
-              {
-                ...options,
-                jobId: `${jobId}-${idempotencyKey}`,
-                telemetry: { omitContext: true },
-              },
-            ),
-          catch: (error) => new AddJobError({ jobId, originalError: Option.fromNullable(error) }),
-        }).pipe(
-          Effect.mapError(
-            (error) => new AddJobError({ jobId, originalError: Option.fromNullable(error) }),
-          ),
-        );
+        return yield* enqueueWithResilience({
+          effect: Effect.tryPromise({
+            try: () =>
+              queue.add(
+                `${jobId}-${idempotencyKey}`,
+                {
+                  payload: encodedPayload,
+                  timestamp,
+                  id: createId(),
+                  jobId,
+                  ...(Option.isSome(traceContext) ? { traceContext: traceContext.value } : {}),
+                  mutationId: tx._tag === "Some" ? tx.value.mutationID : undefined,
+                },
+                {
+                  ...options,
+                  jobId: `${jobId}-${idempotencyKey}`,
+                  telemetry: { omitContext: true },
+                },
+              ),
+            catch: (error) => new AddJobError({ jobId, originalError: Option.fromNullable(error) }),
+          }),
+          jobId,
+        });
       });
       const scheduleJob = scheduleJobImplementation as (
         ...args: ScheduleJobArguments

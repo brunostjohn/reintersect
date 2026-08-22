@@ -86,11 +86,11 @@ export const orgServerMutators = {
 
       yield* invalidateBetterAuthOrganizationCache(removedMember.userId, orgId);
       yield* invalidateMeilisearchTokens([removedMemberId]);
-      yield* schedule("sync-organization-subscription-seats", {
-        payload: { orgId },
-      });
 
       yield* defer(
+        schedule("sync-organization-subscription-seats", {
+          payload: { orgId },
+        }),
         schedule("reconcile-deactivated-member-ownership", {
           payload: { memberId: removedMemberId, orgId, teamIds: ownedTeamIds },
           idempotencyKey: `${removedMemberId}-${revokedAt}`,
