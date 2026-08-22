@@ -17,10 +17,13 @@ import { Array, Clock, Duration, Effect, Layer, Order, pipe, Schema } from "effe
 import { parse } from "superjson";
 import { afterEach, vi } from "vitest";
 import {
+  deleteMemberNotificationsByDeleteKey,
+  deleteNotificationsByDeleteKeyForAllMembers,
+} from "#lib/notifications/cleanup";
+import {
   queuePushNotificationDismissals,
   takePendingPushNotificationDismissals,
 } from "#lib/notifications/pushDismissals";
-import { deleteNotificationsByDeleteKey } from "#lib/notifications/util";
 import { sendNewNotificationPushes } from "#lib/notifications/webPush";
 
 const sentryMock = vi.hoisted(() => ({ captureException: vi.fn() }));
@@ -398,7 +401,7 @@ describe("web push delivery", () => {
     } as never);
 
     return Effect.gen(function* () {
-      expect(yield* deleteNotificationsByDeleteKey(deleteKey)).toEqual([
+      expect(yield* deleteNotificationsByDeleteKeyForAllMembers(deleteKey)).toEqual([
         "notification-1",
         "notification-2",
         "notification-3",
@@ -413,6 +416,41 @@ describe("web push delivery", () => {
       expect(yield* takePendingPushNotificationDismissals("user-2")).toStrictEqual([
         "notification-3",
       ]);
+    }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer)));
+  });
+
+  it.effect("scopes delete-key cleanup to one member after access loss", () => {
+    const deleteKey = NotificationKeys.team("team-id");
+    const findMany = vi.fn(() =>
+      Effect.succeed([{ id: "notification-1", member: { userId: "user-1" } }]),
+    );
+    const prismaLayer = Layer.succeed(PrismaService, {
+      notification: {
+        findMany,
+        deleteMany: () => Effect.succeed({ count: 1 }),
+      },
+    } as never);
+
+    return Effect.gen(function* () {
+      const revokedAt = new Date("2026-08-12T00:00:00.000Z");
+
+      expect(
+        yield* deleteMemberNotificationsByDeleteKey({
+          memberId: "member-id",
+          deleteKey,
+          createdBefore: revokedAt,
+        }),
+      ).toEqual(["notification-1"]);
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            memberId: "member-id",
+            createdAt: { lte: revokedAt },
+            deleteKeys: { hasSome: [deleteKey] },
+          },
+        }),
+      );
     }).pipe(Effect.provide(Layer.mergeAll(prismaLayer, RedisTestLayer)));
   });
 });

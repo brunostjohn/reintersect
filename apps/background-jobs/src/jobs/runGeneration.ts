@@ -19,7 +19,7 @@ import {
 } from "#ai/index";
 import { Notifications } from "#exports/services/notifications";
 import { createJob } from "#lib/jobs/index";
-import { deleteNotificationsByDeleteKey } from "#lib/notifications/util";
+import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
 import { NotificationKeys } from "#notifications/utils";
 
 const AGENT_ATTENTION_NOTIFICATION_DELAY = Duration.seconds(30);
@@ -107,7 +107,9 @@ export const RunGeneration = createJob({
       ),
     );
 
-    yield* deleteNotificationsByDeleteKey(NotificationKeys.agentConversation(chatId)).pipe(
+    yield* deleteNotificationsByDeleteKeyForAllMembers(
+      NotificationKeys.agentConversation(chatId),
+    ).pipe(
       Effect.catchAllCause((cause) =>
         Effect.logError("Failed to clear agent attention notifications", cause),
       ),

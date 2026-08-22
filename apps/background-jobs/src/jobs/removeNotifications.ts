@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
-import { deleteNotificationsByDeleteKey } from "#lib/notifications/util";
+import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
 import { NotificationDeleteKeySchema } from "#notifications/utils";
 
 export const RemoveNotifications = createJob({
@@ -10,6 +10,6 @@ export const RemoveNotifications = createJob({
   }),
   run: Effect.fn("RemoveNotificationsJob.run")(function* ({ deleteKey }) {
     yield* Effect.annotateCurrentSpan({ deleteKey });
-    yield* deleteNotificationsByDeleteKey(deleteKey);
+    yield* deleteNotificationsByDeleteKeyForAllMembers(deleteKey);
   }),
 });

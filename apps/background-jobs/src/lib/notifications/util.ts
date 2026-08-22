@@ -1,17 +1,12 @@
-import type {
-  NotificationDeliveryEncoded,
-  NotificationEncoded,
-  NotificationKey,
-} from "@reintersect/effect/schema";
+import type { NotificationDeliveryEncoded, NotificationEncoded } from "@reintersect/effect/schema";
 import type { ChainableCommander } from "ioredis";
 import type { Notification as NotificationContent } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import { currentTraceContext } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
-import { Array, Effect, HashMap, Option, pipe, Record, Schema } from "effect";
+import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
 import { stringify } from "superjson";
-import { queuePushNotificationDismissals } from "./pushDismissals";
 import { tryPipeline } from "./redis";
 import { sendNewNotificationPushes } from "./webPush";
 
@@ -173,80 +168,3 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
   yield* publishNotifications(deliveries, txn);
   yield* sendNewNotificationPushes(deliveries);
 });
-
-export const deleteNotificationsByDeleteKeys = Effect.fn("deleteNotificationsByDeleteKeys")(
-  function* (deleteKeys: ReadonlyArray<NotificationKey>) {
-    if (Array.isEmptyReadonlyArray(deleteKeys)) return [];
-
-    const db = yield* PrismaService;
-    const notifications = yield* db.notification.findMany({
-      where: {
-        deleteKeys: {
-          hasSome: Array.fromIterable(deleteKeys),
-        },
-      },
-      select: {
-        id: true,
-        member: {
-          select: {
-            userId: true,
-          },
-        },
-      },
-    });
-
-    yield* Effect.annotateCurrentSpan({ count: notifications.length });
-
-    if (notifications.length === 0) {
-      return [];
-    }
-
-    const notificationIds = pipe(
-      notifications,
-      Array.map(({ id }) => id),
-    );
-    const notificationsByUser = pipe(
-      notifications,
-      Array.groupBy(({ member }) => member.userId),
-      Record.toEntries,
-    );
-
-    yield* db.notification.deleteMany({
-      where: {
-        id: {
-          in: notificationIds,
-        },
-      },
-    });
-
-    yield* Effect.log({ notificationIds }, "Deleted notifications");
-
-    yield* Effect.forEach(
-      notificationsByUser,
-      ([userId, userNotifications]) =>
-        queuePushNotificationDismissals(
-          userId,
-          pipe(
-            userNotifications,
-            Array.map(({ id }) => id),
-          ),
-        ).pipe(
-          Effect.catchAll(() =>
-            Effect.logError("Failed to queue deleted push notification dismissals", {
-              notificationCount: userNotifications.length,
-              userId,
-            }),
-          ),
-        ),
-      { discard: true },
-    );
-
-    return notificationIds;
-  },
-);
-
-export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDeleteKey")(
-  function* (deleteKey: NotificationKey) {
-    return yield* deleteNotificationsByDeleteKeys([deleteKey]);
-  },
-);
