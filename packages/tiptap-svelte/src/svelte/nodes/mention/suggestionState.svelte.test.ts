@@ -108,6 +108,17 @@ describe("MentionSuggestionState", () => {
     expect(state.loading).toBe(true);
   });
 
+  it("hides default items while a typed search is pending", () => {
+    const state = new MentionSuggestionState();
+    const search = vi.fn(async () => []);
+
+    state.runSearch("", search, () => ({ items: [person], loading: false }));
+    state.runSearch("fab", search);
+
+    expect(state.items).toEqual([]);
+    expect(state.loading).toBe(true);
+  });
+
   it("does not retrigger an effect when empty-query defaults replace results", () => {
     const state = new MentionSuggestionState();
     const search = vi.fn(async () => []);

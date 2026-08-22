@@ -288,12 +288,15 @@ test.describe("Composer TipTap menus", () => {
       "aria-pressed",
       "true",
     );
+    await expect(suggestions.getByLabel("Searching")).toBeVisible();
+
+    const selected = suggestions.locator('[aria-selected="true"]');
+    await expect(selected).toHaveAttribute("data-mention-id", "member-0");
 
     for (let index = 0; index < 11; index += 1) {
       await adminPage.keyboard.press("ArrowDown");
     }
 
-    const selected = suggestions.locator('[aria-selected="true"]');
     await expect(selected).toHaveAttribute("data-mention-id", "member-11");
     await expect
       .poll(async () =>

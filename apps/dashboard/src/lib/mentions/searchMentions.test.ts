@@ -37,6 +37,7 @@ describe("createMentionSearch", () => {
         queries: [
           {
             attributesToSearchOn: ["name", "firstName", "lastName", "subtitle"],
+            federationOptions: { weight: 2 },
             indexUid: "members",
             q: "Ada",
             filter: "deactivated = false",
@@ -80,28 +81,30 @@ describe("createMentionSearch", () => {
     );
   });
 
-  it("promotes exact and prefix labels while preserving Meilisearch order within each tier", async () => {
+  it("preserves Meilisearch federation order within each literal-match tier", async () => {
     multiSearch.mockResolvedValueOnce({
       hits: [
         {
-          _federation: { indexUid: "members", queriesPosition: 0, weightedRankingScore: 0.5 },
-          id: "other",
-          name: "X Ada",
+          _federation: { indexUid: "posts", queriesPosition: 2, weightedRankingScore: 1 },
+          author: { avatar: null, name: "Ada Author" },
+          circle: { emoji: "💬", name: "General" },
+          id: "post-prefix",
+          titleWithoutMarkdown: "Ada planning",
         },
         {
-          _federation: { indexUid: "members", queriesPosition: 0, weightedRankingScore: 0.8 },
-          id: "prefix-1",
-          name: "Adaline",
+          _federation: { indexUid: "circles", queriesPosition: 1, weightedRankingScore: 0.8 },
+          id: "circle-prefix",
+          name: "Ada discussion",
         },
         {
           _federation: { indexUid: "members", queriesPosition: 0, weightedRankingScore: 1 },
-          id: "exact",
-          name: "Ada",
+          id: "person-prefix",
+          name: "Ada Lovelace",
         },
         {
           _federation: { indexUid: "members", queriesPosition: 0, weightedRankingScore: 0.7 },
-          id: "prefix-2",
-          name: "Adam",
+          id: "person-other",
+          name: "Grace Ada",
         },
       ],
     });
@@ -113,7 +116,12 @@ describe("createMentionSearch", () => {
 
     const results = await search("Ada");
 
-    expect(results.map(({ id }) => id)).toEqual(["exact", "prefix-1", "prefix-2", "other"]);
+    expect(results.map(({ id }) => id)).toEqual([
+      "post-prefix",
+      "circle-prefix",
+      "person-prefix",
+      "person-other",
+    ]);
   });
 
   it("does not search without an authenticated user ID", async () => {

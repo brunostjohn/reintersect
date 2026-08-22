@@ -120,6 +120,7 @@ export class MentionSuggestionState {
       return;
     }
 
+    this.items = [];
     this.loading = true;
     this.failed = false;
     const controller = new AbortController();

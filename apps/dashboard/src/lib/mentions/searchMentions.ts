@@ -29,6 +29,7 @@ const ALL_TYPES: Mentionable[] = ["person", "circle", "post"];
 const ACTIVE_MEMBERS_FILTER = "deactivated = false";
 const MENTION_RANKING_SCORE_THRESHOLD = 0.2;
 const MENTION_SEMANTIC_RATIO = 0.2;
+const PERSON_FEDERATION_WEIGHT = 2;
 
 const EMBEDDER_FOR_TYPE: Record<Mentionable, string> = {
   person: "members-openai",
@@ -109,8 +110,8 @@ const prioritizeLiteralMatches = (items: MentionSuggestionItem[], query: string)
  * Builds the `searchMentions` callback that the Tiptap mention popup consumes.
  * Reads the Meilisearch tenant token from the (reactive) auth context at call
  * time, so token refreshes are picked up automatically. Returns a flat,
- * federation-ranked list across people / circles / posts, optionally narrowed by
- * `options.types` (used by the popup's Tab type-filter).
+ * result list across people / circles / posts, optionally narrowed by `options.types`
+ * (used by the popup's Tab type-filter).
  */
 export const createMentionSearch =
   (auth: MentionAuthContext): MentionSearchFn =>
@@ -129,7 +130,10 @@ export const createMentionSearch =
       q: trimmed,
       attributesToSearchOn: SEARCHABLE_ATTRIBUTES_FOR_TYPE[type],
       rankingScoreThreshold: MENTION_RANKING_SCORE_THRESHOLD,
-      ...(type === "person" && { filter: ACTIVE_MEMBERS_FILTER }),
+      ...(type === "person" && {
+        federationOptions: { weight: PERSON_FEDERATION_WEIGHT },
+        filter: ACTIVE_MEMBERS_FILTER,
+      }),
       ...(!localRuntime && {
         hybrid: {
           embedder: EMBEDDER_FOR_TYPE[type],
