@@ -997,7 +997,7 @@ export const seed = async (db: PrismaClient) => {
         subject = `${actor.firstName} added you to ${circle.emoji}${circle.name}.`;
         body = `You've been added to the circle ${circle.name}.`;
         tags = ["circles"];
-        deleteKeys = [`team::${circle.id}`, `team::${circle.id}::member::${recipientId}`];
+        deleteKeys = [`team::${circle.id}`];
         readKeys = [`team::${circle.id}`];
         data = {
           circleId: circle.id,

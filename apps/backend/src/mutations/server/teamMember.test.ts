@@ -3,6 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { CreateTeamDeleteKey } from "@reintersect/background-jobs";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
   BRUNO_USER_ID,
@@ -186,6 +187,70 @@ describe("[zero.server] teamMember.leave", () => {
           expect.objectContaining({
             jobId: "remove-notifications",
             payload: { deleteKey: CreateTeamDeleteKey(BRUNO_TEAM_ID) },
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] teamMember notification cleanup", () => {
+  it.effect(
+    "schedules member-scoped cleanup when an admin removes a circle member",
+    Effect.fn(
+      function* () {
+        const backgroundJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(teamMemberServerMutators.remove, {
+          args: { teamSlug: "all-hands", memberId: FABIA_MEMBER_ID },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "remove-circle-member-notifications",
+            idempotencyKey: undefined,
+            payload: {
+              revocations: [{ teamId: ALL_HANDS_TEAM_ID, memberId: FABIA_MEMBER_ID }],
+              revokedAt: expect.any(Number),
+            },
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "schedules member-scoped cleanup when a member leaves a surviving circle",
+    Effect.fn(
+      function* () {
+        const backgroundJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(teamMemberServerMutators.leave, {
+          args: { teamId: ALL_HANDS_TEAM_ID },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        });
+
+        expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "remove-circle-member-notifications",
+            idempotencyKey: undefined,
+            payload: {
+              revocations: [{ teamId: ALL_HANDS_TEAM_ID, memberId: FABIA_MEMBER_ID }],
+              revokedAt: expect.any(Number),
+            },
           }),
         );
       },

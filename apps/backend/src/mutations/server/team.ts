@@ -10,13 +10,13 @@ import {
   findLockedAccessibleTeamBySlug,
   teamClientMutators,
 } from "@reintersect/zero/mutations";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Effect, Option, pipe, Schema } from "effect";
 import emojiRegex from "emoji-regex";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCircleSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 import { clampCreatedAt } from "#mutations/server/createdAt";
-import { teamDeleteSideEffects } from "#mutations/server/team.utils";
+import { scheduleCircleAccessRevoked, teamDeleteSideEffects } from "#mutations/server/team.utils";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]+$/.test(str);
@@ -124,6 +124,12 @@ export const teamServerMutators = {
 
       yield* teamClientMutators.transitionToPrivate.effect({ args: { id }, ctx });
       yield* invalidateMeilisearchTokens(Array.map(affectedMembers, ({ memberId }) => memberId));
+      yield* scheduleCircleAccessRevoked(
+        pipe(
+          affectedMembers,
+          Array.map(({ memberId }) => ({ teamId: id, memberId })),
+        ),
+      );
     }),
   ),
   transitionToPublic: defineServerEffectMutator(

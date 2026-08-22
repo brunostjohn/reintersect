@@ -362,6 +362,61 @@ describe("[zero.server] team membership token invalidation", () => {
   );
 
   it.effect(
+    "cleans up circle notifications for members removed by a private transition",
+    Effect.fn(
+      function* () {
+        const backgroundJobs = yield* BackgroundJobsTest;
+        const teamId = createId();
+
+        yield* runMutator(teamServerMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: teamId,
+            teamMemberId: createId(),
+            slug: "private-notification-cleanup",
+            name: "Private Notification Cleanup",
+            emoji: "🚀",
+            visibility: "public",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        yield* runMutator(teamServerMutators.transitionToPrivate, {
+          args: { id: teamId },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const cleanupJobs = (yield* backgroundJobs.getScheduledJobs).filter(
+          (job) => job.jobId === "remove-circle-member-notifications",
+        );
+
+        expect(cleanupJobs).toEqual([
+          expect.objectContaining({
+            idempotencyKey: undefined,
+            payload: {
+              revocations: expect.arrayContaining([
+                { teamId, memberId: FABIA_MEMBER_ID },
+                { teamId, memberId: AUSTIN_MEMBER_ID },
+              ]),
+              revokedAt: expect.any(Number),
+            },
+          }),
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "invalidates enabled members when deleting a circle",
     Effect.fn(
       function* () {

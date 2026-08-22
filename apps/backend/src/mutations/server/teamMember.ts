@@ -1,8 +1,4 @@
-import {
-  BackgroundJobs,
-  CreateTeamMemberDeleteKey,
-  Notifications,
-} from "@reintersect/background-jobs";
+import { Notifications } from "@reintersect/background-jobs";
 import { TeamRole } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
@@ -14,7 +10,7 @@ import { Array, Effect, Option, pipe, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 import { clampCreatedAt } from "#mutations/server/createdAt";
-import { teamDeleteSideEffects } from "#mutations/server/team.utils";
+import { scheduleCircleAccessRevoked, teamDeleteSideEffects } from "#mutations/server/team.utils";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const teamMemberServerMutators = {
@@ -165,7 +161,6 @@ export const teamMemberServerMutators = {
     Effect.fn("teamMember.remove.server")(function* ({ args: { teamSlug, memberId }, ctx }) {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
-      const schedule = yield* BackgroundJobs;
       const redis = yield* RedisClientService;
 
       yield* Effect.log(
@@ -186,11 +181,8 @@ export const teamMemberServerMutators = {
         yield* invalidateMeilisearchTokens([memberId]);
         yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
 
+        yield* scheduleCircleAccessRevoked({ teamId: teamData.id, memberId });
         yield* defer(
-          schedule("remove-notifications", {
-            payload: { deleteKey: CreateTeamMemberDeleteKey(teamData.id, memberId) },
-            idempotencyKey: `${teamData.id}-${memberId}`,
-          }),
           session.capture("circle_member_removed", {
             circle_id: teamData.id,
             target_member_id: memberId,
@@ -206,7 +198,6 @@ export const teamMemberServerMutators = {
     Effect.fn("teamMember.leave.server")(function* ({ args: { teamId }, ctx }) {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
-      const schedule = yield* BackgroundJobs;
       const redis = yield* RedisClientService;
 
       yield* Effect.log(
@@ -241,11 +232,8 @@ export const teamMemberServerMutators = {
             orgId: ctx.orgId,
           });
         } else {
+          yield* scheduleCircleAccessRevoked({ teamId: teamData.id, memberId: ctx.memberId });
           yield* defer(
-            schedule("remove-notifications", {
-              payload: { deleteKey: CreateTeamMemberDeleteKey(teamData.id, ctx.memberId) },
-              idempotencyKey: `${teamData.id}-${ctx.memberId}`,
-            }),
             session.capture("circle_member_left", {
               circle_id: teamData.id,
             }),

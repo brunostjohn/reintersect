@@ -49,11 +49,10 @@ describe("notification cleanup jobs", () => {
     );
     expect(
       Schema.decodeUnknownSync(RemoveCircleMemberNotifications.payload)({
-        teamId: "team-id",
-        memberId: "member-id",
+        revocations: [{ teamId: "team-id", memberId: "member-id" }],
         revokedAt,
       }),
-    ).toEqual({ teamId: "team-id", memberId: "member-id", revokedAt });
+    ).toEqual({ revocations: [{ teamId: "team-id", memberId: "member-id" }], revokedAt });
     expect(
       Schema.decodeUnknownSync(RemoveWorkspaceMemberNotifications.payload)({
         memberId: "member-id",
@@ -67,7 +66,7 @@ describe("notification cleanup jobs", () => {
 
     return Effect.gen(function* () {
       yield* RemoveCircleMemberNotifications.run(
-        { teamId: "team-id", memberId: "member-id", revokedAt },
+        { revocations: [{ teamId: "team-id", memberId: "member-id" }], revokedAt },
         Option.none(),
       );
 
@@ -103,7 +102,7 @@ describe("notification cleanup jobs", () => {
 
     return Effect.gen(function* () {
       yield* RemoveCircleMemberNotifications.run(
-        { teamId: "team-id", memberId: "member-id", revokedAt },
+        { revocations: [{ teamId: "team-id", memberId: "member-id" }], revokedAt },
         Option.none(),
       );
 

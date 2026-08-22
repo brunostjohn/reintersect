@@ -1,7 +1,7 @@
 import { BackgroundJobs, CreateTeamDeleteKey } from "@reintersect/background-jobs";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
-import { Effect } from "effect";
+import { Array, Clock, Effect } from "effect";
 import { scheduleCircleSync } from "#meilisearchSync";
 
 interface TeamDeleteSideEffectsArgs {
@@ -11,6 +11,28 @@ interface TeamDeleteSideEffectsArgs {
   orgId: string;
 }
 
+interface CircleAccessRevocation {
+  memberId: string;
+  teamId: string;
+}
+
+export const scheduleCircleAccessRevoked = Effect.fn("scheduleCircleAccessRevoked")(function* (
+  revocation: CircleAccessRevocation | ReadonlyArray<CircleAccessRevocation>,
+) {
+  const schedule = yield* BackgroundJobs;
+
+  const revocations = Array.ensure(revocation);
+  if (Array.isEmptyReadonlyArray(revocations)) return;
+
+  const revokedAt = yield* Clock.currentTimeMillis;
+
+  yield* defer(
+    schedule("remove-circle-member-notifications", {
+      payload: { revocations, revokedAt },
+    }),
+  );
+});
+
 export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function* ({
   memberId,
   teamId,
@@ -19,6 +41,7 @@ export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function
 }: TeamDeleteSideEffectsArgs) {
   const analytics = yield* AnalyticsService;
   const schedule = yield* BackgroundJobs;
+
   const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: teamId });
 
   yield* defer(

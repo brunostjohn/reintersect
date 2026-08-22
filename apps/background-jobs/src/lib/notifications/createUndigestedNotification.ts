@@ -30,6 +30,7 @@ export const createUndigestedNotification = <
     id,
     payload: payloadSchema,
     isDigested: false,
+    membersToNotify,
     run: Effect.fn(`notifications.${id}.run`)(function* (
       payload: Schema.Schema.Type<Schema.Struct<Fields>>,
       context: CreateNotificationContext,

@@ -12,6 +12,7 @@ import { isActiveTeamMemberBySession } from "#helpers/index";
 import { hasName } from "#helpers/user";
 import { findLockedAccessibleTeamBySlug } from "#mutations/lockedEntities";
 import { lockTeamRow } from "#mutations/locking";
+import { findTeamOwnershipSuccessor } from "#mutations/teamOwnership";
 
 export const teamMemberClientMutators = {
   add: defineEffectMutator(
@@ -54,6 +55,7 @@ export const teamMemberClientMutators = {
             id: member.id,
             disabled: false,
             role: "member",
+            subscribed: true,
             updatedAt: createdAt,
           });
           return;
@@ -116,6 +118,7 @@ export const teamMemberClientMutators = {
               id: existing.id,
               disabled: false,
               role: entry.role,
+              subscribed: true,
               updatedAt: createdAt,
             });
           }
@@ -183,6 +186,7 @@ export const teamMemberClientMutators = {
         id: teamMember.id,
         disabled: true,
         role: "member",
+        subscribed: false,
         updatedAt: now,
       });
     }),
@@ -217,25 +221,18 @@ export const teamMemberClientMutators = {
       const now = yield* Clock.currentTimeMillis;
 
       if (teamMember.role === "owner") {
-        // Find successor: prefer oldest admin, then oldest member
-        const otherMembers = yield* tx.run(
-          builder.teamMember
-            .where("teamId", "=", teamId)
-            .where("disabled", "=", false)
-            .where("memberId", "!=", ctx.memberId)
-            .orderBy("createdAt", "asc"),
-        );
+        const successor = yield* findTeamOwnershipSuccessor({
+          departingMemberId: ctx.memberId,
+          teamId,
+        });
 
-        if (otherMembers.length === 0) {
-          // Sole member — delete the team
+        if (Option.isNone(successor)) {
           yield* tx.mutate.team.delete({ id: teamId });
           return;
         }
 
-        const successor = otherMembers.find((m) => m.role === "admin") ?? otherMembers[0];
-
         yield* tx.mutate.teamMember.update({
-          id: successor.id,
+          id: successor.value.id,
           role: "owner",
           updatedAt: now,
         });
@@ -245,6 +242,7 @@ export const teamMemberClientMutators = {
         id: teamMember.id,
         disabled: true,
         role: "member",
+        subscribed: false,
         updatedAt: now,
       });
     }),

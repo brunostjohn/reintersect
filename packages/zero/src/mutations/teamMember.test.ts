@@ -189,7 +189,7 @@ describe("[zero.client] teamMember.add", () => {
             memberId: AUSTIN_MEMBER_ID,
             team: { slug: "all-hands" },
           },
-          data: { disabled: true, subscribed: true },
+          data: { disabled: true, subscribed: false },
         });
 
         // Verify Austin is disabled
@@ -346,7 +346,7 @@ describe("[zero.client] teamMember.batchAdd", () => {
             memberId: AUSTIN_MEMBER_ID,
             team: { slug: "all-hands" },
           },
-          data: { disabled: true, role: "member", subscribed: true },
+          data: { disabled: true, role: "member", subscribed: false },
         });
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
@@ -469,6 +469,7 @@ describe("[zero.client] teamMember.remove", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(removedMember.disabled).toBe(true);
+        expect(removedMember.subscribed).toBe(false);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -923,7 +924,7 @@ describe("[zero.client] teamMember.unsubscribe", () => {
 
 describe("[zero.client] teamMember.leave", () => {
   it.effect(
-    "should disable member and preserve subscription when leaving a private team",
+    "should disable and unsubscribe a member leaving a private team",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -955,7 +956,7 @@ describe("[zero.client] teamMember.leave", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(leftMember.disabled).toBe(true);
-        expect(leftMember.subscribed).toBe(true);
+        expect(leftMember.subscribed).toBe(false);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -1001,6 +1002,40 @@ describe("[zero.client] teamMember.leave", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(newOwner.role).toBe("owner");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should skip a deactivated admin when owner leaves",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.member.update({
+          where: { id: AUSTIN_MEMBER_ID },
+          data: { deactivated: true },
+        });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
+          args: { teamId: ALL_HANDS_TEAM_ID },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.teamMember.findUnique({
+            where: {
+              teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: FABIA_MEMBER_ID },
+            },
+            select: { role: true },
+          }),
+        ).toEqual({ role: "owner" });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

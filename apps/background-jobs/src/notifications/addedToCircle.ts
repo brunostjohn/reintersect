@@ -12,29 +12,25 @@ export const AddedToCircleNotification = createNotification({
     memberId: Schema.String,
   }),
   membersToNotify: Effect.fn("AddedToCircleNotification.membersToNotify")(function* (
-    { memberId },
+    { memberId, teamId },
     { actorId },
   ) {
-    if (memberId === actorId) {
-      return yield* Effect.succeed([]);
-    }
+    if (memberId === actorId) return [];
+
     const db = yield* PrismaService;
-    const member = yield* db.member.findUnique({
+    const teamMember = yield* db.teamMember.findUnique({
       where: {
-        id: memberId,
-        deactivated: false,
+        teamId_memberId: { teamId, memberId },
+        disabled: false,
+        member: { deactivated: false },
       },
+      select: { memberId: true },
     });
-    if (!member) {
-      return yield* Effect.succeed([]);
-    }
-    return yield* Effect.succeed([memberId]);
+
+    return teamMember ? [memberId] : [];
   }),
 
-  create: Effect.fn("AddedToCircleNotification.create")(function* (
-    { teamId, memberId },
-    { actorId },
-  ) {
+  create: Effect.fn("AddedToCircleNotification.create")(function* ({ teamId }, { actorId }) {
     const db = yield* PrismaService;
     const { getFileIfKey } = yield* S3Service;
 
@@ -48,7 +44,7 @@ export const AddedToCircleNotification = createNotification({
 
     return {
       tags: ["circles"],
-      deleteKeys: [NotificationKeys.team(teamId), NotificationKeys.teamMember(teamId, memberId)],
+      deleteKeys: [NotificationKeys.team(teamId)],
       readKeys: [NotificationKeys.team(teamId)],
       subject: `${addedBy.user.firstName} added you to ${team.emoji}${team.name}.`,
       body: `You've been added to the circle ${team.name}.`,
