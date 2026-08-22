@@ -733,6 +733,36 @@ describe("[zero.client] teamMember.updateRole", () => {
   );
 
   it.effect(
+    "should reject transferring ownership to a deactivated workspace member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.member.update({
+          where: { id: AUSTIN_MEMBER_ID },
+          data: { deactivated: true },
+        });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.updateRole, {
+          args: {
+            teamSlug: "all-hands",
+            memberId: AUSTIN_MEMBER_ID,
+            role: "owner",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "should reject an admin demoting the owner",
     Effect.fn(
       function* () {

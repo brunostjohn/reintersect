@@ -7,12 +7,11 @@ import { builder } from "@reintersect/zero";
 import { NoActionsOnYourselfException } from "@reintersect/zero/effect/errors";
 import { hasName } from "@reintersect/zero/helpers";
 import { orgClientMutators } from "@reintersect/zero/mutations";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { invalidateBetterAuthOrganizationCache } from "#billing/subscriptions";
 import { DbError } from "#errors/index";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
-import { teamDeleteSideEffects } from "#mutations/server/team.utils";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const orgServerMutators = {
@@ -74,32 +73,16 @@ export const orgServerMutators = {
               .where("role", "=", "owner"),
           ),
       );
+      const ownedTeamIds = pipe(
+        ownedTeams,
+        Array.map(({ id }) => id),
+      );
 
       yield* orgClientMutators.removeMember.effect({
         args: { memberId: removedMemberId },
         ctx: { memberId, orgId, ...restCtx },
       });
       const revokedAt = yield* Clock.currentTimeMillis;
-
-      yield* Effect.forEach(
-        ownedTeams,
-        (team) =>
-          Effect.gen(function* () {
-            const survivingTeam = yield* tx
-              .run(builder.team.where("id", "=", team.id).one())
-              .pipe(Effect.map(Option.fromNullable));
-
-            if (Option.isSome(survivingTeam)) return;
-
-            yield* teamDeleteSideEffects({
-              memberId,
-              teamId: team.id,
-              userId: restCtx.userId,
-              orgId,
-            });
-          }),
-        { discard: true },
-      );
 
       yield* invalidateBetterAuthOrganizationCache(removedMember.userId, orgId);
       yield* invalidateMeilisearchTokens([removedMemberId]);
@@ -108,8 +91,15 @@ export const orgServerMutators = {
       });
 
       yield* defer(
+        schedule("reconcile-deactivated-member-ownership", {
+          payload: { memberId: removedMemberId, orgId, teamIds: ownedTeamIds },
+          idempotencyKey: `${removedMemberId}-${revokedAt}`,
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000 },
+        }),
         schedule("remove-workspace-member-notifications", {
           payload: { memberId: removedMemberId, revokedAt },
+          idempotencyKey: `${removedMemberId}-${revokedAt}`,
         }),
         scheduleUserMembersSync(removedMember.userId),
         session.capture("workspace_member_removed", {

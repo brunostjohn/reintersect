@@ -11,6 +11,7 @@ export * from "./onboardUserInMarketing";
 export * from "./pendingFileCleanup";
 export * from "./queuePushNotificationDismissals";
 export * from "./recomputeTopCommenters";
+export * from "./reconcileDeactivatedMemberOwnership";
 export * from "./recordTrialStatusInMarketing";
 export * from "./recordUserAcceptedInviteInMarketing";
 export * from "./recordUserActivationInMarketing";

@@ -1,10 +1,10 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Array, Clock, Effect, Option, Order, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException, NoActionsOnYourselfException } from "#effect/errors";
 import { hasName } from "#helpers/user";
-import { findTeamOwnershipSuccessor } from "#mutations/teamOwnership";
+import { lockMemberRow, lockTeamRow } from "#mutations/locking";
 
 export const orgClientMutators = {
   update: defineEffectMutator(
@@ -52,27 +52,38 @@ export const orgClientMutators = {
         return yield* new NoActionsOnYourselfException({ message: "Cannot remove yourself" });
       }
 
-      yield* tx
-        .run(
-          builder.organization
-            .where("id", "=", orgId)
-            .whereExists("members", (q) =>
-              q
-                .where("id", "=", memberId)
-                .where("deactivated", "=", false)
-                .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
-                .whereExists("user", hasName)
-                .where("id", "!=", removedMemberId),
-            )
-            .whereExists("members", (q) =>
-              q
-                .where("id", "=", removedMemberId)
-                .where("deactivated", "=", false)
-                .whereExists("user", hasName),
-            )
-            .one(),
+      const removalQuery = builder.organization
+        .where("id", "=", orgId)
+        .whereExists("members", (q) =>
+          q
+            .where("id", "=", memberId)
+            .where("deactivated", "=", false)
+            .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
+            .whereExists("user", hasName)
+            .where("id", "!=", removedMemberId),
         )
-        .pipe(Effect.andThen(Option.fromNullable));
+        .whereExists("members", (q) =>
+          q
+            .where("id", "=", removedMemberId)
+            .where("deactivated", "=", false)
+            .whereExists("user", hasName),
+        )
+        .one();
+
+      yield* tx.run(removalQuery).pipe(Effect.andThen(Option.fromNullable));
+
+      const initialTeamMemberships = yield* tx.run(
+        builder.teamMember.where("memberId", "=", removedMemberId).where("disabled", "=", false),
+      );
+      const teamIds = pipe(
+        initialTeamMemberships,
+        Array.map(({ teamId }) => teamId),
+        Array.dedupe,
+        Array.sort(Order.string),
+      );
+
+      yield* lockMemberRow(removedMemberId);
+      yield* Effect.forEach(teamIds, lockTeamRow, { discard: true });
 
       const teamMemberships = yield* tx.run(
         builder.teamMember.where("memberId", "=", removedMemberId).where("disabled", "=", false),
@@ -83,23 +94,7 @@ export const orgClientMutators = {
         teamMemberships,
         (teamMembership) =>
           Effect.gen(function* () {
-            if (teamMembership.role === "owner") {
-              const successor = yield* findTeamOwnershipSuccessor({
-                departingMemberId: removedMemberId,
-                teamId: teamMembership.teamId,
-              });
-
-              if (Option.isNone(successor)) {
-                yield* tx.mutate.team.delete({ id: teamMembership.teamId });
-                return;
-              }
-
-              yield* tx.mutate.teamMember.update({
-                id: successor.value.id,
-                role: "owner",
-                updatedAt: now,
-              });
-            }
+            if (teamMembership.role === "owner") return;
 
             yield* tx.mutate.teamMember.update({
               id: teamMembership.id,

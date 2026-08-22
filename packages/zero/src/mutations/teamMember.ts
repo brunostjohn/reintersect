@@ -271,6 +271,7 @@ export const teamMemberClientMutators = {
             .where("teamId", "=", team.id)
             .where("memberId", "=", updatedMemberId)
             .where("disabled", "=", false)
+            .whereExists("member", (query) => query.where("deactivated", "=", false))
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));

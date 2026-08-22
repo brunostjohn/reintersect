@@ -157,17 +157,34 @@ describe("[zero.client] org.removeMember", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(removedMember.deactivated).toBe(true);
-        const removedTeamMemberships = yield* db.teamMember.findMany({
-          where: { memberId: FABIA_MEMBER_ID },
+        const removedOrdinaryMemberships = yield* db.teamMember.findMany({
+          where: {
+            memberId: FABIA_MEMBER_ID,
+            role: { not: "owner" },
+          },
           select: { disabled: true, role: true, subscribed: true },
         });
 
-        expect(removedTeamMemberships.length).toBeGreaterThan(0);
+        expect(removedOrdinaryMemberships.length).toBeGreaterThan(0);
         expect(
-          removedTeamMemberships.every(
+          removedOrdinaryMemberships.every(
             ({ disabled, role, subscribed }) => disabled && role === "member" && !subscribed,
           ),
         ).toBe(true);
+        expect(
+          yield* db.teamMember.findMany({
+            where: {
+              memberId: FABIA_MEMBER_ID,
+              role: "owner",
+            },
+            select: { disabled: true, subscribed: true, teamId: true },
+          }),
+        ).toEqual(
+          expect.arrayContaining([
+            { disabled: false, subscribed: true, teamId: transferableTeamId },
+            { disabled: false, subscribed: true, teamId: soleOwnerTeamId },
+          ]),
+        );
         expect(
           yield* db.teamMember.findUnique({
             where: {
@@ -189,10 +206,10 @@ describe("[zero.client] org.removeMember", () => {
             },
             select: { role: true },
           }),
-        ).toEqual({ role: "owner" });
+        ).toEqual({ role: "member" });
         expect(
           yield* db.team.findUnique({ where: { id: soleOwnerTeamId }, select: { id: true } }),
-        ).toBeNull();
+        ).toEqual({ id: soleOwnerTeamId });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

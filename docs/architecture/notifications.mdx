@@ -123,10 +123,11 @@ the worker verifies that circle access has not been restored. Workspace removal 
 non-owner circle membership and schedules `remove-workspace-member-notifications`, which removes
 every notification addressed to that workspace member only while the workspace member remains
 deactivated. The revocation cutoff protects notifications created by a restoration racing either
-status check. Ownership transfers to the oldest active admin, then the oldest active member. A
-circle with no eligible successor is deleted through the ordinary circle-deletion side effects.
-Reactivation restores the workspace identity and public-circle access; private-circle access must
-be explicitly granted again.
+status check. A post-commit reconciliation job locks each circle independently, transfers ownership
+to the oldest active admin or member, and deletes a circle with no eligible successor through the
+ordinary circle-deletion side effects. If the workspace member is reactivated before reconciliation,
+the job leaves their owner memberships intact. Otherwise, reactivation restores the workspace
+identity and public-circle access while private-circle access must be explicitly granted again.
 
 ## Direct messages
 
