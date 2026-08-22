@@ -1,4 +1,3 @@
-export * from "./axiom.svelte";
 export * from "./hover.svelte";
 export * from "./isMac.svelte";
 export * from "./queryArgs.svelte";
