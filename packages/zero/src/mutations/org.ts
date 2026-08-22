@@ -1,9 +1,10 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException, NoActionsOnYourselfException } from "#effect/errors";
 import { hasName } from "#helpers/user";
+import { findTeamOwnershipSuccessor } from "#mutations/teamOwnership";
 
 export const orgClientMutators = {
   update: defineEffectMutator(
@@ -73,11 +74,44 @@ export const orgClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      yield* tx.mutate.member.update({
-        id: removedMemberId,
-        deactivated: true,
-        role: "member",
-      });
+      const teamMemberships = yield* tx.run(
+        builder.teamMember.where("memberId", "=", removedMemberId).where("disabled", "=", false),
+      );
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* Effect.forEach(
+        teamMemberships,
+        (teamMembership) =>
+          Effect.gen(function* () {
+            if (teamMembership.role === "owner") {
+              const successor = yield* findTeamOwnershipSuccessor({
+                departingMemberId: removedMemberId,
+                teamId: teamMembership.teamId,
+              });
+
+              if (Option.isNone(successor)) {
+                yield* tx.mutate.team.delete({ id: teamMembership.teamId });
+                return;
+              }
+
+              yield* tx.mutate.teamMember.update({
+                id: successor.value.id,
+                role: "owner",
+                updatedAt: now,
+              });
+            }
+
+            yield* tx.mutate.teamMember.update({
+              id: teamMembership.id,
+              disabled: true,
+              role: "member",
+              subscribed: false,
+              updatedAt: now,
+            });
+          }),
+        { discard: true },
+      );
+      yield* tx.mutate.member.update({ id: removedMemberId, deactivated: true, role: "member" });
     }),
   ),
   setMemberRole: defineEffectMutator(

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import {
   AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
@@ -101,6 +102,41 @@ describe("[zero.client] org.removeMember", () => {
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
+        const transferableTeamId = createId();
+        const soleOwnerTeamId = createId();
+
+        yield* db.team.create({
+          data: {
+            id: transferableTeamId,
+            name: "Transferable",
+            emoji: "🔁",
+            slug: `transferable-${transferableTeamId}`,
+            orgId: REINTERSECT_ORG_ID,
+            teamMembers: {
+              create: [
+                { id: createId(), memberId: FABIA_MEMBER_ID, role: "owner" },
+                { id: createId(), memberId: AUSTIN_MEMBER_ID, role: "admin" },
+                { id: createId(), memberId: BRUNO_MEMBER_ID, role: "member" },
+              ],
+            },
+          },
+        });
+        yield* db.member.update({
+          where: { id: AUSTIN_MEMBER_ID },
+          data: { deactivated: true },
+        });
+        yield* db.team.create({
+          data: {
+            id: soleOwnerTeamId,
+            name: "Sole Owner",
+            emoji: "🔒",
+            slug: `sole-owner-${soleOwnerTeamId}`,
+            orgId: REINTERSECT_ORG_ID,
+            teamMembers: {
+              create: { id: createId(), memberId: FABIA_MEMBER_ID, role: "owner" },
+            },
+          },
+        });
 
         // Bruno is owner, remove Fabia
         const mutatorResult = yield* runMutator(orgClientMutators.removeMember, {
@@ -121,6 +157,42 @@ describe("[zero.client] org.removeMember", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(removedMember.deactivated).toBe(true);
+        const removedTeamMemberships = yield* db.teamMember.findMany({
+          where: { memberId: FABIA_MEMBER_ID },
+          select: { disabled: true, role: true, subscribed: true },
+        });
+
+        expect(removedTeamMemberships.length).toBeGreaterThan(0);
+        expect(
+          removedTeamMemberships.every(
+            ({ disabled, role, subscribed }) => disabled && role === "member" && !subscribed,
+          ),
+        ).toBe(true);
+        expect(
+          yield* db.teamMember.findUnique({
+            where: {
+              teamId_memberId: {
+                teamId: transferableTeamId,
+                memberId: AUSTIN_MEMBER_ID,
+              },
+            },
+            select: { role: true },
+          }),
+        ).toEqual({ role: "admin" });
+        expect(
+          yield* db.teamMember.findUnique({
+            where: {
+              teamId_memberId: {
+                teamId: transferableTeamId,
+                memberId: BRUNO_MEMBER_ID,
+              },
+            },
+            select: { role: true },
+          }),
+        ).toEqual({ role: "owner" });
+        expect(
+          yield* db.team.findUnique({ where: { id: soleOwnerTeamId }, select: { id: true } }),
+        ).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

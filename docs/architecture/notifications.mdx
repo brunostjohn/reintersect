@@ -115,6 +115,19 @@ Set `readKeys` explicitly on every notification definition. Use `[]` only when n
 
 Circle-level notifications use `NotificationKeys.team(teamId)`. Post, reply, and sub-reply notifications use `NotificationKeys.post(postId)` because the post conversation page is their read boundary. Direct-message notifications use `NotificationKeys.conversation(otherMemberId)` so opening that member conversation marks them read.
 
+Entity deletion removes every notification carrying its delete key. Circle access revocation is a
+separate operation: `remove-circle-member-notifications` combines the notification row's
+`memberId` with the circle's ordinary team key and a revocation cutoff. Circle member removal,
+circle leave, and public-to-private transitions schedule that member-scoped job. Before deleting,
+the worker verifies that circle access has not been restored. Workspace removal disables every
+non-owner circle membership and schedules `remove-workspace-member-notifications`, which removes
+every notification addressed to that workspace member only while the workspace member remains
+deactivated. The revocation cutoff protects notifications created by a restoration racing either
+status check. Ownership transfers to the oldest active admin, then the oldest active member. A
+circle with no eligible successor is deleted through the ordinary circle-deletion side effects.
+Reactivation restores the workspace identity and public-circle access; private-circle access must
+be explicitly granted again.
+
 ## Direct messages
 
 Each created direct message schedules one undigested `new-direct-message` alert for the other active

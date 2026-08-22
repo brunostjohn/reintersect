@@ -7,11 +7,12 @@ import { builder } from "@reintersect/zero";
 import { NoActionsOnYourselfException } from "@reintersect/zero/effect/errors";
 import { hasName } from "@reintersect/zero/helpers";
 import { orgClientMutators } from "@reintersect/zero/mutations";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { invalidateBetterAuthOrganizationCache } from "#billing/subscriptions";
 import { DbError } from "#errors/index";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import { teamDeleteSideEffects } from "#mutations/server/team.utils";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const orgServerMutators = {
@@ -25,8 +26,8 @@ export const orgServerMutators = {
     }) {
       const analytics = yield* AnalyticsService;
       const tx = yield* TransactionService;
-      const db = yield* PrismaService;
       const schedule = yield* BackgroundJobs;
+
       const session = analytics.sessionFromCtx({ memberId, orgId, ...restCtx });
 
       if (removedMemberId === memberId) {
@@ -55,17 +56,50 @@ export const orgServerMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      const removedMember = yield* db.member
-        .findUnique({ where: { id: removedMemberId }, select: { userId: true } })
-        .pipe(
-          Effect.andThen(Option.fromNullable),
-          Effect.mapError(() => new DbError({ message: "Failed to get removed member" })),
-        );
+      const removedMember = yield* tx
+        .run(
+          builder.member
+            .where("id", "=", removedMemberId)
+            .where("organizationId", "=", orgId)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+      const ownedTeams = yield* tx.run(
+        builder.team
+          .where("orgId", "=", orgId)
+          .whereExists("teamMembers", (query) =>
+            query
+              .where("memberId", "=", removedMemberId)
+              .where("disabled", "=", false)
+              .where("role", "=", "owner"),
+          ),
+      );
 
       yield* orgClientMutators.removeMember.effect({
         args: { memberId: removedMemberId },
         ctx: { memberId, orgId, ...restCtx },
       });
+      const revokedAt = yield* Clock.currentTimeMillis;
+
+      yield* Effect.forEach(
+        ownedTeams,
+        (team) =>
+          Effect.gen(function* () {
+            const survivingTeam = yield* tx
+              .run(builder.team.where("id", "=", team.id).one())
+              .pipe(Effect.map(Option.fromNullable));
+
+            if (Option.isSome(survivingTeam)) return;
+
+            yield* teamDeleteSideEffects({
+              memberId,
+              teamId: team.id,
+              userId: restCtx.userId,
+              orgId,
+            });
+          }),
+        { discard: true },
+      );
 
       yield* invalidateBetterAuthOrganizationCache(removedMember.userId, orgId);
       yield* invalidateMeilisearchTokens([removedMemberId]);
@@ -74,6 +108,9 @@ export const orgServerMutators = {
       });
 
       yield* defer(
+        schedule("remove-workspace-member-notifications", {
+          payload: { memberId: removedMemberId, revokedAt },
+        }),
         scheduleUserMembersSync(removedMember.userId),
         session.capture("workspace_member_removed", {
           target_member_id: removedMemberId,
@@ -89,6 +126,7 @@ export const orgServerMutators = {
     Effect.fn("org.setMemberRole.server")(function* ({ args: { memberId, role }, ctx }) {
       const db = yield* PrismaService;
       const analytics = yield* AnalyticsService;
+
       const session = analytics.sessionFromCtx(ctx);
 
       const updatedMember = yield* db.member
