@@ -3,7 +3,8 @@ import type {
   MentionNodeAttrs,
   MentionSuggestionItem,
 } from "@reintersect/tiptap/isomorphic";
-import type { MentionSearchFn } from "./searchContext";
+import type { MentionDefaultItems, MentionSearchFn } from "./searchContext";
+import { untrack } from "svelte";
 
 const SEARCH_DEBOUNCE_MS = 100;
 
@@ -74,7 +75,7 @@ export class MentionSuggestionState {
   }
 
   resetResults(items: MentionSuggestionItem[]) {
-    const active = this.items[this.activeIndex];
+    const active = untrack(() => this.items[this.activeIndex]);
     const preserved = active
       ? items.findIndex((item) => item.type === active.type && item.id === active.id)
       : -1;
@@ -89,11 +90,33 @@ export class MentionSuggestionState {
     this.loading = false;
   }
 
-  runSearch(query: string, search: MentionSearchFn | undefined) {
+  runSearch(
+    query: string,
+    search: MentionSearchFn | undefined,
+    getDefaultItems?: () => MentionDefaultItems,
+  ) {
     const normalizedQuery = query.trim();
     const types = this.typeFilter ? [this.typeFilter] : undefined;
-    if (!search || normalizedQuery.length < 1) {
+    if (!search) {
       this.clear();
+      return;
+    }
+
+    if (normalizedQuery.length < 1) {
+      this.failed = false;
+      if (!getDefaultItems) {
+        this.clear();
+        return;
+      }
+
+      const defaults = getDefaultItems();
+      if (defaults.loading) {
+        this.items = [];
+        this.loading = true;
+        return;
+      }
+
+      this.resetResults(defaults.items.filter((item) => !types || types.includes(item.type)));
       return;
     }
 

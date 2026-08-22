@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+
+import { flushSync } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import { highlightSubsequence, MentionSuggestionState } from "./suggestionState.svelte";
 
@@ -60,6 +63,66 @@ describe("MentionSuggestionState", () => {
     state.resetResults([person]);
 
     expect(state.activeIndex).toBe(0);
+  });
+
+  it("shows default people and circles before a query", () => {
+    const state = new MentionSuggestionState();
+    const circle = { id: "circle-1", type: "circle" as const, text: "Frens" };
+    const search = vi.fn(async () => []);
+
+    state.runSearch("", search, () => ({ items: [person, circle], loading: false }));
+
+    expect(state.items).toEqual([person, circle]);
+    expect(search).not.toHaveBeenCalled();
+
+    state.typeFilter = "person";
+    state.runSearch("", search, () => ({ items: [person, circle], loading: false }));
+
+    expect(state.items).toEqual([person]);
+  });
+
+  it("shows a skeleton until default items are complete", () => {
+    const state = new MentionSuggestionState();
+    const search = vi.fn(async () => []);
+
+    state.runSearch("", search, () => ({ items: [], loading: true }));
+
+    expect(state.items).toEqual([]);
+    expect(state.loading).toBe(true);
+
+    state.runSearch("", search, () => ({ items: [person], loading: false }));
+
+    expect(state.items).toEqual([person]);
+    expect(state.loading).toBe(false);
+  });
+
+  it("hides default items while Zero resyncs", () => {
+    const state = new MentionSuggestionState();
+    const search = vi.fn(async () => []);
+    const circle = { id: "circle-1", type: "circle" as const, text: "Frens" };
+
+    state.runSearch("", search, () => ({ items: [person, circle], loading: false }));
+    state.runSearch("", search, () => ({ items: [person], loading: true }));
+
+    expect(state.items).toEqual([]);
+    expect(state.loading).toBe(true);
+  });
+
+  it("does not retrigger an effect when empty-query defaults replace results", () => {
+    const state = new MentionSuggestionState();
+    const search = vi.fn(async () => []);
+    const runCount = { current: 0 };
+    const cleanup = $effect.root(() => {
+      $effect(() => {
+        runCount.current += 1;
+        state.runSearch("", search, () => ({ items: [person], loading: false }));
+      });
+    });
+
+    flushSync();
+
+    expect(runCount.current).toBe(1);
+    cleanup();
   });
 
   it("aborts stale searches before they can replace results", async () => {

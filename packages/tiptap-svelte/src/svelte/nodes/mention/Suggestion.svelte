@@ -6,6 +6,7 @@
   } from "@reintersect/tiptap/isomorphic";
   import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
   import SearchX from "@lucide/svelte/icons/search-x";
+  // biome-ignore lint/correctness/noUnusedImports: Svelte's attach directive references syncShimmerPhase.
   import { COMPACT_MENU_CONTENT_CLASS, Command, cn, syncShimmerPhase } from "@reintersect/ui";
   import { useSuggestionState } from "#svelte/editor/editorExtensions/suggestionState.svelte.ts";
   import MentionVisual from "./MentionVisual.svelte";
@@ -17,7 +18,7 @@
   const { query, command, editor }: SuggestionProps<MentionSuggestionItem, MentionNodeAttrs> =
     $props();
 
-  const { search } = useMentionAdapter();
+  const { getDefaultItems, search } = useMentionAdapter();
   const suggestionState = useSuggestionState();
 
   // null = "All". Tab cycles through these in order; the tabs are also clickable.
@@ -37,7 +38,7 @@
     return () => suggestionState.detachSuggestion(suggestionId);
   });
 
-  $effect(() => state.runSearch(query, search));
+  $effect(() => state.runSearch(query, search, getDefaultItems));
 
   export const onKeyDown = ({ event }: SuggestionKeyDownProps): boolean =>
     state.handleKeyDown(event, TYPE_CYCLE, command);
@@ -80,12 +81,7 @@
       data-testid="mention-suggestion-list"
       class="max-h-72 overflow-y-auto p-0.5 pt-1"
     >
-      {#if query.trim().length < 1}
-        <div class="px-4 py-5 text-center">
-          <p class="text-sm font-medium">Who or what do you want to mention?</p>
-          <p class="text-muted-foreground mt-1 text-xs">Search people, circles, and posts</p>
-        </div>
-      {:else if state.loading && state.items.length === 0}
+      {#if state.loading && state.items.length === 0}
         <div class="space-y-1 p-1.5" aria-label="Searching" {@attach syncShimmerPhase}>
           {#each Array(3) as _, index (index)}
             <div class="flex items-center gap-2.5 rounded-lg px-2 py-2">
@@ -101,11 +97,20 @@
           <p class="text-muted-foreground mt-1 text-xs">Keep typing or try again in a moment.</p>
         </div>
       {:else}
-        <Command.Empty class="px-4 py-7 text-center">
-          <SearchX class="text-muted-foreground mx-auto mb-2 size-5" />
-          <p class="text-sm font-medium">No matches for “{query.trim()}”</p>
-          <p class="text-muted-foreground mt-1 text-xs">Try a name, circle, or post title.</p>
-        </Command.Empty>
+        {#if state.items.length === 0}
+          <Command.Empty class="px-4 py-7 text-center">
+            <SearchX class="text-muted-foreground mx-auto mb-2 size-5" />
+            {#if query.trim().length < 1}
+              <p class="text-sm font-medium">No people or circles to mention yet</p>
+              <p class="text-muted-foreground mt-1 text-xs">
+                Type to search people, circles, or posts.
+              </p>
+            {:else}
+              <p class="text-sm font-medium">No matches for “{query.trim()}”</p>
+              <p class="text-muted-foreground mt-1 text-xs">Try a name, circle, or post title.</p>
+            {/if}
+          </Command.Empty>
+        {/if}
         {#each state.items as item (`${item.type}:${item.id}`)}
           <Command.Item
             value={`${item.type}:${item.id}`}

@@ -13,7 +13,13 @@ export type MentionSearchFn = (
 
 export type MentionImageResolver = (image?: string | null) => string | undefined;
 
+export interface MentionDefaultItems {
+  items: MentionSuggestionItem[];
+  loading: boolean;
+}
+
 export interface MentionAdapter {
+  getDefaultItems?: () => MentionDefaultItems;
   search: MentionSearchFn;
   imageResolver: MentionImageResolver;
 }
