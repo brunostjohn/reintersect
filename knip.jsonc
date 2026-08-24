@@ -33,9 +33,6 @@
       "project": ["src/**"],
       "entry": ["src/index.ts"]
     },
-    "apps/mobile": {
-      "entry": ["entry.js", "app/**/*.ts", "app/**/*.tsx"]
-    },
     // PACKAGES //
     "packages/database": {},
     "packages/effect": {
@@ -48,8 +45,19 @@
     },
     "packages/frecency": {},
     "packages/tiptap": {
-      "project": ["src/**"],
-      "entry": ["src/index.ts"]
+      "babel": true,
+      "expo": false,
+      "metro": false,
+      "react-native": false,
+      "project": ["src/**", "app/**", ".rnstorybook/**", ".storybook/**", "scripts/**"],
+      "entry": [
+        "entry.js",
+        "*.config.{js,cjs,ts,mts}",
+        "app/**/*.tsx",
+        ".rnstorybook/**/*.{ts,tsx}",
+        ".storybook/**/*.ts",
+        "scripts/*.mjs"
+      ]
     },
     "packages/ui": {
       "ignore": [
@@ -57,6 +65,11 @@
         "src/lib/components/ui/**/*.svelte",
         "src/lib/components/dropdownContextMenu/index.ts"
       ]
+    },
+    "packages/ui-react-native": {
+      "expo": false,
+      "metro": false,
+      "react-native": false
     }
   },
   "ignoreWorkspaces": [
@@ -65,6 +78,7 @@
     "packages/rivetkit-effect",
     "packages/rivetkit-svelte",
     "apps/motion-videos",
+    "apps/mobile",
     "config/*"
   ]
 }
