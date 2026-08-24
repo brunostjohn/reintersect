@@ -25,6 +25,18 @@ export class DevQueueOperationError extends Schema.TaggedError<DevQueueOperation
   HttpApiSchema.annotations({ status: 500 }),
 ) {}
 
+export class DevPostTargetNotFoundError extends Schema.TaggedError<DevPostTargetNotFoundError>()(
+  "DevPostTargetNotFoundError",
+  { message: Schema.String },
+  HttpApiSchema.annotations({ status: 404 }),
+) {}
+
+export class DevPostOperationError extends Schema.TaggedError<DevPostOperationError>()(
+  "DevPostOperationError",
+  { message: Schema.String },
+  HttpApiSchema.annotations({ status: 500 }),
+) {}
+
 export const DevJobListStateSchema = Schema.Literal(
   "active",
   "completed",
@@ -146,4 +158,21 @@ export const DevQueuesApi = HttpApi.make("DevQueuesApi").add(
         .addError(DevQueueNotFoundError)
         .addError(DevQueueOperationError),
     ),
+);
+
+export const DevPostsApi = HttpApi.make("DevPostsApi").add(
+  HttpApiGroup.make("DevPosts").add(
+    HttpApiEndpoint.post("createPost", "/dev/posts")
+      .setPayload(
+        Schema.Struct({
+          teamId: Schema.String,
+          authorMemberId: Schema.String,
+          title: Schema.Trim.pipe(Schema.nonEmptyString()),
+          body: Schema.Trim.pipe(Schema.nonEmptyString()),
+        }),
+      )
+      .addSuccess(Schema.Struct({ id: Schema.String }))
+      .addError(DevPostTargetNotFoundError)
+      .addError(DevPostOperationError),
+  ),
 );

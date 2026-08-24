@@ -34,7 +34,7 @@ import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
 import { Api } from "#api";
 import { CorsMiddleware } from "#cors";
-import { DevQueuesApi } from "#devApi";
+import { DevPostsApi, DevQueuesApi } from "#devApi";
 import { LoggerLayer } from "#log";
 import { McpRoutes } from "#mcp/routes";
 import {
@@ -52,6 +52,7 @@ import {
   BetterAuth,
   ChatApiLive,
   ConnectionsRPCLive,
+  DevPostsApiLive,
   DevQueuesApiLive,
   FileApiLive,
   Health,
@@ -145,9 +146,12 @@ const DocsRoute = dev
     })
   : Layer.empty;
 
-const DevQueuesRoutes =
+const DevRoutes =
   process.env.APP_STAGE === "local-dev"
-    ? HttpLayerRouter.addHttpApi(DevQueuesApi).pipe(Layer.provide(DevQueuesApiLive), Layer.fresh)
+    ? Layer.mergeAll(
+        HttpLayerRouter.addHttpApi(DevQueuesApi).pipe(Layer.provide(DevQueuesApiLive), Layer.fresh),
+        HttpLayerRouter.addHttpApi(DevPostsApi).pipe(Layer.provide(DevPostsApiLive), Layer.fresh),
+      )
     : Layer.empty;
 
 const AdditionalRoutes = HttpLayerRouter.addAll([
@@ -165,7 +169,7 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
 const InternalRoutes = Layer.mergeAll(
   HttpApiRoutes,
   DocsRoute,
-  DevQueuesRoutes,
+  DevRoutes,
   AdditionalRoutes,
   RPCLayer,
   McpRoutes,

@@ -9,6 +9,7 @@
   import { devToolsStore } from "$lib/devtools/devToolsStore.svelte";
   import MessagesDevToolsPanel from "$lib/devtools/MessagesDevToolsPanel.svelte";
   import NotificationsDevToolsPanel from "$lib/devtools/NotificationsDevToolsPanel.svelte";
+  import PostsDevToolsPanel from "$lib/devtools/PostsDevToolsPanel.svelte";
   import QueuesDevToolsPanel from "$lib/devtools/QueuesDevToolsPanel.svelte";
   import TanstackDevToolsPanel from "$lib/devtools/TanstackDevToolsPanel.svelte";
   import TypingIndicatorsDevToolsPanel from "$lib/devtools/TypingIndicatorsDevToolsPanel.svelte";
@@ -18,6 +19,7 @@
     | "agents"
     | "messages"
     | "notifications"
+    | "posts"
     | "queues"
     | "tanstack"
     | "typingIndicators"
@@ -34,6 +36,7 @@
     "tanstack",
     "agents",
     "messages",
+    "posts",
     "notifications",
     "queues",
     "typingIndicators",
@@ -56,6 +59,12 @@
       component: MessagesDevToolsPanel,
       condition: () => page.route.id?.startsWith("/(app)/people/[id]") ?? false,
       conditionFailedMessage: "This tool is only available on the people page",
+    },
+    posts: {
+      label: "Posts",
+      component: PostsDevToolsPanel,
+      condition: () => page.route.id?.startsWith("/(app)") ?? false,
+      conditionFailedMessage: "This tool is only available in the app.",
     },
     notifications: {
       label: "Notifications",
