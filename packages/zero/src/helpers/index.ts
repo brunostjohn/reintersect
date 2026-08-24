@@ -40,6 +40,7 @@ export {
   hasActiveTeamMemberBySession,
 } from "./team";
 export {
+  isActiveTeamMember,
   isActiveTeamMemberBySession,
   isTeamAdminOrOwner,
   isTeamMember,

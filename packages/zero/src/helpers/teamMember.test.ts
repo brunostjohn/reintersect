@@ -10,12 +10,81 @@ import {
   FABIA_TEAM_ID,
   FABIA_USER_ID,
   FRENS_TEAM_ID,
+  PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
 import { createAllDbsLayer, runZQL } from "#__test__/index";
 import { builder } from "#builder";
-import { isActiveTeamMemberBySession, isTeamMember, isTeamMemberFull } from "#helpers/index";
+import {
+  isActiveTeamMember,
+  isActiveTeamMemberBySession,
+  isTeamMember,
+  isTeamMemberFull,
+} from "#helpers/index";
+
+describe("isActiveTeamMember", () => {
+  const queryAustinMemberships = () =>
+    runZQL(isActiveTeamMember(builder.teamMember.where("memberId", "=", AUSTIN_MEMBER_ID)));
+
+  it.effect(
+    "returns enabled members who have completed onboarding",
+    Effect.fn(
+      function* () {
+        const result = yield* queryAustinMemberships();
+
+        expect(result.length).toBeGreaterThan(0);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect("hides disabled members", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* db.teamMember.updateMany({
+        where: { memberId: AUSTIN_MEMBER_ID },
+        data: { disabled: true },
+      });
+
+      const result = yield* queryAustinMemberships();
+
+      expect(result).toHaveLength(0);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("hides deactivated members", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* db.member.update({
+        where: { id: AUSTIN_MEMBER_ID },
+        data: { deactivated: true },
+      });
+
+      const result = yield* queryAustinMemberships();
+
+      expect(result).toHaveLength(0);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("hides members who have not completed onboarding", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* db.user.update({
+        where: { id: AUSTIN_USER_ID },
+        data: { firstName: null, lastName: null },
+      });
+
+      const result = yield* queryAustinMemberships();
+
+      expect(result).toHaveLength(0);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
 
 describe("isTeamMember", () => {
   const brunoCtx = { memberId: BRUNO_MEMBER_ID };

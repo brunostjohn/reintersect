@@ -1,8 +1,11 @@
 import type { LiveSchema, Query } from "@reintersect/database/zero";
 import type { SessionCtx, WithMemberId } from "./types";
-import { isActiveMemberByUserId, isMemberFull } from "./member";
+import { isActive, isActiveMemberByUserId, isMemberFull } from "./member";
 
 type BuilderSchema = LiveSchema;
+
+export const isActiveTeamMember = <T extends Query<"teamMember", BuilderSchema>>(q: T) =>
+  q.where("disabled", "=", false).whereExists("member", isActive);
 
 export const isTeamMember =
   (ctx: WithMemberId) =>

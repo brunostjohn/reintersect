@@ -2,7 +2,14 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { bySlug, hasAccessToTeam, hasName, isMember, isTeamMember } from "#helpers/index";
+import {
+  bySlug,
+  hasAccessToTeam,
+  hasName,
+  isActiveTeamMember,
+  isMember,
+  isTeamMember,
+} from "#helpers/index";
 
 export const circleQueries = {
   byId: defineQuery(
@@ -17,8 +24,8 @@ export const circleQueries = {
       searchValue: Schema.UndefinedOr(Schema.String),
     }),
     ({ args: { circleSlug, searchValue }, ctx }) =>
-      builder.teamMember
-        .whereExists(
+      isActiveTeamMember(
+        builder.teamMember.whereExists(
           "team",
           (q) =>
             bySlug(
@@ -28,21 +35,18 @@ export const circleQueries = {
               scalar: true,
             }),
           { scalar: true },
-        )
-        .where("disabled", "=", false)
+        ),
+      )
         .related("member", (q) =>
           q.related("user", (q) =>
             (searchValue?.trim()?.length ?? 0) > 0
-              ? q
-                  .where(({ or, cmp }) =>
-                    or(
-                      cmp("firstName", "ILIKE", `%${searchValue}%`),
-                      cmp("lastName", "ILIKE", `%${searchValue}%`),
-                      cmp("email", "ILIKE", `%${searchValue}%`),
-                    ),
-                  )
-                  .where("firstName", "!=", "null")
-                  .where("lastName", "!=", "null")
+              ? q.where(({ or, cmp }) =>
+                  or(
+                    cmp("firstName", "ILIKE", `%${searchValue}%`),
+                    cmp("lastName", "ILIKE", `%${searchValue}%`),
+                    cmp("email", "ILIKE", `%${searchValue}%`),
+                  ),
+                )
               : q,
           ),
         )
@@ -135,9 +139,7 @@ export const circleQueries = {
         .where("orgId", "=", ctx.orgId)
         .whereExists("teamMembers", isTeamMember(ctx), { scalar: true })
         .related("teamMembers", (q) =>
-          q
-            .where("disabled", "=", false)
-            .whereExists("member", (q) => q.where("deactivated", "=", false))
+          isActiveTeamMember(q)
             .related("member", (q) => q.related("user").one())
             .where("memberId", "!=", ctx.memberId)
             .orderBy("createdAt", "desc"),
