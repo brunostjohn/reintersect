@@ -12,10 +12,10 @@
 
   let { from, class: className, children, ...restProps }: Props = $props();
 
-  const { totalBranches } = getBranchContext();
+  const branchContext = getBranchContext();
 
   // Don't render if there's only one branch
-  let shouldRender = $derived(totalBranches > 1);
+  let shouldRender = $derived(branchContext.totalBranches > 1);
 </script>
 
 {#if shouldRender}

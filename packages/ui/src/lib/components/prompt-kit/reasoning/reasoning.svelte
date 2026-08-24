@@ -20,7 +20,7 @@
     ...rest
   }: Props = $props();
 
-  const context = createReasoningContext(open, onOpenChange, isStreaming);
+  const context = createReasoningContext(open, (newOpen) => onOpenChange?.(newOpen));
   setContext("reasoning", context);
 
   // Bind context state to open prop if controlled

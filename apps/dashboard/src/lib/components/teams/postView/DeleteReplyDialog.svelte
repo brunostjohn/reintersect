@@ -15,6 +15,7 @@
   const z = useZero();
   const rowSync = useRowSync();
 
+  // svelte-ignore state_referenced_locally -- this prop identifies the row to refresh at initialization
   rowSync?.refresh(replyId);
 
   const handleDelete = async () => {

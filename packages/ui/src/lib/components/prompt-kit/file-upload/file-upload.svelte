@@ -13,7 +13,10 @@
 
   let { onFilesAdded, children, multiple = true, accept, disabled = false }: Props = $props();
 
-  const ctx = new FileUploadContext(multiple, disabled);
+  const ctx = FileUploadContext.fromAccessors({
+    multiple: () => multiple,
+    disabled: () => disabled,
+  });
   setContext("file-upload", ctx);
 
   let dragCounter = 0;
@@ -80,7 +83,6 @@
   class="hidden"
   {multiple}
   {accept}
-  aria-hidden="true"
   {disabled}
 >
 

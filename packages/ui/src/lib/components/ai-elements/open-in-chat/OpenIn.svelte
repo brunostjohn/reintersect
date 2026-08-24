@@ -11,6 +11,7 @@
   let { query, children }: Props = $props();
 
   // Create context when component is initialized
+  // svelte-ignore state_referenced_locally
   let contextInstance = createOpenInContext(query);
 
   // Update context when query prop changes using watch

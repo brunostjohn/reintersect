@@ -32,7 +32,7 @@
   </div>
 </div>
 
-<style>
+<style lang="postcss">
   /* Scoped global styles - only affect elements within .ai-code-wrapper */
   /* Dark mode: check dark class on parent, then scope to wrapper */
   :global(.dark) .ai-code-wrapper :global(.shiki),

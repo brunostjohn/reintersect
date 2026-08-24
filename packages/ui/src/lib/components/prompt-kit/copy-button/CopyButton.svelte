@@ -22,10 +22,7 @@
     ...rest
   }: CopyButtonProps = $props();
 
-  // this way if the user passes text then the button will be the default size
-  if (size === "icon" && children) {
-    size = "default";
-  }
+  let resolvedSize = $derived(size === "icon" && children ? "default" : size);
 
   let clipboard = new UseClipboard();
 </script>
@@ -33,7 +30,7 @@
 <Button
   bind:ref
   {variant}
-  {size}
+  size={resolvedSize}
   {tabindex}
   class={cn("flex items-center gap-2", className)}
   type="button"

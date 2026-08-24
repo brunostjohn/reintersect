@@ -14,8 +14,13 @@
     children: Snippet;
   } = $props();
 
+  // svelte-ignore state_referenced_locally
   const contextInstance = new SourceClass({ href });
   setSourceContext(contextInstance);
+
+  $effect(() => {
+    contextInstance.setHref(href);
+  });
 </script>
 
 <HoverCard openDelay={150} closeDelay={0}> {@render children()} </HoverCard>

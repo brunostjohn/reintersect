@@ -25,6 +25,7 @@
   const rowSync = useRowSync();
   const sendKeys = useSendKeyPreferences();
 
+  // svelte-ignore state_referenced_locally -- this prop identifies the row to refresh at initialization
   rowSync?.refresh(messageId);
 
   // svelte-ignore state_referenced_locally -- this prop selects create-time editor content

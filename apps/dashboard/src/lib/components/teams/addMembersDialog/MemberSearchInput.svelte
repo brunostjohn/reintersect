@@ -95,7 +95,7 @@
         }}
       >
         <Search class="size-4 shrink-0 text-muted-foreground" />
-        {#each selectedMembers as [ id, member ] (id)}
+        {#each selectedMembers as [id, member] (id)}
           <Badge variant="secondary" class="flex items-center gap-1 py-0.5 pl-1 pr-1.5">
             <AvatarWrapper memberId={id} class="size-4" />
             <span>{member.firstName} {member.lastName}</span>

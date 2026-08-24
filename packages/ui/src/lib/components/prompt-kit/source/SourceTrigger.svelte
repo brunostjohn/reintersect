@@ -12,18 +12,18 @@
 
   let { label, showFavicon = false, class: className, ...restProps }: Props = $props();
 
-  const { href, domain } = getSourceContext();
+  const sourceContext = getSourceContext();
 
-  let labelToShow = $derived(label ?? domain.replace("www.", ""));
+  let labelToShow = $derived(label ?? sourceContext.domain.replace("www.", ""));
   let faviconUrl = $derived(
-    `https://www.google.com/s2/favicons?sz=64&domain_url=${encodeURIComponent(href)}`,
+    `https://www.google.com/s2/favicons?sz=64&domain_url=${encodeURIComponent(sourceContext.href)}`,
   );
 </script>
 
 <HoverCardTrigger>
   <a
     {...restProps}
-    {href}
+    href={sourceContext.href}
     target="_blank"
     rel="noopener noreferrer"
     class={cn(

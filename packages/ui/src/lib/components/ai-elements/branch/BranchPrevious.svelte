@@ -12,9 +12,9 @@
 
   let { class: className, children, ...restProps }: Props = $props();
 
-  const { goToPrevious, totalBranches } = getBranchContext();
+  const branchContext = getBranchContext();
 
-  let isDisabled = $derived(totalBranches <= 1);
+  let isDisabled = $derived(branchContext.totalBranches <= 1);
 </script>
 
 <Button
@@ -26,7 +26,7 @@
 		className
 	)}
   disabled={isDisabled}
-  onclick={goToPrevious}
+  onclick={branchContext.goToPrevious}
   size="icon"
   type="button"
   variant="ghost"

@@ -27,8 +27,9 @@
 
   // Create context instance with proper controllable state
   const context = new ChainOfThoughtContext({
+    // svelte-ignore state_referenced_locally
     isOpen: open !== undefined ? open : defaultOpen,
-    onOpenChange,
+    onOpenChange: (nextOpen) => onOpenChange?.(nextOpen),
   });
 
   // Handle controlled mode synchronization

@@ -128,7 +128,7 @@
           </Table.Row>
         </Table.Header>
         <Table.Body>
-          {#each Object.entries(queryInfo.data.metrics) as [ metric, value ] (metric)}
+          {#each Object.entries(queryInfo.data.metrics) as [metric, value] (metric)}
             <Table.Row>
               <Table.Cell class="font-medium">{metric}</Table.Cell>
               <Table.Cell>

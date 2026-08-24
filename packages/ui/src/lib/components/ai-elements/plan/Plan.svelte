@@ -7,8 +7,11 @@
 
   let { class: className, isStreaming = false, children, ...restProps }: PlanProps = $props();
 
-  // Set context for child components
-  setPlanContext({ isStreaming });
+  setPlanContext({
+    get isStreaming() {
+      return isStreaming;
+    },
+  });
 </script>
 
 <Collapsible data-slot="plan" {...restProps}>

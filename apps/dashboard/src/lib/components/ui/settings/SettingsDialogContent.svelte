@@ -91,12 +91,12 @@
 <Sidebar.Provider class="items-start">
   <Sidebar.Root collapsible="none" class="hidden md:flex">
     <Sidebar.Content>
-      {#each Object.entries(data) as [ keySection, value ] (keySection)}
+      {#each Object.entries(data) as [keySection, value] (keySection)}
         <Sidebar.Group>
           <Sidebar.GroupLabel class="font-semibold uppercase">{value.name}</Sidebar.GroupLabel>
           <Sidebar.GroupContent>
             <Sidebar.Menu>
-              {#each Object.entries(value.subsections) as [ keySubsection, item ] (keySubsection)}
+              {#each Object.entries(value.subsections) as [keySubsection, item] (keySubsection)}
                 <Sidebar.MenuItem>
                   <Sidebar.MenuButton
                     isActive={activeTab.current === `${keySection}.${keySubsection}`}

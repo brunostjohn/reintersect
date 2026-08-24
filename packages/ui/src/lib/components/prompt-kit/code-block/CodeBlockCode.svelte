@@ -3,6 +3,7 @@
   import { codeToHtml, type bundledThemes } from "shiki";
   import { watch } from "runed";
   import type { HTMLAttributes } from "svelte/elements";
+
   // import '../../../../app.css'
 
   let {
@@ -38,7 +39,9 @@
     highlight();
   });
 
-  let classNames = cn("w-full overflow-x-auto text-[13px] [&>pre]:px-4 [&>pre]:py-4", className);
+  let classNames = $derived(
+    cn("w-full overflow-x-auto text-[13px] [&>pre]:px-4 [&>pre]:py-4", className),
+  );
 </script>
 
 <!-- SSR fallback: render plain code if not hydrated yet -->

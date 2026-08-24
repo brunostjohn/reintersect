@@ -22,6 +22,7 @@
     ...restProps
   }: Props = $props();
 
+  // svelte-ignore state_referenced_locally
   let currentBranch = $state(defaultBranch);
   let branches = $state<Snippet[]>([]);
 

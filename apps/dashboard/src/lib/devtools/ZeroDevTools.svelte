@@ -58,7 +58,7 @@
   <Tabs.Content value="queries" class="h-full max-h-full">
     <div class="flex h-full max-h-full flex-row gap-2 overflow-hidden">
       <div class="h-full max-h-[500px] w-1/4 overflow-y-auto overflow-x-hidden">
-        {#each z.__views.entries() as [ hash, { queryName } ] (hash)}
+        {#each z.__views.entries() as [hash, { queryName }] (hash)}
           <button
             type="button"
             class="mb-2 w-full rounded-md px-2 py-1 text-left transition-colors duration-300 hover:bg-muted"
@@ -80,7 +80,7 @@
   <Tabs.Content value="mutations">
     <div class="flex h-full max-h-full flex-row gap-2 overflow-hidden">
       <div class="h-full max-h-[500px] w-1/4 overflow-y-auto overflow-x-hidden">
-        {#each z.__mutationMap.entries() as [ hash, { mutatorName, timestamp } ] (hash)}
+        {#each z.__mutationMap.entries() as [hash, { mutatorName, timestamp }] (hash)}
           <button
             type="button"
             class="w-full rounded-md px-2 py-1 text-left transition-colors duration-300 hover:bg-muted"
@@ -113,7 +113,7 @@
             </Table.Row>
           </Table.Header>
           <Table.Body>
-            {#each Object.entries(metricsQuery.data) as [ metric, value ] (metric)}
+            {#each Object.entries(metricsQuery.data) as [metric, value] (metric)}
               <Table.Row>
                 <Table.Cell>{metric}</Table.Cell>
                 <Table.Cell>{value}</Table.Cell>

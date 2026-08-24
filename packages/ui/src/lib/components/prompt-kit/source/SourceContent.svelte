@@ -12,16 +12,21 @@
 
   let { title, description, class: className, ...restProps }: Props = $props();
 
-  const { href, domain } = getSourceContext();
+  const sourceContext = getSourceContext();
 
-  let displayDomain = $derived(domain.replace("www.", ""));
+  let displayDomain = $derived(sourceContext.domain.replace("www.", ""));
   let faviconUrl = $derived(
-    `https://www.google.com/s2/favicons?sz=64&domain_url=${encodeURIComponent(href)}`,
+    `https://www.google.com/s2/favicons?sz=64&domain_url=${encodeURIComponent(sourceContext.href)}`,
   );
 </script>
 
 <HoverCardContent class={cn("w-80 p-0 shadow-sm", className)} {...restProps}>
-  <a {href} target="_blank" rel="noopener noreferrer" class="flex flex-col gap-2 p-3">
+  <a
+    href={sourceContext.href}
+    target="_blank"
+    rel="noopener noreferrer"
+    class="flex flex-col gap-2 p-3"
+  >
     <div class="flex items-center gap-1.5">
       <img src={faviconUrl} alt="favicon" class="size-4 rounded-full" width="16" height="16">
       <div class="text-primary truncate text-sm">

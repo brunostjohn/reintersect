@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cn } from "#lib/utils.js";
-  import { codeVariants } from ".";
+  import { codeVariants } from "./index.js";
   import type { CodeRootProps } from "./types";
   import { useCode } from "./code-state.svelte.js";
   import { box } from "svelte-toolbelt";
@@ -30,7 +30,7 @@
   {@render children?.()}
 </div>
 
-<style>
+<style lang="postcss">
   /* Shiki see: https://shiki.matsu.io/guide/dual-themes#class-based-dark-mode */
   :global(html.dark .shiki),
   :global(html.dark .shiki span) {

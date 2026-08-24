@@ -96,7 +96,7 @@
       <MessagesSquare class="size-3.5" />
       {commentCount}
     </span>
-    {#each visibleReactions as [ emoji, count ] (emoji)}
+    {#each visibleReactions as [emoji, count] (emoji)}
       <span class="shrink-0">{emoji} {count}</span>
     {/each}
     {#if hiddenReactionCount > 0}

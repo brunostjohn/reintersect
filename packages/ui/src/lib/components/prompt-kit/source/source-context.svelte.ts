@@ -6,17 +6,19 @@ export type SourceSchema = {
 };
 
 export class SourceClass {
-  href = $state<string>("");
-  domain = $state<string>("");
+  href = $state("");
+  domain = $state("");
 
   constructor(props: { href: string }) {
-    this.href = props.href;
+    this.setHref(props.href);
+  }
 
-    // Extract domain from href
+  setHref(href: string) {
+    this.href = href;
     try {
-      this.domain = new URL(props.href).hostname;
+      this.domain = new URL(href).hostname;
     } catch {
-      this.domain = props.href.split("/").pop() || props.href;
+      this.domain = href.split("/").pop() || href;
     }
   }
 }

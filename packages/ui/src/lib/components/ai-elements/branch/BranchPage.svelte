@@ -9,12 +9,12 @@
 
   let { class: className, ...restProps }: Props = $props();
 
-  const { currentBranch, totalBranches } = getBranchContext();
+  const branchContext = getBranchContext();
 </script>
 
 <span
   class={cn("text-muted-foreground text-xs font-medium tabular-nums", className)}
   {...restProps}
 >
-  {`${currentBranch + 1} of ${totalBranches}`}
+  {`${branchContext.currentBranch + 1} of ${branchContext.totalBranches}`}
 </span>

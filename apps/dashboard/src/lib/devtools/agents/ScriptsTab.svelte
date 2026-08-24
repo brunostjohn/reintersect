@@ -71,7 +71,7 @@
   </div>
 
   <div class="flex flex-col gap-2">
-    {#each Object.entries(AGENT_SCRIPTS) as [ key, script ] (key)}
+    {#each Object.entries(AGENT_SCRIPTS) as [key, script] (key)}
       <button
         type="button"
         class="w-full rounded-md border px-3 py-2 text-left transition-colors duration-300 hover:bg-muted"

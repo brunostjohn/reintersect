@@ -20,7 +20,8 @@
   } = $props();
 
   // Create and set the context
-  let context = new WebPreviewContext(defaultUrl, onUrlChange);
+  // svelte-ignore state_referenced_locally
+  let context = new WebPreviewContext(defaultUrl, (url) => onUrlChange?.(url));
   setWebPreviewContext(context);
 </script>
 

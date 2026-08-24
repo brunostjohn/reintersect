@@ -11,21 +11,21 @@
 
   let { children, class: className, ...restProps }: Props = $props();
 
-  const { currentBranch, setBranches, branches } = getBranchContext();
+  const branchContext = getBranchContext();
 
   // Update branches when children change
   $effect(() => {
-    if (branches.length !== children.length) {
-      setBranches(children);
+    if (branchContext.branches.length !== children.length) {
+      branchContext.setBranches(children);
     }
   });
 </script>
 
-{#each children as branch, index (globalThis.crypto.randomUUID())}
+{#each children as branch, index (index)}
   <div
     class={cn(
 			"grid gap-2 overflow-hidden [&>div]:pb-0",
-			index === currentBranch ? "block" : "hidden"
+			index === branchContext.currentBranch ? "block" : "hidden"
 		)}
     {...restProps}
   >

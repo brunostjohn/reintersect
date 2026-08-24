@@ -17,7 +17,6 @@
 <script lang="ts">
   import { Alert } from "#lib/components/ui/alert/index.js";
   import { setConfirmationContext } from "#lib/components/ai-elements/confirmation/confirmation-context.svelte.js";
-  import { watch } from "runed";
 
   let {
     class: className,
@@ -33,19 +32,16 @@
     approval && state !== "input-streaming" && state !== "input-available",
   );
 
-  // Set context for child components immediately (for SSR)
-  setConfirmationContext({ approval, state });
-
-  // Watch for changes and update context reactively
-  // watch([() => approval, () => state], ([newApproval, newState]) => {
-  // 	setConfirmationContext({ approval: newApproval, state: newState });
-  // });
-  watch(
-    () => approval,
-    (newApproval) => {
-      setConfirmationContext({ approval: newApproval, state });
+  const contextValue = {
+    get approval() {
+      return approval;
     },
-  );
+    get state() {
+      return state;
+    },
+  };
+
+  setConfirmationContext(contextValue);
 </script>
 
 {#if shouldRender}

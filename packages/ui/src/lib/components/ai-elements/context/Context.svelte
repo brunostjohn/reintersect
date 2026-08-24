@@ -26,9 +26,13 @@
   }: Props = $props();
 
   const contextInstance = new ContextClass({
+    // svelte-ignore state_referenced_locally
     usedTokens,
+    // svelte-ignore state_referenced_locally
     maxTokens,
+    // svelte-ignore state_referenced_locally
     usage,
+    // svelte-ignore state_referenced_locally
     modelId,
   });
 

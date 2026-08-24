@@ -6,11 +6,11 @@
 
   let { children, ...restProps }: PlanTitleProps = $props();
 
-  const { isStreaming } = getPlanContext();
+  const planContext = getPlanContext();
 </script>
 
 <CardTitle data-slot="plan-title" {...restProps}>
-  <Shimmer active={isStreaming}>
+  <Shimmer active={planContext.isStreaming}>
     {#snippet children()}
       {@render children()}
     {/snippet}

@@ -33,12 +33,15 @@
 
   // Create the reasoning context
   let reasoningContext = new ReasoningContext({
+    // svelte-ignore state_referenced_locally
     isStreaming,
+    // svelte-ignore state_referenced_locally
     isOpen: open ?? defaultOpen,
     duration: duration ?? 0,
   });
 
   // Set up controllable state for open
+  // svelte-ignore state_referenced_locally
   let isOpen = $state(open ?? defaultOpen);
   let currentDuration = $state(duration ?? 0);
   let hasAutoClosed = $state(false);
