@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Harness from "$lib/components/agents/mdx/AgentMdxHarness.test.svelte";
+import { DASHBOARD_URL } from "$lib/constants";
 
 const fixtures = vi.hoisted(() => ({
   emptyRow: { current: undefined, error: undefined, notFound: true },
@@ -106,6 +107,18 @@ describe("MdxButton", () => {
     expect(link.getAttribute("href")).toBe("https://example.com/pr/1");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(link.getAttribute("target")).toBe("_blank");
+  });
+
+  it("renders a button for the configured local dashboard origin", async () => {
+    const href = `${DASHBOARD_URL}/circles/general`;
+
+    render(Harness, {
+      content: `<Button href="${href}" label="Open General" />`,
+    });
+
+    const link = await screen.findByRole("link", { name: /Open General/ });
+
+    expect(link.getAttribute("href")).toBe(href);
   });
 
   it("degrades a disallowed scheme to plain text", () => {

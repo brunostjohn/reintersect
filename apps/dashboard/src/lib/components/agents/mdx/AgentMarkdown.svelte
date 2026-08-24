@@ -7,6 +7,7 @@
   import Mermaid from "svelte-streamdown/mermaid";
   import AgentCodeBlock from "$lib/components/agents/parts/AgentCodeBlock.svelte";
   import { API_URL } from "$lib/constants";
+  import { AGENT_LINK_PREFIXES } from "./agentHrefPolicy";
   import {
     AGENT_MARKDOWN_CLASS,
     AGENT_MARKDOWN_THEME,
@@ -24,7 +25,6 @@
   const { content, class: className, animation }: Props = $props();
 
   const imagePrefixes = [API_URL, "https://"];
-  const linkPrefixes = ["https://", "mailto:"];
 
   const mermaidConfig = $derived({
     theme: "base" as const,
@@ -41,7 +41,7 @@
   mdxComponents={AGENT_MDX_COMPONENTS}
   {mermaidConfig}
   allowedImagePrefixes={imagePrefixes}
-  allowedLinkPrefixes={linkPrefixes}
+  allowedLinkPrefixes={AGENT_LINK_PREFIXES}
   class={cn(AGENT_MARKDOWN_CLASS, className)}
   {animation}
 >

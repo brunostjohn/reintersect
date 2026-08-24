@@ -5,7 +5,12 @@ import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Option, pipe, Schema } from "effect";
-import { EntityId, formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
+import {
+  EntityId,
+  formatDisplayName,
+  ToolExecutionFailedError,
+  withSafeToolFailure,
+} from "#ai/tools/lib";
 import { decisionDocumentText } from "#decisions/decisionText";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 
@@ -13,7 +18,7 @@ const PAGE_SIZE = 20;
 
 export class ConversationNotFoundError extends Schema.TaggedError<ConversationNotFoundError>()(
   "ConversationNotFoundError",
-  { conversationId: Schema.String, message: Schema.String },
+  { conversationId: Schema.String, guidance: Schema.String, message: Schema.String },
 ) {}
 
 export class InvalidConversationReplyCursorError extends Schema.TaggedError<InvalidConversationReplyCursorError>()(
@@ -21,6 +26,7 @@ export class InvalidConversationReplyCursorError extends Schema.TaggedError<Inva
   {
     conversationId: Schema.String,
     cursor: Schema.String,
+    guidance: Schema.String,
     message: Schema.String,
   },
 ) {}
@@ -47,10 +53,10 @@ export const GetConversation = Tool.make("GetConversation", {
       }),
       Schema.optional,
     ),
-    replyCursor: Schema.String.pipe(
+    replyCursor: EntityId.pipe(
       Schema.annotations({
         description:
-          "Reply ID to include as the first reply in the page. Pass a reply id returned by SearchReintersect to open that result, or nextReplyCursor to continue pagination. Omit for the first replies page.",
+          "Inclusive reply cursor: the identified reply is returned first. Pass a reply id from SearchReintersect to open that result, or nextReplyCursor, which identifies the first unseen reply, to continue pagination. Omit for the first replies page.",
       }),
       Schema.optional,
     ),
@@ -86,11 +92,24 @@ export const GetConversation = Tool.make("GetConversation", {
         resolvedByName: Schema.NullOr(Schema.String),
       }),
     ),
-    hasMoreReplies: Schema.optional(Schema.Boolean),
-    nextReplyCursor: Schema.optional(Schema.String),
+    hasMoreReplies: Schema.Boolean.pipe(
+      Schema.annotations({ description: "Whether another reply page is available." }),
+      Schema.optional,
+    ),
+    nextReplyCursor: EntityId.pipe(
+      Schema.annotations({
+        description:
+          "Inclusive cursor identifying the first unseen reply. Pass it as replyCursor to continue without gaps.",
+      }),
+      Schema.optional,
+    ),
     replies: Schema.optional(Schema.Array(Reply)),
   }),
-  failure: Schema.Any,
+  failure: Schema.Union(
+    ConversationNotFoundError,
+    InvalidConversationReplyCursorError,
+    ToolExecutionFailedError,
+  ),
 })
   .annotate(Tool.Title, "Get Conversation")
   .annotate(Tool.Readonly, true)
@@ -183,14 +202,15 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     }),
   ).pipe(
     Effect.andThen(Option.fromNullable),
-    Effect.catchTag(
-      "NoSuchElementException",
-      () =>
-        new ConversationNotFoundError({
-          conversationId,
-          message: `Conversation ${conversationId} was not found or is not accessible. Use an id returned by SearchReintersect or GetConversations.`,
-        }),
-    ),
+    Effect.catchTag("NoSuchElementException", () => {
+      const guidance = `Conversation ${conversationId} was not found or is not accessible. Use an id returned by SearchReintersect or GetConversations.`;
+
+      return new ConversationNotFoundError({
+        conversationId,
+        guidance,
+        message: guidance,
+      });
+    }),
   );
 
   const [title, content] = yield* withSafeToolFailure(
@@ -251,16 +271,17 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
         ).pipe(
           Effect.andThen(Option.fromNullable),
           Effect.asVoid,
-          Effect.catchTag(
-            "NoSuchElementException",
-            () =>
-              new InvalidConversationReplyCursorError({
-                conversationId,
-                cursor,
-                message:
-                  "The reply cursor is invalid for this conversation. Use nextReplyCursor from the previous page of this conversation.",
-              }),
-          ),
+          Effect.catchTag("NoSuchElementException", () => {
+            const guidance =
+              "The reply cursor is invalid for this conversation. Use nextReplyCursor from the previous page of this conversation.";
+
+            return new InvalidConversationReplyCursorError({
+              conversationId,
+              cursor,
+              guidance,
+              message: guidance,
+            });
+          }),
         ),
     }),
   );

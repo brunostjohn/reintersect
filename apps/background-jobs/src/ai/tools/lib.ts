@@ -2,9 +2,9 @@ import { Effect, Schema } from "effect";
 
 export const EntityId = Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(128));
 
-class ToolExecutionFailedError extends Schema.TaggedError<ToolExecutionFailedError>()(
+export class ToolExecutionFailedError extends Schema.TaggedError<ToolExecutionFailedError>()(
   "ToolExecutionFailedError",
-  { message: Schema.String },
+  { guidance: Schema.String, message: Schema.String },
 ) {}
 
 const TOOL_FAILURE_MESSAGE =
@@ -14,7 +14,12 @@ export const withSafeToolFailure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
     Effect.catchAll((error) =>
       Effect.logError("Agent tool failed", { cause: error }).pipe(
-        Effect.zipRight(new ToolExecutionFailedError({ message: TOOL_FAILURE_MESSAGE })),
+        Effect.zipRight(
+          new ToolExecutionFailedError({
+            guidance: TOOL_FAILURE_MESSAGE,
+            message: TOOL_FAILURE_MESSAGE,
+          }),
+        ),
       ),
     ),
   );

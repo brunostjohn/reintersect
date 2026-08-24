@@ -42,7 +42,15 @@ const circles = [
   { id: "ccirclecirclecircle01", name: "General", description: null, emoji: "🌀", slug: "general" },
 ];
 
-const buildRegistration = (listCircles = () => Effect.succeed(circles)) => {
+interface BuildRegistrationOptions {
+  listCircles?: () => Effect.Effect<typeof circles, never>;
+  prisma?: PrismaService;
+}
+
+const buildRegistration = ({
+  listCircles = () => Effect.succeed(circles),
+  prisma: prismaService,
+}: BuildRegistrationOptions = {}) => {
   const registered: RegisteredTool[] = [];
   const posthog = new PostHogMCP("phc_test", {
     disabled: true,
@@ -75,9 +83,10 @@ const buildRegistration = (listCircles = () => Effect.succeed(circles)) => {
         Effect.sync(() => posthog.captureMissingCapability(data)),
     }),
   );
-  const prisma = Layer.succeed(PrismaService, {
-    team: { findMany: listCircles },
-  } as unknown as PrismaService);
+  const prisma = Layer.succeed(
+    PrismaService,
+    prismaService ?? ({ team: { findMany: listCircles } } as unknown as PrismaService),
+  );
   const workspace = Layer.succeed(McpWorkspace, {
     resolve: () => Effect.succeedNone,
     set: () => Effect.die("unused"),
@@ -240,9 +249,9 @@ describe("McpToolRegistration", () => {
 
   it.scoped("reports handler defects as failed tool calls", () =>
     Effect.gen(function* () {
-      const { registered, posthog, layer } = buildRegistration(() =>
-        Effect.die(new Error("the database exploded")),
-      );
+      const { registered, posthog, layer } = buildRegistration({
+        listCircles: () => Effect.die(new Error("the database exploded")),
+      });
       const captureToolCall = vi.spyOn(posthog, "captureToolCall");
 
       yield* Layer.build(layer);
@@ -257,6 +266,60 @@ describe("McpToolRegistration", () => {
       expect(captureToolCall).toHaveBeenCalledWith(
         expect.objectContaining({ isError: true, errorType: "defect" }),
       );
+    }),
+  );
+
+  it.scoped("returns encoded GetConversation failures to MCP clients", () =>
+    Effect.gen(function* () {
+      const { registered, layer } = buildRegistration({
+        prisma: {
+          teamMessageBoardPost: { findUnique: () => Effect.succeed(null) },
+        } as unknown as PrismaService,
+      });
+
+      yield* Layer.build(layer);
+
+      const result = yield* mustFind(registered, "GetConversation")
+        .handle({ context: "open the conversation", conversationId: "conversation-missing" })
+        .pipe(withPrincipal(principal));
+
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toEqual({
+        _tag: "ConversationNotFoundError",
+        conversationId: "conversation-missing",
+        guidance:
+          "Conversation conversation-missing was not found or is not accessible. Use an id returned by SearchReintersect or GetConversations.",
+      });
+    }),
+  );
+
+  it.scoped("redacts internal GetConversation failures for MCP clients", () =>
+    Effect.gen(function* () {
+      const { registered, layer } = buildRegistration({
+        prisma: {
+          teamMessageBoardPost: {
+            findUnique: () =>
+              Effect.fail({
+                _tag: "DatabaseFailure",
+                detail: "database credentials leaked",
+              } as const),
+          },
+        } as unknown as PrismaService,
+      });
+
+      yield* Layer.build(layer);
+
+      const result = yield* mustFind(registered, "GetConversation")
+        .handle({ context: "open the conversation", conversationId: "conversation-1" })
+        .pipe(withPrincipal(principal));
+
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toEqual({
+        _tag: "ToolExecutionFailedError",
+        guidance:
+          "This tool hit an internal Reintersect error and could not complete. This is not the user's fault; you may retry once or continue without the tool.",
+      });
+      expect(JSON.stringify(result.structuredContent)).not.toContain("database credentials leaked");
     }),
   );
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
-  import { isAllowedAgentHref } from "@reintersect/background-jobs/ai/markdown";
   import { Button } from "@reintersect/ui";
+  import { isAllowedAgentLink } from "$lib/components/agents/mdx/agentHrefPolicy";
   import { enumAttr, stringAttr } from "$lib/components/agents/mdx/attrs";
 
   interface Props {
@@ -15,7 +15,7 @@
   const href = $derived(stringAttr(attributes.href));
   const label = $derived(stringAttr(attributes.label) ?? href ?? "");
   const variant = $derived(enumAttr(BUTTON_VARIANTS, attributes.variant, "default"));
-  const allowed = $derived(href !== undefined && isAllowedAgentHref(href));
+  const allowed = $derived(href !== undefined && isAllowedAgentLink(href));
 </script>
 
 {#if allowed && href !== undefined}

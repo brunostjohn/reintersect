@@ -212,6 +212,121 @@ describe("GetConversation", () => {
     );
   });
 
+  it.effect("continues from the first unseen reply without gaps or duplicates", () => {
+    const rows = [
+      {
+        id: "reply-1",
+        repliesToId: null,
+        content: textDocument("First reply"),
+        createdAt: new Date("2026-08-20T10:00:00.000Z"),
+        author: author("Ada", "Lovelace"),
+      },
+      {
+        id: "reply-2",
+        repliesToId: null,
+        content: textDocument("Second reply"),
+        createdAt: new Date("2026-08-20T10:01:00.000Z"),
+        author: author("Grace", "Hopper"),
+      },
+      {
+        id: "reply-3",
+        repliesToId: null,
+        content: textDocument("Third reply"),
+        createdAt: new Date("2026-08-20T10:02:00.000Z"),
+        author: author("Katherine", "Johnson"),
+      },
+      {
+        id: "reply-4",
+        repliesToId: null,
+        content: textDocument("Fourth reply"),
+        createdAt: new Date("2026-08-20T10:03:00.000Z"),
+        author: author("Dorothy", "Vaughan"),
+      },
+    ];
+    const findReplies = vi.fn(({ cursor }: { cursor?: { id: string } }) =>
+      Effect.succeed(cursor ? rows.slice(2) : rows.slice(0, 3)),
+    );
+    const layer = Layer.mergeAll(
+      Layer.succeed(CurrentUser, SUBJECT),
+      Layer.succeed(PrismaService, {
+        teamMessageBoardPost: {
+          findUnique: () =>
+            Effect.succeed({
+              id: "conversation-1",
+              title: textDocument("Launch plan"),
+              content: textDocument("Conversation body"),
+              createdAt: new Date("2026-08-20T09:00:00.000Z"),
+              commentCount: 4,
+              author: author("Ada", "Lovelace"),
+              team: {
+                emoji: "🚀",
+                id: "circle-1",
+                name: "Launch",
+                slug: "launch",
+              },
+              currentDecision: null,
+            }),
+        },
+        teamMessageBoardPostComment: {
+          findFirst: () => Effect.succeed({ id: "reply-3" }),
+          findMany: findReplies,
+        },
+      } as never),
+    );
+
+    return Effect.gen(function* () {
+      const firstPage = yield* GetConversationLive({
+        conversationId: "conversation-1",
+        replyLimit: 2,
+      });
+      const secondPage = yield* GetConversationLive({
+        conversationId: "conversation-1",
+        replyCursor: firstPage.nextReplyCursor,
+        replyLimit: 2,
+      });
+      const firstIds = firstPage.replies?.map(({ id }) => id) ?? [];
+      const secondIds = secondPage.replies?.map(({ id }) => id) ?? [];
+
+      expect(firstPage.nextReplyCursor).toBe("reply-3");
+      expect(firstIds).toEqual(["reply-1", "reply-2"]);
+      expect(secondIds).toEqual(["reply-3", "reply-4"]);
+      expect([...firstIds, ...secondIds]).toEqual(rows.map(({ id }) => id));
+      expect(secondPage).toMatchObject({ hasMoreReplies: false });
+      expect(secondPage).not.toHaveProperty("nextReplyCursor");
+      expect(findReplies).toHaveBeenLastCalledWith(
+        expect.objectContaining({ cursor: { id: "reply-3" }, take: 3 }),
+      );
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("returns a safe typed error when the conversation lookup fails", () => {
+    const layer = Layer.mergeAll(
+      Layer.succeed(CurrentUser, SUBJECT),
+      Layer.succeed(PrismaService, {
+        teamMessageBoardPost: {
+          findUnique: () =>
+            Effect.fail({
+              _tag: "DatabaseFailure",
+              detail: "database credentials leaked",
+            } as const),
+        },
+      } as never),
+    );
+
+    return Effect.gen(function* () {
+      const error = yield* GetConversationLive({
+        conversationId: "conversation-1",
+      }).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "ToolExecutionFailedError",
+        guidance:
+          "This tool hit an internal Reintersect error and could not complete. This is not the user's fault; you may retry once or continue without the tool.",
+      });
+      expect(JSON.stringify(error)).not.toContain("database credentials leaked");
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("rejects a reply cursor outside the authorized conversation", () => {
     const findReplies = vi.fn(() => Effect.succeed([]));
     const findReplyCursor = vi.fn(() => Effect.succeed(null));
