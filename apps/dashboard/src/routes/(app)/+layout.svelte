@@ -32,6 +32,7 @@
   import { setRealtimeActivityContext } from "$lib/realtimeActivity";
   import { setActiveCircleContext } from "$lib/stores/activeCircle.svelte";
   import { setAppShellContext } from "$lib/stores/appShell.svelte";
+  import { provideCircleActivityVisit } from "$lib/stores/circleActivityVisit.svelte";
   import { setIdleContext } from "$lib/stores/idle.svelte";
   import ErrorBoundary from "./ErrorBoundary.svelte";
 
@@ -62,6 +63,7 @@
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
 
   const appShell = setAppShellContext();
+  const circleActivityVisit = provideCircleActivityVisit();
   setNotificationReadContext();
   setRealtimeActivityContext();
   setIdleContext();
@@ -81,6 +83,15 @@
   createAIContext();
 
   afterNavigate((navigation) => {
+    const routeId = navigation.to?.route.id;
+    const circleSlug = navigation.to?.params?.slug;
+
+    if (!routeId?.startsWith("/(app)/circles/[slug]") || circleSlug === undefined) {
+      circleActivityVisit.leaveCircleArea();
+    } else {
+      circleActivityVisit.enterCircle(circleSlug);
+    }
+
     if (navigation.type !== "popstate" && !navigation.to?.url.hash) {
       appShell.mainContent?.scrollTo(0, 0);
     }

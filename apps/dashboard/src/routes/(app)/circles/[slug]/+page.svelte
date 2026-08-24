@@ -23,7 +23,12 @@
     ZeroVirtualList,
     type ZeroVirtualListController,
   } from "$lib/components/zero";
-  import { useNotificationRead, usePermalinkHash, useTitle } from "$lib/hooks";
+  import {
+    useCircleActivityVisit,
+    useNotificationRead,
+    usePermalinkHash,
+    useTitle,
+  } from "$lib/hooks";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
 
   type FeedEvent = NonNullable<QueryResultType<typeof queries.events.circleFeed>>[number];
@@ -42,17 +47,12 @@
   let feedController = $state.raw<ZeroVirtualListController<FeedEvent>>();
 
   const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
+  const circle = $derived(
+    circleQuery.current?.slug === data.slug ? circleQuery.current : undefined,
+  );
+  const teamId = $derived(circle?.id ?? null);
+  const visit = useCircleActivityVisit(() => circle);
 
-  const heldCircle = { slug: "", teamId: null as string | null };
-  const teamId = $derived.by(() => {
-    if (heldCircle.slug !== data.slug) {
-      heldCircle.slug = data.slug;
-      heldCircle.teamId = null;
-    }
-    const circle = circleQuery.current;
-    if (circle?.slug === data.slug) heldCircle.teamId = circle.id;
-    return heldCircle.teamId;
-  });
   const toStartRow = (event: FeedEvent): FeedStartRow => ({
     activitySortPath: event.activitySortPath ?? event.sortPath,
     id: event.id,
@@ -72,19 +72,21 @@
     query: getCircleFeedPageQuery({
       teamId: teamId ?? "",
       sort,
+      afterActivityId: visit.afterActivityId,
       limit,
       start,
       dir,
     }) as unknown as GetQueryReturnType<FeedEvent>,
-    options: { enabled: teamId !== null, ttl: "1m" },
+    options: { enabled: teamId !== null && visit.ready, ttl: "1m" },
   });
 
   const getSingleQuery: GetSingleQuery<FeedEvent> = ({ id }) => ({
     query: queries.events.circleEventByPostId({
       teamId: teamId ?? "",
       postId: id,
+      afterActivityId: visit.afterActivityId,
     }) as unknown as GetQueryReturnType<FeedEvent | undefined>,
-    options: { enabled: teamId !== null, ttl: "1m" },
+    options: { enabled: teamId !== null && visit.ready, ttl: "1m" },
   });
 
   const showNewActivity = () => {
@@ -100,18 +102,16 @@
     });
   };
 
-  useNotificationRead(() =>
-    circleQuery.current?.id ? NotificationKeys.team(circleQuery.current.id) : undefined,
-  );
+  useNotificationRead(() => (circle?.id ? NotificationKeys.team(circle.id) : undefined));
 
   useTitle((titleStore) => {
-    if (circleQuery.current?.emoji && circleQuery.current?.name) {
-      titleStore.title = `${circleQuery.current?.emoji}${circleQuery.current?.name} | Reintersect`;
+    if (circle?.emoji && circle.name) {
+      titleStore.title = `${circle.emoji}${circle.name} | Reintersect`;
     }
   });
 </script>
 
-<NewPost circleName={circleQuery.current?.name} circleId={circleQuery.current?.id} />
+<NewPost circleName={circle?.name} circleId={circle?.id} />
 
 <div class="flex flex-col md:mt-6">
   {#if feedController?.hasPendingStructuralChanges}
@@ -139,7 +139,7 @@
     getScrollElement={() => appShell.mainContent}
     historyKey={`circle-${data.slug}`}
     permalinkID={permalink.id}
-    listContextParams={{ teamId, sort }}
+    listContextParams={{ teamId, sort, afterActivityId: visit.afterActivityId }}
     {getSingleQuery}
     {toStartRow}
     {getPageQuery}
@@ -152,7 +152,7 @@
   >
     {#snippet children(item)}
       {#if item.post}
-        <MessageBoardPostPreview post={item.post} teamSlug={data.slug} />
+        <MessageBoardPostPreview feedEventId={item.id} post={item.post} teamSlug={data.slug} />
       {:else}
         <PostPreviewSkeleton />
       {/if}

@@ -1,27 +1,35 @@
 <script lang="ts">
-  import type { TeamVisibility } from "@reintersect/database/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Lock from "@lucide/svelte/icons/lock";
+  import { circlePath } from "@reintersect/effect/schema";
   import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
-  import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
   import { testIdProps } from "$lib/utils";
 
+  type SidebarCircle = NonNullable<
+    NonNullable<QueryResultType<typeof queries.circles.myCircles>>[number]["team"]
+  >;
+
   interface Props {
-    name: string;
-    emoji: string;
-    slug: string;
-    teamId: string;
-    visibility: TeamVisibility;
+    team: SidebarCircle;
     notificationCount: number;
+    lastSeenActivityId: string | null;
   }
 
-  const { name, emoji, slug, teamId, notificationCount, visibility }: Props = $props();
+  const { team, notificationCount, lastSeenActivityId }: Props = $props();
 
   const isNotify = $derived(notificationCount > 0);
+  const href = $derived(circlePath({ teamSlug: team.slug }));
+  const isActive = $derived(page.url.pathname === href || page.url.pathname.startsWith(`${href}/`));
+  const hasAmbientActivity = $derived(
+    team.messageBoardActivity !== undefined &&
+      (lastSeenActivityId === null || team.messageBoardActivity.id > lastSeenActivityId),
+  );
 
   // const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);
   // const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
@@ -39,10 +47,10 @@
   };
 </script>
 
-<LeaveCircleDialog {slug} bind:open={leaveDialogOpen} />
+<LeaveCircleDialog slug={team.slug} bind:open={leaveDialogOpen} />
 
 {#if prefetchIntent}
-  <CirclePrefetches {slug} {teamId} />
+  <CirclePrefetches slug={team.slug} teamId={team.id} />
 {/if}
 
 <DropdownContextMenu.Root>
@@ -50,27 +58,29 @@
     <Sidebar.MenuItem onpointerenter={latchPrefetch} onfocusin={latchPrefetch}>
       <Sidebar.MenuButton
         class="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
-        isActive={page.url.pathname.startsWith(`/circles/${slug}`)}
+        {isActive}
         {...testIdProps("circleButton")}
       >
         {#snippet child({ props })}
-          <a
-            href={resolve(`/circles/${slug}`)}
-            {...props}
-            data-sveltekit-preload-code="viewport"
-            onclick={closeMobileSidebar}
-          >
-            <p>{emoji}</p>
-            <span class:font-medium={isNotify}>{name}</span>
-            {#if visibility === "private"}
+          <a {href} {...props} data-sveltekit-preload-code="viewport" onclick={closeMobileSidebar}>
+            <p>{team.emoji}</p>
+            <span class:font-medium={isNotify}>{team.name}</span>
+            {#if team.visibility === "private"}
               <Lock class="!size-3 text-muted-foreground" />
             {/if}
           </a>
         {/snippet}
       </Sidebar.MenuButton>
       {#if isNotify}
-        <Sidebar.MenuBadge class="transition-opacity group-hover/menu-item:md:opacity-0">
+        <Sidebar.MenuBadge class="transition-opacity group-hover/menu-item:lg:opacity-0">
           {notificationCount}
+        </Sidebar.MenuBadge>
+      {:else if hasAmbientActivity}
+        <Sidebar.MenuBadge
+          class="transition-opacity group-hover/menu-item:lg:opacity-0"
+          aria-label="New circle activity"
+        >
+          <span class="size-2 rounded-full bg-brand-500"></span>
         </Sidebar.MenuBadge>
       {/if}
       <div class="max-lg:hidden">
@@ -83,6 +93,6 @@
     </Sidebar.MenuItem>
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
-    <CircleActions {slug} onLeaveRequest={() => (leaveDialogOpen = true)} />
+    <CircleActions slug={team.slug} onLeaveRequest={() => (leaveDialogOpen = true)} />
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

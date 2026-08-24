@@ -1,12 +1,17 @@
 import { formatMessagePermalinkHash, formatReplyPermalinkHash } from "./replyPermalink";
 
-export interface ConversationPathOptions {
-  postId: string;
+export interface CirclePathOptions {
   teamSlug: string;
 }
 
+export const circlePath = ({ teamSlug }: CirclePathOptions) => `/circles/${teamSlug}`;
+
+export interface ConversationPathOptions extends CirclePathOptions {
+  postId: string;
+}
+
 export const conversationPath = ({ postId, teamSlug }: ConversationPathOptions) =>
-  `/circles/${teamSlug}/conversation/${postId}`;
+  `${circlePath({ teamSlug })}/conversation/${postId}`;
 
 export interface ReplyPathOptions extends ConversationPathOptions {
   parentReplyId?: string | null;

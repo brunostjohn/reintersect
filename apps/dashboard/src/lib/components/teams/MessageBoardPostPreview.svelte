@@ -6,6 +6,7 @@
   import type { JSONContent } from "@tiptap/core";
   import type { CirclePost } from "$lib/components/teams/types";
   import Gavel from "@lucide/svelte/icons/gavel";
+  import { conversationPath } from "@reintersect/effect/schema";
   import {
     DESKTOP_REGIME,
     MaybeStaticContent,
@@ -24,7 +25,6 @@
     useIsPhone,
   } from "@reintersect/ui";
   import { useResizeObserver } from "runed";
-  import { resolve } from "$app/paths";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
   import DecideAgainDialog from "$lib/components/teams/DecideAgainDialog.svelte";
@@ -38,17 +38,45 @@
   import { usePostPresence, useRowInteractive, useStartPostDecision } from "$lib/hooks";
   import PostPrefetches from "$lib/prefetches/PostPrefetches.svelte";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
+  import { useCircleActivityVisitContext } from "$lib/stores/circleActivityVisit.svelte";
 
   interface Props {
+    feedEventId: string;
     post: CirclePost;
     teamSlug: string;
     fetchNextPage?: () => void;
     expandComments?: boolean;
   }
 
-  const { post, teamSlug, fetchNextPage = () => {}, expandComments = false }: Props = $props();
+  const {
+    feedEventId,
+    post,
+    teamSlug,
+    fetchNextPage = () => {},
+    expandComments = false,
+  }: Props = $props();
 
+  const activityVisit = useCircleActivityVisitContext();
   const decision = $derived(post.currentDecision);
+  const latestAmbientActivityId = $derived(post.activity?.[0]?.id);
+  const ambientActivityLabel = $derived.by(() => {
+    if (
+      latestAmbientActivityId === undefined ||
+      activityVisit.hasOpenedActivity(post.id, latestAmbientActivityId)
+    ) {
+      return null;
+    }
+
+    return latestAmbientActivityId === feedEventId ? "New post" : "New activity";
+  });
+
+  const openPost = () => {
+    activityVisit.openPost({
+      circleSlug: teamSlug,
+      postId: post.id,
+      throughActivityId: latestAmbientActivityId ?? null,
+    });
+  };
 
   let contentContainer = $state<HTMLDivElement | null>(null);
   const interactive = useRowInteractive(() => contentContainer);
@@ -113,7 +141,7 @@
   <PostPrefetches postId={post.id} teamId={post.teamId} />
 {/if}
 
-<a href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)} class="contents">
+<a href={conversationPath({ postId: post.id, teamSlug })} class="contents" onclick={openPost}>
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
     <DropdownContextMenu.Area shouldOpen={shouldOpenRichContentContextMenu} class="py-2">
       <div
@@ -142,6 +170,11 @@
             {/if}
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+            {#if ambientActivityLabel}
+              <Badge variant="secondary" class="rounded-full font-medium">
+                {ambientActivityLabel}
+              </Badge>
+            {/if}
             {#if decision}
               <Badge variant="secondary" class="select-none gap-1.5 rounded-full font-medium">
                 <Gavel class="size-3 text-muted-foreground" />

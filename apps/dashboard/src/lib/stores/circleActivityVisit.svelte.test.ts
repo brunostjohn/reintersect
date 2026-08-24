@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { createCircleActivityVisit } from "./circleActivityVisit.svelte";
+
+describe("CircleActivityVisit", () => {
+  it("keeps the entry baseline while revisiting the same circle", () => {
+    const visit = createCircleActivityVisit();
+
+    expect(
+      visit.baseline({
+        circleSlug: "friends",
+        persistedActivityId: "activity-1",
+        teamId: "team-1",
+      }),
+    ).toBe("activity-1");
+    expect(
+      visit.baseline({
+        circleSlug: "friends",
+        persistedActivityId: "activity-2",
+        teamId: "team-1",
+      }),
+    ).toBe("activity-1");
+  });
+
+  it("starts a new visit when switching circles", () => {
+    const visit = createCircleActivityVisit();
+
+    visit.baseline({
+      circleSlug: "friends",
+      persistedActivityId: "activity-1",
+      teamId: "team-1",
+    });
+
+    expect(
+      visit.baseline({
+        circleSlug: "all-hands",
+        persistedActivityId: "activity-2",
+        teamId: "team-2",
+      }),
+    ).toBe("activity-2");
+    expect(
+      visit.baseline({
+        circleSlug: "friends",
+        persistedActivityId: "activity-3",
+        teamId: "team-1",
+      }),
+    ).toBe("activity-3");
+  });
+
+  it("starts a new visit after leaving the circle area", () => {
+    const visit = createCircleActivityVisit();
+
+    visit.baseline({
+      circleSlug: "friends",
+      persistedActivityId: "activity-1",
+      teamId: "team-1",
+    });
+    visit.leaveCircleArea();
+
+    expect(
+      visit.baseline({
+        circleSlug: "friends",
+        persistedActivityId: "activity-2",
+        teamId: "team-1",
+      }),
+    ).toBe("activity-2");
+  });
+
+  it("remembers opened activity only for the current circle visit", () => {
+    const visit = createCircleActivityVisit();
+
+    visit.openPost({
+      circleSlug: "friends",
+      postId: "post-1",
+      throughActivityId: "activity-1",
+    });
+
+    expect(visit.hasOpenedActivity("post-1", "activity-1")).toBe(true);
+    expect(visit.hasOpenedActivity("post-1", "activity-2")).toBe(false);
+    expect(visit.hasOpenedActivity("post-2", "activity-1")).toBe(false);
+
+    visit.enterCircle("friends");
+    expect(visit.hasOpenedActivity("post-1", "activity-1")).toBe(true);
+
+    visit.enterCircle("all-hands");
+    expect(visit.hasOpenedActivity("post-1", "activity-1")).toBe(false);
+
+    visit.openPost({
+      circleSlug: "all-hands",
+      postId: "post-2",
+      throughActivityId: "activity-2",
+    });
+    visit.leaveCircleArea();
+    expect(visit.hasOpenedActivity("post-2", "activity-2")).toBe(false);
+  });
+});

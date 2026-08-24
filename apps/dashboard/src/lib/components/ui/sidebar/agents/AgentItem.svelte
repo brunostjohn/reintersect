@@ -148,10 +148,10 @@
           {/snippet}
         </Sidebar.MenuButton>
         {#if readState.hasUnread || isGenerating || agent.hasError}
-          <Sidebar.MenuBadge class="gap-1 transition-opacity group-hover/menu-item:md:opacity-0">
+          <Sidebar.MenuBadge class="gap-1 transition-opacity group-hover/menu-item:lg:opacity-0">
             <ConversationStatusIcon {isGenerating} hasError={agent.hasError} class="size-3.5" />
             {#if readState.hasUnread}
-              <span class="bg-primary size-2 rounded-full">
+              <span class="size-2 rounded-full bg-brand-500">
                 <span class="sr-only">Unread response</span>
               </span>
             {/if}

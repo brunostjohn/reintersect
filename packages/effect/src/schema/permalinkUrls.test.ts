@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  circlePath,
   conversationPath,
   getConversationPermalink,
   getMessagePermalink,
@@ -8,6 +9,12 @@ import {
 } from "./permalinkUrls";
 
 const origin = "https://app.reintersect.com";
+
+describe("circle paths", () => {
+  it("builds the in-app circle path", () => {
+    expect(circlePath({ teamSlug: "product" })).toBe("/circles/product");
+  });
+});
 
 describe("conversation permalinks", () => {
   it("builds the in-app path and the absolute URL from the same template", () => {
