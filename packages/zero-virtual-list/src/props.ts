@@ -65,12 +65,15 @@ export interface RowRefreshOptions {
 }
 
 export interface ZeroVirtualListController<TRow> {
+  applyPendingStructuralChanges(): void;
   scrollToIndex(index: number, options?: ScrollToIndexOptions): void;
   scrollToEnd(): void;
   remove(keys: readonly RowKey[]): void;
   refresh(key: RowKey, options?: RowRefreshOptions): void;
   readonly loadedRows: readonly TRow[];
   readonly complete: boolean;
+  readonly hasPendingStructuralChanges: boolean;
+  readonly pendingStructuralKeys: readonly RowKey[];
   readonly total: number;
   readonly provenStart: boolean;
   readonly provenEnd: boolean;
@@ -88,6 +91,8 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   toStartRow: (row: TRow) => TStartRow;
   getRowKey: (row: TRow) => RowKey;
   compareRows?: (a: TRow, b: TRow) => number;
+  shouldHoldLiveRow?: (current: TRow | undefined, incoming: TRow) => boolean;
+  mergeHeldLiveRow?: (current: TRow, incoming: TRow) => TRow;
   listContextParams: unknown;
   listDir?: ListDir;
 

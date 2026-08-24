@@ -44,6 +44,8 @@
     toStartRow,
     getRowKey,
     compareRows,
+    shouldHoldLiveRow,
+    mergeHeldLiveRow,
     listContextParams,
     listDir,
     pageSize,
@@ -297,6 +299,8 @@
     targetPending: () => target.pending,
     travelDirection: () => travel.direction,
     bracketOriginKey: () => target.bracketOriginKey,
+    shouldHoldLiveRow,
+    mergeHeldLiveRow,
   });
 
   const scrollToEnd = () => {
@@ -311,6 +315,7 @@
   };
 
   controller = {
+    applyPendingStructuralChanges: () => pagers.applyPendingStructuralChanges(),
     scrollToIndex: (index: number, options?: ScrollToIndexOptions) =>
       virtualizer.scrollToIndex(
         index,
@@ -324,6 +329,12 @@
     },
     get complete() {
       return pagers.complete;
+    },
+    get hasPendingStructuralChanges() {
+      return pagers.hasPendingStructuralChanges;
+    },
+    get pendingStructuralKeys() {
+      return pagers.pendingStructuralKeys;
     },
     get total() {
       return composite.length;
@@ -354,7 +365,7 @@
     entryEdge: pagers.entryEdge,
     pageSize: () => pageSize ?? DEFAULT_PAGE_SIZE,
     calm: () => scrollCalm.calm,
-    targetPending: () => target.pending,
+    targetPending: () => target.pending || pagers.hasPendingStructuralChanges,
     visibleRange: () => virtualizer.range,
     getScrollElement,
     parkMutate: clampedMutate,

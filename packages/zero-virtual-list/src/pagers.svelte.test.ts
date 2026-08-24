@@ -70,7 +70,11 @@ const liveKey = () => pageKey("page", { dir: "backward", limit: PAGE_SIZE, start
 
 const forwardLiveKey = () => pageKey("page", { dir: "forward", limit: PAGE_SIZE, start: null });
 
-const mountPagers = (listDir: ListDir = "backward", initialAnchor?: "start" | "end") => {
+const mountPagers = (
+  listDir: ListDir = "backward",
+  initialAnchor?: "start" | "end",
+  holdLiveRows = false,
+) => {
   const scroller = createScroller();
   const state = $state({
     distanceToStart: null as number | null,
@@ -131,6 +135,7 @@ const mountPagers = (listDir: ListDir = "backward", initialAnchor?: "start" | "e
       targetPending: () => state.targetPending,
       travelDirection: () => state.travelDirection,
       bracketOriginKey: () => state.bracketKey,
+      shouldHoldLiveRow: holdLiveRows ? (current) => current === undefined : undefined,
     });
   });
   flushSync();
@@ -393,6 +398,64 @@ describe("live pager", () => {
     expect(ids(mounted.run.rows)[0]).toBe("r74");
     expect(mounted.run.length).toBe(PAGE_SIZE);
     expect(mounted.run.provenStart).toBe(true);
+    mounted.dispose();
+  });
+
+  test("holds structural live changes away from the head until they are applied", async () => {
+    const source = sourceOf(50);
+    serveFrom(source);
+    const mounted = mountPagers("backward", undefined, true);
+    await settle();
+
+    mounted.state.distanceToStart = FAR_FROM_EDGE;
+    const moved = source.rows.shift() as Row;
+    source.rows.push(moved);
+    zeroQueryMock.complete(
+      liveKey(),
+      source.page({ dir: "backward", limit: PAGE_SIZE, start: null }),
+    );
+    await settle();
+
+    expect(mounted.pagers.hasPendingStructuralChanges).toBe(true);
+    expect(mounted.pagers.pendingStructuralKeys).toEqual(["r0"]);
+    expect(ids(mounted.run.rows)[0]).toBe("r49");
+
+    mounted.state.distanceToEnd = NEAR_EDGE;
+    await settle();
+
+    expect(mounted.run.hasKey("r29")).toBe(true);
+    expect(mounted.pagers.hasPendingStructuralChanges).toBe(true);
+
+    mounted.pagers.applyPendingStructuralChanges();
+
+    expect(mounted.pagers.hasPendingStructuralChanges).toBe(false);
+    expect(mounted.pagers.pendingStructuralKeys).toEqual([]);
+    expect(ids(mounted.run.rows)[0]).toBe("r0");
+    mounted.dispose();
+  });
+
+  test("applies held head arrivals automatically when the reader reaches the head", async () => {
+    const source = sourceOf(50);
+    serveFrom(source);
+    const mounted = mountPagers("backward", undefined, true);
+    await settle();
+
+    mounted.state.distanceToStart = FAR_FROM_EDGE;
+    source.rows.push(rowAt(50), rowAt(51));
+    zeroQueryMock.complete(
+      liveKey(),
+      source.page({ dir: "backward", limit: PAGE_SIZE, start: null }),
+    );
+    await settle();
+
+    expect(mounted.pagers.pendingStructuralKeys).toEqual(["r51", "r50"]);
+    expect(ids(mounted.run.rows)[0]).toBe("r49");
+
+    mounted.state.distanceToStart = 0;
+    await settle();
+
+    expect(mounted.pagers.hasPendingStructuralChanges).toBe(false);
+    expect(ids(mounted.run.rows)[0]).toBe("r51");
     mounted.dispose();
   });
 });

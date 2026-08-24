@@ -65,6 +65,8 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `toStartRow(row)` | yes | The cursor shape the page query accepts. |
 | `getRowKey(row)` | yes | Stable unique key. |
 | `compareRows(a, b)` | no | Collection sort order. Required only for `refresh(key, { allowInsert: true })` to place a missing row. |
+| `shouldHoldLiveRow(current, incoming)` | no | Opts matching entry-edge arrivals and loaded-row updates into pending live changes while the reader is away from the head. Deletions and non-matching changes still apply immediately. |
+| `mergeHeldLiveRow(current, incoming)` | no | Merges visible fields while a matching live change is pending. Preserve every field used by `toStartRow` so the loaded row keeps its current position until pending changes are applied. |
 | `listContextParams` | yes | Identity-compared. Must change whenever the query closure's captured arguments do, or the list will not reset on a filter change. |
 | `itemSize` | yes | Estimated row pitch. Load-bearing — see the chain cap below. |
 | `pageSize` | no | Defaults to `DEFAULT_PAGE_SIZE` (50). Use the surface's `*_PAGE_SIZE` constant from `@reintersect/zero`. |
@@ -74,7 +76,7 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `permalinkID` | no | Must equal a **row key**. |
 | `historyKey` | no | Opts into Navigation-API scroll restoration; must be unique per list. |
 | `overscan` | no | Defaults to `DEFAULT_OVERSCAN` (5), **not** `@tanstack/virtual-core`'s 1. A surface only sets it to buy more prepared rows, or to trim the first paint. |
-| `class`, `controller` | no | `controller` is a `bind:` handle exposing `scrollToIndex`, `remove`, `refresh`, `loadedRows`, `complete`, `total`, `provenStart`, `provenEnd`. |
+| `class`, `controller` | no | `controller` is a `bind:` handle exposing `scrollToIndex`, `remove`, `refresh`, pending structural-change controls and keys, `loadedRows`, `complete`, `total`, `provenStart`, `provenEnd`. |
 
 Snippets: `children(item, index, previousItem, nextItem)`, `listSkeleton`, `edgeIndicator(edge)`,
 `empty`, `permalinkNotFound`, `error(error)`, `overlay(geometry)`.

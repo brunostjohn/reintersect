@@ -43,6 +43,8 @@ export interface PagersOptions<TRow, TStartRow> {
   targetPending: () => boolean;
   travelDirection: () => RunEdge | null;
   bracketOriginKey: () => RowKey | null;
+  shouldHoldLiveRow?: (current: TRow | undefined, incoming: TRow) => boolean;
+  mergeHeldLiveRow?: (current: TRow, incoming: TRow) => TRow;
 }
 
 interface PageArgs<TStartRow> {
@@ -61,6 +63,12 @@ const argsKeyOf = <TStartRow>(args: PageArgs<TStartRow> | null) =>
 
 interface HeldArm {
   armedKey: RowKey | null;
+}
+
+interface PendingStructuralWindow<TRow> {
+  changedKeys: readonly RowKey[];
+  limit: number;
+  window: readonly TRow[];
 }
 
 interface ApplyEdgeOptions<TRow, TStartRow> {
@@ -85,6 +93,7 @@ export class Pagers<TRow, TStartRow> {
   #latchedError = $state<QueryErrorDetails | undefined>(undefined);
   #liveWindowKeys: ReadonlySet<RowKey> = new Set();
   #liveSettled: () => boolean = () => false;
+  #pendingStructuralWindow = $state.raw<PendingStructuralWindow<TRow> | null>(null);
   #deferredSince: number | null = null;
   #deferHandle: ReturnType<typeof setTimeout> | null = null;
 
@@ -95,6 +104,16 @@ export class Pagers<TRow, TStartRow> {
     this.#mountLive();
     this.#mountEdge("away", this.#entryEdge === "start" ? "end" : "start");
     this.#mountEdge("toward", this.#entryEdge);
+
+    $effect(() => {
+      if (this.#pendingStructuralWindow === null || !this.#atHead()) return;
+
+      queueMicrotask(() => {
+        if (this.#pendingStructuralWindow === null || !this.#atHead()) return;
+
+        this.applyPendingStructuralChanges();
+      });
+    });
 
     $effect(() => () => {
       if (this.#deferHandle !== null) clearTimeout(this.#deferHandle);
@@ -115,6 +134,22 @@ export class Pagers<TRow, TStartRow> {
 
   get complete() {
     return this.#options.run.provenStart && this.#options.run.provenEnd;
+  }
+
+  get hasPendingStructuralChanges() {
+    return this.#pendingStructuralWindow !== null;
+  }
+
+  get pendingStructuralKeys() {
+    return this.#pendingStructuralWindow?.changedKeys ?? [];
+  }
+
+  applyPendingStructuralChanges() {
+    const pending = this.#pendingStructuralWindow;
+    if (pending === null) return;
+
+    this.#pendingStructuralWindow = null;
+    this.#seedFromWindow(pending.window, pending.limit);
   }
 
   edgeLoading(edge: RunEdge) {
@@ -167,6 +202,7 @@ export class Pagers<TRow, TStartRow> {
 
     if (run.length === 0) {
       this.#clearDeferral();
+      this.#pendingStructuralWindow = null;
       this.#seedFromWindow(window, limit);
       return;
     }
@@ -181,8 +217,20 @@ export class Pagers<TRow, TStartRow> {
       keyOf: this.#options.keyOf,
       edge: this.#entryEdge,
     });
+    const heldRows = this.#heldLiveRows(window);
+    if (heldRows.length > 0 && this.#options.bracketOriginKey() === null && this.#awayFromHead()) {
+      this.#holdStructuralChanges({
+        changedKeys: heldRows.map(this.#options.keyOf),
+        limit,
+        nextRows: diff.kind === "splice" ? diff.rows : undefined,
+        window,
+      });
+      return;
+    }
+
     if (diff.kind === "absorb") {
       this.#clearDeferral();
+      this.#pendingStructuralWindow = null;
       run.absorb(diff.updates);
       return;
     }
@@ -193,6 +241,7 @@ export class Pagers<TRow, TStartRow> {
     }
 
     this.#clearDeferral();
+    this.#pendingStructuralWindow = null;
     if (diff.kind === "disjoint") {
       this.#seedFromWindow(window, limit);
       return;
@@ -213,6 +262,69 @@ export class Pagers<TRow, TStartRow> {
       run.proveStart();
       run.proveEnd();
     }
+  }
+
+  #heldLiveRows(window: readonly TRow[]) {
+    const { run, shouldHoldLiveRow } = this.#options;
+    if (shouldHoldLiveRow === undefined) return [];
+
+    const placed = window.map((row) => {
+      const index = run.indexOfKey(this.#options.keyOf(row));
+      return { current: index === undefined ? undefined : run.rows[index], row };
+    });
+    const firstOverlap = placed.findIndex(({ current }) => current !== undefined);
+    const lastOverlap = placed.reduce(
+      (last, { current }, index) => (current === undefined ? last : index),
+      -1,
+    );
+    const pendingKeys = new Set(this.#pendingStructuralWindow?.changedKeys);
+
+    return placed.flatMap(({ current, row }, index) => {
+      const key = this.#options.keyOf(row);
+      const isEntryArrival =
+        current === undefined &&
+        (firstOverlap === -1 ||
+          (this.#entryEdge === "start" ? index < firstOverlap : index > lastOverlap));
+      const isLoadedUpdate = current !== undefined;
+      const remainsPending = pendingKeys.has(key);
+      const shouldHold =
+        remainsPending || ((isEntryArrival || isLoadedUpdate) && shouldHoldLiveRow(current, row));
+      return shouldHold ? [row] : [];
+    });
+  }
+
+  #holdStructuralChanges({
+    changedKeys,
+    limit,
+    nextRows,
+    window,
+  }: {
+    changedKeys: readonly RowKey[];
+    limit: number;
+    nextRows: readonly TRow[] | undefined;
+    window: readonly TRow[];
+  }) {
+    const { run } = this.#options;
+    const updates = new Map<RowKey, TRow>();
+    for (const row of window) {
+      const key = this.#options.keyOf(row);
+      const index = run.indexOfKey(key);
+      const current = index === undefined ? undefined : run.rows[index];
+      if (current === undefined) continue;
+
+      updates.set(key, this.#options.mergeHeldLiveRow?.(current, row) ?? current);
+    }
+
+    if (nextRows !== undefined) {
+      const nextKeys = new Set(nextRows.map(this.#options.keyOf));
+      run.removeKeys(
+        new Set(run.rows.map(this.#options.keyOf).filter((key) => !nextKeys.has(key))),
+      );
+    }
+
+    this.#clearDeferral();
+    run.absorb(updates);
+    this.#pendingStructuralWindow = { changedKeys, window, limit };
   }
 
   #mountEdge(role: Exclude<PagerRole, "live">, edge: RunEdge) {
@@ -492,6 +604,16 @@ export class Pagers<TRow, TStartRow> {
   #atEdge(edge: RunEdge) {
     const distance = this.#options.distanceToEdgePx(edge);
     return distance !== null && distance <= this.#options.viewportHeight();
+  }
+
+  #awayFromHead() {
+    const distance = this.#options.distanceToEdgePx(this.#entryEdge);
+    return distance !== null && distance > PUSH_IN_MAX_PX;
+  }
+
+  #atHead() {
+    const distance = this.#options.distanceToEdgePx(this.#entryEdge);
+    return distance !== null && distance <= PUSH_IN_MAX_PX;
   }
 
   #applyReshape(edge: RunEdge, mutate: () => void) {
