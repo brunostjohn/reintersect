@@ -1,4 +1,5 @@
 import type { Editor } from "@tiptap/core";
+import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
 import { computePosition, flip, offset, shift, type VirtualElement } from "@floating-ui/dom";
 
 /**
@@ -8,7 +9,6 @@ import { computePosition, flip, offset, shift, type VirtualElement } from "@floa
  * menu appended to document.body is unclickable when the editor lives inside a
  * modal (e.g. the Composer). Appending to the nearest dialog keeps the menu
  * interactive there, while non-modal editors keep the document.body behavior.
- * Same approach as the bubble menus in Tiptap.svelte.
  */
 export const getSuggestionAppendTarget = (editor: Editor): HTMLElement =>
   editor.view.dom.closest<HTMLElement>('[role="dialog"]') ?? document.body;
@@ -26,9 +26,19 @@ export const fallbackClientRect = (): DOMRect =>
     toJSON: () => ({}),
   }) as DOMRect;
 
+export const consumeSuggestionKeydown = ({ event }: SuggestionKeyDownProps, handled: boolean) => {
+  if (handled) event.stopPropagation();
+  return handled;
+};
+
 export const updateFloatingPosition = (reference: VirtualElement, floatingElement: HTMLElement) => {
+  const { contextElement } = reference;
+  const mainContent = contextElement?.closest('[role="dialog"]')
+    ? null
+    : contextElement?.closest("#main-content");
+  const collisionOptions = mainContent ? { boundary: mainContent, padding: 8 } : { padding: 8 };
   const _ = computePosition(reference, floatingElement, {
-    middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 })],
+    middleware: [offset(8), flip(collisionOptions), shift(collisionOptions)],
     placement: "bottom-start",
     strategy: "fixed",
   }).then(({ strategy, x, y }) => {

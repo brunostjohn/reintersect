@@ -8,6 +8,7 @@ import Fuse from "fuse.js";
 import { useSuggestionState } from "#svelte/editor/editorExtensions/suggestionState.svelte.ts";
 import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
 import {
+  consumeSuggestionKeydown,
   fallbackClientRect,
   getSuggestionAppendTarget,
   updateFloatingPosition,
@@ -20,6 +21,7 @@ export const emojiFrecency = new Frecency({
 
 export const emojiSuggestion = {
   allowSpaces: false,
+  shouldShow: ({ editor }) => editor.isFocused,
   items: ({ editor, query }) => {
     if (query.trim().length < 2) return [];
 
@@ -113,10 +115,10 @@ export const emojiSuggestion = {
             exitSuggestion(currentEditor.view);
           }
 
-          return true;
+          return consumeSuggestionKeydown(props, true);
         }
 
-        return renderer.component.onKeyDown(props);
+        return consumeSuggestionKeydown(props, renderer.component.onKeyDown(props));
       },
 
       onExit({ editor }) {

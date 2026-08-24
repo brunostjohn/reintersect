@@ -212,7 +212,7 @@ export const Mention = createNodeBase<MentionOptions>({
       // remote collaboration (Yjs) sync, so a collaborator's edit near the
       // cursor doesn't pop the menu. `isChangeOrigin` is true ONLY for remote
       // sync transactions, so it must be negated here.
-      shouldShow: ({ transaction }) => !isChangeOrigin(transaction),
+      shouldShow: ({ editor, transaction }) => editor.isFocused && !isChangeOrigin(transaction),
     });
 
     return [suggestionPlugin];

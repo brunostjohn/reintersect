@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { doubleClickFirstEditorWord, expectFloatingMenuInView } from "$e2e/fixtures";
 import { makePostThroughUI } from "$e2e/fixtures/posts";
 import {
   expect,
@@ -46,13 +47,23 @@ const mainScrollSlack = (page: Page) =>
     return main ? main.scrollHeight - main.clientHeight : 0;
   });
 
-const openComposerOn = async (page: Page, rootText: string) => {
-  const rootReply = page.getByText(rootText, { exact: true });
-  await expect(rootReply).toBeVisible({ timeout: 20_000 });
-  await rootReply.hover();
-  await page.waitForTimeout(600);
-  await rootReply.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Reply", exact: true }).click();
+const openComposerOn = async (page: Page, replyText: string) => {
+  const reply = page.getByText(replyText, { exact: true });
+  await expect(reply).toBeVisible({ timeout: 20_000 });
+  const subreplyRow = reply.locator("xpath=ancestor::*[contains(@id, '-subreply-')][1]");
+
+  if ((await subreplyRow.count()) === 0) {
+    await reply.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Reply", exact: true }).click();
+  } else {
+    await subreplyRow.hover();
+    const replyButton = subreplyRow
+      .getByRole("button")
+      .filter({ has: page.locator(".lucide-reply") })
+      .first();
+    await expect(replyButton).toBeVisible();
+    await replyButton.click();
+  }
 
   const overlay = page.getByTestId("threadComposerOverlay");
   const editor = overlay.locator(".ProseMirror[contenteditable=true]");
@@ -192,6 +203,7 @@ test.describe("thread composer overlay continuity", () => {
       await editor.pressSequentially("ping @Aus", { delay: 20 });
       const suggestionList = virtualPage.getByTestId("mention-suggestion-list");
       await expect(suggestionList).toBeVisible({ timeout: 10_000 });
+      await expectFloatingMenuInView(virtualPage.getByLabel("Mention suggestions"));
       const pinnedTop = await overlayViewportTop(virtualPage);
 
       const { overlay: posterOverlay, editor: posterEditor } = await openThreadComposer(
@@ -217,6 +229,65 @@ test.describe("thread composer overlay continuity", () => {
     } finally {
       await posterContext.close();
     }
+  });
+
+  test("the subreply formatting toolbar stays in main content without releasing its overlay", async ({
+    virtualPage,
+  }) => {
+    test.setTimeout(180_000);
+    const marker = Date.now();
+    const rootText = `overlay formatting root ${marker}`;
+    const subreplyText = `overlay formatting subreply ${marker}`;
+
+    const { postUrl } = await makePostThroughUI({
+      page: virtualPage,
+      circle: "frens",
+      postTitle: "Overlay formatting menu",
+      postContent: "Formatting menu fixture post.",
+    });
+    await sendTopLevelReply(virtualPage, rootText);
+
+    await virtualPage.goto(postUrl, { waitUntil: "load" });
+    await settleSurface(virtualPage, 1);
+
+    const { editor: firstEditor, overlay: firstOverlay } = await openThreadComposer(
+      virtualPage,
+      rootText,
+    );
+    await firstEditor.pressSequentially(subreplyText, { delay: 5 });
+    await firstOverlay.getByTestId("sendReplyButton").click();
+    await expect(virtualPage.getByText(subreplyText, { exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+
+    const { editor } = await openComposerOn(virtualPage, subreplyText);
+    await editor.pressSequentially("format this reply", { delay: 5 });
+    const pinnedTop = await overlayViewportTop(virtualPage);
+    await doubleClickFirstEditorWord(editor);
+
+    const toolbar = virtualPage.getByRole("toolbar", { name: "Text formatting" });
+    await expectFloatingMenuInView(toolbar);
+    expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+
+    await virtualPage.keyboard.press("Tab");
+    await expect(toolbar.getByRole("button", { name: "Text style" })).toBeFocused();
+    expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+
+    await virtualPage.keyboard.press("Escape");
+    await expect(toolbar).not.toBeVisible();
+    await expect(editor).toBeFocused();
+    await expect(virtualPage.getByTestId("threadComposerOverlay")).toBeVisible();
+    expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+
+    await doubleClickFirstEditorWord(editor);
+    await expectFloatingMenuInView(toolbar);
+    await toolbar.getByRole("button", { name: "Bold" }).click();
+    await expect(editor).toBeFocused();
+    await expect(virtualPage.getByTestId("threadComposerOverlay")).toBeVisible();
+    expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+
+    await virtualPage.getByTestId("postTitle").click();
+    await expect(toolbar).not.toBeVisible();
   });
 
   test("sending your own reply keeps the composer pinned in place", async ({ virtualPage }) => {

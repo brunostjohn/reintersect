@@ -5,6 +5,7 @@ import { Mention as MentionBase } from "@reintersect/tiptap/isomorphic";
 import { createSvelteNode } from "#lib/svelte/index.ts";
 import { SvelteRenderer } from "#lib/svelte/svelteRenderer.svelte.ts";
 import {
+  consumeSuggestionKeydown,
   fallbackClientRect,
   getSuggestionAppendTarget,
   updateFloatingPosition,
@@ -84,10 +85,13 @@ export const Mention = createSvelteNode(MentionBase)({
               element = null;
               component = null;
 
-              return true;
+              return consumeSuggestionKeydown(props, true);
             }
 
-            return component?.component.onKeyDown?.(props) ?? false;
+            return consumeSuggestionKeydown(
+              props,
+              component?.component.onKeyDown?.(props) ?? false,
+            );
           },
           onExit: () => {
             component?.destroy();

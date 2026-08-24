@@ -9,10 +9,10 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { createUlid } from "@reintersect/database/ulid";
+import { buildSortPath, createUlid } from "@reintersect/database/ulid";
 import { RedisClientService } from "@reintersect/effect/services";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
-import { Cause, Duration, Effect, Layer, ManagedRuntime, Option, Schedule } from "effect";
+import { Cause, Clock, Duration, Effect, Layer, ManagedRuntime, Option, Schedule } from "effect";
 import { shortId } from "$e2e/fixtures/shortId";
 import { loginAs } from "$e2e/fixtures/users";
 
@@ -451,6 +451,111 @@ export const createPost = async ({
       },
       title,
       url: `/circles/${circle.slug}/conversation/${post.id}`,
+    };
+  }).pipe(TestRuntime.runPromise);
+
+interface CreateCommentThreadOptions {
+  authorMemberId: string;
+  post: Pick<TestPost, "id">;
+  rootContent?: string;
+  subreplyContent?: string;
+}
+
+export const createCommentThread = async ({
+  authorMemberId,
+  post,
+  rootContent = `E2E comment ${shortId()}`,
+  subreplyContent = `E2E thread reply ${shortId()}`,
+}: CreateCommentThreadOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const postRow = yield* db.teamMessageBoardPost
+      .findUnique({ where: { id: post.id }, select: { teamId: true } })
+      .pipe(Effect.andThen(Option.fromNullable));
+    const teamMember = yield* db.teamMember
+      .findFirst({ where: { memberId: authorMemberId, teamId: postRow.teamId } })
+      .pipe(Effect.andThen(Option.fromNullable));
+    const rootCreatedAtMillis = yield* Clock.currentTimeMillis;
+    const rootId = createId();
+    const subreplyId = createId();
+    const rootCreatedAt = new Date(rootCreatedAtMillis);
+    const subreplyCreatedAt = new Date(rootCreatedAtMillis + 1);
+    const rootEventId = createUlid(rootCreatedAtMillis);
+    const subreplyEventId = createUlid(rootCreatedAtMillis + 1);
+    const rootSortPath = buildSortPath(null, rootEventId);
+
+    yield* db.$transaction(
+      Effect.gen(function* () {
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            authorId: authorMemberId,
+            content: textDocument(rootContent),
+            createdAt: rootCreatedAt,
+            id: rootId,
+            postId: post.id,
+            updatedAt: rootCreatedAt,
+          },
+        });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: rootEventId,
+            parentId: null,
+            replyId: rootId,
+            rootPostId: post.id,
+            sortPath: rootSortPath,
+          },
+        });
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            authorId: authorMemberId,
+            content: textDocument(subreplyContent),
+            createdAt: subreplyCreatedAt,
+            id: subreplyId,
+            postId: post.id,
+            repliesToId: rootId,
+            updatedAt: subreplyCreatedAt,
+          },
+        });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: subreplyEventId,
+            parentId: rootEventId,
+            replyId: subreplyId,
+            rootPostId: post.id,
+            sortPath: buildSortPath(rootSortPath, subreplyEventId),
+          },
+        });
+        yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            id: createId(),
+            lastSeenReplyId: rootId,
+            lastSeenReplyTime: rootCreatedAt,
+            postId: post.id,
+            receiveNotifications: false,
+            teamMemberId: teamMember.id,
+          },
+        });
+        yield* db.teamMessageBoardPostCommentThreadSubscriber.create({
+          data: {
+            commentId: rootId,
+            id: createId(),
+            lastSeenSubreplyId: subreplyId,
+            lastSeenSubreplyTime: subreplyCreatedAt,
+            receiveNotifications: false,
+            teamMemberId: teamMember.id,
+          },
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: post.id },
+          data: { commentCount: { increment: 2 }, eventCount: { increment: 2 } },
+        });
+      }),
+    );
+
+    return {
+      rootReply: { content: rootContent, id: rootId },
+      subreply: { content: subreplyContent, id: subreplyId },
     };
   }).pipe(TestRuntime.runPromise);
 

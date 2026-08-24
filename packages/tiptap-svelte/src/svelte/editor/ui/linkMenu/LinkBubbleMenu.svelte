@@ -1,14 +1,16 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
+  import type { BubbleMenuPluginProps } from "@tiptap/extension-bubble-menu";
   import BubbleMenuWrapper from "#svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
   import LinkPopoverBlock from "./LinkPopoverBlock.svelte";
 
   interface Props {
     editor: Editor;
-    appendTo?: HTMLElement | (() => HTMLElement);
+    appendTo?: BubbleMenuPluginProps["appendTo"];
+    options?: BubbleMenuPluginProps["options"];
   }
 
-  const { editor, appendTo }: Props = $props();
+  const { editor, appendTo, options: floatingOptions }: Props = $props();
 
   let menuRange = $state<{ from: number; to: number } | null>(null);
   let menuLinkUrl = $state("");
@@ -121,6 +123,12 @@
   };
 </script>
 
-<BubbleMenuWrapper {editor} {shouldShow} {appendTo} pluginKey="linkBubbleMenu">
+<BubbleMenuWrapper
+  {editor}
+  {shouldShow}
+  {appendTo}
+  options={floatingOptions}
+  pluginKey="linkBubbleMenu"
+>
   <LinkPopoverBlock {onClose} onClear={onUnsetLink} url={menuLinkUrl} onSave={onSetLink} />
 </BubbleMenuWrapper>

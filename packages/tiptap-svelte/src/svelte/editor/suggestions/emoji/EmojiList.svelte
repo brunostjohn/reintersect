@@ -79,6 +79,8 @@
   shouldFilter={false}
   class={cn(COMPACT_MENU_CONTENT_CLASS, "group w-56")}
   value={selectedValue}
+  role="listbox"
+  aria-label="Emoji suggestions"
 >
   <Command.List class="h-fit max-h-none max-w-96 overflow-visible">
     <Command.Empty class="p-2 text-xs text-muted-foreground">No emoji found.</Command.Empty>
@@ -88,6 +90,7 @@
         value={item.shortcodes[0]}
         class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs outline-none transition-colors aria-selected:bg-muted/50"
         onSelect={() => selectItem(item)}
+        onpointerdown={(event) => event.preventDefault()}
       >
         <span class="flex size-5 shrink-0 items-center justify-center">{item.emoji}</span>
         <p class="min-w-0 flex-1 truncate font-normal leading-5 text-primary">

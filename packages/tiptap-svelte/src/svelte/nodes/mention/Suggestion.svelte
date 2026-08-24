@@ -124,6 +124,7 @@
                 emoji: item.emoji,
                 contextLabel: item.contextLabel,
               })}
+            onpointerdown={(event) => event.preventDefault()}
             onpointermove={() => state.setActiveItem(item)}
             class="group flex min-h-12 items-center gap-2.5 rounded-lg px-2 py-2 text-primary transition-colors aria-selected:bg-muted/50"
           >

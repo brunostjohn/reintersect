@@ -6,6 +6,7 @@ import Fuse from "fuse.js";
 import { useSuggestionState } from "#svelte/editor/editorExtensions/index.ts";
 import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
 import {
+  consumeSuggestionKeydown,
   fallbackClientRect,
   getSuggestionAppendTarget,
   updateFloatingPosition,
@@ -41,6 +42,7 @@ export const SlashCommandExtension = Extension.create({
                 .search(query)
                 .sort(({ score: scoreA }, { score: scoreB }) => (scoreA ?? 0) - (scoreB ?? 0))
                 .map(({ item }) => item),
+        shouldShow: ({ editor }) => editor.isFocused,
         render: () => {
           const { editor } = this;
           const suggestionState = useSuggestionState();
@@ -111,7 +113,10 @@ export const SlashCommandExtension = Extension.create({
             },
 
             onKeyDown(props) {
-              return renderer?.component.onKeyDown?.(props) ?? false;
+              return consumeSuggestionKeydown(
+                props,
+                renderer?.component.onKeyDown?.(props) ?? false,
+              );
             },
 
             onUpdate(props) {

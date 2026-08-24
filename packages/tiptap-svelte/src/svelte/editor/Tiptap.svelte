@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { BubbleMenuPluginProps } from "@tiptap/extension-bubble-menu";
   import type { HTMLAttributes } from "svelte/elements";
   import type { TiptapController } from "./createTiptap.svelte";
   import { cn, IsPhone } from "@reintersect/ui";
@@ -48,11 +49,27 @@
     };
   });
 
-  const getBubbleMenuAppendTarget = () =>
-    editorRoot ?? editorContainer?.closest<HTMLElement>('[role="dialog"]') ?? document.body;
+  const fixedBubbleMenuOptions = {
+    strategy: "fixed",
+  } satisfies BubbleMenuPluginProps["options"];
 
-  const getLinkBubbleMenuAppendTarget = () =>
-    editorContainer?.closest<HTMLElement>('[role="dialog"]') ?? document.body;
+  const getBubbleMenuAppendTarget = () => editorRoot ?? document.body;
+
+  const getBubbleMenuOptions = () => {
+    const editorElement = controller.editor.view.dom;
+    if (editorElement.closest('[role="dialog"]')) return fixedBubbleMenuOptions;
+
+    const mainContent = editorElement.closest<HTMLElement>("#main-content");
+    if (!mainContent) return fixedBubbleMenuOptions;
+
+    const collisionOptions = { boundary: mainContent, padding: 8 };
+
+    return {
+      ...fixedBubbleMenuOptions,
+      flip: collisionOptions,
+      shift: collisionOptions,
+    };
+  };
 
   const attachEditor = (element: HTMLElement) => {
     // untrack: attach() reads and writes the controller's attachment state, which must not
@@ -69,14 +86,18 @@
       onlyText
       pluginKey="formatBubbleMenu"
       appendTo={getBubbleMenuAppendTarget}
-      options={{ strategy: "fixed" }}
+      options={getBubbleMenuOptions()}
     >
       <BubbleMenu editor={controller.editor} />
     </BubbleMenuWrapper>
   {/if}
 
   {#if focusedOnce && controller.isAttached && controller.editable && !disableLinkBubbleMenu && !isPhone.current}
-    <LinkBubbleMenu editor={controller.editor} appendTo={getLinkBubbleMenuAppendTarget} />
+    <LinkBubbleMenu
+      editor={controller.editor}
+      appendTo={getBubbleMenuAppendTarget}
+      options={getBubbleMenuOptions()}
+    />
   {/if}
 
   <div

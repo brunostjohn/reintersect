@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { VirtualElement } from "@floating-ui/dom";
   import type { HTMLAttributes } from "svelte/elements";
+  import { isTextSelection } from "@tiptap/core";
   import { BubbleMenuPlugin, type BubbleMenuPluginProps } from "@tiptap/extension-bubble-menu";
+  import { Selection } from "@tiptap/pm/state";
   import { onMount } from "svelte";
 
   type Optional<T, K extends keyof T> = Pick<Partial<T>, K> & Omit<T, K>;
@@ -19,7 +21,7 @@
     editor,
     options,
     updateDelay,
-    resizeDelay,
+    resizeDelay = 0,
     appendTo,
     getReferencedVirtualElement,
     shouldShow = null,
@@ -88,6 +90,7 @@
       range.setEnd(end.node, end.offset);
 
       return {
+        contextElement: editor.view.dom,
         getBoundingClientRect: () => range.getBoundingClientRect(),
         getClientRects: () => Array.from(range.getClientRects()),
       };
@@ -96,9 +99,51 @@
     }
   };
 
+  const menuIsOpen = () => menuElement?.isConnected === true;
+
+  const collapseSelection = () => {
+    if (!editor || editor.state.selection.empty) return;
+
+    const selection = Selection.near(editor.state.doc.resolve(editor.state.selection.to));
+    editor.view.dispatch(editor.state.tr.setSelection(selection));
+  };
+
+  const dismissOnOutsidePointerDown = (event: PointerEvent) => {
+    if (!(editor && menuElement && menuIsOpen() && event.target instanceof Node)) return;
+    if (editor.view.dom.contains(event.target) || menuElement.contains(event.target)) return;
+
+    collapseSelection();
+  };
+
+  const dismissOnEscape = (event: KeyboardEvent) => {
+    if (!(editor && menuElement && menuIsOpen() && event.key === "Escape")) return;
+    if (!(event.target instanceof Node)) return;
+
+    const fromMenu = menuElement.contains(event.target);
+    if (!(fromMenu || editor.view.dom.contains(event.target))) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    collapseSelection();
+
+    if (fromMenu) {
+      editor.view.focus();
+    }
+  };
+
   const shouldShowMenu = (
     props: Parameters<NonNullable<BubbleMenuPluginProps["shouldShow"]>>[0],
   ) => {
+    const { doc, selection } = props.state;
+    const menuHasFocus = menuElement?.contains(document.activeElement) === true;
+    const hasEditorFocus = props.view.hasFocus() || menuHasFocus;
+    const isEmptyTextBlock =
+      doc.textBetween(props.from, props.to).length === 0 && isTextSelection(selection);
+
+    if (!hasEditorFocus || selection.empty || isEmptyTextBlock || !props.editor.isEditable) {
+      return false;
+    }
+
     let isInCodeBlock = false;
 
     props.state.doc.nodesBetween(props.from, props.to, (node) => {
@@ -174,6 +219,10 @@
       }),
     );
 
+    document.addEventListener("pointerdown", dismissOnOutsidePointerDown, true);
+    editor.view.dom.addEventListener("keydown", dismissOnEscape, true);
+    element.addEventListener("keydown", dismissOnEscape);
+
     schedulePositionUpdate();
 
     return () => {
@@ -183,6 +232,9 @@
       }
 
       tabIndexObserver.disconnect();
+      document.removeEventListener("pointerdown", dismissOnOutsidePointerDown, true);
+      editor.view.dom.removeEventListener("keydown", dismissOnEscape, true);
+      element.removeEventListener("keydown", dismissOnEscape);
       editor.unregisterPlugin(pluginKey);
       element.remove();
     };
