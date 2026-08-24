@@ -32,7 +32,7 @@
 
 <div
   class={cn(
-    "flex shrink-0 items-center gap-1.5 text-nowrap text-sm text-muted-foreground will-change-transform",
+    "flex shrink-0 select-none items-center gap-1.5 text-nowrap text-sm text-muted-foreground will-change-transform",
     className,
   )}
   transition:transitionHereIndicator

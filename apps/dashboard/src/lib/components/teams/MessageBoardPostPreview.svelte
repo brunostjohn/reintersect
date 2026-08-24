@@ -143,7 +143,7 @@
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             {#if decision}
-              <Badge variant="secondary" class="gap-1.5 rounded-full font-medium">
+              <Badge variant="secondary" class="select-none gap-1.5 rounded-full font-medium">
                 <Gavel class="size-3 text-muted-foreground" />
                 Resolved
               </Badge>
@@ -203,7 +203,7 @@
         </div>
 
         <div
-          class="relative flex min-h-8 flex-wrap items-center gap-0 px-4 sm:px-6"
+          class="relative flex min-h-8 select-none flex-wrap items-center gap-0 px-4 sm:px-6"
           class:mb-6={!expandComments}
         >
           <div class="flex items-center gap-2">

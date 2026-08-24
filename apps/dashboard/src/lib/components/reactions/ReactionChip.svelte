@@ -67,7 +67,7 @@
   };
 
   const colourStore = useEmojiColour(() => ({ emoji }));
-  const outerClass = "relative m-0.5 flex items-center justify-center rounded-md p-0.5";
+  const outerClass = "relative m-0.5 flex select-none items-center justify-center rounded-md p-0.5";
   const innerClass =
     "group relative flex h-full w-full items-center gap-2 rounded-[calc(0.375rem-2px)] px-2 py-1";
   const overlayClass = $derived(

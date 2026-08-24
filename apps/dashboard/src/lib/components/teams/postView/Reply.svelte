@@ -89,7 +89,7 @@
               <ReplySubscriptionIndicator commentId={reply.id} live={interactive.ready} />
               {#if !commentReadObserver.hasSeenReply && reply.author?.user?.id !== auth.userId}
                 <p
-                  class="rounded-full bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-medium leading-none text-primary"
+                  class="select-none rounded-full bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-medium leading-none text-primary"
                 >
                   New
                 </p>

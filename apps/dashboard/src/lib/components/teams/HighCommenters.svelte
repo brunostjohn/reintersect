@@ -10,7 +10,7 @@
   const { post }: Props = $props();
 </script>
 
-<div class="flex w-fit shrink-0 basis-auto items-center gap-2 pl-1">
+<div class="flex w-fit shrink-0 select-none basis-auto items-center gap-2 pl-1">
   <div class="flex items-center -space-x-2">
     {#each post.topCommenters as commenter (commenter.memberId)}
       <RowAvatar

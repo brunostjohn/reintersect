@@ -76,7 +76,13 @@
     <div
       class="relative aspect-[3_/_1] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-45% after:to-background after:content-[''] sm:aspect-[44_/_9]"
     >
-      <img src={bannerUrl} alt="{slug}'s banner" class="h-full w-full object-cover" loading="eager">
+      <img
+        src={bannerUrl}
+        alt="{slug}'s banner"
+        class="h-full w-full select-none object-cover"
+        draggable="false"
+        loading="eager"
+      >
     </div>
 
     <div class="relative z-10 -mt-[1.6667%] pt-0.5 sm:-mt-[1.0227%]">
