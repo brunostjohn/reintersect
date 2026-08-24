@@ -90,6 +90,11 @@ source identity, and starts the previous profile set. It preserves the volume an
 although the schema change may alter or drop unseeded data. Use `reset` only when a fresh, seeded
 database is intended.
 
+The controller applies this flag automatically only for verified worktree-local Postgres through
+`stack up`, `stack start`, and `stack sync`; these operations do not require an additional
+confirmation. Direct Prisma commands, remote database URLs, and teardown operations remain
+separate destructive boundaries.
+
 ## Commands and diagnostics
 
 | Need | Command |

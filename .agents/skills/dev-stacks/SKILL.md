@@ -9,6 +9,17 @@ Use `pnpm stack` as the only local lifecycle entrypoint for Reintersect applicat
 services. Run commands from the worktree being changed. Never invent ports, Compose project names,
 container names, volume names, or Portless aliases.
 
+## Local database acceptance
+
+`pnpm stack up`, `pnpm stack start`, and `pnpm stack sync` automatically run Prisma schema
+synchronization with `--accept-data-loss` against the controller's verified worktree-local
+Postgres database. This is the accepted development-stack path: do not pause to request a second
+confirmation when that command is part of one of those stack operations.
+
+This acceptance is deliberately narrow. It does not apply to direct Prisma commands, non-stack or
+remote database URLs, or teardown operations (`reset`, `destroy`, `gc --apply`, and
+`destroy --all --apply`), which still need their usual explicit destructive scope and approval.
+
 ## Start with status
 
 Run this before starting or inspecting local services:

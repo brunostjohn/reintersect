@@ -100,6 +100,20 @@ describe("database synchronization", () => {
       );
       expect(mocks.compose.mock.calls[0]?.[2]).toStrictEqual(["stop", "zero-cache"]);
       expect(mocks.runCommand).toHaveBeenCalledTimes(2);
+      expect(mocks.runCommand).toHaveBeenLastCalledWith({
+        command: "pnpm",
+        args: [
+          "--filter",
+          "@reintersect/database",
+          "exec",
+          "prisma",
+          "db",
+          "push",
+          "--accept-data-loss",
+        ],
+        cwd: runtime.cwd,
+        environment: expect.any(Object),
+      });
       expect(mocks.compose.mock.calls[1]?.[2]).toStrictEqual([
         "up",
         "-d",

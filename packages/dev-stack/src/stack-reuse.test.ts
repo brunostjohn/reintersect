@@ -159,6 +159,29 @@ describe("stack reuse validation", () => {
 });
 
 describe("stack creation cleanup", () => {
+  it.effect("accepts local schema data loss while preparing a new stack", () =>
+    Effect.gen(function* () {
+      mocks.leaseStack.mockReturnValue(Effect.succeed({ created: true, lease }));
+
+      yield* upStack(runtime);
+
+      expect(mocks.runCommand).toHaveBeenNthCalledWith(2, {
+        command: "pnpm",
+        args: [
+          "--filter",
+          "@reintersect/database",
+          "exec",
+          "prisma",
+          "db",
+          "push",
+          "--accept-data-loss",
+        ],
+        cwd: runtime.cwd,
+        environment: expect.any(Object),
+      });
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
   it.effect("keeps the lease when teardown cannot remove the containers", () =>
     Effect.gen(function* () {
       mocks.leaseStack.mockReturnValue(Effect.succeed({ created: true, lease }));

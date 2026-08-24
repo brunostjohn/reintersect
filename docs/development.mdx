@@ -42,7 +42,8 @@ for a foreground watcher when tmux is unavailable or undesirable. Interrupting t
 watcher clears only its supervisor state and leaves the prepared infrastructure intact. Use
 `pnpm stack exec -- <command>` for diagnostics and other non-schema commands that must inherit the
 current stack environment. Use `pnpm stack sync` for schema changes so the controller stops Zero
-first; add `--dry-run` to preview. The optional profiles are `connect`, `landing`, `desktop`,
+first; it automatically supplies Prisma's local-data acceptance flag. Add `--dry-run` to preview.
+The optional profiles are `connect`, `landing`, `desktop`,
 `mobile`, and `observability`.
 
 Only `pnpm stack destroy`, `pnpm stack reset`, applied GC, and applied `destroy --all` destroy stack

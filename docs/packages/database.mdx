@@ -75,7 +75,8 @@ studio, diagnostics, and other non-schema service-backed scripts through
 `pnpm stack exec -- <command>` so they inherit the leased database URL. Generic `stack exec` blocks
 schema mutation because Zero cannot remain active across it. Use `pnpm stack sync` to stop Zero,
 generate the clients, apply the schema, and restore the previous profiles. Add `--dry-run` to
-preview the synchronization without changing anything.
+preview the synchronization without changing anything. The controller passes Prisma's
+local-data-acceptance flag automatically only for its verified worktree-local database.
 `pnpm stack e2e` follows the same initialization ordering in an independent tmpfs-backed namespace
 and removes it after the run.
 
