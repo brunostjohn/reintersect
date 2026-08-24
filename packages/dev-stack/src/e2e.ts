@@ -2,7 +2,7 @@ import { FileSystem } from "@effect/platform";
 import { Clock, Console, Effect } from "effect";
 import { compose, requireLease, waitFor } from "#compose";
 import { claimE2eLifecycle, releaseE2eLifecycle, requireE2eLifecycle } from "#e2e-lifecycle";
-import { createE2eEnvironment } from "#environment";
+import { createE2eEnvironment, createE2ePrismaEnvironment } from "#environment";
 import { startManagedProcess } from "#managed-process";
 import { reclaimPorts } from "#ports";
 import { runCommand } from "#process";
@@ -14,7 +14,7 @@ const prepareE2eData = Effect.fn("devStack.prepareE2eData")(function* (
   runtime: StackRuntime,
   lease: StackLease,
 ) {
-  const environment = createE2eEnvironment(lease, runtime.environment);
+  const environment = createE2ePrismaEnvironment(lease, runtime.environment);
 
   yield* runCommand({
     command: "pnpm",

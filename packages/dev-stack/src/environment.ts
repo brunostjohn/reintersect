@@ -105,3 +105,12 @@ export const createE2eEnvironment = (
     PLAYWRIGHT_HTML_OPEN: inherited.PLAYWRIGHT_HTML_OPEN ?? "never",
   };
 };
+
+export const createE2ePrismaEnvironment = (
+  lease: StackLease,
+  inherited: Record<string, string | undefined>,
+) => ({
+  ...createE2eEnvironment(lease, inherited),
+  PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION:
+    inherited.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION ?? PRISMA_DANGEROUS_ACTION_CONSENT,
+});
