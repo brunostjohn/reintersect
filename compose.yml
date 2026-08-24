@@ -15,7 +15,7 @@ services:
     command: postgres -c wal_level=logical -c max_connections=300
 
   meilisearch:
-    image: getmeili/meilisearch:v1.45.1
+    image: getmeili/meilisearch:latest
     volumes:
       - meili-data:/meili_data
     environment:
