@@ -55,10 +55,10 @@
       <a
         href={`/settings/circle/${slug}/general`}
         onclick={(event) => navigateWithinSettings(event, `/settings/circle/${slug}/general`)}
-        class="group flex items-center gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 active:bg-muted focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
+        class="group flex items-center gap-3.5 px-4 py-4 transition-colors active:bg-muted focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(hover:hover)]:hover:bg-accent/40 sm:px-5"
       >
         <Settings
-          class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
+          class="size-4 shrink-0 text-muted-foreground transition-colors group-focus-visible:text-foreground [@media(hover:hover)]:group-hover:text-foreground"
           strokeWidth={1.75}
         />
         <span class="min-w-0 flex-1">
@@ -68,17 +68,17 @@
           </span>
         </span>
         <ChevronRight
-          class="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
+          class="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-focus-visible:text-foreground [@media(hover:hover)]:group-hover:text-foreground"
         />
       </a>
       <div class="border-t border-border/70"></div>
       <a
         href={`/settings/circle/${slug}/access`}
         onclick={(event) => navigateWithinSettings(event, `/settings/circle/${slug}/access`)}
-        class="group flex items-center gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 active:bg-muted focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
+        class="group flex items-center gap-3.5 px-4 py-4 transition-colors active:bg-muted focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(hover:hover)]:hover:bg-accent/40 sm:px-5"
       >
         <Lock
-          class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
+          class="size-4 shrink-0 text-muted-foreground transition-colors group-focus-visible:text-foreground [@media(hover:hover)]:group-hover:text-foreground"
           strokeWidth={1.75}
         />
         <span class="min-w-0 flex-1">
@@ -88,17 +88,17 @@
           </span>
         </span>
         <ChevronRight
-          class="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
+          class="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-focus-visible:text-foreground [@media(hover:hover)]:group-hover:text-foreground"
         />
       </a>
       <div class="border-t border-border/70"></div>
       <a
         href={`/settings/circle/${slug}/members`}
         onclick={(event) => navigateWithinSettings(event, `/settings/circle/${slug}/members`)}
-        class="group flex items-center gap-3.5 px-4 py-4 transition-colors hover:bg-accent/40 active:bg-muted focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
+        class="group flex items-center gap-3.5 px-4 py-4 transition-colors active:bg-muted focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(hover:hover)]:hover:bg-accent/40 sm:px-5"
       >
         <Users
-          class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
+          class="size-4 shrink-0 text-muted-foreground transition-colors group-focus-visible:text-foreground [@media(hover:hover)]:group-hover:text-foreground"
           strokeWidth={1.75}
         />
         <span class="min-w-0 flex-1">
@@ -109,7 +109,7 @@
         </span>
         <span class="ml-auto text-[13px] tabular-nums text-muted-foreground">{memberCount}</span>
         <ChevronRight
-          class="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
+          class="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-focus-visible:text-foreground [@media(hover:hover)]:group-hover:text-foreground"
         />
       </a>
     </nav>
