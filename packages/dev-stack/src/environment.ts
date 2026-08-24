@@ -52,6 +52,13 @@ export const createStackEnvironment = (
   PORTLESS_LAN: "0",
   PORTLESS_SYNC_HOSTS: "0",
   AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
+});
+
+export const createPrismaEnvironment = (
+  lease: StackLease,
+  inherited: Record<string, string | undefined>,
+) => ({
+  ...createStackEnvironment(lease, inherited),
   PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION:
     inherited.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION ?? PRISMA_DANGEROUS_ACTION_CONSENT,
 });

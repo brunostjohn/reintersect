@@ -1,6 +1,6 @@
 import { Clock, Effect, Exit, Option } from "effect";
 import { compose, readCompose, registerAliases, unregisterAliases, waitFor } from "#compose";
-import { createStackEnvironment } from "#environment";
+import { createPrismaEnvironment, createStackEnvironment } from "#environment";
 import { validatePorts } from "#ports";
 import { runCommand } from "#process";
 import { completeStackPreparation, leaseStack, releaseStack } from "#registry";
@@ -17,7 +17,7 @@ const prepareData = Effect.fn("devStack.prepareData")(function* (
   runtime: StackRuntime,
   lease: StackLease,
 ) {
-  const environment = createStackEnvironment(lease, runtime.environment);
+  const environment = createPrismaEnvironment(lease, runtime.environment);
 
   yield* runCommand({
     command: "pnpm",

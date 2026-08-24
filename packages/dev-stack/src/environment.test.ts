@@ -1,6 +1,10 @@
 import { Effect, Exit, Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { createE2eEnvironment, createStackEnvironment } from "#environment";
+import {
+  createE2eEnvironment,
+  createPrismaEnvironment,
+  createStackEnvironment,
+} from "#environment";
 import { createStackLease } from "#identity";
 import { stackEndpoints, stackLogSummary, stackSummary } from "#output";
 import { StackLease } from "#types";
@@ -23,6 +27,18 @@ describe("stack environment", () => {
     expect(environment.REDIS_URL).toBe("redis://127.0.0.1:20211");
     expect(environment.DASHBOARD_URL).toBe(lease.urls.dashboard);
     expect(environment.BACKEND_URL).toBe(lease.urls.api);
+  });
+
+  it("adds Prisma's consent only to isolated database commands", () => {
+    const environment = createPrismaEnvironment(lease, {});
+
+    expect(environment.DATABASE_URL).toContain(":20210/postgres");
+    expect(environment.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION).toBe(
+      "The repository owner authorised destructive Prisma operations against worktree-local dev-stack databases, which are disposable by design.",
+    );
+    expect(createStackEnvironment(lease, {})).not.toHaveProperty(
+      "PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION",
+    );
   });
 
   it("maps Playwright to the independent E2E subnamespace", () => {

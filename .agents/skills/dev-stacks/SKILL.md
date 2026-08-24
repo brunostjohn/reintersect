@@ -84,7 +84,8 @@ service to an active stack.
 
 Run seeds, load generators, diagnostics, and service clients through `stack exec` so the leased
 endpoints override shared Infisical values. Schema mutations are blocked through this generic path;
-use `stack sync` for them so Zero is stopped first.
+use `stack sync` for them so Zero is stopped first. Permitted Prisma commands and `db:*` scripts
+receive the stack's local database endpoint and Prisma consent environment automatically.
 
 ```sh
 pnpm stack exec -- pnpm --filter @reintersect/database db:loadtest

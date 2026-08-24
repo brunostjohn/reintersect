@@ -75,7 +75,9 @@ stack. `start` replaces only the watcher after ordinary checkout drift.
 
 Database drift is a hard fence. The running supervisor monitors database inputs and stops Zero plus
 the watcher when they change. It does not assume that an edited Prisma schema has been applied.
-Generic `stack exec` also rejects schema-mutating Prisma and package scripts.
+Generic `stack exec` rejects schema-mutating Prisma and package scripts. For permitted Prisma
+commands and `db:*` scripts, it supplies the leased local database endpoint and Prisma's consent
+environment variable itself; callers must not add either environment variable.
 
 Synchronize the database, or preview the operation without applying it:
 

@@ -112,7 +112,10 @@ describe("database synchronization", () => {
           "--accept-data-loss",
         ],
         cwd: runtime.cwd,
-        environment: expect.any(Object),
+        environment: expect.objectContaining({
+          PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION:
+            "The repository owner authorised destructive Prisma operations against worktree-local dev-stack databases, which are disposable by design.",
+        }),
       });
       expect(mocks.compose.mock.calls[1]?.[2]).toStrictEqual([
         "up",

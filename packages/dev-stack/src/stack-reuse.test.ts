@@ -159,7 +159,7 @@ describe("stack reuse validation", () => {
 });
 
 describe("stack creation cleanup", () => {
-  it.effect("accepts local schema data loss while preparing a new stack", () =>
+  it.effect("accepts local schema data loss with Prisma consent while preparing a new stack", () =>
     Effect.gen(function* () {
       mocks.leaseStack.mockReturnValue(Effect.succeed({ created: true, lease }));
 
@@ -177,7 +177,10 @@ describe("stack creation cleanup", () => {
           "--accept-data-loss",
         ],
         cwd: runtime.cwd,
-        environment: expect.any(Object),
+        environment: expect.objectContaining({
+          PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION:
+            "The repository owner authorised destructive Prisma operations against worktree-local dev-stack databases, which are disposable by design.",
+        }),
       });
     }).pipe(Effect.provide(BunContext.layer)),
   );

@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { compose, requireLease, waitFor } from "#compose";
 import { printLease, printValue } from "#display";
-import { createStackEnvironment } from "#environment";
+import { createPrismaEnvironment } from "#environment";
 import { claimMaintenance, releaseMaintenance } from "#maintenance";
 import { processIsAlive, runCommand } from "#process";
 import { updateStackSource } from "#registry";
@@ -62,7 +62,7 @@ export const syncDatabase = Effect.fn("devStack.syncDatabase")(function* (
           });
         }
 
-        const environment = createStackEnvironment(currentLease, ownedRuntime.environment);
+        const environment = createPrismaEnvironment(currentLease, ownedRuntime.environment);
         yield* stopStack(ownedRuntime, { retainLease: true, retainResources: true });
         yield* compose(ownedRuntime, currentLease, ["stop", "zero-cache"]);
         yield* runCommand({

@@ -1,7 +1,7 @@
 import { FileSystem } from "@effect/platform";
 import { Effect } from "effect";
 import { compose, readCompose, requireLease } from "#compose";
-import { createStackEnvironment } from "#environment";
+import { createPrismaEnvironment, createStackEnvironment } from "#environment";
 import { stackLogSummary } from "#output";
 import { processIsAlive, runCommand } from "#process";
 import { releaseStack } from "#registry";
@@ -34,6 +34,9 @@ const mutatesDatabaseSchema = (command: ReadonlyArray<string>) => {
   return prismaMutation || packageScriptMutation;
 };
 
+const runsPrisma = (command: ReadonlyArray<string>) =>
+  command.includes("prisma") || command.some((argument) => argument.startsWith("db:"));
+
 export const execInStack = Effect.fn("devStack.execInStack")(function* (
   runtime: StackRuntime,
   command: ReadonlyArray<string>,
@@ -54,7 +57,9 @@ export const execInStack = Effect.fn("devStack.execInStack")(function* (
     command: executable,
     args,
     cwd: runtime.cwd,
-    environment: createStackEnvironment(lease, runtime.environment),
+    environment: runsPrisma(command)
+      ? createPrismaEnvironment(lease, runtime.environment)
+      : createStackEnvironment(lease, runtime.environment),
   });
 });
 

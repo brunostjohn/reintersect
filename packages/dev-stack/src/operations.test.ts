@@ -68,11 +68,33 @@ describe("stack exec", () => {
     }).pipe(Effect.provide(BunContext.layer)),
   );
 
-  it.effect("allows ordinary stack-scoped commands", () =>
+  it.effect("adds Prisma consent to database scripts", () =>
     Effect.gen(function* () {
       yield* execInStack(runtime, ["pnpm", "--filter", "@reintersect/database", "db:seed"]);
 
       expect(mocks.runCommand).toHaveBeenCalledOnce();
+      expect(mocks.runCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          environment: expect.objectContaining({
+            PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION:
+              "The repository owner authorised destructive Prisma operations against worktree-local dev-stack databases, which are disposable by design.",
+          }),
+        }),
+      );
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("does not add Prisma consent to ordinary stack-scoped commands", () =>
+    Effect.gen(function* () {
+      yield* execInStack(runtime, ["echo", "ready"]);
+
+      expect(mocks.runCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          environment: expect.not.objectContaining({
+            PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: expect.any(String),
+          }),
+        }),
+      );
     }).pipe(Effect.provide(BunContext.layer)),
   );
 });
