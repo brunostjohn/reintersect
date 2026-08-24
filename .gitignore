@@ -245,4 +245,6 @@ docs/project-kaizen-runs/**
 .claude/experiments/
 .claude/plans/
 
+.codex/environments/
+
 .devtools

@@ -20,115 +20,116 @@ describe("[zero.server] notifications.markReadByReadKey", () => {
         const db = yield* PrismaService;
         const readKey = NotificationKeys.post("post-id");
         const otherReadKey = NotificationKeys.post("other-post-id");
+        const notificationIds = {
+          alreadyRead: "already-read-notification",
+          archived: "archived-notification",
+          matching: "matching-notification",
+          nonMatching: "non-matching-notification",
+          otherMember: "other-member-notification",
+          snoozed: "snoozed-notification",
+        };
 
-        const matchingNotification = yield* db.notification.create({
-          data: {
-            memberId: BRUNO_MEMBER_ID,
-            body: "Matching notification",
-            isRead: false,
-            isArchived: false,
-            isSnoozed: false,
-            readKeys: [readKey],
-            data: {},
-            notificationType: "test",
-          },
-        });
-        const nonMatchingNotification = yield* db.notification.create({
-          data: {
-            memberId: BRUNO_MEMBER_ID,
-            body: "Non-matching notification",
-            isRead: false,
-            isArchived: false,
-            isSnoozed: false,
-            readKeys: [otherReadKey],
-            data: {},
-            notificationType: "test",
-          },
-        });
-        const otherMemberNotification = yield* db.notification.create({
-          data: {
-            memberId: FABIA_MEMBER_ID,
-            body: "Other member notification",
-            isRead: false,
-            isArchived: false,
-            isSnoozed: false,
-            readKeys: [readKey],
-            data: {},
-            notificationType: "test",
-          },
-        });
-        const archivedNotification = yield* db.notification.create({
-          data: {
-            memberId: BRUNO_MEMBER_ID,
-            body: "Archived notification",
-            isRead: false,
-            isArchived: true,
-            isSnoozed: false,
-            readKeys: [readKey],
-            data: {},
-            notificationType: "test",
-          },
-        });
-        const snoozedNotification = yield* db.notification.create({
-          data: {
-            memberId: BRUNO_MEMBER_ID,
-            body: "Snoozed notification",
-            isRead: false,
-            isArchived: false,
-            isSnoozed: true,
-            readKeys: [readKey],
-            data: {},
-            notificationType: "test",
-          },
-        });
-        const alreadyReadNotification = yield* db.notification.create({
-          data: {
-            memberId: BRUNO_MEMBER_ID,
-            body: "Already read notification",
-            isRead: true,
-            readAt: new Date("2026-06-02T19:34:11.924Z"),
-            isArchived: false,
-            isSnoozed: false,
-            readKeys: [readKey],
-            data: {},
-            notificationType: "test",
-          },
+        yield* db.notification.createMany({
+          data: [
+            {
+              id: notificationIds.matching,
+              memberId: BRUNO_MEMBER_ID,
+              body: "Matching notification",
+              isRead: false,
+              isArchived: false,
+              isSnoozed: false,
+              readKeys: [readKey],
+              data: {},
+              notificationType: "test",
+            },
+            {
+              id: notificationIds.nonMatching,
+              memberId: BRUNO_MEMBER_ID,
+              body: "Non-matching notification",
+              isRead: false,
+              isArchived: false,
+              isSnoozed: false,
+              readKeys: [otherReadKey],
+              data: {},
+              notificationType: "test",
+            },
+            {
+              id: notificationIds.otherMember,
+              memberId: FABIA_MEMBER_ID,
+              body: "Other member notification",
+              isRead: false,
+              isArchived: false,
+              isSnoozed: false,
+              readKeys: [readKey],
+              data: {},
+              notificationType: "test",
+            },
+            {
+              id: notificationIds.archived,
+              memberId: BRUNO_MEMBER_ID,
+              body: "Archived notification",
+              isRead: false,
+              isArchived: true,
+              isSnoozed: false,
+              readKeys: [readKey],
+              data: {},
+              notificationType: "test",
+            },
+            {
+              id: notificationIds.snoozed,
+              memberId: BRUNO_MEMBER_ID,
+              body: "Snoozed notification",
+              isRead: false,
+              isArchived: false,
+              isSnoozed: true,
+              readKeys: [readKey],
+              data: {},
+              notificationType: "test",
+            },
+            {
+              id: notificationIds.alreadyRead,
+              memberId: BRUNO_MEMBER_ID,
+              body: "Already read notification",
+              isRead: true,
+              readAt: new Date("2026-06-02T19:34:11.924Z"),
+              isArchived: false,
+              isSnoozed: false,
+              readKeys: [readKey],
+              data: {},
+              notificationType: "test",
+            },
+          ],
         });
 
-        const result = yield* runMutator(notificationsServerMutators.markReadByReadKey, {
-          args: { readKey },
-          ctx: {
-            memberId: BRUNO_MEMBER_ID,
-            orgId: REINTERSECT_ORG_ID,
-            userId: BRUNO_USER_ID,
-          },
-        }).pipe(Effect.exit);
+        const result = yield* notificationsServerMutators.markReadByReadKey
+          .effect({
+            args: { readKey },
+            ctx: {
+              memberId: BRUNO_MEMBER_ID,
+              orgId: REINTERSECT_ORG_ID,
+              userId: BRUNO_USER_ID,
+            },
+          })
+          .pipe(Effect.exit);
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
         const notifications = yield* db.notification.findMany({
           where: {
             id: {
-              in: [
-                matchingNotification.id,
-                nonMatchingNotification.id,
-                otherMemberNotification.id,
-                archivedNotification.id,
-                snoozedNotification.id,
-                alreadyReadNotification.id,
-              ],
+              in: Object.values(notificationIds),
             },
           },
         });
         const byId = new Map(notifications.map((notification) => [notification.id, notification]));
 
-        expect(byId.get(matchingNotification.id)?.isRead).toBe(true);
-        expect(byId.get(matchingNotification.id)?.readAt).toBeInstanceOf(Date);
-        expect(byId.get(nonMatchingNotification.id)?.isRead).toBe(false);
-        expect(byId.get(otherMemberNotification.id)?.isRead).toBe(false);
-        expect(byId.get(archivedNotification.id)?.isRead).toBe(false);
-        expect(byId.get(snoozedNotification.id)?.isRead).toBe(false);
-        expect(byId.get(alreadyReadNotification.id)?.readAt?.toISOString()).toBe(
+        expect(byId.get(notificationIds.matching)?.isRead).toBe(true);
+        expect(byId.get(notificationIds.matching)?.readAt).toBeInstanceOf(Date);
+        expect(byId.get(notificationIds.nonMatching)?.isRead).toBe(false);
+        expect(byId.get(notificationIds.otherMember)?.isRead).toBe(false);
+        expect(byId.get(notificationIds.archived)?.isRead).toBe(false);
+        expect(byId.get(notificationIds.snoozed)?.isRead).toBe(false);
+        expect(byId.get(notificationIds.alreadyRead)?.readAt?.toISOString()).toBe(
           "2026-06-02T19:34:11.924Z",
         );
 
@@ -138,12 +139,12 @@ describe("[zero.server] notifications.markReadByReadKey", () => {
             jobId: "queue-push-notification-dismissals",
             payload: {
               userId: BRUNO_USER_ID,
-              ids: [matchingNotification.id],
+              ids: [notificationIds.matching],
             },
           }),
         );
 
-        yield* runMutator(notificationsServerMutators.markReadByReadKey, {
+        yield* notificationsServerMutators.markReadByReadKey.effect({
           args: { readKey },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
