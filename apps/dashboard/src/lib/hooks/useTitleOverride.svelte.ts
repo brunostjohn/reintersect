@@ -1,3 +1,11 @@
+const MAX_TITLE_LENGTH = 100;
+const TITLE_SUFFIX = " | Reintersect";
+
+const clampTitle = (value: string) =>
+  value.length <= MAX_TITLE_LENGTH
+    ? value
+    : `${value.slice(0, MAX_TITLE_LENGTH - TITLE_SUFFIX.length - 1).trimEnd()}…${TITLE_SUFFIX}`;
+
 class TitleStore {
   #title = $state<string | null>(null);
   #clearTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -12,7 +20,7 @@ class TitleStore {
       this.#clearTimeout = null;
     }
 
-    this.#title = value;
+    this.#title = value === null ? null : clampTitle(value);
   }
 
   get hasTitle() {
