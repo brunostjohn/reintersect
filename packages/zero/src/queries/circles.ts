@@ -92,7 +92,11 @@ export const circleQueries = {
       )
       .where("teamId", "!=", "null")
       .orderBy("createdAt", "desc")
-      .related("team"),
+      .related("team", (q) =>
+        q.related("messageBoardActivity", (q) =>
+          q.where("actorMemberId", "!=", ctx.memberId).orderBy("id", "desc").one(),
+        ),
+      ),
   ),
   searchMembersNotInCircle: defineQuery(
     Schema.Struct({

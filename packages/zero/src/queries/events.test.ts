@@ -9,7 +9,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { sortPathDepth } from "@reintersect/database/ulid";
+import { deterministicUlid, sortPathDepth } from "@reintersect/database/ulid";
 import { Effect } from "effect";
 import { createAllDbsLayer, runZQL } from "#__test__/index";
 import { eventQueries } from "#queries/events";
@@ -35,6 +35,54 @@ const queryConversation = (ctx: typeof brunoCtx, limit: number) =>
   );
 
 describe("events.conversationEvents", () => {
+  it.effect(
+    "relates only newer post activity from other circle members",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const baselineId = deterministicUlid(Date.UTC(2030, 0, 1), "baseline");
+        const otherActivityId = deterministicUlid(Date.UTC(2030, 0, 2), "other");
+        const selfActivityId = deterministicUlid(Date.UTC(2030, 0, 3), "self");
+
+        yield* db.teamMessageBoardActivity.createMany({
+          data: [
+            {
+              id: otherActivityId,
+              createdAt: new Date("2030-01-02T00:00:00.000Z"),
+              teamId: ALL_HANDS_TEAM_ID,
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              actorMemberId: FABIA_MEMBER_ID,
+            },
+            {
+              id: selfActivityId,
+              createdAt: new Date("2030-01-03T00:00:00.000Z"),
+              teamId: ALL_HANDS_TEAM_ID,
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              actorMemberId: BRUNO_MEMBER_ID,
+            },
+          ],
+        });
+
+        const feed = yield* runZQL(
+          eventQueries.circleFeed.fn({
+            args: {
+              teamId: ALL_HANDS_TEAM_ID,
+              sort: "activity",
+              afterActivityId: baselineId,
+              limit: 50,
+              dir: "backward",
+              start: null,
+            },
+            ctx: brunoCtx,
+          }),
+        );
+        const discussion = feed.find(({ postId }) => postId === ALL_HANDS_DISCUSSION_POST_ID);
+
+        expect(discussion?.post?.activity.map(({ id }) => id)).toEqual([otherActivityId]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
   it.effect(
     "returns a DFS-ordered flat list where children directly follow their parent",
     () =>
@@ -104,7 +152,7 @@ describe("events.conversationEvents", () => {
   );
 
   it.effect(
-    "circleFeed returns one event per post ordered by sortPath",
+    "circleFeed supports stable created and activity ordering",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -118,9 +166,9 @@ describe("events.conversationEvents", () => {
           select: { id: true },
         });
 
-        const feed = yield* runZQL(
+        const createdFeed = yield* runZQL(
           eventQueries.circleFeed.fn({
-            args: { teamId: allHands.id, limit: 50, dir: "backward", start: null },
+            args: { teamId: allHands.id, sort: "created", limit: 50, dir: "backward", start: null },
             ctx: brunoCtx,
           }),
         );
@@ -128,15 +176,78 @@ describe("events.conversationEvents", () => {
         const postCount = yield* db.teamMessageBoardPost.count({
           where: { team: { slug: "all-hands" } },
         });
-        expect(feed.length).toBe(Math.min(postCount, 50));
-        expect(feed.every(({ post }) => post != null)).toBe(true);
+        expect(createdFeed.length).toBe(Math.min(postCount, 50));
+        expect(createdFeed.every(({ post }) => post != null)).toBe(true);
 
-        const sortPaths = feed.map(({ sortPath }) => sortPath);
+        const sortPaths = createdFeed.map(({ sortPath }) => sortPath);
         expect([...sortPaths].sort().reverse()).toEqual(sortPaths);
+
+        const oldestCreatedEvent = createdFeed.at(-1);
+        expect(oldestCreatedEvent).toBeDefined();
+        if (oldestCreatedEvent === undefined) return;
+
+        const futureActivityId = deterministicUlid(Date.UTC(2030, 0, 1), oldestCreatedEvent.id);
+        yield* db.teamMessageBoardEvent.update({
+          where: { id: oldestCreatedEvent.id },
+          data: { activitySortPath: futureActivityId },
+        });
+        const activityFeed = yield* runZQL(
+          eventQueries.circleFeed.fn({
+            args: {
+              teamId: allHands.id,
+              sort: "activity",
+              limit: 50,
+              dir: "backward",
+              start: null,
+            },
+            ctx: brunoCtx,
+          }),
+        );
+
+        expect(activityFeed[0]?.id).toBe(oldestCreatedEvent.id);
+        const activitySortPaths = activityFeed.map(({ activitySortPath }) => activitySortPath);
+        expect([...activitySortPaths].sort().reverse()).toEqual(activitySortPaths);
+
+        const [activityHead] = activityFeed;
+        expect(activityHead).toBeDefined();
+        if (activityHead === undefined) return;
+
+        const nextActivityPage = yield* runZQL(
+          eventQueries.circleFeed.fn({
+            args: {
+              teamId: allHands.id,
+              sort: "activity",
+              limit: 1,
+              dir: "backward",
+              start: {
+                id: activityHead.id,
+                activitySortPath: activityHead.activitySortPath ?? undefined,
+              },
+            },
+            ctx: brunoCtx,
+          }),
+        );
+        expect(nextActivityPage[0]?.id).not.toBe(activityHead.id);
+
+        const createdFeedAfterActivity = yield* runZQL(
+          eventQueries.circleFeed.fn({
+            args: { teamId: allHands.id, sort: "created", limit: 50, dir: "backward", start: null },
+            ctx: brunoCtx,
+          }),
+        );
+        expect(createdFeedAfterActivity.map(({ id }) => id)).toEqual(
+          createdFeed.map(({ id }) => id),
+        );
 
         const denied = yield* runZQL(
           eventQueries.circleFeed.fn({
-            args: { teamId: brunoOnly.id, limit: 50, dir: "backward", start: null },
+            args: {
+              teamId: brunoOnly.id,
+              sort: "activity",
+              limit: 50,
+              dir: "backward",
+              start: null,
+            },
             ctx: { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID },
           }),
         );

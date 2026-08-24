@@ -108,11 +108,13 @@ export const getAgentConversationsFilterCountQuery = (
 
 export const getCircleFeedPageQuery = ({
   teamId,
+  sort,
+  afterActivityId,
   dir,
   limit,
   start,
 }: Parameters<typeof queries.events.circleFeed>[0]) =>
-  queries.events.circleFeed({ teamId, dir, limit, start });
+  queries.events.circleFeed({ teamId, sort, afterActivityId, dir, limit, start });
 
 export const getDmMessagesPageQuery = ({
   personId,
@@ -136,6 +138,7 @@ export const getInitialConversationEventPageQuery = (options: {
 export const getInitialCircleFeedQuery = (options: { teamId: string }) =>
   getCircleFeedPageQuery({
     ...options,
+    sort: "activity",
     dir: "backward",
     limit: CIRCLE_FEED_PAGE_SIZE,
     start: null,

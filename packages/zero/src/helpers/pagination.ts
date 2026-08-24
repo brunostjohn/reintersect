@@ -8,6 +8,7 @@ export type PaginationDir = typeof PaginationDir.Type;
 export const PaginationCursor = Schema.NullOr(
   Schema.Struct({
     id: Schema.optional(Schema.NullOr(Schema.String)),
+    activitySortPath: Schema.optional(Schema.String),
     sortPath: Schema.optional(Schema.String),
     createdAt: Schema.optional(Schema.Number),
     lastMessageAt: Schema.optional(Schema.Number),

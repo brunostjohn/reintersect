@@ -33,6 +33,9 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
   );
 
   const existingTeamMembers = yield* tx.run(builder.teamMember.where("teamId", "=", teamId));
+  const team = yield* tx
+    .run(builder.team.where("id", "=", teamId).one())
+    .pipe(Effect.andThen(Option.fromNullable));
 
   const existingByMemberId = pipe(
     existingTeamMembers,
@@ -50,6 +53,7 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
           id,
           disabled: false,
           subscribed: true,
+          lastSeenActivityId: team.latestActivityId,
           updatedAt: createdAt,
         })),
       ),
@@ -66,6 +70,7 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
       disabled: false,
       role: "member" as const,
       subscribed: true,
+      lastSeenActivityId: team.latestActivityId,
       createdAt,
       updatedAt: createdAt,
     })),

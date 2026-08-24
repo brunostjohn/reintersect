@@ -1,5 +1,5 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -10,8 +10,9 @@ import {
 } from "#effect/errors";
 import { isActiveTeamMemberBySession } from "#helpers/index";
 import { hasName } from "#helpers/user";
+import { maxActivityId } from "#mutations/activity";
 import { findLockedAccessibleTeamBySlug } from "#mutations/lockedEntities";
-import { lockTeamRow } from "#mutations/locking";
+import { lockTeamMemberRow, lockTeamRow } from "#mutations/locking";
 import { findTeamOwnershipSuccessor } from "#mutations/teamOwnership";
 
 interface AssertActiveOrganizationMemberOptions {
@@ -85,6 +86,7 @@ export const teamMemberClientMutators = {
             disabled: false,
             role: "member",
             subscribed: true,
+            lastSeenActivityId: team.latestActivityId,
             updatedAt: createdAt,
           });
           return;
@@ -105,6 +107,7 @@ export const teamMemberClientMutators = {
         updatedAt: createdAt,
         disabled: false,
         subscribed: true,
+        lastSeenActivityId: team.latestActivityId,
       });
     }),
   ),
@@ -154,6 +157,7 @@ export const teamMemberClientMutators = {
               disabled: false,
               role: entry.role,
               subscribed: true,
+              lastSeenActivityId: team.latestActivityId,
               updatedAt: createdAt,
             });
           }
@@ -169,8 +173,48 @@ export const teamMemberClientMutators = {
           updatedAt: createdAt,
           disabled: false,
           subscribed: true,
+          lastSeenActivityId: team.latestActivityId,
         });
       }
+    }),
+  ),
+  markActivitySeen: defineEffectMutator(
+    Schema.Struct({
+      teamId: Schema.String,
+      throughActivityId: UlidSchema,
+    }),
+    Effect.fn("teamMember.markActivitySeen.client")(function* ({
+      args: { teamId, throughActivityId },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+
+      const teamMemberQuery = isActiveTeamMemberBySession(ctx)(builder.teamMember)
+        .where("teamId", "=", teamId)
+        .one();
+      const candidate = yield* tx.run(teamMemberQuery).pipe(Effect.andThen(Option.fromNullable));
+
+      yield* lockTeamMemberRow(candidate.id);
+
+      const teamMember = yield* tx.run(teamMemberQuery).pipe(Effect.andThen(Option.fromNullable));
+      const team = yield* tx
+        .run(
+          builder.team
+            .where("id", "=", teamId)
+            .whereExists("teamMembers", isActiveTeamMemberBySession(ctx))
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      if (team.latestActivityId === null) return;
+
+      const observedActivityId =
+        throughActivityId > team.latestActivityId ? team.latestActivityId : throughActivityId;
+
+      yield* tx.mutate.teamMember.update({
+        id: teamMember.id,
+        lastSeenActivityId: maxActivityId(teamMember.lastSeenActivityId, observedActivityId),
+      });
     }),
   ),
   remove: defineEffectMutator(

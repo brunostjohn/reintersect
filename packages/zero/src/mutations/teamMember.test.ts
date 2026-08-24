@@ -14,6 +14,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { deterministicUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
@@ -23,6 +24,83 @@ import {
   NotAllowedException,
 } from "#effect/errors";
 import { teamMemberClientMutators } from "#mutations/index";
+
+describe("[zero.client] teamMember.markActivitySeen", () => {
+  it.effect(
+    "advances monotonically and never beyond observed circle activity",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const olderActivityId = deterministicUlid(Date.UTC(2030, 0, 1), "older");
+        const currentActivityId = deterministicUlid(Date.UTC(2030, 0, 2), "current");
+        const latestActivityId = deterministicUlid(Date.UTC(2030, 0, 3), "latest");
+        const futureActivityId = deterministicUlid(Date.UTC(2030, 0, 4), "future");
+
+        yield* db.team.update({
+          where: { id: ALL_HANDS_TEAM_ID },
+          data: { latestActivityId },
+        });
+        yield* db.teamMember.update({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          data: { lastSeenActivityId: currentActivityId },
+        });
+
+        const ctx = {
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        };
+        yield* runMutator(teamMemberClientMutators.markActivitySeen, {
+          args: { teamId: ALL_HANDS_TEAM_ID, throughActivityId: olderActivityId },
+          ctx,
+        });
+        yield* runMutator(teamMemberClientMutators.markActivitySeen, {
+          args: { teamId: ALL_HANDS_TEAM_ID, throughActivityId: futureActivityId },
+          ctx,
+        });
+
+        const teamMember = yield* db.teamMember.findUniqueOrThrow({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+        });
+        expect(teamMember.lastSeenActivityId).toBe(latestActivityId);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects an inactive circle member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const activityId = deterministicUlid(Date.UTC(2030, 0, 1), "activity");
+
+        yield* db.teamMember.update({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          data: { disabled: true },
+        });
+
+        const result = yield* runMutator(teamMemberClientMutators.markActivitySeen, {
+          args: { teamId: ALL_HANDS_TEAM_ID, throughActivityId: activityId },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
 
 describe("[zero.client] teamMember.add", () => {
   it.effect(

@@ -13,6 +13,12 @@ import {
   WithPagination,
 } from "#helpers/index";
 
+export const CircleFeedSort = Schema.Union(Schema.Literal("activity"), Schema.Literal("created"));
+export type CircleFeedSort = typeof CircleFeedSort.Type;
+
+const circleFeedOrderBy = (sort: CircleFeedSort) =>
+  sort === "activity" ? "activitySortPath" : "sortPath";
+
 export const eventQueries = {
   conversationEventCursors: defineQuery(
     Schema.Struct({ postId: Schema.String, teamId: Schema.String }).pipe(WithPagination()),
@@ -30,13 +36,15 @@ export const eventQueries = {
       ),
   ),
   circleFeedCursors: defineQuery(
-    Schema.Struct({ teamId: Schema.String }).pipe(WithPagination({ optional: true })),
-    ({ args: { teamId, limit, start, dir }, ctx }) =>
+    Schema.Struct({ teamId: Schema.String, sort: CircleFeedSort }).pipe(
+      WithPagination({ optional: true }),
+    ),
+    ({ args: { teamId, sort, limit, start, dir }, ctx }) =>
       paginateOptional(
         builder.teamMessageBoardEvent.whereExists("team", hasAccessToTeam(ctx, teamId), {
           scalar: true,
         }),
-        { limit, dir, start, orderBy: "sortPath" },
+        { limit, dir, start, orderBy: circleFeedOrderBy(sort) },
       ),
   ),
   conversationEvents: defineQuery(
@@ -62,8 +70,12 @@ export const eventQueries = {
       ),
   ),
   circleFeed: defineQuery(
-    Schema.Struct({ teamId: Schema.String }).pipe(WithPagination({ optional: true })),
-    ({ args: { teamId, limit, start, dir }, ctx }) =>
+    Schema.Struct({
+      teamId: Schema.String,
+      sort: CircleFeedSort,
+      afterActivityId: Schema.optional(Schema.String),
+    }).pipe(WithPagination({ optional: true })),
+    ({ args: { teamId, sort, afterActivityId, limit, start, dir }, ctx }) =>
       paginateOptional(
         builder.teamMessageBoardEvent
           .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
@@ -74,14 +86,24 @@ export const eventQueries = {
               .related("subscribers", myPostSub(ctx))
               .related("currentDecision")
               .related("latestDecisionRun")
-              .related("topCommenters", topCommenters),
+              .related("topCommenters", topCommenters)
+              .related("activity", (q) =>
+                (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
+                  .where("actorMemberId", "!=", ctx.memberId)
+                  .orderBy("id", "desc")
+                  .limit(1),
+              ),
           ),
-        { limit, dir, start, orderBy: "sortPath" },
+        { limit, dir, start, orderBy: circleFeedOrderBy(sort) },
       ),
   ),
   circleEventById: defineQuery(
-    Schema.Struct({ teamId: Schema.String, id: Schema.String }),
-    ({ args: { teamId, id }, ctx }) =>
+    Schema.Struct({
+      teamId: Schema.String,
+      id: Schema.String,
+      afterActivityId: Schema.optional(Schema.String),
+    }),
+    ({ args: { teamId, id, afterActivityId }, ctx }) =>
       builder.teamMessageBoardEvent
         .where("id", "=", id)
         .where("teamId", "=", teamId)
@@ -93,13 +115,23 @@ export const eventQueries = {
             .related("subscribers", myPostSub(ctx))
             .related("currentDecision")
             .related("latestDecisionRun")
-            .related("topCommenters", topCommenters),
+            .related("topCommenters", topCommenters)
+            .related("activity", (q) =>
+              (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
+                .where("actorMemberId", "!=", ctx.memberId)
+                .orderBy("id", "desc")
+                .limit(1),
+            ),
         )
         .one(),
   ),
   circleEventByPostId: defineQuery(
-    Schema.Struct({ teamId: Schema.String, postId: Schema.String }),
-    ({ args: { teamId, postId }, ctx }) =>
+    Schema.Struct({
+      teamId: Schema.String,
+      postId: Schema.String,
+      afterActivityId: Schema.optional(Schema.String),
+    }),
+    ({ args: { teamId, postId, afterActivityId }, ctx }) =>
       builder.teamMessageBoardEvent
         .where("postId", "=", postId)
         .where("teamId", "=", teamId)
@@ -111,7 +143,13 @@ export const eventQueries = {
             .related("subscribers", myPostSub(ctx))
             .related("currentDecision")
             .related("latestDecisionRun")
-            .related("topCommenters", topCommenters),
+            .related("topCommenters", topCommenters)
+            .related("activity", (q) =>
+              (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
+                .where("actorMemberId", "!=", ctx.memberId)
+                .orderBy("id", "desc")
+                .limit(1),
+            ),
         )
         .one(),
   ),

@@ -1,7 +1,7 @@
 import { Notifications } from "@reintersect/background-jobs";
 import { TeamRole } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
@@ -151,6 +151,15 @@ export const teamMemberServerMutators = {
           ),
         );
       }
+    }),
+  ),
+  markActivitySeen: defineServerEffectMutator(
+    Schema.Struct({
+      teamId: Schema.String,
+      throughActivityId: UlidSchema,
+    }),
+    Effect.fn("teamMember.markActivitySeen.server")(function* ({ args, ctx }) {
+      yield* teamMemberClientMutators.markActivitySeen.effect({ args, ctx });
     }),
   ),
   remove: defineServerEffectMutator(

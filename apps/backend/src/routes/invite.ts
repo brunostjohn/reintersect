@@ -48,7 +48,7 @@ const addMemberToPublicTeams = Effect.fn("invite.addMemberToPublicTeams")(functi
   const publicTeams = yield* db.team
     .findMany({
       where: { orgId, visibility: "public" },
-      select: { id: true },
+      select: { id: true, latestActivityId: true },
     })
     .pipe(Effect.mapError(() => new DbError({ message: "Failed to get public teams" })));
 
@@ -62,17 +62,25 @@ const addMemberToPublicTeams = Effect.fn("invite.addMemberToPublicTeams")(functi
     .pipe(Effect.mapError(() => new DbError({ message: "Failed to get existing team members" })));
 
   const existingByTeamId = new Map(existingTeamMembers.map((tm) => [tm.teamId, tm]));
+  const latestActivityByTeamId = new Map(
+    publicTeams.map((team) => [team.id, team.latestActivityId]),
+  );
 
   const toReactivate = existingTeamMembers.filter((tm) => tm.disabled);
   const toInsert = publicTeams.filter((t) => !existingByTeamId.has(t.id));
 
   if (toReactivate.length > 0) {
-    yield* db.teamMember
-      .updateMany({
-        where: { id: { in: toReactivate.map((tm) => tm.id) } },
-        data: { disabled: false, subscribed: true, updatedAt: new Date() },
-      })
-      .pipe(Effect.mapError(() => new DbError({ message: "Failed to reactivate team members" })));
+    yield* Effect.forEach(toReactivate, (teamMember) =>
+      db.teamMember.update({
+        where: { id: teamMember.id },
+        data: {
+          disabled: false,
+          subscribed: true,
+          lastSeenActivityId: latestActivityByTeamId.get(teamMember.teamId) ?? null,
+          updatedAt: new Date(),
+        },
+      }),
+    ).pipe(Effect.mapError(() => new DbError({ message: "Failed to reactivate team members" })));
   }
 
   if (toInsert.length > 0) {
@@ -85,6 +93,7 @@ const addMemberToPublicTeams = Effect.fn("invite.addMemberToPublicTeams")(functi
           role: "member" as const,
           disabled: false,
           subscribed: true,
+          lastSeenActivityId: t.latestActivityId,
           createdAt: new Date(),
           updatedAt: new Date(),
         })),

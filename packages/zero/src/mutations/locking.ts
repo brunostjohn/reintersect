@@ -21,6 +21,14 @@ export const lockMemberRow = Effect.fn("locking.lockMemberRow.client")(function*
   yield* tx.mutate.member.update({ id: memberId });
 });
 
+export const lockTeamMemberRow = Effect.fn("locking.lockTeamMemberRow.client")(function* (
+  teamMemberId: string,
+) {
+  const tx = yield* TransactionService;
+
+  yield* tx.mutate.teamMember.update({ id: teamMemberId });
+});
+
 export const lockPostRow = Effect.fn("locking.lockPostRow.client")(function* (postId: string) {
   const tx = yield* TransactionService;
 

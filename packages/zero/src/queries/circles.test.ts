@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ALL_HANDS_DISCUSSION_POST_ID,
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
@@ -10,6 +11,7 @@ import {
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
+import { deterministicUlid } from "@reintersect/database/ulid";
 import { Effect } from "effect";
 import { createAllDbsLayer, runZQL } from "#__test__/index";
 import { circleQueries } from "#queries/circles";
@@ -100,5 +102,52 @@ describe("circles.byId", () => {
 
       expect(circle).toBeUndefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+describe("circles.myCircles", () => {
+  it.effect(
+    "relates only the latest activity from another member",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const olderOtherActivityId = deterministicUlid(Date.UTC(2030, 0, 1), "older-other");
+        const latestOtherActivityId = deterministicUlid(Date.UTC(2030, 0, 2), "latest-other");
+        const selfActivityId = deterministicUlid(Date.UTC(2030, 0, 3), "self");
+
+        yield* db.teamMessageBoardActivity.createMany({
+          data: [
+            {
+              id: olderOtherActivityId,
+              createdAt: new Date("2030-01-01T00:00:00.000Z"),
+              teamId: ALL_HANDS_TEAM_ID,
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              actorMemberId: FABIA_MEMBER_ID,
+            },
+            {
+              id: latestOtherActivityId,
+              createdAt: new Date("2030-01-02T00:00:00.000Z"),
+              teamId: ALL_HANDS_TEAM_ID,
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              actorMemberId: FABIA_MEMBER_ID,
+            },
+            {
+              id: selfActivityId,
+              createdAt: new Date("2030-01-03T00:00:00.000Z"),
+              teamId: ALL_HANDS_TEAM_ID,
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              actorMemberId: BRUNO_MEMBER_ID,
+            },
+          ],
+        });
+
+        const circles = yield* runZQL(
+          circleQueries.myCircles.fn({ args: undefined, ctx: brunoContext }),
+        );
+        const allHands = circles.find(({ teamId }) => teamId === ALL_HANDS_TEAM_ID);
+
+        expect(allHands?.team?.messageBoardActivity?.id).toBe(latestOtherActivityId);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
   );
 });
