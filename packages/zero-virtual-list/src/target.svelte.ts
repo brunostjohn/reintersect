@@ -4,6 +4,7 @@ import type { GetSingleQuery } from "./props";
 import type { RowRun } from "./run.svelte";
 import type { RowKey } from "./types";
 import { useZeroQuery } from "@reintersect/zero-svelte";
+import { untrack } from "svelte";
 
 export interface TargetFlowOptions<TRow, TStartRow> {
   run: RowRun<TRow>;
@@ -50,18 +51,20 @@ export class TargetFlow<TRow, TStartRow> {
     let handledPermalink = initialPermalink ?? null;
     $effect(() => {
       const permalink = options.permalinkID() ?? null;
-      if (permalink === handledPermalink) return;
-
-      handledPermalink = permalink;
-      options.lander.cancel();
-      this.#missing = null;
-      if (permalink === null) {
-        this.#targetKey = null;
-        if (this.#pending?.kind === "permalink") this.#pending = null;
-        return;
+      if (permalink !== handledPermalink) {
+        handledPermalink = permalink;
+        this.#missing = null;
+        if (permalink === null) {
+          this.#targetKey = null;
+          untrack(() => {
+            if (this.#pending?.kind === "permalink") this.#pending = null;
+          });
+        } else {
+          this.#pending = { kind: "permalink", id: permalink, offset: 0 };
+        }
       }
 
-      this.#pending = { kind: "permalink", id: permalink, offset: 0 };
+      return () => options.lander.cancel();
     });
 
     const built = $derived.by(() => {

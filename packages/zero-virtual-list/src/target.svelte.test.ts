@@ -227,6 +227,26 @@ describe("TargetFlow", () => {
     mounted.dispose();
   });
 
+  test("disposing after a permalink change cancels the replacement landing", async () => {
+    serveSingles({ t1: row("t1"), t2: row("t2") });
+    const permalink = $state({ id: "t1" });
+    const mounted = mountTarget({ permalinkID: () => permalink.id });
+    await settle();
+
+    expect(mounted.landings).toHaveLength(1);
+    expect(mounted.cancels).toHaveLength(0);
+
+    permalink.id = "t2";
+    await settle();
+
+    expect(mounted.landings).toHaveLength(2);
+    expect(mounted.cancels).toHaveLength(1);
+
+    mounted.dispose();
+
+    expect(mounted.cancels).toHaveLength(2);
+  });
+
   test("abandon during a pending target unveils and forgets the landing", async () => {
     zeroQueryMock.autoServe = null;
     const mounted = mountTarget({
