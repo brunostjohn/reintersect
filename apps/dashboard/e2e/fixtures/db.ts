@@ -9,7 +9,13 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { buildSortPath, createUlid } from "@reintersect/database/ulid";
+import { Prisma } from "@reintersect/database/generatedClient";
+import {
+  buildSortPath,
+  clampSortPath,
+  createUlid,
+  decodeUlidTime,
+} from "@reintersect/database/ulid";
 import { RedisClientService } from "@reintersect/effect/services";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Cause, Clock, Duration, Effect, Layer, ManagedRuntime, Option, Schedule } from "effect";
@@ -371,8 +377,15 @@ export const createCircleMembership = async ({
 }: CreateCircleMembershipOptions) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
+    const team = yield* db.team.findUniqueOrThrow({ where: { id: circle.id } });
     const membership = yield* db.teamMember.create({
-      data: { id: createId(), memberId, role, teamId: circle.id },
+      data: {
+        id: createId(),
+        lastSeenActivityId: team.latestActivityId,
+        memberId,
+        role,
+        teamId: circle.id,
+      },
     });
 
     return {
@@ -409,17 +422,32 @@ export const createPost = async ({
 }: CreatePostOptions): Promise<TestPost> =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
-    const createdAt = new Date();
     const id = createId();
-    const eventId = createUlid(createdAt.getTime());
     const post = yield* db.$transaction(
       Effect.gen(function* () {
+        yield* db.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "Team" WHERE "id" = ${circle.id} FOR UPDATE`,
+        );
+
+        const team = yield* db.team.findUniqueOrThrow({ where: { id: circle.id } });
+        const nowMs = Date.now();
+        const eventId = clampSortPath({
+          candidate: createUlid(nowMs),
+          lastSortPath: team.latestActivityId,
+          nowMs,
+        });
+        const createdAt = new Date(decodeUlidTime(eventId));
+
         yield* db.team.update({
           where: { id: circle.id },
-          data: { eventCount: { increment: 1 }, postCount: { increment: 1 } },
+          data: {
+            eventCount: { increment: 1 },
+            latestActivityId: eventId,
+            postCount: { increment: 1 },
+          },
         });
 
-        return yield* db.teamMessageBoardPost.create({
+        const createdPost = yield* db.teamMessageBoardPost.create({
           data: {
             authorId: authorMemberId,
             commentCount: 0,
@@ -427,7 +455,12 @@ export const createPost = async ({
             createdAt,
             eventCount: 0,
             feedEvent: {
-              create: { id: eventId, sortPath: eventId, teamId: circle.id },
+              create: {
+                activitySortPath: eventId,
+                id: eventId,
+                sortPath: eventId,
+                teamId: circle.id,
+              },
             },
             id,
             teamId: circle.id,
@@ -435,6 +468,18 @@ export const createPost = async ({
             updatedAt: createdAt,
           },
         });
+
+        yield* db.teamMessageBoardActivity.create({
+          data: {
+            actorMemberId: authorMemberId,
+            createdAt,
+            id: eventId,
+            postId: id,
+            teamId: circle.id,
+          },
+        });
+
+        return createdPost;
       }),
     );
 

@@ -1,0 +1,64 @@
+import { PrismaService } from "@reintersect/database";
+import { Array, DateTime, Effect, Number, Option, Order, Schema } from "effect";
+import { createJob } from "#lib/jobs/index";
+
+export const MESSAGE_BOARD_ACTIVITY_RETENTION_MONTHS = 3;
+
+export const DeleteExpiredMessageBoardActivity = createJob({
+  id: "delete-expired-message-board-activity",
+  payload: Schema.Struct({}),
+  run: Effect.fn("DeleteExpiredMessageBoardActivityJob.run")(function* (_payload, _mutationId) {
+    const db = yield* PrismaService;
+
+    const teams = yield* db.team.findMany({
+      select: {
+        id: true,
+        teamMembers: {
+          where: { disabled: false, member: { deactivated: false } },
+          select: { lastSeenActivityId: true },
+        },
+      },
+    });
+    const seenByAllCounts = yield* Effect.forEach(teams, ({ id: teamId, teamMembers }) => {
+      const seenActivityIds = Array.filterMap(teamMembers, ({ lastSeenActivityId }) =>
+        Option.fromNullable(lastSeenActivityId),
+      );
+
+      if (
+        seenActivityIds.length !== teamMembers.length ||
+        !Array.isNonEmptyArray(seenActivityIds)
+      ) {
+        return Effect.succeed(0);
+      }
+
+      return db.teamMessageBoardActivity
+        .deleteMany({
+          where: {
+            teamId,
+            id: { lte: Array.min(seenActivityIds, Order.string) },
+          },
+        })
+        .pipe(Effect.map(({ count }) => count));
+    });
+    const seenByAllCount = Number.sumAll(seenByAllCounts);
+
+    const cutoff = yield* DateTime.now.pipe(
+      Effect.map(DateTime.subtract({ months: MESSAGE_BOARD_ACTIVITY_RETENTION_MONTHS })),
+      Effect.map(DateTime.toDateUtc),
+    );
+    const { count: expiredCount } = yield* db.teamMessageBoardActivity.deleteMany({
+      where: { createdAt: { lte: cutoff } },
+    });
+
+    yield* Effect.annotateCurrentSpan({
+      seenByAllCount,
+      expiredCount,
+      cutoff: cutoff.toISOString(),
+    });
+    yield* Effect.logInfo("Compacted message board activity", {
+      seenByAllCount,
+      expiredCount,
+      cutoff,
+    });
+  }),
+});

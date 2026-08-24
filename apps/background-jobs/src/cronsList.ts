@@ -83,6 +83,13 @@ export const hourlyCrons = [
 
 export const nightlyCrons = [
   {
+    jobId: "delete-expired-message-board-activity",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 20, minute: 30, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "delete-expired-message-board-activity-nightly",
+  },
+  {
     jobId: "delete-expired-notifications",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},

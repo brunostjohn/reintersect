@@ -168,6 +168,55 @@ describe("[zero.server] comment.create", () => {
   );
 
   it.effect(
+    "orders activity after the locked circle head",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = testPostId(0);
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: postId } });
+        const circleHead = createUlid(EVENT_TEST_TIME + 10_000);
+        const rawEventId = createUlid(EVENT_TEST_TIME);
+        const commentId = createId();
+
+        yield* db.team.update({
+          where: { id: post.teamId },
+          data: { latestActivityId: circleHead },
+        });
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: rawEventId,
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: commentId,
+            postId,
+            content: validParagraphContent,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const event = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
+          where: { replyId: commentId },
+        });
+        const activity = yield* db.teamMessageBoardActivity.findUniqueOrThrow({
+          where: { id: event.id },
+        });
+
+        expect(event.id > circleHead).toBe(true);
+        expect(event.id).not.toBe(rawEventId);
+        expect(activity.id).toBe(event.id);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "should schedule the retryable comment notification job with creation-time mentions",
     Effect.fn(
       function* () {

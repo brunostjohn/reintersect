@@ -82,6 +82,27 @@ interface FindLockedAccessiblePostOptions {
   ctx: SessionCtx;
 }
 
+export const findLockedAccessiblePostWithTeam = Effect.fn(
+  "locking.findLockedAccessiblePostWithTeam.client",
+)(function* ({ postId, ctx }: FindLockedAccessiblePostOptions) {
+  const tx = yield* TransactionService;
+
+  const postQuery = inAccessibleTeamBySession(ctx)(
+    builder.teamMessageBoardPost.where("id", "=", postId),
+  ).one();
+  const candidate = yield* tx.run(postQuery).pipe(Effect.andThen(Option.fromNullable));
+
+  yield* lockTeamRow(candidate.teamId);
+  yield* lockPostRow(candidate.id);
+
+  const team = yield* tx
+    .run(builder.team.where("id", "=", candidate.teamId).one())
+    .pipe(Effect.andThen(Option.fromNullable));
+  const post = yield* tx.run(postQuery).pipe(Effect.andThen(Option.fromNullable));
+
+  return { post, team };
+});
+
 export const findLockedAccessiblePost = Effect.fn("locking.findLockedAccessiblePost.client")(
   function* ({ postId, ctx }: FindLockedAccessiblePostOptions) {
     const tx = yield* TransactionService;

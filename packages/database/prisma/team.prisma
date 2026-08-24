@@ -20,10 +20,12 @@ model Team {
   pinned                   TeamPin[]
   posts                    TeamMessageBoardPost[]
   feedEvents               TeamMessageBoardEvent[]
+  messageBoardActivity     TeamMessageBoardActivity[]
   isFavourite              MemberFavourite[]                       @relation(name: "team")
   searchedFor              SearchQuery[]
   sharedAgentConversations SharedCircleToMemberAgentConversation[]
   postDrafts               PostDraft[]
+  latestActivityId         String?
 
   @@index([slug, orgId])
   @@index([orgId, visibility])
@@ -59,6 +61,7 @@ model TeamMessageBoardPost {
   topCommenters            TeamMessageBoardPostTopCommenter[]
   events                   TeamMessageBoardPostEvent[]
   feedEvent                TeamMessageBoardEvent?
+  activity                 TeamMessageBoardActivity[]
   searchedFor              SearchQuery[]
   memberAgentConversations MemberAgentConversation[]
 
@@ -203,6 +206,7 @@ model TeamMessageBoardPostComment {
   reactions            TeamMessageBoardPostCommentReaction[]
   subscribers          TeamMessageBoardPostCommentThreadSubscriber[]
   event                TeamMessageBoardPostEvent?
+  activity             TeamMessageBoardActivity?
   anchoredDecisionRunData TeamMessageBoardPostDecisionRunPrivate[]
 
   lastSeenByPostSubscribers   TeamMessageBoardPostSubscriber[]
@@ -231,14 +235,33 @@ model TeamMessageBoardPostEvent {
 }
 
 model TeamMessageBoardEvent {
-  id       String                @id
-  teamId   String
-  team     Team                  @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  postId   String?               @unique
-  post     TeamMessageBoardPost? @relation(fields: [postId], references: [id], onDelete: Cascade)
-  sortPath String
+  id               String                @id
+  teamId           String
+  team             Team                  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId           String?               @unique
+  post             TeamMessageBoardPost? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  sortPath         String
+  activitySortPath String?
 
   @@index([teamId, sortPath])
+  @@index([teamId, activitySortPath(sort: Desc), id])
+}
+
+model TeamMessageBoardActivity {
+  id            String               @id
+  createdAt     DateTime
+  teamId        String
+  team          Team                 @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId        String
+  post          TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  replyId       String?              @unique
+  reply         TeamMessageBoardPostComment? @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  actorMemberId String
+  actorMember   Member               @relation(fields: [actorMemberId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, id(sort: Desc)])
+  @@index([postId, id(sort: Desc)])
+  @@index([createdAt])
 }
 
 model TeamMessageBoardPostCommentThreadSubscriber {
@@ -278,6 +301,7 @@ model TeamMember {
   member                                       Member                                        @relation(fields: [memberId], references: [id], onDelete: Cascade)
   role                                         TeamRole
   subscribed                                   Boolean                                       @default(true)
+  lastSeenActivityId                           String?
   commentReactions                             TeamMessageBoardPostCommentReaction[]
   postSubscriptions                            TeamMessageBoardPostSubscriber[]
   postReactions                                TeamMessageBoardPostReaction[]

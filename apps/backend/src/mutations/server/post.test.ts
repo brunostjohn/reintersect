@@ -46,6 +46,51 @@ const ampersandTitleContent = {
 
 describe("[zero.server] post.create", () => {
   it.effect(
+    "orders activity after the locked circle head",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const circleHead = createUlid(EVENT_TEST_TIME + 10_000);
+        const rawEventId = createUlid(EVENT_TEST_TIME);
+
+        yield* db.team.update({
+          where: { id: FRENS_TEAM_ID },
+          data: { latestActivityId: circleHead },
+        });
+
+        yield* runMutator(postServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: rawEventId,
+            id: TEST_POST_ID,
+            title: validTitleContent,
+            content: validParagraphContent,
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const feedEvent = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
+          where: { postId: TEST_POST_ID },
+        });
+        const activity = yield* db.teamMessageBoardActivity.findUniqueOrThrow({
+          where: { id: feedEvent.id },
+        });
+
+        expect(feedEvent.id > circleHead).toBe(true);
+        expect(feedEvent.id).not.toBe(rawEventId);
+        expect(activity.id).toBe(feedEvent.id);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "rejects mentions in post titles",
     Effect.fn(
       function* () {

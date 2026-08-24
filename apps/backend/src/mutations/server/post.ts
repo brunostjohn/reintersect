@@ -1,5 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-jobs";
+import { decodeUlidTime } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -8,7 +9,11 @@ import { TiptapContentSchema, TiptapTitleSchema } from "@reintersect/tiptap/isom
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
 import { builder } from "@reintersect/zero";
 import { isActiveTeamMemberBySession } from "@reintersect/zero/helpers";
-import { findLockedOwnedPostByTeamSlug, postClientMutators } from "@reintersect/zero/mutations";
+import {
+  findLockedAccessibleTeamBySlug,
+  findLockedOwnedPostByTeamSlug,
+  postClientMutators,
+} from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { schedulePostSync } from "#meilisearchSync";
@@ -55,9 +60,16 @@ export const postServerMutators = {
 
       yield* assertPostIdValid(id, postTitle);
 
+      const team = yield* findLockedAccessibleTeamBySlug({
+        teamSlug,
+        ctx: { memberId, userId, orgId },
+        access: "member",
+      });
+
       const { createdAt, eventId } = yield* clampEventArgs({
         eventId: rawEventId,
         createdAt: rawCreatedAt,
+        floorMs: team.latestActivityId === null ? undefined : decodeUlidTime(team.latestActivityId),
       });
 
       const consumedDraft = yield* Option.match(Option.fromNullable(draftId), {
@@ -77,15 +89,6 @@ export const postServerMutators = {
         args: { title, content, teamSlug, id, createdAt, eventId, draftId },
         ctx: { memberId, userId, orgId },
       });
-
-      const team = yield* tx
-        .run(
-          builder.team
-            .whereExists("teamMembers", isActiveTeamMemberBySession({ memberId, userId, orgId }))
-            .where("slug", "=", teamSlug)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
 
       const teamMember = yield* tx
         .run(

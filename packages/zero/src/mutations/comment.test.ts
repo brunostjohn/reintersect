@@ -189,6 +189,8 @@ describe("[zero.client] comment.create", () => {
       function* () {
         const db = yield* PrismaService;
         const commentId = createId();
+        const createdAt = Date.now();
+        const eventId = createUlid(createdAt);
 
         const content = {
           type: "doc",
@@ -202,8 +204,8 @@ describe("[zero.client] comment.create", () => {
 
         const mutatorResult = yield* runMutator(commentClientMutators.create, {
           args: {
-            createdAt: Date.now(),
-            eventId: createUlid(Date.now()),
+            createdAt,
+            eventId,
             threadSubscriberId: createId(),
             postSubscriberId: createId(),
             id: commentId,
@@ -228,6 +230,15 @@ describe("[zero.client] comment.create", () => {
         expect(createdComment.postId).toBe(testPostId(0));
         expect(createdComment.authorId).toBe(BRUNO_MEMBER_ID);
         expect(createdComment.content).toEqual(content);
+
+        const activity = yield* db.teamMessageBoardActivity.findUniqueOrThrow({
+          where: { id: eventId },
+        });
+        expect(activity).toMatchObject({
+          actorMemberId: BRUNO_MEMBER_ID,
+          postId: testPostId(0),
+          teamId: FRENS_TEAM_ID,
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

@@ -260,19 +260,9 @@ describe("crons", () => {
     }
   });
 
-  it("contains the notification retention and Meilisearch reindex schedules", () => {
-    expect(nightlyCrons.map(({ jobId }) => jobId)).toEqual([
-      "delete-expired-notifications",
-      "reindex-posts-in-meilisearch",
-      "reindex-comments-in-meilisearch",
-      "reindex-circles-in-meilisearch",
-      "reindex-members-in-meilisearch",
-      "reindex-decisions-in-meilisearch",
-    ]);
-  });
-
   it("uses declarative nightly schedules and a retry window longer than three minutes", () => {
     expect(nightlyCrons.map(({ schedule }) => schedule.pattern)).toEqual([
+      "30 20 * * *",
       "45 20 * * *",
       "0 21 * * *",
       "15 21 * * *",

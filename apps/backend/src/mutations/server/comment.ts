@@ -10,7 +10,7 @@ import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
 import {
   commentClientMutators,
-  findLockedAccessiblePost,
+  findLockedAccessiblePostWithTeam,
   findLockedCommentPost,
 } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, pipe, Schema } from "effect";
@@ -125,7 +125,10 @@ export const commentServerMutators = {
       const analytics = yield* AnalyticsService;
       const schedule = yield* BackgroundJobs;
 
-      yield* findLockedAccessiblePost({ postId, ctx: { memberId, userId, orgId } });
+      const { team } = yield* findLockedAccessiblePostWithTeam({
+        postId,
+        ctx: { memberId, userId, orgId },
+      });
 
       const tailEvent = yield* tx
         .run(
@@ -139,10 +142,13 @@ export const commentServerMutators = {
       const { createdAt, eventId } = yield* clampEventArgs({
         eventId: rawEventId,
         createdAt: rawCreatedAt,
-        floorMs: Option.match(tailEvent, {
-          onNone: () => undefined,
-          onSome: (event) => decodeUlidTime(event.id),
-        }),
+        floorMs: Math.max(
+          Option.match(tailEvent, {
+            onNone: () => 0,
+            onSome: (event) => decodeUlidTime(event.id),
+          }),
+          team.latestActivityId === null ? 0 : decodeUlidTime(team.latestActivityId),
+        ),
       });
 
       yield* commentClientMutators.create.effect({

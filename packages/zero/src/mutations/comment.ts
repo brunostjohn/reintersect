@@ -6,13 +6,14 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
 import { isActiveTeamMemberBySession } from "#helpers/index";
+import { maxActivityId } from "#mutations/activity";
 import {
   adjustLockedPostCounters,
   assertCommentOwnership,
   autoSubscribeToThreadAndPost,
   computeEventPlacement,
 } from "#mutations/comment.utils";
-import { findLockedAccessiblePost, findLockedCommentPost } from "#mutations/lockedEntities";
+import { findLockedAccessiblePostWithTeam, findLockedCommentPost } from "#mutations/lockedEntities";
 
 export const commentCoreClientMutators = {
   create: defineEffectMutator(
@@ -41,7 +42,7 @@ export const commentCoreClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      const post = yield* findLockedAccessiblePost({ postId, ctx });
+      const { post, team } = yield* findLockedAccessiblePostWithTeam({ postId, ctx });
 
       yield* tx.mutate.teamMessageBoardPostComment.insert({
         id,
@@ -61,6 +62,32 @@ export const commentCoreClientMutators = {
         parentId: placement.parentId,
         sortPath: placement.sortPath,
         replyId: id,
+      });
+
+      yield* tx.mutate.teamMessageBoardActivity.insert({
+        id: eventId,
+        createdAt,
+        teamId: team.id,
+        postId,
+        replyId: id,
+        actorMemberId: ctx.memberId,
+      });
+
+      const feedEvent = yield* tx
+        .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
+        .pipe(Effect.map(Option.fromNullable));
+
+      yield* Option.match(feedEvent, {
+        onNone: () => Effect.void,
+        onSome: (event) =>
+          tx.mutate.teamMessageBoardEvent.update({
+            id: event.id,
+            activitySortPath: maxActivityId(event.activitySortPath, eventId),
+          }),
+      });
+      yield* tx.mutate.team.update({
+        id: team.id,
+        latestActivityId: maxActivityId(team.latestActivityId, eventId),
       });
 
       yield* adjustLockedPostCounters({

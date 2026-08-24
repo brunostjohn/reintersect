@@ -102,9 +102,23 @@ export const postClientMutators = {
         teamId: team.id,
         postId: id,
         sortPath: eventId,
+        activitySortPath: eventId,
       });
 
-      yield* adjustLockedTeamCounters({ teamId: team.id, postDelta: 1, eventDelta: 1 });
+      yield* tx.mutate.teamMessageBoardActivity.insert({
+        id: eventId,
+        createdAt,
+        teamId: team.id,
+        postId: id,
+        actorMemberId: ctx.memberId,
+      });
+
+      yield* adjustLockedTeamCounters({
+        teamId: team.id,
+        postDelta: 1,
+        eventDelta: 1,
+        activityId: eventId,
+      });
 
       yield* Option.match(Option.fromNullable(draftId), {
         onNone: () => Effect.void,

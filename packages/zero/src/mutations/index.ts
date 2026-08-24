@@ -22,6 +22,7 @@ import {
 import { integrationsClientMutators } from "#mutations/integrations";
 import {
   findLockedAccessiblePost,
+  findLockedAccessiblePostWithTeam,
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
   findLockedCommentPost,
@@ -83,6 +84,7 @@ export {
   DecisionPostNotFoundError,
   decisionClientMutators,
   findLockedAccessiblePost,
+  findLockedAccessiblePostWithTeam,
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
   findLockedCommentPost,

@@ -26,6 +26,7 @@ export interface FeedEventSource {
 }
 
 export interface DerivedFeedEvent {
+  activitySortPath: string;
   id: string;
   teamId: string;
   postId: string;
@@ -118,6 +119,6 @@ export const deriveFeedEvents = (options: DeriveFeedEventsOptions): DerivedFeedE
     .map((post) => {
       const id = deterministicUlid(post.createdAt.getTime(), post.id);
 
-      return { id, teamId: options.teamId, postId: post.id, sortPath: id };
+      return { activitySortPath: id, id, teamId: options.teamId, postId: post.id, sortPath: id };
     });
 };

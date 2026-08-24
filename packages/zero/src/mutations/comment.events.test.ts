@@ -19,7 +19,7 @@ const content = {
   content: [{ type: "paragraph", content: [{ type: "text", text: "an event-era reply" }] }],
 };
 
-const createArgs = (overrides?: { repliesToId?: string }) => {
+const createArgs = (overrides?: { eventId?: string; repliesToId?: string }) => {
   const createdAt = Date.now();
 
   return {
@@ -57,6 +57,13 @@ describe("[zero.client] comment.create events", () => {
         expect(event.sortPath).toBe(args.eventId);
         expect(event.rootPostId).toBe(ALL_HANDS_DISCUSSION_POST_ID);
 
+        const feedEvent = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
+          where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
+        });
+        const team = yield* db.team.findUniqueOrThrow({ where: { id: feedEvent.teamId } });
+        expect(feedEvent.activitySortPath).toBe(args.eventId);
+        expect(team.latestActivityId).toBe(args.eventId);
+
         const after = yield* db.teamMessageBoardPost.findUniqueOrThrow({
           where: { id: ALL_HANDS_DISCUSSION_POST_ID },
           select: { commentCount: true, eventCount: true },
@@ -85,6 +92,35 @@ describe("[zero.client] comment.create events", () => {
         });
         expect(childEvent.parentId).toBe(parentArgs.eventId);
         expect(childEvent.sortPath).toBe(buildSortPath(parentArgs.eventId, childArgs.eventId));
+
+        const feedEvent = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
+          where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
+        });
+        const team = yield* db.team.findUniqueOrThrow({ where: { id: feedEvent.teamId } });
+        expect(feedEvent.activitySortPath).toBe(childArgs.eventId);
+        expect(team.latestActivityId).toBe(childArgs.eventId);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps newer activity when an older reply is applied later",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const laterArgs = createArgs({ eventId: createUlid(Date.now() + 2000) });
+        const olderArgs = createArgs({ eventId: createUlid(Date.now() + 1000) });
+
+        yield* runMutator(commentClientMutators.create, { args: laterArgs, ctx });
+        yield* runMutator(commentClientMutators.create, { args: olderArgs, ctx });
+
+        const feedEvent = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
+          where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
+        });
+        const team = yield* db.team.findUniqueOrThrow({ where: { id: feedEvent.teamId } });
+        expect(feedEvent.activitySortPath).toBe(laterArgs.eventId);
+        expect(team.latestActivityId).toBe(laterArgs.eventId);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -164,6 +200,12 @@ describe("[zero.client] comment.create events", () => {
           where: { id: ALL_HANDS_DISCUSSION_POST_ID },
           select: { commentCount: true, eventCount: true },
         });
+        const feedEventBefore = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
+          where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
+        });
+        const teamBefore = yield* db.team.findUniqueOrThrow({
+          where: { id: feedEventBefore.teamId },
+        });
 
         yield* runMutator(commentClientMutators.delete, { args: { id: parentArgs.id }, ctx });
 
@@ -173,6 +215,15 @@ describe("[zero.client] comment.create events", () => {
         });
         expect(after.commentCount).toBe(before.commentCount - 2);
         expect(after.eventCount).toBe(before.eventCount - 2);
+
+        const feedEventAfter = yield* db.teamMessageBoardEvent.findUniqueOrThrow({
+          where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
+        });
+        const teamAfter = yield* db.team.findUniqueOrThrow({
+          where: { id: feedEventAfter.teamId },
+        });
+        expect(feedEventAfter.activitySortPath).toBe(feedEventBefore.activitySortPath);
+        expect(teamAfter.latestActivityId).toBe(teamBefore.latestActivityId);
 
         const parentEvent = yield* db.teamMessageBoardPostEvent.findUnique({
           where: { id: parentArgs.eventId },

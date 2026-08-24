@@ -113,6 +113,7 @@ model Member {
   updatedAt                                     DateTime                                  @updatedAt
   teamMessageBoardPost                          TeamMessageBoardPost[]
   teamMessageBoardPostComment                   TeamMessageBoardPostComment[]
+  teamMessageBoardActivity                      TeamMessageBoardActivity[]
   teamMember                                    TeamMember[]
   fromChatMessages                              MemberChatMessage[]                       @relation("fromMember")
   toChatMessages                                MemberChatMessage[]                       @relation("toMember")

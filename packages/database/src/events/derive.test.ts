@@ -117,12 +117,14 @@ describe("deriveFeedEvents", () => {
     const first = deriveFeedEvents({ teamId: "team-1", posts });
     expect(first).toEqual([
       {
+        activitySortPath: deterministicUlid(1000, "post-1"),
         id: deterministicUlid(1000, "post-1"),
         teamId: "team-1",
         postId: "post-1",
         sortPath: deterministicUlid(1000, "post-1"),
       },
       {
+        activitySortPath: deterministicUlid(2000, "post-2"),
         id: deterministicUlid(2000, "post-2"),
         teamId: "team-1",
         postId: "post-2",
