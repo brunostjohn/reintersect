@@ -1,7 +1,11 @@
-import { Schema } from "effect";
+import { Config, Effect, Schema } from "effect";
+
+const shouldSkipEnvValidation =
+  Effect.runSync(Config.boolean("DEV_NOVALIDATE_ENV").pipe(Config.withDefault(false))) ||
+  Effect.runSync(Config.boolean("VITEST").pipe(Config.withDefault(false)));
 
 export const createValidatedEnv = <F extends Schema.Struct.Fields>(schema: Schema.Struct<F>) => {
-  if (process.env.DEV_NOVALIDATE_ENV || process.env.VITEST) {
+  if (shouldSkipEnvValidation) {
     return process.env as unknown as Schema.Schema.Encoded<F>;
   }
 
