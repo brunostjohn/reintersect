@@ -56,6 +56,7 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `APHRODITE_BUCKET_NAME` | Private file object bucket. |
 | `APP_STAGE` | Runtime stage selector. |
 | `APP_ENV` | Runtime app environment. |
+| `EFFECT_DEVTOOLS` | Boolean. Enables Effect DevTools in non-production backend, worker, and landing processes. Defaults to `false`. |
 | `DASHBOARD_URL` | Development dashboard origin used for generated links, CORS, and auth redirects. The stack controller sets the worktree-specific HTTPS origin. |
 | `BACKEND_URL` | Development backend origin used by Better Auth. The stack controller sets the worktree-specific HTTPS API origin. |
 | `PWA_DEV` | Enables the vite-plugin-pwa development worker. `dev:portless` sets it because the HTTPS dashboard origin is the supported service-worker debugging environment; ordinary `pnpm dev` leaves it disabled. |

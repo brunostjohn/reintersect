@@ -28,7 +28,7 @@ import {
   WaitTokens,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
-import { dev } from "@reintersect/effect/utils";
+import { dev, effectDevTools } from "@reintersect/effect/utils";
 import { ServerZero } from "@reintersect/zero/server";
 import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
@@ -198,7 +198,7 @@ const LayersLive = Layer.mergeAll(
     idleTimeout: SERVER_IDLE_TIMEOUT_SECONDS,
   }),
   effectOpenTelemetry,
-  dev && !process.env.IN_PLAYWRIGHT
+  effectDevTools && !process.env.IN_PLAYWRIGHT
     ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
     : Layer.empty,
   LoggerLayer,

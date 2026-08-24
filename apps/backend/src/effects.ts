@@ -25,7 +25,7 @@ import {
   WaitTokens,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
-import { dev } from "@reintersect/effect/utils";
+import { effectDevTools } from "@reintersect/effect/utils";
 import { ServerZero } from "@reintersect/zero/server";
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
 import { Cause, Channel, type Effect, Layer, ManagedRuntime, Sink, Stream } from "effect";
@@ -43,7 +43,7 @@ const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
 
 export const MainLiveUnmemoized = Layer.mergeAll(
   effectOpenTelemetry,
-  dev && !process.env.IN_PLAYWRIGHT
+  effectDevTools && !process.env.IN_PLAYWRIGHT
     ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
     : Layer.empty,
   LoggerLayer,

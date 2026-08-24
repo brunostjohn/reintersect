@@ -1,3 +1,4 @@
+import type { Attachment } from "svelte/attachments";
 import type { ConversationEventReply } from "$lib/components/teams/postView/types";
 import { SvelteMap } from "svelte/reactivity";
 import { useCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
@@ -7,15 +8,22 @@ import { invariant } from "$lib/utils";
 
 const latchedSeenByCommentId = new SvelteMap<string, boolean>();
 
-type UseCommentReadObserverOptions = { enabled?: boolean } & (
-  | { reply: ConversationEventReply; subreply?: undefined }
-  | { subreply: ConversationEventReply; reply?: undefined }
-);
-
-const subreplyWatermark = (subreply: ConversationEventReply) => {
-  const { repliesToId } = subreply;
-  invariant(repliesToId, "Subreply must have a repliesToId");
+const commentWatermark = (comment: ConversationEventReply) => {
   const subscriptionState = useCommentSubscriptionState();
+
+  if (comment.repliesToId === null) {
+    return {
+      get lastSeenTime() {
+        return subscriptionState?.postWatermark.lastSeenTime;
+      },
+      get complete() {
+        return subscriptionState?.postWatermark.complete === true;
+      },
+    };
+  }
+
+  const { repliesToId } = comment;
+  invariant(repliesToId, "Subreply must have a repliesToId");
 
   return {
     get lastSeenTime() {
@@ -27,59 +35,55 @@ const subreplyWatermark = (subreply: ConversationEventReply) => {
   };
 };
 
-const replyWatermark = () => {
-  const subscriptionState = useCommentSubscriptionState();
-
-  return {
-    get lastSeenTime() {
-      return subscriptionState?.postWatermark.lastSeenTime;
-    },
-    get complete() {
-      return subscriptionState?.postWatermark.complete === true;
-    },
-  };
-};
-
 class CommentReadObserverStore {
   #readMarkQueue = useReadMarkQueue();
   #rowVisibility = useRowVisibility();
   #inViewport = $state(false);
+  #target = $state<HTMLElement | null>(null);
+  #enabled;
   #lastSeenTime;
   #watermarkComplete;
 
-  /**
-   * Bindable target element - use with bind:this={hook.target}
-   */
-  target = $state<HTMLElement | null>(null);
+  readonly #attachment: Attachment<HTMLElement> = (target) => {
+    this.#target = target;
+    return () => {
+      if (this.#target === target) this.#target = null;
+    };
+  };
 
   /**
    * Whether the reply was seen prior to page load (based on lastSeenReplyTime)
    */
-  hasSeenReply = $state(false);
+  #seen = $state(false);
 
   #loaded = $state(false);
   #markedAsRead = $state(false);
 
   #comment: ConversationEventReply;
 
-  #enabled;
+  get seen() {
+    return this.#seen;
+  }
 
-  constructor(getOptions: () => UseCommentReadObserverOptions) {
-    const opts = getOptions();
-    this.#enabled = $derived(getOptions().enabled !== false);
-    if (opts.subreply) {
-      this.#comment = opts.subreply;
-    } else {
-      this.#comment = opts.reply;
-    }
+  get loaded() {
+    return this.#loaded;
+  }
 
-    const watermark = opts.subreply ? subreplyWatermark(opts.subreply) : replyWatermark();
+  get attachment() {
+    return this.#attachment;
+  }
+
+  constructor(getComment: () => ConversationEventReply, getEnabled: () => boolean) {
+    this.#comment = getComment();
+    this.#enabled = $derived(getEnabled());
+
+    const watermark = commentWatermark(this.#comment);
     this.#lastSeenTime = $derived(watermark.lastSeenTime);
     this.#watermarkComplete = $derived(watermark.complete);
 
     const latched = latchedSeenByCommentId.get(this.#comment.id);
     if (latched !== undefined) {
-      this.hasSeenReply = latched;
+      this.#seen = latched;
     }
 
     $effect(() => {
@@ -96,18 +100,18 @@ class CommentReadObserverStore {
         latchedSeenByCommentId.set(this.#comment.id, seen);
       }
 
-      this.hasSeenReply = seen;
+      this.#seen = seen;
     });
 
     $effect(() => {
       if (!this.#loaded) return;
 
       // Only create the viewport observer if we haven't seen the reply, and remove it after
-      if (this.hasSeenReply || this.#markedAsRead || !this.target || !this.#enabled) return;
+      if (this.#seen || this.#markedAsRead || !this.#target || !this.#enabled) return;
       if (!this.#rowVisibility) return;
 
       return this.#rowVisibility.observe(
-        this.target,
+        this.#target,
         (visible) => {
           this.#inViewport = visible;
         },
@@ -127,6 +131,8 @@ class CommentReadObserverStore {
     this.#markedAsRead = true;
 
     invariant(this.#comment.id, "Comment ID is required");
+    this.#seen = true;
+    latchedSeenByCommentId.set(this.#comment.id, true);
     this.#readMarkQueue?.report({
       id: this.#comment.id,
       createdAt: this.#comment.createdAt,
@@ -135,5 +141,7 @@ class CommentReadObserverStore {
   }
 }
 
-export const useCommentReadObserver = (options: () => UseCommentReadObserverOptions) =>
-  new CommentReadObserverStore(options);
+export const useCommentReadObserver = (
+  getComment: () => ConversationEventReply,
+  getEnabled: () => boolean = () => true,
+) => new CommentReadObserverStore(getComment, getEnabled);

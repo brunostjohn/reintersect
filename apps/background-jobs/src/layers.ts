@@ -43,7 +43,7 @@ import {
   WebPush,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
-import { dev } from "@reintersect/effect/utils";
+import { effectDevTools } from "@reintersect/effect/utils";
 import { type ConfigError, Layer, type Scope } from "effect";
 import { OpenRouterLive } from "#ai";
 import { env } from "#env";
@@ -101,7 +101,7 @@ export const MainLive: Layer.Layer<
   Scope.Scope
 > = Layer.mergeAll(
   effectOpenTelemetry,
-  dev && !process.env.IN_PLAYWRIGHT
+  effectDevTools && !process.env.IN_PLAYWRIGHT
     ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
     : Layer.empty,
   getLoggerLayer(log),

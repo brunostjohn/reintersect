@@ -4,6 +4,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
 import { Resend } from "@reintersect/effect/services";
+import { effectDevTools } from "@reintersect/effect/utils";
 import { Config, Effect, Layer, Logger, ManagedRuntime, Redacted, Schema } from "effect";
 import { dev } from "$app/environment";
 import { command, form, query } from "$app/server";
@@ -29,7 +30,7 @@ const LivePrismaLayer = Layer.effect(
 
 const MainLive = Layer.mergeAll(
   dev ? Logger.pretty : Logger.json,
-  dev ? DevTools.layer() : Layer.empty,
+  effectDevTools ? DevTools.layer() : Layer.empty,
   Resend.Default,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
   BackgroundJobs.Default,

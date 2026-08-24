@@ -6,10 +6,11 @@
     READ_ONLY_RICH_TEXT_CONFIG,
     setRichContentInteractive,
   } from "@reintersect/tiptap-svelte";
-  import { cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
+  import { Badge, cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
+  import { newReplyIndicatorExit } from "$lib/components/teams/postView/newReplyIndicator.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
   import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
@@ -36,14 +37,10 @@
   const interactive = useRowInteractive(() => rowElement);
   const hover = useHover(() => interactive.ready);
   setRichContentInteractive(() => interactive.ready);
-  const commentReadObserver = useCommentReadObserver(() => ({
-    reply,
-    enabled: interactive.ready,
-  }));
-
-  $effect(() => {
-    commentReadObserver.target = rowElement;
-  });
+  const seen = useCommentReadObserver(
+    () => reply,
+    () => interactive.ready,
+  );
 
   const handleReplyClick = () => {
     composer.open(reply.id);
@@ -62,7 +59,12 @@
   };
 </script>
 
-<div class="flex flex-col" id={`reply-${reply.id}`} bind:this={rowElement}>
+<div
+  class="flex flex-col"
+  id={`reply-${reply.id}`}
+  bind:this={rowElement}
+  {@attach seen.attachment}
+>
   {#if deleteDialogOpen}
     <DeleteReplyDialog bind:open={deleteDialogOpen} replyId={reply.id} {onDeleted} />
   {/if}
@@ -87,12 +89,15 @@
                 <EditedTimestamp editedAt={reply.editedAt} live={interactive.ready} />
               {/if}
               <ReplySubscriptionIndicator commentId={reply.id} live={interactive.ready} />
-              {#if !commentReadObserver.hasSeenReply && reply.author?.user?.id !== auth.userId}
-                <p
-                  class="select-none rounded-full bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-medium leading-none text-primary"
-                >
-                  New
-                </p>
+              {#if seen.loaded && !seen.seen && reply.author?.user?.id !== auth.userId}
+                <span out:newReplyIndicatorExit class="will-change-opacity">
+                  <Badge
+                    variant="secondary"
+                    class="select-none bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-medium leading-none text-primary"
+                  >
+                    New
+                  </Badge>
+                </span>
               {/if}
             </div>
           </div>
