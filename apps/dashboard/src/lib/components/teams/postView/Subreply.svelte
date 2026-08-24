@@ -24,7 +24,7 @@
     onReplySelect?: () => void;
     openWriteThread?: boolean;
     teamSlug: string;
-    onDeleted?: () => void;
+    onDeleted: () => void;
   }
 
   const {

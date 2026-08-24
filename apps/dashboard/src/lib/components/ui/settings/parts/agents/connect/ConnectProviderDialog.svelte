@@ -8,10 +8,10 @@
 
   interface Props {
     provider: ModelProvider;
-    open?: boolean;
+    open: boolean;
   }
 
-  let { provider, open = $bindable(false) }: Props = $props();
+  let { provider, open = $bindable() }: Props = $props();
 
   const agentNoun = useAgentNoun();
 </script>

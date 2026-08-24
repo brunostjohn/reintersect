@@ -15,7 +15,7 @@ const decodePayload = Option.liftThrowable((token: string) => {
 
   if (!payload) throw new Error("id token has no payload segment");
 
-  return JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))) as unknown;
+  return atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
 });
 
 const nonEmpty = (value: string | undefined) =>
@@ -35,7 +35,7 @@ export const readCodexIdentity = (idToken: string | undefined): CodexIdentity =>
   pipe(
     Option.fromNullable(idToken),
     Option.flatMap(decodePayload),
-    Option.flatMap((payload) => Schema.decodeUnknownOption(IdTokenClaimsSchema)(payload)),
+    Option.flatMap(Schema.decodeUnknownOption(Schema.parseJson(IdTokenClaimsSchema))),
     Option.map((claims) => ({
       email: Option.getOrNull(nonEmpty(claims.email)),
       accountId: Option.getOrNull(

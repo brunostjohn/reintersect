@@ -18,8 +18,9 @@ export const OrganisationApiLive = HttpApiBuilder.group(Api, "Organisations", (h
         const { member, org, user } = yield* CurrentPaid;
         const db = yield* PrismaService;
         const analytics = yield* AnalyticsService;
-        const session = analytics.sessionFromAuth({ user, member, org });
         const auth = yield* BetterAuth;
+
+        const session = analytics.sessionFromAuth({ user, member, org });
 
         yield* auth.hasPermission({
           permissions: {
@@ -87,9 +88,7 @@ export const OrganisationRPCLive = OrganisationRPC.toLayer(
 
           return yield* pipe(
             orgs,
-            Array.map(Option.fromNullable),
-            Array.filter(Option.isSome),
-            Array.map(({ value }) => value),
+            Array.filterMap(Option.fromNullable),
             Array.map(({ id, logo, ...rest }) =>
               Effect.gen(function* () {
                 const { getFile } = yield* S3Service;

@@ -24,7 +24,7 @@
   interface Props {
     reply: ConversationEventReply;
     teamSlug: string;
-    onDeleted?: () => void;
+    onDeleted: () => void;
   }
 
   const { reply, teamSlug, onDeleted }: Props = $props();

@@ -2,6 +2,7 @@ import type { CacheConfig } from "drizzle-orm/cache/core/types";
 import { Cache, type MutationOption } from "drizzle-orm/cache/core";
 import { entityKind, is } from "drizzle-orm/entity";
 import { getTableName, Table } from "drizzle-orm/table";
+import { Array } from "effect";
 
 interface CacheRedisClient {
   send(command: string, args: readonly (string | number)[]): Promise<unknown>;
@@ -14,11 +15,6 @@ const PREFIX = {
   noAutoInv: "drizzle:nai:",
   table: "drizzle:t:",
 } as const;
-
-const toArray = <T>(input: T | T[] | undefined): T[] => {
-  if (!input) return [];
-  return Array.isArray(input) ? input : [input];
-};
 
 const resolveTtl = (config: CacheConfig | undefined, fallback: number): number => {
   if (config?.ex) return config.ex;
@@ -81,8 +77,8 @@ class BunRedisCache extends Cache {
   }
 
   async onMutate(params: MutationOption): Promise<void> {
-    const tags = toArray(params.tags);
-    const rawTables = toArray(params.tables);
+    const tags = params.tags ? Array.ensure(params.tags) : [];
+    const rawTables = params.tables ? Array.ensure(params.tables) : [];
 
     const tableNames = rawTables.map((table) =>
       is(table, Table) ? getTableName(table) : (table as string),

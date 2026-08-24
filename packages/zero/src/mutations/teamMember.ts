@@ -14,6 +14,33 @@ import { findLockedAccessibleTeamBySlug } from "#mutations/lockedEntities";
 import { lockTeamRow } from "#mutations/locking";
 import { findTeamOwnershipSuccessor } from "#mutations/teamOwnership";
 
+interface AssertActiveOrganizationMemberOptions {
+  memberId: string;
+  orgId: string;
+}
+
+const assertActiveOrganizationMember = Effect.fn("teamMember.assertActiveOrganizationMember")(
+  function* ({ memberId, orgId }: AssertActiveOrganizationMemberOptions) {
+    const tx = yield* TransactionService;
+
+    yield* tx
+      .run(
+        builder.member
+          .where("id", "=", memberId)
+          .where("organizationId", "=", orgId)
+          .where("deactivated", "=", false)
+          .one(),
+      )
+      .pipe(
+        Effect.andThen(Option.fromNullable),
+        Effect.asVoid,
+        Effect.catchTag("NoSuchElementException", () =>
+          Effect.fail(new NotAllowedException({ message: "Cannot add this member to the team" })),
+        ),
+      );
+  },
+);
+
 export const teamMemberClientMutators = {
   add: defineEffectMutator(
     Schema.Struct({
@@ -37,6 +64,8 @@ export const teamMemberClientMutators = {
       if (team.visibility === "public") {
         return yield* new NotAllowedException({ message: "Cannot add a member to a public team" });
       }
+
+      yield* assertActiveOrganizationMember({ memberId: addedMemberId, orgId: ctx.orgId });
 
       const existingMember = yield* tx
         .run(
@@ -106,6 +135,12 @@ export const teamMemberClientMutators = {
       if (team.visibility === "public") {
         return yield* new NotAllowedException({ message: "Cannot add members to a public team" });
       }
+
+      yield* Effect.forEach(
+        members,
+        ({ memberId }) => assertActiveOrganizationMember({ memberId, orgId: ctx.orgId }),
+        { discard: true },
+      );
 
       const existingMembers = yield* tx.run(builder.teamMember.where("teamId", "=", team.id));
 

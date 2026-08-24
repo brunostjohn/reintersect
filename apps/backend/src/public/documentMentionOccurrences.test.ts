@@ -21,6 +21,19 @@ describe("public document mention occurrences", () => {
     }),
   );
 
+  it.effect("normalizes the legacy post mention type", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* inspectMentionOccurrence(occurrence({ id: "post-id", itemType: "post" })),
+      ).toEqual({
+        id: "post-id",
+        path: ["content", 0],
+        reference: "id",
+        type: "conversation",
+      });
+    }),
+  );
+
   it.effect("validates mention type before its reference", () =>
     Effect.gen(function* () {
       const error = yield* inspectMentionOccurrence(

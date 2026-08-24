@@ -82,6 +82,7 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
   const { user, member, org } = yield* CurrentPaid;
   const auth = yield* BetterAuth;
   const analytics = yield* AnalyticsService;
+
   const session = analytics.sessionFromAuth({ user, member, org });
   const normalizedEmail = email.trim().toLowerCase();
 
@@ -340,8 +341,9 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
         function* ({ payload: { firstName, lastName, email, image, subtitle } }) {
           const { user, member, org } = yield* CurrentPaid;
           const analytics = yield* AnalyticsService;
-          const session = analytics.sessionFromAuth({ user, member, org });
           const db = yield* PrismaService;
+
+          const session = analytics.sessionFromAuth({ user, member, org });
 
           const resolvedImage = yield* image.pipe(
             Option.map(([image]) => image),
@@ -420,8 +422,9 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
         }) {
           const { user, member, org } = yield* CurrentPaid;
           const analytics = yield* AnalyticsService;
-          const session = analytics.sessionFromAuth({ user, member, org });
           const db = yield* PrismaService;
+
+          const session = analytics.sessionFromAuth({ user, member, org });
 
           const resolvedImage = yield* uploadUserImage(image, user.id);
 
@@ -457,6 +460,7 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
     const { getFileIfKey } = yield* S3Service;
     const db = yield* Drizzle;
     const redis = yield* RedisClientService;
+
     const cacheKey = `reintersect::{featurebaseTokens}::${user.id}`;
 
     const featurebaseCached = yield* redis.get(cacheKey).pipe(
@@ -465,15 +469,16 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
     );
 
     if (Option.isSome(featurebaseCached)) {
-      const cachedToken = yield* Effect.try({
-        catch: (cause) =>
-          new DbError({
-            message: "Failed to parse cached featurebase token",
-            originalError: cause,
-          }),
-        try: () => JSON.parse(featurebaseCached.value),
-      }).pipe(
-        Effect.flatMap(Schema.decodeUnknown(TokenHashSchema)),
+      const cachedToken = yield* Schema.decodeUnknown(Schema.parseJson(TokenHashSchema))(
+        featurebaseCached.value,
+      ).pipe(
+        Effect.mapError(
+          (cause) =>
+            new DbError({
+              message: "Failed to parse cached featurebase token",
+              originalError: cause,
+            }),
+        ),
         Effect.tapError((cause) =>
           Effect.logWarning("Ignoring invalid cached featurebase token", { cause }),
         ),
@@ -504,9 +509,7 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
         userId: user.id,
       })
       .pipe(
-        Effect.andThen(Array.map(({ organization }) => Option.fromNullable(organization))),
-        Effect.andThen(Array.filter(Option.isSome)),
-        Effect.andThen(Array.map(({ value }) => value)),
+        Effect.andThen(Array.filterMap(({ organization }) => Option.fromNullable(organization))),
         Effect.mapError(() => new DbError({ message: "Failed to get companies" })),
       );
 
@@ -679,6 +682,7 @@ export const MemberRPCLive = MemberRPC.toLayer(
           const featurebase = yield* GetFeaturebaseJWT(_, { headers });
           const intercom = yield* GetIntercomJWT();
           const meilisearch = yield* GetMeilisearchJWT();
+
           const subscriptions = yield* auth.subscription
             .list(
               {

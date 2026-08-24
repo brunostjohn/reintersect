@@ -5,15 +5,14 @@
   import { Button, cn, Popover } from "@reintersect/ui";
   import { EmojiPicker } from "@reintersect/ui/emojiPicker";
   import ReplySendButton from "$lib/components/teams/postView/ReplySendButton.svelte";
-  import { invariant } from "$lib/utils";
 
   interface Props {
-    onSend?: () => void;
-    onAttachFile?: () => void;
-    onInsertEmoji?: (emoji: string) => void;
-    onEmojiPickerOpenChange?: (open: boolean) => void;
+    onSend: () => void;
+    onAttachFile: () => void;
+    onInsertEmoji: (emoji: string) => void;
+    onEmojiPickerOpenChange: (open: boolean) => void;
     readyToSend: boolean;
-    sendsOnEnter?: boolean;
+    sendsOnEnter: boolean;
     class?: string;
   }
 
@@ -29,18 +28,8 @@
 
   let emojiPickerOpen = $state(false);
 
-  const handleSend = () => {
-    invariant(onSend, "onSend not found");
-    onSend();
-  };
-
-  const handleAttachFile = () => {
-    invariant(onAttachFile, "onAttachFile not found");
-    onAttachFile();
-  };
-
   const handleEmojiSelect = ({ skins: [{ native }] }: Emoji) => {
-    onInsertEmoji?.(native);
+    onInsertEmoji(native);
     emojiPickerOpen = false;
   };
 </script>
@@ -52,14 +41,11 @@
       class="ml-1 size-8 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:ml-0 md:size-6"
       size="icon"
       aria-label="Attach file"
-      onclick={handleAttachFile}
+      onclick={onAttachFile}
     >
       <Paperclip />
     </Button>
-    <Popover.Root
-      bind:open={emojiPickerOpen}
-      onOpenChange={(open) => onEmojiPickerOpenChange?.(open)}
-    >
+    <Popover.Root bind:open={emojiPickerOpen} onOpenChange={onEmojiPickerOpenChange}>
       <Popover.Trigger>
         {#snippet child({ props })}
           <Button
@@ -86,5 +72,5 @@
       </Popover.Content>
     </Popover.Root>
   </div>
-  <ReplySendButton onSend={handleSend} {readyToSend} {sendsOnEnter} />
+  <ReplySendButton {onSend} {readyToSend} {sendsOnEnter} />
 </div>

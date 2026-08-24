@@ -30,8 +30,7 @@ export const toReintersectAuthor = Effect.fn("reintersectApi.dto.author")(functi
 ) {
   const s3 = yield* S3Service;
 
-  const author = yield* Effect.succeed(row).pipe(
-    Effect.andThen(Option.fromNullable),
+  const author = yield* Option.fromNullable(row).pipe(
     Effect.catchTag("NoSuchElementException", () =>
       Effect.fail(internalError("The response author is unavailable.")),
     ),

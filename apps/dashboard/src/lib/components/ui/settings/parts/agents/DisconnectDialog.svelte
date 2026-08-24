@@ -13,7 +13,7 @@
   import { providerDisplayName } from "./providerRow";
 
   interface Props {
-    open?: boolean;
+    open: boolean;
     provider: ModelProvider;
   }
 
@@ -22,7 +22,7 @@
   const queryClient = useQueryClient();
   const agentNoun = useAgentNoun();
 
-  let { open = $bindable(false), provider }: Props = $props();
+  let { open = $bindable(), provider }: Props = $props();
 
   const displayName = $derived(providerDisplayName(provider));
 

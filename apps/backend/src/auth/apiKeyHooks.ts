@@ -93,8 +93,9 @@ const decodeApiKeySession = Effect.fn("auth.apiKey.decodeSession")(function* (se
       () => new APIError("UNAUTHORIZED", { message: "An active workspace is required" }),
     ),
   );
-  const activeOrganizationId = yield* Effect.succeed(decoded.session.activeOrganizationId).pipe(
-    Effect.andThen(Option.fromNullable),
+  const activeOrganizationId = yield* Option.fromNullable(
+    decoded.session.activeOrganizationId,
+  ).pipe(
     Effect.catchTag("NoSuchElementException", () =>
       Effect.fail(new APIError("UNAUTHORIZED", { message: "An active workspace is required" })),
     ),

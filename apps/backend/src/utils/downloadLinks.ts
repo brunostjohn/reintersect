@@ -37,10 +37,9 @@ export const loadDownloadLink = Effect.fn("files.loadDownloadLink")(function* (s
 
   if (value === null) return Option.none<DownloadLinkEntry>();
 
-  return yield* Effect.try({
-    try: () => JSON.parse(value),
-    catch: () => undefined,
-  }).pipe(Effect.flatMap(Schema.decodeUnknown(DownloadLinkEntry)), Effect.option);
+  return yield* Schema.decodeUnknown(Schema.parseJson(DownloadLinkEntry))(value).pipe(
+    Effect.option,
+  );
 });
 
 interface ResolveDownloadLinkOptions {

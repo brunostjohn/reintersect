@@ -3,13 +3,13 @@
   import { buttonVariants, ResponsiveDialog } from "@reintersect/ui";
 
   interface Props {
-    open?: boolean;
+    open: boolean;
     name: string;
     pending: boolean;
     onConfirm: () => void;
   }
 
-  let { open = $bindable(false), name, pending, onConfirm }: Props = $props();
+  let { open = $bindable(), name, pending, onConfirm }: Props = $props();
 </script>
 
 <ResponsiveDialog.Root variant="alert" bind:open>

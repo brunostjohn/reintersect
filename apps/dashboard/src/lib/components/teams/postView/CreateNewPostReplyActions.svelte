@@ -9,11 +9,11 @@
   import { testIdProps } from "$lib/utils";
 
   interface Props {
-    onSend?: () => void;
-    onAttachFile?: () => void;
-    onInsertEmoji?: (emoji: string) => void;
+    onSend: () => void;
+    onAttachFile: () => void;
+    onInsertEmoji: (emoji: string) => void;
     readyToSend: boolean;
-    sendsOnEnter?: boolean;
+    sendsOnEnter: boolean;
     resolveOnSend?: boolean;
     canResolve?: boolean;
     class?: string;
@@ -39,7 +39,7 @@
   );
 
   const handleEmojiSelect = ({ skins: [{ native }] }: Emoji) => {
-    onInsertEmoji?.(native);
+    onInsertEmoji(native);
     emojiPickerOpen = false;
   };
 </script>
@@ -118,5 +118,5 @@
       </Tooltip.Root>
     {/if}
   </div>
-  <ReplySendButton onSend={() => onSend?.()} {readyToSend} {sendsOnEnter} {resolveOnSend} />
+  <ReplySendButton {onSend} {readyToSend} {sendsOnEnter} {resolveOnSend} />
 </div>

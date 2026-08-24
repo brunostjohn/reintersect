@@ -7,14 +7,14 @@
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
-    open?: boolean;
+    open: boolean;
     postId: string;
     teamSlug: string;
     redirectToCircleAfterDelete?: boolean;
   }
 
   let {
-    open = $bindable(false),
+    open = $bindable(),
     postId,
     teamSlug,
     redirectToCircleAfterDelete = false,

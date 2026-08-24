@@ -23,7 +23,7 @@ export const decodeBrowserNotificationData = (data: unknown) =>
   Option.getOrUndefined(Schema.decodeUnknownOption(BrowserNotificationDataSchema)(data));
 
 export const isEphemeralNotificationData = (data: unknown) =>
-  typeof data === "object" && data !== null && "ephemeral" in data && data.ephemeral === true;
+  decodeBrowserNotificationData(data)?.ephemeral === true;
 
 export const toBrowserNotificationArgs = (delivery: NotificationDelivery) => {
   const isEphemeral = isEphemeralNotificationData(delivery.data);
@@ -69,8 +69,7 @@ export const getBrowserNotificationIds = async () => {
   return Array.from(
     new Set(
       notifications.flatMap((notification) => {
-        const id =
-          typeof notification.data?.id === "string" ? notification.data.id : notification.tag;
+        const id = decodeBrowserNotificationData(notification.data)?.id ?? notification.tag;
 
         return id ? [id] : [];
       }),

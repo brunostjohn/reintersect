@@ -43,8 +43,7 @@ export const authenticateApiKey = Effect.fn("reintersectApi.auth.authenticate")(
     onFalse: () => Effect.fail(verificationError(verification.error)),
   });
 
-  const key = yield* Effect.succeed(verification.key).pipe(
-    Effect.andThen(Option.fromNullable),
+  const key = yield* Option.fromNullable(verification.key).pipe(
     Effect.catchTag("NoSuchElementException", () =>
       Effect.fail(verificationError(verification.error)),
     ),

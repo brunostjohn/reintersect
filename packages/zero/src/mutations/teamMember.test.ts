@@ -239,6 +239,79 @@ describe("[zero.client] teamMember.add", () => {
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
+
+  it.effect(
+    "should reject a member from another workspace",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const organization = yield* db.organization.create({ data: { name: "Other workspace" } });
+        const member = yield* db.member.create({
+          data: {
+            organizationId: organization.id,
+            userId: FABIA_USER_ID,
+            role: "member",
+          },
+        });
+        const teamMemberId = createId();
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
+          args: {
+            createdAt: Date.now(),
+            id: teamMemberId,
+            teamSlug: "bruno-only",
+            memberId: member.id,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Cannot add this member to the team" })),
+        );
+        expect(yield* db.teamMember.findUnique({ where: { id: teamMemberId } })).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject a deactivated workspace member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const teamMemberId = createId();
+
+        yield* db.member.update({
+          where: { id: FABIA_MEMBER_ID },
+          data: { deactivated: true },
+        });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
+          args: {
+            createdAt: Date.now(),
+            id: teamMemberId,
+            teamSlug: "bruno-only",
+            memberId: FABIA_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Cannot add this member to the team" })),
+        );
+        expect(yield* db.teamMember.findUnique({ where: { id: teamMemberId } })).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
 });
 
 describe("[zero.client] teamMember.batchAdd", () => {
@@ -431,6 +504,85 @@ describe("[zero.client] teamMember.batchAdd", () => {
         expect(mutatorResult).toStrictEqual(
           Exit.fail(new NotAllowedException({ message: "Cannot add members to a public team" })),
         );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject a cross-workspace member without partially applying the batch",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const organization = yield* db.organization.create({ data: { name: "Other workspace" } });
+        const foreignMember = yield* db.member.create({
+          data: {
+            organizationId: organization.id,
+            userId: FABIA_USER_ID,
+            role: "member",
+          },
+        });
+        const validTeamMemberId = createId();
+        const foreignTeamMemberId = createId();
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
+          args: {
+            createdAt: Date.now(),
+            slug: "bruno-only",
+            members: [
+              { id: validTeamMemberId, memberId: FABIA_MEMBER_ID, role: "member" },
+              { id: foreignTeamMemberId, memberId: foreignMember.id, role: "member" },
+            ],
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Cannot add this member to the team" })),
+        );
+        expect(
+          yield* db.teamMember.findMany({
+            where: { id: { in: [validTeamMemberId, foreignTeamMemberId] } },
+          }),
+        ).toHaveLength(0);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject a deactivated workspace member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const teamMemberId = createId();
+
+        yield* db.member.update({
+          where: { id: FABIA_MEMBER_ID },
+          data: { deactivated: true },
+        });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
+          args: {
+            createdAt: Date.now(),
+            slug: "bruno-only",
+            members: [{ id: teamMemberId, memberId: FABIA_MEMBER_ID, role: "member" }],
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Cannot add this member to the team" })),
+        );
+        expect(yield* db.teamMember.findUnique({ where: { id: teamMemberId } })).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

@@ -4,11 +4,11 @@
   import { useZeroQuery } from "$lib/components/zero";
 
   interface Props {
-    checked?: boolean;
-    onChecked?: () => void;
+    checked: boolean;
+    onChecked: () => void;
     onUnchecked?: () => void;
     onCheckedChange?: (checked: boolean) => void;
-    queryFn?: (res: QueryResultType<typeof queries.notifications.paginated>) => string;
+    queryFn: (res: QueryResultType<typeof queries.notifications.paginated>) => string;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     icon: any;
     label: string;
@@ -16,7 +16,7 @@
   }
 
   let {
-    checked = $bindable(false),
+    checked = $bindable(),
     onChecked,
     onUnchecked,
     onCheckedChange,
@@ -35,7 +35,7 @@
   );
 
   const count = $derived(
-    notificationsQuery.current ? queryFn?.(notificationsQuery.current) : undefined,
+    notificationsQuery.current ? queryFn(notificationsQuery.current) : undefined,
   );
 </script>
 
@@ -48,7 +48,7 @@
     checked = !checked;
     onCheckedChange?.(checked);
     if (checked) {
-      onChecked?.();
+      onChecked();
     } else {
       onUnchecked?.();
     }

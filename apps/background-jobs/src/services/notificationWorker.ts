@@ -5,8 +5,9 @@ import { traceContextLinks } from "@reintersect/effect/utils";
 import * as Sentry from "@sentry/node";
 import { Worker } from "bullmq";
 import { BullMQOtel } from "bullmq-otel";
-import { Cause, Clock, Effect, Option, Runtime } from "effect";
+import { Cause, Clock, Effect, Option, Runtime, Schema } from "effect";
 import { CreateWorkerError } from "#exports/errors/index";
+import { DigestPayloadSchema } from "#lib/notifications/util";
 import { withActiveOtelSpanContext } from "#lib/telemetry/withActiveOtelSpanContext";
 import { runInRootTraceContext } from "./workerTraceContext";
 
@@ -98,6 +99,7 @@ export const makeNotificationWorker = <R>(
   });
 
 const NOTIFICATION_QUEUE = "background-jobs-notifications";
+const DigestGroupIdSchema = DigestPayloadSchema.pick("groupId");
 
 const reportNotificationJobFailure = (job: QueuedNotificationJob, cause: Cause.Cause<unknown>) =>
   Effect.gen(function* () {
@@ -119,18 +121,12 @@ const getAttemptContext = (job: QueuedNotificationJob) => {
   };
 };
 
-const getDigestGroupId = (payload: unknown) => {
-  if (
-    typeof payload === "object" &&
-    payload !== null &&
-    "groupId" in payload &&
-    typeof payload.groupId === "string"
-  ) {
-    return payload.groupId;
-  }
-
-  return undefined;
-};
+const getDigestGroupId = (payload: unknown) =>
+  Option.getOrUndefined(
+    Schema.decodeUnknownOption(DigestGroupIdSchema)(payload).pipe(
+      Option.map(({ groupId }) => groupId),
+    ),
+  );
 
 const captureNotificationJobFailure = (job: QueuedNotificationJob, error: unknown) =>
   Effect.sync(() => {

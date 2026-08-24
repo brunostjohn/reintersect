@@ -36,11 +36,9 @@ const readDigestEventIds = Effect.fn("notifications.readDigestEventIds")(functio
     captureException(commandError);
     return yield* digestRedisError("Failed to read digest events", commandError);
   }
-  if (!(Array.isArray(eventIds) && eventIds.every((eventId) => typeof eventId === "string"))) {
-    return yield* digestRedisError("Redis returned invalid digest event IDs");
-  }
-
-  return eventIds;
+  return yield* Schema.decodeUnknown(Schema.mutable(Schema.Array(Schema.String)))(eventIds).pipe(
+    Effect.mapError(() => digestRedisError("Redis returned invalid digest event IDs")),
+  );
 });
 
 const deleteDigestState = Effect.fn("notifications.deleteDigestState")(function* (

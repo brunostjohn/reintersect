@@ -7,11 +7,11 @@
 
   interface Props {
     conversationId: string;
-    open?: boolean;
+    open: boolean;
     onDeleted?: () => void;
   }
 
-  let { conversationId, open = $bindable(false), onDeleted }: Props = $props();
+  let { conversationId, open = $bindable(), onDeleted }: Props = $props();
 
   const z = useZero();
 

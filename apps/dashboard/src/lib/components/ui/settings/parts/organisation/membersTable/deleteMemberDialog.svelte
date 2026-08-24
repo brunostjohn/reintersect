@@ -7,11 +7,11 @@
 
   interface Props {
     id: string;
-    open?: boolean;
+    open: boolean;
     onSuccess?: () => void;
   }
 
-  let { id, open = $bindable(false), onSuccess }: Props = $props();
+  let { id, open = $bindable(), onSuccess }: Props = $props();
 
   let openDeleteDialog = $state(false);
 

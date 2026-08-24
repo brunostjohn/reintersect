@@ -1,5 +1,5 @@
 import type { DocumentNodeOccurrence, MentionOccurrence } from "./types";
-import { ReintersectCircleSlugSchema } from "@reintersect/api";
+import { ReintersectCircleSlugSchema, ReintersectMentionTypeSchema } from "@reintersect/api";
 import { Effect, Schema } from "effect";
 import { isRecord } from "./documentTraversal";
 import { invalidDocument } from "./errors";
@@ -18,13 +18,12 @@ const mentionType = (
   attributes: Readonly<Record<string, unknown>>,
   path: DocumentNodeOccurrence["path"],
 ) =>
-  Effect.succeed(attributes.itemType).pipe(
-    Effect.filterOrFail(
-      (value): value is "circle" | "conversation" | "person" | "post" =>
-        value === "circle" || value === "conversation" || value === "person" || value === "post",
-      () => invalidDocument([...path, "attrs", "itemType"], "invalid-attributes"),
+  Schema.decodeUnknown(ReintersectMentionTypeSchema)(
+    attributes.itemType === "post" ? "conversation" : attributes.itemType,
+  ).pipe(
+    Effect.catchTag("ParseError", () =>
+      Effect.fail(invalidDocument([...path, "attrs", "itemType"], "invalid-attributes")),
     ),
-    Effect.map((value) => (value === "post" ? "conversation" : value)),
   );
 
 export const inspectMentionOccurrence = Effect.fn(

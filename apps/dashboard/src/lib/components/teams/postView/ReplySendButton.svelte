@@ -8,11 +8,11 @@
   interface Props {
     onSend: () => void;
     readyToSend: boolean;
-    sendsOnEnter?: boolean;
+    sendsOnEnter: boolean;
     resolveOnSend?: boolean;
   }
 
-  const { onSend, readyToSend, sendsOnEnter = false, resolveOnSend = false }: Props = $props();
+  const { onSend, readyToSend, sendsOnEnter, resolveOnSend = false }: Props = $props();
 </script>
 
 <Tooltip.Root delayDuration={700}>

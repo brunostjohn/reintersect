@@ -92,6 +92,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
     const endpoint = yield* Config.string("R2_ENDPOINT");
     const aphroditeBucket = yield* Config.string("APHRODITE_BUCKET_NAME");
     const apolloBucket = yield* Config.string("APOLLO_BUCKET_NAME");
+
     const appStage = yield* Config.string("APP_STAGE").pipe(
       Effect.mapError(
         () =>
@@ -104,6 +105,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
           }),
       ),
     );
+
     const s3Client = yield* Effect.try({
       try: () =>
         new S3Client({
@@ -170,8 +172,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       fileName,
       cacheControl,
     }: GetFileOptions<string>) {
-      const resolvedKey = yield* Effect.succeed(key).pipe(
-        Effect.andThen(Option.fromNullable),
+      const resolvedKey = yield* Option.fromNullable(key).pipe(
         Effect.filterOrFail(
           (candidate) => candidate.length > 0,
           () => new S3Error({ cause: new GetFileCause({ message: "Key is required" }) }),

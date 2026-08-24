@@ -11,7 +11,7 @@
     onSend: () => void;
     onAttachFile: () => void;
     onInsertEmoji: (emoji: string) => void;
-    onEmojiPickerOpenChange?: (open: boolean) => void;
+    onEmojiPickerOpenChange: (open: boolean) => void;
     readyToSend: boolean;
     class?: string;
   }

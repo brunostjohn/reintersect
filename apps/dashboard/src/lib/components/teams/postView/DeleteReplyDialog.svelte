@@ -5,12 +5,12 @@
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
-    open?: boolean;
+    open: boolean;
     replyId: string;
-    onDeleted?: () => void;
+    onDeleted: () => void;
   }
 
-  let { open = $bindable(false), replyId, onDeleted }: Props = $props();
+  let { open = $bindable(), replyId, onDeleted }: Props = $props();
 
   const z = useZero();
   const rowSync = useRowSync();
@@ -27,7 +27,7 @@
     await client;
 
     editDrafts.cancel(commentEditKey(replyId));
-    onDeleted?.();
+    onDeleted();
     open = false;
   };
 </script>
