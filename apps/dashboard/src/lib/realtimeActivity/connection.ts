@@ -61,6 +61,7 @@ export const dispatchActivityStreamEvent = (
 
 export class RealtimeActivityConnection {
   #commandMailbox: Mailbox.Mailbox<ActivityCommand> | null = null;
+  #connectScheduled = false;
   #disposed = false;
   #isClosing = false;
   #listenGeneration = 0;
@@ -78,7 +79,14 @@ export class RealtimeActivityConnection {
     if (this.#disposed) return;
 
     this.#clearReconnectTimer();
-    this.#connect();
+    if (this.#listenFiber || this.#connectScheduled) return;
+
+    this.#connectScheduled = true;
+    queueMicrotask(() => {
+      if (!this.#connectScheduled) return;
+      this.#connectScheduled = false;
+      this.#connect();
+    });
   }
 
   disconnect() {
@@ -193,6 +201,7 @@ export class RealtimeActivityConnection {
 
   #detachConnection() {
     this.#isClosing = true;
+    this.#connectScheduled = false;
     this.#listenGeneration += 1;
     this.#listenerReady = false;
     this.#clearReconnectTimer();

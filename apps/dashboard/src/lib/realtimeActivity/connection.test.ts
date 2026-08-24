@@ -28,18 +28,20 @@ vi.mock("$lib/effect", async () => {
 const NORMAL_CLOSURE = 1000;
 const POLICY_VIOLATION = 1008;
 
-const makeConnection = () => {
+const makeDesiredState = () => ({
+  focused: true,
+  observedPostIds: [],
+  watchedTypingScopes: [],
+  viewingAgentConversationId: null,
+  viewingDmMemberId: null,
+  viewingPostId: "post-1",
+});
+
+const makeConnection = (getDesiredState = makeDesiredState) => {
   const onListenerReady = vi.fn();
   const onStreamClosed = vi.fn();
   const connection = new RealtimeActivityConnection({
-    getDesiredState: () => ({
-      focused: true,
-      observedPostIds: [],
-      watchedTypingScopes: [],
-      viewingAgentConversationId: null,
-      viewingDmMemberId: null,
-      viewingPostId: "post-1",
-    }),
+    getDesiredState,
     hasDesiredState: () => true,
     onListenerReady,
     onSnapshot: vi.fn(),
@@ -118,6 +120,47 @@ describe("dispatchActivityStreamEvent", () => {
 });
 
 describe("RealtimeActivityConnection", () => {
+  it("defers reading desired state until synchronous registrations settle", async () => {
+    const getDesiredState = vi.fn(makeDesiredState);
+    const { connection } = makeConnection(getDesiredState);
+
+    connection.ensureConnected();
+
+    expect(getDesiredState).not.toHaveBeenCalled();
+
+    await Promise.resolve();
+
+    expect(getDesiredState).toHaveBeenCalledOnce();
+    connection.dispose();
+  });
+
+  it("coalesces synchronous connection requests", async () => {
+    const getDesiredState = vi.fn(makeDesiredState);
+    const { connection } = makeConnection(getDesiredState);
+
+    connection.ensureConnected();
+    connection.ensureConnected();
+    connection.ensureConnected();
+
+    await Promise.resolve();
+
+    expect(getDesiredState).toHaveBeenCalledOnce();
+    connection.dispose();
+  });
+
+  it("cancels a scheduled connection when disconnected", async () => {
+    const getDesiredState = vi.fn(makeDesiredState);
+    const { connection } = makeConnection(getDesiredState);
+
+    connection.ensureConnected();
+    connection.disconnect();
+
+    await Promise.resolve();
+
+    expect(getDesiredState).not.toHaveBeenCalled();
+    connection.dispose();
+  });
+
   it("interrupts the active command and drops queued commands on disposal", async () => {
     const activeCommandStarted = Promise.withResolvers<void>();
     const activeCommandInterrupted = Promise.withResolvers<void>();
