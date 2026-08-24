@@ -38,6 +38,22 @@ const findStateDirectoryLitter = Effect.fn("devStack.findStateDirectoryLitter")(
   return Array.sort(litter, Order.string);
 });
 
+const e2eOwnerIsDead = (lease: StackLease) =>
+  lease.e2eLifecycle === undefined
+    ? Effect.succeed(true)
+    : processIsAlive(lease.e2eLifecycle.ownerPid).pipe(Effect.map((alive) => !alive));
+
+const reclaimableE2eProjects = Effect.fn("devStack.reclaimableE2eProjects")(function* (
+  leases: ReadonlyArray<StackLease>,
+  stale: ReadonlyArray<StackLease>,
+) {
+  const staleSlugs = new Set(stale.map((lease) => lease.slug));
+  const active = leases.filter((lease) => !staleSlugs.has(lease.slug));
+  const abandoned = yield* Effect.filter(active, e2eOwnerIsDead);
+
+  return abandoned.map((lease) => lease.e2eProjectName);
+});
+
 interface GarbageCollectionOptions {
   readonly apply: boolean;
   readonly json: boolean;
@@ -53,7 +69,8 @@ export const runGarbageCollection = Effect.fn("devStack.runGarbageCollection")(f
   const leases = yield* listStackLeases(runtime.stateDirectory);
   const stale = yield* staleLeases(leases);
   const litter = yield* findStateDirectoryLitter(runtime, leases);
-  const orphans = yield* findOrphanComposeProjects(runtime, leases);
+  const reclaimable = yield* reclaimableE2eProjects(leases, stale);
+  const orphans = yield* findOrphanComposeProjects({ leases, reclaimable, runtime });
   if (!options.apply) {
     if (!options.quiet) {
       yield* printValue(

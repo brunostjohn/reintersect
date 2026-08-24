@@ -35,6 +35,13 @@ pnpm --filter @reintersect/sdk build
 - Run both development and CI typecheck variants when they use different compilers or framework
   checkers.
 - Use `@effect/vitest` for Effect programs and fixture layers instead of live services.
+- Use `it.live` or `it.scopedLive` for any test whose subject sleeps or polls. `it.effect` and
+  `it.scoped` run on the Effect `TestClock`, so `Effect.sleep`, `Schedule.spaced`, and every
+  retry or repeat schedule stay frozen unless the test advances the clock itself. The symptom is a
+  bare `Test timed out in 5000ms` that names no cause, which reads like a hung subject rather than
+  a stopped clock. Advance `TestClock` deliberately when the schedule is what you are asserting;
+  switch to the live variant when real elapsed time is a prerequisite, and give it an explicit
+  timeout longer than the ladder it exercises.
 
 Expand to root `pnpm test`, `pnpm typecheck`, or `pnpm build` only when the change crosses packages
 or the focused checks pass.

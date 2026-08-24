@@ -1,9 +1,11 @@
 import { FileSystem } from "@effect/platform";
-import { Clock, Effect } from "effect";
+import { Clock, Console, Effect } from "effect";
 import { compose, requireLease, waitFor } from "#compose";
 import { claimE2eLifecycle, releaseE2eLifecycle, requireE2eLifecycle } from "#e2e-lifecycle";
 import { createE2eEnvironment } from "#environment";
-import { runCommand, startCommand } from "#process";
+import { startManagedProcess } from "#managed-process";
+import { reclaimPorts } from "#ports";
+import { runCommand } from "#process";
 import { leaseStack, releaseStackIfUnused } from "#registry";
 import { currentStackSource } from "#source";
 import { StackConfigurationError, type StackLease, type StackRuntime } from "#types";
@@ -68,13 +70,15 @@ const runManagedProcesses = Effect.fn("devStack.runManagedE2eProcesses")(
     Effect.scoped(
       Effect.gen(function* () {
         const environment = createE2eEnvironment(lease, runtime.environment);
-        const backend = yield* startCommand({
+        const backend = yield* startManagedProcess({
+          label: "backend",
           command: "bun",
           args: ["run", "src/index.ts"],
           cwd: `${runtime.cwd}/apps/backend`,
           environment: { ...environment, PORT: String(lease.ports.e2e.backend) },
         });
-        const worker = yield* startCommand({
+        const worker = yield* startManagedProcess({
+          label: "worker",
           command: "bun",
           args: ["run", "src/index.ts"],
           cwd: `${runtime.cwd}/apps/background-jobs`,
@@ -93,7 +97,8 @@ const runManagedProcesses = Effect.fn("devStack.runManagedE2eProcesses")(
           ],
           true,
         );
-        const dashboard = yield* startCommand({
+        const dashboard = yield* startManagedProcess({
+          label: "dashboard",
           command: "pnpm",
           args: [
             "exec",
@@ -123,6 +128,14 @@ const runManagedProcesses = Effect.fn("devStack.runManagedE2eProcesses")(
 
 const teardownE2e = Effect.fn("devStack.teardownE2e")((runtime: StackRuntime, lease: StackLease) =>
   compose(runtime, lease, ["down", "--volumes", "--remove-orphans", "--timeout", "120"], true),
+);
+
+const reclaimE2ePorts = Effect.fn("devStack.reclaimE2ePorts")(
+  (runtime: StackRuntime, lease: StackLease) =>
+    reclaimPorts({
+      cwd: runtime.cwd,
+      ports: [lease.ports.e2e.backend, lease.ports.e2e.worker, lease.ports.e2e.dashboard],
+    }),
 );
 
 const startE2eProcesses = Effect.fn("devStack.startE2eProcesses")(
@@ -204,6 +217,7 @@ export const runE2e = Effect.fn("devStack.runE2e")(function* (
               runtime,
               tokenPath,
             });
+            yield* reclaimE2ePorts(runtime, result.lease);
 
             return yield* runCommand({
               command: "pnpm",
@@ -214,8 +228,20 @@ export const runE2e = Effect.fn("devStack.runE2e")(function* (
                 REINTERSECT_STACK_E2E_OWNERSHIP_TOKEN: lifecycle.ownershipToken,
               }),
             }).pipe(
+              Effect.ensuring(
+                reclaimE2ePorts(runtime, result.lease).pipe(
+                  Effect.tapErrorCause((cause) =>
+                    Effect.logWarning("Failed to reclaim the leased E2E ports", cause),
+                  ),
+                  Effect.ignore,
+                ),
+              ),
               Effect.ensuring(teardownE2e(runtime, result.lease).pipe(Effect.orDie)),
               Effect.ensuring(releaseE2eLifecycle({ lifecycle, runtime }).pipe(Effect.orDie)),
+              Effect.tapBoth({
+                onFailure: (error) => Console.log(`E2E FAILED (exit ${error.exitCode})`),
+                onSuccess: () => Console.log("E2E PASSED"),
+              }),
             );
           }).pipe(
             Effect.ensuring(fileSystem.remove(tokenPath, { force: true }).pipe(Effect.orDie)),

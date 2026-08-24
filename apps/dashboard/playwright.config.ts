@@ -19,6 +19,7 @@ const e2ePort = (name: string, fallback: number) =>
 const getReporter = () => {
   if (isSharded) return "blob";
   if (process.env.GITHUB_ACTIONS) return "json";
+  if (!process.stdout.isTTY) return "list";
   return "html";
 };
 
@@ -147,7 +148,11 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: "pnpm stack e2e-services",
+    // Playwright signals this command's whole process group on shutdown. A pnpm (or any
+    // package-manager) wrapper in that group exits on the signal and takes the Effect
+    // runtime down with it, so no scope finalizer runs and every managed E2E server is
+    // orphaned on its leased port. Invoke the controller binary directly.
+    command: "node_modules/.bin/bun packages/dev-stack/src/index.ts e2e-services",
     name: "e2e services",
     reuseExistingServer: false,
     timeout: 300 * 1000,

@@ -1,5 +1,8 @@
 import type { PortSet, StackLease } from "#types";
 
+const PRISMA_DANGEROUS_ACTION_CONSENT =
+  "The repository owner authorised destructive Prisma operations against worktree-local dev-stack databases, which are disposable by design.";
+
 const portEnvironment = (prefix: string, ports: PortSet) => ({
   [`${prefix}_BACKEND_PORT`]: String(ports.backend),
   [`${prefix}_WORKER_PORT`]: String(ports.worker),
@@ -49,6 +52,8 @@ export const createStackEnvironment = (
   PORTLESS_LAN: "0",
   PORTLESS_SYNC_HOSTS: "0",
   AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
+  PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION:
+    inherited.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION ?? PRISMA_DANGEROUS_ACTION_CONSENT,
 });
 
 export const createE2eEnvironment = (
@@ -90,5 +95,6 @@ export const createE2eEnvironment = (
     IN_PLAYWRIGHT: "true",
     VITE_PLAYWRIGHT: "true",
     AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
+    PLAYWRIGHT_HTML_OPEN: inherited.PLAYWRIGHT_HTML_OPEN ?? "never",
   };
 };

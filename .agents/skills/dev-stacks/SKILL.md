@@ -80,6 +80,13 @@ pnpm stack exec -- pnpm --filter @reintersect/database db:loadtest
 pnpm stack exec -- pnpm --filter @reintersect/database db:seed
 ```
 
+Stack environments pre-set `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION`, so Prisma's AI-agent
+guard does not interrupt `stack up`, `start`, `reset`, `sync`, or `e2e`. That consent covers only
+the worktree-local databases the controller owns, all of which are disposable. It does not
+authorize a destructive Prisma command against any other database, and a value set in the shell
+still wins. Running `prisma db push`, `migrate dev`, or `migrate reset` outside the controller
+remains a destructive action that needs its own approval.
+
 Direct package tests, typechecks, builds, and code generation remain valid when they do not access
 local services. Mintlify preview also remains independent. If a command opens Postgres, Redis,
 Meilisearch, Zero, the backend, worker, or an application URL, use the stack.
@@ -97,6 +104,21 @@ The controller owns the worktree's E2E Compose project, ports, managed processes
 cleanup. Ownership is exclusive for the complete run: a second E2E invocation in the same worktree
 fails before teardown, while different worktrees remain independent. Do not run the deleted shell
 supervisor, choose a Compose project, reuse dev ports, or manually tear down E2E resources.
+
+The run reclaims its own leased E2E backend, worker, and dashboard ports before and after each run,
+so a previous interrupted run does not have to be cleaned up by hand. Do not `lsof` and `kill` those
+ports yourself; reclamation only terminates a holder whose working directory is inside the worktree,
+and any other listener fails the run by name. That failure is a real conflict worth diagnosing
+rather than forcing.
+
+`webServer.command` in `apps/dashboard/playwright.config.ts` invokes the controller binary directly
+and must stay that way. Playwright signals the webServer's whole process group, and a `pnpm` or
+other wrapper in that group dies on the signal and takes the Effect runtime with it, so no scope
+finalizer runs and every managed server is orphaned on its leased port.
+
+The run ends with an `E2E PASSED` or `E2E FAILED (exit N)` line. Never read a piped run's status
+from the pipeline: `pnpm stack e2e ... | tail -80` returns `tail`'s status and reports a hard
+failure as success. Use `set -o pipefail`, or read the status line.
 
 ## Diagnostics and output safety
 
@@ -155,9 +177,10 @@ user explicitly requests teardown or an approved task requires a fresh disposabl
 - `pnpm stack reset` performs that teardown and recreates the stack from schema and seed while
   keeping the same lease, slot, ports, and aliases.
 - `pnpm stack gc --apply` is destructive and may remove only entries the controller proves stale:
-  dead-worktree leases, state-directory litter with dead owner pids, and `rei-*` Compose projects
-  whose lease and compose directory are both gone. Failures are reported per entry without
-  blocking the rest.
+  dead-worktree leases, state-directory litter with dead owner pids, `rei-*` Compose projects whose
+  lease and compose directory are both gone, and a live worktree's `rei-<slug>-e2e` project when no
+  live process owns its E2E lifecycle. It never touches that worktree's dev project, volumes, or
+  Portless aliases. Failures are reported per entry without blocking the rest.
 - `pnpm stack destroy --all --apply` is the explicit global recovery boundary. It blocks new stack
   and E2E claims, stops every verified registered owner, removes every registered dev/E2E project
   and volume, runs proven-orphan cleanup, clears controller artifacts, and leaves an empty valid

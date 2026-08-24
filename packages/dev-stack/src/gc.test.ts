@@ -141,4 +141,54 @@ describe("garbage collection", () => {
       expect(mocks.destroyLease).toHaveBeenCalledTimes(2);
     }).pipe(Effect.provide(BunContext.layer)),
   );
+
+  it.scoped("offers a live lease's e2e project for reclamation when no run owns it", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      const abandoned = {
+        ...keptLease,
+        e2eLifecycle: {
+          cwd: keptLease.worktreePath,
+          ownerPid: 999_999_999,
+          ownershipToken: "abandoned",
+          startedAt: 1,
+          tokenPath: `${stateDirectory}/e2e-${keptLease.slug}-999999999-1.lock`,
+        },
+      };
+      mocks.listStackLeases.mockReturnValue(Effect.succeed([abandoned]));
+
+      yield* runGarbageCollection(runtimeFor(stateDirectory), { apply: false, json: false });
+
+      expect(mocks.findOrphanComposeProjects).toHaveBeenCalledWith(
+        expect.objectContaining({ reclaimable: [keptLease.e2eProjectName] }),
+      );
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.scoped("keeps a live lease's e2e project while a run still owns it", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      const running = {
+        ...keptLease,
+        e2eLifecycle: {
+          cwd: keptLease.worktreePath,
+          ownerPid: process.pid,
+          ownershipToken: "running",
+          startedAt: 1,
+          tokenPath: `${stateDirectory}/e2e-${keptLease.slug}-${process.pid}-1.lock`,
+        },
+      };
+      mocks.listStackLeases.mockReturnValue(Effect.succeed([running]));
+
+      yield* runGarbageCollection(runtimeFor(stateDirectory), { apply: false, json: false });
+
+      expect(mocks.findOrphanComposeProjects).toHaveBeenCalledWith(
+        expect.objectContaining({ reclaimable: [] }),
+      );
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
 });

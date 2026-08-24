@@ -2,15 +2,18 @@ import { Command, type CommandExecutor } from "@effect/platform";
 import { Effect, pipe } from "effect";
 import { type CommandOptions, StackCommandError, StackProcessError } from "#types";
 
-const createCommand = (options: CommandOptions) =>
-  pipe(
+const createCommand = (options: CommandOptions) => {
+  const stdio = options.stdio ?? "inherit";
+
+  return pipe(
     Command.make(options.command, ...options.args),
     Command.workingDirectory(options.cwd),
     Command.env(options.environment ?? {}),
-    Command.stdin("inherit"),
-    Command.stdout("inherit"),
-    Command.stderr("inherit"),
+    Command.stdin(stdio),
+    Command.stdout(stdio),
+    Command.stderr(stdio),
   );
+};
 
 const commandLabel = (options: CommandOptions) => [options.command, ...options.args].join(" ");
 
@@ -68,24 +71,49 @@ export const startCommand = Effect.fn("devStack.startCommand")((options: Command
   ),
 );
 
-export const processIsAlive = Effect.fn("devStack.processIsAlive")((pid: number) =>
+interface SendSignalOptions {
+  readonly operation: "probe" | "signal";
+  readonly pid: number;
+  readonly signal: NodeJS.Signals | 0;
+  readonly target: number;
+}
+
+const sendSignal = ({ operation, pid, signal, target }: SendSignalOptions) =>
   Effect.try({
-    try: () => process.kill(pid, 0),
+    try: () => process.kill(target, signal),
     catch: (error) =>
       new StackProcessError({
         code: errorCode(error),
         message: errorMessage(error),
-        operation: "probe",
+        operation,
         pid,
       }),
-  }).pipe(
+  });
+
+const probeTarget = (pid: number, target: number) =>
+  sendSignal({ operation: "probe", pid, signal: 0, target }).pipe(
     Effect.as(true),
     Effect.catchTag("StackProcessError", (error) => {
       if (error.code === "ESRCH") return Effect.succeed(false);
       if (error.code === "EPERM") return Effect.succeed(true);
       return Effect.fail(error);
     }),
-  ),
+  );
+
+const signalTarget = (options: SendSignalOptions) =>
+  sendSignal(options).pipe(
+    Effect.as(true),
+    Effect.catchTag("StackProcessError", (error) =>
+      error.code === "ESRCH" ? Effect.succeed(false) : Effect.fail(error),
+    ),
+  );
+
+export const processIsAlive = Effect.fn("devStack.processIsAlive")((pid: number) =>
+  probeTarget(pid, pid),
+);
+
+export const processGroupIsAlive = Effect.fn("devStack.processGroupIsAlive")((pid: number) =>
+  probeTarget(pid, -pid),
 );
 
 interface SignalProcessOptions {
@@ -95,21 +123,12 @@ interface SignalProcessOptions {
 
 export const signalProcess = Effect.fn("devStack.signalProcess")(
   ({ pid, signal }: SignalProcessOptions) =>
-    Effect.try({
-      try: () => process.kill(pid, signal),
-      catch: (error) =>
-        new StackProcessError({
-          code: errorCode(error),
-          message: errorMessage(error),
-          operation: "signal",
-          pid,
-        }),
-    }).pipe(
-      Effect.as(true),
-      Effect.catchTag("StackProcessError", (error) =>
-        error.code === "ESRCH" ? Effect.succeed(false) : Effect.fail(error),
-      ),
-    ),
+    signalTarget({ operation: "signal", pid, signal, target: pid }),
+);
+
+export const signalProcessGroup = Effect.fn("devStack.signalProcessGroup")(
+  ({ pid, signal }: SignalProcessOptions) =>
+    signalTarget({ operation: "signal", pid, signal, target: -pid }),
 );
 
 const directChildProcessIds = Effect.fn("devStack.directChildProcessIds")(function* (

@@ -115,6 +115,35 @@ E2E ownership is exclusive per worktree for the complete run, including setup, s
 processes, and final Compose teardown. A second run in the same worktree fails before touching E2E
 resources. Different worktrees remain independent.
 
+Managed E2E servers run under `startManagedProcess`. Each one gets private stdio rather than the
+inherited Playwright pipe, its output is forwarded line by line under a service label, and a scope
+finalizer terminates its whole process group with a bounded `SIGTERM` then `SIGKILL` ladder. Three
+constraints keep that teardown working, and each one was a live failure:
+
+Private stdio is what lets a run end. Node reports a child closed only once it has exited and every
+stdio pipe is closed, and Playwright waits for exactly that. A server holding an inherited pipe
+keeps the run open indefinitely, long past Playwright's own escalation.
+
+The process-group finalizer is what stops the servers leaking. The platform executor spawns every
+child detached, so each server leads its own process group and neither Playwright's group signal nor
+its `SIGKILL` reaches it. Only the E2E services process can end them.
+
+Playwright's `webServer.command` must invoke the controller binary directly rather than through a
+package-manager wrapper. Playwright signals the webServer's whole process group; a wrapper in that
+group exits on the signal and takes the runtime down with it, so no scope finalizer runs and every
+managed server is orphaned. Reintroducing a `pnpm` prefix there silently restores the leak.
+
+The controller reclaims the leased E2E backend, worker, and dashboard ports both before a run and
+after it, so neither a previous interrupted run nor a hard-killed services process can block the
+next one. It terminates a port holder only when that process's working directory is inside the
+worktree; a listener owned by anything else fails the run by name instead of being killed. Container
+ports stay with Compose teardown.
+
+`prisma db push` refuses destructive operations when it detects an AI agent unless
+`PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION` is set. Stack environments pre-set it because every
+database the controller mutates is worktree-local and disposable; an inherited value from the shell
+takes precedence. Remote deploys use `prisma migrate deploy`, which the guard does not cover.
+
 `gc --apply` removes only resources proven stale. `destroy --all --apply` is the explicit
 machine-wide recovery boundary: it blocks new claims, continues across registered stacks, removes
 their dev and E2E projects and volumes, runs proven-orphan cleanup, and resets controller state.

@@ -21,41 +21,52 @@ const projectWorktree = (configFiles: string) => {
   return firstFile ? dirname(firstFile) : undefined;
 };
 
-export const findOrphanComposeProjects = Effect.fn("devStack.findOrphanComposeProjects")(function* (
-  runtime: StackRuntime,
-  leases: ReadonlyArray<StackLease>,
-) {
-  const fileSystem = yield* FileSystem.FileSystem;
+interface FindOrphanComposeProjectsOptions {
+  readonly leases: ReadonlyArray<StackLease>;
+  readonly reclaimable: ReadonlyArray<string>;
+  readonly runtime: StackRuntime;
+}
 
-  const output = yield* readCommand({
-    command: "docker",
-    args: ["compose", "ls", "--all", "--format", "json"],
-    cwd: runtime.cwd,
-  }).pipe(Effect.catchTag("StackCommandError", () => Effect.succeed("[]")));
-  const projects = yield* Schema.decodeUnknown(ComposeProjectList)(output).pipe(
-    Effect.mapError(
-      () =>
-        new StackConfigurationError({
-          message: "Unable to read the docker compose project list",
-        }),
-    ),
-  );
+export const findOrphanComposeProjects = Effect.fn("devStack.findOrphanComposeProjects")(
+  function* ({ leases, reclaimable, runtime }: FindOrphanComposeProjectsOptions) {
+    const fileSystem = yield* FileSystem.FileSystem;
 
-  const owned = new Set(leases.flatMap((lease) => [lease.projectName, lease.e2eProjectName]));
-  const candidates = projects.flatMap((project) => {
-    if (!orphanCandidate.test(project.Name) || owned.has(project.Name)) return [];
-    const worktree =
-      project.ConfigFiles === undefined ? undefined : projectWorktree(project.ConfigFiles);
-    return worktree === undefined ? [] : [{ name: project.Name, worktree }];
-  });
-  const orphaned = yield* Effect.filter(candidates, (candidate) =>
-    fileSystem.exists(candidate.worktree).pipe(Effect.map((exists) => !exists)),
-  );
-  return orphaned.map((candidate) => candidate.name);
-});
+    const output = yield* readCommand({
+      command: "docker",
+      args: ["compose", "ls", "--all", "--format", "json"],
+      cwd: runtime.cwd,
+    }).pipe(Effect.catchTag("StackCommandError", () => Effect.succeed("[]")));
+    const projects = yield* Schema.decodeUnknown(ComposeProjectList)(output).pipe(
+      Effect.mapError(
+        () =>
+          new StackConfigurationError({
+            message: "Unable to read the docker compose project list",
+          }),
+      ),
+    );
+
+    const stranded = new Set(reclaimable);
+    const owned = new Set(leases.flatMap((lease) => [lease.projectName, lease.e2eProjectName]));
+    const candidates = projects.flatMap((project) => {
+      if (stranded.has(project.Name)) return [];
+      if (!orphanCandidate.test(project.Name) || owned.has(project.Name)) return [];
+      const worktree =
+        project.ConfigFiles === undefined ? undefined : projectWorktree(project.ConfigFiles);
+      return worktree === undefined ? [] : [{ name: project.Name, worktree }];
+    });
+    const orphaned = yield* Effect.filter(candidates, (candidate) =>
+      fileSystem.exists(candidate.worktree).pipe(Effect.map((exists) => !exists)),
+    );
+
+    const strandedProjects = projects.flatMap((project) =>
+      stranded.has(project.Name) ? [project.Name] : [],
+    );
+    return [...strandedProjects, ...orphaned.map((candidate) => candidate.name)];
+  },
+);
 
 const orphanAliases = (project: string) => {
-  const slug = project.replace(/^rei-/u, "").replace(/-e2e$/u, "");
+  const slug = project.replace(/^rei-/u, "");
   return STACK_ALIAS_SERVICES.map((service) => createAliasName(service, slug));
 };
 
@@ -63,6 +74,8 @@ export const downOrphanProject = Effect.fn("devStack.downOrphanProject")(functio
   runtime: StackRuntime,
   project: string,
 ) {
+  const e2e = project.endsWith("-e2e");
+
   yield* runCommand({
     command: "docker",
     args: [
@@ -70,7 +83,7 @@ export const downOrphanProject = Effect.fn("devStack.downOrphanProject")(functio
       "--project-name",
       project,
       "--file",
-      project.endsWith("-e2e") ? "compose.test.yml" : "compose.yml",
+      e2e ? "compose.test.yml" : "compose.yml",
       "down",
       "--volumes",
       "--remove-orphans",
@@ -79,6 +92,8 @@ export const downOrphanProject = Effect.fn("devStack.downOrphanProject")(functio
     ],
     cwd: runtime.cwd,
   });
+  if (e2e) return;
+
   yield* Effect.forEach(
     orphanAliases(project),
     (alias) =>

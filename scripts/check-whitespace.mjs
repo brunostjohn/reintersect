@@ -145,8 +145,9 @@ function checkFile(path) {
 
 const files = process.argv.slice(2).filter((f) => /\.(ts|svelte)$/.test(f));
 if (files.length === 0) {
-  console.log("usage: node scripts/check-whitespace.mjs <files...>");
-  process.exit(0);
+  console.error("usage: node scripts/check-whitespace.mjs <files...>");
+  console.error("no .ts or .svelte files given, so nothing was checked");
+  process.exit(2);
 }
 
 let total = 0;

@@ -183,11 +183,14 @@ export interface LeaseResult {
   readonly created: boolean;
 }
 
+export type CommandStdio = "inherit" | "pipe";
+
 export interface CommandOptions {
   readonly args: ReadonlyArray<string>;
   readonly command: string;
   readonly cwd: string;
   readonly environment?: Record<string, string | undefined>;
+  readonly stdio?: CommandStdio;
 }
 
 export class StackConfigurationError extends Schema.TaggedError<StackConfigurationError>()(
