@@ -1,10 +1,9 @@
 <script lang="ts">
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CircleHelp from "@lucide/svelte/icons/circle-help";
-  import FileText from "@lucide/svelte/icons/file-text";
   import { cn } from "@reintersect/ui";
   import { useZero } from "@reintersect/zero-svelte";
   import { normalizeMentionType } from "./mentionType";
+  import PostMentionChip from "./PostMentionChip.svelte";
 
   interface Props {
     id: string | null;
@@ -22,6 +21,11 @@
   const label = $derived(text ?? id ?? "");
   const glyph = $derived(emoji ?? "#");
   const isSelf = $derived(type === "person" && id === z.context?.memberId);
+  const accessibleLabel = $derived.by(() => {
+    if (type !== "post") return;
+    if (contextLabel) return `Post mention: ${contextLabel}, ${label}`;
+    return `Post mention: ${label}`;
+  });
 </script>
 
 <span
@@ -49,22 +53,17 @@
       class="flex size-3.5 shrink-0 select-none items-center justify-center rounded-md bg-muted text-[0.65em] font-semibold text-muted-foreground"
       >?</span
     >
+  {:else if type === "post"}
+    <PostMentionChip emoji={glyph} title={label} accessibleLabel={accessibleLabel ?? label} />
   {:else}
     <span
       class="flex size-3.5 shrink-0 select-none items-center justify-center bg-transparent text-[0.9em] leading-none"
       >{glyph}</span
     >
   {/if}
-  {#if type === "post"}
-    {#if contextLabel}
-      <span class="max-w-40 shrink truncate no-underline decoration-transparent"
-        >{contextLabel}</span
-      >
-      <ChevronRight class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-    {/if}
-    <FileText class="size-3 shrink-0 opacity-75" aria-hidden="true" />
+  {#if type !== "post"}
+    <span class="truncate no-underline decoration-transparent">{label}</span>
   {/if}
-  <span class="truncate no-underline decoration-transparent">{label}</span>
   {#if type === "unknown"}
     <span class="flex size-3 shrink-0 items-center justify-center text-muted-foreground">
       <CircleHelp class="size-3" aria-hidden="true" />

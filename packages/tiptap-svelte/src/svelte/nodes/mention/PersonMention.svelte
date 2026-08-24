@@ -6,9 +6,7 @@
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
   import { base } from "$app/paths";
-  import MentionCardSkeleton from "./cards/MentionCardSkeleton.svelte";
-  import MentionErrorCard from "./cards/MentionErrorCard.svelte";
-  import PersonMentionCard from "./cards/PersonMentionCard.svelte";
+  import { MentionCardSkeleton, MentionErrorCard, PersonMentionCard } from "./cards";
   import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
   import { useMentionAdapter } from "./searchContext";

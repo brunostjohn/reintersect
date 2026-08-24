@@ -6,11 +6,22 @@
   interface Props {
     memberId: string;
     mentionId?: string;
+    text?: string;
+    itemType?: string;
+    emoji?: string;
+    contextLabel?: string;
   }
 
-  const { memberId, mentionId = memberId }: Props = $props();
+  const {
+    memberId,
+    mentionId = memberId,
+    text = "Ada Lovelace",
+    itemType = "person",
+    emoji,
+    contextLabel,
+  }: Props = $props();
 
   setContext(ZERO_CONTEXT_KEY, { context: { memberId: untrack(() => memberId) } });
 </script>
 
-<StaticMention id={mentionId} text="Ada Lovelace" itemType="person" />
+<StaticMention id={mentionId} {text} {itemType} {emoji} {contextLabel} />

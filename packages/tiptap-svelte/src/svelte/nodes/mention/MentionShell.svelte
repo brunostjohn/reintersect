@@ -92,6 +92,19 @@
     }
   };
 
+  const actionableTriggerAttrs = $derived(
+    actionable
+      ? {
+          role: "button" as const,
+          tabindex: 0,
+          "aria-haspopup": "dialog" as const,
+          "aria-expanded": open,
+          onclick: activate,
+          onkeydown: handleKeydown,
+        }
+      : {},
+  );
+
   onDestroy(cancelScheduledClose);
 </script>
 
@@ -129,32 +142,23 @@
 <HoverCard.Root bind:open openDelay={700} closeDelay={120}>
   <HoverCard.Trigger onpointerleave={scheduleClose}>
     {#snippet child(_trigger)}
-      {#if actionable}
-        <span
-          {..._trigger.props}
-          {...clipboardAttrs}
-          class={chipClass}
-          role="button"
-          tabindex="0"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-label={`${typeLabel} mention: ${accessibleLabel}`}
-          onclick={activate}
-          onkeydown={handleKeydown}
-        >
-          {@render mentionContent()}
-        </span>
-      {:else}
-        {@const { role: _role, ...triggerProps } = _trigger.props}
-        <span
-          {...triggerProps}
-          {...clipboardAttrs}
-          class={chipClass}
-          aria-label={`${typeLabel} mention: ${accessibleLabel}`}
-        >
-          {@render mentionContent()}
-        </span>
-      {/if}
+      {@const {
+        role: _role,
+        "aria-haspopup": _ariaHaspopup,
+        "aria-expanded": _ariaExpanded,
+        ...triggerProps
+      } = _trigger.props}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <!-- biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useAriaPropsSupportedByRole: trigger remains mounted while availability changes -->
+      <span
+        {...triggerProps}
+        {...clipboardAttrs}
+        {...actionableTriggerAttrs}
+        class={chipClass}
+        aria-label={`${typeLabel} mention: ${accessibleLabel}`}
+      >
+        {@render mentionContent()}
+      </span>
     {/snippet}
   </HoverCard.Trigger>
   <HoverCard.Content

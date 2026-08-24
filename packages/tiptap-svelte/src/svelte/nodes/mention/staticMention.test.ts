@@ -10,10 +10,18 @@ vi.mock("@reintersect/ui", () => ({
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 
-const mountMention = (mentionId?: string) => {
+interface MentionOptions {
+  mentionId?: string;
+  text?: string;
+  itemType?: string;
+  emoji?: string;
+  contextLabel?: string;
+}
+
+const mountMention = (options: MentionOptions = {}) => {
   const component = mount(StaticMentionHarness, {
     target: document.body,
-    props: { memberId: "member-self", mentionId },
+    props: { memberId: "member-self", ...options },
   });
   mounted.push(component);
   flushSync();
@@ -32,8 +40,37 @@ describe("StaticMention", () => {
   });
 
   it("keeps other people neutral", () => {
-    mountMention("member-other");
+    mountMention({ mentionId: "member-other" });
 
     expect(document.querySelector(".mention-chip")?.className).toContain("bg-muted/80");
+  });
+
+  it("renders a compact post title while retaining full static context", () => {
+    const title =
+      "A deliberately long post title that demonstrates how static post mentions stay compact without discarding their complete title";
+    mountMention({
+      mentionId: "post-1",
+      text: title,
+      itemType: "post",
+      emoji: "🧭",
+      contextLabel: "Product Circle",
+    });
+
+    const chip = document.querySelector<HTMLElement>(".mention-chip");
+    const titleElement = Array.from(chip?.querySelectorAll("span") ?? []).find(
+      (element) => element.textContent === title,
+    );
+
+    expect(chip?.textContent).toContain("🧭");
+    expect(chip?.textContent).toContain(title);
+    expect(chip?.textContent).not.toContain("Product Circle");
+    expect(chip?.querySelector("svg")).toBeNull();
+    expect(titleElement?.className).toContain("max-w-[60ch]");
+    expect(titleElement?.className).toContain("truncate");
+    expect(chip?.querySelector("[role='img']")?.getAttribute("aria-label")).toBe(
+      `Post mention: Product Circle, ${title}`,
+    );
+    expect(chip?.dataset.mentionContext).toBe("Product Circle");
+    expect(chip?.dataset.text).toBe(title);
   });
 });

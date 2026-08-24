@@ -1,7 +1,5 @@
 <script lang="ts">
   import type { MentionStatus } from "./mentionStatus";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import FileText from "@lucide/svelte/icons/file-text";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
   import { conversationPath } from "@reintersect/effect/schema";
   import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
@@ -9,11 +7,10 @@
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
   import { base } from "$app/paths";
-  import MentionCardSkeleton from "./cards/MentionCardSkeleton.svelte";
-  import MentionErrorCard from "./cards/MentionErrorCard.svelte";
-  import PostMentionCard from "./cards/PostMentionCard.svelte";
+  import { MentionCardSkeleton, MentionErrorCard, PostMentionCard } from "./cards";
   import { getMentionDisplayLabel, getPostMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
+  import PostMentionChip from "./PostMentionChip.svelte";
   import { useMentionAdapter } from "./searchContext";
 
   interface Props {
@@ -51,9 +48,7 @@
     if (post?.team?.slug) return "available";
     return "loading";
   });
-  const accessibleLabel = $derived(
-    circleLabel ? `${circleLabel}, ${displayLabel}` : displayLabel,
-  );
+  const accessibleLabel = $derived(circleLabel ? `${circleLabel}, ${displayLabel}` : displayLabel);
 
   const activate = () => {
     if (!post?.team?.slug) return;
@@ -77,18 +72,7 @@
   onActivate={activate}
 >
   {#snippet chip()}
-    <span
-      class="flex size-3.5 shrink-0 select-none items-center justify-center bg-transparent text-[0.9em] leading-none"
-      >{circleEmoji}</span
-    >
-    {#if circleLabel}
-      <span class="max-w-40 shrink truncate no-underline decoration-transparent"
-        >{circleLabel}</span
-      >
-      <ChevronRight class="text-muted-foreground size-3 shrink-0" aria-hidden="true" />
-    {/if}
-    <FileText class="size-3 shrink-0 opacity-75" aria-hidden="true" />
-    <span class="truncate no-underline decoration-transparent">{displayLabel}</span>
+    <PostMentionChip emoji={circleEmoji} title={displayLabel} {accessibleLabel} />
   {/snippet}
   {#snippet details()}
     {#if status === "error"}

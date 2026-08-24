@@ -5,9 +5,7 @@
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
   import { base } from "$app/paths";
-  import CircleMentionCard from "./cards/CircleMentionCard.svelte";
-  import MentionCardSkeleton from "./cards/MentionCardSkeleton.svelte";
-  import MentionErrorCard from "./cards/MentionErrorCard.svelte";
+  import { CircleMentionCard, MentionCardSkeleton, MentionErrorCard } from "./cards";
   import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
 
