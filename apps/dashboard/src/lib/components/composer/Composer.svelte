@@ -27,6 +27,11 @@
     open = false;
     if (composerState.open) composerState.open = false;
     finalizing = false;
+  };
+
+  const handleClosed = () => {
+    if (open || composerState.open) return;
+
     composerState.finishWorkingSession();
 
     const pendingSavedDraftId = composerState.takePendingSavedDraftId();
@@ -117,6 +122,7 @@
 <Dialog.Root bind:open={() => open, handleDialogOpenChange}>
   <Dialog.Content
     hideClose
+    onClosed={handleClosed}
     onInteractOutside={(event) => {
       event.preventDefault();
       requestClose("passive");

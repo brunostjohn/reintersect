@@ -256,6 +256,35 @@ test.describe("Post drafts", () => {
     await awaitServerMutations(adminPage);
   });
 
+  test("saved draft content stays intact through the close transition", async ({ adminPage }) => {
+    const savedTitle = "Saved close transition";
+    await openComposer(adminPage);
+    await typeDraft(adminPage, savedTitle, "Saved close transition body.");
+    await adminPage.getByTestId("saveDraftButton").click();
+    await expect(adminPage.getByRole("dialog")).not.toBeVisible();
+    await awaitServerMutations(adminPage);
+
+    await openComposer(adminPage);
+    await typeDraft(adminPage, "Working close transition", "Working close transition body.");
+    await adminPage.mouse.click(4, 4);
+    await expect(adminPage.getByRole("dialog")).not.toBeVisible();
+
+    await adminPage.getByRole("link", { name: "Drafts" }).click();
+    const card = adminPage.getByTestId("draftCard").filter({ hasText: savedTitle });
+    await card.click();
+    await expect(adminPage.getByTestId("titleEditor")).toContainText(savedTitle);
+
+    await adminPage.addStyleTag({
+      content: '[role="dialog"][data-state="closed"] { animation-duration: 2s !important; }',
+    });
+    await adminPage.getByRole("button", { name: "Close composer" }).click();
+
+    const closingDialog = adminPage.locator('[role="dialog"][data-state="closed"]');
+    await closingDialog.waitFor({ state: "attached" });
+    expect(await closingDialog.getByTestId("titleEditor").textContent()).toContain(savedTitle);
+    expect(await closingDialog.getByTestId("saveDraftButton").count()).toBe(0);
+  });
+
   test("local work survives a reload and restores into the composer", async ({ adminPage }) => {
     await openComposer(adminPage);
     await typeDraft(adminPage, "Reload survivor", "Still here after reload.");
