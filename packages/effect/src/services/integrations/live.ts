@@ -18,18 +18,17 @@ import { startFlow } from "#services/integrations/beginFlow";
 import { completeFlow } from "#services/integrations/completeFlow";
 import { unlinkComposioAccount } from "#services/integrations/composioSync";
 import { Integrations } from "#services/integrations/context";
+import { dbFailure } from "#services/integrations/failures";
 import { readConnection } from "#services/integrations/readConnection";
 import { reconcileGithubInstallation } from "#services/integrations/reconcileGithubInstallation";
 import { resolveCredentials } from "#services/integrations/resolveCredentials";
-import { dbFailure, INTEGRATION_PROVIDERS, tokenExpiryOf } from "#services/integrations/utils";
+import {
+  collectFreshnessOutcomes,
+  redirectUriFor,
+  tokenExpiryOf,
+} from "#services/integrations/utils";
 import { RedisClientService } from "#services/redis";
-import { backendUrl } from "#utils/appUrl";
 import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
-
-const ENSURE_FRESH_CONCURRENCY = 2;
-
-export const redirectUriFor = (provider: IntegrationProvider) =>
-  new URL(`/integrations/${provider.toLowerCase()}/callback`, backendUrl).toString();
 
 export const IntegrationsLive = Layer.effect(
   Integrations,
@@ -59,7 +58,7 @@ export const IntegrationsLive = Layer.effect(
         connectionId,
         provider,
         refreshed,
-        tokenExpiresAt: tokenExpiryOf<P>(specifics),
+        tokenExpiresAt: tokenExpiryOf(specifics),
       }));
     });
 
@@ -121,14 +120,8 @@ export const IntegrationsLive = Layer.effect(
         providers,
         horizon,
       }: EnsureFreshForMemberOptions) {
-        return yield* Effect.forEach(
-          providers ?? INTEGRATION_PROVIDERS,
-          (provider) =>
-            ensureFresh({ memberId, provider, horizon }).pipe(
-              Effect.either,
-              Effect.map((outcome) => ({ provider, outcome })),
-            ),
-          { concurrency: ENSURE_FRESH_CONCURRENCY },
+        return yield* collectFreshnessOutcomes(providers, (provider) =>
+          ensureFresh({ memberId, provider, horizon }),
         );
       }),
 
@@ -168,14 +161,14 @@ export const IntegrationsLive = Layer.effect(
 
         if (Option.isNone(connection)) return { removed: false };
 
-        yield* Option.match(Option.fromNullable(connection.value.composioConnectedAccountId), {
-          onNone: () => Effect.void,
-          onSome: (id) =>
+        yield* Effect.transposeMapOption(
+          Option.fromNullable(connection.value.composioConnectedAccountId),
+          (id) =>
             unlinkComposioAccount(id).pipe(
               Effect.provide(services),
               logAndIgnoreFailure({ label: "Integrations.Live.disconnect.unlinkComposioAccount" }),
             ),
-        });
+        );
 
         yield* db.integrationConnection
           .delete({ where: { id: connection.value.id } })

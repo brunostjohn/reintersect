@@ -108,10 +108,11 @@ export interface EnsureFreshForMemberOptions {
   readonly horizon?: Duration.Duration;
 }
 
-export interface IntegrationFreshnessOutcome {
+export interface FreshnessOutcome<F> {
   readonly provider: IntegrationProvider;
-  readonly outcome: Either.Either<
-    Option.Option<IntegrationFreshness<IntegrationProvider>>,
-    IntegrationsError
-  >;
+  readonly outcome: Either.Either<Option.Option<F>, IntegrationsError>;
 }
+
+export type IntegrationFreshnessOutcome = FreshnessOutcome<
+  IntegrationFreshness<IntegrationProvider>
+>;

@@ -52,6 +52,40 @@ export const readGithubInstallationState = (metadata: unknown) =>
     ({ github }) => github,
   );
 
+export const WorkspaceGithubIntegrationStateSchema = Schema.Struct({
+  repositorySelection: Schema.NullOr(Schema.Literal("all", "selected")),
+  targetType: Schema.NullOr(Schema.Literal("Organization", "User")),
+});
+
+export const SetupSessionSchema = Schema.Struct({
+  state: Schema.String,
+  verifier: Schema.String,
+  returnTo: Schema.NullOr(Schema.String),
+});
+export type SetupSession = Schema.Schema.Type<typeof SetupSessionSchema>;
+
+export const WorkspaceSetupSessionSchema = Schema.Struct({
+  orgId: Schema.String,
+  memberId: Schema.String,
+  provider: IntegrationProviderSchema,
+  returnTo: Schema.NullOr(Schema.String),
+});
+export type WorkspaceSetupSession = Schema.Schema.Type<typeof WorkspaceSetupSessionSchema>;
+
+export const InstallationEventActionSchema = Schema.Literal("deleted", "suspend", "unsuspend");
+export type InstallationEventAction = Schema.Schema.Type<typeof InstallationEventActionSchema>;
+
+export const GithubInstallationEventSchema = Schema.Struct({
+  action: InstallationEventActionSchema,
+  installation: Schema.Struct({ id: Schema.Union(Schema.Number, Schema.String) }),
+});
+
+export const LinearOAuthRevokedEventSchema = Schema.Struct({
+  type: Schema.Literal("OAuthApp"),
+  action: Schema.Literal("revoked"),
+  organizationId: Schema.String,
+});
+
 const OAuthErrorSchema = Schema.Struct({
   error: Schema.String,
   error_description: Schema.optional(Schema.String),
@@ -101,4 +135,31 @@ export const LinearViewerSchema = Schema.Struct({
 export const GithubInstallationsSchema = Schema.Struct({
   total_count: Schema.Number,
   installations: Schema.Array(Schema.Struct({ id: Schema.Union(Schema.Number, Schema.String) })),
+});
+
+export const GithubAppInstallationSchema = Schema.Struct({
+  id: Schema.Union(Schema.Number, Schema.String),
+  account: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.Union(Schema.Number, Schema.String),
+      login: Schema.optional(Schema.String),
+      type: Schema.optional(Schema.String),
+    }),
+  ),
+  repository_selection: Schema.optional(Schema.NullOr(Schema.String)),
+  suspended_at: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+export const GithubInstallationTokenSchema = Schema.Struct({
+  token: Schema.String,
+  expires_at: Schema.String,
+});
+
+export const LinearOrganizationSchema = Schema.Struct({
+  data: Schema.Struct({
+    organization: Schema.Struct({
+      id: Schema.String,
+      name: Schema.optional(Schema.String),
+    }),
+  }),
 });

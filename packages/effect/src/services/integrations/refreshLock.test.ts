@@ -5,7 +5,7 @@ import { RedisTestLayer } from "#testFixtures/redis";
 
 const MEMBER_ID = "mem_01JQZX9K2M4N6P8R";
 
-const LOCK = { provider: "Github", memberId: MEMBER_ID } as const;
+const LOCK = { provider: "Github", subject: MEMBER_ID } as const;
 
 describe("withRefreshLock", () => {
   it.live("serialises concurrent refreshes of the same connection", () =>
@@ -58,11 +58,11 @@ describe("withRefreshLock", () => {
       yield* Effect.all(
         [
           withRefreshLock(
-            { provider: "Github", memberId: "mem_first" },
+            { provider: "Github", subject: "mem_first" },
             criticalSection(first, second),
           ),
           withRefreshLock(
-            { provider: "Github", memberId: "mem_second" },
+            { provider: "Github", subject: "mem_second" },
             criticalSection(second, first),
           ),
         ],

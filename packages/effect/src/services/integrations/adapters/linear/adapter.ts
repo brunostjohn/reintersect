@@ -6,7 +6,6 @@ import type {
 import type { IntegrationSpecificsWithoutDBKeys } from "#types/integrations";
 import { HttpClient, HttpClientRequest, HttpClientResponse, UrlParams } from "@effect/platform";
 import { Array, Clock, type Duration, Effect, Option, pipe } from "effect";
-import { IntegrationAdapterError, IntegrationFailedToBuildAuthorizeUrlCause } from "#errors/index";
 import {
   isOAuthErrorResponse,
   LinearTokenResponseSchema,
@@ -31,8 +30,17 @@ import {
   validateGrant,
   wrapRequestEffectErrors,
 } from "#services/integrations/adapters/utils";
+import { authorizeUrlFailure } from "#services/integrations/failures";
 
 type LinearSpecifics = IntegrationSpecificsWithoutDBKeys<"Linear">;
+
+export interface LinearTokenState {
+  readonly accessToken: string;
+  readonly refreshToken: string;
+  readonly expiresAt: Date | null;
+  readonly scope: string | null;
+  readonly tokenType: string | null;
+}
 
 const normaliseScope = (scope: string | ReadonlyArray<string> | undefined) =>
   pipe(
@@ -65,13 +73,72 @@ const requestToken = Effect.fn("LinearAdapter.requestToken")(function* (
   return response;
 });
 
-const needsRefresh = (specifics: LinearSpecifics, horizon?: Duration.Duration) =>
+const needsRefresh = (specifics: LinearTokenState, horizon?: Duration.Duration) =>
   isRefreshDue({
     expiresAt: specifics.expiresAt,
     refreshToken: specifics.refreshToken,
     margin: LINEAR_REFRESH_MARGIN,
     horizon,
   });
+
+export interface ExchangeLinearCodeOptions {
+  readonly code: string;
+  readonly redirectUri: string;
+}
+
+export const exchangeLinearCode = Effect.fn("LinearAdapter.exchangeCode")(function* ({
+  code,
+  redirectUri,
+}: ExchangeLinearCodeOptions) {
+  const { clientId, clientSecret } = yield* readOAuthClient(
+    LINEAR_CLIENT_ID_KEY,
+    LINEAR_CLIENT_SECRET_KEY,
+  );
+
+  const now = yield* Clock.currentTimeMillis;
+
+  const token = yield* requestToken({
+    client_id: clientId,
+    client_secret: clientSecret,
+    code,
+    grant_type: "authorization_code",
+    redirect_uri: redirectUri,
+  });
+
+  return {
+    accessToken: token.accessToken,
+    refreshToken: token.refreshToken ?? "",
+    expiresAt: expiryFromSeconds(token.expiresIn, now),
+    scope: normaliseScope(token.scope),
+    tokenType: token.tokenType ?? "Bearer",
+  } satisfies LinearTokenState;
+});
+
+export const refreshLinearToken = Effect.fn("LinearAdapter.refreshToken")(function* (
+  current: LinearTokenState,
+) {
+  const { clientId, clientSecret } = yield* readOAuthClient(
+    LINEAR_CLIENT_ID_KEY,
+    LINEAR_CLIENT_SECRET_KEY,
+  );
+
+  const now = yield* Clock.currentTimeMillis;
+
+  const token = yield* requestToken({
+    client_id: clientId,
+    client_secret: clientSecret,
+    grant_type: "refresh_token",
+    refresh_token: current.refreshToken,
+  });
+
+  return {
+    accessToken: token.accessToken,
+    refreshToken: token.refreshToken ?? current.refreshToken,
+    expiresAt: expiryFromSeconds(token.expiresIn, now),
+    scope: normaliseScope(token.scope) ?? current.scope,
+    tokenType: token.tokenType ?? current.tokenType,
+  } satisfies LinearTokenState;
+});
 
 export const LinearAdapter = {
   composioToolkitSlug: LINEAR_COMPOSIO_TOOLKIT_SLUG,
@@ -94,12 +161,7 @@ export const LinearAdapter = {
     });
 
     return yield* UrlParams.makeUrl(LINEAR_AUTHORIZE_URL, params, Option.none()).pipe(
-      Effect.mapError(
-        (e) =>
-          new IntegrationAdapterError({
-            cause: new IntegrationFailedToBuildAuthorizeUrlCause({ originalError: Option.some(e) }),
-          }),
-      ),
+      Effect.mapError(authorizeUrlFailure),
     );
   }),
 
@@ -108,32 +170,11 @@ export const LinearAdapter = {
     storedState,
     redirectUri,
   }: CompleteCallbackOptions) {
-    const { clientId, clientSecret } = yield* readOAuthClient(
-      LINEAR_CLIENT_ID_KEY,
-      LINEAR_CLIENT_SECRET_KEY,
-    );
-
     const code = yield* validateGrant({ grant, storedState });
-    const now = yield* Clock.currentTimeMillis;
 
-    const token = yield* requestToken({
-      client_id: clientId,
-      client_secret: clientSecret,
-      code,
-      grant_type: "authorization_code",
-      redirect_uri: redirectUri,
-    });
+    const token = yield* exchangeLinearCode({ code, redirectUri });
 
-    return {
-      accessToken: token.accessToken,
-      refreshToken: token.refreshToken ?? "",
-      expiresAt: expiryFromSeconds(token.expiresIn, now),
-      accountId: null,
-      email: null,
-      scope: normaliseScope(token.scope),
-      tokenType: token.tokenType ?? "Bearer",
-      revokedAt: null,
-    } satisfies LinearSpecifics;
+    return { ...token, accountId: null, email: null, revokedAt: null } satisfies LinearSpecifics;
   }),
 
   refreshTokenIfExpired: Effect.fn("LinearAdapter.refreshTokenIfExpired")(function* (
@@ -144,31 +185,9 @@ export const LinearAdapter = {
 
     if (!shouldRefresh) return { refreshed: false, specifics };
 
-    const now = yield* Clock.currentTimeMillis;
+    const fresh = yield* refreshLinearToken(specifics);
 
-    const { clientId, clientSecret } = yield* readOAuthClient(
-      LINEAR_CLIENT_ID_KEY,
-      LINEAR_CLIENT_SECRET_KEY,
-    );
-
-    const token = yield* requestToken({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: "refresh_token",
-      refresh_token: specifics.refreshToken,
-    });
-
-    return {
-      refreshed: true,
-      specifics: {
-        ...specifics,
-        accessToken: token.accessToken,
-        refreshToken: token.refreshToken ?? specifics.refreshToken,
-        expiresAt: expiryFromSeconds(token.expiresIn, now),
-        scope: normaliseScope(token.scope) ?? specifics.scope,
-        tokenType: token.tokenType ?? specifics.tokenType,
-      },
-    };
+    return { refreshed: true, specifics: { ...specifics, ...fresh } };
   }),
 
   readAccountIdentity: Effect.fn("LinearAdapter.readAccountIdentity")(function* (

@@ -1,35 +1,30 @@
 import type { IntegrationProvider } from "@reintersect/database";
-import type { RedisError } from "#errors/index";
+import type { IntegrationsError } from "#types/integrations";
 import { Duration, Effect, Option } from "effect";
-import {
-  IntegrationProviderError,
-  IntegrationRedisCause,
-  IntegrationRefreshContendedCause,
-} from "#errors/index";
+import { IntegrationProviderError, IntegrationRefreshContendedCause } from "#errors/index";
+import { redisFailure } from "#services/integrations/failures";
 import { RedisClientService } from "#services/redis";
 
 const LOCK_WAIT_CEILING = Duration.seconds(20);
 
 export interface RefreshLockOptions {
   readonly provider: IntegrationProvider;
-  readonly memberId: string;
+  readonly subject: string;
   readonly waitCeiling?: Duration.Duration;
 }
 
-const lockId = ({ provider, memberId }: RefreshLockOptions) =>
-  `integration-refresh:${provider}:${memberId}`;
-
-const redisFailure = (error: RedisError) =>
-  new IntegrationProviderError({
-    cause: new IntegrationRedisCause({ originalError: Option.some(error) }),
-  });
+const lockId = ({ provider, subject }: RefreshLockOptions) =>
+  `integration-refresh:${provider}:${subject}`;
 
 export const refreshContended = () =>
   new IntegrationProviderError({
     cause: new IntegrationRefreshContendedCause({ originalError: Option.none() }),
   });
 
-export const isRefreshContended = (error: IntegrationProviderError) =>
+export const isRefreshContended = (
+  error: IntegrationsError,
+): error is IntegrationProviderError & { readonly cause: IntegrationRefreshContendedCause } =>
+  error instanceof IntegrationProviderError &&
   error.cause._tag === "IntegrationRefreshContendedCause";
 
 export const withRefreshLock = Effect.fn("integrations.refreshLock.with")(function* <A, E, R>(

@@ -2,8 +2,8 @@ import type { IntegrationProvider } from "@reintersect/database";
 import type { IntegrationSpecificsWithoutDBKeys } from "#types/integrations";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
+import { dbFailure } from "#services/integrations/failures";
 import {
-  dbFailure,
   INTEGRATION_SPECIFICS_INCLUDE,
   providerToSpecificsKey,
 } from "#services/integrations/utils";

@@ -1,9 +1,9 @@
 import type { IntegrationProvider } from "@reintersect/database";
 import type { IntegrationAdapter } from "#services/integrations/adapters/index";
-import { Effect, Option } from "effect";
-import { IntegrationFailedToGeneratePKCECause, IntegrationProviderError } from "#errors/index";
+import { Effect } from "effect";
+import { generateOAuthState, pkceFailure } from "#services/integrations/failures";
 import { putSetupSession } from "#services/integrations/setupSession";
-import { generatePkce, generateState } from "#utils/pkce";
+import { generatePkce } from "#utils/pkce";
 
 export interface BeginFlowOptions<P extends IntegrationProvider> {
   readonly provider: P;
@@ -16,16 +16,9 @@ export interface BeginFlowOptions<P extends IntegrationProvider> {
 export const startFlow = Effect.fn("integrations.beginFlow.start")(function* <
   P extends IntegrationProvider,
 >({ provider, memberId, adapter, redirectUri, returnTo }: BeginFlowOptions<P>) {
-  const pkce = yield* generatePkce.pipe(
-    Effect.mapError(
-      (e) =>
-        new IntegrationProviderError({
-          cause: new IntegrationFailedToGeneratePKCECause({ originalError: Option.some(e) }),
-        }),
-    ),
-  );
+  const pkce = yield* generatePkce.pipe(Effect.mapError(pkceFailure));
 
-  const state = generateState();
+  const state = yield* generateOAuthState;
 
   const authorizeUrl = yield* adapter.buildAuthorizeUrl({ pkce, state, redirectUri });
 

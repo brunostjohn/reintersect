@@ -3,13 +3,8 @@ import type {
   IntegrationSpecificsWithoutDBKeys,
 } from "#types/integrations";
 import { IntegrationProvider } from "@reintersect/database";
-import { Match, Option } from "effect";
-import { IntegrationDBConnectionCause, IntegrationProviderError } from "#errors/index";
-
-export const dbFailure = (error: unknown) =>
-  new IntegrationProviderError({
-    cause: new IntegrationDBConnectionCause({ originalError: Option.some(error) }),
-  });
+import { Effect, Match } from "effect";
+import { backendUrl } from "#utils/appUrl";
 
 const GITHUB_SPECIFICS_SELECT = {
   accessToken: true,
@@ -40,9 +35,27 @@ export const INTEGRATION_SPECIFICS_INCLUDE = {
 
 export const INTEGRATION_PROVIDERS = Object.values(IntegrationProvider);
 
-export const tokenExpiryOf = <P extends IntegrationProvider>(
-  specifics: IntegrationSpecificsWithoutDBKeys<P>,
-) => ("expiresAt" in specifics && specifics.expiresAt instanceof Date ? specifics.expiresAt : null);
+export const ENSURE_FRESH_CONCURRENCY = 2;
+
+export const tokenExpiryOf = (specifics: object) =>
+  "expiresAt" in specifics && specifics.expiresAt instanceof Date ? specifics.expiresAt : null;
+
+export const redirectUriFor = (provider: IntegrationProvider) =>
+  new URL(`/integrations/${provider.toLowerCase()}/callback`, backendUrl).toString();
+
+export const collectFreshnessOutcomes = <A, E, R>(
+  providers: ReadonlyArray<IntegrationProvider> | undefined,
+  ensureOne: (provider: IntegrationProvider) => Effect.Effect<A, E, R>,
+) =>
+  Effect.forEach(
+    providers ?? INTEGRATION_PROVIDERS,
+    (provider) =>
+      ensureOne(provider).pipe(
+        Effect.either,
+        Effect.map((outcome) => ({ provider, outcome })),
+      ),
+    { concurrency: ENSURE_FRESH_CONCURRENCY },
+  );
 
 export const providerToSpecificsKey = Match.type<IntegrationProvider>().pipe(
   Match.withReturnType<AnyIntegrationSpecificsKey>(),

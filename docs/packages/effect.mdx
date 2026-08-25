@@ -496,7 +496,11 @@ installation* enabled, which is what makes the install round trip return there c
 `setup_action`. The callback branches on that parameter: with it, the request is an installation to
 reconcile; without it, an ordinary authorization to complete. The Setup URL field is not used.
 
-Config is per provider: `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_SLUG`,
+Config is per provider: `GITHUB_OAUTH_APP_CLIENT_ID` and `GITHUB_OAUTH_APP_CLIENT_SECRET` (a classic
+GitHub OAuth App used for new personal connections — scope-based tokens that need no app
+installation), `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` (the GitHub App's OAuth client,
+retained for refreshing legacy app-flavoured rows — only those rows carry refresh tokens, so key
+selection falls out of `refreshToken` presence), `GITHUB_APP_SLUG`,
 `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, plus `COMPOSIO_GITHUB_AUTH_CONFIG_ID` and
 `COMPOSIO_LINEAR_AUTH_CONFIG_ID` for the two custom bearer-token auth configs. The redirect URI is
 derived from `backendUrl`, so it follows the dev stack without extra configuration. Like every other
@@ -520,6 +524,43 @@ never the signing secret.
 Tokens are stored as plaintext columns, matching `OpenAICodexAuth`, `AnthropicClaudeCodeAuth`, and
 Better Auth's `account`. Confidentiality comes from `Redacted` in logs and from keeping the satellite
 tables off Zero, not from ciphertext. Encrypting them should be one change covering all four tables.
+
+### Workspace integrations
+
+`src/services/workspaceIntegrations` is the org-scoped sibling of `Integrations`: one GitHub or
+Linear credential per workspace, set up by an admin, authenticating **as the app** rather than as a
+person. GitHub's workspace credential is the App installation itself — installation access tokens
+minted from an RS256 app JWT (`GITHUB_APP_ID` plus `GITHUB_APP_PRIVATE_KEY`, a base64-encoded PEM
+because raw PEM newlines do not survive env vars; a raw PEM value is also accepted). Linear's is an
+`actor=app` OAuth token obtained with the same client as personal Linear. `WorkspaceIntegrations` is
+a `Context.Tag` supplied by `WorkspaceIntegrationsLive`.
+
+Differences from the member tier that are not obvious from the code:
+
+- **Setup sessions are keyed by the `state` value, not the principal.** GitHub's install redirect is
+  one shared callback for personal and workspace flows, so the callback disambiguates by looking the
+  `state` up in Redis (`findSetup`) — a hit means a workspace flow and carries `{ orgId, memberId,
+  provider, returnTo }`.
+- **Installation tokens expire hourly and have no refresh token.** `ensureFreshForOrg` re-mints them
+  inside the shared refresh lock (subject `workspace:{orgId}`) whenever they are inside the
+  fifteen-minute margin or a caller's horizon, then pushes the fresh bearer to Composio. Linear
+  code exchange and refresh reuse the personal adapter's `exchangeLinearCode`/`refreshLinearToken`,
+  which are typed on the structural `LinearTokenState` rather than either tier's Prisma model.
+- **The Composio mirror lives under a workspace-level user id** — `composioWorkspaceUserId(orgId)`,
+  i.e. `workspace-{orgId}` — using the same two bearer-token auth configs as the member tier
+  (`allowMultiple` is per-userId, so member and workspace accounts coexist).
+- **Webhooks own the status column, and each adapter owns its webhook vocabulary.** The service
+  exposes one `reconcileWebhook({ provider, event, payload })`; the GitHub adapter decodes
+  `installation` events onto `WorkspaceIntegration.status` (`deleted` → `Revoked` plus Composio
+  unlink, `suspend`/`unsuspend` → `Suspended`/`Active` plus Composio disable/enable), matching rows
+  by the satellite's `installationId`, which is deliberately non-unique: two workspaces may share
+  one GitHub installation. The Linear adapter decodes `OAuthApp`/`revoked` payloads and revokes by
+  `accountExternalId`. Unmatched payloads reconcile nothing (GitHub logs unhandled installation
+  actions). Because `WorkspaceIntegration` is Zero-synced, a webhook flip reaches the dashboard
+  with no polling.
+- **The satellites are off Zero** (`WorkspaceGithubIntegrationAuth`,
+  `WorkspaceLinearIntegrationAuth` in `excludeTables`) for the same no-column-projection reason as
+  the member tier.
 
 ### Resumable streams
 

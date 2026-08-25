@@ -3,8 +3,8 @@ import type { Duration } from "effect";
 import type { IntegrationAdapter } from "#services/integrations/adapters/index";
 import type { IntegrationSpecificsWithoutDBKeys } from "#types/integrations";
 import { Effect, Option } from "effect";
-import { IntegrationAdapterError, IntegrationRefreshRejectedCause } from "#errors/index";
-import { pushComposioToken } from "#services/integrations/composioSync";
+import { syncComposioToken } from "#services/integrations/composioSync";
+import { isRejectedGrant, refreshRejected } from "#services/integrations/failures";
 import { recordRefreshFailure, updateSpecifics } from "#services/integrations/persistCredentials";
 import { readConnection } from "#services/integrations/readConnection";
 import {
@@ -22,25 +22,6 @@ export interface RefreshCredentialsOptions<P extends IntegrationProvider> {
   readonly specifics: IntegrationSpecificsWithoutDBKeys<P>;
   readonly horizon?: Duration.Duration;
 }
-
-interface SyncComposioOptions {
-  readonly composioConnectedAccountId: string | null;
-  readonly accessToken: string;
-}
-
-const syncComposio = ({ composioConnectedAccountId, accessToken }: SyncComposioOptions) =>
-  Option.match(Option.fromNullable(composioConnectedAccountId), {
-    onNone: () => Effect.void,
-    onSome: (id) =>
-      pushComposioToken({ composioConnectedAccountId: id, accessToken }).pipe(
-        logAndIgnoreFailure({ label: "integrations.refreshCredentials.pushComposioToken" }),
-      ),
-  });
-
-const refreshRejected = (error: IntegrationAdapterError) =>
-  new IntegrationAdapterError({
-    cause: new IntegrationRefreshRejectedCause({ originalError: error.cause.originalError }),
-  });
 
 export const refreshCredentials = Effect.fn("integrations.refreshCredentials")(function* <
   P extends IntegrationProvider,
@@ -62,15 +43,13 @@ export const refreshCredentials = Effect.fn("integrations.refreshCredentials")(f
 
     const exchangeThenPersist = Effect.gen(function* () {
       const outcome = yield* adapter.refreshTokenIfExpired(current.value.specifics, horizon).pipe(
-        Effect.catchTag("IntegrationAdapterError", (error) =>
-          error.cause._tag === "IntegrationProviderRejectedGrantCause"
-            ? recordRefreshFailure({ memberId, provider }).pipe(
-                logAndIgnoreFailure({
-                  label: "integrations.refreshCredentials.recordRefreshFailure",
-                }),
-                Effect.andThen(Effect.fail(refreshRejected(error))),
-              )
-            : Effect.fail(error),
+        Effect.catchIf(isRejectedGrant, (error) =>
+          recordRefreshFailure({ memberId, provider }).pipe(
+            logAndIgnoreFailure({
+              label: "integrations.refreshCredentials.recordRefreshFailure",
+            }),
+            Effect.andThen(Effect.fail(refreshRejected(error))),
+          ),
         ),
       );
 
@@ -89,10 +68,10 @@ export const refreshCredentials = Effect.fn("integrations.refreshCredentials")(f
       return { connectionId: current.value.id, specifics: outcome.specifics, refreshed: false };
     }
 
-    yield* syncComposio({
-      composioConnectedAccountId: current.value.composioConnectedAccountId,
-      accessToken: outcome.specifics.accessToken,
-    });
+    yield* syncComposioToken(
+      current.value.composioConnectedAccountId,
+      outcome.specifics.accessToken,
+    );
 
     return { connectionId: current.value.id, specifics: outcome.specifics, refreshed: true };
   });
@@ -109,9 +88,7 @@ export const refreshCredentials = Effect.fn("integrations.refreshCredentials")(f
     return { connectionId: current.value.id, specifics: current.value.specifics, refreshed: false };
   });
 
-  return yield* withRefreshLock({ provider, memberId }, refreshUnderLock).pipe(
-    Effect.catchTag("IntegrationProviderError", (error) =>
-      isRefreshContended(error) ? rereadOrFail : Effect.fail(error),
-    ),
+  return yield* withRefreshLock({ provider, subject: memberId }, refreshUnderLock).pipe(
+    Effect.catchIf(isRefreshContended, () => rereadOrFail),
   );
 });

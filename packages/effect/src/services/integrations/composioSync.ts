@@ -1,8 +1,9 @@
-import type { IntegrationProvider } from "@reintersect/database";
+import type { IntegrationProvider, PrismaService } from "@reintersect/database";
+import type { IntegrationsError } from "#types/integrations";
 import { AuthScheme } from "@composio/core";
 import { Config, Effect, Match, Option } from "effect";
-import { IntegrationMisconfiguredCause, IntegrationProviderError } from "#errors/index";
 import { Composio } from "#services/composio/index";
+import { providerMisconfigured } from "#services/integrations/failures";
 import { recordComposioAccount } from "#services/integrations/persistCredentials";
 import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
@@ -16,23 +17,20 @@ export const readAuthConfigId = Effect.fn("integrations.composioSync.readAuthCon
   provider: IntegrationProvider,
 ) {
   return yield* Config.string(authConfigIdKey(provider)).pipe(
-    Effect.mapError(
-      (e) =>
-        new IntegrationProviderError({
-          cause: new IntegrationMisconfiguredCause({ originalError: Option.some(e) }),
-        }),
-    ),
+    Effect.mapError(providerMisconfigured),
   );
 });
 
+export const composioWorkspaceUserId = (orgId: string) => `workspace-${orgId}`;
+
 export interface LinkComposioAccountOptions {
-  readonly memberId: string;
+  readonly composioUserId: string;
   readonly provider: IntegrationProvider;
   readonly accessToken: string;
 }
 
 export const linkComposioAccount = Effect.fn("integrations.composioSync.link")(function* ({
-  memberId,
+  composioUserId,
   provider,
   accessToken,
 }: LinkComposioAccountOptions) {
@@ -41,7 +39,7 @@ export const linkComposioAccount = Effect.fn("integrations.composioSync.link")(f
   const authConfigId = yield* readAuthConfigId(provider);
 
   const request = yield* composio.connectedAccounts.initiate({
-    userId: memberId,
+    userId: composioUserId,
     authConfigId,
     options: { config: AuthScheme.BearerToken({ token: accessToken }), allowMultiple: false },
   });
@@ -63,6 +61,13 @@ export const pushComposioToken = Effect.fn("integrations.composioSync.push")(fun
   yield* composio.connectedAccounts.patchBearerToken(composioConnectedAccountId, accessToken);
 });
 
+export const syncComposioToken = (composioConnectedAccountId: string | null, accessToken: string) =>
+  Effect.transposeMapOption(Option.fromNullable(composioConnectedAccountId), (id) =>
+    pushComposioToken({ composioConnectedAccountId: id, accessToken }).pipe(
+      logAndIgnoreFailure({ label: "integrations.composioSync.pushToken" }),
+    ),
+  );
+
 export const unlinkComposioAccount = Effect.fn("integrations.composioSync.unlink")(function* (
   composioConnectedAccountId: string,
 ) {
@@ -71,6 +76,39 @@ export const unlinkComposioAccount = Effect.fn("integrations.composioSync.unlink
   yield* composio.connectedAccounts.delete(composioConnectedAccountId);
 });
 
+export interface LinkAndRecordOptions {
+  readonly composioUserId: string;
+  readonly provider: IntegrationProvider;
+  readonly accessToken: string;
+  readonly record: (
+    composioConnectedAccountId: string,
+  ) => Effect.Effect<void, IntegrationsError, PrismaService>;
+}
+
+export const linkComposioAccountAndRecord = Effect.fn("integrations.composioSync.linkAndRecord")(
+  function* ({ composioUserId, provider, accessToken, record }: LinkAndRecordOptions) {
+    const composioConnectedAccountId = yield* linkComposioAccount({
+      composioUserId,
+      provider,
+      accessToken,
+    });
+
+    yield* record(composioConnectedAccountId).pipe(
+      logAndIgnoreFailure({
+        label: "integrations.composioSync.recordComposioAccount",
+        context: { provider },
+        onFailure: () =>
+          unlinkComposioAccount(composioConnectedAccountId).pipe(
+            logAndIgnoreFailure({
+              label: "integrations.composioSync.orphanedComposioAccount",
+              context: { provider },
+            }),
+          ),
+      }),
+    );
+  },
+);
+
 export interface LinkConnectionOptions {
   readonly memberId: string;
   readonly provider: IntegrationProvider;
@@ -78,26 +116,16 @@ export interface LinkConnectionOptions {
   readonly accessToken: string;
 }
 
-export const linkComposioAccountForConnection = Effect.fn(
-  "integrations.composioSync.linkForConnection",
-)(function* ({ memberId, provider, connectionId, accessToken }: LinkConnectionOptions) {
-  const composioConnectedAccountId = yield* linkComposioAccount({
-    memberId,
+export const linkComposioAccountForConnection = ({
+  memberId,
+  provider,
+  connectionId,
+  accessToken,
+}: LinkConnectionOptions) =>
+  linkComposioAccountAndRecord({
+    composioUserId: memberId,
     provider,
     accessToken,
+    record: (composioConnectedAccountId) =>
+      recordComposioAccount({ connectionId, composioConnectedAccountId }),
   });
-
-  yield* recordComposioAccount({ connectionId, composioConnectedAccountId }).pipe(
-    logAndIgnoreFailure({
-      label: "integrations.composioSync.recordComposioAccount",
-      context: { provider },
-      onFailure: () =>
-        unlinkComposioAccount(composioConnectedAccountId).pipe(
-          logAndIgnoreFailure({
-            label: "integrations.composioSync.orphanedComposioAccount",
-            context: { provider },
-          }),
-        ),
-    }),
-  );
-});

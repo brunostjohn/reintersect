@@ -24,3 +24,4 @@ export * as UserModelCredentials from "./userModelCredentials";
 export * from "./waitTokens";
 export * from "./webhooks";
 export * from "./webPush";
+export * from "./workspaceIntegrations";

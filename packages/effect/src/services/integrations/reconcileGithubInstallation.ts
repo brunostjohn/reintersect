@@ -2,16 +2,15 @@ import type { GithubInstallStatus } from "#schema/integrations";
 import type { ReconcileGithubInstallationOptions } from "#services/integrations/context";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Config, Effect, Option, Predicate } from "effect";
-import { IntegrationMisconfiguredCause, IntegrationProviderError } from "#errors/index";
 import { readGithubInstallationState } from "#schema/integrations";
 import { GithubAdapter } from "#services/integrations/adapters/github/adapter";
 import {
   GITHUB_APP_SLUG_KEY,
   GITHUB_APPS_BASE,
 } from "#services/integrations/adapters/github/constants";
+import { dbFailure, providerMisconfigured } from "#services/integrations/failures";
 import { readGithubInstallationIds } from "#services/integrations/githubInstallation";
 import { resolveCredentials } from "#services/integrations/resolveCredentials";
-import { dbFailure } from "#services/integrations/utils";
 
 const statusOf = (
   installationIds: ReadonlyArray<string>,
@@ -52,12 +51,7 @@ export const reconcileGithubInstallation = Effect.fn("integrations.github.reconc
     const db = yield* PrismaService;
 
     const appSlug = yield* Config.string(GITHUB_APP_SLUG_KEY).pipe(
-      Effect.mapError(
-        (e) =>
-          new IntegrationProviderError({
-            cause: new IntegrationMisconfiguredCause({ originalError: Option.some(e) }),
-          }),
-      ),
+      Effect.mapError(providerMisconfigured),
     );
 
     const installUrl = `${GITHUB_APPS_BASE}/${appSlug}/installations/new`;

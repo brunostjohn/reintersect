@@ -5,8 +5,9 @@ import type {
 } from "#types/integrations";
 import { PrismaService } from "@reintersect/database";
 import { Clock, Effect } from "effect";
+import { dbFailure } from "#services/integrations/failures";
 import { specificsCreate, specificsUpsert } from "#services/integrations/specificsWrite";
-import { dbFailure, tokenExpiryOf } from "#services/integrations/utils";
+import { tokenExpiryOf } from "#services/integrations/utils";
 
 export const connectionHealthOf = <P extends IntegrationProvider>(
   specifics: IntegrationSpecificsWithoutDBKeys<P>,
@@ -14,7 +15,7 @@ export const connectionHealthOf = <P extends IntegrationProvider>(
 ) => ({
   accountLabel: identity.accountLabel,
   accountExternalId: identity.accountExternalId,
-  tokenExpiresAt: tokenExpiryOf<P>(specifics),
+  tokenExpiresAt: tokenExpiryOf(specifics),
 });
 
 export interface RecordRefreshFailureOptions {
@@ -73,7 +74,7 @@ export const updateSpecifics = Effect.fn("integrations.updateSpecifics")(functio
     .update({
       where: { id: connectionId },
       data: {
-        tokenExpiresAt: tokenExpiryOf<P>(specifics),
+        tokenExpiresAt: tokenExpiryOf(specifics),
         refreshFailedAt: null,
         ...specificsUpsert(provider, specifics),
       },

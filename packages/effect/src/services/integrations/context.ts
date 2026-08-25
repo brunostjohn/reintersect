@@ -15,7 +15,12 @@ import type {
 } from "#types/integrations";
 import { Context, type Effect, type Option } from "effect";
 
-export type { IntegrationsError } from "#types/integrations";
+export type {
+  FreshnessOutcome,
+  IntegrationFreshness,
+  IntegrationFreshnessOutcome,
+  IntegrationsError,
+} from "#types/integrations";
 
 export interface BegunIntegration {
   readonly authorizeUrl: string;
