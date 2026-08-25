@@ -7,10 +7,19 @@ import { LinearAdapter } from "#services/integrations/adapters/linear/index";
 
 const CONFIG = ConfigProvider.fromMap(
   new Map([
+    ["GITHUB_OAUTH_APP_CLIENT_ID", "Ov23li.github-oauth-client"],
+    ["GITHUB_OAUTH_APP_CLIENT_SECRET", "github-oauth-secret"],
     ["GITHUB_APP_CLIENT_ID", "Iv1.github-client"],
     ["GITHUB_APP_CLIENT_SECRET", "github-secret"],
     ["LINEAR_CLIENT_ID", "linear-client"],
     ["LINEAR_CLIENT_SECRET", "linear-secret"],
+  ]),
+);
+
+const OAUTH_ONLY_CONFIG = ConfigProvider.fromMap(
+  new Map([
+    ["GITHUB_OAUTH_APP_CLIENT_ID", "Ov23li.github-oauth-client"],
+    ["GITHUB_OAUTH_APP_CLIENT_SECRET", "github-oauth-secret"],
   ]),
 );
 
@@ -65,11 +74,12 @@ describe("integration adapters", () => {
         });
 
         expect(url.origin + url.pathname).toBe("https://github.com/login/oauth/authorize");
-        expect(url.searchParams.get("client_id")).toBe("Iv1.github-client");
+        expect(url.searchParams.get("client_id")).toBe("Ov23li.github-oauth-client");
+        expect(url.searchParams.get("scope")).toBe("repo,read:org,read:user");
         expect(url.searchParams.get("code_challenge")).toBe("challenge-value");
         expect(url.searchParams.get("code_challenge_method")).toBe("S256");
         expect(url.searchParams.get("state")).toBe("state-value");
-        expect(url.toString()).not.toContain("github-secret");
+        expect(url.toString()).not.toContain("github-oauth-secret");
         expect(url.toString()).not.toContain("verifier-value");
       }),
     ),
@@ -205,6 +215,31 @@ describe("integration adapters", () => {
           expect(fetchSpy).not.toHaveBeenCalled();
         }),
       ),
+  );
+
+  it.effect("refreshes legacy app-flavoured rows with the legacy app client", () =>
+    Effect.gen(function* () {
+      jsonOnce({ access_token: "ghu_new", refresh_token: "ghr_new" });
+
+      const error = yield* GithubAdapter.refreshTokenIfExpired({
+        ...GITHUB_SPECIFICS,
+        expiresAt: null,
+      }).pipe(Effect.flip);
+
+      expect(error.cause._tag).toBe("IntegrationAdapterMisconfiguredCause");
+    }).pipe(Effect.provide(FetchHttpClient.layer), Effect.withConfigProvider(OAUTH_ONLY_CONFIG)),
+  );
+
+  it.effect("authorizes new connections with only the OAuth app client configured", () =>
+    Effect.gen(function* () {
+      const url = yield* GithubAdapter.buildAuthorizeUrl({
+        pkce: PKCE,
+        state: "state-value",
+        redirectUri: REDIRECT_URI,
+      });
+
+      expect(url.searchParams.get("client_id")).toBe("Ov23li.github-oauth-client");
+    }).pipe(Effect.provide(FetchHttpClient.layer), Effect.withConfigProvider(OAUTH_ONLY_CONFIG)),
   );
 
   it.effect("rotates GitHub's refresh token in place once inside the refresh margin", () =>

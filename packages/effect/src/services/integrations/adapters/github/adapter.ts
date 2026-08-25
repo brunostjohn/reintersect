@@ -6,7 +6,6 @@ import type {
 import type { IntegrationSpecificsWithoutDBKeys } from "#types/integrations";
 import { HttpClient, HttpClientRequest, HttpClientResponse, UrlParams } from "@effect/platform";
 import { Clock, type Duration, Effect, Option } from "effect";
-import { IntegrationAdapterError, IntegrationFailedToBuildAuthorizeUrlCause } from "#errors/index";
 import {
   GithubTokenResponseSchema,
   GithubViewerSchema,
@@ -18,6 +17,9 @@ import {
   GITHUB_CLIENT_ID_KEY,
   GITHUB_CLIENT_SECRET_KEY,
   GITHUB_COMPOSIO_TOOLKIT_SLUG,
+  GITHUB_LEGACY_CLIENT_ID_KEY,
+  GITHUB_LEGACY_CLIENT_SECRET_KEY,
+  GITHUB_OAUTH_SCOPES,
   GITHUB_REFRESH_MARGIN,
   GITHUB_TOKEN_URL,
 } from "#services/integrations/adapters/github/constants";
@@ -29,6 +31,7 @@ import {
   validateGrant,
   wrapRequestEffectErrors,
 } from "#services/integrations/adapters/utils";
+import { authorizeUrlFailure } from "#services/integrations/failures";
 
 type GithubSpecifics = IntegrationSpecificsWithoutDBKeys<"Github">;
 
@@ -78,18 +81,14 @@ export const GithubAdapter = {
     const params = UrlParams.fromInput({
       client_id: clientId,
       redirect_uri: redirectUri,
+      scope: GITHUB_OAUTH_SCOPES,
       state,
       code_challenge: pkce.challenge,
       code_challenge_method: "S256",
     });
 
     return yield* UrlParams.makeUrl(GITHUB_AUTHORIZE_URL, params, Option.none()).pipe(
-      Effect.mapError(
-        (e) =>
-          new IntegrationAdapterError({
-            cause: new IntegrationFailedToBuildAuthorizeUrlCause({ originalError: Option.some(e) }),
-          }),
-      ),
+      Effect.mapError(authorizeUrlFailure),
     );
   }),
 
@@ -138,8 +137,8 @@ export const GithubAdapter = {
     const now = yield* Clock.currentTimeMillis;
 
     const { clientId, clientSecret } = yield* readOAuthClient(
-      GITHUB_CLIENT_ID_KEY,
-      GITHUB_CLIENT_SECRET_KEY,
+      GITHUB_LEGACY_CLIENT_ID_KEY,
+      GITHUB_LEGACY_CLIENT_SECRET_KEY,
     );
 
     const token = yield* requestToken({
