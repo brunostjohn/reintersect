@@ -63,7 +63,7 @@
         ".svelte-kit/**",
         "dist/**",
         "build/**",
-        ".vercel/**",
+        ".vercel/output/**",
         "generatedClient/**",
         "dist-extensions/**"
       ],

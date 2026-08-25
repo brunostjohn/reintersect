@@ -1,3 +1,9 @@
 {
-  "buildCommand": "pnpm -w turbo run build --filter=@reintersect/landing"
+  "buildCommand": "pnpm -w turbo run build --filter=@reintersect/landing",
+  "git": {
+    "deploymentEnabled": {
+      "dev": false,
+      "main": false
+    }
+  }
 }

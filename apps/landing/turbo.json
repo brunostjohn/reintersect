@@ -4,7 +4,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["$TURBO_EXTENDS$", "@reintersect/tiptap#build"],
-      "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
+      "outputs": [".svelte-kit/**", "build/**", ".vercel/output/**"],
       "env": ["CF_PAGES", "RESEND_API_KEY"]
     },
     "deploy:dev": {

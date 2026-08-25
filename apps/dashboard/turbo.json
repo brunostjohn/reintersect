@@ -11,7 +11,7 @@
         "@reintersect/tiptap#build",
         "@reintersect/tiptap-svelte#build"
       ],
-      "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
+      "outputs": [".svelte-kit/**", "build/**", ".vercel/output/**"],
       "env": [
         "VERCEL",
         "VERCEL_GIT_COMMIT_SHA",

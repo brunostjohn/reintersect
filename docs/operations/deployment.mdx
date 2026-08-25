@@ -17,20 +17,68 @@ It handles:
 
 - backend image `ghcr.io/reintersect/server`
 - worker image `ghcr.io/reintersect/worker`
-- environment-specific database migration followed by the matching monorepo deploy task
+- dashboard and landing Vercel Build Output artifacts
+- environment-specific Prisma and Meilisearch changes
+- Vercel and Railway activation after those changes succeed
+- optional SDK package preparation before migration and publication after runtime activation
 - desktop artifact publishing to S3-compatible storage
 - Sentry releases and sourcemap/debug-id uploads
-- Railway redeploys through direct GraphQL calls
+
+The active release graph is:
+
+```text
+backend image ----+
+worker image -----+--> Prisma --> Meilisearch --> dashboard/landing --> backend/worker --> SDK
+dashboard output -+
+landing output ---+
+optional SDK -----+
+```
+
+A failure in any preparation job prevents Prisma from running. Dashboard and landing outputs are
+downloaded before the mutation steps so a missing or corrupt Actions artifact cannot leave the
+database ahead of an unavailable application build.
 
 ## Railway services
 
-Backend and worker images are pushed to GHCR, then Railway service variables are updated to point at the new image and a redeploy is triggered.
+Backend and worker images are pushed to GHCR before migrations. Each preparation job records the
+multi-platform manifest digest as an immutable `ghcr.io/...@sha256:...` reference. After Prisma,
+Meilisearch, dashboard, and landing succeed, `.github/scripts/railway-deploy.mjs` updates Railway to
+that exact image and triggers a redeploy.
 
 The same `serviceInstanceUpdate` mutation declares the replica count through `multiRegionConfig`, keyed by region. Production runs two backend replicas and two worker replicas; dev runs one of each. Change a count by editing `REPLICAS` in the matching step of `.github/workflows/push.yml` — a replica count set in the Railway dashboard is overwritten on the next deploy, because the mutation sends the region-to-replica map on every run. Sending Railway's legacy single-region `region` field instead is what silently reset both services to one replica, since it re-derives that map and falls back to the API default of one.
 
+The helper returns after Railway accepts the deployment request. GitHub Actions does not poll for a
+terminal Railway state, so Railway health checks and failed/crashed deployment notifications are
+release prerequisites. A green GitHub job means the immutable image was accepted, not that the new
+container has completed rollout.
+
 ## Vercel projects
 
-Dashboard and landing deploy through Vercel's Git integration, separately from the GitHub Actions pipeline above.
+Dashboard and landing use Vercel projects `dashboard` and `landing`. The `dev` branch maps to each
+project's custom `staging` environment; `main` maps to Production.
+
+Vercel's Git integration still owns automatic PR previews. `apps/dashboard/vercel.json` and
+`apps/landing/vercel.json` disable Git deployments only for `dev` and `main`, preventing those
+provider builds from racing the migration gate.
+
+The preparation matrix reads only Vercel credentials from Infisical, pulls the matching Vercel
+environment, and runs `vercel build`. App variables come from that pull instead of the surrounding
+Infisical process. It packages `.vercel/output` as a tar archive so symlinks survive the GitHub
+Actions handoff, with one-day retention. No Vercel deployment exists at this point, so there is no
+temporary provider resource to remove. After Prisma and Meilisearch succeed, the deployment job
+restores the exact outputs and runs:
+
+```sh
+vercel deploy --yes --prebuilt --archive=tgz --target=staging
+vercel deploy --yes --prebuilt --archive=tgz --prod
+```
+
+Only the command matching the current branch runs. If a manual provider drill creates a deployment,
+remove only its returned URL:
+
+```sh
+vercel remove <exact-deployment-url> --safe --yes
+```
 
 Each project pins its own build command in `apps/dashboard/vercel.json` and `apps/landing/vercel.json` rather than letting Vercel fall back to its Turborepo default of `turbo run build --filter=<app>...`. The trailing `...` widens the package selection to every workspace dependency, which makes Vercel cross-compile the Railway Bun binaries owned by `apps/backend` and `apps/background-jobs` — artifacts Vercel can never deploy. Turbo follows `dependsOn` edges regardless of `--filter`, so the un-suffixed filter still builds every prerequisite the SvelteKit apps actually consume.
 
@@ -42,11 +90,31 @@ Desktop publish jobs run on Windows, macOS, and Linux. macOS imports certificate
 
 ## Database migrations
 
-GitHub Actions owns deployed database migrations. The `deploy-monorepo` job selects `DATABASE_URL_DEV` or `DATABASE_URL_PROD`, runs `prisma migrate deploy`, and only then invokes `pnpm run deploy:dev` or `pnpm run deploy:prod`. Backend and worker deployment jobs depend on that job succeeding.
+GitHub Actions owns deployed database migrations. The `deploy-monorepo` job cannot start until both
+container images, both Vercel outputs, and any required SDK package have completed preparation. It
+downloads the web outputs, runs `prisma migrate deploy`, reconciles Meilisearch, and only then deploys
+dashboard and landing. Backend and worker jobs depend on the whole job succeeding.
 
-The root deploy tasks are post-migration CI substeps, not complete deployment entrypoints. Running either task directly does not migrate the target database. Treat migrations as deployment-critical changes and verify migration checks in PR.
+The root `deploy:dev` and `deploy:prod` Turbo tasks are not deployment entrypoints. Their executable
+graph rebuilds application packages and ends in a backend `exit 0`; the push workflow deliberately
+does not call them after migration. Treat migrations as deployment-critical changes and verify both
+migration checks and backward compatibility with the previously running applications in PR.
+
+## Release recovery
+
+- Preparation failure: no database, search, Vercel, or Railway state has changed.
+- Prisma or Meilisearch failure: no application activation has started; investigate before rerunning.
+- Dashboard or landing failure: the schema/search changes may already be applied and one web project
+  may already be current. Repair or rerun the exact release before starting another release.
+- Railway API failure: retrying the helper with the same digest is safe after diagnosing the request.
+- Railway rollout failure after API acceptance: use Railway health/alert evidence; GitHub does not
+  wait or automatically roll back another provider.
+- SDK publication runs only after dashboard, landing, backend, and worker jobs all succeed.
 
 ## Gotchas
 
 - CI uses Blacksmith runners.
+- Vercel credentials come from the deployed Infisical environment (`staging` for `dev`, `prod` for
+  `main`), while app runtime variables come from `vercel pull`.
+- `RAILWAY_TOKEN_DEV` and `RAILWAY_TOKEN_PROD` are used instead of the broader legacy token.
 - Desktop release behavior depends on environment variables for app environment, release type, signing, buckets, and Sentry.
