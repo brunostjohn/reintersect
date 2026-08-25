@@ -9,6 +9,7 @@ import {
   readNumberedFixtures,
 } from "#evals/corpus";
 import { scoreDecisionComposition } from "#evals/decisions/composition/assertions";
+import { mapCompositionFixtureIdentifiers } from "#evals/decisions/composition/identifierMapping";
 
 type EvaluatedComposition = ReturnType<typeof scoreDecisionComposition>;
 
@@ -32,7 +33,10 @@ export const readDecisionCompositionFixtures = Effect.fn(
 )(function* (directory: string) {
   const fixtures = yield* readNumberedFixtures(directory, readDecidedExtraction);
 
-  return Array.map(fixtures, ({ name, value }) => ({ name, extraction: value }));
+  return Array.map(fixtures, ({ name, value }) => ({
+    name,
+    extraction: mapCompositionFixtureIdentifiers({ name, extraction: value }),
+  }));
 });
 
 const evaluateFixture = Effect.fn("evals.decisions.composition.fixture")(function* (

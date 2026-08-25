@@ -15,7 +15,15 @@ deliberate regeneration should populate real disposition reasons. The insufficie
 (`06-search-ranking-no-decision`) is deliberately absent because composition only
 runs on decided extractions.
 
-## Shipping baseline
+Fixture files keep the semantic member and message identifier slugs they were generated with
+(`member-austin`, `message-post`) for hand review, but the fixture reader rewrites every
+`memberId`, source `messageId`, ownership and disposition source, and related-member reference to
+a deterministic production-shaped cuid2 before the composition model sees the extraction — the
+same `deterministicDecisionEvalId(fixtureName, slug)` mapping the extraction corpus uses. Node
+ids are real cuid2 from decode normalization and pass through unchanged. The standalone-question
+path reads through the same reader, so it sees the mapped extraction too.
+
+## Shipping baseline — superseded by the current baseline below
 
 Recorded 2026-08-18 with composition prompt `2026-08-17.8` on
 `anthropic/claude-sonnet-5` at medium reasoning. Three runs across 9 fixtures had mean macro
@@ -24,6 +32,21 @@ score 95.5% and worst-run macro score 93.5%, with 0 invalid and 0 failed composi
 were critical-free. The run made 28 model calls, including one repair, and OpenRouter reported
 $0.695606 total cost. The artifact is
 `.claude/experiments/decisions-baseline/v25/composition-sonnet-5-medium.json`.
+
+## Current baseline — 2026-08-23, mapped identifiers
+
+Recorded 2026-08-23 from `v27-composition-mapped-ids.json` after the fixture reader began mapping
+member and message id slugs to production-shaped cuid2 (composition prompt `2026-08-17.8`,
+`anthropic/claude-sonnet-5` at medium reasoning, three runs across 9 fixtures). Mean macro score
+**94.4%**, worst run 92.2%, best 96.2%, 0 invalid and 0 failed. Across 27 fixture-runs there were
+6 critical, 3 minor, and 25 prose failures; 23 of 27 fixture-runs were critical-free. 27 model
+calls, no repairs, $0.77 provider-reported cost.
+
+Compared with the matched slug-id control above (95.5% mean, 93.5% worst, 2 critical, $0.70): the
+mean moved about one point inside the observed cross-run spread while input cost rose about 11%,
+so treat the movement as the corpus becoming honest about production id shapes, not as a model
+regression — semantic slugs such as `member-austin` let the model shortcut attribution that opaque
+ids make it earn through the members table.
 
 Run the corpus with:
 

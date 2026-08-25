@@ -77,6 +77,9 @@ model-facing contract or key names change.
 
 The composition corpus takes extraction graphs as input. Regenerate fixtures from a recorded
 extraction run instead of hand-editing them so real node IDs and model-shaped edges are preserved.
+Member and message id slugs in the files are mapped to production-shaped cuid2 by the fixture
+reader before the composition model sees them, exactly like the extraction corpus; node ids pass
+through unchanged.
 
 Composition assertions derive from the input graph:
 
