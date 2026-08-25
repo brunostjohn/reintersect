@@ -6,6 +6,7 @@ import {
 import { Array, Console, Effect, Option, Schema } from "effect";
 import { generateNormalizedDecision } from "#decisions/extractionGeneration";
 import { readJsonFixture } from "#evals/corpus";
+import { recordDecisionBaseline } from "#evals/decisions/artifacts/baselineRecord";
 import { rejudgeDecisionExtractionRun } from "#evals/decisions/artifacts/rejudge";
 import { replayDecisionExtractionRun } from "#evals/decisions/artifacts/replay";
 import { rescoreDecisionGraph } from "#evals/decisions/artifacts/rescore";
@@ -19,7 +20,10 @@ import {
 } from "#evals/decisions/composition/corpus";
 import { evaluateDecisionStandaloneCorpus } from "#evals/decisions/composition/standaloneCorpus";
 import { evaluateDecisionExtractionCorpus } from "#evals/decisions/extraction/corpus";
-import { readDecisionEvalFixtures } from "#evals/decisions/extraction/fixtureBundles";
+import {
+  decisionEvalCorpusHash,
+  readDecisionEvalFixtures,
+} from "#evals/decisions/extraction/fixtureBundles";
 import { evaluateDecisionExtractionCorpusGraded } from "#evals/decisions/extraction/gradedCorpus";
 import {
   evaluateDecisionComposition,
@@ -34,7 +38,7 @@ import {
 import { runDecisionEvalProfile } from "#evals/decisions/runs/profileRun";
 
 export const DECISIONS_EVAL_USAGE =
-  "decisions: validate <conversation.json> | validate-corpus <directory> | validate-compose-corpus <directory> | render <extraction.json> <composition.json> | extract|run <conversation.json> | compose <extraction.json> | extract-corpus|extract-corpus-summary <directory> | compose-corpus|compose-corpus-summary <directory> | extract-corpus-runs|extract-corpus-runs-graded|compose-corpus-runs <directory> <runs> | extract-corpus-graded <directory> | extract-corpus-profile <directory> <profile> | compose-corpus-standalone <directory> | rejudge <run.json> <fixturesDirectory> | replay <saved-run> <directory> | rescore-graph <saved-run> <saved-rejudge> <directory>";
+  "decisions: validate <conversation.json> | validate-corpus <directory> | validate-compose-corpus <directory> | render <extraction.json> <composition.json> | extract|run <conversation.json> | compose <extraction.json> | extract-corpus|extract-corpus-summary <directory> | compose-corpus|compose-corpus-summary <directory> | extract-corpus-runs|extract-corpus-runs-graded|compose-corpus-runs <directory> <runs> | extract-corpus-graded <directory> | extract-corpus-profile <directory> <profile> | compose-corpus-standalone <directory> | rejudge <run.json> <fixturesDirectory> | replay <saved-run> <directory> | rescore-graph <saved-run> <saved-rejudge> <directory> | record-baseline <saved-run> <fixturesDirectory> <codeRevision>";
 
 class DecisionsEvalCliError extends Schema.TaggedError<DecisionsEvalCliError>()(
   "DecisionsEvalCliError",
@@ -99,6 +103,27 @@ export const decisionsCommandWithoutModel = (command: string, paths: readonly st
       rescoreDecisionGraph({ runPath: first, rejudgePath: second, directory: third }).pipe(
         Effect.flatMap(printJson),
       ),
+    );
+  }
+  if (
+    command === "record-baseline" &&
+    first !== undefined &&
+    second !== undefined &&
+    third !== undefined
+  ) {
+    return Option.some(
+      Effect.gen(function* () {
+        const fixtures = yield* readDecisionEvalFixtures(second);
+
+        return yield* recordDecisionBaseline({
+          artifactPath: first,
+          codeRevision: third,
+          currentCorpus: {
+            hash: decisionEvalCorpusHash(fixtures),
+            fixtureNames: Array.map(fixtures, (fixture) => fixture.name),
+          },
+        });
+      }).pipe(Effect.flatMap(printJson)),
     );
   }
 

@@ -167,7 +167,7 @@ both contributors and formation sources: 60 of 192 gold nodes now carry 2+ contr
 and gold decision sources widened from 1.38 to 3.42 because a decision cites what FORMED it, not
 only where it was phrased.
 
-## Current baseline — supersedes the shipping baseline above
+## 2026-08-17 baseline — superseded by the current baseline below
 
 Recorded 2026-08-17, `v23-bundled-44-baseline.json`, 44-fixture corpus, 34 gold graphs, extraction
 prompt `2026-08-17.11`, `openai/gpt-5.6-luna` at medium reasoning, and
@@ -250,3 +250,35 @@ one-shot semantic repair, along with profile and prompt/model metadata. Extracti
 overlap after each completed run under the shared default-eight model-work budget, reducing wall
 time without reducing model-call or token cost. Generated output is not checked in. The existing
 `extract-corpus-runs-graded` command remains available for ad hoc run counts.
+
+## Current baseline — 2026-08-23, production-shaped fidelity and protected accounting
+
+Recorded 2026-08-23 from `v26-mapped-ids-baseline.json`, with the machine-readable record
+committed at `src/evals/decisions/baselines/extraction.json` via `record-baseline`. 44-fixture
+corpus, 34 gold graphs, extraction prompt `2026-08-18.1`, `openai/gpt-5.6-luna` at medium
+reasoning, `anthropic/claude-sonnet-4.5` judge at none. Three runs, every run judged:
+deterministic macro mean **0.972** / worst 0.956, critical 0.985, 40 of 44 fixtures passing every
+run, 4 repairs, 0 invalid, 1 provider extraction failure. Usage: 135 calls, $0.50, 809k input /
+344k output tokens.
+
+This baseline uses the protected graph accounting: end-to-end **`decisionAccuracy` 0.912**
+[spread 0.059] over all 34 expected gold fixtures, with the shortfall entirely judge failures
+(mean 2.67 per run) and one provider extraction failure — zero false insufficients, and
+conditional `judgedDecisionAccuracy` was **1.000** on every judged fixture in all three runs.
+Node F1 0.822 [0.008], precision 0.743, recall **0.943**, source F1 0.868 [0.012], contributor F1
+0.886 [0.025], decision-evidence edge 0.798 [0.028], decision-goal edge 0.864 [0.015],
+alternative-reason edge 0.816 [0.058]. The dominant measured lever for protected accuracy is
+judge-call robustness, not extraction quality.
+
+Two matched diagnostic baselines (same prompt, model, judge, ruler, and run count) isolated the
+two corpus-fidelity changes made the same day:
+
+- `v24-pre-repair-baseline.json` versus `v25-post-repair-baseline.json` measured the deep-reply
+  topology repair: deterministic mean 0.960 versus 0.967, protected decision accuracy 0.902 versus
+  0.902, node F1 0.838 versus 0.822 — every delta within or near run spread. The pre-production
+  deep chains were not measurably distorting extraction quality; the repair's value is fidelity to
+  what production can actually emit.
+- `v25` versus `v26` measured the identifier mapping: decision-level metrics unchanged, but source
+  F1 (0.883 to 0.868) and contributor F1 (0.912 to 0.886) dipped at the edge of spread while
+  output tokens rose about 12% — semantic id slugs were mildly flattering citation metrics and
+  understating production output cost, which is exactly why the reader now maps them.

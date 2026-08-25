@@ -65,6 +65,11 @@ describe("decision eval profile runs", () => {
       expect(result.mode).toBe("fresh");
       expect(result.profile).toBe("smoke");
       expect(result.selectedFixtureNames).toHaveLength(12);
+      expect(result.corpusHash).toMatch(/^[a-f0-9]{64}$/);
+      expect(result.concurrency).toBe(8);
+      expect(result.metricVersion).toBeTruthy();
+      expect(result.extractionSchemaVersion).toBe("1");
+      expect(result.retryPolicyVersion).toBeTruthy();
       expect(result.runCount).toBe(1);
       expect(result.graphGrading).toBe(false);
       expect(result.extractionModel).toBe("test/extraction");

@@ -20,6 +20,7 @@ pnpm evals decisions validate-corpus src/evals/decisions/fixtures/extraction
 pnpm evals decisions validate-compose-corpus src/evals/decisions/fixtures/composition
 pnpm evals decisions replay /path/to/saved-run.json src/evals/decisions/fixtures/extraction
 pnpm evals decisions rescore-graph /path/to/saved-run.json /path/to/saved-rejudge.json src/evals/decisions/fixtures/extraction
+pnpm evals decisions record-baseline /path/to/saved-baseline-run.json
 infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction smoke
 infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction candidate
 infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction baseline
@@ -35,8 +36,11 @@ arguments from a similarly named command.
 
 ## Model boundary and output
 
-`validate-*`, `replay`, `rescore-graph`, and the current `render` path make no model calls and need
-no model credentials. Extraction, composition, profiles, corpus runs, and `rejudge` are
+`validate-*`, `replay`, `rescore-graph`, `record-baseline`, and the current `render` path make no
+model calls and need no model credentials. `record-baseline` projects a saved `baseline`-profile
+artifact into the compact committed record under
+`apps/background-jobs/src/evals/decisions/baselines/`; it rejects other profiles and ungraded
+artifacts. Extraction, composition, profiles, corpus runs, and `rejudge` are
 model-backed and require `infisical run --env=dev` for the OpenRouter key; without it they fail
 with `Missing data at AI_KEY`.
 

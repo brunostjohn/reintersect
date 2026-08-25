@@ -2,8 +2,15 @@ import type { ReasoningEffort } from "#ai";
 import type { DecisionEvalFixture } from "#evals/decisions/extraction/types";
 import { EXTRACTION_PROMPT_VERSION } from "@reintersect/decisions";
 import { Array, ConfigProvider, Effect, Schema } from "effect";
-import { decisionExtractionModelMetadata } from "#decisions/model";
-import { readDecisionEvalFixtures } from "#evals/decisions/extraction/fixtureBundles";
+import {
+  DECISION_MODEL_RETRY_POLICY_VERSION,
+  decisionExtractionModelMetadata,
+} from "#decisions/model";
+import { evalCorpusConcurrency } from "#evals/corpus";
+import {
+  decisionEvalCorpusHash,
+  readDecisionEvalFixtures,
+} from "#evals/decisions/extraction/fixtureBundles";
 import { decisionJudgeModelMetadata, JUDGE_PROMPT_VERSION } from "#evals/decisions/graph/judge";
 import {
   DECISION_EVAL_PROFILES,
@@ -12,6 +19,10 @@ import {
   missingDecisionEvalProfileSelectors,
   resolveDecisionEvalProfile,
 } from "#evals/decisions/runs/profiles";
+import {
+  DECISION_EVAL_METRICS_VERSION,
+  DECISION_EXTRACTION_SCHEMA_VERSION,
+} from "#evals/decisions/versions";
 
 export class DecisionEvalProfileRunError extends Schema.TaggedError<DecisionEvalProfileRunError>()(
   "DecisionEvalProfileRunError",
@@ -22,6 +33,11 @@ export interface DecisionEvalProfileRunMetadata {
   readonly mode: "fresh";
   readonly profile: DecisionEvalProfileName;
   readonly selectedFixtureNames: readonly string[];
+  readonly corpusHash: string;
+  readonly concurrency: number;
+  readonly metricVersion: string;
+  readonly extractionSchemaVersion: string;
+  readonly retryPolicyVersion: string;
   readonly runCount: number;
   readonly graphGrading: boolean;
   readonly extractionPromptVersion: string;
@@ -89,6 +105,7 @@ export const runDecisionEvalProfile = Effect.fn("evals.decisions.runProfile")(fu
   const fixtures = yield* readDecisionEvalProfileFixtures({ directory, profile });
   const extractionMetadata = yield* decisionExtractionModelMetadata;
   const judgeMetadata = profile.graded ? yield* decisionJudgeModelMetadata : null;
+  const concurrency = yield* evalCorpusConcurrency;
   const execution = yield* execute({ directory, fixtures, profile });
 
   return {
@@ -96,6 +113,11 @@ export const runDecisionEvalProfile = Effect.fn("evals.decisions.runProfile")(fu
     mode: "fresh" as const,
     profile: profile.name,
     selectedFixtureNames: Array.map(fixtures, ({ name }) => name),
+    corpusHash: decisionEvalCorpusHash(fixtures),
+    concurrency,
+    metricVersion: DECISION_EVAL_METRICS_VERSION,
+    extractionSchemaVersion: DECISION_EXTRACTION_SCHEMA_VERSION,
+    retryPolicyVersion: DECISION_MODEL_RETRY_POLICY_VERSION,
     runCount: profile.runs,
     graphGrading: profile.graded,
     extractionPromptVersion: EXTRACTION_PROMPT_VERSION,

@@ -19,6 +19,7 @@ import { modelResponseUsage } from "#decisions/modelUsage";
 const DECISION_MODEL_TIMEOUT = Duration.minutes(3);
 const DECISION_MODEL_RETRY_DELAY_CAP = Duration.seconds(20);
 const DECISION_MODEL_RETRY_TOTAL_BUDGET = Duration.minutes(6);
+export const DECISION_MODEL_RETRY_POLICY_VERSION = "2026-08-20.1";
 const TRANSIENT_DECISION_MODEL_FAILURE =
   /\b(429|500|502|503|504)\b|rate.?limit|too many requests|timeout|timed out|ECONNRESET|EPIPE|socket hang up|fetch failed/i;
 

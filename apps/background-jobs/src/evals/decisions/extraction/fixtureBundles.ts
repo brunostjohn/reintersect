@@ -1,4 +1,5 @@
 import type { DecisionEvalFixture } from "#evals/decisions/extraction/types";
+import { createHash } from "node:crypto";
 import { FileSystem, Path } from "@effect/platform";
 import { type DecisionConversation, DecisionConversationSchema } from "@reintersect/decisions";
 import { Array, Effect, Option } from "effect";
@@ -96,6 +97,9 @@ export const decisionEvalGoldGraphs = (fixtures: ReadonlyArray<DecisionEvalFixtu
       Option.fromNullable(goldGraph).pipe(Option.map((graph) => [name, graph] as const)),
     ),
   );
+
+export const decisionEvalCorpusHash = (fixtures: ReadonlyArray<DecisionEvalFixture>) =>
+  createHash("sha256").update(JSON.stringify(fixtures)).digest("hex");
 
 export const readDecisionEvalGoldGraphs = Effect.fn("evals.decisions.extraction.readGoldGraphs")(
   (directory: string) =>
