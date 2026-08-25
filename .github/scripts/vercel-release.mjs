@@ -9,13 +9,13 @@ const APP_DIRECTORIES = {
   landing: "apps/landing",
 };
 const ENVIRONMENTS = {
-  production: { branch: "main", buildFlag: "--prod", deployFlag: "--prod" },
+  production: { buildFlag: "--prod", deployFlag: "--prod" },
   staging: {
-    branch: "dev",
     buildFlag: "--target=staging",
     deployFlag: "--target=staging",
   },
 };
+const VERCEL_CLI_PACKAGE = "vercel@59.1.4";
 
 export class VercelReleaseError extends Schema.TaggedError("VercelReleaseError")(
   "VercelReleaseError",
@@ -64,7 +64,7 @@ export const createVercelBuildCommands = Effect.fn("vercel.createBuildCommands")
   return {
     commands: [
       ["project", "inspect", app, "--non-interactive"],
-      ["pull", "--yes", `--environment=${environment}`, `--git-branch=${target.branch}`],
+      ["pull", "--yes", `--environment=${environment}`],
       ["build", target.buildFlag],
     ],
     cwd,
@@ -73,10 +73,12 @@ export const createVercelBuildCommands = Effect.fn("vercel.createBuildCommands")
 
 export const createVercelDeployCommand = Effect.fn("vercel.createDeployCommand")(function* ({
   app,
+  dryRun = false,
   environment,
   releaseSha,
 }) {
   const { cwd, target } = yield* releaseOptions({ app, environment, releaseSha });
+  const dryRunArgs = dryRun ? ["--dry"] : [];
   return {
     args: [
       "deploy",
@@ -86,20 +88,21 @@ export const createVercelDeployCommand = Effect.fn("vercel.createDeployCommand")
       target.deployFlag,
       "--meta",
       `releaseSha=${releaseSha}`,
+      ...dryRunArgs,
     ],
     cwd,
   };
 });
 
-const runCommand = Effect.fn("vercel.runCommand")(({ args, cwd, env }) =>
+const runCommand = Effect.fn("vercel.runCommand")(({ args, cwd, env, stdout = "pipe" }) =>
   Effect.try({
     try: () =>
-      execFileSync("pnpm", ["dlx", "vercel", ...args], {
+      execFileSync("pnpm", ["dlx", VERCEL_CLI_PACKAGE, ...args], {
         cwd,
         encoding: "utf8",
         env,
         maxBuffer: 10 * 1024 * 1024,
-        stdio: ["ignore", "pipe", "inherit"],
+        stdio: ["ignore", stdout, "inherit"],
       }),
     catch: () => new VercelReleaseError({ message: `Vercel ${args[0]} failed.` }),
   }),
@@ -126,11 +129,18 @@ export const buildVercelApp = Effect.fn("vercel.buildApp")(function* ({
   run = runCommand,
 }) {
   const { commands, cwd } = yield* createVercelBuildCommands({ app, environment, releaseSha });
+  const { args: dryRunArgs } = yield* createVercelDeployCommand({
+    app,
+    dryRun: true,
+    environment,
+    releaseSha,
+  });
   const normalizedEnv = yield* providerEnv({ app, env });
   yield* assertHead({ cwd, head, releaseSha });
   yield* Effect.forEach(commands, (args) => run({ args, cwd, env: normalizedEnv }), {
     discard: true,
   });
+  yield* run({ args: dryRunArgs, cwd, env: normalizedEnv, stdout: "ignore" });
   return { app, artifactPath: `${cwd}/.vercel/output`, environment, releaseSha };
 });
 

@@ -375,7 +375,7 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
         run: pnpm install --frozen-lockfile
-      - name: Build Vercel artifact 🔨
+      - name: Build and validate Vercel artifact 🔨
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
@@ -401,8 +401,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  deploy-monorepo:
-    name: Deploy monorepo 🚀
+  migrate-monorepo:
+    name: Migrate monorepo 🗄️
     timeout-minutes: 30
     needs:
       [optimize_ci, sdk-release-policy, prepare-sdk, prepare-backend, prepare-worker, prepare-web]
@@ -443,21 +443,6 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
         run: pnpm install --frozen-lockfile
-      - name: Download dashboard artifact 📥
-        uses: actions/download-artifact@v8
-        with:
-          name: vercel-dashboard-${{ github.sha }}
-          path: ${{ runner.temp }}/vercel-dashboard
-      - name: Download landing artifact 📥
-        uses: actions/download-artifact@v8
-        with:
-          name: vercel-landing-${{ github.sha }}
-          path: ${{ runner.temp }}/vercel-landing
-      - name: Restore Vercel artifacts 📦
-        run: |
-          mkdir -p apps/dashboard/.vercel apps/landing/.vercel
-          tar -xzf "${{ runner.temp }}/vercel-dashboard/vercel-dashboard.tgz" -C apps/dashboard/.vercel
-          tar -xzf "${{ runner.temp }}/vercel-landing/vercel-landing.tgz" -C apps/landing/.vercel
       - name: Apply Prisma migrations 🗄️
         env:
           DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
@@ -470,29 +455,43 @@ jobs:
         run: |
           INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
           pnpm --filter @reintersect/backend --fail-if-no-match exec infisical run --env=${{ github.ref_name == 'main' && 'prod' || 'staging' }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" -- bun run scripts/meiliConfigure.ts
-      - name: Deploy dashboard 🚀
-        id: dashboard-deploy
-        env:
-          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
-          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
-          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
-          RELEASE_SHA: ${{ github.sha }}
-          VERCEL_APP: dashboard
-          VERCEL_ENVIRONMENT: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
-          VERCEL_PHASE: deploy
+
+  deploy-web:
+    name: Deploy ${{ matrix.app }} 🚀
+    timeout-minutes: 10
+    needs: [prepare-web, migrate-monorepo]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [dashboard, landing]
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+      - name: Enable repository-pinned pnpm 🧳
+        run: corepack enable
+      - name: Install release helper runtime 📦
+        run: pnpm --filter reintersect install --frozen-lockfile
+      - name: Download Vercel artifact 📥
+        uses: actions/download-artifact@v8
+        with:
+          name: vercel-${{ matrix.app }}-${{ github.sha }}
+          path: ${{ runner.temp }}/vercel-${{ matrix.app }}
+      - name: Restore Vercel artifact 📦
         run: |
-          INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
-          VERCEL_TOKEN="$(pnpm infisical secrets get VERCEL_TOKEN --env=${{ github.ref_name == 'main' && 'prod' || 'staging' }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent --plain)"
-          VERCEL_TEAM_ID="$(pnpm infisical secrets get VERCEL_TEAM_ID --env=${{ github.ref_name == 'main' && 'prod' || 'staging' }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent --plain)"
-          VERCEL_TOKEN="$VERCEL_TOKEN" VERCEL_TEAM_ID="$VERCEL_TEAM_ID" node .github/scripts/vercel-release.mjs
-      - name: Deploy landing 🚀
-        id: landing-deploy
+          mkdir -p "apps/${{ matrix.app }}/.vercel"
+          tar -xzf "${{ runner.temp }}/vercel-${{ matrix.app }}/vercel-${{ matrix.app }}.tgz" -C "apps/${{ matrix.app }}/.vercel"
+      - name: Deploy Vercel artifact 🚀
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
           RELEASE_SHA: ${{ github.sha }}
-          VERCEL_APP: landing
+          VERCEL_APP: ${{ matrix.app }}
           VERCEL_ENVIRONMENT: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
           VERCEL_PHASE: deploy
         run: |
@@ -501,9 +500,10 @@ jobs:
           VERCEL_TEAM_ID="$(pnpm infisical secrets get VERCEL_TEAM_ID --env=${{ github.ref_name == 'main' && 'prod' || 'staging' }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent --plain)"
           VERCEL_TOKEN="$VERCEL_TOKEN" VERCEL_TEAM_ID="$VERCEL_TEAM_ID" node .github/scripts/vercel-release.mjs
       - name: Get short git commit SHA 🔍
-        id: vars
+        if: matrix.app == 'dashboard'
         run: echo "COMMIT_SHORT_SHA=$(git rev-parse --short ${{ github.sha }})" >> "$GITHUB_ENV"
       - name: Create Sentry release for dashboard 📦
+        if: matrix.app == 'dashboard'
         uses: getsentry/action-release@v3
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -516,7 +516,7 @@ jobs:
   deploy-backend:
     name: Deploy backend 🚀
     timeout-minutes: 5
-    needs: [prepare-backend, deploy-monorepo]
+    needs: [prepare-backend, migrate-monorepo]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
@@ -556,7 +556,7 @@ jobs:
   deploy-worker:
     name: Deploy worker 🚀
     timeout-minutes: 5
-    needs: [prepare-worker, deploy-monorepo]
+    needs: [prepare-worker, migrate-monorepo]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
@@ -596,13 +596,15 @@ jobs:
   publish-sdk:
     name: Publish SDK to npm 📦
     timeout-minutes: 10
-    needs: [sdk-release-policy, prepare-sdk, deploy-monorepo, deploy-backend, deploy-worker]
+    needs:
+      [sdk-release-policy, prepare-sdk, migrate-monorepo, deploy-web, deploy-backend, deploy-worker]
     if: |
       always() &&
       needs.sdk-release-policy.outputs.release_required == 'true' &&
       needs.prepare-sdk.result == 'success' &&
       needs.prepare-sdk.outputs.should_publish == 'true' &&
-      needs.deploy-monorepo.result == 'success' &&
+      needs.migrate-monorepo.result == 'success' &&
+      needs.deploy-web.result == 'success' &&
       needs.deploy-backend.result == 'success' &&
       needs.deploy-worker.result == 'success'
     runs-on: ubuntu-latest
@@ -634,8 +636,7 @@ jobs:
   #   name: Build and Publish Desktop App 💻
   #   needs: optimize_ci
   #   if: needs.optimize_ci.outputs.skip == 'false'
-  #   # needs: [deploy-monorepo]
-  #   # if: ${{ needs.deploy-monorepo.result == 'success' }}
+  #   # needs: [deploy-web, deploy-backend, deploy-worker]
   #   runs-on: ${{ matrix.os }}
   #   strategy:
   #     fail-fast: false

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Effect } from "effect";
 import {
@@ -14,6 +15,12 @@ const ENV = {
   VERCEL_TOKEN: "vercel-secret-token",
 };
 
+test("Vercel CLI version is pinned", async () => {
+  const source = await readFile(new URL("./vercel-release.mjs", import.meta.url), "utf8");
+  assert.match(source, /const VERCEL_CLI_PACKAGE = "vercel@59\.1\.4";/u);
+  assert.match(source, /\["dlx", VERCEL_CLI_PACKAGE, \.\.\.args\]/u);
+});
+
 test("production build preparation stops before deployment", () => {
   const plan = Effect.runSync(
     createVercelBuildCommands({
@@ -25,7 +32,7 @@ test("production build preparation stops before deployment", () => {
   assert.equal(plan.cwd, "apps/dashboard");
   assert.deepEqual(plan.commands, [
     ["project", "inspect", "dashboard", "--non-interactive"],
-    ["pull", "--yes", "--environment=production", "--git-branch=main"],
+    ["pull", "--yes", "--environment=production"],
     ["build", "--prod"],
   ]);
   assert.equal(plan.commands.flat().includes("deploy"), false);
@@ -40,13 +47,31 @@ test("staging build preparation targets the existing custom environment", () => 
     }),
   );
   assert.equal(plan.cwd, "apps/landing");
-  assert.deepEqual(plan.commands[1], [
-    "pull",
-    "--yes",
-    "--environment=staging",
-    "--git-branch=dev",
-  ]);
+  assert.deepEqual(plan.commands[1], ["pull", "--yes", "--environment=staging"]);
   assert.deepEqual(plan.commands[2], ["build", "--target=staging"]);
+});
+
+test("preflight validates the prebuilt deployment without activation", () => {
+  assert.deepEqual(
+    Effect.runSync(
+      createVercelDeployCommand({
+        app: "landing",
+        dryRun: true,
+        environment: "staging",
+        releaseSha: RELEASE_SHA,
+      }),
+    ).args,
+    [
+      "deploy",
+      "--yes",
+      "--prebuilt",
+      "--archive=tgz",
+      "--target=staging",
+      "--meta",
+      `releaseSha=${RELEASE_SHA}`,
+      "--dry",
+    ],
+  );
 });
 
 test("deployment activates the prepared environment without rebuilding", () => {
@@ -140,11 +165,17 @@ test("build verifies provider identity and normalizes the app project", () => {
         }),
     }),
   );
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   assert.ok(calls.every(({ cwd }) => cwd === "apps/dashboard"));
   assert.ok(calls.every(({ args }) => !args.includes(ENV.VERCEL_TOKEN)));
   assert.ok(calls.every(({ env }) => env.VERCEL_ORG_ID === ENV.VERCEL_TEAM_ID));
   assert.ok(calls.every(({ env }) => env.VERCEL_PROJECT_ID === "dashboard"));
+  assert.deepEqual(
+    calls.map(({ args }) => args[0]),
+    ["project", "pull", "build", "deploy"],
+  );
+  assert.ok(calls.at(-1).args.includes("--dry"));
+  assert.equal(calls.at(-1).stdout, "ignore");
   assert.deepEqual(result, {
     app: "dashboard",
     artifactPath: "apps/dashboard/.vercel/output",

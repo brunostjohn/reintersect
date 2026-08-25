@@ -40,28 +40,21 @@ const assertOrdered = (source, values) => {
 
 test("all runtime preparation completes before migration or activation", async () => {
   const workflow = await readWorkflow();
-  const monorepo = jobSection(workflow, "deploy-monorepo");
+  const migration = jobSection(workflow, "migrate-monorepo");
   assert.match(
-    monorepo,
+    migration,
     /\[optimize_ci, sdk-release-policy, prepare-sdk, prepare-backend, prepare-worker, prepare-web\]/u,
   );
-  assert.match(monorepo, /needs\.prepare-backend\.result == 'success'/u);
-  assert.match(monorepo, /needs\.prepare-worker\.result == 'success'/u);
-  assert.match(monorepo, /needs\.prepare-web\.result == 'success'/u);
-  assertOrdered(monorepo, [
-    "Download dashboard artifact",
-    "Download landing artifact",
-    "Restore Vercel artifacts",
-    "Apply Prisma migrations",
-    "Reconcile Meilisearch configuration",
-    "Deploy dashboard",
-    "Deploy landing",
-  ]);
+  assert.match(migration, /needs\.prepare-backend\.result == 'success'/u);
+  assert.match(migration, /needs\.prepare-worker\.result == 'success'/u);
+  assert.match(migration, /needs\.prepare-web\.result == 'success'/u);
+  assertOrdered(migration, ["Apply Prisma migrations", "Reconcile Meilisearch configuration"]);
+  assert.doesNotMatch(migration, /download-artifact|VERCEL_PHASE|railway-deploy/u);
   assert.doesNotMatch(workflow, /echo "INFISICAL_TOKEN=/u);
 
   const webPreparation = jobSection(workflow, "prepare-web");
   assertOrdered(webPreparation, [
-    "Build Vercel artifact",
+    "Build and validate Vercel artifact",
     "Package Vercel artifact",
     "Upload Vercel artifact",
   ]);
@@ -105,8 +98,8 @@ test("Railway activation uses prepared immutable images after migration", async 
   const workflow = await readWorkflow();
   const backend = jobSection(workflow, "deploy-backend");
   const worker = jobSection(workflow, "deploy-worker");
-  assert.match(backend, /needs: \[prepare-backend, deploy-monorepo\]/u);
-  assert.match(worker, /needs: \[prepare-worker, deploy-monorepo\]/u);
+  assert.match(backend, /needs: \[prepare-backend, migrate-monorepo\]/u);
+  assert.match(worker, /needs: \[prepare-worker, migrate-monorepo\]/u);
   assert.match(backend, /IMAGE_REF: \$\{\{ needs\.prepare-backend\.outputs\.image_ref \}\}/u);
   assert.match(worker, /IMAGE_REF: \$\{\{ needs\.prepare-worker\.outputs\.image_ref \}\}/u);
   assert.match(backend, /node \.github\/scripts\/railway-deploy\.mjs/u);
@@ -115,6 +108,23 @@ test("Railway activation uses prepared immutable images after migration", async 
   assert.match(worker, /pnpm --filter reintersect install --prod --frozen-lockfile/u);
   assert.doesNotMatch(workflow, /serviceInstanceUpdate\(/u);
   assert.doesNotMatch(workflow, /pnpm run deploy:(dev|prod)/u);
+});
+
+test("web activation uses prepared artifacts after migration", async () => {
+  const workflow = await readWorkflow();
+  const web = jobSection(workflow, "deploy-web");
+  assert.match(web, /name: Deploy \$\{\{ matrix\.app \}\}/u);
+  assert.match(web, /needs: \[prepare-web, migrate-monorepo\]/u);
+  assert.match(web, /app: \[dashboard, landing\]/u);
+  assert.match(web, /name: vercel-\$\{\{ matrix\.app \}\}-\$\{\{ github\.sha \}\}/u);
+  assert.match(web, /VERCEL_APP: \$\{\{ matrix\.app \}\}/u);
+  assert.match(web, /VERCEL_PHASE: deploy/u);
+  assertOrdered(web, [
+    "Download Vercel artifact",
+    "Restore Vercel artifact",
+    "Deploy Vercel artifact",
+  ]);
+  assert.doesNotMatch(web, /prisma migrate deploy|meiliConfigure|railway-deploy/u);
 });
 
 test("release preparation preserves content-addressed cache boundaries", async () => {
@@ -160,9 +170,10 @@ test("SDK publication waits for all runtime activation", async () => {
   const publishSdk = jobSection(workflow, "publish-sdk");
   assert.match(
     publishSdk,
-    /needs: \[sdk-release-policy, prepare-sdk, deploy-monorepo, deploy-backend, deploy-worker\]/u,
+    /\[sdk-release-policy, prepare-sdk, migrate-monorepo, deploy-web, deploy-backend, deploy-worker\]/u,
   );
-  assert.match(publishSdk, /needs\.deploy-monorepo\.result == 'success'/u);
+  assert.match(publishSdk, /needs\.migrate-monorepo\.result == 'success'/u);
+  assert.match(publishSdk, /needs\.deploy-web\.result == 'success'/u);
   assert.match(publishSdk, /needs\.deploy-backend\.result == 'success'/u);
   assert.match(publishSdk, /needs\.deploy-worker\.result == 'success'/u);
 });

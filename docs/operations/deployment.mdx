@@ -28,22 +28,23 @@ The active release graph is:
 
 ```text
 backend image ----+
-worker image -----+--> Prisma --> Meilisearch --> dashboard/landing --> backend/worker --> SDK
-dashboard output -+
-landing output ---+
-optional SDK -----+
+worker image -----+
+dashboard output -+--> Prisma --> Meilisearch -+--> dashboard
+landing output ---+                            +--> landing
+optional SDK -----+                            +--> backend
+                                               +--> worker ----> SDK
 ```
 
-A failure in any preparation job prevents Prisma from running. Dashboard and landing outputs are
-downloaded before the mutation steps so a missing or corrupt Actions artifact cannot leave the
-database ahead of an unavailable application build.
+A failure in any preparation job prevents Prisma from running. Dashboard and landing outputs pass a
+non-mutating Vercel deployment preflight before upload. After Prisma and Meilisearch succeed, all
+four runtime activation jobs start from the same migration gate.
 
 ## Railway services
 
 Backend and worker images are pushed to GHCR before migrations. Each preparation job records the
 multi-platform manifest digest as an immutable `ghcr.io/...@sha256:...` reference. After Prisma,
-Meilisearch, dashboard, and landing succeed, `.github/scripts/railway-deploy.mjs` updates Railway to
-that exact image and triggers a redeploy.
+and Meilisearch succeed, `.github/scripts/railway-deploy.mjs` updates Railway to that exact image and
+triggers a redeploy in parallel with dashboard and landing activation.
 
 The same `serviceInstanceUpdate` mutation declares the replica count through `multiRegionConfig`, keyed by region. Production runs two backend replicas and two worker replicas; dev runs one of each. Change a count by editing `REPLICAS` in the matching step of `.github/workflows/push.yml` — a replica count set in the Railway dashboard is overwritten on the next deploy, because the mutation sends the region-to-replica map on every run. Sending Railway's legacy single-region `region` field instead is what silently reset both services to one replica, since it re-derives that map and falls back to the API default of one.
 
@@ -62,11 +63,14 @@ Vercel's Git integration still owns automatic PR previews. `apps/dashboard/verce
 provider builds from racing the migration gate.
 
 The preparation matrix reads only Vercel credentials from Infisical, pulls the matching Vercel
-environment, and runs `vercel build`. App variables come from that pull instead of the surrounding
-Infisical process. It packages `.vercel/output` as a tar archive so symlinks survive the GitHub
-Actions handoff, with one-day retention. No Vercel deployment exists at this point, so there is no
-temporary provider resource to remove. After Prisma and Meilisearch succeed, the deployment job
-restores the exact outputs and runs:
+environment without a Git branch override, and runs `vercel build`. App variables come from that
+pull instead of the surrounding Infisical process. The helper pins Vercel CLI `59.1.4` and runs the
+matching `vercel deploy --prebuilt --dry` command to validate project resolution, artifact contents,
+and target compatibility without creating a deployment. It then packages `.vercel/output` as a tar
+archive so symlinks survive the GitHub Actions handoff, with one-day retention.
+
+After Prisma and Meilisearch succeed, the dashboard and landing deployment matrix restores each
+exact output and runs:
 
 ```sh
 vercel deploy --yes --prebuilt --archive=tgz --target=staging
@@ -90,10 +94,11 @@ Desktop publish jobs run on Windows, macOS, and Linux. macOS imports certificate
 
 ## Database migrations
 
-GitHub Actions owns deployed database migrations. The `deploy-monorepo` job cannot start until both
-container images, both Vercel outputs, and any required SDK package have completed preparation. It
-downloads the web outputs, runs `prisma migrate deploy`, reconciles Meilisearch, and only then deploys
-dashboard and landing. Backend and worker jobs depend on the whole job succeeding.
+GitHub Actions owns deployed database migrations. The `migrate-monorepo` job cannot start until both
+container images, both validated Vercel outputs, and any required SDK package have completed
+preparation. It runs `prisma migrate deploy` and reconciles Meilisearch without activating an
+application. Dashboard, landing, backend, and worker activation jobs all depend on that job and
+start independently after it succeeds.
 
 The root `deploy:dev` and `deploy:prod` Turbo tasks are not deployment entrypoints. Their executable
 graph rebuilds application packages and ends in a backend `exit 0`; the push workflow deliberately
@@ -104,8 +109,9 @@ migration checks and backward compatibility with the previously running applicat
 
 - Preparation failure: no database, search, Vercel, or Railway state has changed.
 - Prisma or Meilisearch failure: no application activation has started; investigate before rerunning.
-- Dashboard or landing failure: the schema/search changes may already be applied and one web project
-  may already be current. Repair or rerun the exact release before starting another release.
+- Runtime activation failure: the schema/search changes are already applied and the other dashboard,
+  landing, backend, or worker jobs may already be current. Repair or rerun the exact release before
+  starting another release.
 - Railway API failure: retrying the helper with the same digest is safe after diagnosing the request.
 - Railway rollout failure after API acceptance: use Railway health/alert evidence; GitHub does not
   wait or automatically roll back another provider.
