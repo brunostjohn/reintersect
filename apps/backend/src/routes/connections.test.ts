@@ -23,13 +23,13 @@ class PrismaRecordNotFoundTestError extends Schema.TaggedError<PrismaRecordNotFo
 const MEMBER_ID = "member_owner";
 const OTHER_MEMBER_ID = "member_intruder";
 
-const paidFor = (memberId: string) =>
+const paidFor = (memberId: string, role = "owner") =>
   new Paid({
     paid: true,
     org: { id: "org_1", name: "Reintersect" },
     member: {
       id: memberId,
-      role: "owner",
+      role,
       userId: "user_1",
       organizationId: "org_1",
       createdAt: new Date(0),
@@ -73,7 +73,9 @@ interface UpstreamToolkitPage {
 
 interface ComposioStubOptions {
   accounts?: unknown[];
+  workspaceAccounts?: unknown[];
   listFails?: boolean;
+  onCreate?: (userId: string) => void;
   toolkitItems?: unknown[];
   toolkitPageAt?: (index: number) => UpstreamToolkitPage;
   onListRaw?: (cursor: string | undefined) => void;
@@ -85,7 +87,9 @@ interface ComposioStubOptions {
 
 const composioStub = ({
   accounts = [ownedAccount],
+  workspaceAccounts = [],
   listFails = false,
+  onCreate,
   toolkitItems = [],
   toolkitPageAt,
   onListRaw,
@@ -98,7 +102,7 @@ const composioStub = ({
 
   return Layer.succeed(Composio, {
     connectedAccounts: {
-      list: () =>
+      list: ({ userIds }: { userIds?: string[] }) =>
         listFails
           ? Effect.fail(
               new ComposioError({
@@ -109,7 +113,11 @@ const composioStub = ({
                 }),
               }),
             )
-          : Effect.succeed({ items: accounts, nextCursor: null, totalPages: 1 }),
+          : Effect.succeed({
+              items: userIds?.[0]?.startsWith("workspace-") === true ? workspaceAccounts : accounts,
+              nextCursor: null,
+              totalPages: 1,
+            }),
       delete: (id: string) => {
         onDelete?.(id);
 
@@ -132,8 +140,10 @@ const composioStub = ({
       },
       authorize: () => Effect.die(new Error("BeginConnection must authorize through a session")),
     },
-    create: () =>
-      Effect.succeed({
+    create: (userId: string) => {
+      onCreate?.(userId);
+
+      return Effect.succeed({
         authorize: ({ toolkit }: { toolkit: string }) => {
           onAuthorize?.(toolkit);
 
@@ -145,7 +155,8 @@ const composioStub = ({
                 redirectUrl: `https://auth/${toolkit}`,
               });
         },
-      }),
+      });
+    },
   } as unknown as Composio);
 };
 
@@ -346,6 +357,7 @@ describe("ConnectionsRPC ListConnections", () => {
         statusReason: null,
         isDisabled: false,
         createdAt: ownedAccount.createdAt,
+        scope: "member",
       });
     }),
   );
@@ -714,6 +726,143 @@ describe("ConnectionsRPC catalogue", () => {
 
       expect(cursors).toEqual(["given-cursor"]);
       expect(result.nextCursor).toBe("next-page");
+    }),
+  );
+});
+
+describe("ConnectionsRPC workspace scope", () => {
+  const workspaceAccount = {
+    ...ownedAccount,
+    id: "ca_workspace",
+    toolkit: { slug: "posthog" },
+  };
+
+  it.effect(
+    "lists workspace rows alongside personal ones with their provenance",
+    Effect.fn(function* () {
+      const connections = yield* runHandler(
+        "ListConnections",
+        composioStub({ workspaceAccounts: [workspaceAccount] }),
+        (handler) => (handler as unknown as () => Effect.Effect<Record<string, unknown>[]>)(),
+      ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID, "member")));
+
+      expect(connections.map(({ id, scope }) => ({ id, scope }))).toEqual([
+        { id: ownedAccount.id, scope: "member" },
+        { id: "ca_workspace", scope: "workspace" },
+      ]);
+    }),
+  );
+
+  it.effect(
+    "authorizes a workspace-scoped connection on the workspace composio user",
+    Effect.fn(function* () {
+      const created: string[] = [];
+
+      const result = yield* runHandler(
+        "BeginConnection",
+        composioStub({ onCreate: (userId) => created.push(userId) }),
+        (handler) =>
+          (
+            handler as unknown as (payload: {
+              toolkitSlug: string;
+              scope: string;
+            }) => Effect.Effect<Record<string, unknown>>
+          )({ toolkitSlug: "posthog", scope: "workspace" }),
+      ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID, "admin")));
+
+      expect(created).toEqual(["workspace-org_1"]);
+      expect(result.connectedAccountId).toBe("ca_new_posthog");
+    }),
+  );
+
+  it.effect(
+    "refuses a workspace-scoped connection from a plain member",
+    Effect.fn(function* () {
+      const created: string[] = [];
+
+      const error = yield* runHandler(
+        "BeginConnection",
+        composioStub({ onCreate: (userId) => created.push(userId) }),
+        (handler) =>
+          (
+            handler as unknown as (payload: {
+              toolkitSlug: string;
+              scope: string;
+            }) => Effect.Effect<unknown, { _tag: string }>
+          )({ toolkitSlug: "posthog", scope: "workspace" }),
+      ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID, "member")), Effect.flip);
+
+      expect(error._tag).toBe("UnauthorizedError");
+      expect(created).toEqual([]);
+    }),
+  );
+
+  it.effect(
+    "points workspace-scoped owned providers at the integrations settings",
+    Effect.fn(function* () {
+      const error = yield* runHandler("BeginConnection", composioStub(), (handler) =>
+        (
+          handler as unknown as (payload: {
+            toolkitSlug: string;
+            scope: string;
+          }) => Effect.Effect<unknown, { _tag: string }>
+        )({ toolkitSlug: "github", scope: "workspace" }),
+      ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID, "owner")), Effect.flip);
+
+      expect(error._tag).toBe("ConnectionError");
+    }),
+  );
+
+  it.effect(
+    "lets a plain member remove their own row but not a workspace row",
+    Effect.fn(function* () {
+      const deleted: string[] = [];
+      const stub = composioStub({
+        workspaceAccounts: [workspaceAccount],
+        onDelete: (id) => deleted.push(id),
+      });
+
+      const error = yield* runHandler("RemoveConnection", stub, (handler) =>
+        (
+          handler as unknown as (payload: {
+            connectedAccountId: string;
+          }) => Effect.Effect<unknown, { _tag: string }>
+        )({ connectedAccountId: "ca_workspace" }),
+      ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID, "member")), Effect.flip);
+
+      expect(error._tag).toBe("UnauthorizedError");
+      expect(deleted).toEqual([]);
+
+      yield* runHandler("RemoveConnection", stub, (handler) =>
+        (handler as unknown as (payload: { connectedAccountId: string }) => Effect.Effect<unknown>)(
+          { connectedAccountId: ownedAccount.id },
+        ),
+      ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID, "member")));
+
+      expect(deleted).toEqual([ownedAccount.id]);
+    }),
+  );
+
+  it.effect(
+    "lets an admin remove a workspace row",
+    Effect.fn(function* () {
+      const deleted: string[] = [];
+
+      yield* runHandler(
+        "RemoveConnection",
+        composioStub({
+          workspaceAccounts: [workspaceAccount],
+          onDelete: (id) => deleted.push(id),
+        }),
+        (handler) =>
+          (
+            handler as unknown as (payload: {
+              connectedAccountId: string;
+            }) => Effect.Effect<unknown>
+          )({ connectedAccountId: "ca_workspace" }),
+      ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID, "admin")));
+
+      expect(deleted).toEqual(["ca_workspace"]);
     }),
   );
 });

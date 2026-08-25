@@ -36,6 +36,7 @@ import {
 } from "#errors/index";
 import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "#middleware/definitions";
 import {
+  BeginConnectionPayloadSchema,
   BeginIntegrationPayloadSchema,
   BegunIntegrationSchema,
   ConnectionSchema,
@@ -398,16 +399,14 @@ export class ConnectionsRPC extends RpcGroup.make(
     error: ConnectionError,
   }),
   Rpc.make("BeginConnection", {
-    payload: {
-      toolkitSlug: Schema.String,
-    },
+    payload: BeginConnectionPayloadSchema,
     success: Schema.Struct({
       connectedAccountId: Schema.NullOr(Schema.String),
       redirectUrl: Schema.NullOr(Schema.String),
       status: ConnectionStatusSchema,
       ownedProvider: Schema.NullOr(IntegrationProviderSchema),
     }),
-    error: Schema.Union(ConnectionError, IntegrationError),
+    error: Schema.Union(ConnectionError, IntegrationError, UnauthorizedError),
   }),
   Rpc.make("PollConnection", {
     payload: {

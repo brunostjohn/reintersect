@@ -11,6 +11,9 @@ export const ConnectionStatusSchema = Schema.Literal(
 );
 export type ConnectionStatus = Schema.Schema.Type<typeof ConnectionStatusSchema>;
 
+export const ConnectionScopeSchema = Schema.Literal("member", "workspace");
+export type ConnectionScope = Schema.Schema.Type<typeof ConnectionScopeSchema>;
+
 export const ConnectionSchema = Schema.Struct({
   id: Schema.String,
   toolkitSlug: Schema.String,
@@ -19,8 +22,15 @@ export const ConnectionSchema = Schema.Struct({
   statusReason: Schema.NullOr(Schema.String),
   isDisabled: Schema.Boolean,
   createdAt: Schema.String,
+  scope: Schema.optional(ConnectionScopeSchema),
 });
 export type Connection = Schema.Schema.Type<typeof ConnectionSchema>;
+
+export const BeginConnectionPayloadSchema = Schema.Struct({
+  toolkitSlug: Schema.String,
+  scope: Schema.optional(ConnectionScopeSchema),
+});
+export type BeginConnectionPayload = Schema.Schema.Type<typeof BeginConnectionPayloadSchema>;
 
 export const ToolkitSummarySchema = Schema.Struct({
   slug: Schema.String,

@@ -59,10 +59,10 @@ own REST calls, future webhooks — has to own the flow. See `IntegrationsRPC` b
 
 | Command | Purpose |
 | --- | --- |
-| `ListConnections` | Lists the member's connected accounts, enriched with toolkit name and logo. |
+| `ListConnections` | Lists the member's connected accounts plus the workspace's (`workspace-{orgId}` Composio user), each row tagged with `scope: "member" \| "workspace"`. |
 | `ListAvailableToolkits` | Searches the Composio catalogue, filtered to toolkits this flow can connect. |
 | `GetToolkit` | Reads one toolkit's display name and logo from the Redis metadata cache. |
-| `BeginConnection` | Resolves or creates the Composio-managed auth config and returns a redirect URL. |
+| `BeginConnection` | Resolves or creates the Composio-managed auth config and returns a redirect URL. Takes an optional `scope`: `"workspace"` requires admin/owner, authorizes on the `workspace-{orgId}` session, and rejects owned providers (those connect through Workspace Integrations). |
 | `PollConnection` | Reports the status of an in-flight connection so the client can stop polling. |
 | `WatchConnection` | Schedules the `watch-connection` worker that answers an agent connection prompt when the browser is gone. |
 | `StopConnectionWatch` | Interrupts that worker once the browser has answered the prompt first. |

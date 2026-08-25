@@ -1,7 +1,13 @@
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
-import { Composio, Integrations, RedisClientService } from "@reintersect/effect/services";
+import { IntegrationProviderSchema, integrationProviderLabel } from "@reintersect/effect/schema";
+import {
+  Composio,
+  composioWorkspaceUserId,
+  Integrations,
+  RedisClientService,
+} from "@reintersect/effect/services";
 import { Array, Effect, Option, Schema } from "effect";
 import { ConnectionError, ConnectionNotConnectableCause, UnauthorizedError } from "#errors/index";
 import { CurrentPaid } from "#middleware/paid/definition";
@@ -9,14 +15,19 @@ import { ConnectionsRPC } from "#rpc";
 import { type Connection, ConnectionStatusSchema } from "#schema/index";
 import {
   describeComposioFailure,
-  listMemberConnections,
+  listReachableConnections,
   listToolkitPage,
   readToolkitDetails,
   upstreamFailure,
 } from "./connections.utils";
-import { mapIntegrationFailure, providerFromSlug } from "./integrations.utils";
+import { mapIntegrationFailure, providerFromSlug, requireAdminOrOwner } from "./integrations.utils";
 
 const UPSTREAM_REASON_MAX_LENGTH = 200;
+
+const OWNED_PROVIDER_LABELS = Array.map(
+  IntegrationProviderSchema.literals,
+  integrationProviderLabel,
+).join(" and ");
 
 const clampUpstreamReason = (reason: string) => reason.slice(0, UPSTREAM_REASON_MAX_LENGTH);
 
@@ -44,9 +55,9 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
 
     return {
       ListConnections: Effect.fn("connections.listConnections")(function* () {
-        const { member } = yield* CurrentPaid;
+        const { org, member } = yield* CurrentPaid;
 
-        const accounts = yield* listMemberConnections(member.id);
+        const accounts = yield* listReachableConnections({ memberId: member.id, orgId: org.id });
 
         return yield* Effect.forEach(
           accounts,
@@ -63,6 +74,7 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
                 account.statusReason === null ? null : clampUpstreamReason(account.statusReason),
               isDisabled: account.isDisabled,
               createdAt: account.createdAt,
+              scope: account.scope,
             } satisfies Connection;
           }),
           { concurrency: 8 },
@@ -83,10 +95,24 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
         return { slug, name };
       }),
 
-      BeginConnection: Effect.fn("connections.beginConnection")(function* ({ toolkitSlug }) {
-        const { member } = yield* CurrentPaid;
+      BeginConnection: Effect.fn("connections.beginConnection")(function* ({ toolkitSlug, scope }) {
+        const { org, member } = yield* CurrentPaid;
 
         const owned = providerFromSlug(toolkitSlug);
+
+        if (scope === "workspace") {
+          yield* requireAdminOrOwner(member);
+
+          if (Option.isSome(owned)) {
+            return yield* new ConnectionError({
+              message: `${OWNED_PROVIDER_LABELS} connect for the whole workspace through Integrations`,
+              cause: new ConnectionNotConnectableCause({
+                toolkitSlug,
+                reason: "Use Settings → Workspace → Integrations for this app",
+              }),
+            });
+          }
+        }
 
         if (Option.isSome(owned)) {
           const { authorizeUrl } = yield* integrations
@@ -101,7 +127,9 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
           };
         }
 
-        const request = yield* composio.create(member.id, { manageConnections: false }).pipe(
+        const sessionUserId = scope === "workspace" ? composioWorkspaceUserId(org.id) : member.id;
+
+        const request = yield* composio.create(sessionUserId, { manageConnections: false }).pipe(
           Effect.andThen((session) => session.authorize({ toolkit: toolkitSlug })),
           Effect.tapError((error) =>
             Effect.logError("Composio refused to start a connection", { toolkitSlug, error }),
@@ -134,9 +162,9 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
       }),
 
       PollConnection: Effect.fn("connections.pollConnection")(function* ({ connectedAccountId }) {
-        const { member } = yield* CurrentPaid;
+        const { org, member } = yield* CurrentPaid;
 
-        const accounts = yield* listMemberConnections(member.id);
+        const accounts = yield* listReachableConnections({ memberId: member.id, orgId: org.id });
         const owned = accounts.find((account) => account.id === connectedAccountId);
 
         if (!owned) {
@@ -155,7 +183,7 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
         connectedAccountId,
         toolkitSlug,
       }) {
-        const { member } = yield* CurrentPaid;
+        const { org, member } = yield* CurrentPaid;
 
         yield* db.memberAgentConversation
           .findUniqueOrThrow({ where: { id: chatId, memberId: member.id } })
@@ -177,7 +205,7 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
             }),
           );
 
-        const accounts = yield* listMemberConnections(member.id);
+        const accounts = yield* listReachableConnections({ memberId: member.id, orgId: org.id });
 
         if (!accounts.some((account) => account.id === connectedAccountId)) {
           return yield* new UnauthorizedError({ message: "Connection not found" });
@@ -226,7 +254,7 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
       RemoveConnection: Effect.fn("connections.removeConnection")(function* ({
         connectedAccountId,
       }) {
-        const { member } = yield* CurrentPaid;
+        const { org, member } = yield* CurrentPaid;
 
         const ownedConnections = yield* integrations
           .listForMember(member.id)
@@ -249,11 +277,14 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
           return { removed: true as const };
         }
 
-        const accounts = yield* listMemberConnections(member.id);
+        const accounts = yield* listReachableConnections({ memberId: member.id, orgId: org.id });
+        const target = accounts.find((account) => account.id === connectedAccountId);
 
-        if (!accounts.some((account) => account.id === connectedAccountId)) {
+        if (target === undefined) {
           return yield* new UnauthorizedError({ message: "Connection not found" });
         }
+
+        yield* requireAdminOrOwner(member).pipe(Effect.when(() => target.scope === "workspace"));
 
         yield* composio.connectedAccounts
           .delete(connectedAccountId)

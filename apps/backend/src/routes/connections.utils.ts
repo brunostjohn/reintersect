@@ -1,6 +1,10 @@
 import type { ComposioError } from "@reintersect/effect/errors";
-import type { ToolkitSummary } from "#schema/index";
-import { Composio, readToolkitMetadata } from "@reintersect/effect/services";
+import type { ConnectionScope, ToolkitSummary } from "#schema/index";
+import {
+  Composio,
+  composioWorkspaceUserId,
+  readToolkitMetadata,
+} from "@reintersect/effect/services";
 import { Array, Effect, Option } from "effect";
 import { ConnectionError, ConnectionUpstreamCause } from "#errors/index";
 
@@ -105,3 +109,29 @@ export const listMemberConnections = Effect.fn("connections.listMemberConnection
 
   return items;
 });
+
+type ConnectedAccountItem = Effect.Effect.Success<ReturnType<typeof listMemberConnections>>[number];
+
+type ScopedConnectedAccount = ConnectedAccountItem & { readonly scope: ConnectionScope };
+
+interface ListReachableConnectionsOptions {
+  readonly memberId: string;
+  readonly orgId: string;
+}
+
+export const listReachableConnections = Effect.fn("connections.listReachableConnections")(
+  function* ({ memberId, orgId }: ListReachableConnectionsOptions) {
+    const [member, workspace] = yield* Effect.all(
+      [listMemberConnections(memberId), listMemberConnections(composioWorkspaceUserId(orgId))],
+      { concurrency: 2 },
+    );
+
+    return Array.appendAll(
+      Array.map(member, (account): ScopedConnectedAccount => ({ ...account, scope: "member" })),
+      Array.map(
+        workspace,
+        (account): ScopedConnectedAccount => ({ ...account, scope: "workspace" }),
+      ),
+    );
+  },
+);
