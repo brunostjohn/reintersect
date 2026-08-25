@@ -122,5 +122,7 @@ migration checks and backward compatibility with the previously running applicat
 - CI uses Blacksmith runners.
 - Vercel credentials come from the deployed Infisical environment (`staging` for `dev`, `prod` for
   `main`), while app runtime variables come from `vercel pull`.
-- `RAILWAY_TOKEN_DEV` and `RAILWAY_TOKEN_PROD` are used instead of the broader legacy token.
+- `RAILWAY_TOKEN_DEV` and `RAILWAY_TOKEN_PROD` are environment-scoped project tokens used instead
+  of the broader legacy token. The release helper authenticates them with Railway's
+  `Project-Access-Token` header.
 - Desktop release behavior depends on environment variables for app environment, release type, signing, buckets, and Sentry.

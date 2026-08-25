@@ -124,8 +124,11 @@ test("Railway activation uses prepared immutable images after migration", async 
   assert.match(worker, /IMAGE_REF: \$\{\{ needs\.prepare-worker\.outputs\.image_ref \}\}/u);
   assert.match(backend, /node \.github\/scripts\/railway-deploy\.mjs/u);
   assert.match(worker, /node \.github\/scripts\/railway-deploy\.mjs/u);
+  assert.match(backend, /RAILWAY_PROJECT_TOKEN:/u);
+  assert.match(worker, /RAILWAY_PROJECT_TOKEN:/u);
   assert.match(backend, /pnpm --filter reintersect install --prod --frozen-lockfile/u);
   assert.match(worker, /pnpm --filter reintersect install --prod --frozen-lockfile/u);
+  assert.doesNotMatch(workflow, /RAILWAY_API_TOKEN/u);
   assert.doesNotMatch(workflow, /serviceInstanceUpdate\(/u);
   assert.doesNotMatch(workflow, /pnpm run deploy:(dev|prod)/u);
 });

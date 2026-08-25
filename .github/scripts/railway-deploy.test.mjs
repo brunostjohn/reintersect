@@ -37,11 +37,11 @@ const makeHttpClient = (bodies) => {
 const deployOptions = () => ({
   environmentId: "environment-id",
   image: IMAGE,
+  projectToken: Redacted.make(TOKEN),
   region: "us-east4-eqdc4a",
   releaseSha: RELEASE_SHA,
   replicas: 2,
   serviceId: "service-id",
-  token: Redacted.make(TOKEN),
 });
 
 const withEnv = (entries) =>
@@ -103,7 +103,8 @@ test("deployment preserves replicas, triggers Railway, and exits without polling
     source: { image: IMAGE },
   });
   assert.match(calls[1].body.query, /serviceInstanceDeployV2/u);
-  assert.equal(calls[0].request.headers.authorization, `Bearer ${TOKEN}`);
+  assert.equal(calls[0].request.headers["project-access-token"], TOKEN);
+  assert.equal(calls[0].request.headers.authorization, undefined);
 });
 
 test("an unconfirmed update fails before triggering a deployment", async () => {
@@ -154,7 +155,7 @@ test("CLI writes the accepted deployment ID for workflow reporting", async () =>
           ENVIRONMENT_ID: "environment-id",
           GITHUB_OUTPUT: outputPath,
           IMAGE_REF: IMAGE,
-          RAILWAY_API_TOKEN: TOKEN,
+          RAILWAY_PROJECT_TOKEN: TOKEN,
           REGION: "us-east4-eqdc4a",
           RELEASE_SHA,
           REPLICAS: "2",

@@ -59,11 +59,11 @@ const RAILWAY_CONFIG = Config.all({
   environmentId: Config.nonEmptyString("ENVIRONMENT_ID"),
   image: Config.nonEmptyString("IMAGE_REF"),
   outputPath: Config.option(Config.nonEmptyString("GITHUB_OUTPUT")),
+  projectToken: Config.redacted(Config.nonEmptyString("RAILWAY_PROJECT_TOKEN")),
   region: Config.nonEmptyString("REGION"),
   releaseSha: Config.nonEmptyString("RELEASE_SHA"),
   replicas: Config.integer("REPLICAS"),
   serviceId: Config.nonEmptyString("SERVICE_ID"),
-  token: Config.redacted(Config.nonEmptyString("RAILWAY_API_TOKEN")),
 });
 
 export class RailwayDeployError extends Schema.TaggedError("RailwayDeployError")(
@@ -82,15 +82,15 @@ const decodeDeployInput = (input) =>
   );
 
 const requestRailway = Effect.fn("railway.request")(function* ({
+  projectToken,
   query,
   responseSchema,
-  token,
   variables,
 }) {
   const client = yield* HttpClient.HttpClient;
 
   const request = yield* HttpClientRequest.post(RAILWAY_ENDPOINT).pipe(
-    HttpClientRequest.bearerToken(token),
+    HttpClientRequest.setHeader("Project-Access-Token", Redacted.value(projectToken)),
     HttpClientRequest.bodyJson({ query, variables }),
     Effect.mapError(() => new RailwayDeployError({ message: "Unable to encode Railway request." })),
   );
@@ -124,11 +124,11 @@ const requestRailway = Effect.fn("railway.request")(function* ({
 export const triggerRailwayDeploy = Effect.fn("railway.triggerDeploy")(function* ({
   environmentId,
   image,
+  projectToken,
   region,
   releaseSha,
   replicas,
   serviceId,
-  token,
 }) {
   const input = yield* decodeDeployInput({
     environmentId,
@@ -138,7 +138,7 @@ export const triggerRailwayDeploy = Effect.fn("railway.triggerDeploy")(function*
     replicas,
     serviceId,
   });
-  const tokenValue = Redacted.value(token);
+  const tokenValue = Redacted.value(projectToken);
   const variables = {
     environmentId: input.environmentId,
     serviceId: input.serviceId,
@@ -146,9 +146,9 @@ export const triggerRailwayDeploy = Effect.fn("railway.triggerDeploy")(function*
 
   return yield* Effect.gen(function* () {
     const updated = yield* requestRailway({
+      projectToken,
       query: UPDATE_SERVICE_MUTATION,
       responseSchema: UPDATE_RESPONSE_SCHEMA,
-      token,
       variables: {
         ...variables,
         input: {
@@ -160,9 +160,9 @@ export const triggerRailwayDeploy = Effect.fn("railway.triggerDeploy")(function*
     if (!updated.serviceInstanceUpdate)
       return yield* new RailwayDeployError({ message: "Railway did not confirm the update." });
     const deployed = yield* requestRailway({
+      projectToken,
       query: DEPLOY_SERVICE_MUTATION,
       responseSchema: DEPLOY_RESPONSE_SCHEMA,
-      token,
       variables,
     });
     return { deploymentId: deployed.serviceInstanceDeployV2, image: input.image };
@@ -193,11 +193,11 @@ export const runCli = Effect.gen(function* () {
   const result = yield* triggerRailwayDeploy({
     environmentId: config.environmentId,
     image: config.image,
+    projectToken: config.projectToken,
     region: config.region,
     releaseSha: config.releaseSha,
     replicas: config.replicas,
     serviceId: config.serviceId,
-    token: config.token,
   });
   yield* writeOutputs(result, Option.getOrUndefined(config.outputPath));
   return result;
