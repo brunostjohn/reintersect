@@ -135,7 +135,12 @@ export const getInitialConversationEventPageQuery = (options: {
     start: null,
   });
 
-export const getInitialCircleFeedQuery = (options: { teamId: string }) =>
+interface InitialCircleFeedQueryOptions {
+  afterActivityId?: string;
+  teamId: string;
+}
+
+export const getInitialCircleFeedQuery = (options: InitialCircleFeedQueryOptions) =>
   getCircleFeedPageQuery({
     ...options,
     sort: "activity",

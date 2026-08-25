@@ -116,7 +116,9 @@ Zero maintains derived views incrementally. When a source row changes, only the 
 `apps/dashboard/src/lib/prefetches/` registers `usePrefetch(...)` calls so source rows are synced into IndexedDB before any UI subscribes:
 
 - `AppPrefetches.svelte` — fans out per circle/person, and mounts `AgentPrefetches.svelte` when the `agents` flag is on.
-- `CirclePrefetches.svelte` — `circles.thisCircle`, `circles.meMember`, `circles.postsInCircle({ limit: 20, dir: "backward" })`.
+- `CirclePrefetches.svelte` — `circles.thisCircle` plus the shared member-aware initial
+  activity-feed warmup. The feed preload uses the same sort, page size, direction, and persisted or
+  active-visit activity baseline as the route query.
 - `PersonPrefetches.svelte` — DM-related queries per person.
 - `AgentPrefetches.svelte` — the initial agent conversations page, `ai.modelProviders`, the
   `available-models` RPC through TanStack, and a fan-out over the conversations the sidebar shows.

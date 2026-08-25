@@ -51,6 +51,38 @@ describe("CircleActivityVisit", () => {
     ).toBe("activity-1");
   });
 
+  it("prefetches the active circle from its entry baseline without changing visits", () => {
+    const visit = createCircleActivityVisit();
+
+    visit.baseline({
+      circleSlug: "friends",
+      persistedActivityId: "activity-1",
+      teamId: "team-1",
+    });
+
+    expect(
+      visit.prefetchBaseline({
+        circleSlug: "friends",
+        persistedActivityId: "activity-2",
+        teamId: "team-1",
+      }),
+    ).toBe("activity-1");
+    expect(
+      visit.prefetchBaseline({
+        circleSlug: "all-hands",
+        persistedActivityId: "activity-3",
+        teamId: "team-2",
+      }),
+    ).toBe("activity-3");
+    expect(
+      visit.baseline({
+        circleSlug: "friends",
+        persistedActivityId: "activity-2",
+        teamId: "team-1",
+      }),
+    ).toBe("activity-1");
+  });
+
   it("starts a new visit when switching circles", () => {
     const visit = createCircleActivityVisit();
 

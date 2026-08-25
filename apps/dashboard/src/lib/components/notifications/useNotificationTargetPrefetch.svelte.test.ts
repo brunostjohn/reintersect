@@ -3,7 +3,11 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { useNotificationTargetPrefetch } from "./useNotificationTargetPrefetch.svelte";
 
 const mocks = vi.hoisted(() => ({
-  circleFeedQuery: vi.fn((args: { teamId: string }) => ({ kind: "circleFeed", ...args })),
+  circleFeedQuery: vi.fn((args: { afterActivityId?: string; teamId: string }) => ({
+    kind: "circleFeed",
+    ...args,
+  })),
+  memberQuery: vi.fn((args: { teamSlug: string }) => ({ kind: "meMember", ...args })),
   thisCircleQuery: vi.fn((args: { circleSlug: string }) => ({ kind: "thisCircle", ...args })),
   watermarkQuery: vi.fn((args: { postId: string }) => ({ kind: "watermark", ...args })),
   dmConversationQuery: vi.fn((args: { fromMemberId: string }) => ({
@@ -18,11 +22,13 @@ const mocks = vi.hoisted(() => ({
   })),
   eventsQuery: vi.fn((args: { postId: string; teamId: string }) => ({ kind: "events", ...args })),
   nextCircleRow: undefined as unknown,
+  nextMemberRow: undefined as unknown,
   nextPostRow: undefined as unknown,
   nextSingleRow: undefined as unknown,
   pageQuery: vi.fn((args: { postId: string; teamId: string }) => ({ kind: "page", ...args })),
   personQuery: vi.fn((args: { memberId: string }) => ({ kind: "person", ...args })),
   postQuery: vi.fn((args: { postId: string }) => ({ kind: "post", ...args })),
+  prefetchBaseline: vi.fn(() => "activity-entry"),
   prefetchOptions: [] as Array<() => { queries: unknown }>,
 }));
 
@@ -34,7 +40,7 @@ vi.mock("@reintersect/zero", () => ({
   getInitialConversationEventPageQuery: mocks.eventsQuery,
   getInitialDmMessagesQuery: mocks.dmInitialQuery,
   queries: {
-    circles: { thisCircle: mocks.thisCircleQuery },
+    circles: { meMember: mocks.memberQuery, thisCircle: mocks.thisCircleQuery },
     events: { conversationEventByReplyId: mocks.eventByReplyIdQuery },
     people: { conversation: mocks.dmConversationQuery, person: mocks.personQuery },
     posts: { isSubscribed: mocks.watermarkQuery, thisPost: mocks.postQuery },
@@ -54,16 +60,22 @@ vi.mock("$lib/components/zero", () => ({
       const query = getQuery();
       if (query === undefined) return undefined;
       if (query.kind === "eventByReplyId") return mocks.nextSingleRow;
+      if (query.kind === "meMember") return mocks.nextMemberRow;
       if (query.kind === "thisCircle") return mocks.nextCircleRow;
       return mocks.nextPostRow;
     },
   }),
 }));
 
+vi.mock("$lib/stores/circleActivityVisit.svelte", () => ({
+  useCircleActivityVisitContext: () => ({ prefetchBaseline: mocks.prefetchBaseline }),
+}));
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.prefetchOptions.length = 0;
   mocks.nextCircleRow = undefined;
+  mocks.nextMemberRow = undefined;
   mocks.nextPostRow = undefined;
   mocks.nextSingleRow = undefined;
 });
@@ -76,7 +88,7 @@ test("prefetches the post and parent row from the notification redirect URL", ()
     flushSync();
   });
 
-  expect(mocks.prefetchOptions).toHaveLength(11);
+  expect(mocks.prefetchOptions).toHaveLength(12);
   expect(mocks.prefetchOptions[0]?.()).toEqual({
     queries: { kind: "post", postId: "post-1" },
     ttl: "1m",
@@ -199,6 +211,7 @@ test("skips the permalink prefetches for post targets without a reply hash", () 
 
 test("prefetches the circle and its feed for circle targets", () => {
   mocks.nextCircleRow = { id: "team-9" };
+  mocks.nextMemberRow = { lastSeenActivityId: "activity-persisted", teamId: "team-9" };
 
   const dispose = $effect.root(() => {
     useNotificationTargetPrefetch(() => "/circles/all-hands");
@@ -210,7 +223,15 @@ test("prefetches the circle and its feed for circle targets", () => {
     ttl: "1m",
   });
   expect(mocks.prefetchOptions[10]?.()).toEqual({
-    queries: { kind: "circleFeed", teamId: "team-9" },
+    queries: { kind: "meMember", teamSlug: "all-hands" },
+    ttl: "1m",
+  });
+  expect(mocks.prefetchOptions[11]?.()).toEqual({
+    queries: {
+      afterActivityId: "activity-entry",
+      kind: "circleFeed",
+      teamId: "team-9",
+    },
     ttl: "1m",
   });
 

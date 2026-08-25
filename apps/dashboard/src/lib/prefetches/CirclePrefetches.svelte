@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { getInitialCircleFeedQuery, queries } from "@reintersect/zero";
+  import { queries } from "@reintersect/zero";
   import { usePrefetch } from "@reintersect/zero-svelte";
+  import { useCircleFeedPrefetch } from "$lib/prefetches/useCircleFeedPrefetch.svelte";
 
   interface Props {
     slug: string;
@@ -13,11 +14,7 @@
     queries: queries.circles.thisCircle({ circleSlug: slug }),
   }));
 
-  const _meMemberPrefetch = usePrefetch(() => ({
-    queries: queries.circles.meMember({ teamSlug: slug }),
-  }));
-
-  const _circleFeedPrefetch = usePrefetch(() => ({
-    queries: getInitialCircleFeedQuery({ teamId }),
-  }));
+  useCircleFeedPrefetch({
+    getTarget: () => ({ circleSlug: slug, teamId }),
+  });
 </script>

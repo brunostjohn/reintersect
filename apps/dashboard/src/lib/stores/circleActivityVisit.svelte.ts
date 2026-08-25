@@ -19,6 +19,14 @@ class CircleActivityVisit {
     return this.#baselines.get(teamId) ?? null;
   }
 
+  prefetchBaseline({ circleSlug, persistedActivityId, teamId }: BaselineOptions) {
+    if (this.#circleSlug !== circleSlug || !this.#baselines.has(teamId)) {
+      return persistedActivityId;
+    }
+
+    return this.#baselines.get(teamId) ?? null;
+  }
+
   enterCircle(circleSlug: string) {
     if (this.#circleSlug === circleSlug) return;
 

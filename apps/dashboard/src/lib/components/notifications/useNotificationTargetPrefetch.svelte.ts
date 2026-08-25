@@ -1,7 +1,6 @@
 import {
   CONVERSATION_EVENTS_PAGE_SIZE,
   getConversationEventPageQuery,
-  getInitialCircleFeedQuery,
   getInitialConversationEventPageQuery,
   getInitialDmMessagesQuery,
   queries,
@@ -9,6 +8,7 @@ import {
 import { usePrefetch } from "@reintersect/zero-svelte";
 import { useZeroQuery } from "$lib/components/zero";
 import { DASHBOARD_URL } from "$lib/constants";
+import { useCircleFeedPrefetch } from "$lib/prefetches/useCircleFeedPrefetch.svelte";
 import { resolveNotificationPrefetchTarget } from "./notificationTarget";
 
 const prefetchedUrls = new Set<string>();
@@ -124,10 +124,11 @@ export const useNotificationTargetPrefetch = (getRedirectUrl: () => string | nul
     circleTarget ? queries.circles.thisCircle({ circleSlug: circleTarget.circleSlug }) : undefined,
   );
 
-  const _circleFeedPrefetch = usePrefetch(() => ({
-    queries: circleQuery.current
-      ? getInitialCircleFeedQuery({ teamId: circleQuery.current.id })
-      : undefined,
+  useCircleFeedPrefetch({
+    getTarget: () =>
+      circleTarget
+        ? { circleSlug: circleTarget.circleSlug, teamId: circleQuery.current?.id }
+        : undefined,
     ttl: "1m",
-  }));
+  });
 };
