@@ -34,6 +34,8 @@ export const buildExtractionConversationProjection = (conversation: DecisionConv
       title: conversation.title,
       content: root.content,
     },
+    // The v1 conversation schema stores one parentless root post alongside every reply.
+    // `post` already projects that root, so keep only messages with parents here.
     replies: Array.filterMap(conversation.messages, (message) =>
       message.parentMessageId === null ? Option.none() : Option.some(projectReply(message)),
     ),

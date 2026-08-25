@@ -106,9 +106,10 @@ closure after sustained disagreement, multi-part action completeness regardless 
 causality, and late constraints that either produce an accepted revision or leave the choice
 open. These conversations include interruptions, repeated challenges, terse replies, and uneven
 speaker styles so extraction is exercised against contested discussion as well as clean
-synthesis. The full corpus has 44 fixtures: 34 decided and 10 insufficient.
+synthesis. Fixtures 45 and 46 add the prose-nickname ownership counterfactual pair. The full
+corpus has 46 fixtures: 36 decided and 10 insufficient.
 
-Each of the 34 decided fixture directories holds a full `goldGraph.json`, used by
+Each of the 36 decided fixture directories holds a full `goldGraph.json`, used by
 `extract-corpus-graded` for node/edge/source/contributor precision and recall. Three decided
 fixtures correctly carry zero gold goals (`04`, `08`, `19`) — an empty goals array is a real
 answer, not a gap.
@@ -238,6 +239,35 @@ Known measurement caveat: several graded false positives are legitimate extracti
 graphs omitted (gold authoring capped evidence conservatively), so node
 precision understates real quality until those nodes are adjudicated. Recall is the more
 trustworthy figure today.
+
+## Current baseline — 2026-08-24, final REI-754 projection (v30)
+
+Recorded 2026-08-24 from `v30-final-baseline.json`, committed at
+`src/evals/decisions/baselines/extraction.json`. 46-fixture corpus (44 plus the prose-nickname
+ownership pair), 36 gold graphs, extraction prompt `2026-08-24.3`, `openai/gpt-5.6-luna` at medium
+reasoning, `anthropic/claude-sonnet-4.5` judge at none with judge prompt `2026-08-24.1` and an
+8,000-token judge output cap. This is a new baseline identity — corpus, extraction prompt, and
+judge all changed since the 2026-08-23 baseline — so scores are not comparable across the two.
+
+The recorded shape is the REI-754 outcome: the conversation projects with the root post as a
+top-level `post` object carrying the authored, quotable title; message `kind` dropped; a flat
+`replies` array retaining `parentMessageId`; and schemaVersion, conversationId, timezone, null
+anchorMessageId, and firstName omitted. Reply nesting was adjudicated with one-variable paired
+A/Bs on both the deterministic and judged dimensions. The protected end-to-end decision accuracy
+favored the flat projection, 0.941 versus 0.912; conditional judged accuracy was 0.951 versus
+0.940.
+
+Three runs, every run judged with **zero judge failures**: deterministic macro mean **0.946** /
+worst 0.915, critical 0.959, 38 of 46 fixtures passing every run, 12 repairs, 3 invalid, 1
+provider failure. Protected **`decisionAccuracy` 0.935** [spread 0.111], `judgedDecisionAccuracy`
+**0.971** [0.059] — the non-equivalent verdicts concentrate in the decision-scope boundary family
+(08, 25, 30, 32, 33, 34) that flags intermittently under any projection, a model-and-gold
+calibration matter rather than a format one. Node F1 0.798, recall 0.927, source F1 0.888,
+contributor F1 0.897. Known usage was 149 extraction calls ($0.56) plus 104 successful judge
+responses ($1.41), for a combined minimum of 253 calls, $1.97, and 1.60 million tokens. This
+legacy artifact did not retain malformed-output or reference-repair attempt usage, so actual
+judge spend can only be higher. Extraction input tokens per fixture per run were about 5 to 6
+percent below the flat 2026-08-23 shape in matched same-window pairs.
 
 Run the three-run graded extraction baseline with:
 
