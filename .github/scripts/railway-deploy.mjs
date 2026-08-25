@@ -1,0 +1,220 @@
+import { appendFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "@effect/platform";
+import { Array, Config, Effect, Option, ParseResult, pipe, Redacted, Schema } from "effect";
+
+const RAILWAY_ENDPOINT = "https://backboard.railway.com/graphql/v2";
+
+const UPDATE_SERVICE_MUTATION = `mutation ServiceInstanceUpdate($serviceId: String!, $environmentId: String!, $input: ServiceInstanceUpdateInput!) {
+  serviceInstanceUpdate(serviceId: $serviceId, environmentId: $environmentId, input: $input)
+}`;
+
+const DEPLOY_SERVICE_MUTATION = `mutation ServiceInstanceDeployV2($serviceId: String!, $environmentId: String!) {
+  serviceInstanceDeployV2(serviceId: $serviceId, environmentId: $environmentId)
+}`;
+
+const GRAPHQL_ERROR_RESPONSE_SCHEMA = Schema.Struct({
+  errors: Schema.Array(Schema.Struct({ message: Schema.optional(Schema.String) })),
+});
+const NON_EMPTY_STRING_SCHEMA = Schema.String.pipe(
+  Schema.nonEmptyString({ message: () => "must not be empty" }),
+);
+const graphQLResponseSchema = (dataSchema) =>
+  Schema.Union(GRAPHQL_ERROR_RESPONSE_SCHEMA, Schema.Struct({ data: dataSchema }));
+const UPDATE_RESPONSE_SCHEMA = graphQLResponseSchema(
+  Schema.Struct({ serviceInstanceUpdate: Schema.Boolean }),
+);
+const DEPLOY_RESPONSE_SCHEMA = graphQLResponseSchema(
+  Schema.Struct({ serviceInstanceDeployV2: NON_EMPTY_STRING_SCHEMA }),
+);
+
+const RELEASE_SHA_SCHEMA = Schema.String.pipe(
+  Schema.pattern(/^[0-9a-f]{40}$/u, { message: () => "must be a full Git SHA" }),
+);
+const POSITIVE_INTEGER_SCHEMA = Schema.Number.pipe(
+  Schema.int({ message: () => "must be an integer" }),
+  Schema.positive({ message: () => "must be positive" }),
+);
+const RAILWAY_DEPLOY_INPUT_SCHEMA = Schema.Struct({
+  environmentId: NON_EMPTY_STRING_SCHEMA,
+  image: NON_EMPTY_STRING_SCHEMA,
+  region: NON_EMPTY_STRING_SCHEMA,
+  releaseSha: RELEASE_SHA_SCHEMA,
+  replicas: POSITIVE_INTEGER_SCHEMA,
+  serviceId: NON_EMPTY_STRING_SCHEMA,
+}).pipe(
+  Schema.filter(
+    ({ image, releaseSha }) =>
+      /@sha256:[0-9a-f]{64}$/u.test(image) ||
+      image.endsWith(`:${releaseSha}`) ||
+      image.endsWith(`:sha-${releaseSha}`),
+    {
+      message: () => "IMAGE_REF must use a sha256 digest or a tag containing the full release SHA",
+    },
+  ),
+);
+
+const RAILWAY_CONFIG = Config.all({
+  environmentId: Config.nonEmptyString("ENVIRONMENT_ID"),
+  image: Config.nonEmptyString("IMAGE_REF"),
+  outputPath: Config.option(Config.nonEmptyString("GITHUB_OUTPUT")),
+  region: Config.nonEmptyString("REGION"),
+  releaseSha: Config.nonEmptyString("RELEASE_SHA"),
+  replicas: Config.integer("REPLICAS"),
+  serviceId: Config.nonEmptyString("SERVICE_ID"),
+  token: Config.redacted(Config.nonEmptyString("RAILWAY_API_TOKEN")),
+});
+
+export class RailwayDeployError extends Schema.TaggedError("RailwayDeployError")(
+  "RailwayDeployError",
+  { message: Schema.String },
+) {}
+
+const decodeDeployInput = (input) =>
+  Schema.decodeUnknown(RAILWAY_DEPLOY_INPUT_SCHEMA)(input).pipe(
+    Effect.mapError(
+      (error) =>
+        new RailwayDeployError({
+          message: ParseResult.TreeFormatter.formatErrorSync(error),
+        }),
+    ),
+  );
+
+const requestRailway = Effect.fn("railway.request")(function* ({
+  query,
+  responseSchema,
+  token,
+  variables,
+}) {
+  const client = yield* HttpClient.HttpClient;
+
+  const request = yield* HttpClientRequest.post(RAILWAY_ENDPOINT).pipe(
+    HttpClientRequest.bearerToken(token),
+    HttpClientRequest.bodyJson({ query, variables }),
+    Effect.mapError(() => new RailwayDeployError({ message: "Unable to encode Railway request." })),
+  );
+  const response = yield* client
+    .execute(request)
+    .pipe(Effect.mapError(() => new RailwayDeployError({ message: "Railway request failed." })));
+  if (response.status < 200 || response.status >= 300)
+    return yield* new RailwayDeployError({
+      message: `Railway request failed with HTTP ${response.status}.`,
+    });
+  const unknownBody = yield* response.json.pipe(
+    Effect.mapError(() => new RailwayDeployError({ message: "Railway returned invalid JSON." })),
+  );
+  const body = yield* Schema.decodeUnknown(responseSchema)(unknownBody).pipe(
+    Effect.mapError(
+      () => new RailwayDeployError({ message: "Railway returned an invalid response." }),
+    ),
+  );
+  if ("errors" in body) {
+    const messages = pipe(
+      body.errors,
+      Array.filterMap((error) => Option.fromNullable(error.message)),
+    );
+    return yield* new RailwayDeployError({
+      message: `Railway GraphQL error${messages.length === 0 ? "." : `: ${messages.join("; ")}`}`,
+    });
+  }
+  return body.data;
+});
+
+export const triggerRailwayDeploy = Effect.fn("railway.triggerDeploy")(function* ({
+  environmentId,
+  image,
+  region,
+  releaseSha,
+  replicas,
+  serviceId,
+  token,
+}) {
+  const input = yield* decodeDeployInput({
+    environmentId,
+    image,
+    region,
+    releaseSha,
+    replicas,
+    serviceId,
+  });
+  const tokenValue = Redacted.value(token);
+  const variables = {
+    environmentId: input.environmentId,
+    serviceId: input.serviceId,
+  };
+
+  return yield* Effect.gen(function* () {
+    const updated = yield* requestRailway({
+      query: UPDATE_SERVICE_MUTATION,
+      responseSchema: UPDATE_RESPONSE_SCHEMA,
+      token,
+      variables: {
+        ...variables,
+        input: {
+          multiRegionConfig: { [input.region]: { numReplicas: input.replicas } },
+          source: { image: input.image },
+        },
+      },
+    });
+    if (!updated.serviceInstanceUpdate)
+      return yield* new RailwayDeployError({ message: "Railway did not confirm the update." });
+    const deployed = yield* requestRailway({
+      query: DEPLOY_SERVICE_MUTATION,
+      responseSchema: DEPLOY_RESPONSE_SCHEMA,
+      token,
+      variables,
+    });
+    return { deploymentId: deployed.serviceInstanceDeployV2, image: input.image };
+  }).pipe(
+    Effect.mapError(
+      (error) =>
+        new RailwayDeployError({
+          message: error.message.replaceAll(tokenValue, "[redacted]"),
+        }),
+    ),
+  );
+});
+
+const writeOutputs = Effect.fn("railway.writeOutputs")((result, outputPath) => {
+  const content = `deployment_id=${result.deploymentId}\ntarget_image=${result.image}\n`;
+  if (outputPath === undefined || outputPath.length === 0)
+    return Effect.sync(() => process.stdout.write(content));
+  return Effect.tryPromise({
+    try: () => appendFile(outputPath, content),
+    catch: () => new RailwayDeployError({ message: "Unable to write GitHub Actions outputs." }),
+  });
+});
+
+export const runCli = Effect.gen(function* () {
+  const config = yield* RAILWAY_CONFIG.pipe(
+    Effect.mapError((error) => new RailwayDeployError({ message: error.message })),
+  );
+  const result = yield* triggerRailwayDeploy({
+    environmentId: config.environmentId,
+    image: config.image,
+    region: config.region,
+    releaseSha: config.releaseSha,
+    replicas: config.replicas,
+    serviceId: config.serviceId,
+    token: config.token,
+  });
+  yield* writeOutputs(result, Option.getOrUndefined(config.outputPath));
+  return result;
+});
+
+const isMainModule =
+  process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+
+if (isMainModule) {
+  await runCli.pipe(
+    Effect.provide(FetchHttpClient.layer),
+    Effect.catchAll((error) =>
+      Effect.sync(() => {
+        process.stderr.write(`${error.message}\n`);
+        process.exitCode = 1;
+      }),
+    ),
+    Effect.runPromise,
+  );
+}
