@@ -6,6 +6,7 @@ import { decodeDecisionExtraction } from "#extraction/decode";
 import { renderDecisionDocument } from "#rendering/document";
 import {
   type DecisionComposition,
+  DecisionCompositionWireSchema,
   type DecisionConversation,
   DecisionConversationSchema,
   DecisionExtractionModelResponseSchema,
@@ -1267,12 +1268,9 @@ describe("decision pipeline contracts", () => {
     }),
   );
 
-  it.effect("normalizes semicolon titles to headline commas", () =>
+  it.effect("normalizes semicolon titles to headline commas at wire decode", () =>
     Effect.gen(function* () {
-      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
-      if (extraction.outcome === "insufficient") return;
-
-      const composition = yield* normalizeDecisionComposition(extraction, {
+      const composition = yield* Schema.decodeUnknown(DecisionCompositionWireSchema)({
         title: "Alert on replica lag; page the on-call",
         summary: [{ type: "text", text: "The team will alert on replica lag.", evidence: [] }],
         context: [],

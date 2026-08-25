@@ -1,11 +1,10 @@
 import type { DecisionComposition, DecisionCompositionWire, DecisionExtraction } from "#schemas";
 import type { DecisionCompositionProjection } from "./projection";
-import { Array, Effect, HashSet, pipe, Schema } from "effect";
+import { Array, Effect, HashSet, pipe } from "effect";
 import { requireDecisionReference } from "#shared/referenceValidation";
 import { DecisionExtractionShapeError } from "#shared/validationError";
 import { decisionEvidenceRefKey } from "./evidenceReference";
 import { buildCompositionProjection } from "./projection";
-import { CompositionTitleSchema } from "./schemas";
 
 const projectedEvidenceRefs = (projection: DecisionCompositionProjection) =>
   HashSet.fromIterable([
@@ -95,24 +94,8 @@ export const normalizeDecisionComposition = Effect.fn("decision.normalizeComposi
     }),
   );
 
-  const title = yield* Schema.decode(CompositionTitleSchema)(wire.title).pipe(
-    Effect.catchTag(
-      "ParseError",
-      () =>
-        new DecisionExtractionShapeError({
-          field: "composition.title",
-          reason: "The title must contain text and fit the composition title limit",
-        }),
-    ),
-  );
-
-  if (title !== wire.title) {
-    yield* Effect.annotateCurrentSpan({ compositionTitleNormalized: true });
-  }
-
   return {
     schemaVersion: "1",
     ...wire,
-    title,
   } satisfies DecisionComposition;
 });

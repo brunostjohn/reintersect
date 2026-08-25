@@ -1,4 +1,4 @@
-import { Array, pipe, Schema, String } from "effect";
+import { Array, Effect, ParseResult, pipe, Schema, String } from "effect";
 import { IdentifierSchema, NarrativeTextSchema } from "#shared/schemaPrimitives";
 
 export const DecisionEvidenceRefSchema = Schema.Struct({
@@ -33,7 +33,7 @@ const CompositionTitleTextSchema = Schema.String.pipe(
   Schema.maxLength(COMPOSITION_TITLE_MAX_LENGTH),
 );
 
-export const CompositionTitleSchema = Schema.transform(
+export const CompositionTitleSchema = Schema.transformOrFail(
   CompositionTitleTextSchema,
   CompositionTitleTextSchema,
   {
@@ -46,10 +46,14 @@ export const CompositionTitleSchema = Schema.transform(
         Array.filter(String.isNonEmpty),
       );
       const spaced = Array.join(parts, ", ");
+      const normalized =
+        spaced.length <= COMPOSITION_TITLE_MAX_LENGTH ? spaced : Array.join(parts, ",");
 
-      return spaced.length <= COMPOSITION_TITLE_MAX_LENGTH ? spaced : Array.join(parts, ",");
+      return normalized === title
+        ? ParseResult.succeed(normalized)
+        : Effect.as(Effect.annotateCurrentSpan({ compositionTitleNormalized: true }), normalized);
     },
-    encode: (title) => title,
+    encode: (title) => ParseResult.succeed(title),
   },
 );
 
