@@ -1,5 +1,4 @@
 import type { IntegrationProvider } from "@reintersect/database";
-import type { IntegrationSpecificsWithoutDBKeys } from "#types/integrations";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
 import { dbFailure } from "#services/integrations/failures";
@@ -8,14 +7,15 @@ import {
   providerToSpecificsKey,
 } from "#services/integrations/utils";
 
-export interface ReadConnectionOptions<P extends IntegrationProvider> {
+export interface ReadConnectionOptions {
   readonly memberId: string;
-  readonly provider: P;
+  readonly provider: IntegrationProvider;
 }
 
-export const readConnection = Effect.fn("integrations.readConnection")(function* <
-  P extends IntegrationProvider,
->({ memberId, provider }: ReadConnectionOptions<P>) {
+export const readConnection = Effect.fn("integrations.readConnection")(function* ({
+  memberId,
+  provider,
+}: ReadConnectionOptions) {
   const db = yield* PrismaService;
 
   const specificsKey = providerToSpecificsKey(provider);
@@ -33,7 +33,7 @@ export const readConnection = Effect.fn("integrations.readConnection")(function*
       composioConnectedAccountId: connection.composioConnectedAccountId,
       refreshFailedAt: connection.refreshFailedAt,
       metadata: connection.metadata,
-      specifics: specifics as unknown as IntegrationSpecificsWithoutDBKeys<P>,
+      specifics,
     })),
   );
 });

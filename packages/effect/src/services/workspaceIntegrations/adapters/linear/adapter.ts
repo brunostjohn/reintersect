@@ -12,7 +12,7 @@ import { type Duration, Effect, Option, Schema } from "effect";
 import { LinearOAuthRevokedEventSchema } from "#schema/integrations";
 import {
   exchangeLinearCode,
-  LinearAdapter,
+  linearTokenNeedsRefresh,
   refreshLinearToken,
 } from "#services/integrations/adapters/linear/index";
 import { rejectedGrant } from "#services/integrations/adapters/utils";
@@ -93,7 +93,7 @@ export const LinearWorkspaceAdapter = {
 
   needsRefresh: (row: WorkspaceIntegrationRow, horizon?: Duration.Duration) =>
     Effect.transposeMapOption(Option.fromNullable(row.linearProviderSpecifics), (specifics) =>
-      LinearAdapter.needsRefresh(specifics, horizon),
+      linearTokenNeedsRefresh(specifics, horizon),
     ).pipe(Effect.map(Option.getOrElse(() => false))),
 
   refreshUnderLock: Effect.fn("workspaceIntegrations.linear.refreshUnderLock")(function* ({
@@ -109,7 +109,7 @@ export const LinearWorkspaceAdapter = {
 
     if (specifics === null) return yield* refreshContended();
 
-    const due = yield* LinearAdapter.needsRefresh(specifics, horizon);
+    const due = yield* linearTokenNeedsRefresh(specifics, horizon);
 
     if (!due) return notRefreshed(row);
 

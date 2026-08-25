@@ -1,7 +1,7 @@
 import type { IntegrationProvider } from "@reintersect/database";
 import type { Duration } from "effect";
 import type { IntegrationAdapter } from "#services/integrations/adapters/index";
-import type { IntegrationSpecificsWithoutDBKeys } from "#types/integrations";
+import type { AnyIntegrationSpecifics } from "#types/integrations";
 import { Effect, Option } from "effect";
 import { syncComposioToken } from "#services/integrations/composioSync";
 import { isRejectedGrant, refreshRejected } from "#services/integrations/failures";
@@ -14,18 +14,23 @@ import {
 } from "#services/integrations/refreshLock";
 import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
-export interface RefreshCredentialsOptions<P extends IntegrationProvider> {
+export interface RefreshCredentialsOptions {
   readonly memberId: string;
-  readonly provider: P;
-  readonly adapter: IntegrationAdapter<P>;
+  readonly provider: IntegrationProvider;
+  readonly adapter: IntegrationAdapter;
   readonly connectionId: string;
-  readonly specifics: IntegrationSpecificsWithoutDBKeys<P>;
+  readonly specifics: AnyIntegrationSpecifics;
   readonly horizon?: Duration.Duration;
 }
 
-export const refreshCredentials = Effect.fn("integrations.refreshCredentials")(function* <
-  P extends IntegrationProvider,
->({ memberId, provider, adapter, connectionId, specifics, horizon }: RefreshCredentialsOptions<P>) {
+export const refreshCredentials = Effect.fn("integrations.refreshCredentials")(function* ({
+  memberId,
+  provider,
+  adapter,
+  connectionId,
+  specifics,
+  horizon,
+}: RefreshCredentialsOptions) {
   const refreshUnderLock = Effect.gen(function* () {
     const current = yield* readConnection({ memberId, provider });
 

@@ -1,16 +1,13 @@
 import type { IntegrationProvider } from "@reintersect/database";
-import type {
-  IntegrationAccountIdentity,
-  IntegrationSpecificsWithoutDBKeys,
-} from "#types/integrations";
+import type { AnyIntegrationSpecifics, IntegrationAccountIdentity } from "#types/integrations";
 import { PrismaService } from "@reintersect/database";
 import { Clock, Effect } from "effect";
 import { dbFailure } from "#services/integrations/failures";
 import { specificsCreate, specificsUpsert } from "#services/integrations/specificsWrite";
 import { tokenExpiryOf } from "#services/integrations/utils";
 
-export const connectionHealthOf = <P extends IntegrationProvider>(
-  specifics: IntegrationSpecificsWithoutDBKeys<P>,
+export const connectionHealthOf = (
+  specifics: AnyIntegrationSpecifics,
   identity: IntegrationAccountIdentity,
 ) => ({
   accountLabel: identity.accountLabel,
@@ -36,16 +33,19 @@ export const recordRefreshFailure = Effect.fn("integrations.recordRefreshFailure
     .pipe(Effect.mapError(dbFailure));
 });
 
-export interface PersistCredentialsOptions<P extends IntegrationProvider> {
+export interface PersistCredentialsOptions {
   readonly memberId: string;
-  readonly provider: P;
-  readonly specifics: IntegrationSpecificsWithoutDBKeys<P>;
+  readonly provider: IntegrationProvider;
+  readonly specifics: AnyIntegrationSpecifics;
   readonly identity: IntegrationAccountIdentity;
 }
 
-export const persistCredentials = Effect.fn("integrations.persistCredentials")(function* <
-  P extends IntegrationProvider,
->({ memberId, provider, specifics, identity }: PersistCredentialsOptions<P>) {
+export const persistCredentials = Effect.fn("integrations.persistCredentials")(function* ({
+  memberId,
+  provider,
+  specifics,
+  identity,
+}: PersistCredentialsOptions) {
   const db = yield* PrismaService;
 
   const health = { ...connectionHealthOf(specifics, identity), refreshFailedAt: null };
@@ -59,15 +59,17 @@ export const persistCredentials = Effect.fn("integrations.persistCredentials")(f
     .pipe(Effect.mapError(dbFailure));
 });
 
-export interface UpdateSpecificsOptions<P extends IntegrationProvider> {
+export interface UpdateSpecificsOptions {
   readonly connectionId: string;
-  readonly provider: P;
-  readonly specifics: IntegrationSpecificsWithoutDBKeys<P>;
+  readonly provider: IntegrationProvider;
+  readonly specifics: AnyIntegrationSpecifics;
 }
 
-export const updateSpecifics = Effect.fn("integrations.updateSpecifics")(function* <
-  P extends IntegrationProvider,
->({ connectionId, provider, specifics }: UpdateSpecificsOptions<P>) {
+export const updateSpecifics = Effect.fn("integrations.updateSpecifics")(function* ({
+  connectionId,
+  provider,
+  specifics,
+}: UpdateSpecificsOptions) {
   const db = yield* PrismaService;
 
   yield* db.integrationConnection

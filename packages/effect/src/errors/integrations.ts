@@ -1,10 +1,5 @@
 import { Schema } from "effect";
 
-export class IntegrationAdapterNotFoundCause extends Schema.TaggedError<IntegrationAdapterNotFoundCause>()(
-  "IntegrationAdapterNotFoundCause",
-  { originalError: Schema.Option(Schema.Unknown) },
-) {}
-
 export class IntegrationFailedToBuildAuthorizeUrlCause extends Schema.TaggedError<IntegrationFailedToBuildAuthorizeUrlCause>()(
   "IntegrationFailedToBuildAuthorizeUrlCause",
   { originalError: Schema.Option(Schema.Unknown) },
@@ -49,7 +44,6 @@ export class IntegrationAdapterError extends Schema.TaggedError<IntegrationAdapt
   "IntegrationAdapterError",
   {
     cause: Schema.Union(
-      IntegrationAdapterNotFoundCause,
       IntegrationAdapterMisconfiguredCause,
       IntegrationFailedToBuildAuthorizeUrlCause,
       IntegrationFailedToExecuteRequestCause,

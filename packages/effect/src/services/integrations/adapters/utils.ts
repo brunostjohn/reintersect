@@ -129,5 +129,5 @@ export const isRefreshDue = Effect.fn("integrations.adapters.isRefreshDue")(func
   const now = yield* Clock.currentTimeMillis;
   const threshold = Duration.max(margin, horizon ?? Duration.zero);
 
-  return expiresAt === null || new Date(expiresAt).getTime() <= now + Duration.toMillis(threshold);
+  return expiresAt === null || expiresAt.getTime() <= now + Duration.toMillis(threshold);
 });

@@ -7,17 +7,21 @@ import { persistCredentials } from "#services/integrations/persistCredentials";
 import { clearSetupSession, readSetupSession } from "#services/integrations/setupSession";
 import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
-export interface CompleteFlowOptions<P extends IntegrationProvider> {
-  readonly provider: P;
+export interface CompleteFlowOptions {
+  readonly provider: IntegrationProvider;
   readonly memberId: string;
-  readonly adapter: IntegrationAdapter<P>;
+  readonly adapter: IntegrationAdapter;
   readonly grant: AuthorizationGrant;
   readonly redirectUri: string;
 }
 
-export const completeFlow = Effect.fn("integrations.completeFlow")(function* <
-  P extends IntegrationProvider,
->({ provider, memberId, adapter, grant, redirectUri }: CompleteFlowOptions<P>) {
+export const completeFlow = Effect.fn("integrations.completeFlow")(function* ({
+  provider,
+  memberId,
+  adapter,
+  grant,
+  redirectUri,
+}: CompleteFlowOptions) {
   const session = yield* readSetupSession({ provider, memberId });
 
   const specifics = yield* adapter.completeCallback({

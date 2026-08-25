@@ -5,16 +5,19 @@ import { Effect, Option } from "effect";
 import { readConnection } from "#services/integrations/readConnection";
 import { refreshCredentials } from "#services/integrations/refreshCredentials";
 
-export interface ResolveCredentialsOptions<P extends IntegrationProvider> {
+export interface ResolveCredentialsOptions {
   readonly memberId: string;
-  readonly provider: P;
-  readonly adapter: IntegrationAdapter<P>;
+  readonly provider: IntegrationProvider;
+  readonly adapter: IntegrationAdapter;
   readonly horizon?: Duration.Duration;
 }
 
-export const resolveCredentials = Effect.fn("integrations.resolveCredentials")(function* <
-  P extends IntegrationProvider,
->({ memberId, provider, adapter, horizon }: ResolveCredentialsOptions<P>) {
+export const resolveCredentials = Effect.fn("integrations.resolveCredentials")(function* ({
+  memberId,
+  provider,
+  adapter,
+  horizon,
+}: ResolveCredentialsOptions) {
   const connection = yield* readConnection({ memberId, provider });
 
   if (Option.isNone(connection)) return Option.none();

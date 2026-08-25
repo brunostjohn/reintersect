@@ -5,17 +5,21 @@ import { generateOAuthState, pkceFailure } from "#services/integrations/failures
 import { putSetupSession } from "#services/integrations/setupSession";
 import { generatePkce } from "#utils/pkce";
 
-export interface BeginFlowOptions<P extends IntegrationProvider> {
-  readonly provider: P;
+export interface BeginFlowOptions {
+  readonly provider: IntegrationProvider;
   readonly memberId: string;
-  readonly adapter: IntegrationAdapter<P>;
+  readonly adapter: IntegrationAdapter;
   readonly redirectUri: string;
   readonly returnTo: string | null;
 }
 
-export const startFlow = Effect.fn("integrations.beginFlow.start")(function* <
-  P extends IntegrationProvider,
->({ provider, memberId, adapter, redirectUri, returnTo }: BeginFlowOptions<P>) {
+export const startFlow = Effect.fn("integrations.beginFlow.start")(function* ({
+  provider,
+  memberId,
+  adapter,
+  redirectUri,
+  returnTo,
+}: BeginFlowOptions) {
   const pkce = yield* generatePkce.pipe(Effect.mapError(pkceFailure));
 
   const state = yield* generateOAuthState;

@@ -1,4 +1,3 @@
-import type { IntegrationProvider } from "@reintersect/database";
 import type { ReconcileGithubInstallationOptions } from "#services/integrations/context";
 import type {
   BeginIntegrationOptions,
@@ -13,7 +12,7 @@ import { HttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer, Option } from "effect";
 import { Composio } from "#services/composio/index";
-import { resolveAdapter } from "#services/integrations/adapters/index";
+import { getAdapter } from "#services/integrations/adapters/index";
 import { startFlow } from "#services/integrations/beginFlow";
 import { completeFlow } from "#services/integrations/completeFlow";
 import { unlinkComposioAccount } from "#services/integrations/composioSync";
@@ -45,10 +44,12 @@ export const IntegrationsLive = Layer.effect(
       Layer.succeed(Composio, composio),
     );
 
-    const ensureFresh = Effect.fn("Integrations.Live.ensureFresh")(function* <
-      P extends IntegrationProvider,
-    >({ memberId, provider, horizon }: EnsureFreshCredentialsOptions<P>) {
-      const adapter = yield* resolveAdapter<P>(provider);
+    const ensureFresh = Effect.fn("Integrations.Live.ensureFresh")(function* ({
+      memberId,
+      provider,
+      horizon,
+    }: EnsureFreshCredentialsOptions) {
+      const adapter = getAdapter(provider);
 
       const resolved = yield* resolveCredentials({ memberId, provider, adapter, horizon }).pipe(
         Effect.provide(services),
@@ -63,12 +64,12 @@ export const IntegrationsLive = Layer.effect(
     });
 
     return {
-      begin: Effect.fn("Integrations.Live.begin")(function* <P extends IntegrationProvider>({
+      begin: Effect.fn("Integrations.Live.begin")(function* ({
         memberId,
         provider,
         returnTo,
-      }: BeginIntegrationOptions<P> & { readonly returnTo: string | null }) {
-        const adapter = yield* resolveAdapter<P>(provider);
+      }: BeginIntegrationOptions & { readonly returnTo: string | null }) {
+        const adapter = getAdapter(provider);
         const redirectUri = redirectUriFor(provider);
 
         return yield* startFlow({ provider, memberId, adapter, redirectUri, returnTo }).pipe(
@@ -76,12 +77,12 @@ export const IntegrationsLive = Layer.effect(
         );
       }),
 
-      complete: Effect.fn("Integrations.Live.complete")(function* <P extends IntegrationProvider>({
+      complete: Effect.fn("Integrations.Live.complete")(function* ({
         memberId,
         provider,
         grant,
-      }: CompleteIntegrationOptions<P>) {
-        const adapter = yield* resolveAdapter<P>(provider);
+      }: CompleteIntegrationOptions) {
+        const adapter = getAdapter(provider);
         const redirectUri = redirectUriFor(provider);
 
         return yield* completeFlow({
@@ -97,10 +98,11 @@ export const IntegrationsLive = Layer.effect(
         }).pipe(Effect.provide(services));
       }),
 
-      getCredentials: Effect.fn("Integrations.Live.getCredentials")(function* <
-        P extends IntegrationProvider,
-      >({ memberId, provider }: GetIntegrationCredentialsOptions<P>) {
-        const adapter = yield* resolveAdapter<P>(provider);
+      getCredentials: Effect.fn("Integrations.Live.getCredentials")(function* ({
+        memberId,
+        provider,
+      }: GetIntegrationCredentialsOptions) {
+        const adapter = getAdapter(provider);
 
         const resolved = yield* resolveCredentials({ memberId, provider, adapter }).pipe(
           Effect.provide(services),
@@ -143,7 +145,7 @@ export const IntegrationsLive = Layer.effect(
           })
           .pipe(Effect.mapError(dbFailure));
 
-        return rows satisfies ReadonlyArray<IntegrationConnectionSummary<IntegrationProvider>>;
+        return rows satisfies ReadonlyArray<IntegrationConnectionSummary>;
       }),
 
       reconcileGithubInstallation: Effect.fn("Integrations.Live.reconcileGithubInstallation")(
@@ -152,9 +154,10 @@ export const IntegrationsLive = Layer.effect(
         },
       ),
 
-      disconnect: Effect.fn("Integrations.Live.disconnect")(function* <
-        P extends IntegrationProvider,
-      >({ memberId, provider }: DisconnectIntegrationOptions<P>) {
+      disconnect: Effect.fn("Integrations.Live.disconnect")(function* ({
+        memberId,
+        provider,
+      }: DisconnectIntegrationOptions) {
         const connection = yield* readConnection({ memberId, provider }).pipe(
           Effect.provide(services),
         );

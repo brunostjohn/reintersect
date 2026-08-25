@@ -17,7 +17,7 @@ type GithubSpecifics = IntegrationSpecificsWithoutDBKeys<"Github">;
 
 type Exchange = (
   specifics: GithubSpecifics,
-) => Effect.Effect<RefreshOutcome<"Github">, IntegrationAdapterError>;
+) => Effect.Effect<RefreshOutcome, IntegrationAdapterError>;
 
 const CONNECTION_ID = "conn_refresh";
 
@@ -134,7 +134,7 @@ const stubAdapter = ({ recorder, exchange }: StubAdapterOptions) =>
       Ref.update(recorder.horizons, (seen) => [...seen, horizon]).pipe(
         Effect.andThen(exchange(specifics)),
       ),
-  }) as unknown as IntegrationAdapter<"Github">;
+  }) as unknown as IntegrationAdapter;
 
 interface RunOptions {
   readonly recorder: Recorder;

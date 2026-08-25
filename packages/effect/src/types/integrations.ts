@@ -40,14 +40,18 @@ export type IntegrationSpecificsKey<P extends IntegrationProvider> =
 
 export type AnyIntegrationSpecificsKey = IntegrationSpecificsKey<IntegrationProvider>;
 
+export type AnyIntegrationSpecifics =
+  | IntegrationSpecificsWithoutDBKeys<"Github">
+  | IntegrationSpecificsWithoutDBKeys<"Linear">;
+
 export interface IntegrationAccountIdentity {
   readonly accountExternalId: string | null;
   readonly accountLabel: string | null;
 }
 
-export interface IntegrationConnectionSummary<P extends IntegrationProvider> {
+export interface IntegrationConnectionSummary {
   readonly id: string;
-  readonly provider: P;
+  readonly provider: IntegrationProvider;
   readonly accountLabel: string | null;
   readonly accountExternalId: string | null;
   readonly tokenExpiresAt: Date | null;
@@ -56,20 +60,19 @@ export interface IntegrationConnectionSummary<P extends IntegrationProvider> {
   readonly createdAt: Date;
 }
 
-export type IntegrationCredentials<P extends IntegrationProvider> =
-  IntegrationSpecificsWithoutDBKeys<P> & {
-    readonly connectionId: string;
-    readonly provider: P;
-  };
+export type IntegrationCredentials = AnyIntegrationSpecifics & {
+  readonly connectionId: string;
+  readonly provider: IntegrationProvider;
+};
 
-export interface BeginIntegrationOptions<P extends IntegrationProvider> {
+export interface BeginIntegrationOptions {
   readonly memberId: string;
-  readonly provider: P;
+  readonly provider: IntegrationProvider;
 }
 
-export interface CompleteIntegrationOptions<P extends IntegrationProvider> {
+export interface CompleteIntegrationOptions {
   readonly memberId: string;
-  readonly provider: P;
+  readonly provider: IntegrationProvider;
   readonly grant: AuthorizationGrantInput;
 }
 
@@ -79,25 +82,25 @@ export interface AuthorizationGrantInput {
   readonly error: string | null;
 }
 
-export interface GetIntegrationCredentialsOptions<P extends IntegrationProvider> {
+export interface GetIntegrationCredentialsOptions {
   readonly memberId: string;
-  readonly provider: P;
+  readonly provider: IntegrationProvider;
 }
 
-export interface DisconnectIntegrationOptions<P extends IntegrationProvider> {
+export interface DisconnectIntegrationOptions {
   readonly memberId: string;
-  readonly provider: P;
+  readonly provider: IntegrationProvider;
 }
 
-export interface EnsureFreshCredentialsOptions<P extends IntegrationProvider> {
+export interface EnsureFreshCredentialsOptions {
   readonly memberId: string;
-  readonly provider: P;
+  readonly provider: IntegrationProvider;
   readonly horizon?: Duration.Duration;
 }
 
-export interface IntegrationFreshness<P extends IntegrationProvider> {
+export interface IntegrationFreshness {
   readonly connectionId: string;
-  readonly provider: P;
+  readonly provider: IntegrationProvider;
   readonly refreshed: boolean;
   readonly tokenExpiresAt: Date | null;
 }
@@ -113,6 +116,4 @@ export interface FreshnessOutcome<F> {
   readonly outcome: Either.Either<Option.Option<F>, IntegrationsError>;
 }
 
-export type IntegrationFreshnessOutcome = FreshnessOutcome<
-  IntegrationFreshness<IntegrationProvider>
->;
+export type IntegrationFreshnessOutcome = FreshnessOutcome<IntegrationFreshness>;

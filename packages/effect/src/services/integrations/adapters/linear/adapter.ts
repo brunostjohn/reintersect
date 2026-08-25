@@ -49,7 +49,7 @@ const normaliseScope = (scope: string | ReadonlyArray<string> | undefined) =>
     Option.getOrNull,
   );
 
-const requestToken = Effect.fn("LinearAdapter.requestToken")(function* (
+const requestToken = Effect.fn("integrations.linear.requestToken")(function* (
   body: Record<string, string>,
 ) {
   const client = yield* HttpClient.HttpClient;
@@ -73,7 +73,7 @@ const requestToken = Effect.fn("LinearAdapter.requestToken")(function* (
   return response;
 });
 
-const needsRefresh = (specifics: LinearTokenState, horizon?: Duration.Duration) =>
+export const linearTokenNeedsRefresh = (specifics: LinearTokenState, horizon?: Duration.Duration) =>
   isRefreshDue({
     expiresAt: specifics.expiresAt,
     refreshToken: specifics.refreshToken,
@@ -86,7 +86,7 @@ export interface ExchangeLinearCodeOptions {
   readonly redirectUri: string;
 }
 
-export const exchangeLinearCode = Effect.fn("LinearAdapter.exchangeCode")(function* ({
+export const exchangeLinearCode = Effect.fn("integrations.linear.exchangeCode")(function* ({
   code,
   redirectUri,
 }: ExchangeLinearCodeOptions) {
@@ -114,7 +114,7 @@ export const exchangeLinearCode = Effect.fn("LinearAdapter.exchangeCode")(functi
   } satisfies LinearTokenState;
 });
 
-export const refreshLinearToken = Effect.fn("LinearAdapter.refreshToken")(function* (
+export const refreshLinearToken = Effect.fn("integrations.linear.refreshToken")(function* (
   current: LinearTokenState,
 ) {
   const { clientId, clientSecret } = yield* readOAuthClient(
@@ -142,9 +142,11 @@ export const refreshLinearToken = Effect.fn("LinearAdapter.refreshToken")(functi
 
 export const LinearAdapter = {
   composioToolkitSlug: LINEAR_COMPOSIO_TOOLKIT_SLUG,
-  needsRefresh,
 
-  buildAuthorizeUrl: Effect.fn("LinearAdapter.buildAuthorizeUrl")(function* ({
+  needsRefresh: (specifics: LinearSpecifics, horizon?: Duration.Duration) =>
+    linearTokenNeedsRefresh(specifics, horizon),
+
+  buildAuthorizeUrl: Effect.fn("integrations.linear.buildAuthorizeUrl")(function* ({
     state,
     redirectUri,
   }: BuildAuthorizeUrlOptions) {
@@ -165,7 +167,7 @@ export const LinearAdapter = {
     );
   }),
 
-  completeCallback: Effect.fn("LinearAdapter.completeCallback")(function* ({
+  completeCallback: Effect.fn("integrations.linear.completeCallback")(function* ({
     grant,
     storedState,
     redirectUri,
@@ -177,11 +179,11 @@ export const LinearAdapter = {
     return { ...token, accountId: null, email: null, revokedAt: null } satisfies LinearSpecifics;
   }),
 
-  refreshTokenIfExpired: Effect.fn("LinearAdapter.refreshTokenIfExpired")(function* (
+  refreshTokenIfExpired: Effect.fn("integrations.linear.refreshTokenIfExpired")(function* (
     specifics: LinearSpecifics,
     horizon?: Duration.Duration,
   ) {
-    const shouldRefresh = yield* needsRefresh(specifics, horizon);
+    const shouldRefresh = yield* linearTokenNeedsRefresh(specifics, horizon);
 
     if (!shouldRefresh) return { refreshed: false, specifics };
 
@@ -190,7 +192,7 @@ export const LinearAdapter = {
     return { refreshed: true, specifics: { ...specifics, ...fresh } };
   }),
 
-  readAccountIdentity: Effect.fn("LinearAdapter.readAccountIdentity")(function* (
+  readAccountIdentity: Effect.fn("integrations.linear.readAccountIdentity")(function* (
     specifics: LinearSpecifics,
   ) {
     const client = yield* HttpClient.HttpClient;
@@ -215,4 +217,4 @@ export const LinearAdapter = {
       accountLabel: data.viewer.email ?? data.viewer.name ?? null,
     };
   }),
-} satisfies IntegrationAdapter<"Linear">;
+} satisfies IntegrationAdapter;

@@ -35,7 +35,7 @@ import { authorizeUrlFailure } from "#services/integrations/failures";
 
 type GithubSpecifics = IntegrationSpecificsWithoutDBKeys<"Github">;
 
-const requestToken = Effect.fn("GithubAdapter.requestToken")(function* (
+const requestToken = Effect.fn("integrations.github.requestToken")(function* (
   body: Record<string, string>,
 ) {
   const client = yield* HttpClient.HttpClient;
@@ -71,7 +71,7 @@ export const GithubAdapter = {
   composioToolkitSlug: GITHUB_COMPOSIO_TOOLKIT_SLUG,
   needsRefresh,
 
-  buildAuthorizeUrl: Effect.fn("GithubAdapter.buildAuthorizeUrl")(function* ({
+  buildAuthorizeUrl: Effect.fn("integrations.github.buildAuthorizeUrl")(function* ({
     pkce,
     state,
     redirectUri,
@@ -92,7 +92,7 @@ export const GithubAdapter = {
     );
   }),
 
-  completeCallback: Effect.fn("GithubAdapter.completeCallback")(function* ({
+  completeCallback: Effect.fn("integrations.github.completeCallback")(function* ({
     grant,
     verifier,
     storedState,
@@ -126,7 +126,7 @@ export const GithubAdapter = {
     } satisfies GithubSpecifics;
   }),
 
-  refreshTokenIfExpired: Effect.fn("GithubAdapter.refreshTokenIfExpired")(function* (
+  refreshTokenIfExpired: Effect.fn("integrations.github.refreshTokenIfExpired")(function* (
     specifics: GithubSpecifics,
     horizon?: Duration.Duration,
   ) {
@@ -161,7 +161,7 @@ export const GithubAdapter = {
     };
   }),
 
-  readAccountIdentity: Effect.fn("GithubAdapter.readAccountIdentity")(function* (
+  readAccountIdentity: Effect.fn("integrations.github.readAccountIdentity")(function* (
     specifics: GithubSpecifics,
   ) {
     const client = yield* HttpClient.HttpClient;
@@ -183,4 +183,4 @@ export const GithubAdapter = {
 
     return { accountExternalId: String(viewer.id), accountLabel: viewer.login };
   }),
-} satisfies IntegrationAdapter<"Github">;
+} satisfies IntegrationAdapter;
