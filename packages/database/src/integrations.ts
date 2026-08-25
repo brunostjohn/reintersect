@@ -6,3 +6,12 @@ export interface GithubInstallationState {
 export interface IntegrationConnectionMetadataPayload {
   readonly github?: GithubInstallationState;
 }
+
+export interface WorkspaceGithubIntegrationState {
+  readonly repositorySelection: "all" | "selected" | null;
+  readonly targetType: "Organization" | "User" | null;
+}
+
+export interface WorkspaceIntegrationMetadataPayload {
+  readonly github?: WorkspaceGithubIntegrationState;
+}

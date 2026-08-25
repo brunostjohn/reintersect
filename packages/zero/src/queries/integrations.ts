@@ -15,4 +15,7 @@ export const integrationQueries = {
         .where("memberId", "=", ctx.memberId)
         .one(),
   ),
+  workspaceIntegrations: defineQuery(Schema.Struct({}), ({ ctx }) =>
+    builder.workspaceIntegration.where("organizationId", "=", ctx.orgId),
+  ),
 };

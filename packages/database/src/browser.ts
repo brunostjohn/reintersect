@@ -2,7 +2,10 @@ import type { JSONContent } from "@tiptap/core";
 import type { UIMessage } from "ai";
 import type { AgentSystemEventPayload } from "./agentSystemEvents";
 import type { LinkArtifactData } from "./artifacts";
-import type { IntegrationConnectionMetadataPayload } from "./integrations";
+import type {
+  IntegrationConnectionMetadataPayload,
+  WorkspaceIntegrationMetadataPayload,
+} from "./integrations";
 
 declare global {
   namespace PrismaJson {
@@ -12,6 +15,7 @@ declare global {
     type MemberAgentConversationArtifactData = LinkArtifactData;
     type AgentSystemEventData = AgentSystemEventPayload;
     type IntegrationConnectionMetadata = IntegrationConnectionMetadataPayload;
+    type WorkspaceIntegrationMetadata = WorkspaceIntegrationMetadataPayload;
   }
 }
 
@@ -59,11 +63,16 @@ export type {
   User,
   Verification,
   Waitlist,
+  WorkspaceGithubIntegrationAuth,
+  WorkspaceIntegration,
+  WorkspaceLinearIntegrationAuth,
 } from "../generatedClient/client";
 export type { AgentSystemEventPayload } from "./agentSystemEvents";
 export type {
   GithubInstallationState,
   IntegrationConnectionMetadataPayload,
+  WorkspaceGithubIntegrationState,
+  WorkspaceIntegrationMetadataPayload,
 } from "./integrations";
 export {
   ConversationType,
@@ -72,4 +81,5 @@ export {
   ReasoningEffort,
   SharePermission,
   TeamRole,
+  WorkspaceIntegrationStatus,
 } from "../generatedClient/enums";

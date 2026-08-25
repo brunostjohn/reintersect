@@ -43,6 +43,10 @@ import {
   teamClientMutators,
 } from "#mutations/team";
 import { teamMemberClientMutators } from "#mutations/teamMember";
+import {
+  DisconnectWorkspaceIntegrationArgsSchema,
+  workspaceIntegrationsClientMutators,
+} from "#mutations/workspaceIntegrations";
 
 export const commentClientMutators = {
   ...commentCoreClientMutators,
@@ -67,6 +71,7 @@ const __clientMutators = {
   searches: searchesClientMutators,
   team: teamClientMutators,
   teamMember: teamMemberClientMutators,
+  workspaceIntegrations: workspaceIntegrationsClientMutators,
 };
 
 export type ClientMutatorsUntouched = typeof __clientMutators;
@@ -82,6 +87,7 @@ export {
   DecideArgsSchema,
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,
+  DisconnectWorkspaceIntegrationArgsSchema,
   decisionClientMutators,
   findLockedAccessiblePost,
   findLockedAccessiblePostWithTeam,
@@ -106,4 +112,5 @@ export {
   TEAM_DESCRIPTION_MAX_LENGTH,
   teamClientMutators,
   teamMemberClientMutators,
+  workspaceIntegrationsClientMutators,
 };

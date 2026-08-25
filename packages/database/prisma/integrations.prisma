@@ -24,6 +24,71 @@ enum IntegrationProvider {
   Linear
 }
 
+model WorkspaceIntegration {
+  id                         String                          @id @unique @default(cuid())
+  organizationId             String
+  organization               Organization                    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider                   IntegrationProvider
+  installedByMemberId        String?
+  installedByMember          Member?                         @relation(fields: [installedByMemberId], references: [id], onDelete: SetNull)
+  status                     WorkspaceIntegrationStatus      @default(Active)
+  githubProviderSpecifics    WorkspaceGithubIntegrationAuth?
+  linearProviderSpecifics    WorkspaceLinearIntegrationAuth?
+  composioConnectedAccountId String?
+  accountLabel               String?
+  accountExternalId          String?
+  tokenExpiresAt             DateTime?
+  refreshFailedAt            DateTime?
+  createdAt                  DateTime                        @default(now())
+  updatedAt                  DateTime                        @updatedAt
+  /// [WorkspaceIntegrationMetadata]
+  metadata                   Json?
+
+  @@unique([organizationId, provider])
+  @@index([provider, refreshFailedAt, tokenExpiresAt])
+  @@index([provider, accountExternalId])
+}
+
+enum WorkspaceIntegrationStatus {
+  Active
+  Suspended
+  Revoked
+}
+
+model WorkspaceGithubIntegrationAuth {
+  id             String               @id @unique @default(cuid())
+  integration    WorkspaceIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  integrationId  String               @unique
+  installationId String
+  accessToken    String
+  expiresAt      DateTime?
+  suspendedAt    DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  metadata       Json?
+
+  @@index([installationId])
+  @@index([expiresAt])
+}
+
+model WorkspaceLinearIntegrationAuth {
+  id            String               @id @unique @default(cuid())
+  integration   WorkspaceIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  integrationId String               @unique
+  accessToken   String
+  refreshToken  String
+  expiresAt     DateTime?
+  scope         String?
+  tokenType     String?              @default("Bearer")
+  revokedAt     DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  metadata      Json?
+
+  @@index([expiresAt])
+}
+
 model GithubIntegrationAuth {
   id                    String                @id @unique @default(cuid())
   connection            IntegrationConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)

@@ -93,6 +93,7 @@ model Organization {
   subscriptions            Subscription[]
   memberAgentConversations MemberAgentConversation[]
   mcpWorkspaceSelections   McpWorkspaceSelection[]
+  workspaceIntegrations    WorkspaceIntegration[]
 
   @@unique([slug])
   @@map("organization")
@@ -141,6 +142,7 @@ model Member {
   memberAgentConversationAssistantMessages      MemberAgentConversationAssistantMessage[]
   memberAgentConversationSystemEvents           MemberAgentConversationSystemEvent[]
   integrationConnections                        IntegrationConnection[]
+  installedWorkspaceIntegrations                WorkspaceIntegration[]
   postDrafts                                    PostDraft[]
 
   @@index([organizationId, deactivated, createdAt(sort: Desc)])
