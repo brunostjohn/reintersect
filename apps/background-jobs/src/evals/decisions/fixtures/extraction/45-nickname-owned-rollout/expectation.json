@@ -1,0 +1,18 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["staged", "stages"], ["billing webhook", "billing webhooks"]],
+  "requiredEvidenceIncludes": [],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-robert",
+      "statementIncludes": ["rollout", "roll out"],
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": []
+}

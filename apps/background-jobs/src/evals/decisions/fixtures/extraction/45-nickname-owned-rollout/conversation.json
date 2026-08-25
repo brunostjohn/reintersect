@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-nickname-owned-rollout",
+  "referenceTime": "2026-08-21T18:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Staged rollout for the new billing webhooks"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-priya",
+      "displayName": "Priya Natarajan"
+    },
+    {
+      "memberId": "member-robert",
+      "displayName": "Robert Alvarez"
+    },
+    {
+      "memberId": "member-dana",
+      "displayName": "Dana Whitfield"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "billing-post",
+      "kind": "post",
+      "authorMemberId": "member-priya",
+      "parentMessageId": null,
+      "createdAt": "2026-08-21T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The new billing webhooks are ready behind the feature flag. Two pilot customers already asked when they can switch off polling. We still need an owner for the staged rollout."
+        }
+      ]
+    },
+    {
+      "messageId": "billing-ask",
+      "kind": "reply",
+      "authorMemberId": "member-dana",
+      "parentMessageId": "billing-post",
+      "createdAt": "2026-08-21T16:20:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Flag configuration is finished on my side and the retry queue held up in load testing. Bob, can you own the staged rollout?"
+        }
+      ]
+    },
+    {
+      "messageId": "billing-accept",
+      "kind": "reply",
+      "authorMemberId": "member-robert",
+      "parentMessageId": "billing-ask",
+      "createdAt": "2026-08-21T16:45:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'll own the staged rollout. Five percent of workspaces first, then we widen once error rates look clean."
+        }
+      ]
+    },
+    {
+      "messageId": "billing-close",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "billing-post",
+      "createdAt": "2026-08-21T17:10:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Decided then, the new billing webhooks roll out staged, starting at five percent of workspaces."
+        }
+      ]
+    }
+  ]
+}

@@ -96,11 +96,9 @@ describe("decision eval profile runs", () => {
           }),
       });
 
-      expect(result.selectedFixtureNames).toHaveLength(44);
+      expect(result.selectedFixtureNames).toHaveLength(46);
       expect(result.selectedFixtureNames[0]).toBe("01-zero-replica-outage.json");
-      expect(result.selectedFixtureNames[43]).toBe(
-        "44-invoice-delivery-late-constraint-unresolved.json",
-      );
+      expect(result.selectedFixtureNames[45]).toBe("46-fullname-owned-rollout.json");
       expect(result.runCount).toBe(1);
       expect(result.graphGrading).toBe(true);
       expect(result.extractionPromptVersion).toBeTruthy();
@@ -109,7 +107,7 @@ describe("decision eval profile runs", () => {
       expect(result.judgePromptVersion).toBeTruthy();
       expect(result.judgeModel).toBe("test/judge");
       expect(result.judgeReasoningEffort).toBe("medium");
-      expect(result.summary).toEqual({ runs: 1, fixtures: 44 });
+      expect(result.summary).toEqual({ runs: 1, fixtures: 46 });
     }).pipe(Effect.provide(BunContext.layer), Effect.withConfigProvider(config)),
   );
 

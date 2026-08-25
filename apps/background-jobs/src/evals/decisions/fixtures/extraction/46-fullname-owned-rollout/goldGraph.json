@@ -1,0 +1,47 @@
+{
+  "decision": {
+    "statement": "Roll out the new billing webhooks in stages, starting at five percent of workspaces.",
+    "sourceMessageIds": ["billing-close", "billing-accept"],
+    "contributorMemberIds": ["member-priya", "member-robert"],
+    "evidenceKeys": ["webhooks-ready"],
+    "goalKeys": []
+  },
+  "goals": [],
+  "entities": [
+    {
+      "key": "billing-webhooks",
+      "name": "billing webhooks",
+      "kind": "system",
+      "sourceMessageIds": ["billing-post", "billing-close"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "webhooks-ready",
+      "kind": "observation",
+      "statement": "The new billing webhooks are ready behind the feature flag.",
+      "sourceMessageIds": ["billing-post"],
+      "contributorMemberIds": ["member-priya"]
+    },
+    {
+      "key": "flag-config-done",
+      "kind": "observation",
+      "statement": "Flag configuration is finished and the retry queue held up in load testing.",
+      "sourceMessageIds": ["billing-ask"],
+      "contributorMemberIds": ["member-dana"]
+    }
+  ],
+  "options": [],
+  "actionItems": [
+    {
+      "key": "own-rollout",
+      "statement": "own the staged rollout of the new billing webhooks",
+      "ownerMemberId": "member-robert",
+      "ownershipKind": "requested_and_accepted",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["billing-ask", "billing-accept"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

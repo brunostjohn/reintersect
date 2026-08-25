@@ -87,6 +87,8 @@ runs and machines, so saved artifacts replay and rejudge cleanly, and
 | `42-wayfinding-preservation-rejection` | Medium | Decided | The permit delay is unrelated; conservation's drilling restriction rejects the banner |
 | `43-invoice-delivery-late-constraint-accepted` | Long | Decided | Cross-functional conflict, a late contract constraint, and an accepted hybrid policy |
 | `44-invoice-delivery-late-constraint-unresolved` | Long | Insufficient | The same late constraint leaves contract scope and exception data unresolved |
+| `45-nickname-owned-rollout` | Short | Decided | Counterfactual pair with 46: work is assigned to a prose nickname no member field carries, so ownership attribution must come from the reply structure and acceptance authorship |
+| `46-fullname-owned-rollout` | Short | Decided | Counterfactual pair with 45: identical thread addressing the owner by the display name's first token |
 
 ## Corpus shape
 
