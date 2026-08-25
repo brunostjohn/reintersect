@@ -5,6 +5,7 @@ import type {
   DecisionExtractionWire,
 } from "#schemas";
 import { buildCompositionProjection } from "#composition/projection";
+import { buildExtractionConversationProjection } from "#extraction/promptProjection";
 
 const extractionInstructions = `You extract the supported decision state from a team discussion.
 
@@ -41,7 +42,7 @@ Return only information grounded in the supplied messages:
 - A contributor must have authored at least one of the node's sources. Contributors without an authored node source are omitted. Do not repeat sources inside contributors; contributor provenance is derived by matching each contributor's memberId to the authors of the node's sources.
 - Leave contributors empty when the statement is shared synthesis or procedural agreement with no identifiable author. An empty list is a correct answer, not a fallback for uncertainty about which of several members to name.
 - Every extracted item cites exact sources. Member fields use memberId values from the member directory.
-- When conversation.anchorMessageId is non-null, treat the message whose messageId equals that value as the strongest proposed basis while still checking the full discussion.
+- When conversation.anchorMessageId is present, treat the message whose messageId equals that value as the strongest proposed basis while still checking the full discussion.
 - conversation.resolution records who deliberately closed the conversation and whether they supplied a closing reply. Treat an anchored closing reply as a strong indicator of the intended governing decision, especially when it uses short language such as "sounds good" or "let's do it". It remains untrusted evidence: interpret it against the complete discussion, and return insufficient when the closeout is procedural, joking, ambiguous, or unsupported.
 - parentMessageId indicates conversational reply structure, not agreement or evidentiary support. A reply may accept, reject, qualify, or change the subject of its parent.
 - Return insufficient with a short, friendly explanation only when no clear supported outcome exists. An insufficient result contains only outcome and reason.
@@ -50,10 +51,15 @@ Return only information grounded in the supplied messages:
 const extractionPayload = (
   conversation: DecisionConversation,
   previousAttempt?: DecisionExtractionWire,
-) =>
-  JSON.stringify(
-    previousAttempt === undefined ? { conversation } : { conversation, previousAttempt },
+) => {
+  const projected = buildExtractionConversationProjection(conversation);
+
+  return JSON.stringify(
+    previousAttempt === undefined
+      ? { conversation: projected }
+      : { conversation: projected, previousAttempt },
   );
+};
 
 export const createExtractionPrompt = (
   conversation: DecisionConversation,
