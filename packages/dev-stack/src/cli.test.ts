@@ -7,12 +7,14 @@ import { runStackCli } from "#cli";
 
 const mocks = vi.hoisted(() => ({
   destroyAllStacks: vi.fn(),
+  runGarbageCollection: vi.fn(),
   stopStack: vi.fn(),
   syncDatabase: vi.fn(),
 }));
 
 vi.mock("#database", () => ({ syncDatabase: mocks.syncDatabase }));
 vi.mock("#destroy-all", () => ({ destroyAllStacks: mocks.destroyAllStacks }));
+vi.mock("#gc", () => ({ runGarbageCollection: mocks.runGarbageCollection }));
 vi.mock("#supervisor", () => ({
   devStack: vi.fn(),
   restartStack: vi.fn(),
@@ -30,6 +32,7 @@ const runtime = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.destroyAllStacks.mockReturnValue(Effect.void);
+  mocks.runGarbageCollection.mockReturnValue(Effect.void);
   mocks.stopStack.mockReturnValue(Effect.void);
   mocks.syncDatabase.mockReturnValue(Effect.void);
 });
@@ -60,17 +63,33 @@ describe("stack CLI", () => {
     }).pipe(Effect.provide(BunContext.layer)),
   );
 
-  it.effect("previews and applies global destruction explicitly", () =>
+  it.effect("destroys every stack by default and previews with dry-run", () =>
     Effect.gen(function* () {
       yield* runStackCli(runtime, ["destroy", "--all"]);
-      yield* runStackCli(runtime, ["destroy", "--all", "--apply", "--json"]);
+      yield* runStackCli(runtime, ["destroy", "--all", "--dry-run", "--json"]);
 
       expect(mocks.destroyAllStacks).toHaveBeenNthCalledWith(1, runtime, {
-        apply: false,
+        dryRun: false,
         json: false,
       });
       expect(mocks.destroyAllStacks).toHaveBeenNthCalledWith(2, runtime, {
-        apply: true,
+        dryRun: true,
+        json: true,
+      });
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("collects garbage by default and previews with dry-run", () =>
+    Effect.gen(function* () {
+      yield* runStackCli(runtime, ["gc"]);
+      yield* runStackCli(runtime, ["gc", "--dry-run", "--json"]);
+
+      expect(mocks.runGarbageCollection).toHaveBeenNthCalledWith(1, runtime, {
+        dryRun: false,
+        json: false,
+      });
+      expect(mocks.runGarbageCollection).toHaveBeenNthCalledWith(2, runtime, {
+        dryRun: true,
         json: true,
       });
     }).pipe(Effect.provide(BunContext.layer)),
@@ -86,14 +105,16 @@ describe("stack CLI", () => {
     }).pipe(Effect.provide(BunContext.layer)),
   );
 
-  it.effect("rejects obsolete or misplaced apply flags", () =>
+  it.effect("rejects unsupported task options", () =>
     Effect.gen(function* () {
       const exits = yield* Effect.all([
-        runStackCli(runtime, ["sync", "--apply"]).pipe(Effect.exit),
-        runStackCli(runtime, ["destroy", "--apply"]).pipe(Effect.exit),
+        runStackCli(runtime, ["sync", "--unsupported"]).pipe(Effect.exit),
+        runStackCli(runtime, ["destroy", "--dry-run"]).pipe(Effect.exit),
+        runStackCli(runtime, ["gc", "--unsupported"]).pipe(Effect.exit),
       ]);
 
       expect(exits.every(Exit.isFailure)).toBe(true);
+      expect(mocks.runGarbageCollection).not.toHaveBeenCalled();
       expect(mocks.syncDatabase).not.toHaveBeenCalled();
       expect(mocks.stopStack).not.toHaveBeenCalled();
     }).pipe(Effect.provide(BunContext.layer)),

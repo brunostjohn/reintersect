@@ -2,9 +2,21 @@ import { BunContext } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Deferred, Effect, Exit, Fiber, Option } from "effect";
 import { vi } from "vitest";
-import { processIsAlive, signalProcess, startCommand } from "#process";
+import { processIsAlive, runCommandResult, signalProcess, startCommand } from "#process";
 
 describe("managed processes", () => {
+  it.effect("captures output from unsuccessful commands", () =>
+    Effect.gen(function* () {
+      const result = yield* runCommandResult({
+        command: "bun",
+        args: ["-e", 'console.log("out"); console.error("err"); process.exit(7)'],
+        cwd: process.cwd(),
+      });
+
+      expect(result).toStrictEqual({ exitCode: 7, stderr: "err\n", stdout: "out\n" });
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
   it.effect("terminates a child when its supervisor scope is interrupted", () =>
     Effect.gen(function* () {
       const processId = yield* Deferred.make<number>();

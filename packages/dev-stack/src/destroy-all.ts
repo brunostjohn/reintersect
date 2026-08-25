@@ -53,7 +53,7 @@ const purgeStateDirectory = Effect.fn("devStack.purgeStateDirectory")(function* 
 });
 
 interface DestroyAllOptions {
-  readonly apply: boolean;
+  readonly dryRun: boolean;
   readonly json: boolean;
 }
 
@@ -62,12 +62,12 @@ export const destroyAllStacks = Effect.fn("devStack.destroyAllStacks")(function*
   options: DestroyAllOptions,
 ) {
   const leases = yield* listStackLeases(runtime.stateDirectory);
-  if (!options.apply) {
+  if (options.dryRun) {
     const preview = {
       applied: false,
       stacks: leases.map((lease) => ({ slug: lease.slug, worktreePath: lease.worktreePath })),
       warning:
-        "Applying this command destroys every dev and E2E volume, including unseeded integration/OAuth connections and tokens.",
+        "This command destroys every dev and E2E volume, including unseeded integration/OAuth connections and tokens.",
     };
     return yield* printValue(
       options.json
@@ -75,7 +75,7 @@ export const destroyAllStacks = Effect.fn("devStack.destroyAllStacks")(function*
         : [
             preview.warning,
             ...preview.stacks.map((stack) => `  ${stack.slug} ${stack.worktreePath}`),
-            "Run pnpm stack destroy --all --apply to continue.",
+            "Run pnpm stack destroy --all to continue.",
           ].join("\n"),
       options.json,
     );
@@ -110,7 +110,7 @@ export const destroyAllStacks = Effect.fn("devStack.destroyAllStacks")(function*
         }
 
         yield* runGarbageCollection(ownedRuntime, {
-          apply: true,
+          dryRun: false,
           json: options.json,
           quiet: true,
         });

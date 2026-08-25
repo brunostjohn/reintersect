@@ -17,8 +17,8 @@ Postgres database. This is the accepted development-stack path: do not pause to 
 confirmation when that command is part of one of those stack operations.
 
 This acceptance is deliberately narrow. It does not apply to direct Prisma commands, non-stack or
-remote database URLs, or teardown operations (`reset`, `destroy`, `gc --apply`, and
-`destroy --all --apply`), which still need their usual explicit destructive scope and approval.
+remote database URLs, or teardown operations (`reset`, `destroy`, `gc`, and `destroy --all`), which
+still need their usual explicit destructive scope and approval.
 
 ## Start with status
 
@@ -73,8 +73,8 @@ lifecycle controls, not alternative ways to begin routine work.
 | Stack-scoped command | `pnpm stack exec -- <command>` |
 | Playwright | `pnpm stack e2e <playwright arguments>` |
 | Inbound API webhook | `pnpm stack tunnel api --provider ngrok` |
-| Preview stale stacks, state litter, and orphan projects | `pnpm stack gc` |
-| Preview or destroy every registered stack | `pnpm stack destroy --all`, then `pnpm stack destroy --all --apply` |
+| Preview or destroy stale stacks, state litter, and orphan projects | `pnpm stack gc --dry-run`, then `pnpm stack gc` |
+| Preview or destroy every registered stack | `pnpm stack destroy --all --dry-run`, then `pnpm stack destroy --all` |
 
 Profiles are `connect`, `landing`, `desktop`, `mobile`, and `observability`. Pass every
 required profile to one `start` invocation. Do not launch package dev scripts separately to add a
@@ -188,12 +188,12 @@ user explicitly requests teardown or an approved task requires a fresh disposabl
   when asking for approval; "reseeds the database" reads as seed-owned data only.
 - `pnpm stack reset` performs that teardown and recreates the stack from schema and seed while
   keeping the same lease, slot, ports, and aliases.
-- `pnpm stack gc --apply` is destructive and may remove only entries the controller proves stale:
+- `pnpm stack gc` is destructive and may remove only entries the controller proves stale:
   dead-worktree leases, state-directory litter with dead owner pids, `rei-*` Compose projects whose
   lease and compose directory are both gone, and a live worktree's `rei-<slug>-e2e` project when no
   live process owns its E2E lifecycle. It never touches that worktree's dev project, volumes, or
   Portless aliases. Failures are reported per entry without blocking the rest.
-- `pnpm stack destroy --all --apply` is the explicit global recovery boundary. It blocks new stack
+- `pnpm stack destroy --all` is the explicit global recovery boundary. It blocks new stack
   and E2E claims, stops every verified registered owner, removes every registered dev/E2E project
   and volume, runs proven-orphan cleanup, clears controller artifacts, and leaves an empty valid
   registry. It continues across targets and reports partial failures. It destroys all unseeded

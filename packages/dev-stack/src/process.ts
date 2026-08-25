@@ -1,5 +1,5 @@
 import { Command, type CommandExecutor } from "@effect/platform";
-import { Effect, pipe } from "effect";
+import { Chunk, Effect, pipe, Stream } from "effect";
 import { type CommandOptions, StackCommandError, StackProcessError } from "#types";
 
 const createCommand = (options: CommandOptions) => {
@@ -62,6 +62,32 @@ export const commandExitCode = Effect.fn("devStack.commandExitCode")((options: C
   ).pipe(
     Effect.map((exitCode) => Number(exitCode)),
     Effect.mapError((error) => commandFailure(options, error.message)),
+  ),
+);
+
+export const runCommandResult = Effect.fn("devStack.runCommandResult")((options: CommandOptions) =>
+  Effect.scoped(
+    Command.start(createCommand(options).pipe(Command.stdout("pipe"), Command.stderr("pipe"))).pipe(
+      Effect.flatMap((child) =>
+        Effect.all(
+          {
+            exitCode: child.exitCode.pipe(Effect.map(Number)),
+            stderr: child.stderr.pipe(
+              Stream.decodeText(),
+              Stream.runCollect,
+              Effect.map(Chunk.join("")),
+            ),
+            stdout: child.stdout.pipe(
+              Stream.decodeText(),
+              Stream.runCollect,
+              Effect.map(Chunk.join("")),
+            ),
+          },
+          { concurrency: "unbounded" },
+        ),
+      ),
+      Effect.mapError((error) => commandFailure(options, error.message)),
+    ),
   ),
 );
 

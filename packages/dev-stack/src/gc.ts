@@ -55,7 +55,7 @@ const reclaimableE2eProjects = Effect.fn("devStack.reclaimableE2eProjects")(func
 });
 
 interface GarbageCollectionOptions {
-  readonly apply: boolean;
+  readonly dryRun: boolean;
   readonly json: boolean;
   readonly quiet?: boolean;
 }
@@ -71,7 +71,7 @@ export const runGarbageCollection = Effect.fn("devStack.runGarbageCollection")(f
   const litter = yield* findStateDirectoryLitter(runtime, leases);
   const reclaimable = yield* reclaimableE2eProjects(leases, stale);
   const orphans = yield* findOrphanComposeProjects({ leases, reclaimable, runtime });
-  if (!options.apply) {
+  if (options.dryRun) {
     if (!options.quiet) {
       yield* printValue(
         garbageCollectionOutput({

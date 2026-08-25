@@ -69,7 +69,7 @@ describe("garbage collection", () => {
       const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
       yield* seedStateDirectory(stateDirectory);
 
-      yield* runGarbageCollection(runtimeFor(stateDirectory), { apply: false, json: false });
+      yield* runGarbageCollection(runtimeFor(stateDirectory), { dryRun: true, json: false });
 
       expect(mocks.destroyLease).not.toHaveBeenCalled();
       expect(mocks.downOrphanProject).not.toHaveBeenCalled();
@@ -80,14 +80,14 @@ describe("garbage collection", () => {
     }).pipe(Effect.provide(BunContext.layer)),
   );
 
-  it.scoped("sweeps only dead-owner litter and orphaned watcher logs on apply", () =>
+  it.scoped("sweeps only dead-owner litter and orphaned watcher logs by default", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
 
       const stateDirectory = yield* fileSystem.makeTempDirectoryScoped();
       yield* seedStateDirectory(stateDirectory);
 
-      yield* runGarbageCollection(runtimeFor(stateDirectory), { apply: true, json: false });
+      yield* runGarbageCollection(runtimeFor(stateDirectory), { dryRun: false, json: false });
 
       expect(yield* fileSystem.exists(`${stateDirectory}/supervisor-dead-999999999-5.lock`)).toBe(
         false,
@@ -133,7 +133,7 @@ describe("garbage collection", () => {
       );
 
       const exit = yield* runGarbageCollection(runtimeFor(stateDirectory), {
-        apply: true,
+        dryRun: false,
         json: false,
       }).pipe(Effect.exit);
 
@@ -159,7 +159,7 @@ describe("garbage collection", () => {
       };
       mocks.listStackLeases.mockReturnValue(Effect.succeed([abandoned]));
 
-      yield* runGarbageCollection(runtimeFor(stateDirectory), { apply: false, json: false });
+      yield* runGarbageCollection(runtimeFor(stateDirectory), { dryRun: true, json: false });
 
       expect(mocks.findOrphanComposeProjects).toHaveBeenCalledWith(
         expect.objectContaining({ reclaimable: [keptLease.e2eProjectName] }),
@@ -184,7 +184,7 @@ describe("garbage collection", () => {
       };
       mocks.listStackLeases.mockReturnValue(Effect.succeed([running]));
 
-      yield* runGarbageCollection(runtimeFor(stateDirectory), { apply: false, json: false });
+      yield* runGarbageCollection(runtimeFor(stateDirectory), { dryRun: true, json: false });
 
       expect(mocks.findOrphanComposeProjects).toHaveBeenCalledWith(
         expect.objectContaining({ reclaimable: [] }),

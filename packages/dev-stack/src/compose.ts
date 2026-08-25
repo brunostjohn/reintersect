@@ -1,9 +1,14 @@
 import { Effect } from "effect";
 import { createE2eEnvironment, createStackEnvironment } from "#environment";
 import { createAliasName, STACK_ALIAS_SERVICES, type StackAliasService } from "#identity";
-import { readCommand, runCommand } from "#process";
+import { readCommand, runCommand, runCommandResult } from "#process";
 import { findStackLease } from "#registry";
-import { StackConfigurationError, type StackLease, type StackRuntime } from "#types";
+import {
+  StackCommandError,
+  StackConfigurationError,
+  type StackLease,
+  type StackRuntime,
+} from "#types";
 
 const aliasPorts = (lease: StackLease): Record<StackAliasService, number> => ({
   dashboard: lease.ports.dev.dashboard,
@@ -102,13 +107,27 @@ export const unregisterAliases = Effect.fn("devStack.unregisterAliases")(
   (runtime: StackRuntime, lease: StackLease) =>
     Effect.forEach(
       aliasNames(lease),
-      (name) =>
-        runCommand({
+      (name) => {
+        const options = {
           command: "pnpm",
           args: ["exec", "portless", "alias", "--remove", name],
           cwd: runtime.cwd,
           environment: createStackEnvironment(lease, runtime.environment),
-        }),
+        };
+        return runCommandResult(options).pipe(
+          Effect.flatMap((result) => {
+            if (result.exitCode === 0) return Effect.void;
+            if (result.exitCode === 1 && result.stderr.includes('Error: No alias found for "')) {
+              return Effect.void;
+            }
+            return new StackCommandError({
+              command: [options.command, ...options.args].join(" "),
+              exitCode: result.exitCode,
+              message: result.stderr.trim() || `Command exited with status ${result.exitCode}`,
+            });
+          }),
+        );
+      },
       { discard: true },
     ),
 );

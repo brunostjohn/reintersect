@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 
 describe("destroy --all", () => {
-  it.scoped("previews without mutating and applies against every registered stack", () =>
+  it.scoped("previews with dry-run and otherwise destroys every registered stack", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
 
@@ -54,11 +54,11 @@ describe("destroy --all", () => {
         releaseStack(targetRuntime.stateDirectory, targetRuntime.cwd),
       );
 
-      yield* destroyAllStacks(runtime, { apply: false, json: false });
+      yield* destroyAllStacks(runtime, { dryRun: true, json: false });
       expect((yield* listStackLeases(stateDirectory)).length).toBe(1);
       expect(yield* fileSystem.exists(`${stateDirectory}/registry.old-backup`)).toBe(true);
 
-      yield* destroyAllStacks(runtime, { apply: true, json: false });
+      yield* destroyAllStacks(runtime, { dryRun: false, json: false });
       expect(yield* listStackLeases(stateDirectory)).toStrictEqual([]);
       expect(yield* fileSystem.exists(`${stateDirectory}/registry.old-backup`)).toBe(false);
       expect(mocks.stopStack).toHaveBeenCalledOnce();

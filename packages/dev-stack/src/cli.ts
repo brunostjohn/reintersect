@@ -20,7 +20,8 @@ Core commands:
   sync [--dry-run] [--json]       Synchronize database inputs with Zero stopped
   reset                           Destroy and recreate this stack
   destroy                         Destroy this stack
-  destroy --all [--apply]         Preview or destroy every stack
+  destroy --all [--dry-run] [--json]
+                                  Destroy every stack or preview the targets
 
 Tasks and diagnostics:
   exec -- <command>               Run a command with stack environment
@@ -34,7 +35,7 @@ Advanced commands:
   up                              Provision infrastructure without watchers
   dev [--profile name]            Run the prepared stack in the foreground
   attach                          Attach to this stack's tmux session
-  gc [--apply] [--json]           Find or destroy proven stale resources
+  gc [--dry-run] [--json]         Destroy proven stale resources or preview the targets
   tunnel api --provider ngrok     Expose inbound API webhooks`;
 
 const lifecycleCommands = new Set(["attach", "dev", "reset", "restart", "start", "tail", "up"]);
@@ -54,6 +55,9 @@ const optionValue = (args: ReadonlyArray<string>, option: string) => {
   const index = args.indexOf(option);
   return index >= 0 ? args[index + 1] : undefined;
 };
+
+const unsupportedOption = (args: ReadonlyArray<string>, supported: ReadonlyArray<string>) =>
+  args.find((arg) => arg.startsWith("-") && !supported.includes(arg));
 
 const showStatus = Effect.fn("devStack.showStatus")(function* (
   runtime: StackRuntime,
@@ -141,9 +145,10 @@ const runSyncCommand = Effect.fn("devStack.runSyncCommand")(function* (
   args: ReadonlyArray<string>,
   json: boolean,
 ) {
-  if (args.includes("--apply")) {
+  const unsupported = unsupportedOption(args, ["--dry-run", "--json"]);
+  if (unsupported) {
     return yield* new StackConfigurationError({
-      message: "pnpm stack sync applies changes by default; use --dry-run to preview",
+      message: `Unsupported sync option: ${unsupported}`,
     });
   }
   return yield* syncDatabase(runtime, { dryRun: args.includes("--dry-run"), json });
@@ -155,13 +160,15 @@ const runDestroyCommand = Effect.fn("devStack.runDestroyCommand")(function* (
   json: boolean,
 ) {
   const all = args.includes("--all");
-  if (!all && args.includes("--apply")) {
+  const supported = all ? ["--all", "--dry-run", "--json"] : ["--json"];
+  const unsupported = unsupportedOption(args, supported);
+  if (unsupported) {
     return yield* new StackConfigurationError({
-      message: "--apply is only required with pnpm stack destroy --all",
+      message: `Unsupported destroy option: ${unsupported}`,
     });
   }
   if (all) {
-    return yield* destroyAllStacks(runtime, { apply: args.includes("--apply"), json });
+    return yield* destroyAllStacks(runtime, { dryRun: args.includes("--dry-run"), json });
   }
   return yield* stopStack(runtime);
 });
@@ -179,7 +186,13 @@ const runTaskCommand = Effect.fn("devStack.runTaskCommand")(function* (
   if (command === "e2e") return yield* runE2e(runtime, args);
   if (command === "e2e-services") return yield* e2eServices(runtime);
   if (command === "gc") {
-    return yield* runGarbageCollection(runtime, { apply: args.includes("--apply"), json });
+    const unsupported = unsupportedOption(args, ["--dry-run", "--json"]);
+    if (unsupported) {
+      return yield* new StackConfigurationError({
+        message: `Unsupported gc option: ${unsupported}`,
+      });
+    }
+    return yield* runGarbageCollection(runtime, { dryRun: args.includes("--dry-run"), json });
   }
   if (command === "sync") return yield* runSyncCommand(runtime, args, json);
   if (command === "destroy") return yield* runDestroyCommand(runtime, args, json);

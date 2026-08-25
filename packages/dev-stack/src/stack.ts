@@ -127,11 +127,7 @@ const bestEffortCleanup = Effect.fn("devStack.bestEffortCleanup")(function* (
   runtime: StackRuntime,
   lease: StackLease,
 ) {
-  yield* unregisterAliases(runtime, lease).pipe(
-    Effect.catchTag("StackCommandError", (error) =>
-      Effect.logWarning(`Failed to remove Portless aliases for ${lease.slug}: ${error.message}`),
-    ),
-  );
+  yield* unregisterAliases(runtime, lease);
   yield* compose(runtime, lease, [
     "down",
     "--volumes",
