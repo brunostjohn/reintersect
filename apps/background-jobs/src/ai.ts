@@ -59,15 +59,18 @@ interface GenerateObjectOptions<A, I extends Record<string, unknown>, R> {
   prompt: string;
   schema: Schema.Schema<A, I, R>;
   reasoningEffort?: ReasoningEffort;
+  maxOutputTokens?: number;
 }
 
 export const generateObject = Effect.fn("generateObject")(function* <
   A,
   I extends Record<string, unknown>,
   R,
->({ model, prompt, schema, reasoningEffort }: GenerateObjectOptions<A, I, R>) {
-  const config =
-    reasoningEffort === undefined ? undefined : { reasoning: { effort: reasoningEffort } };
+>({ model, prompt, schema, reasoningEffort, maxOutputTokens }: GenerateObjectOptions<A, I, R>) {
+  const config = {
+    ...(reasoningEffort === undefined ? {} : { reasoning: { effort: reasoningEffort } }),
+    ...(maxOutputTokens === undefined ? {} : { max_tokens: maxOutputTokens }),
+  };
 
   const response = yield* LanguageModel.generateObject({ prompt, schema }).pipe(
     Effect.provide(OpenRouterLanguageModel.model(model, config)),

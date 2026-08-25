@@ -91,8 +91,11 @@ HTTP 429s have produced catastrophic-looking scores caused by missing calls. Two
 
 Retry behavior lives in `apps/background-jobs/src/decisions/model.ts` as
 `DECISION_MODEL_RETRY`: bounded exponential backoff with jitter, a capped delay and total budget,
-and a transient-error matcher. Concurrency defaults to eight; twelve has exceeded the observed
-OpenRouter limit.
+and a transient-error matcher. Judge calls additionally retry up to twice on malformed model
+output and invalid graph-match references (`JUDGE_OUTPUT_RETRY` in `graph/judge.ts`), because a
+fresh sample usually fixes both; a fixture that still fails is recorded per run in the artifact's
+`failedJudgeFixtures` with its error. Concurrency defaults to eight; twelve has exceeded the
+observed OpenRouter limit.
 
 When a run collapses, inspect failures, call counts, and elapsed-versus-token behavior before
 changing the prompt. Never retry private fixtures through another route without renewed user

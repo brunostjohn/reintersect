@@ -1,4 +1,4 @@
-import type { DecidedDecisionExtraction } from "@reintersect/decisions";
+import type { DecidedDecisionExtraction, DecisionExtraction } from "@reintersect/decisions";
 import type { DecisionModelUsage } from "#decisions/modelUsage";
 import type { GoldDecisionGraph, GraphMatchResponse } from "#evals/decisions/graph/gold";
 import { describe, expect, it } from "vitest";
@@ -6,7 +6,7 @@ import {
   classifyJudgeFixtures,
   type ScoredJudgeResult,
   summarizeJudgeResults,
-} from "#evals/decisions/graph/judgeCorpus";
+} from "#evals/decisions/graph/judgeClassification";
 import { scoreDecisionGraph } from "#evals/decisions/graph/score";
 
 const gold: GoldDecisionGraph = {
@@ -29,11 +29,13 @@ const gold: GoldDecisionGraph = {
 const predicted = {
   schemaVersion: "1",
   outcome: "decided",
-  members: [],
+  members: [{ memberId: "m1", displayName: "Morgan Lee" }],
   decision: {
     statement: "Send morning deliveries to the west bay",
     sources: [{ messageId: "m4", quote: null }],
     contributors: [],
+    category: "process",
+    impactDomains: ["operations"],
     evidenceIds: [],
     goalIds: [],
     id: "decision",
@@ -46,7 +48,7 @@ const predicted = {
   reviewTriggers: [],
   unresolvedQuestions: [],
   relatedMembers: [],
-} as unknown as DecidedDecisionExtraction;
+} satisfies DecidedDecisionExtraction;
 
 const emptyMatches = (decisionEquivalent: boolean): GraphMatchResponse => ({
   decisionEquivalent,
@@ -72,7 +74,10 @@ const usage: DecisionModelUsage = {
 const scoredResult = (decisionEquivalent: boolean): ScoredJudgeResult => ({
   status: "scored",
   judgeModel: "judge-model",
+  judgePromptVersion: "judge-v1",
   judgeReasoningEffort: "none",
+  judgeAttempts: 1,
+  judgeUnaccountedUsageCalls: 0,
   judgeUsage: usage,
   score: scoreDecisionGraph({ gold, predicted, matches: emptyMatches(decisionEquivalent) }),
 });
@@ -80,13 +85,17 @@ const scoredResult = (decisionEquivalent: boolean): ScoredJudgeResult => ({
 const decidedResult = (fixture: string) => ({
   fixture,
   status: "completed" as const,
-  extraction: predicted as unknown as { readonly outcome: string },
+  extraction: predicted,
 });
 
 const insufficientResult = (fixture: string) => ({
   fixture,
   status: "completed" as const,
-  extraction: { outcome: "insufficient" },
+  extraction: {
+    schemaVersion: "1",
+    outcome: "insufficient",
+    reason: "No decision was made",
+  } satisfies DecisionExtraction,
 });
 
 describe("classifyJudgeFixtures", () => {
@@ -171,12 +180,20 @@ describe("summarizeJudgeResults", () => {
     ]);
     const judgeFailed = summarizeJudgeResults(classification, [
       scoredResult(true),
-      { status: "judgeFailed" },
+      {
+        status: "judgeFailed",
+        judgeAttempts: 3,
+        judgeUnaccountedUsageCalls: 1,
+        judgeUsage: usage,
+      },
     ]);
 
     expect(fullyScored.decisionAccuracy).toBe(0.5);
     expect(judgeFailed.decisionAccuracy).toBe(0.5);
     expect(judgeFailed.judgeFailures).toBe(1);
+    expect(judgeFailed.judgeAttempts).toBe(4);
+    expect(judgeFailed.judgeUnaccountedUsageCalls).toBe(1);
+    expect(judgeFailed.judgeUsage.calls).toBe(2);
     expect(judgeFailed.decisionAccuracy).toBeLessThanOrEqual(fullyScored.decisionAccuracy);
   });
 

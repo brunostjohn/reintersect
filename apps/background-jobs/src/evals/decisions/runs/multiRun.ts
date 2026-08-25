@@ -9,7 +9,8 @@ import {
   decisionEvalGoldGraphs,
   readDecisionEvalFixtures,
 } from "#evals/decisions/extraction/fixtureBundles";
-import { classifyJudgeFixtures, executeJudgeCandidates } from "#evals/decisions/graph/judgeCorpus";
+import { classifyJudgeFixtures } from "#evals/decisions/graph/judgeClassification";
+import { executeJudgeCandidates } from "#evals/decisions/graph/judgeCorpus";
 import { makeEvalModelCallBudget } from "#evals/decisions/runs/modelCallBudget";
 import { executePipelinedDecisionRuns } from "#evals/decisions/runs/multiRunExecution";
 import {
@@ -55,7 +56,20 @@ export const evaluateDecisionExtractionFixtureRuns = Effect.fn(
             classification: classifyJudgeFixtures({ results: corpus.results, goldGraphs }),
             budget,
             progressScope: `run ${run} judge`,
-          }).pipe(Effect.map((judged) => ({ run, ...judged.summary })))
+          }).pipe(
+            Effect.map((judged) => ({
+              run,
+              ...judged.summary,
+              unscoredFixtures: judged.unscored,
+              failedJudgeFixtures: Array.filterMap(judged.results, (result) => {
+                if (result.status !== "judgeFailed") {
+                  return Option.none();
+                }
+
+                return Option.some({ fixture: result.fixture, error: result.error });
+              }),
+            })),
+          )
       : undefined,
   });
   const corpusRuns = Array.map(execution.extractionRuns, ({ run, result }) => ({

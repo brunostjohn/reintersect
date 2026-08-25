@@ -1,13 +1,15 @@
 import type { DecisionModelUsage } from "#decisions/modelUsage";
 import { Array, Effect, Either, Option } from "effect";
-import { DECISION_MODEL_RETRY } from "#decisions/model";
 import { evaluateDecisionExtractionFixtures } from "#evals/decisions/extraction/corpus";
 import {
   decisionEvalGoldGraphs,
   readDecisionEvalFixtures,
 } from "#evals/decisions/extraction/fixtureBundles";
-import { matchDecisionGraph } from "#evals/decisions/graph/judge";
-import { classifyJudgeFixtures, summarizeJudgeResults } from "#evals/decisions/graph/judgeCorpus";
+import { decisionGraphJudgeFailureDetails, matchDecisionGraph } from "#evals/decisions/graph/judge";
+import {
+  classifyJudgeFixtures,
+  summarizeJudgeResults,
+} from "#evals/decisions/graph/judgeClassification";
 import { type DecisionGraphScore, scoreDecisionGraph } from "#evals/decisions/graph/score";
 
 type GradedGraph =
@@ -16,10 +18,18 @@ type GradedGraph =
       judgeModel: string;
       judgePromptVersion: string;
       judgeReasoningEffort: string;
+      judgeAttempts: number;
+      judgeUnaccountedUsageCalls: number;
       judgeUsage: DecisionModelUsage;
       score: DecisionGraphScore;
     }
-  | { status: "judgeFailed"; error: string }
+  | {
+      status: "judgeFailed";
+      error: string;
+      judgeAttempts: number;
+      judgeUnaccountedUsageCalls: number;
+      judgeUsage: DecisionModelUsage;
+    }
   | null;
 
 export const evaluateDecisionExtractionCorpusGraded = Effect.fn(
@@ -42,16 +52,23 @@ export const evaluateDecisionExtractionCorpusGraded = Effect.fn(
         }
 
         const predicted = result.extraction;
-        const judged = yield* matchDecisionGraph({ gold, predicted }).pipe(
-          Effect.retry(DECISION_MODEL_RETRY),
-          Effect.either,
-        );
+        const judged = yield* matchDecisionGraph({ gold, predicted }).pipe(Effect.either);
 
         return Either.match(judged, {
-          onLeft: (error) => ({
-            ...result,
-            graph: { status: "judgeFailed", error: String(error) } as GradedGraph,
-          }),
+          onLeft: (error) => {
+            const failure = decisionGraphJudgeFailureDetails(error);
+
+            return {
+              ...result,
+              graph: {
+                status: "judgeFailed",
+                error: failure.message,
+                judgeAttempts: failure.attempts,
+                judgeUnaccountedUsageCalls: failure.unaccountedUsageCalls,
+                judgeUsage: failure.usage,
+              } as GradedGraph,
+            };
+          },
           onRight: (match) => ({
             ...result,
             graph: {
@@ -59,6 +76,8 @@ export const evaluateDecisionExtractionCorpusGraded = Effect.fn(
               judgeModel: match.model,
               judgePromptVersion: match.promptVersion,
               judgeReasoningEffort: match.reasoningEffort,
+              judgeAttempts: match.attempts,
+              judgeUnaccountedUsageCalls: match.unaccountedUsageCalls,
               judgeUsage: match.usage,
               score: scoreDecisionGraph({ gold, predicted, matches: match.matches }),
             } as GradedGraph,

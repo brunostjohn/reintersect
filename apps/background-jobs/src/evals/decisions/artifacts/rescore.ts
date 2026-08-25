@@ -16,7 +16,7 @@ import { readDecisionEvalGoldGraphs } from "#evals/decisions/extraction/fixtureB
 import {
   classifyJudgeFixtures,
   type JudgeUnscoredReason,
-} from "#evals/decisions/graph/judgeCorpus";
+} from "#evals/decisions/graph/judgeClassification";
 import { scoreDecisionGraph, summarizeGraphScores } from "#evals/decisions/graph/score";
 
 interface RescoreGraphOptions {

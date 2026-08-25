@@ -2,7 +2,8 @@ import { Effect } from "effect";
 import { readJsonFixture } from "#evals/corpus";
 import { StoredExtractionRunSchema } from "#evals/decisions/artifacts/rescoreSupport";
 import { readDecisionEvalGoldGraphs } from "#evals/decisions/extraction/fixtureBundles";
-import { classifyJudgeFixtures, judgeDecisionCandidates } from "#evals/decisions/graph/judgeCorpus";
+import { classifyJudgeFixtures } from "#evals/decisions/graph/judgeClassification";
+import { judgeDecisionCandidates } from "#evals/decisions/graph/judgeCorpus";
 
 interface RejudgeExtractionRunOptions {
   runPath: string;
