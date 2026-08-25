@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
-import { Integrations } from "@reintersect/effect/services";
+import { Integrations, WorkspaceIntegrations } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Clock, Duration, Effect, Schema } from "effect";
+import { Array, Clock, Duration, Effect, Either, Option, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 
 const SWEEP_HORIZON = Duration.hours(2);
@@ -13,6 +13,7 @@ export const RefreshIntegrationTokens = createJob({
   run: Effect.fn("RefreshIntegrationTokensJob.run")(function* (_payload, _mutationId) {
     const db = yield* PrismaService;
     const integrations = yield* Integrations;
+    const workspaceIntegrations = yield* WorkspaceIntegrations;
 
     const now = yield* Clock.currentTimeMillis;
 
@@ -41,6 +42,50 @@ export const RefreshIntegrationTokens = createJob({
       { concurrency: REFRESH_CONCURRENCY, discard: true },
     );
 
-    yield* Effect.logInfo("Refreshed integration tokens close to expiry", { due: due.length });
+    const dueWorkspace = yield* db.workspaceIntegration.findMany({
+      where: {
+        status: "Active",
+        refreshFailedAt: null,
+        OR: [
+          { tokenExpiresAt: null },
+          { tokenExpiresAt: { lte: new Date(now + Duration.toMillis(SWEEP_HORIZON)) } },
+        ],
+      },
+      select: { organizationId: true, provider: true },
+    });
+
+    yield* Effect.annotateCurrentSpan({ "integrations.dueWorkspace": dueWorkspace.length });
+
+    yield* Effect.forEach(
+      dueWorkspace,
+      ({ organizationId, provider }) =>
+        workspaceIntegrations
+          .ensureFreshForOrg({
+            orgId: organizationId,
+            providers: [provider],
+            horizon: SWEEP_HORIZON,
+          })
+          .pipe(
+            Effect.andThen((outcomes) =>
+              Effect.forEach(
+                Array.filterMap(outcomes, ({ provider: refreshedProvider, outcome }) =>
+                  Option.map(Either.getLeft(outcome), (error) => ({
+                    provider: refreshedProvider,
+                    errorTag: error._tag,
+                  })),
+                ),
+                (failure) =>
+                  Effect.logWarning("Could not refresh a workspace integration", failure),
+                { discard: true },
+              ),
+            ),
+          ),
+      { concurrency: REFRESH_CONCURRENCY, discard: true },
+    );
+
+    yield* Effect.logInfo("Refreshed integration tokens close to expiry", {
+      due: due.length,
+      dueWorkspace: dueWorkspace.length,
+    });
   }),
 });

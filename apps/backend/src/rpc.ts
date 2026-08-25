@@ -36,6 +36,8 @@ import {
 } from "#errors/index";
 import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "#middleware/definitions";
 import {
+  BeginIntegrationPayloadSchema,
+  BegunIntegrationSchema,
   ConnectionSchema,
   ConnectionStatusSchema,
   GithubInstallStatusSchema,
@@ -479,6 +481,11 @@ export class IntegrationsRPC extends RpcGroup.make(
       installUrl: Schema.String,
     }),
     error: IntegrationError,
+  }),
+  Rpc.make("BeginWorkspaceIntegration", {
+    payload: BeginIntegrationPayloadSchema,
+    success: BegunIntegrationSchema,
+    error: Schema.Union(IntegrationError, UnauthorizedError),
   }),
 ).middleware(PaidRpcMiddleware) {}
 

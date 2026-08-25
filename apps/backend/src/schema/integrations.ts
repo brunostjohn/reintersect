@@ -16,6 +16,15 @@ export const IntegrationCallbackReasonSchema = Schema.Literal(
 );
 export type IntegrationCallbackReason = Schema.Schema.Type<typeof IntegrationCallbackReasonSchema>;
 
+export const BeginIntegrationPayloadSchema = Schema.Struct({
+  provider: IntegrationProviderSchema,
+  returnTo: Schema.optional(Schema.String),
+});
+
+export const BegunIntegrationSchema = Schema.Struct({
+  authorizeUrl: Schema.String,
+});
+
 export const IntegrationConnectionSchema = Schema.Struct({
   id: Schema.String,
   provider: IntegrationProviderSchema,

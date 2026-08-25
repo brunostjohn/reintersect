@@ -1,6 +1,6 @@
 import type { IntegrationProviderValue } from "#schema/integrations";
 import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
-import { Integrations } from "@reintersect/effect/services";
+import { Integrations, WorkspaceIntegrations } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Either, Layer, Match, Option } from "effect";
 import { Api } from "#api";
@@ -9,15 +9,21 @@ import { CurrentOrgAndMember } from "#middleware/org/definition";
 import { callbackReasonFor, providerFromSlug, toolkitSlugForProvider } from "./integrations.utils";
 
 const CONNECTIONS_PATH = "/settings/agents/connectors";
+const WORKSPACE_INTEGRATIONS_PATH = "/settings/workspace/integrations";
 const GITHUB_SLUG = toolkitSlugForProvider("Github");
 
-const landing = (search: Record<string, string>) => {
-  const url = new URL(CONNECTIONS_PATH, appUrl);
+const withSearch = (path: string, search: Record<string, string>) => {
+  const url = new URL(path, appUrl);
 
   for (const [key, value] of Object.entries(search)) url.searchParams.set(key, value);
 
   return url.toString();
 };
+
+const landing = (search: Record<string, string>) => withSearch(CONNECTIONS_PATH, search);
+
+const workspaceLanding = (search: Record<string, string>) =>
+  withSearch(WORKSPACE_INTEGRATIONS_PATH, search);
 
 const sameOriginReturnTo = (returnTo: string | null) =>
   Option.fromNullable(returnTo).pipe(
@@ -106,6 +112,55 @@ const completeGithubInstall = Effect.fn("integrations.callback.githubInstall")(f
   );
 });
 
+interface CompleteWorkspaceOptions {
+  readonly provider: IntegrationProviderValue;
+  readonly state: string;
+  readonly installationId: Option.Option<string>;
+  readonly code: Option.Option<string>;
+  readonly error: Option.Option<string>;
+  readonly errorDescription: Option.Option<string>;
+}
+
+const completeWorkspace = Effect.fn("integrations.callback.workspace")(function* ({
+  provider,
+  state,
+  installationId,
+  code,
+  error,
+  errorDescription,
+}: CompleteWorkspaceOptions) {
+  const workspaceIntegrations = yield* WorkspaceIntegrations;
+
+  const slug = toolkitSlugForProvider(provider);
+
+  const completed = yield* workspaceIntegrations
+    .complete({
+      provider,
+      state,
+      grant: {
+        code: Option.getOrNull(code),
+        installationId: Option.getOrNull(installationId),
+        error: Option.getOrNull(error),
+      },
+    })
+    .pipe(
+      Effect.tapError((failure) =>
+        Effect.logError("Failed to complete a workspace integration callback", {
+          provider,
+          errorDescription: Option.getOrNull(errorDescription),
+          error: failure,
+        }),
+      ),
+      Effect.either,
+    );
+
+  return Either.match(completed, {
+    onLeft: (failure) => workspaceLanding({ reason: callbackReasonFor(failure), provider: slug }),
+    onRight: ({ returnTo }) =>
+      Option.getOrElse(sameOriginReturnTo(returnTo), () => workspaceLanding({ connected: slug })),
+  });
+});
+
 export const IntegrationApiLive = HttpApiBuilder.group(Api, "Integrations", (handlers) =>
   handlers.handle(
     "integrationOAuthCallback",
@@ -119,6 +174,25 @@ export const IntegrationApiLive = HttpApiBuilder.group(Api, "Integrations", (han
           return HttpServerResponse.redirect(landing({ reason: "unknown-integration" }), {
             status: 302,
           });
+        }
+
+        const workspaceIntegrations = yield* WorkspaceIntegrations;
+
+        const workspaceMatch = yield* Effect.transposeMapOption(urlParams.state, (state) =>
+          workspaceIntegrations.findSetup(state).pipe(Effect.map(Option.as(state)), Effect.orDie),
+        ).pipe(Effect.map(Option.flatten));
+
+        if (Option.isSome(workspaceMatch)) {
+          const destination = yield* completeWorkspace({
+            provider: provider.value,
+            state: workspaceMatch.value,
+            installationId: urlParams.installation_id,
+            code: urlParams.code,
+            error: urlParams.error,
+            errorDescription: urlParams.error_description,
+          });
+
+          return HttpServerResponse.redirect(destination, { status: 302 });
         }
 
         const githubSetup =

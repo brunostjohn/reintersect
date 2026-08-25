@@ -11,12 +11,22 @@ import {
   IntegrationNotConfiguredCause,
   IntegrationReauthenticationRequiredCause,
   IntegrationUpstreamCause,
+  UnauthorizedError,
 } from "#errors/index";
 
 export {
   integrationProviderFromSlug as providerFromSlug,
   integrationToolkitSlug as toolkitSlugForProvider,
 } from "@reintersect/effect/schema";
+
+export const requireAdminOrOwner = (member: { readonly role: string }) =>
+  member.role === "admin" || member.role === "owner"
+    ? Effect.void
+    : Effect.fail(
+        new UnauthorizedError({
+          message: "Only workspace admins and owners can manage workspace integrations",
+        }),
+      );
 
 type IntegrationFailureCauseTag =
   | IntegrationAdapterError["cause"]["_tag"]

@@ -23,6 +23,7 @@ import {
   Stripe,
   UserModelCredentials,
   WaitTokens,
+  WorkspaceIntegrationsLive,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { effectDevTools } from "@reintersect/effect/utils";
@@ -70,6 +71,16 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   ResumableStreams.Default,
   Composio.Default,
   IntegrationsLive.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        RedisClientService.Default,
+        PrismaLayer,
+        FetchHttpClient.layer,
+        Composio.Default,
+      ),
+    ),
+  ),
+  WorkspaceIntegrationsLive.pipe(
     Layer.provide(
       Layer.mergeAll(
         RedisClientService.Default,

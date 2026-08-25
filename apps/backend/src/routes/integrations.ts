@@ -1,14 +1,18 @@
 import type { IntegrationConnection } from "#schema/index";
-import { Integrations } from "@reintersect/effect/services";
-import { Effect, Layer } from "effect";
-import { PaidRpcMiddlewareLive } from "#middleware/index";
+import { Integrations, WorkspaceIntegrations } from "@reintersect/effect/services";
+import { Effect } from "effect";
 import { CurrentPaid } from "#middleware/paid/definition";
 import { IntegrationsRPC } from "#rpc";
-import { mapIntegrationFailure, toolkitSlugForProvider } from "./integrations.utils";
+import {
+  mapIntegrationFailure,
+  requireAdminOrOwner,
+  toolkitSlugForProvider,
+} from "./integrations.utils";
 
 export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
   Effect.gen(function* () {
     const integrations = yield* Integrations;
+    const workspaceIntegrations = yield* WorkspaceIntegrations;
 
     return {
       ListIntegrations: Effect.fn("integrations.listIntegrations")(function* () {
@@ -58,6 +62,19 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
             );
         },
       ),
+
+      BeginWorkspaceIntegration: Effect.fn("integrations.beginWorkspaceIntegration")(function* ({
+        provider,
+        returnTo,
+      }) {
+        const { org, member } = yield* CurrentPaid;
+
+        yield* requireAdminOrOwner(member);
+
+        return yield* workspaceIntegrations
+          .begin({ orgId: org.id, memberId: member.id, provider, returnTo: returnTo ?? null })
+          .pipe(mapIntegrationFailure({ provider, operation: "beginWorkspace" }));
+      }),
     };
   }),
-).pipe(Layer.provide(PaidRpcMiddlewareLive));
+);

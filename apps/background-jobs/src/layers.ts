@@ -41,6 +41,8 @@ import {
   UserModelCredentials,
   WaitTokens,
   WebPush,
+  type WorkspaceIntegrations,
+  WorkspaceIntegrationsLive,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { effectDevTools } from "@reintersect/effect/utils";
@@ -87,6 +89,7 @@ export const MainLive: Layer.Layer<
   | ResumableStreams
   | Composio
   | Integrations
+  | WorkspaceIntegrations
   | OpenRouterClient.OpenRouterClient,
   | ConfigError.ConfigError
   | StripeError
@@ -128,6 +131,16 @@ export const MainLive: Layer.Layer<
   ResumableStreams.Default,
   Composio.Default,
   IntegrationsLive.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        RedisClientService.Default,
+        PrismaLayer,
+        FetchHttpClient.layer,
+        Composio.Default,
+      ),
+    ),
+  ),
+  WorkspaceIntegrationsLive.pipe(
     Layer.provide(
       Layer.mergeAll(
         RedisClientService.Default,

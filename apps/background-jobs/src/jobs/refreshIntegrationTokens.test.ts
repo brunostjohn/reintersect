@@ -1,12 +1,18 @@
+import type { EnsureFreshForOrgOptions } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { IntegrationProviderError, IntegrationRedisCause } from "@reintersect/effect/errors";
-import { Integrations } from "@reintersect/effect/services";
+import { Integrations, WorkspaceIntegrations } from "@reintersect/effect/services";
 import { Array, type Context, Duration, Effect, Layer, Option, Order } from "effect";
 import { RefreshIntegrationTokens } from "./refreshIntegrationTokens";
 
 interface DueRow {
   readonly memberId: string;
+  readonly provider: "Github" | "Linear";
+}
+
+interface DueWorkspaceRow {
+  readonly organizationId: string;
   readonly provider: "Github" | "Linear";
 }
 
@@ -23,22 +29,31 @@ interface DueQuery {
 
 interface HarnessOptions {
   readonly due?: readonly DueRow[];
+  readonly dueWorkspace?: readonly DueWorkspaceRow[];
   readonly failingMembers?: readonly string[];
 }
 
 interface Harness {
-  readonly layer: Layer.Layer<Integrations | PrismaService>;
+  readonly layer: Layer.Layer<Integrations | WorkspaceIntegrations | PrismaService>;
   readonly refreshed: string[];
+  readonly refreshedWorkspaces: string[];
   readonly horizons: Duration.Duration[];
   readonly credentialReads: string[];
   readonly queries: Record<string, unknown>[];
+  readonly workspaceQueries: Record<string, unknown>[];
 }
 
-const harness = ({ due = [], failingMembers = [] }: HarnessOptions = {}): Harness => {
+const harness = ({
+  due = [],
+  dueWorkspace = [],
+  failingMembers = [],
+}: HarnessOptions = {}): Harness => {
   const refreshed: string[] = [];
+  const refreshedWorkspaces: string[] = [];
   const horizons: Duration.Duration[] = [];
   const credentialReads: string[] = [];
   const queries: Record<string, unknown>[] = [];
+  const workspaceQueries: Record<string, unknown>[] = [];
 
   const layer = Layer.mergeAll(
     Layer.succeed(PrismaService, {
@@ -49,7 +64,21 @@ const harness = ({ due = [], failingMembers = [] }: HarnessOptions = {}): Harnes
           return Effect.succeed(due);
         },
       },
+      workspaceIntegration: {
+        findMany: (args: Record<string, unknown>) => {
+          workspaceQueries.push(args);
+
+          return Effect.succeed(dueWorkspace);
+        },
+      },
     } as unknown as PrismaService),
+    Layer.succeed(WorkspaceIntegrations, {
+      ensureFreshForOrg: ({ orgId, providers }: EnsureFreshForOrgOptions) => {
+        refreshedWorkspaces.push(`${providers?.join(",") ?? "all"}:${orgId}`);
+
+        return Effect.succeed([]);
+      },
+    } as unknown as Context.Tag.Service<typeof WorkspaceIntegrations>),
     Layer.succeed(Integrations, {
       ensureFresh: ({ memberId, provider, horizon }: EnsureFreshArgs) => {
         refreshed.push(`${provider}:${memberId}`);
@@ -71,7 +100,15 @@ const harness = ({ due = [], failingMembers = [] }: HarnessOptions = {}): Harnes
     } as unknown as Context.Tag.Service<typeof Integrations>),
   );
 
-  return { layer, refreshed, horizons, credentialReads, queries };
+  return {
+    layer,
+    refreshed,
+    refreshedWorkspaces,
+    horizons,
+    credentialReads,
+    queries,
+    workspaceQueries,
+  };
 };
 
 const dueQuery = (queries: readonly Record<string, unknown>[]) => {
@@ -162,6 +199,30 @@ describe("RefreshIntegrationTokens", () => {
       yield* RefreshIntegrationTokens.run({}, Option.none()).pipe(Effect.provide(layer));
 
       expect(refreshed).toHaveLength(3);
+    }),
+  );
+
+  it.effect(
+    "sweeps due workspace integrations per organization and provider",
+    Effect.fn(function* () {
+      const { layer, refreshedWorkspaces, workspaceQueries } = harness({
+        dueWorkspace: [
+          { organizationId: "org_1", provider: "Github" },
+          { organizationId: "org_2", provider: "Linear" },
+        ],
+      });
+
+      yield* RefreshIntegrationTokens.run({}, Option.none()).pipe(Effect.provide(layer));
+
+      expect(Array.sort(refreshedWorkspaces, Order.string)).toStrictEqual([
+        "Github:org_1",
+        "Linear:org_2",
+      ]);
+
+      const [workspaceQuery] = workspaceQueries;
+      const where = workspaceQuery?.where as { status?: string; refreshFailedAt?: null };
+      expect(where?.status).toBe("Active");
+      expect(where?.refreshFailedAt).toBeNull();
     }),
   );
 

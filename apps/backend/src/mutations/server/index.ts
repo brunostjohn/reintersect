@@ -17,6 +17,7 @@ import { postReactionServerMutators } from "#mutations/server/postReaction";
 import { searchesServerMutators } from "#mutations/server/searches";
 import { teamServerMutators } from "#mutations/server/team";
 import { teamMemberServerMutators } from "#mutations/server/teamMember";
+import { workspaceIntegrationsServerMutators } from "#mutations/server/workspaceIntegrations";
 
 const __serverOverrides = {
   ai: aiServerMutators,
@@ -35,6 +36,7 @@ const __serverOverrides = {
   searches: searchesServerMutators,
   team: teamServerMutators,
   teamMember: teamMemberServerMutators,
+  workspaceIntegrations: workspaceIntegrationsServerMutators,
 };
 
 export const serverMutators: Mutators = defineMutators(clientMutators, __serverOverrides);

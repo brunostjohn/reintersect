@@ -38,6 +38,31 @@ const everyHours = ({ hours, minute, timeZone }: EveryHoursOptions) => ({
   timeZone,
 });
 
+interface EveryMinutesOptions {
+  readonly minutes: number;
+  readonly timeZone: string;
+}
+
+const everyMinutes = ({ minutes, timeZone }: EveryMinutesOptions) => {
+  const startingMinutes = Array.from(
+    { length: Math.ceil(60 / minutes) },
+    (_, index) => index * minutes,
+  );
+
+  return {
+    cron: Cron.make({
+      days: [],
+      hours: [],
+      minutes: startingMinutes,
+      months: [],
+      tz: DateTime.zoneUnsafeMakeNamed(timeZone),
+      weekdays: [],
+    }),
+    pattern: `${startingMinutes.join(",")} * * * *`,
+    timeZone,
+  };
+};
+
 const dailyAt = ({ hour, minute, timeZone }: DailyAtOptions) => ({
   cron: Cron.make({
     days: [],
@@ -57,7 +82,10 @@ type CronJobEntryFor<Job extends Jobs> = Job extends Jobs
       readonly monitorInLocalDevelopment?: boolean;
       readonly opts?: CronJobOptions;
       readonly payload: Schema.Schema.Type<Job["payload"]>;
-      readonly schedule: ReturnType<typeof dailyAt> | ReturnType<typeof everyHours>;
+      readonly schedule:
+        | ReturnType<typeof dailyAt>
+        | ReturnType<typeof everyHours>
+        | ReturnType<typeof everyMinutes>;
       readonly schedulerId: string;
     }
   : never;
@@ -71,13 +99,13 @@ const NIGHTLY_CRON_OPTIONS = {
 
 const NIGHTLY_TIME_ZONE = "America/Los_Angeles";
 
-export const hourlyCrons = [
+const frequentCrons = [
   {
     jobId: "refresh-integration-tokens",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
-    schedule: everyHours({ hours: 1, minute: 5, timeZone: NIGHTLY_TIME_ZONE }),
-    schedulerId: "refresh-integration-tokens-hourly",
+    schedule: everyMinutes({ minutes: 30, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "refresh-integration-tokens-half-hourly",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
@@ -136,7 +164,7 @@ export const nightlyCrons = [
 export const localDevelopmentCrons = [] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const scheduledCrons = [
-  ...hourlyCrons,
+  ...frequentCrons,
   ...nightlyCrons,
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
