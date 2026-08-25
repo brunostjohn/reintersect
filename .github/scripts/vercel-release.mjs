@@ -4,9 +4,9 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 
-const APP_DIRECTORIES = {
-  dashboard: "apps/dashboard",
-  landing: "apps/landing",
+const APPS = {
+  dashboard: true,
+  landing: true,
 };
 const ENVIRONMENTS = {
   production: { buildFlag: "--prod", deployFlag: "--prod" },
@@ -16,6 +16,7 @@ const ENVIRONMENTS = {
   },
 };
 const VERCEL_CLI_PACKAGE = "vercel@59.1.4";
+const VERCEL_OUTPUT_PATH = ".vercel/output";
 
 export class VercelReleaseError extends Schema.TaggedError("VercelReleaseError")(
   "VercelReleaseError",
@@ -34,13 +35,12 @@ const releaseOptions = Effect.fn("vercel.releaseOptions")(function* ({
   environment,
   releaseSha,
 }) {
-  const cwd = APP_DIRECTORIES[app];
-  if (cwd === undefined) return yield* fail("VERCEL_APP must be dashboard or landing.");
+  if (APPS[app] !== true) return yield* fail("VERCEL_APP must be dashboard or landing.");
   const target = ENVIRONMENTS[environment];
   if (target === undefined) return yield* fail("VERCEL_ENVIRONMENT must be staging or production.");
   if (!/^[0-9a-f]{40}$/u.test(releaseSha))
     return yield* fail("RELEASE_SHA must be a full Git SHA.");
-  return { cwd, target };
+  return { cwd: ".", target };
 });
 
 const providerEnv = Effect.fn("vercel.providerEnv")(function* ({ app, env }) {
@@ -141,7 +141,7 @@ export const buildVercelApp = Effect.fn("vercel.buildApp")(function* ({
     discard: true,
   });
   yield* run({ args: dryRunArgs, cwd, env: normalizedEnv, stdout: "ignore" });
-  return { app, artifactPath: `${cwd}/.vercel/output`, environment, releaseSha };
+  return { app, artifactPath: VERCEL_OUTPUT_PATH, environment, releaseSha };
 });
 
 export const deployVercelApp = Effect.fn("vercel.deployApp")(function* ({

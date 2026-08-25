@@ -392,7 +392,7 @@ jobs:
           VERCEL_TEAM_ID="$(pnpm infisical secrets get VERCEL_TEAM_ID --env=${{ github.ref_name == 'main' && 'prod' || 'staging' }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent --plain)"
           VERCEL_TOKEN="$VERCEL_TOKEN" VERCEL_TEAM_ID="$VERCEL_TEAM_ID" node .github/scripts/vercel-release.mjs
       - name: Package Vercel artifact 📦
-        run: tar -C "apps/${{ matrix.app }}/.vercel" -czf "${{ runner.temp }}/vercel-${{ matrix.app }}.tgz" output
+        run: tar -C ".vercel" -czf "${{ runner.temp }}/vercel-${{ matrix.app }}.tgz" output
       - name: Upload Vercel artifact 📤
         uses: actions/upload-artifact@v7
         with:
@@ -483,8 +483,8 @@ jobs:
           path: ${{ runner.temp }}/vercel-${{ matrix.app }}
       - name: Restore Vercel artifact 📦
         run: |
-          mkdir -p "apps/${{ matrix.app }}/.vercel"
-          tar -xzf "${{ runner.temp }}/vercel-${{ matrix.app }}/vercel-${{ matrix.app }}.tgz" -C "apps/${{ matrix.app }}/.vercel"
+          mkdir -p ".vercel"
+          tar -xzf "${{ runner.temp }}/vercel-${{ matrix.app }}/vercel-${{ matrix.app }}.tgz" -C ".vercel"
       - name: Deploy Vercel artifact 🚀
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}

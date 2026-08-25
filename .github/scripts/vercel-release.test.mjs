@@ -29,7 +29,7 @@ test("production build preparation stops before deployment", () => {
       releaseSha: RELEASE_SHA,
     }),
   );
-  assert.equal(plan.cwd, "apps/dashboard");
+  assert.equal(plan.cwd, ".");
   assert.deepEqual(plan.commands, [
     ["project", "inspect", "dashboard", "--non-interactive"],
     ["pull", "--yes", "--environment=production"],
@@ -46,7 +46,7 @@ test("staging build preparation targets the existing custom environment", () => 
       releaseSha: RELEASE_SHA,
     }),
   );
-  assert.equal(plan.cwd, "apps/landing");
+  assert.equal(plan.cwd, ".");
   assert.deepEqual(plan.commands[1], ["pull", "--yes", "--environment=staging"]);
   assert.deepEqual(plan.commands[2], ["build", "--target=staging"]);
 });
@@ -166,7 +166,7 @@ test("build verifies provider identity and normalizes the app project", () => {
     }),
   );
   assert.equal(calls.length, 4);
-  assert.ok(calls.every(({ cwd }) => cwd === "apps/dashboard"));
+  assert.ok(calls.every(({ cwd }) => cwd === "."));
   assert.ok(calls.every(({ args }) => !args.includes(ENV.VERCEL_TOKEN)));
   assert.ok(calls.every(({ env }) => env.VERCEL_ORG_ID === ENV.VERCEL_TEAM_ID));
   assert.ok(calls.every(({ env }) => env.VERCEL_PROJECT_ID === "dashboard"));
@@ -178,7 +178,7 @@ test("build verifies provider identity and normalizes the app project", () => {
   assert.equal(calls.at(-1).stdout, "ignore");
   assert.deepEqual(result, {
     app: "dashboard",
-    artifactPath: "apps/dashboard/.vercel/output",
+    artifactPath: ".vercel/output",
     environment: "staging",
     releaseSha: RELEASE_SHA,
   });

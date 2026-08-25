@@ -59,6 +59,7 @@ test("all runtime preparation completes before migration or activation", async (
     "Upload Vercel artifact",
   ]);
   assert.match(webPreparation, /vercel-\$\{\{ matrix\.app \}\}\.tgz/u);
+  assert.match(webPreparation, /tar -C "\.vercel" -czf/u);
   assert.doesNotMatch(webPreparation, /infisical run.*vercel-release/u);
 
   for (const jobId of ["prepare-backend", "prepare-worker", "prepare-web"]) {
@@ -124,6 +125,8 @@ test("web activation uses prepared artifacts after migration", async () => {
     "Restore Vercel artifact",
     "Deploy Vercel artifact",
   ]);
+  assert.match(web, /mkdir -p "\.vercel"/u);
+  assert.match(web, /-C "\.vercel"/u);
   assert.doesNotMatch(web, /prisma migrate deploy|meiliConfigure|railway-deploy/u);
 });
 
