@@ -6,7 +6,7 @@
   const agentNoun = useAgentNoun();
 
   useTitle((titleStore) => {
-    titleStore.title = `Connections | ${agentNoun.titlePlural} | Settings | Reintersect`;
+    titleStore.title = `Connectors | ${agentNoun.titlePlural} | Settings | Reintersect`;
   });
 </script>
 

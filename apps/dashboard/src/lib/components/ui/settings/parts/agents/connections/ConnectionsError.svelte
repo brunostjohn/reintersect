@@ -18,7 +18,7 @@
   <span class="mb-4 rounded-full bg-destructive/10 p-3 text-destructive" aria-hidden="true">
     <TriangleAlert class="size-5" />
   </span>
-  <h4 class="font-medium">We couldn't load your connections</h4>
+  <h4 class="font-medium">We couldn't load your connectors</h4>
   <p class="mt-1 max-w-sm text-sm text-muted-foreground">
     Nothing has been disconnected. Check your connection and try again.
   </p>

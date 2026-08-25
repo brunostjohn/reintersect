@@ -8,7 +8,7 @@ import { OrgMiddlewareLive } from "#middleware/index";
 import { CurrentOrgAndMember } from "#middleware/org/definition";
 import { callbackReasonFor, providerFromSlug, toolkitSlugForProvider } from "./integrations.utils";
 
-const CONNECTIONS_PATH = "/settings/agents/connections";
+const CONNECTIONS_PATH = "/settings/agents/connectors";
 const GITHUB_SLUG = toolkitSlugForProvider("Github");
 
 const landing = (search: Record<string, string>) => {

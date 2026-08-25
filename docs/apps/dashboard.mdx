@@ -191,8 +191,9 @@ only the Portless dashboard origin.
 - `/people/[id]` member/person view.
 - `/search` search UI.
 - `/settings/**` settings shell. On phones and tablets, `/settings` renders a mobile settings index and `/settings/profile` is a dedicated route. `/settings/preferences` holds per-user, per-browser UI preferences, grouped into a Keyboard section (send keys; hidden on phones) and an Appearance section (theme). `Mod+,` navigates to `/settings` everywhere, browser and desktop app alike.
-- `/settings/agents` and `/settings/agents/connections` agent settings, behind the `agents` feature
-  flag. The overview manages model providers over Zero; Connections manages Composio connected
+- `/settings/agents` and `/settings/agents/connectors` agent settings, behind the `agents` feature
+  flag (`/settings/agents/connections` 301-redirects to the connectors route). The overview manages
+  model providers over Zero; Connectors manages Composio connected
   accounts over `ConnectionsRPC`, because for Composio-managed toolkits Composio is the system of
   record and nothing is persisted
   locally. Query keys there are scoped by member id — the whole TanStack cache is dehydrated to
@@ -203,7 +204,7 @@ only the Portless dashboard origin.
   invalidating the current member's key would leave the sibling org's copy stale until `gcTime`
   reaped it a day later.
 
-  `/settings/agents/connections/add` browses the Composio catalogue. It is a route rather than a
+  `/settings/agents/connectors/add` browses the Composio catalogue. It is a route rather than a
   dialog because the catalogue runs to thousands of toolkits, and it virtualizes rows with `virtua`'s
   `Virtualizer`, the same library `EmojiPicker` uses. It deliberately owns **no** scroll container:
   the page flows normally and the virtualizer takes `appShell.mainContent` as its `scrollRef`, so the

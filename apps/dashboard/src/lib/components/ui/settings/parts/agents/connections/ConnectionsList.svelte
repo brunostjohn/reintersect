@@ -39,7 +39,7 @@
   const z = useZero();
   const owned = useOwnedConnections();
 
-  const BROWSE_HREF = "/settings/agents/connections/add";
+  const BROWSE_HREF = "/settings/agents/connectors/add";
   const GITHUB_SLUG = integrationToolkitSlug("Github");
 
   let search = $state("");
@@ -219,14 +219,14 @@
 
 <div class="flex items-center gap-3 pb-4">
   <Input
-    placeholder="Search connections..."
+    placeholder="Search connectors..."
     class="h-9 min-w-0 flex-1 rounded-md bg-transparent text-base md:max-w-80 md:text-[13px]"
     bind:value={search}
     disabled={connections.length === 0}
   />
   <Button
     class="ml-auto h-9 shrink-0 rounded-md px-3 text-[13px]"
-    aria-label="Add a connection"
+    aria-label="Add a connector"
     href={BROWSE_HREF}
     onclick={(event) => navigateWithinSettings(event, BROWSE_HREF)}
   >
@@ -269,7 +269,7 @@
     <ConnectionsSkeleton />
   {:else if connections.length === 0}
     <div class="flex min-h-56 flex-col items-center justify-center px-6 text-center">
-      <h4 class="font-medium">No connections yet</h4>
+      <h4 class="font-medium">No connectors yet</h4>
       <p class="mt-1 max-w-sm text-[13px] text-muted-foreground">
         Connect an app so your {agentNoun.lowerPlural} can read and act on it during a conversation.
       </p>
@@ -280,7 +280,7 @@
         onclick={(event) => navigateWithinSettings(event, BROWSE_HREF)}
       >
         <Plus class="size-3.5" />
-        Add a connection
+        Add a connector
       </Button>
     </div>
   {:else if visibleConnections.length === 0}

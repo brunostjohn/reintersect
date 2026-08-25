@@ -32,7 +32,7 @@
     readonly nextCursor: string | null;
   }
 
-  const CONNECTIONS_HREF = "/settings/agents/connections";
+  const CONNECTIONS_HREF = "/settings/agents/connectors";
   const PREFETCH_VIEWPORTS = 1.5;
   const SKELETON_ROWS = 8;
 
@@ -208,7 +208,7 @@
     class="mb-6 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
   >
     <ArrowLeft class="size-3.5" />
-    Connections
+    Connectors
   </a>
 
   <header class="mb-6">

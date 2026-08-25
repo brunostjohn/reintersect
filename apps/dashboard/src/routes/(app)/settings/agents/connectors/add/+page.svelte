@@ -6,7 +6,7 @@
   const agentNoun = useAgentNoun();
 
   useTitle((titleStore) => {
-    titleStore.title = `Browse apps | Connections | ${agentNoun.titlePlural} | Settings | Reintersect`;
+    titleStore.title = `Browse apps | Connectors | ${agentNoun.titlePlural} | Settings | Reintersect`;
   });
 </script>
 

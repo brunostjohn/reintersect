@@ -6,7 +6,7 @@
   import { useAgentNoun } from "$lib/preferences";
   import CurrentConnections from "./CurrentConnections.svelte";
 
-  const CONNECTIONS_HREF = "/settings/agents/connections";
+  const CONNECTIONS_HREF = "/settings/agents/connectors";
 
   const agentNoun = useAgentNoun();
 </script>
@@ -20,7 +20,7 @@
           <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">{agentNoun.titlePlural}</h1>
         </div>
         <p class="text-[13px] text-muted-foreground sm:text-[13.5px]">
-          Manage providers, connections, and more.
+          Manage providers, connectors, and more.
         </p>
       </div>
     </div>
@@ -42,7 +42,7 @@
         strokeWidth={1.75}
       />
       <span class="min-w-0 flex-1">
-        <span class="block text-sm font-medium">Connections</span>
+        <span class="block text-sm font-medium">Connectors</span>
         <span class="mt-px block truncate text-[13px] text-muted-foreground">
           Manage what {agentNoun.lowerPlural} can access.
         </span>

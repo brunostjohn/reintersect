@@ -20,7 +20,7 @@
   </a>
 
   <header class="mb-8">
-    <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">Connections</h1>
+    <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">Connectors</h1>
     <p class="mt-1 text-[13px] text-muted-foreground sm:text-[13.5px]">
       Manage what your {agentNoun.lowerPlural} can access. Connected apps become available as tools
       during a conversation.

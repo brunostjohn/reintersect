@@ -156,7 +156,7 @@ top-level navigation: `GET /integrations/:provider/callback` in `src/routes/inte
 declared on the `Integrations` HttpApi group under `OrgMiddleware`. Two rules hold there:
 
 - **It always ends in a 302.** Success or failure, the member lands back on
-  `/settings/agents/connections` with a `connected` or `reason` query parameter. Provider error text
+  `/settings/agents/connectors` with a `connected` or `reason` query parameter. Provider error text
   is logged, never echoed into the redirect.
 - **`returnTo` is origin-checked.** `sameOriginReturnTo` resolves the candidate against the dashboard
   origin and discards anything that leaves it, so a stored `returnTo` cannot turn the callback into an
