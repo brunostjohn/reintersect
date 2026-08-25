@@ -460,6 +460,10 @@ jobs:
     name: Deploy ${{ matrix.app }} 🚀
     timeout-minutes: 10
     needs: [prepare-web, migrate-monorepo]
+    if: |
+      always() &&
+      needs.prepare-web.result == 'success' &&
+      needs.migrate-monorepo.result == 'success'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     strategy:
       fail-fast: false
@@ -517,6 +521,10 @@ jobs:
     name: Deploy backend 🚀
     timeout-minutes: 5
     needs: [prepare-backend, migrate-monorepo]
+    if: |
+      always() &&
+      needs.prepare-backend.result == 'success' &&
+      needs.migrate-monorepo.result == 'success'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
@@ -557,6 +565,10 @@ jobs:
     name: Deploy worker 🚀
     timeout-minutes: 5
     needs: [prepare-worker, migrate-monorepo]
+    if: |
+      always() &&
+      needs.prepare-worker.result == 'success' &&
+      needs.migrate-monorepo.result == 'success'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read

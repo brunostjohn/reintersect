@@ -74,6 +74,25 @@ test("all runtime preparation completes before migration or activation", async (
   }
 });
 
+test("runtime activation tolerates a skipped optional SDK preparation", async () => {
+  const workflow = await readWorkflow();
+  const migration = jobSection(workflow, "migrate-monorepo");
+  assert.match(migration, /needs\.sdk-release-policy\.outputs\.release_required != 'true'/u);
+  assert.match(migration, /needs\.prepare-sdk\.result == 'success'/u);
+
+  const activations = [
+    ["deploy-web", "prepare-web"],
+    ["deploy-backend", "prepare-backend"],
+    ["deploy-worker", "prepare-worker"],
+  ];
+  for (const [jobId, preparationJobId] of activations) {
+    const activation = jobSection(workflow, jobId);
+    assert.match(activation, /if: \|\n\s+always\(\)/u);
+    assert.match(activation, new RegExp(`needs\\.${preparationJobId}\\.result == 'success'`, "u"));
+    assert.match(activation, /needs\.migrate-monorepo\.result == 'success'/u);
+  }
+});
+
 test("Vercel artifacts preserve symlinks through the workflow tar handoff", async () => {
   const directory = await mkdtemp(join(tmpdir(), "vercel-artifact-"));
   const source = join(directory, "source", ".vercel");
