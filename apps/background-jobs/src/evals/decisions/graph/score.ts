@@ -108,7 +108,7 @@ export const summarizeGraphScores = (scores: readonly DecisionGraphScore[]) => {
   return {
     integrity: summarizeGraphIntegrity(Array.map(scores, (score) => score.integrity)),
     scoredFixtures: scores.length,
-    decisionAccuracy:
+    judgedDecisionAccuracy:
       scores.length === 0
         ? 0
         : Array.filter(scores, (score) => score.decisionEquivalent).length / scores.length,

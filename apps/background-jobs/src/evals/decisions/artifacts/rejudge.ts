@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { readJsonFixture } from "#evals/corpus";
 import { StoredExtractionRunSchema } from "#evals/decisions/artifacts/rescoreSupport";
 import { readDecisionEvalGoldGraphs } from "#evals/decisions/extraction/fixtureBundles";
-import { judgeCandidatesFrom, judgeDecisionCandidates } from "#evals/decisions/graph/judgeCorpus";
+import { classifyJudgeFixtures, judgeDecisionCandidates } from "#evals/decisions/graph/judgeCorpus";
 
 interface RejudgeExtractionRunOptions {
   runPath: string;
@@ -15,8 +15,12 @@ export const rejudgeDecisionExtractionRun = Effect.fn("evals.decisions.rejudge")
 }: RejudgeExtractionRunOptions) {
   const goldGraphs = yield* readDecisionEvalGoldGraphs(directory);
   const run = yield* readJsonFixture(runPath, StoredExtractionRunSchema);
-  const candidates = judgeCandidatesFrom(run.results, goldGraphs);
-  const judged = yield* judgeDecisionCandidates(candidates);
+  const classification = classifyJudgeFixtures({
+    results: run.results,
+    goldGraphs,
+    expectedFixtureNames: run.selectedFixtureNames,
+  });
+  const judged = yield* judgeDecisionCandidates(classification);
 
   return {
     summary: {
@@ -26,5 +30,6 @@ export const rejudgeDecisionExtractionRun = Effect.fn("evals.decisions.rejudge")
       ...judged.summary,
     },
     results: judged.results,
+    unscored: judged.unscored,
   };
 });

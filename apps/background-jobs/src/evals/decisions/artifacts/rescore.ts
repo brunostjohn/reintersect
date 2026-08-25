@@ -10,10 +10,13 @@ import {
   StoredExtractionRunSchema,
   type StoredRejudgeResult,
   StoredRejudgeSchema,
-  type StoredScoredRejudgeResult,
   validateStoredGraphMatches,
 } from "#evals/decisions/artifacts/rescoreSupport";
 import { readDecisionEvalGoldGraphs } from "#evals/decisions/extraction/fixtureBundles";
+import {
+  classifyJudgeFixtures,
+  type JudgeUnscoredReason,
+} from "#evals/decisions/graph/judgeCorpus";
 import { scoreDecisionGraph, summarizeGraphScores } from "#evals/decisions/graph/score";
 
 interface RescoreGraphOptions {
@@ -33,7 +36,7 @@ interface ClassifyFixtureOptions {
 interface ClassifyScoredFixtureOptions {
   readonly result: StoredExtractionResult;
   readonly predicted: DecidedDecisionExtraction;
-  readonly rejudgeResult: StoredScoredRejudgeResult;
+  readonly rejudgeResult: StoredRejudgeResult;
   readonly gold: GoldDecisionGraph | undefined;
 }
 
@@ -109,7 +112,7 @@ const classifyFixture = (options: ClassifyFixtureOptions) => {
   return classifyScoredFixture({
     result,
     predicted: result.extraction,
-    rejudgeResult: rejudgeResult as StoredScoredRejudgeResult,
+    rejudgeResult,
     gold: options.gold,
   });
 };
@@ -123,6 +126,14 @@ export const rescoreDecisionGraph = Effect.fn("evals.decisions.rescoreGraph")(fu
   const rejudge = yield* readJsonFixture(rejudgePath, StoredRejudgeSchema);
   const goldGraphs = yield* readDecisionEvalGoldGraphs(directory);
   const runFixtureNames = Array.map(run.results, (result) => result.fixture);
+  const selectedFixtureNames = run.selectedFixtureNames ?? runFixtureNames;
+  const selectedRunResults = Array.filter(run.results, (result) =>
+    Array.contains(selectedFixtureNames, result.fixture),
+  );
+  const unexpectedRunResults = Array.filter(
+    run.results,
+    (result) => !Array.contains(selectedFixtureNames, result.fixture),
+  );
   const rejudgeFixtureNames = Array.map(rejudge.results, (result) => result.fixture);
   const duplicateRunResults = duplicateFixtures(run.results);
   const duplicateRejudgeResults = duplicateFixtures(rejudge.results);
@@ -131,7 +142,7 @@ export const rescoreDecisionGraph = Effect.fn("evals.decisions.rescoreGraph")(fu
     (result) => !Array.some(run.results, (runResult) => runResult.fixture === result.fixture),
   );
 
-  const fixtureResults = Array.map(run.results, (result) =>
+  const fixtureResults = Array.map(selectedRunResults, (result) =>
     classifyFixture({
       result,
       rejudgeResult: Option.getOrNull(findStoredResult(rejudge.results, result.fixture)),
@@ -152,10 +163,24 @@ export const rescoreDecisionGraph = Effect.fn("evals.decisions.rescoreGraph")(fu
     status: "stale" as const,
     issues: [`${result.fixture}: rejudge result has no matching extraction result`],
   }));
-  const results = [...fixtureResults, ...staleRejudgeResults];
-  const scores = Array.filterMap(results, (result) =>
+  const unexpectedRunFixtureResults = Array.map(unexpectedRunResults, (result) => ({
+    fixture: result.fixture,
+    status: "stale" as const,
+    issues: [`${result.fixture}: extraction result is outside the stored selected fixture set`],
+  }));
+  const results = [...fixtureResults, ...unexpectedRunFixtureResults, ...staleRejudgeResults];
+  const scores = Array.filterMap(fixtureResults, (result) =>
     result.status === "scored" ? Option.some(result.score) : Option.none(),
   );
+  const classification = classifyJudgeFixtures({
+    results: selectedRunResults,
+    goldGraphs,
+    expectedFixtureNames: selectedFixtureNames,
+  });
+  const expectedCount = classification.expectedFixtures.length;
+  const equivalentCount = Array.filter(scores, (score) => score.decisionEquivalent).length;
+  const unscoredCount = (reason: JudgeUnscoredReason) =>
+    Array.filter(classification.unscored, (item) => item.reason === reason).length;
   const completedExtractionResults = Array.filter(
     run.results,
     (result) => result.status === "completed",
@@ -188,7 +213,7 @@ export const rescoreDecisionGraph = Effect.fn("evals.decisions.rescoreGraph")(fu
   ]);
   const staleFixtures = Array.filter(results, (result) => result.status === "stale");
   const missingFromRejudge = Array.filter(
-    run.results,
+    selectedRunResults,
     (result) =>
       result.status === "completed" &&
       result.extraction?.outcome === "decided" &&
@@ -214,16 +239,23 @@ export const rescoreDecisionGraph = Effect.fn("evals.decisions.rescoreGraph")(fu
       semanticAlignmentsRevalidated: false as const,
     },
     currentFixtureNames: Object.keys(goldGraphs),
-    selectedFixtureNames: run.selectedFixtureNames ?? runFixtureNames,
+    selectedFixtureNames,
     rejudgeFixtureNames,
     fixtureMismatches: {
       missingFromRejudge: Array.map(missingFromRejudge, (result) => result.fixture),
       missingFromRun: Array.map(staleRejudgeFixtures, (result) => result.fixture),
+      unexpectedInRun: Array.map(unexpectedRunResults, (result) => result.fixture),
     },
     summary: {
       ...summarizeGraphScores(scores),
       mode: "rescore-graph" as const,
       profile: run.profile ?? null,
+      expectedFixtures: expectedCount,
+      decisionAccuracy: expectedCount === 0 ? 0 : equivalentCount / expectedCount,
+      missingResults: unscoredCount("missingResult"),
+      extractionFailures: unscoredCount("extractionFailed"),
+      invalidOutputs: unscoredCount("invalidOutput"),
+      falseInsufficients: unscoredCount("falseInsufficient"),
       staleFixtures: staleFixtures.length,
       unjudgedFixtures: Array.filter(results, (result) => result.status === "unjudged").length,
       judgeFailedFixtures: Array.filter(results, (result) => result.status === "judgeFailed")

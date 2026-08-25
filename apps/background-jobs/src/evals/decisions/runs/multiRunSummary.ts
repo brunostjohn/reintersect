@@ -1,3 +1,4 @@
+import type { DecisionModelUsage } from "#decisions/modelUsage";
 import type { evaluateDecisionCompositionCorpus } from "#evals/decisions/composition/corpus";
 import type { evaluateDecisionExtractionFixtures } from "#evals/decisions/extraction/corpus";
 import type { GraphIntegritySummary } from "#evals/decisions/graph/integrity";
@@ -14,12 +15,32 @@ type CompositionCorpus = Effect.Effect.Success<
 type ExtractionCorpusRun = { run: number } & ExtractionCorpus;
 type CompositionCorpusRun = { run: number } & CompositionCorpus;
 
-export type JudgedRun = { run: number } & Record<string, unknown>;
+export interface JudgedRun extends Record<string, unknown> {
+  readonly run: number;
+  readonly integrity?: GraphIntegritySummary | undefined;
+  readonly judgeUsage?: DecisionModelUsage | undefined;
+}
 
 const mean = (values: readonly number[]) =>
   values.length === 0 ? 0 : Array.reduce(values, 0, (sum, value) => sum + value) / values.length;
 
-const worst = (values: readonly number[]) => (values.length === 0 ? 0 : Math.min(...values));
+const lowest = (values: readonly number[]) => (values.length === 0 ? 0 : Math.min(...values));
+
+const failureMetricKeys = new Set([
+  "extractionFailures",
+  "falseInsufficients",
+  "invalidOutputs",
+  "judgeFailures",
+  "missingResults",
+]);
+
+const worst = (key: string, values: readonly number[]) => {
+  if (values.length === 0) {
+    return 0;
+  }
+
+  return failureMetricKeys.has(key) ? Math.max(...values) : Math.min(...values);
+};
 
 const numericMetricKeys = (summary: JudgedRun) =>
   pipe(
@@ -31,9 +52,7 @@ const integrityBuckets = ["critical", "coverage", "enrichment", "informational"]
 
 const summarizeIntegrityRuns = (gradedRuns: readonly JudgedRun[]) =>
   pipe(
-    Array.filterMap(gradedRuns, (run) =>
-      Option.fromNullable(run.integrity as GraphIntegritySummary | undefined),
-    ),
+    Array.filterMap(gradedRuns, (run) => Option.fromNullable(run.integrity)),
     Array.match({
       onEmpty: () => null,
       onNonEmpty: (runs) => ({
@@ -57,16 +76,19 @@ const summarizeIntegrityRuns = (gradedRuns: readonly JudgedRun[]) =>
     }),
   );
 
-const summarizeGradedRuns = (gradedRuns: readonly JudgedRun[]) =>
+export const summarizeGradedRuns = (gradedRuns: readonly JudgedRun[]) =>
   pipe(
     Array.head(gradedRuns),
     Option.map((first) => {
       const keys = numericMetricKeys(first);
-      const across = (select: (values: readonly number[]) => number) =>
+      const across = (select: (key: string, values: readonly number[]) => number) =>
         Object.fromEntries(
           Array.map(keys, (key) => [
             key,
-            select(Array.map(gradedRuns, (item) => item[key] as number)),
+            select(
+              key,
+              Array.map(gradedRuns, (item) => item[key] as number),
+            ),
           ]),
         );
 
@@ -75,8 +97,11 @@ const summarizeGradedRuns = (gradedRuns: readonly JudgedRun[]) =>
         judgeModel: first.judgeModel ?? null,
         judgePromptVersion: first.judgePromptVersion ?? null,
         judgeReasoningEffort: first.judgeReasoningEffort ?? null,
+        judgeUsage: combineDecisionModelUsage(
+          Array.filterMap(gradedRuns, (run) => Option.fromNullable(run.judgeUsage)),
+        ),
         integrity: summarizeIntegrityRuns(gradedRuns),
-        mean: across(mean),
+        mean: across((_key, values) => mean(values)),
         worst: across(worst),
         spread: Object.fromEntries(
           Array.map(keys, (key) => {
@@ -122,7 +147,7 @@ export const summarizeExtractionCorpusRuns = (
       passes,
       alwaysPassed: passes === results.length,
       meanScore: mean(scores),
-      worstScore: worst(scores),
+      worstScore: lowest(scores),
       repairAttempts: invalid + repairedCompletions,
       invalid,
       failed: Array.filter(results, (result) => result.status === "failed").length,
@@ -164,9 +189,9 @@ export const summarizeExtractionCorpusRuns = (
       ),
       graph: summarizeGradedRuns(gradedRuns),
       meanScore: mean(Array.map(runSummaries, (summary) => summary.macroScore)),
-      worstRunScore: worst(Array.map(runSummaries, (summary) => summary.macroScore)),
+      worstRunScore: lowest(Array.map(runSummaries, (summary) => summary.macroScore)),
       meanCriticalScore: mean(Array.map(runSummaries, (summary) => summary.criticalScore)),
-      worstRunCriticalScore: worst(Array.map(runSummaries, (summary) => summary.criticalScore)),
+      worstRunCriticalScore: lowest(Array.map(runSummaries, (summary) => summary.criticalScore)),
       fixturesAlwaysPassed: Array.filter(fixtures, (fixture) => fixture.alwaysPassed).length,
       repairAttempts,
       repairRate: attempts === 0 ? 0 : repairAttempts / attempts,
@@ -209,7 +234,7 @@ export const summarizeCompositionCorpusRuns = (
       fixture,
       runs: results.length,
       meanScore: mean(scores),
-      worstScore: worst(scores),
+      worstScore: lowest(scores),
       invalid: Array.filter(results, (result) => result.status === "invalid").length,
       failed: Array.filter(results, (result) => result.status === "failed").length,
     };
@@ -236,7 +261,7 @@ export const summarizeCompositionCorpusRuns = (
         Option.getOrNull,
       ),
       meanScore: mean(Array.map(runSummaries, (summary) => summary.macroScore)),
-      worstRunScore: worst(Array.map(runSummaries, (summary) => summary.macroScore)),
+      worstRunScore: lowest(Array.map(runSummaries, (summary) => summary.macroScore)),
       invalid: Array.reduce(runSummaries, 0, (count, summary) => count + summary.invalid),
       failed: Array.reduce(runSummaries, 0, (count, summary) => count + summary.failed),
       meanElapsedMs: mean(Array.map(runSummaries, (summary) => summary.elapsedMs)),

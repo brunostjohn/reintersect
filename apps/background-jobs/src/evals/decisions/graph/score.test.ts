@@ -46,6 +46,8 @@ const predicted = {
     statement: "Send morning deliveries to the west bay",
     sources: [{ messageId: "m4", quote: null }],
     contributors: [{ memberId: "member-1", kind: "proposed" }],
+    category: "process",
+    impactDomains: ["operations"],
     evidenceIds: ["evidence-1", "evidence-9"],
     goalIds: [],
     id: "decision",
@@ -76,7 +78,7 @@ const predicted = {
   reviewTriggers: [],
   unresolvedQuestions: [],
   relatedMembers: [],
-} as unknown as DecidedDecisionExtraction;
+} satisfies DecidedDecisionExtraction;
 
 const matches: GraphMatchResponse = {
   decisionEquivalent: true,
@@ -110,7 +112,7 @@ const mergedPredicted = {
       statement: "The west bay moves 18 pallets per hour against a 15-pallet morning load",
     },
   ],
-} as unknown as DecidedDecisionExtraction;
+} satisfies DecidedDecisionExtraction;
 
 const mergedMatches: GraphMatchResponse = {
   ...matches,
@@ -150,7 +152,7 @@ const entityPredicted = {
       sources: [{ messageId: "m5", quote: null }],
     },
   ],
-} as unknown as DecidedDecisionExtraction;
+} satisfies DecidedDecisionExtraction;
 
 const entityMatches: GraphMatchResponse = {
   ...matches,

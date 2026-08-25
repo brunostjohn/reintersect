@@ -95,6 +95,20 @@ const extraction = {
   relatedMembers: [],
 };
 
+const unexpectedExtraction = {
+  ...extraction,
+  decision: {
+    ...extraction.decision,
+    sources: [{ messageId: "message-one", quote: null }],
+  },
+  evidence: [
+    {
+      ...extraction.evidence[0],
+      sources: [{ messageId: "message-one", quote: null }],
+    },
+  ],
+};
+
 const matches: GraphMatchResponse = {
   decisionEquivalent: true,
   goals: [],
@@ -119,14 +133,30 @@ const writeFixture = Effect.fn("rescore.test.writeFixture")(function* (root: str
     JSON.stringify(expectation),
   );
   yield* fileSystem.writeFileString(`${fixtureDirectory}/goldGraph.json`, JSON.stringify(gold));
+  const unexpectedFixtureDirectory = `${root}/02-unexpected-fixture`;
+  yield* fileSystem.makeDirectory(unexpectedFixtureDirectory);
+  yield* fileSystem.writeFileString(
+    `${unexpectedFixtureDirectory}/conversation.json`,
+    JSON.stringify(conversation),
+  );
+  yield* fileSystem.writeFileString(
+    `${unexpectedFixtureDirectory}/expectation.json`,
+    JSON.stringify(expectation),
+  );
+  yield* fileSystem.writeFileString(
+    `${unexpectedFixtureDirectory}/goldGraph.json`,
+    JSON.stringify(gold),
+  );
 });
 
 const writeArtifacts = Effect.fn("rescore.test.writeArtifacts")(function* ({
   root,
+  includeUnexpectedResult = false,
   savedExtraction,
   savedMatches,
 }: {
   root: string;
+  includeUnexpectedResult?: boolean;
   savedExtraction?: typeof extraction;
   savedMatches?: GraphMatchResponse;
 }) {
@@ -146,6 +176,16 @@ const writeArtifacts = Effect.fn("rescore.test.writeArtifacts")(function* ({
           model: "test-extraction-model",
           extraction: savedExtraction ?? extraction,
         },
+        ...(includeUnexpectedResult
+          ? [
+              {
+                fixture: "02-unexpected-fixture.json",
+                status: "completed",
+                model: "test-extraction-model",
+                extraction: unexpectedExtraction,
+              },
+            ]
+          : []),
       ],
     }),
   );
@@ -166,6 +206,18 @@ const writeArtifacts = Effect.fn("rescore.test.writeArtifacts")(function* ({
           judgeReasoningEffort: "high",
           matches: savedMatches ?? matches,
         },
+        ...(includeUnexpectedResult
+          ? [
+              {
+                fixture: "02-unexpected-fixture.json",
+                status: "scored",
+                judgeModel: "test-judge-model",
+                judgePromptVersion: "test-judge",
+                judgeReasoningEffort: "high",
+                matches,
+              },
+            ]
+          : []),
       ],
     }),
   );
@@ -196,6 +248,8 @@ describe("rescoreDecisionGraph", () => {
       expect(result.profile).toBe("candidate");
       expect(result.selectedFixtureNames).toEqual(["01-rescore-fixture.json"]);
       expect(result.summary.scoredFixtures).toBe(1);
+      expect(result.summary.expectedFixtures).toBe(1);
+      expect(result.summary.decisionAccuracy).toBe(1);
       expect(result.summary.staleFixtures).toBe(0);
       expect(result.results[0]?.status).toBe("scored");
       expect(result.sourceExtractionPromptVersion).toBe("test-extraction");
@@ -224,6 +278,23 @@ describe("rescoreDecisionGraph", () => {
       expect(result.results[0]?.status === "stale" && result.results[0].issues).toContain(
         'evidence: unknown gold key "removed-key"',
       );
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.scoped("excludes results outside the stored fixture set from protected metrics", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const root = yield* fileSystem.makeTempDirectoryScoped();
+      yield* writeFixture(root);
+      yield* writeArtifacts({ root, includeUnexpectedResult: true });
+
+      const result = yield* runRescore(root);
+
+      expect(result.summary.expectedFixtures).toBe(1);
+      expect(result.summary.scoredFixtures).toBe(1);
+      expect(result.summary.decisionAccuracy).toBe(1);
+      expect(result.summary.staleFixtures).toBe(1);
+      expect(result.fixtureMismatches.unexpectedInRun).toEqual(["02-unexpected-fixture.json"]);
     }).pipe(Effect.provide(BunContext.layer)),
   );
 
@@ -282,6 +353,9 @@ describe("rescoreDecisionGraph", () => {
       const result = yield* runRescore(root);
 
       expect(result.summary.notDecidedFixtures).toBe(1);
+      expect(result.summary.expectedFixtures).toBe(1);
+      expect(result.summary.invalidOutputs).toBe(1);
+      expect(result.summary.decisionAccuracy).toBe(0);
       expect(result.results[0]).toMatchObject({ status: "notDecided" });
     }).pipe(Effect.provide(BunContext.layer)),
   );

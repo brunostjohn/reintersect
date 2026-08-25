@@ -1,17 +1,14 @@
+import type { DecisionModelUsage } from "#decisions/modelUsage";
 import { Array, Effect, Either, Option } from "effect";
 import { DECISION_MODEL_RETRY } from "#decisions/model";
-import { combineDecisionModelUsage, type DecisionModelUsage } from "#decisions/modelUsage";
 import { evaluateDecisionExtractionFixtures } from "#evals/decisions/extraction/corpus";
 import {
   decisionEvalGoldGraphs,
   readDecisionEvalFixtures,
 } from "#evals/decisions/extraction/fixtureBundles";
-import { JUDGE_PROMPT_VERSION, matchDecisionGraph } from "#evals/decisions/graph/judge";
-import {
-  type DecisionGraphScore,
-  scoreDecisionGraph,
-  summarizeGraphScores,
-} from "#evals/decisions/graph/score";
+import { matchDecisionGraph } from "#evals/decisions/graph/judge";
+import { classifyJudgeFixtures, summarizeJudgeResults } from "#evals/decisions/graph/judgeCorpus";
+import { type DecisionGraphScore, scoreDecisionGraph } from "#evals/decisions/graph/score";
 
 type GradedGraph =
   | {
@@ -71,31 +68,15 @@ export const evaluateDecisionExtractionCorpusGraded = Effect.fn(
     { concurrency: 4 },
   );
 
-  const scored = Array.filterMap(results, (result) =>
-    result.graph?.status === "scored"
-      ? Option.some({
-          fixture: result.fixture,
-          score: result.graph.score,
-          judgeModel: result.graph.judgeModel,
-          judgeReasoningEffort: result.graph.judgeReasoningEffort,
-          judgeUsage: result.graph.judgeUsage,
-        })
-      : Option.none(),
-  );
+  const classification = classifyJudgeFixtures({ results: corpus.results, goldGraphs });
+  const judgeResults = Array.filterMap(results, (result) => Option.fromNullable(result.graph));
+
   return {
     summary: {
       ...corpus.summary,
       graph: {
         goldFixtures: Object.keys(goldGraphs).length,
-        judgeFailures: Array.filter(results, (result) => result.graph?.status === "judgeFailed")
-          .length,
-        judgeModel: Option.getOrNull(Array.head(Array.map(scored, (item) => item.judgeModel))),
-        judgePromptVersion: JUDGE_PROMPT_VERSION,
-        judgeReasoningEffort: Option.getOrNull(
-          Array.head(Array.map(scored, (item) => item.judgeReasoningEffort)),
-        ),
-        ...summarizeGraphScores(Array.map(scored, (item) => item.score)),
-        judgeUsage: combineDecisionModelUsage(Array.map(scored, (item) => item.judgeUsage)),
+        ...summarizeJudgeResults(classification, judgeResults),
       },
     },
     results,

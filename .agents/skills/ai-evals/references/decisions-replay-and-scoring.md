@@ -46,6 +46,13 @@ that command is model-backed and requires disclosure approval.
 
 ## Reading a run
 
+- `decisionAccuracy` is end-to-end over the protected denominator: every expected gold fixture,
+  with false insufficients, invalid or missing outputs, extraction failures, and judge failures
+  counted as unscored failures that can only lower it. `judgedDecisionAccuracy` and the `mean*`
+  graph metrics are conditional on the successfully judged subset; never promote a model or prompt
+  on conditional metrics alone. The summary reports the failure taxonomy
+  (`falseInsufficients`, `invalidOutputs`, `extractionFailures`, `missingResults`,
+  `judgeFailures`) next to `expectedFixtures` and `scoredFixtures` — read it first.
 - Read assertion pass rate and graph results together. A fixture can satisfy deterministic
   assertions while its graph degrades.
 - Treat spread as the noise band. A movement smaller than ordinary cross-run spread is not a

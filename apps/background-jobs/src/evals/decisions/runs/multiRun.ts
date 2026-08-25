@@ -9,7 +9,7 @@ import {
   decisionEvalGoldGraphs,
   readDecisionEvalFixtures,
 } from "#evals/decisions/extraction/fixtureBundles";
-import { executeJudgeCandidates, judgeCandidatesFrom } from "#evals/decisions/graph/judgeCorpus";
+import { classifyJudgeFixtures, executeJudgeCandidates } from "#evals/decisions/graph/judgeCorpus";
 import { makeEvalModelCallBudget } from "#evals/decisions/runs/modelCallBudget";
 import { executePipelinedDecisionRuns } from "#evals/decisions/runs/multiRunExecution";
 import {
@@ -52,7 +52,7 @@ export const evaluateDecisionExtractionFixtureRuns = Effect.fn(
     judge: graded
       ? (run, corpus) =>
           executeJudgeCandidates({
-            candidates: judgeCandidatesFrom(corpus.results, goldGraphs),
+            classification: classifyJudgeFixtures({ results: corpus.results, goldGraphs }),
             budget,
             progressScope: `run ${run} judge`,
           }).pipe(Effect.map((judged) => ({ run, ...judged.summary })))
