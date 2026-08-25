@@ -1,7 +1,37 @@
+import { flushSync } from "svelte";
 import { describe, expect, it } from "vitest";
 import { createCircleActivityVisit } from "./circleActivityVisit.svelte";
 
 describe("CircleActivityVisit", () => {
+  it("can establish the entry baseline during derived evaluation", () => {
+    const visit = createCircleActivityVisit();
+    visit.openPost({
+      circleSlug: "previous",
+      postId: "post-1",
+      throughActivityId: "activity-0",
+    });
+
+    const result: { current?: { baseline: string | null; opened: boolean } } = {};
+    const cleanup = $effect.root(() => {
+      const current = $derived({
+        opened: visit.hasOpenedActivity("post-1", "activity-0"),
+        baseline: visit.baseline({
+          circleSlug: "friends",
+          persistedActivityId: "activity-1",
+          teamId: "team-1",
+        }),
+      });
+
+      $effect(() => {
+        result.current = current;
+      });
+    });
+
+    expect(() => flushSync()).not.toThrow();
+    expect(result.current).toEqual({ baseline: "activity-1", opened: true });
+    cleanup();
+  });
+
   it("keeps the entry baseline while revisiting the same circle", () => {
     const visit = createCircleActivityVisit();
 

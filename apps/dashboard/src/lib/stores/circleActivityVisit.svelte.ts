@@ -1,5 +1,4 @@
 import { createContext } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
 
 interface BaselineOptions {
   circleSlug: string;
@@ -11,7 +10,7 @@ class CircleActivityVisit {
   #circleSlug: string | null = null;
   readonly #baselines = new Map<string, string | null>();
   readonly #advancing = new Map<string, string>();
-  readonly #openedActivityByPostId = new SvelteMap<string, string>();
+  readonly #openedActivityByPostId = new Map<string, string>();
 
   baseline({ circleSlug, persistedActivityId, teamId }: BaselineOptions) {
     this.enterCircle(circleSlug);
