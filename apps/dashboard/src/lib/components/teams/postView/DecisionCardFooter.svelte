@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { DecisionPost, PublishedDecisionRecord } from "./types";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Button, useTimestamp } from "@reintersect/ui";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { testIdProps } from "$lib/utils";
@@ -20,11 +21,7 @@
   const wideOverflowCount = $derived(Math.max(0, participants.length - 3));
   const narrowOverflowCount = $derived(Math.max(0, participants.length - 2));
   const latestRun = $derived(post.latestDecisionRun);
-  const resolverName = $derived(
-    [decision.resolvedBy?.user?.firstName, decision.resolvedBy?.user?.lastName]
-      .filter(Boolean)
-      .join(" ") || "a former member",
-  );
+  const resolverName = $derived(userDisplayName(decision.resolvedBy?.user, "a former member"));
   const decisionDate = $derived(new Date(decision.createdAt));
   const decisionTimestamp = useTimestamp(() => ({ time: decisionDate }));
   const latestRunDate = $derived(new Date(latestRun?.createdAt ?? 0));

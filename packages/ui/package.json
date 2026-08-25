@@ -132,6 +132,7 @@
     "@humanspeak/svelte-render": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
     "@reintersect/blobatar-svelte": "workspace:*",
+    "@reintersect/effect": "workspace:*",
     "@reintersect/facehash": "workspace:*",
     "@reintersect/frecency": "workspace:*",
     "@sentry/svelte": "catalog:",

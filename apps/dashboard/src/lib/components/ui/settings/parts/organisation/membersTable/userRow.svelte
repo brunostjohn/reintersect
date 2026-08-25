@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { profileName } from "@reintersect/effect/clientUtils";
   import { AvatarWrapper } from "$lib/components";
   import { useAuthContext } from "$lib/components/authGuard/context";
 
@@ -18,7 +19,7 @@
   <AvatarWrapper memberId={id} class="size-6" />
   <p class="text-sm font-medium">
     {#if !isMe}
-      {firstName} {lastName}
+      {profileName({ firstName, lastName })}
     {:else}
       You
     {/if}

@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import { profileName } from "@reintersect/effect/clientUtils";
   import { Facehash } from "@reintersect/facehash";
   import { Avatar, cn, syncShimmerPhase } from "@reintersect/ui";
   import { flip } from "svelte/animate";
@@ -48,7 +49,7 @@
   const shownNames = $derived(
     namedMembers
       .slice(0, maxAvatarsToShow)
-      .map(({ firstName, lastName }) => `${firstName} ${lastName}`),
+      .map(({ firstName, lastName }) => profileName({ firstName, lastName })),
   );
   const remainingCount = $derived(Math.max(0, memberCount - shownNames.length));
   const subjectText = $derived.by(() => {

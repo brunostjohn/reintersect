@@ -10,6 +10,7 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect`
 - `@reintersect/effect/services`
 - `@reintersect/effect/clientServices`
+- `@reintersect/effect/clientUtils`
 - `@reintersect/effect/errors`
 - `@reintersect/effect/schema`
 - `@reintersect/effect/types`
@@ -591,6 +592,13 @@ resumed stream as best-effort recovery, not durable storage.
 
 `src/clientServices/zeroTxn.ts` defines `TransactionService`, which wraps Zero transaction CRUD operations in Effect APIs and spans. Client and server mutators use this service.
 
+## Client utilities
+
+`@reintersect/effect/clientUtils` exposes browser-safe utilities from their owning modules without
+loading the server-capable `@reintersect/effect/utils` barrel. Browser and mobile packages must use
+this entrypoint for shared utilities. Server callers may continue importing the same implementations
+from `@reintersect/effect/utils`.
+
 ## Errors
 
 Shared tagged errors live under `src/errors`. Use the two-level cause/error pattern for IO-heavy services and simpler tagged errors for small domain failures.
@@ -607,7 +615,9 @@ For service IO, define specific cause classes with `Schema.TaggedError`, union t
 when deriving the canonical stored name from profile fields. `userDisplayName(user, fallback?)`
 returns the trimmed `user.name`, then `profileName(user)`, then `UNKNOWN_MEMBER_NAME`. Pass an
 explicit fallback when the surface needs domain-specific copy. Use `userDisplayName` when a stored
-user becomes display text so a blank Better Auth `name` does not hide the profile name.
+user becomes display text so a blank Better Auth `name` does not hide the profile name. Browser and
+mobile callers import these helpers from `@reintersect/effect/clientUtils`; server callers import
+them from `@reintersect/effect/utils`.
 
 `src/utils/logAndIgnoreFailure.ts` exports pipeable `logAndIgnoreFailure(options)` for non-critical side effects. It catches any failure cause, logs a structured warning with `label` and optional `context`, runs optional `onFailure` cleanup/reporting, and returns `Effect<void, never, R>`. Use it when product work should continue after a side-effect failure, such as analytics capture or deferred job scheduling.
 

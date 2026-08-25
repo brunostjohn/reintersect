@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { DecisionPost } from "./types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Button, useTimestamp } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
 
@@ -15,11 +16,7 @@
   const { post, isPending, isFailed, decisionsEnabled, onRetry }: Props = $props();
 
   const latestRun = $derived(post.latestDecisionRun);
-  const requesterName = $derived(
-    [latestRun?.requestedByMember?.user?.firstName, latestRun?.requestedByMember?.user?.lastName]
-      .filter(Boolean)
-      .join(" ") || "a member",
-  );
+  const requesterName = $derived(userDisplayName(latestRun?.requestedByMember?.user, "a member"));
   const latestRunDate = $derived(new Date(latestRun?.createdAt ?? 0));
   const latestRunTimestamp = useTimestamp(() => ({ time: latestRunDate }));
 </script>

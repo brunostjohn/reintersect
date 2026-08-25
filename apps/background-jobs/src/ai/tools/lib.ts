@@ -1,3 +1,4 @@
+import { userDisplayName } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
 
 export const EntityId = Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(128));
@@ -27,10 +28,7 @@ export const withSafeToolFailure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 interface DisplayNameParts {
   firstName: string | null;
   lastName: string | null;
+  name?: string | null;
 }
 
-export const formatDisplayName = ({ firstName, lastName }: DisplayNameParts) => {
-  const name = [firstName, lastName].filter((part) => part !== null).join(" ");
-
-  return name === "" ? null : name;
-};
+export const formatDisplayName = (user: DisplayNameParts) => userDisplayName(user, "") || null;

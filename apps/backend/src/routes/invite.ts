@@ -4,6 +4,7 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
+import { userDisplayName } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { Api } from "#api";
 import { assertCurrentBillableSubscriptionRow } from "#billing/currentBillableSubscription";
@@ -137,14 +138,7 @@ export const InviteApiLive = HttpApiBuilder.group(Api, "Invite", (handlers) =>
           onFalse: () => Effect.succeed(null),
         });
 
-        const inviterName =
-          invitation.user.name ??
-          [invitation.user.firstName?.trim(), invitation.user.lastName?.trim()]
-            .filter(Boolean)
-            .join(" ")
-            .trim() ??
-          invitation.user.email ??
-          "Someone";
+        const inviterName = userDisplayName(invitation.user, invitation.user.email || "Someone");
 
         const inviterImage = yield* Effect.if(!!invitation.user.image, {
           onTrue: () => getFile({ key: invitation.user.image }),

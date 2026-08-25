@@ -1,4 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
+import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { queries } from "@reintersect/zero";
 import { Debounced } from "runed";
 import { useZeroQuery } from "$lib/components/zero";
@@ -33,9 +34,7 @@ export type InviteMemberSuggestion =
 export const normalizeInviteEmail = (email: string) => email.trim().toLowerCase();
 
 const memberName = (member: OrgMember) =>
-  [member.user?.firstName, member.user?.lastName].filter(Boolean).join(" ") ||
-  member.user?.email ||
-  "Workspace member";
+  userDisplayName(member.user, member.user?.email || "Workspace member");
 
 class InviteMemberSuggestionsStore {
   #debouncedInviteSearch;

@@ -11,6 +11,12 @@ describe("profileName", () => {
     expect(profileName({ firstName: null, lastName: "Becaus" })).toBe("Becaus");
     expect(profileName({ firstName: " ", lastName: null }, "Former member")).toBe("Former member");
   });
+
+  it("handles missing sources", () => {
+    expect(profileName()).toBe("");
+    expect(profileName(undefined, "Former member")).toBe("Former member");
+    expect(profileName(null, "Former member")).toBe("Former member");
+  });
 });
 
 describe("userDisplayName", () => {
@@ -38,5 +44,11 @@ describe("userDisplayName", () => {
 
     expect(userDisplayName(unnamed)).toBe(UNKNOWN_MEMBER_NAME);
     expect(userDisplayName(unnamed, "Former member")).toBe("Former member");
+  });
+
+  it("handles missing sources", () => {
+    expect(userDisplayName()).toBe(UNKNOWN_MEMBER_NAME);
+    expect(userDisplayName(undefined, "Former member")).toBe("Former member");
+    expect(userDisplayName(null, "Former member")).toBe("Former member");
   });
 });

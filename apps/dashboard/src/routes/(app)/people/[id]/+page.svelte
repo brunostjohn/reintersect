@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
   import { createId } from "@paralleldrive/cuid2";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { NotificationKeys } from "@reintersect/effect/schema";
   import { mutators, queries } from "@reintersect/zero";
   import { onMount } from "svelte";
@@ -55,7 +56,7 @@
 
   useTitle((titleStore) => {
     if (personQuery.current?.user) {
-      titleStore.title = `${personQuery.current?.user.firstName} ${personQuery.current?.user.lastName} | Reintersect`;
+      titleStore.title = `${userDisplayName(personQuery.current.user)} | Reintersect`;
     }
   });
 </script>

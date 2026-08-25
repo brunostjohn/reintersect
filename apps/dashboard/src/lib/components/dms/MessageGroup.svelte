@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import {
     contentToClipboardPayload,
     getRichContentActionRegistry,
@@ -165,8 +166,7 @@
       <div class="min-w-0 flex-1 overflow-x-clip">
         <div class="mb-2 flex items-center gap-2">
           <p class="font-semibold leading-none">
-            {message?.fromMember?.user?.firstName}
-            {message?.fromMember?.user?.lastName}
+            {userDisplayName(message.fromMember?.user)}
           </p>
           <div class="flex items-center gap-1">
             <Timestamp size="xs" time={message?.createdAt} live={interactive.ready} />

@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { HTMLAttributes } from "svelte/elements";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { cn } from "@reintersect/ui";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
@@ -16,8 +17,7 @@
   <AvatarWrapper memberId={post.authorId} user={post.author?.user ?? null} class="size-8" />
   <div class="flex flex-col gap-1">
     <p class="text-sm font-medium leading-none tracking-tighter">
-      {post.author?.user?.firstName}
-      {post.author?.user?.lastName}
+      {userDisplayName(post.author?.user)}
     </p>
     {#if post.author?.subtitle}
       <p class="text-xs leading-none tracking-tighter text-muted-foreground">

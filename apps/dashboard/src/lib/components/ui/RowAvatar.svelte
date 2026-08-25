@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { FacehashAvatar } from "@reintersect/ui";
   import { wrapApollo } from "$lib/utils";
 
@@ -7,12 +8,17 @@
     imageClass?: string;
     class?: string;
     memberId?: string;
-    user: { firstName?: string | null; lastName?: string | null; image?: string | null } | null;
+    user: {
+      firstName?: string | null;
+      lastName?: string | null;
+      image?: string | null;
+      name?: string | null;
+    } | null;
   }
 
   const { placeholderClass, imageClass, class: className, memberId = "", user }: Props = $props();
 
-  const name = $derived([user?.firstName, user?.lastName].filter(Boolean).join(" "));
+  const name = $derived(userDisplayName(user, ""));
 </script>
 
 <FacehashAvatar

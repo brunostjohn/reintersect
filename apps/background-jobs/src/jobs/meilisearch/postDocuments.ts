@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
+import { userDisplayName } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Either, Option } from "effect";
 import removeMarkdown from "remove-markdown";
@@ -10,7 +11,7 @@ import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./rein
 export const POST_SEARCH_INCLUDE = {
   author: {
     select: {
-      user: { select: { firstName: true, lastName: true } },
+      user: { select: { firstName: true, lastName: true, name: true } },
     },
   },
   currentDecision: {
@@ -53,7 +54,7 @@ export const buildPostDocument = Effect.fn("meilisearch.buildPostDocument")(func
     orgId: post.team.orgId,
     teamId: post.teamId,
     author: post.authorId,
-    authorName: `${post.author.user.firstName ?? ""} ${post.author.user.lastName ?? ""}`.trim(),
+    authorName: userDisplayName(post.author.user),
     circle: post.teamId,
     title: post.title,
     titleMarkdown: yield* convertToMarkdown("title", title),

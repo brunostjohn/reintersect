@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { MentionStatus } from "./mentionStatus";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { conversationPath } from "@reintersect/effect/schema";
   import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
   import { usePrefetch, useZeroQuery } from "@reintersect/zero-svelte";
@@ -36,12 +37,7 @@
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
   const displayLabel = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
   const circleLabel = $derived(getMentionDisplayLabel(post?.team?.name, contextLabel ?? ""));
-  const authorName = $derived(
-    [post?.author?.user?.firstName, post?.author?.user?.lastName]
-      .filter(Boolean)
-      .join(" ")
-      .trim() || "Unknown author",
-  );
+  const authorName = $derived(userDisplayName(post?.author?.user, "Unknown author"));
   const status = $derived.by<MentionStatus>(() => {
     if (postQuery.error) return "error";
     if (postQuery.notFound) return "unavailable";

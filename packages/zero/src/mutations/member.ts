@@ -1,4 +1,5 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { profileName } from "@reintersect/effect/clientUtils";
 import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -44,7 +45,10 @@ export const memberClientMutators = {
         // Compute the new full name
         const effectiveFirstName = trimmedFirstName ?? currentUser.firstName ?? "";
         const effectiveLastName = trimmedLastName ?? currentUser.lastName ?? "";
-        const name = `${effectiveFirstName} ${effectiveLastName}`.trim();
+        const name = profileName({
+          firstName: effectiveFirstName,
+          lastName: effectiveLastName,
+        });
 
         yield* tx.mutate.user.update({
           id: userId,

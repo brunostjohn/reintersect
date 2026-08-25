@@ -18,20 +18,26 @@ const trimmedNonEmpty = (value: string | null | undefined) =>
     Option.flatMap(Schema.decodeSync(Schema.OptionFromNonEmptyTrimmedString)),
   );
 
-export const profileName = ({ firstName, lastName }: ProfileNameSource, fallback = "") =>
-  pipe(
+export const profileName = (source?: ProfileNameSource | null, fallback = "") => {
+  const { firstName, lastName } = source ?? {};
+
+  return pipe(
     [firstName, lastName],
     Array.filterMap(trimmedNonEmpty),
     Array.join(" "),
     Option.liftPredicate(String.isNonEmpty),
     Option.getOrElse(() => fallback),
   );
+};
 
 export const userDisplayName = (
-  { firstName, lastName, name }: UserDisplayNameSource,
+  source?: UserDisplayNameSource | null,
   fallback = UNKNOWN_MEMBER_NAME,
-) =>
-  pipe(
+) => {
+  const { name } = source ?? {};
+
+  return pipe(
     trimmedNonEmpty(name),
-    Option.getOrElse(() => profileName({ firstName, lastName }, fallback)),
+    Option.getOrElse(() => profileName(source, fallback)),
   );
+};

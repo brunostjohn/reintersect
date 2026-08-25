@@ -2,6 +2,7 @@
   import type { ProvenanceSourceKind } from "@reintersect/tiptap/isomorphic";
   import type { JSONContent } from "@tiptap/core";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { conversationPath, replyPath } from "@reintersect/effect/schema";
   import { buttonVariants, cn, FacehashAvatar, Timestamp } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -50,9 +51,7 @@
   });
 
   const author = $derived(source?.author?.user ?? null);
-  const authorName = $derived(
-    [author?.firstName, author?.lastName].filter(Boolean).join(" ") || (author?.name ?? "Unknown"),
-  );
+  const authorName = $derived(userDisplayName(author, "Unknown"));
 
   const collapse = (value: string) => value.replace(/\s+/gu, " ").trim();
   const body = $derived(

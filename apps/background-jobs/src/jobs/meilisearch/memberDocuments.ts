@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
+import { userDisplayName } from "@reintersect/effect/utils";
 import { Array, Effect, Option, pipe } from "effect";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
@@ -12,7 +13,7 @@ const MEMBER_SEARCH_SELECT = {
   subtitle: true,
   userId: true,
   user: {
-    select: { email: true, firstName: true, image: true, lastName: true },
+    select: { email: true, firstName: true, image: true, lastName: true, name: true },
   },
 } as const;
 
@@ -49,7 +50,7 @@ const buildMemberDocuments = Effect.fn("meilisearch.buildMemberDocuments")(funct
         orgId: member.organizationId,
         createdAt: Math.floor(member.createdAt.getTime() / 1000),
         deactivated: member.deactivated,
-        name: `${firstName} ${lastName}`,
+        name: userDisplayName({ ...member.user, firstName, lastName }),
         email: member.user.email,
       })),
     ),

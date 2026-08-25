@@ -1,4 +1,5 @@
 import type { MentionImageResolver, MentionSuggestionItem } from "@reintersect/tiptap-svelte";
+import { userDisplayName } from "@reintersect/effect/clientUtils";
 
 interface DefaultMentionPerson {
   id: string;
@@ -7,6 +8,7 @@ interface DefaultMentionPerson {
     firstName?: string | null;
     image?: string | null;
     lastName?: string | null;
+    name?: string | null;
   } | null;
 }
 
@@ -31,14 +33,16 @@ export const getDefaultMentionItems = ({
   people,
 }: DefaultMentionItemsOptions): MentionSuggestionItem[] => [
   ...people.flatMap(({ id, subtitle, user }) => {
-    if (!(user?.firstName && user.lastName)) return [];
+    const displayName = userDisplayName(user, "");
+
+    if (!displayName) return [];
 
     return [
       {
         id,
         type: "person" as const,
-        text: `${user.firstName} ${user.lastName}`,
-        imageUrl: imageResolver(user.image) ?? null,
+        text: displayName,
+        imageUrl: imageResolver(user?.image) ?? null,
         subtitle: subtitle ?? null,
       },
     ];

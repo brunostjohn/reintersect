@@ -4,6 +4,7 @@
   import type { SvelteMap } from "svelte/reactivity";
   import Search from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
+  import { profileName, userDisplayName } from "@reintersect/effect/clientUtils";
   import { Badge, Command, type CommandRef, Popover } from "@reintersect/ui";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
@@ -98,7 +99,7 @@
         {#each selectedMembers as [id, member] (id)}
           <Badge variant="secondary" class="flex items-center gap-1 py-0.5 pl-1 pr-1.5">
             <AvatarWrapper memberId={id} class="size-4" />
-            <span>{member.firstName} {member.lastName}</span>
+            <span>{profileName(member)}</span>
             <button
               type="button"
               class="ml-0.5 rounded-full p-0.5 hover:bg-muted"
@@ -152,8 +153,7 @@
             >
               <AvatarWrapper memberId={member.id} class="size-6" />
               <span>
-                {member.user?.firstName}
-                {member.user?.lastName}
+                {userDisplayName(member.user)}
               </span>
             </Command.Item>
           {/each}
@@ -164,8 +164,7 @@
                 <Command.Item value={`existing-${teamMember.id}`} class="opacity-50" disabled>
                   <AvatarWrapper memberId={teamMember.member?.id ?? ""} class="size-6" />
                   <span>
-                    {teamMember.member?.user?.firstName}
-                    {teamMember.member?.user?.lastName}
+                    {userDisplayName(teamMember.member?.user)}
                   </span>
                 </Command.Item>
               {/each}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TypingIndicatorMember } from "./TypingIndicator.svelte";
+  import { profileName } from "@reintersect/effect/clientUtils";
   import { Separator } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "$lib/components/zero";
@@ -28,7 +29,7 @@
         const { firstName, image, lastName } = user;
         return [
           {
-            fullName: `${firstName ?? ""} ${lastName ?? ""}`.trim(),
+            fullName: profileName({ firstName, lastName }),
             firstName: firstName ?? "",
             id,
             image: wrapApollo(image),

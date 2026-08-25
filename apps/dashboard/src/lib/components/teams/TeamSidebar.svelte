@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import Plus from "@lucide/svelte/icons/plus";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { queries } from "@reintersect/zero";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
@@ -26,7 +27,7 @@
       <li class="flex min-w-0 items-center gap-2.5 px-1 py-1">
         <AvatarWrapper memberId={meMemberQuery.current.id} class="size-6" />
         <p class="min-w-0 truncate text-sm">
-          {meMemberQuery.current.user?.firstName} {meMemberQuery.current.user?.lastName}
+          {userDisplayName(meMemberQuery.current.user)}
         </p>
       </li>
     {/if}
@@ -34,7 +35,7 @@
       <li class="flex min-w-0 items-center gap-2.5 px-1 py-1">
         <AvatarWrapper memberId={member.memberId} class="size-6" />
         <p class="min-w-0 truncate text-sm">
-          {member.member?.user?.firstName} {member.member?.user?.lastName}
+          {userDisplayName(member.member?.user)}
         </p>
       </li>
     {/each}

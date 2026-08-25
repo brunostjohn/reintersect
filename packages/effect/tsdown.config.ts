@@ -32,6 +32,16 @@ export default defineConfig([
     platform: "browser",
   },
   {
+    entry: ["src/clientUtils/index.ts"],
+    outDir: "dist/clientUtils",
+    clean: false,
+    unbundle: true,
+    tsconfig: "./tsconfig.json",
+    dts: { enabled: true, resolver: "tsc", sourcemap: false },
+    sourcemap: true,
+    platform: "browser",
+  },
+  {
     entry: ["src/errors/index.ts", "src/types/index.ts", "src/schema/index.ts"],
     outDir: "dist/non-services",
     clean: false,

@@ -20,6 +20,10 @@
       "types": "./src/clientServices/index.ts",
       "default": "./src/clientServices/index.ts"
     },
+    "./clientUtils": {
+      "types": "./src/clientUtils/index.ts",
+      "default": "./src/clientUtils/index.ts"
+    },
     "./errors": {
       "types": "./src/errors/index.ts",
       "default": "./src/errors/index.ts"

@@ -8,6 +8,7 @@ import {
   POST_SEARCH_INCLUDE,
 } from "@reintersect/background-jobs/meilisearchDocuments";
 import { PrismaClient } from "@reintersect/database";
+import { userDisplayName } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect } from "effect";
 import { Meilisearch } from "meilisearch";
@@ -95,7 +96,7 @@ const membersMapped = allMembers.map(
     id,
     userId,
     subtitle,
-    user: { firstName, lastName, image, email },
+    user: { firstName, lastName, image, email, name },
     organizationId,
     createdAt,
     deactivated,
@@ -109,7 +110,7 @@ const membersMapped = allMembers.map(
     orgId: organizationId,
     createdAt: Math.floor(new Date(createdAt).getTime() / 1000),
     deactivated,
-    name: `${firstName} ${lastName}`,
+    name: userDisplayName({ firstName, lastName, name }),
     email: email,
   }),
 );

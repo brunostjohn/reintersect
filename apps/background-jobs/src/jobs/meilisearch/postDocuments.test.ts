@@ -5,7 +5,7 @@ import { buildPostDocument } from "./postDocuments";
 const POST = {
   aiGeneratedSummary: null,
   aiGeneratedTitle: null,
-  author: { user: { firstName: "Ada", lastName: "Lovelace" } },
+  author: { user: { firstName: "Ada", lastName: "Lovelace", name: "Countess Lovelace" } },
   authorId: "member-1",
   content: {
     content: [{ content: [{ text: "Body", type: "text" }], type: "paragraph" }],
@@ -46,6 +46,7 @@ describe("buildPostDocument", () => {
       const document = yield* buildPostDocument(POST);
 
       expect(document).toMatchObject({
+        authorName: "Countess Lovelace",
         decisionDocumentText: "The team chose the rollback.",
         decisionTitle: "Roll the replica back",
         decidedAt: Math.floor(new Date("2026-08-12T09:30:00.000Z").getTime() / 1000),

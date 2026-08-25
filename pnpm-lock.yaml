@@ -5024,6 +5024,9 @@ importers:
       '@reintersect/blobatar-svelte':
         specifier: workspace:*
         version: link:../blobatar-svelte
+      '@reintersect/effect':
+        specifier: workspace:*
+        version: link:../effect
       '@reintersect/facehash':
         specifier: workspace:*
         version: link:../facehash

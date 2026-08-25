@@ -159,7 +159,15 @@ Image elements intentionally keep the browser's native context menu. A displayed
 
 The package uses `@reintersect/zero` and `@reintersect/zero-svelte` for mention visuals, hover-card data, target availability, self-highlighting, and SvelteKit navigation. Interactive mention rendering must sit beneath a Zero provider. The core package remains free of Svelte and Zero frontend dependencies. Search credentials and image URL resolution stay in the application adapter. Application context—including the rich-content action registry—and Zero contexts reach node views because `createTiptap` captures ancestor contexts when it constructs the controller and `SvelteNodeViewRenderer` forwards them into mounted node views. Static interactive renderers inherit the same registry normally.
 
-The package also depends on `@reintersect/effect` for one thing: `conversationPath` and `replyPath` from `@reintersect/effect/schema` own the in-app conversation and reply URL shapes. Post mentions and decision citation sources build every link through them rather than interpolating `/circles/…` themselves, so a cited subreply lands on `reply-{parentId}-subreply-{id}` — the id `Subreply.svelte` actually renders — instead of a bare `#reply-<id>` that matches no row. A citation link needs its circle slug, which arrives asynchronously through a second query; until it resolves the control renders without an `href` rather than emitting a URL that would navigate somewhere wrong.
+The package also depends on browser-safe `@reintersect/effect` entrypoints. `conversationPath` and
+`replyPath` from `@reintersect/effect/schema` own the in-app conversation and reply URL shapes, and
+display-name helpers come from `@reintersect/effect/clientUtils`. Post mentions and decision
+citation sources build every link through the shared path helpers rather than interpolating
+`/circles/…` themselves, so a cited subreply lands on `reply-{parentId}-subreply-{id}` — the id
+`Subreply.svelte` actually renders — instead of a bare `#reply-<id>` that matches no row. A citation
+link needs its circle slug, which arrives asynchronously through a second query; until it resolves
+the control renders without an `href` rather than emitting a URL that would navigate somewhere
+wrong.
 
 ## Bubble menu
 

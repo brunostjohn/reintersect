@@ -1,3 +1,4 @@
+import { profileName } from "@reintersect/effect/clientUtils";
 import { Array, Option, pipe, Schema } from "effect";
 import { TrimmedNonEmpty } from "$lib/schemas";
 
@@ -27,7 +28,7 @@ const getReplyAuthors = (value: Schema.Schema.Type<typeof NotificationDataSchema
     Array.map(({ avatar, firstName, id, lastName }) => ({
       avatar: pipe(Schema.decodeUnknownOption(TrimmedNonEmpty)(avatar), Option.getOrUndefined),
       id,
-      name: pipe([firstName, lastName], Array.filterMap(Option.fromNullable), Array.join(" ")),
+      name: profileName({ firstName, lastName }),
     })),
   );
 

@@ -2,6 +2,7 @@ import { HttpApiBuilder, HttpServerResponse, KeyValueStore } from "@effect/platf
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { profileName } from "@reintersect/effect/utils";
 import { Effect, Option } from "effect";
 import { Api } from "#api";
 import { UnauthorizedError } from "#errors/index";
@@ -49,7 +50,7 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
         // Trim string fields and compute full name
         const trimmedFirstName = firstName.trim();
         const trimmedLastName = lastName.trim();
-        const name = `${trimmedFirstName} ${trimmedLastName}`.trim();
+        const name = profileName({ firstName: trimmedFirstName, lastName: trimmedLastName });
 
         const updatedUser = yield* db.user
           .update({

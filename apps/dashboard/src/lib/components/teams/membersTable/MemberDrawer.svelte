@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TeamRole, TeamVisibility } from "@reintersect/database/zero";
   import type { MemberDrawerDetails } from "$lib/components/teams/membersTable/types";
+  import { profileName } from "@reintersect/effect/clientUtils";
   import { Drawer } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteMemberDialog from "$lib/components/teams/membersTable/DeleteMemberDialog.svelte";
@@ -35,7 +36,7 @@
         <AvatarWrapper memberId={member.memberId} class="size-16 shrink-0" />
         <div class="min-w-0">
           <Drawer.Title class="truncate text-xl font-semibold">
-            {member.firstName} {member.lastName}
+            {profileName(member)}
           </Drawer.Title>
           {#if member.subtitle}
             <Drawer.Description class="mt-0.5 truncate text-sm">

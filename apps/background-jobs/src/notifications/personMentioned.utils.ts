@@ -1,5 +1,6 @@
 import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
+import { profileName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Config, Effect, Option } from "effect";
 import { generateText } from "#ai";
@@ -41,9 +42,6 @@ const fallbackSummary = (sourceText: string) => {
   return normalized.length > 220 ? `${normalized.slice(0, 219).trimEnd()}…` : normalized;
 };
 
-const personName = (person: MentionPerson, fallback: string) =>
-  [person.user.firstName, person.user.lastName].filter(Boolean).join(" ").trim() || fallback;
-
 const replaceRecipientMentionText = (
   node: JSONContent,
   recipientId: string,
@@ -72,7 +70,7 @@ export const renderRecipientMentionSource = Effect.fn("renderRecipientMentionSou
   const marker = `REINTERSECT_RECIPIENT_MENTION_${recipient.id}`;
   const markedContent = replaceRecipientMentionText(sourceContent, recipient.id, marker);
   const sourceText = yield* convertToPlainText(CONTENT_TYPE_BY_SOURCE[sourceType], markedContent);
-  const recipientName = personName(recipient, "the recipient");
+  const recipientName = profileName(recipient.user, "the recipient");
 
   return sourceText.replaceAll(
     `@${marker}`,
@@ -133,8 +131,8 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
     const location = [postTitle ? `conversation: ${postTitle}` : undefined, team?.name]
       .filter(Boolean)
       .join(" in ");
-    const actorName = personName(actor, "the author");
-    const recipientName = personName(recipient, "the recipient");
+    const actorName = profileName(actor.user, "the author");
+    const recipientName = profileName(recipient.user, "the recipient");
     const prompt = buildPersonMentionPrompt({
       actorName,
       recipientName,

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ReactionActor } from "$lib/components/reactions/reactionActors";
+  import { profileName } from "@reintersect/effect/clientUtils";
   import { cn, mergeProps, Tooltip, useIsPhone } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { cubicOut } from "svelte/easing";
@@ -164,8 +165,7 @@
             <div class="flex items-center gap-2">
               <AvatarWrapper memberId={actor.memberId} class="size-4" />
               <p class="text-sm">
-                {actor.firstName}
-                {actor.lastName}
+                {profileName(actor)}
               </p>
             </div>
           {/each}

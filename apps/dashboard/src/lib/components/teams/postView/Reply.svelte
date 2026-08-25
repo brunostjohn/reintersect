@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { ConversationEventReply } from "$lib/components/teams/postView/types";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import {
     MaybeStaticContent,
     READ_ONLY_RICH_TEXT_CONFIG,
@@ -81,8 +82,7 @@
           <div class="flex min-w-0 flex-col gap-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <p class="text-sm font-medium leading-none">
-                {reply.author?.user?.firstName}
-                {reply.author?.user?.lastName}
+                {userDisplayName(reply.author?.user)}
               </p>
               <Timestamp time={reply.createdAt} live={interactive.ready} />
               {#if reply.editedAt}

@@ -17,7 +17,7 @@ import {
   RedisClientService,
   S3Service,
 } from "@reintersect/effect/services";
-import { appUrl, assert } from "@reintersect/effect/utils";
+import { appUrl, assert, profileName, userDisplayName } from "@reintersect/effect/utils";
 import {
   Array,
   Clock,
@@ -218,7 +218,7 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
               payload: {
                 email,
                 id: newInviteCode,
-                inviterName: [user.firstName, user.lastName].filter(Boolean).join(" "),
+                inviterName: userDisplayName(user),
                 organizationName: org.name,
               },
             }).pipe(
@@ -298,7 +298,7 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
               ),
             ),
             email: user.email,
-            name: `${user.firstName} ${user.lastName}`,
+            name: userDisplayName(user),
             profilePicture: yield* getFileIfKey({ cdn: "apollo", key: user.image }),
             userId: user.id,
           };
@@ -370,7 +370,10 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
               () => user.firstName ?? "",
             );
             const effectiveLastName = Option.getOrElse(trimmedLastName, () => user.lastName ?? "");
-            const name = `${effectiveFirstName} ${effectiveLastName}`.trim();
+            const name = profileName({
+              firstName: effectiveFirstName,
+              lastName: effectiveLastName,
+            });
 
             const userUpdated = yield* db.user
               .update({
@@ -516,7 +519,7 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
     const userData = {
       companies: members,
       email: user.email,
-      name: `${user.firstName} ${user.lastName}`,
+      name: userDisplayName(user),
       profilePicture: yield* getFileIfKey({ cdn: "apollo", key: user.image }),
       userId: user.id,
     };
@@ -859,7 +862,7 @@ export const MemberRPCLive = MemberRPC.toLayer(
             payload: {
               email: invitation.email,
               id: invitation.id,
-              inviterName: [user.firstName, user.lastName].filter(Boolean).join(" "),
+              inviterName: userDisplayName(user),
               organizationName: org.name,
             },
           }).pipe(

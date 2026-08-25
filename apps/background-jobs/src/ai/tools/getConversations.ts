@@ -130,6 +130,7 @@ export const GetConversationsLive = Effect.fn("ai.GetConversationsLive")(functio
               select: {
                 firstName: true,
                 lastName: true,
+                name: true,
               },
             },
           },

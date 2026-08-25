@@ -120,6 +120,7 @@ export const GetConversation = Tool.make("GetConversation", {
 interface ReplyAuthorUser {
   readonly firstName: string | null;
   readonly lastName: string | null;
+  readonly name: string | null;
 }
 
 interface ReplyAuthor {
@@ -170,7 +171,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
         author: {
           select: {
             user: {
-              select: { firstName: true, lastName: true },
+              select: { firstName: true, lastName: true, name: true },
             },
           },
         },
@@ -192,7 +193,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
             resolvedBy: {
               select: {
                 user: {
-                  select: { firstName: true, lastName: true },
+                  select: { firstName: true, lastName: true, name: true },
                 },
               },
             },
@@ -301,7 +302,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
         author: {
           select: {
             user: {
-              select: { firstName: true, lastName: true },
+              select: { firstName: true, lastName: true, name: true },
             },
           },
         },

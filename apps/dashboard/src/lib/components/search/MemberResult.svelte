@@ -3,6 +3,7 @@
   import type { queries } from "@reintersect/zero";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import User from "@lucide/svelte/icons/user";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Command } from "@reintersect/ui";
   import { goto, preloadCode } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -43,6 +44,6 @@
   <ChevronRight class="size-4 text-muted-foreground" />
   <div class="flex items-center gap-1">
     <AvatarWrapper memberId={item.selectedMember!.id} class="size-5" />
-    <p>{item.selectedMember?.user?.firstName} {item.selectedMember?.user?.lastName}</p>
+    <p>{userDisplayName(item.selectedMember?.user)}</p>
   </div>
 </Command.Item>

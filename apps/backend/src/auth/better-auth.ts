@@ -25,7 +25,7 @@ import {
   Waitlist,
 } from "@reintersect/database/drizzle";
 import { RedisClientService } from "@reintersect/effect/services";
-import { appUrl, backendUrl, dev } from "@reintersect/effect/utils";
+import { appUrl, backendUrl, dev, userDisplayName } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -334,15 +334,7 @@ export const auth = betterAuth({
             // handle delete
           }),
       },
-      sendInvitationEmail: async ({
-        id,
-        email,
-        organization,
-        inviter: {
-          // @ts-expect-error - user is not in the type, this is fine
-          user: { firstName, lastName },
-        },
-      }) =>
+      sendInvitationEmail: async ({ id, email, organization, inviter: { user } }) =>
         Effect.gen(function* () {
           if (dev) {
             yield* Effect.log("Skipping sending org invite email to dev user", {
@@ -358,7 +350,7 @@ export const auth = betterAuth({
             payload: {
               email,
               id,
-              inviterName: `${firstName} ${lastName}`,
+              inviterName: userDisplayName(user),
               organizationName: organization.name,
             },
           });

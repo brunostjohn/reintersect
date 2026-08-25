@@ -4,6 +4,7 @@
   import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
   import LogOut from "@lucide/svelte/icons/log-out";
   import SquareKanban from "@lucide/svelte/icons/square-kanban";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { openChangelogPopup } from "featurebase-js";
@@ -73,8 +74,7 @@
           <UserAvatar class="size-8" placeholderClass="text-xs" />
           <div class="flex flex-col items-start justify-start">
             <p class="text-sm font-medium">
-              {meMemberQuery.current?.user?.firstName}
-              {meMemberQuery.current?.user?.lastName}
+              {userDisplayName(meMemberQuery.current?.user)}
             </p>
             {#if meMemberQuery.current?.subtitle}
               <p class="text-xs text-muted-foreground">{meMemberQuery.current.subtitle}</p>
@@ -95,10 +95,9 @@
         <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
           <AvatarWrapper memberId={meMemberQuery.current?.id} class="size-8" />
           <div class="grid flex-1 text-left text-sm leading-tight">
-            {#if meMemberQuery.current?.user?.firstName && meMemberQuery.current?.user?.lastName}
+            {#if meMemberQuery.current?.user}
               <span class="truncate font-semibold"
-                >{meMemberQuery.current?.user?.firstName}
-                {meMemberQuery.current?.user?.lastName}</span
+                >{userDisplayName(meMemberQuery.current.user)}</span
               >
             {/if}
             <span class="truncate text-xs">{meMemberQuery.current?.user?.email}</span>

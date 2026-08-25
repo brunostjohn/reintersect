@@ -2,6 +2,7 @@
   import type { QueryResultType, TeamRole } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import X from "@lucide/svelte/icons/x";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { AlertDialog, buttonVariants, ScrollArea, Select } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
@@ -107,8 +108,7 @@
             <div class="flex items-center gap-2">
               <AvatarWrapper memberId={teamMember.member?.id ?? ""} class="size-8" />
               <span class="text-sm">
-                {teamMember.member?.user?.firstName}
-                {teamMember.member?.user?.lastName}
+                {userDisplayName(teamMember.member?.user)}
               </span>
             </div>
             <div class="flex items-center gap-1.5">

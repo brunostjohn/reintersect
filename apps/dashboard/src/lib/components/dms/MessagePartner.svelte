@@ -1,6 +1,7 @@
 <script lang="ts">
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import UserX from "@lucide/svelte/icons/user-x";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Skeleton, SkeletonContext } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
@@ -19,8 +20,7 @@
   <AvatarWrapper {memberId} user={personQuery.current.user ?? null} class="size-8 sm:size-10" />
   <div class="min-w-0">
     <p class="truncate text-sm font-semibold leading-tight sm:mb-1 sm:text-xl sm:leading-none">
-      {personQuery.current.user?.firstName}
-      {personQuery.current.user?.lastName}
+      {userDisplayName(personQuery.current.user)}
     </p>
     {#if personQuery.current.subtitle}
       <p class="truncate text-xs leading-tight text-muted-foreground sm:text-sm sm:leading-none">

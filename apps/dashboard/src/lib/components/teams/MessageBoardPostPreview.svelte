@@ -7,6 +7,7 @@
   import type { CirclePost } from "$lib/components/teams/types";
   import Gavel from "@lucide/svelte/icons/gavel";
   import { conversationPath } from "@reintersect/effect/schema";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import {
     DESKTOP_REGIME,
     MaybeStaticContent,
@@ -159,8 +160,7 @@
           />
           <div class="flex min-w-0 flex-col gap-1">
             <p class="tracking-tigher truncate text-sm leading-none sm:text-base">
-              {post.author?.user?.firstName}
-              {post.author?.user?.lastName}
+              {userDisplayName(post.author?.user)}
               posted...
             </p>
             {#if post.author?.subtitle}

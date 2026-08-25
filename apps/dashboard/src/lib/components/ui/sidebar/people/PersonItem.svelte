@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Sidebar } from "@reintersect/ui";
   import { watch } from "runed";
   import { goto, preloadCode } from "$app/navigation";
@@ -61,7 +62,7 @@
     class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
   >
     <AvatarWrapper memberId={id} {user} class="size-4" />
-    <p>{user.firstName} {user.lastName}</p>
+    <p>{userDisplayName(user)}</p>
     {#if displayedUnreadCount > 0}
       <Sidebar.MenuBadge>{displayedUnreadCount}</Sidebar.MenuBadge>
     {/if}

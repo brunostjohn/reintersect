@@ -1,4 +1,5 @@
 import { useQuery } from "@reintersect/database/zero/react";
+import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { Avatar, Button, Text } from "@reintersect/ui-react-native";
 import { queries } from "@reintersect/zero";
 import { useMemo } from "react";
@@ -103,10 +104,7 @@ export default function Index() {
           <Text className="uppercase font-semibold text-muted-foreground text-sm ml-4">People</Text>
           {people.map((person) => (
             <Button key={person.id} className="items-center justify-start" variant="ghost">
-              <Avatar.Root
-                alt={`${person.user?.firstName} ${person.user?.lastName} Avatar`}
-                className="h-6 w-6"
-              >
+              <Avatar.Root alt={`${userDisplayName(person.user)} Avatar`} className="h-6 w-6">
                 <Avatar.Image source={{ uri: wrapApollo(person.user?.image) }} />
                 <Avatar.Fallback>
                   <Text className="text-[0.6rem]">
@@ -115,9 +113,7 @@ export default function Index() {
                   </Text>
                 </Avatar.Fallback>
               </Avatar.Root>
-              <Text className="text-left">
-                {person.user?.firstName} {person.user?.lastName}
-              </Text>
+              <Text className="text-left">{userDisplayName(person.user)}</Text>
               {personNotificationCounts[person.id] > 0 && (
                 <View className="flex flex-row items-center gap-1 bg-foreground rounded-full px-2 py-1 mt-[2] ml-auto">
                   <Text className="text-xs text-background leading-none mt-[2]">

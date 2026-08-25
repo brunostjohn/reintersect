@@ -1,5 +1,6 @@
 <script lang="ts">
   import { boot, shutdown, update } from "@intercom/messenger-js-sdk";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { queries } from "@reintersect/zero";
   import { onMount } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -25,7 +26,7 @@
       ? {
           user_id: meMemberQuery.current.user.id,
           email: meMemberQuery.current.user.email,
-          name: `${meMemberQuery.current.user.firstName} ${meMemberQuery.current.user.lastName}`,
+          name: userDisplayName(meMemberQuery.current.user),
 
           created_at: meMemberQuery.current.user.createdAt,
 

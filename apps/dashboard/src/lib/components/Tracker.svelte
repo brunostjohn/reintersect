@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { queries } from "@reintersect/zero";
   import { type FeatureFlagsIntegration, getClient, setUser } from "@sentry/sveltekit";
   import { onDestroy } from "svelte";
@@ -22,7 +23,7 @@
       setUser({
         id: member.user.id,
         email: member.user.email,
-        name: `${member.user.firstName} ${member.user.lastName}`,
+        name: userDisplayName(member.user),
         firstName: member.user.firstName,
         lastName: member.user.lastName,
       });
@@ -30,7 +31,7 @@
       if (!posthog._isIdentified()) {
         posthog.identify(member.user.id, {
           email: member.user.email,
-          name: `${member.user.firstName} ${member.user.lastName}`,
+          name: userDisplayName(member.user),
           firstName: member.user.firstName,
           lastName: member.user.lastName,
         });
