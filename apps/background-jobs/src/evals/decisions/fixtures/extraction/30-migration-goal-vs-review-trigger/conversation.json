@@ -68,7 +68,7 @@
       "messageId": "migrate-go",
       "kind": "reply",
       "authorMemberId": "member-ines",
-      "parentMessageId": "migrate-dual",
+      "parentMessageId": "migrate-cutover",
       "createdAt": "2026-07-09T16:40:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "migrate-own",
       "kind": "reply",
       "authorMemberId": "member-hugo",
-      "parentMessageId": "migrate-go",
+      "parentMessageId": "migrate-cutover",
       "createdAt": "2026-07-09T16:52:00.000Z",
       "content": [
         {

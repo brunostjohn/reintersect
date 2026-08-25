@@ -81,7 +81,7 @@
       "messageId": "triage-rules",
       "kind": "reply",
       "authorMemberId": "member-kwame",
-      "parentMessageId": "triage-go",
+      "parentMessageId": "triage-routing",
       "createdAt": "2026-06-04T10:02:00.000Z",
       "content": [
         {
@@ -94,7 +94,7 @@
       "messageId": "triage-calendar",
       "kind": "reply",
       "authorMemberId": "member-lena",
-      "parentMessageId": "triage-go",
+      "parentMessageId": "triage-routing",
       "createdAt": "2026-06-04T10:09:00.000Z",
       "content": [
         {

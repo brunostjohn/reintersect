@@ -68,7 +68,7 @@
       "messageId": "pager-request",
       "kind": "reply",
       "authorMemberId": "member-noor",
-      "parentMessageId": "pager-agree",
+      "parentMessageId": "pager-support",
       "createdAt": "2026-08-12T18:25:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "pager-accept",
       "kind": "reply",
       "authorMemberId": "member-tomas",
-      "parentMessageId": "pager-request",
+      "parentMessageId": "pager-support",
       "createdAt": "2026-08-12T18:33:00.000Z",
       "content": [
         {

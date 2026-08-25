@@ -81,7 +81,7 @@
       "messageId": "2fa-raf-final",
       "kind": "reply",
       "authorMemberId": "member-raf",
-      "parentMessageId": "2fa-close",
+      "parentMessageId": "2fa-kofi",
       "createdAt": "2026-08-10T17:03:00.000Z",
       "content": [
         {

@@ -1,6 +1,6 @@
 import type { DecisionEvalFixture } from "#evals/decisions/extraction/types";
 import { FileSystem, Path } from "@effect/platform";
-import { DecisionConversationSchema } from "@reintersect/decisions";
+import { type DecisionConversation, DecisionConversationSchema } from "@reintersect/decisions";
 import { Array, Effect, Option } from "effect";
 import {
   EvalCorpusError,
@@ -9,7 +9,29 @@ import {
   readNumberedFixtureDirectories,
 } from "#evals/corpus";
 import { DecisionEvalExpectationsSchema } from "#evals/decisions/extraction/assertions";
+import { mapDecisionFixtureIdentifiers } from "#evals/decisions/extraction/identifierMapping";
 import { GoldDecisionGraphSchema } from "#evals/decisions/graph/gold";
+
+const MAX_PRODUCTION_REPLY_DEPTH = 2;
+
+const replyDepthViolations = (conversation: DecisionConversation) => {
+  const parents = new Map(
+    Array.map(conversation.messages, (message) => [message.messageId, message.parentMessageId]),
+  );
+  const depthOf = (messageId: string, depth = 0): number => {
+    const parent = parents.get(messageId) ?? null;
+
+    return parent === null || depth > conversation.messages.length
+      ? depth
+      : depthOf(parent, depth + 1);
+  };
+
+  return Array.filterMap(conversation.messages, (message) =>
+    depthOf(message.messageId) > MAX_PRODUCTION_REPLY_DEPTH
+      ? Option.some(message.messageId)
+      : Option.none(),
+  );
+};
 
 const readDecisionEvalFixture = Effect.fn("evals.decisions.extraction.readFixture")(function* (
   fixtureDirectory: string,
@@ -22,6 +44,13 @@ const readDecisionEvalFixture = Effect.fn("evals.decisions.extraction.readFixtur
     path.join(fixtureDirectory, "conversation.json"),
     DecisionConversationSchema,
   );
+  const deepMessages = replyDepthViolations(conversation);
+
+  if (Array.isNonEmptyReadonlyArray(deepMessages)) {
+    return yield* new EvalCorpusError({
+      message: `${name}: reply depth exceeds the production two-level constraint at ${Array.join(deepMessages, ", ")}`,
+    });
+  }
   const expectation = yield* readJsonFixture(
     path.join(fixtureDirectory, "expectation.json"),
     DecisionEvalExpectationsSchema.value,
@@ -45,7 +74,10 @@ const readDecisionEvalFixture = Effect.fn("evals.decisions.extraction.readFixtur
     onTrue: () => readJsonFixture(goldGraphPath, GoldDecisionGraphSchema),
   });
 
-  return { name, conversation, expectation, goldGraph } satisfies DecisionEvalFixture;
+  return {
+    name,
+    ...mapDecisionFixtureIdentifiers({ name, conversation, expectation, goldGraph }),
+  } satisfies DecisionEvalFixture;
 });
 
 const fixtureValues = <A>(fixtures: ReadonlyArray<{ readonly value: A }>) =>

@@ -68,7 +68,7 @@
       "messageId": "ranking-type-boost",
       "kind": "reply",
       "authorMemberId": "member-sam",
-      "parentMessageId": "ranking-evergreen",
+      "parentMessageId": "ranking-recency",
       "createdAt": "2026-08-09T19:47:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "ranking-data-request",
       "kind": "reply",
       "authorMemberId": "member-ines",
-      "parentMessageId": "ranking-type-boost",
+      "parentMessageId": "ranking-recency",
       "createdAt": "2026-08-09T20:03:00.000Z",
       "content": [
         {
@@ -94,7 +94,7 @@
       "messageId": "ranking-close",
       "kind": "reply",
       "authorMemberId": "member-dev",
-      "parentMessageId": "ranking-data-request",
+      "parentMessageId": "ranking-recency",
       "createdAt": "2026-08-09T20:17:00.000Z",
       "content": [
         {

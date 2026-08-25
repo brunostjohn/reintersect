@@ -68,7 +68,7 @@
       "messageId": "package-choice",
       "kind": "reply",
       "authorMemberId": "member-maya",
-      "parentMessageId": "package-tin",
+      "parentMessageId": "package-slot",
       "createdAt": "2026-08-12T09:48:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "package-accept",
       "kind": "reply",
       "authorMemberId": "member-soren",
-      "parentMessageId": "package-choice",
+      "parentMessageId": "package-slot",
       "createdAt": "2026-08-12T10:01:00.000Z",
       "content": [
         {

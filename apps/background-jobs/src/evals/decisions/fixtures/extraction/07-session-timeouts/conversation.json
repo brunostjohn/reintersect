@@ -68,7 +68,7 @@
       "messageId": "sessions-complexity",
       "kind": "reply",
       "authorMemberId": "member-omar",
-      "parentMessageId": "sessions-split",
+      "parentMessageId": "sessions-security",
       "createdAt": "2026-08-08T21:41:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "sessions-reluctant",
       "kind": "reply",
       "authorMemberId": "member-kate",
-      "parentMessageId": "sessions-complexity",
+      "parentMessageId": "sessions-security",
       "createdAt": "2026-08-08T21:55:00.000Z",
       "content": [
         {
@@ -94,7 +94,7 @@
       "messageId": "sessions-decision",
       "kind": "reply",
       "authorMemberId": "member-yuki",
-      "parentMessageId": "sessions-reluctant",
+      "parentMessageId": "sessions-security",
       "createdAt": "2026-08-08T22:08:00.000Z",
       "content": [
         {

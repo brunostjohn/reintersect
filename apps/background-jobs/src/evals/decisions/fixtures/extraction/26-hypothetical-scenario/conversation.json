@@ -68,7 +68,7 @@
       "messageId": "vendor-suppression",
       "kind": "reply",
       "authorMemberId": "member-tara",
-      "parentMessageId": "vendor-sequence",
+      "parentMessageId": "vendor-ses",
       "createdAt": "2026-08-14T13:25:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "vendor-close",
       "kind": "reply",
       "authorMemberId": "member-noel",
-      "parentMessageId": "vendor-suppression",
+      "parentMessageId": "vendor-ses",
       "createdAt": "2026-08-14T13:52:00.000Z",
       "content": [
         {

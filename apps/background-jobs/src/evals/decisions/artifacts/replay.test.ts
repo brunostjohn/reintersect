@@ -7,6 +7,7 @@ import { EXTRACTION_PROMPT_VERSION } from "@reintersect/decisions";
 import { ConfigProvider, Effect } from "effect";
 import { replayDecisionExtractionRun } from "#evals/decisions/artifacts/replay";
 import { countDecisionEvalAssertions } from "#evals/decisions/extraction/assertions";
+import { deterministicDecisionEvalId } from "#evals/decisions/extraction/identifierMapping";
 
 const conversation = {
   schemaVersion: "1",
@@ -30,12 +31,14 @@ const conversation = {
 
 type DecidedWire = Extract<DecisionExtractionWire, { outcome: "decided" }>;
 
+const mappedMessageOne = deterministicDecisionEvalId("01-replay.json", "message-one");
+
 const wire = (statement: string): DecidedWire => ({
   outcome: "decided",
   decision: {
     statement,
     contributors: [],
-    sources: [{ messageId: "message-one", quote: null }],
+    sources: [{ messageId: mappedMessageOne, quote: null }],
     category: "architecture",
     impactDomains: ["operations"],
     evidenceIds: [],

@@ -68,7 +68,7 @@
       "messageId": "inventory-annual-defense",
       "kind": "reply",
       "authorMemberId": "member-nina",
-      "parentMessageId": "inventory-cycle",
+      "parentMessageId": "inventory-rfid",
       "createdAt": "2026-08-17T18:51:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "inventory-cycle-answer",
       "kind": "reply",
       "authorMemberId": "member-leila",
-      "parentMessageId": "inventory-annual-defense",
+      "parentMessageId": "inventory-rfid",
       "createdAt": "2026-08-17T19:07:00.000Z",
       "content": [
         {
@@ -94,7 +94,7 @@
       "messageId": "inventory-close",
       "kind": "reply",
       "authorMemberId": "member-nina",
-      "parentMessageId": "inventory-cycle-answer",
+      "parentMessageId": "inventory-rfid",
       "createdAt": "2026-08-17T19:22:00.000Z",
       "content": [
         {

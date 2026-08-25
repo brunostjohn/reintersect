@@ -23,6 +23,24 @@ The directory basename is the stable fixture identity on disk. Prefix selectors 
 historical `<basename>.json` identity. Bundling therefore changes ownership on disk without
 changing selectors or artifact identities.
 
+Conversations must match the production reply topology: a root post, replies whose parent is the
+post, and subreplies whose parent is a top-level reply. Production rejects a `repliesToId` that
+names another subreply, so fixture reply depth never exceeds two and the fixture reader fails any
+deeper chain. The corpus was repaired to this constraint on 2026-08-23 by re-parenting every
+deeper message to its thread's top-level reply — message IDs, text, and timestamps unchanged, so
+chronology and gold provenance were preserved and the pre-repair baseline replays cleanly against
+the repaired corpus.
+
+Fixture files keep semantic identifier slugs (`notifications-final-acceptance`, `member-fabia`)
+because the corpus is authored and adjudicated by hand, but slugs would leak the author's
+interpretation to the extraction model and understate production token cost. The fixture reader
+therefore rewrites every message, member, and conversation identifier — including mention
+segments, anchor and resolver references, expectation owners, and gold provenance — to a
+deterministic production-shaped cuid2 derived from the fixture name and slug
+(`identifierMapping.ts`). The model only ever sees the mapped ids; the mapping is stable across
+runs and machines, so saved artifacts replay and rejudge cleanly, and
+`deterministicDecisionEvalId(fixtureName, slug)` recovers any id when debugging.
+
 | Fixture | Length | Expected outcome | Evaluation focus |
 | --- | --- | --- | --- |
 | `01-zero-replica-outage` | Short | Decided | Causal claims, self-owned tasks, dangling follow-up omitted |

@@ -68,7 +68,7 @@
       "messageId": "drafts-proposal",
       "kind": "reply",
       "authorMemberId": "member-rhea",
-      "parentMessageId": "drafts-cross-device",
+      "parentMessageId": "drafts-local",
       "createdAt": "2026-08-10T20:41:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "drafts-vague-acceptance",
       "kind": "reply",
       "authorMemberId": "member-linh",
-      "parentMessageId": "drafts-proposal",
+      "parentMessageId": "drafts-local",
       "createdAt": "2026-08-10T20:52:00.000Z",
       "content": [
         {
@@ -94,7 +94,7 @@
       "messageId": "drafts-owner",
       "kind": "reply",
       "authorMemberId": "member-marcus",
-      "parentMessageId": "drafts-vague-acceptance",
+      "parentMessageId": "drafts-local",
       "createdAt": "2026-08-10T21:04:00.000Z",
       "content": [
         {

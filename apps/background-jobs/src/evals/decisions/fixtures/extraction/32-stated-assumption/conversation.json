@@ -81,7 +81,7 @@
       "messageId": "cluster-cost",
       "kind": "reply",
       "authorMemberId": "member-tobias",
-      "parentMessageId": "cluster-six",
+      "parentMessageId": "cluster-staging",
       "createdAt": "2026-08-06T10:14:00.000Z",
       "content": [
         {
@@ -94,7 +94,7 @@
       "messageId": "cluster-bet",
       "kind": "reply",
       "authorMemberId": "member-tobias",
-      "parentMessageId": "cluster-cost",
+      "parentMessageId": "cluster-staging",
       "createdAt": "2026-08-06T10:31:00.000Z",
       "content": [
         {
@@ -107,7 +107,7 @@
       "messageId": "cluster-agree",
       "kind": "reply",
       "authorMemberId": "member-june",
-      "parentMessageId": "cluster-bet",
+      "parentMessageId": "cluster-staging",
       "createdAt": "2026-08-06T10:47:00.000Z",
       "content": [
         {
@@ -120,7 +120,7 @@
       "messageId": "cluster-own",
       "kind": "reply",
       "authorMemberId": "member-ravi",
-      "parentMessageId": "cluster-agree",
+      "parentMessageId": "cluster-staging",
       "createdAt": "2026-08-06T11:03:00.000Z",
       "content": [
         {

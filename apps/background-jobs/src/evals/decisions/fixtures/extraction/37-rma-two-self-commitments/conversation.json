@@ -68,7 +68,7 @@
       "messageId": "returns-proposal",
       "kind": "reply",
       "authorMemberId": "member-mina",
-      "parentMessageId": "returns-vendor",
+      "parentMessageId": "returns-security",
       "createdAt": "2026-08-12T14:45:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "returns-confirm",
       "kind": "reply",
       "authorMemberId": "member-jorge",
-      "parentMessageId": "returns-proposal",
+      "parentMessageId": "returns-security",
       "createdAt": "2026-08-12T14:53:00.000Z",
       "content": [
         {
@@ -94,7 +94,7 @@
       "messageId": "returns-close",
       "kind": "reply",
       "authorMemberId": "member-mina",
-      "parentMessageId": "returns-confirm",
+      "parentMessageId": "returns-security",
       "createdAt": "2026-08-12T15:04:00.000Z",
       "content": [
         {

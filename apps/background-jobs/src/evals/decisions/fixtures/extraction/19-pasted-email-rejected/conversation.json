@@ -68,7 +68,7 @@
       "messageId": "sftp-close",
       "kind": "reply",
       "authorMemberId": "member-priya",
-      "parentMessageId": "sftp-context",
+      "parentMessageId": "sftp-pushback",
       "createdAt": "2026-08-11T15:19:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "sftp-confirm",
       "kind": "reply",
       "authorMemberId": "member-noah",
-      "parentMessageId": "sftp-close",
+      "parentMessageId": "sftp-pushback",
       "createdAt": "2026-08-11T15:26:00.000Z",
       "content": [
         {

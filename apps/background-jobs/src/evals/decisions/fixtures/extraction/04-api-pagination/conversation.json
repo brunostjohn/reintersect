@@ -68,7 +68,7 @@
       "messageId": "pagination-clarification",
       "kind": "reply",
       "authorMemberId": "member-eli",
-      "parentMessageId": "pagination-risk",
+      "parentMessageId": "pagination-pushback",
       "createdAt": "2026-08-12T18:42:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "pagination-later-proposal",
       "kind": "reply",
       "authorMemberId": "member-nadia",
-      "parentMessageId": "pagination-clarification",
+      "parentMessageId": "pagination-pushback",
       "createdAt": "2026-08-12T18:55:00.000Z",
       "content": [
         {
@@ -94,7 +94,7 @@
       "messageId": "pagination-acceptance",
       "kind": "reply",
       "authorMemberId": "member-jules",
-      "parentMessageId": "pagination-later-proposal",
+      "parentMessageId": "pagination-pushback",
       "createdAt": "2026-08-12T19:03:00.000Z",
       "content": [
         {

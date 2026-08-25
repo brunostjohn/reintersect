@@ -92,6 +92,11 @@ penalize the model for following the composition contract.
 
 ## Fixture changes
 
+- Author extraction fixtures with readable semantic id slugs and production topology: reply depth
+  never exceeds two, and a subreply's parent is its thread's top-level reply. The fixture reader
+  rejects deeper chains and deterministically rewrites every identifier to a production-shaped
+  cuid2 before the model sees it, so never rely on slug text carrying meaning to the model, and
+  use `deterministicDecisionEvalId(fixtureName, slug)` to recover a mapped id when debugging.
 - Preserve counterfactual pairs when selecting or renumbering cases.
 - Add a fixture for a demonstrated failure cluster, including the closest non-failure.
 - Keep expected counts and graph requirements explicit; do not weaken them to make a candidate pass.

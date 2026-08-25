@@ -68,7 +68,7 @@
       "messageId": "events-commit-a",
       "kind": "reply",
       "authorMemberId": "member-diego",
-      "parentMessageId": "events-agree-a",
+      "parentMessageId": "events-dualwrite",
       "createdAt": "2026-08-12T15:52:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "events-new-info",
       "kind": "reply",
       "authorMemberId": "member-yuki",
-      "parentMessageId": "events-commit-a",
+      "parentMessageId": "events-dualwrite",
       "createdAt": "2026-08-12T19:40:00.000Z",
       "content": [
         {
@@ -94,7 +94,7 @@
       "messageId": "events-flip",
       "kind": "reply",
       "authorMemberId": "member-diego",
-      "parentMessageId": "events-new-info",
+      "parentMessageId": "events-dualwrite",
       "createdAt": "2026-08-12T20:05:00.000Z",
       "content": [
         {
@@ -107,7 +107,7 @@
       "messageId": "events-close",
       "kind": "reply",
       "authorMemberId": "member-cass",
-      "parentMessageId": "events-flip",
+      "parentMessageId": "events-dualwrite",
       "createdAt": "2026-08-12T20:14:00.000Z",
       "content": [
         {

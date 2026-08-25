@@ -68,7 +68,7 @@
       "messageId": "beta-owner-exact",
       "kind": "reply",
       "authorMemberId": "member-milo",
-      "parentMessageId": "beta-proposal",
+      "parentMessageId": "beta-risk",
       "createdAt": "2026-08-13T20:43:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "beta-owner-relative",
       "kind": "reply",
       "authorMemberId": "member-ada",
-      "parentMessageId": "beta-owner-exact",
+      "parentMessageId": "beta-risk",
       "createdAt": "2026-08-13T20:55:00.000Z",
       "content": [
         {

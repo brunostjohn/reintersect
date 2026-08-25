@@ -68,7 +68,7 @@
       "messageId": "wayfinding-pushback",
       "kind": "reply",
       "authorMemberId": "member-quinn",
-      "parentMessageId": "wayfinding-facilities-hold",
+      "parentMessageId": "wayfinding-banner",
       "createdAt": "2026-08-17T09:26:00.000Z",
       "content": [
         {
@@ -81,7 +81,7 @@
       "messageId": "wayfinding-opening-pressure",
       "kind": "reply",
       "authorMemberId": "member-mara",
-      "parentMessageId": "wayfinding-pushback",
+      "parentMessageId": "wayfinding-banner",
       "createdAt": "2026-08-17T09:29:00.000Z",
       "content": [
         {
@@ -94,7 +94,7 @@
       "messageId": "wayfinding-permit-block",
       "kind": "reply",
       "authorMemberId": "member-elise",
-      "parentMessageId": "wayfinding-opening-pressure",
+      "parentMessageId": "wayfinding-banner",
       "createdAt": "2026-08-17T09:34:00.000Z",
       "content": [
         {
@@ -107,7 +107,7 @@
       "messageId": "wayfinding-fallback",
       "kind": "reply",
       "authorMemberId": "member-quinn",
-      "parentMessageId": "wayfinding-permit-block",
+      "parentMessageId": "wayfinding-banner",
       "createdAt": "2026-08-17T09:42:00.000Z",
       "content": [
         {
@@ -120,7 +120,7 @@
       "messageId": "wayfinding-close",
       "kind": "reply",
       "authorMemberId": "member-mara",
-      "parentMessageId": "wayfinding-fallback",
+      "parentMessageId": "wayfinding-banner",
       "createdAt": "2026-08-17T09:46:00.000Z",
       "content": [
         {

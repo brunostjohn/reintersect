@@ -81,7 +81,7 @@
       "messageId": "queue-pg-counter",
       "kind": "reply",
       "authorMemberId": "member-kofi",
-      "parentMessageId": "queue-redis-counter",
+      "parentMessageId": "queue-postgres",
       "createdAt": "2026-08-13T15:19:00.000Z",
       "content": [
         {

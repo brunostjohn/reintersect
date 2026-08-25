@@ -81,7 +81,7 @@
       "messageId": "invoice-close",
       "kind": "reply",
       "authorMemberId": "member-rowan",
-      "parentMessageId": "invoice-decision",
+      "parentMessageId": "invoice-queue",
       "createdAt": "2026-09-18T13:42:00.000Z",
       "content": [
         {

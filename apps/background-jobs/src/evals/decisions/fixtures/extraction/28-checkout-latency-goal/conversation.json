@@ -81,7 +81,7 @@
       "messageId": "checkout-owner",
       "kind": "reply",
       "authorMemberId": "member-tomas",
-      "parentMessageId": "checkout-go",
+      "parentMessageId": "checkout-precompute",
       "createdAt": "2026-05-12T15:52:00.000Z",
       "content": [
         {
@@ -94,7 +94,7 @@
       "messageId": "checkout-target",
       "kind": "reply",
       "authorMemberId": "member-priya",
-      "parentMessageId": "checkout-owner",
+      "parentMessageId": "checkout-precompute",
       "createdAt": "2026-05-12T16:04:00.000Z",
       "content": [
         {
