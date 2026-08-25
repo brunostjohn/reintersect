@@ -6,4 +6,5 @@ export * from "./connectionsQueries";
 export * from "./formatConnectionDate";
 export * from "./ownedConnections";
 export { default as ToolkitLogo } from "./ToolkitLogo.svelte";
+export * from "./useConnectionCallbackToasts";
 export * from "./useOwnedConnections.svelte";

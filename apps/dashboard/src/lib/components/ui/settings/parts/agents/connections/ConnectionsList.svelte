@@ -3,29 +3,25 @@
   import type { OwnedConnectionRow } from "$lib/components/connections";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Plus from "@lucide/svelte/icons/plus";
-  import { integrationToolkitSlug } from "@reintersect/effect/schema";
   import { Button, Input } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
-  import { afterNavigate, replaceState } from "$app/navigation";
-  import { page } from "$app/state";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import {
     CONNECTION_POLL_TIMEOUT_MS,
     ConnectionFlow,
-    callbackFailureMessage,
-    connectionLabelForSlug,
     connectionsQueryKey,
     dropConnection,
     isOwnedConnection,
     mergeConnections,
+    useConnectionCallbackToasts,
     useOwnedConnections,
   } from "$lib/components/connections";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useZero } from "$lib/components/zero";
-  import { ConnectionsRPCClient, eq, IntegrationsRPCClient } from "$lib/effect";
+  import { ConnectionsRPCClient, eq } from "$lib/effect";
   import { useAgentNoun } from "$lib/preferences";
   import ConnectionRow from "./ConnectionRow.svelte";
   import ConnectionsError from "./ConnectionsError.svelte";
@@ -40,7 +36,6 @@
   const owned = useOwnedConnections();
 
   const BROWSE_HREF = "/settings/agents/connectors/add";
-  const GITHUB_SLUG = integrationToolkitSlug("Github");
 
   let search = $state("");
   let removeTarget = $state<Connection | null>(null);
@@ -61,18 +56,6 @@
     }),
   );
 
-  const githubInstallQuery = createQuery(() =>
-    eq.queryOptions({
-      queryKey: ["integrations", "github-install", ctx.memberId],
-      enabled: owned.githubNeedsSetup,
-      queryFn: Effect.fnUntraced(function* () {
-        const client = yield* IntegrationsRPCClient;
-
-        return yield* client.ReconcileGithubInstallation();
-      }),
-    }),
-  );
-
   const removeMutation = createMutation(() =>
     eq.mutationOptions({
       mutationFn: Effect.fnUntraced(function* (connectedAccountId: string) {
@@ -84,10 +67,6 @@
   );
 
   const connections = $derived(mergeConnections(connectionsQuery.data ?? [], owned.connections));
-
-  const githubInstallUrl = $derived(githubInstallQuery.data?.installUrl ?? null);
-  const githubInstallVerified = $derived(githubInstallQuery.data?.status === "installed");
-  const githubNeedsSetup = $derived(owned.githubNeedsSetup && !githubInstallVerified);
 
   const visibleConnections = $derived.by(() => {
     const term = search.trim().toLowerCase();
@@ -136,39 +115,11 @@
     }
   };
 
-  const requestGithubSetup = () => {
-    if (githubInstallUrl === null) return;
-
-    window.location.assign(githubInstallUrl);
-  };
-
-  afterNavigate(({ to }) => {
-    if (!to) return;
-
-    const connected = to.url.searchParams.get("connected");
-    const reason = to.url.searchParams.get("reason");
-    const provider = to.url.searchParams.get("provider");
-
-    if (connected === null && reason === null) return;
-
-    if (connected !== null) {
-      void queryClient.invalidateQueries({ queryKey: listKey });
-      toast.success(`${connectionLabelForSlug(connected)} connected`);
-    }
-
-    if (reason !== null) {
-      const message = callbackFailureMessage(reason, provider);
-
+  useConnectionCallbackToasts({
+    onConnected: () => void queryClient.invalidateQueries({ queryKey: listKey }),
+    onFailed: (message) => {
       reconnectError = message;
-      toast.error(message);
-    }
-
-    const replacementUrl = new URL(to.url);
-    replacementUrl.searchParams.delete("connected");
-    replacementUrl.searchParams.delete("reason");
-    replacementUrl.searchParams.delete("provider");
-
-    replaceState(replacementUrl, page.state);
+    },
   });
 
   const requestRemove = (connection: Connection) => {
@@ -237,9 +188,6 @@
 
 <OwnedConnectionNotices
   stale={owned.stale}
-  {githubNeedsSetup}
-  githubInstallRequested={owned.githubInstallRequested}
-  installUrl={githubInstallUrl}
   reconnectingId={reconnectTarget?.id ?? null}
   onReconnect={(connection) => void requestReconnect(connection)}
 />
@@ -294,13 +242,9 @@
     {#each visibleConnections as connection, index (connection.id)}
       <ConnectionRow
         {connection}
-        needsSetup={githubNeedsSetup &&
-          githubInstallUrl !== null &&
-          connection.toolkitSlug === GITHUB_SLUG}
         reconnecting={reconnectTarget?.id === connection.id}
         onRequestRemove={requestRemove}
         onRequestReconnect={(target) => void requestReconnect(target)}
-        onRequestSetup={requestGithubSetup}
       />
       {#if index < visibleConnections.length - 1}
         <div class="border-t border-border/70"></div>

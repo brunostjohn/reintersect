@@ -191,6 +191,12 @@ only the Portless dashboard origin.
 - `/people/[id]` member/person view.
 - `/search` search UI.
 - `/settings/**` settings shell. On phones and tablets, `/settings` renders a mobile settings index and `/settings/profile` is a dedicated route. `/settings/preferences` holds per-user, per-browser UI preferences, grouped into a Keyboard section (send keys; hidden on phones) and an Appearance section (theme). `Mod+,` navigates to `/settings` everywhere, browser and desktop app alike.
+- `/settings/workspace/integrations` workspace integrations (GitHub App install, Linear app
+  authorization), admin/owner-gated via `AdminOnlyWorkspaceSettings` and deliberately outside the
+  `agents` feature flag. Reads come from the Zero `workspaceIntegrations` query (webhook-driven
+  status flips arrive as live sync pushes); connecting calls `IntegrationsRPC.BeginWorkspaceIntegration`
+  and hands the browser to the provider with a full-page navigation; disconnecting is the
+  `workspaceIntegrations.disconnect` Zero mutator.
 - `/settings/agents` and `/settings/agents/connectors` agent settings, behind the `agents` feature
   flag (`/settings/agents/connections` 301-redirects to the connectors route). The overview manages
   model providers over Zero; Connectors manages Composio connected

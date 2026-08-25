@@ -1,8 +1,8 @@
-import { GithubInstallStatusSchema, IntegrationProviderSchema } from "@reintersect/effect/schema";
+import { IntegrationProviderSchema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 
-export type { GithubInstallStatus, IntegrationProviderValue } from "@reintersect/effect/schema";
-export { GithubInstallStatusSchema, IntegrationProviderSchema };
+export type { IntegrationProviderValue } from "@reintersect/effect/schema";
+export { IntegrationProviderSchema };
 
 export const IntegrationCallbackReasonSchema = Schema.Literal(
   "unknown-integration",
@@ -24,15 +24,3 @@ export const BeginIntegrationPayloadSchema = Schema.Struct({
 export const BegunIntegrationSchema = Schema.Struct({
   authorizeUrl: Schema.String,
 });
-
-export const IntegrationConnectionSchema = Schema.Struct({
-  id: Schema.String,
-  provider: IntegrationProviderSchema,
-  toolkitSlug: Schema.String,
-  accountLabel: Schema.NullOr(Schema.String),
-  tokenExpiresAt: Schema.NullOr(Schema.String),
-  needsReauthentication: Schema.Boolean,
-  sharedWithComposio: Schema.Boolean,
-  createdAt: Schema.String,
-});
-export type IntegrationConnection = Schema.Schema.Type<typeof IntegrationConnectionSchema>;

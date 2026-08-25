@@ -1,6 +1,6 @@
 import type { BeginWorkspaceIntegrationOptions } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
-import { Integrations, WorkspaceIntegrations } from "@reintersect/effect/services";
+import { WorkspaceIntegrations } from "@reintersect/effect/services";
 import { type Context, Effect, Layer } from "effect";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { IntegrationsRPCLive } from "#routes/integrations";
@@ -22,18 +22,13 @@ const paidFor = (role: string) =>
   });
 
 const stubLayers = (onBegin: (call: BeginWorkspaceIntegrationOptions) => void) =>
-  Layer.mergeAll(
-    Layer.succeed(Integrations, {
-      listForMember: () => Effect.succeed([]),
-    } as unknown as Context.Tag.Service<typeof Integrations>),
-    Layer.succeed(WorkspaceIntegrations, {
-      begin: (call: BeginWorkspaceIntegrationOptions) => {
-        onBegin(call);
+  Layer.succeed(WorkspaceIntegrations, {
+    begin: (call: BeginWorkspaceIntegrationOptions) => {
+      onBegin(call);
 
-        return Effect.succeed({ authorizeUrl: "https://github.com/apps/test/installations/new" });
-      },
-    } as unknown as Context.Tag.Service<typeof WorkspaceIntegrations>),
-  );
+      return Effect.succeed({ authorizeUrl: "https://github.com/apps/test/installations/new" });
+    },
+  } as unknown as Context.Tag.Service<typeof WorkspaceIntegrations>);
 
 const runBegin = (role: string, onBegin: (call: BeginWorkspaceIntegrationOptions) => void) =>
   IntegrationsRPC.accessHandler("BeginWorkspaceIntegration").pipe(

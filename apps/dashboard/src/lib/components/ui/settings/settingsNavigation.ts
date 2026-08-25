@@ -1,6 +1,7 @@
 import type { TeamVisibility } from "@reintersect/database/zero";
 import type { Component } from "svelte";
 import Bell from "@lucide/svelte/icons/bell";
+import Blocks from "@lucide/svelte/icons/blocks";
 import Bot from "@lucide/svelte/icons/bot";
 import CreditCard from "@lucide/svelte/icons/credit-card";
 import Key from "@lucide/svelte/icons/key";
@@ -137,6 +138,12 @@ export const getSettingsNavigation = ({
               name: "Billing",
               href: "/settings/workspace/billing",
               icon: CreditCard,
+            },
+            {
+              id: "workspace-integrations",
+              name: "Integrations",
+              icon: Blocks,
+              href: "/settings/workspace/integrations",
             },
             {
               id: "members",

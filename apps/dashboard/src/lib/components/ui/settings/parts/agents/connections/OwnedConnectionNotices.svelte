@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { OwnedConnectionRow } from "$lib/components/connections";
-  import ExternalLink from "@lucide/svelte/icons/external-link";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { integrationProviderLabel } from "@reintersect/effect/schema";
@@ -9,21 +8,11 @@
 
   interface Props {
     stale: readonly OwnedConnectionRow[];
-    githubNeedsSetup: boolean;
-    githubInstallRequested: boolean;
-    installUrl: string | null;
     reconnectingId: string | null;
     onReconnect: (connection: OwnedConnectionRow) => void;
   }
 
-  const {
-    stale,
-    githubNeedsSetup,
-    githubInstallRequested,
-    installUrl,
-    reconnectingId,
-    onReconnect,
-  }: Props = $props();
+  const { stale, reconnectingId, onReconnect }: Props = $props();
 
   const agentNoun = useAgentNoun();
 </script>
@@ -64,30 +53,3 @@
     </Button>
   </div>
 {/each}
-
-{#if githubNeedsSetup}
-  <div
-    class="mb-3 flex items-start gap-3 rounded-lg border border-border/70 px-4 py-3"
-    role="alert"
-  >
-    <div class="min-w-0 flex-1">
-      <p class="text-[13px] font-medium">Finish setting up GitHub</p>
-      <p class="mt-0.5 text-[13px] text-muted-foreground">
-        {#if githubInstallRequested}
-          The GitHub App installation is waiting for an organization owner to approve it. Your
-          {agentNoun.lowerPlural}
-          cannot see your repositories until they do.
-        {:else}
-          GitHub is connected, but the app is not installed on any account yet, so it cannot see
-          your repositories.
-        {/if}
-      </p>
-    </div>
-    {#if installUrl}
-      <Button variant="outline" size="sm" class="shrink-0 text-[13px]" href={installUrl}>
-        <ExternalLink class="size-3.5" />
-        {githubInstallRequested ? "Review request" : "Install"}
-      </Button>
-    {/if}
-  </div>
-{/if}

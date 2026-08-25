@@ -40,8 +40,6 @@ import {
   BegunIntegrationSchema,
   ConnectionSchema,
   ConnectionStatusSchema,
-  GithubInstallStatusSchema,
-  IntegrationConnectionSchema,
   IntegrationProviderSchema,
   InviteSchema,
   McpConnectionSchema,
@@ -461,27 +459,6 @@ export class ConnectionsRPC extends RpcGroup.make(
 ).middleware(PaidRpcMiddleware) {}
 
 export class IntegrationsRPC extends RpcGroup.make(
-  Rpc.make("ListIntegrations", {
-    success: Schema.Array(IntegrationConnectionSchema),
-    error: IntegrationError,
-  }),
-  Rpc.make("BeginIntegration", {
-    payload: {
-      provider: IntegrationProviderSchema,
-      returnTo: Schema.optional(Schema.String),
-    },
-    success: Schema.Struct({
-      authorizeUrl: Schema.String,
-    }),
-    error: IntegrationError,
-  }),
-  Rpc.make("ReconcileGithubInstallation", {
-    success: Schema.Struct({
-      status: GithubInstallStatusSchema,
-      installUrl: Schema.String,
-    }),
-    error: IntegrationError,
-  }),
   Rpc.make("BeginWorkspaceIntegration", {
     payload: BeginIntegrationPayloadSchema,
     success: BegunIntegrationSchema,
