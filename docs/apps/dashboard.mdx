@@ -210,6 +210,18 @@ only the Portless dashboard origin.
   invalidating the current member's key would leave the sibling org's copy stale until `gcTime`
   reaped it a day later.
 
+  The connectors surface is scope-split across two pages that share components:
+  `/settings/agents/connectors` is strictly personal, while `/settings/workspace/connectors`
+  (admin/owner-gated via `AdminOnlyWorkspaceSettings`, in the Workspace nav group) lists
+  workspace-scoped rows. Both mount `ConnectionsList`/`BrowseConnections` with a `connectionScope`
+  prop and share the one member-keyed TanStack list slot — `ListConnections` returns both buckets
+  tagged with `scope` and each page filters its own. On the workspace page, the workspace
+  GitHub/Linear integrations (synthesized from the Zero `workspaceIntegrations` query by
+  `useWorkspaceIntegrationConnections`) appear as rows that manage through Settings → Workspace →
+  Integrations rather than inline. Admins also get a "Sign in for workspace" action on the agent
+  consent card; workspace connects thread `scope` through `ConnectionFlow.begin` into
+  `BeginConnection`.
+
   `/settings/agents/connectors/add` browses the Composio catalogue. It is a route rather than a
   dialog because the catalogue runs to thousands of toolkits, and it virtualizes rows with `virtua`'s
   `Virtualizer`, the same library `EmojiPicker` uses. It deliberately owns **no** scroll container:

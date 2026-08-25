@@ -8,3 +8,5 @@ export * from "./ownedConnections";
 export { default as ToolkitLogo } from "./ToolkitLogo.svelte";
 export * from "./useConnectionCallbackToasts";
 export * from "./useOwnedConnections.svelte";
+export * from "./useScopedConnections";
+export * from "./useWorkspaceIntegrationConnections.svelte";

@@ -3,6 +3,7 @@ import type { Component } from "svelte";
 import Bell from "@lucide/svelte/icons/bell";
 import Blocks from "@lucide/svelte/icons/blocks";
 import Bot from "@lucide/svelte/icons/bot";
+import Cable from "@lucide/svelte/icons/cable";
 import CreditCard from "@lucide/svelte/icons/credit-card";
 import Key from "@lucide/svelte/icons/key";
 import Mail from "@lucide/svelte/icons/mail";
@@ -54,6 +55,10 @@ export const navigateWithinSettings = (event: MouseEvent, href: string) => {
     return;
 
   event.preventDefault();
+  gotoWithinSettings(href);
+};
+
+export const gotoWithinSettings = (href: string) => {
   void goto(href, { state: { ...page.state } });
 };
 
@@ -144,6 +149,12 @@ export const getSettingsNavigation = ({
               name: "Integrations",
               icon: Blocks,
               href: "/settings/workspace/integrations",
+            },
+            {
+              id: "workspace-connectors",
+              name: "Connectors",
+              icon: Cable,
+              href: "/settings/workspace/connectors",
             },
             {
               id: "members",

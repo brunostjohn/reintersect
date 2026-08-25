@@ -1,20 +1,32 @@
-import type { Connection, IntegrationProviderValue } from "@reintersect/backend/schema";
+import type {
+  Connection,
+  ConnectionScope,
+  ConnectionStatus,
+  IntegrationProviderValue,
+} from "@reintersect/backend/schema";
+import type { QueryResultType } from "@reintersect/database/zero";
+import type { queries } from "@reintersect/zero";
 import { integrationProviderLabel, integrationToolkitSlug } from "@reintersect/effect/schema";
 import { Array, Order, pipe } from "effect";
 
 const UNLINKED_TOOLS_REASON = "Connected, but its tools are still finishing setup";
 
+type IntegrationConnectionRow = QueryResultType<
+  typeof queries.integrations.integrationConnections
+>[number];
+
+type WorkspaceIntegrationQueryRow = QueryResultType<
+  typeof queries.integrations.workspaceIntegrations
+>[number];
+
 export interface OwnedConnectionRow extends Connection {
   readonly ownedProvider: IntegrationProviderValue;
 }
 
-export interface OwnedConnectionSource {
-  readonly id: string;
-  readonly provider: IntegrationProviderValue;
-  readonly composioConnectedAccountId?: string | null;
-  readonly refreshFailedAt?: number | null;
-  readonly createdAt: number;
-}
+export type OwnedConnectionSource = Pick<
+  IntegrationConnectionRow,
+  "id" | "provider" | "composioConnectedAccountId" | "refreshFailedAt" | "createdAt"
+>;
 
 const connectionOrder = Order.combine(
   Order.reverse(Order.mapInput(Order.string, ({ createdAt }: Connection) => createdAt)),
@@ -38,16 +50,76 @@ export const toOwnedConnections = (rows: ReadonlyArray<OwnedConnectionSource>) =
 export const isOwnedConnection = (connection: Connection): connection is OwnedConnectionRow =>
   "ownedProvider" in connection;
 
-export const mergeConnections = (
-  composio: ReadonlyArray<Connection>,
-  owned: ReadonlyArray<OwnedConnectionRow>,
-) => {
+export interface WorkspaceIntegrationConnectionRow extends Connection {
+  readonly workspaceProvider: IntegrationProviderValue;
+}
+
+export type WorkspaceIntegrationSource = Pick<
+  WorkspaceIntegrationQueryRow,
+  "id" | "provider" | "status" | "refreshFailedAt" | "createdAt"
+>;
+
+const workspaceIntegrationStatusOf = (source: WorkspaceIntegrationSource): ConnectionStatus => {
+  if (source.status === "Revoked") return "REVOKED";
+  if (source.status === "Suspended") return "INACTIVE";
+  if (source.refreshFailedAt != null) return "EXPIRED";
+
+  return "ACTIVE";
+};
+
+const toWorkspaceIntegrationConnection = (
+  source: WorkspaceIntegrationSource,
+): WorkspaceIntegrationConnectionRow => ({
+  id: `workspace-integration-${source.id}`,
+  workspaceProvider: source.provider,
+  toolkitSlug: integrationToolkitSlug(source.provider),
+  toolkitName: integrationProviderLabel(source.provider),
+  status: workspaceIntegrationStatusOf(source),
+  statusReason: null,
+  isDisabled: false,
+  createdAt: new Date(source.createdAt).toISOString(),
+  scope: "workspace",
+});
+
+export const toWorkspaceIntegrationConnections = (
+  rows: ReadonlyArray<WorkspaceIntegrationSource>,
+) => Array.map(rows, toWorkspaceIntegrationConnection);
+
+export const isWorkspaceIntegrationConnection = (
+  connection: Connection,
+): connection is WorkspaceIntegrationConnectionRow => "workspaceProvider" in connection;
+
+export const connectionsInScope = (rows: ReadonlyArray<Connection>, scope: ConnectionScope) =>
+  Array.filter(rows, (connection) =>
+    scope === "workspace" ? connection.scope === "workspace" : connection.scope !== "workspace",
+  );
+
+export interface MergeConnectionsOptions {
+  readonly composio: ReadonlyArray<Connection>;
+  readonly owned: ReadonlyArray<OwnedConnectionRow>;
+  readonly workspaceIntegrations: ReadonlyArray<WorkspaceIntegrationConnectionRow>;
+}
+
+export const mergeConnections = ({
+  composio,
+  owned,
+  workspaceIntegrations,
+}: MergeConnectionsOptions) => {
   const ownedSlugs = new Set(Array.map(owned, ({ toolkitSlug }) => toolkitSlug));
+  const workspaceIntegrationSlugs = new Set(
+    Array.map(workspaceIntegrations, ({ toolkitSlug }) => toolkitSlug),
+  );
+
+  const mirrorsAnOwnedRow = (connection: Connection) =>
+    connection.scope === "workspace"
+      ? workspaceIntegrationSlugs.has(connection.toolkitSlug)
+      : ownedSlugs.has(connection.toolkitSlug);
 
   return pipe(
     composio,
-    Array.filter(({ toolkitSlug }) => !ownedSlugs.has(toolkitSlug)),
+    Array.filter((connection) => !mirrorsAnOwnedRow(connection)),
     Array.appendAll(owned),
+    Array.appendAll(workspaceIntegrations),
     Array.sort(connectionOrder),
   );
 };

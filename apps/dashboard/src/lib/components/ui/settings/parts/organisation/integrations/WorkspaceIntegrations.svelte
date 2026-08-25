@@ -7,7 +7,8 @@
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
   import { useConnectionCallbackToasts } from "$lib/components/connections";
-  import ConnectionsSkeleton from "$lib/components/ui/settings/parts/agents/connections/ConnectionsSkeleton.svelte";
+  import { ConnectionsSkeleton } from "$lib/components/ui/settings/parts/connections";
+  import SettingsPageShell from "$lib/components/ui/settings/parts/SettingsPageShell.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { eq, IntegrationsRPCClient } from "$lib/effect";
   import DisconnectWorkspaceIntegrationDialog from "./DisconnectWorkspaceIntegrationDialog.svelte";
@@ -82,14 +83,10 @@
   />
 {/if}
 
-<section class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11">
-  <header class="mb-8">
-    <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">Integrations</h1>
-    <p class="mt-1 text-[13px] text-muted-foreground sm:text-[13.5px]">
-      Apps Reintersect can use across your workspace.
-    </p>
-  </header>
-
+<SettingsPageShell
+  title="Integrations"
+  description="Apps Reintersect can use across your workspace."
+>
   <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
     {#if !query.complete && rows.length === 0}
       <ConnectionsSkeleton rows={WORKSPACE_INTEGRATIONS.length} />
@@ -108,4 +105,4 @@
       {/each}
     {/if}
   </div>
-</section>
+</SettingsPageShell>

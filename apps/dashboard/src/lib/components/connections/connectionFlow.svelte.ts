@@ -1,4 +1,8 @@
-import type { ConnectionStatus } from "@reintersect/backend/schema";
+import type {
+  BeginConnectionPayload,
+  ConnectionScope,
+  ConnectionStatus,
+} from "@reintersect/backend/schema";
 import { ConnectionError } from "@reintersect/backend/client";
 import { createMutation, createQuery } from "@tanstack/svelte-query";
 import { Effect } from "effect";
@@ -9,7 +13,11 @@ import { isSettledStatus } from "./connectionStatus";
 import { CONNECTION_POLL_INTERVAL_MS, connectionPollQueryKey } from "./connectionsQueries";
 
 export type ConnectionFlowOutcome =
-  | { readonly kind: "connected"; readonly connectedAccountId: string }
+  | {
+      readonly kind: "connected";
+      readonly connectedAccountId: string;
+      readonly scope: ConnectionScope;
+    }
   | { readonly kind: "failed"; readonly status: ConnectionStatus }
   | { readonly kind: "timedOut" };
 
@@ -39,6 +47,7 @@ export interface ConnectionFlowOptions {
 
 interface PendingConnection {
   readonly connectedAccountId: string;
+  readonly scope: ConnectionScope;
 }
 
 export class ConnectionFlow {
@@ -60,10 +69,10 @@ export class ConnectionFlow {
 
     this.#beginMutation = createMutation(() =>
       eq.mutationOptions({
-        mutationFn: Effect.fnUntraced(function* (toolkitSlug: string) {
+        mutationFn: Effect.fnUntraced(function* (options: BeginConnectionPayload) {
           const client = yield* ConnectionsRPCClient;
 
-          return yield* client.BeginConnection({ toolkitSlug });
+          return yield* client.BeginConnection(options);
         }),
       }),
     );
@@ -96,7 +105,11 @@ export class ConnectionFlow {
 
         if (status === "ACTIVE") {
           this.reset();
-          this.#onSettled({ kind: "connected", connectedAccountId: pending.connectedAccountId });
+          this.#onSettled({
+            kind: "connected",
+            connectedAccountId: pending.connectedAccountId,
+            scope: pending.scope,
+          });
 
           return;
         }
@@ -137,6 +150,10 @@ export class ConnectionFlow {
     return this.#pending !== null;
   }
 
+  get pendingScope() {
+    return this.#pending?.scope ?? null;
+  }
+
   get redirectUrl() {
     return this.#redirectUrl;
   }
@@ -147,13 +164,13 @@ export class ConnectionFlow {
     this.#redirectUrl = null;
   }
 
-  async begin(toolkitSlug: string): Promise<ConnectionStart> {
+  async begin(toolkitSlug: string, scope?: ConnectionScope): Promise<ConnectionStart> {
+    this.reset();
     this.#isStarting = true;
-    this.#redirectUrl = null;
 
     try {
       const { connectedAccountId, redirectUrl, ownedProvider } =
-        await this.#beginMutation.mutateAsync(toolkitSlug);
+        await this.#beginMutation.mutateAsync({ toolkitSlug, scope });
 
       if (ownedProvider !== null) {
         if (redirectUrl === null) {
@@ -173,7 +190,7 @@ export class ConnectionFlow {
         return { ok: false, reason: "No connection was created", isTerminal: true };
       }
 
-      this.#pending = { connectedAccountId };
+      this.#pending = { connectedAccountId, scope: scope ?? "member" };
       this.#redirectUrl = redirectUrl;
       this.#armDeadline();
 

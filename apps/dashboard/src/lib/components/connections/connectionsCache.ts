@@ -2,19 +2,16 @@ import type { Connection, ConnectionStatus } from "@reintersect/backend/schema";
 import type { QueryClient } from "@tanstack/svelte-query";
 import { Array } from "effect";
 
-interface ConnectionSeed {
+type ConnectionSeed = Pick<Connection, "toolkitSlug" | "toolkitName" | "status" | "scope"> & {
   readonly connectedAccountId: string;
-  readonly toolkitSlug: string;
-  readonly toolkitName: string;
-  readonly status: ConnectionStatus;
-}
+};
 
 type ConnectionList = readonly Connection[];
 
 export const seedConnection = (
   queryClient: QueryClient,
   key: readonly unknown[],
-  { connectedAccountId, toolkitSlug, toolkitName, status }: ConnectionSeed,
+  { connectedAccountId, toolkitSlug, toolkitName, status, scope }: ConnectionSeed,
 ) => {
   queryClient.setQueryData<ConnectionList>(key, (current) => {
     const existing = current ?? [];
@@ -29,6 +26,7 @@ export const seedConnection = (
       statusReason: null,
       isDisabled: false,
       createdAt: new Date().toISOString(),
+      scope,
     });
   });
 };

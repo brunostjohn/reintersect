@@ -3,12 +3,14 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import Settings2 from "@lucide/svelte/icons/settings-2";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { DropdownContextMenu } from "@reintersect/ui";
   import {
     connectionStatusDisplay,
     formatConnectionDate,
     isPendingStatus,
+    isWorkspaceIntegrationConnection,
     needsReconnect,
     ToolkitLogo,
   } from "$lib/components/connections";
@@ -18,9 +20,20 @@
     reconnecting?: boolean;
     onRequestRemove: (connection: Connection) => void;
     onRequestReconnect: (connection: Connection) => void;
+    onRequestManage: () => void;
   }
 
-  const { connection, reconnecting = false, onRequestRemove, onRequestReconnect }: Props = $props();
+  const {
+    connection,
+    reconnecting = false,
+    onRequestRemove,
+    onRequestReconnect,
+    onRequestManage,
+  }: Props = $props();
+
+  const management = $derived(
+    isWorkspaceIntegrationConnection(connection) ? "workspaceSettings" : "full",
+  );
 
   const PILL_CLASS =
     "flex shrink-0 items-center gap-1 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-amber-700 transition-colors hover:bg-amber-500/20 disabled:pointer-events-none disabled:opacity-70 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25";
@@ -48,7 +61,7 @@
       <span class="min-w-0 flex-1">
         <span class="flex min-w-0 items-center gap-2">
           <span class="truncate text-sm font-medium">{connection.toolkitName}</span>
-          {#if isStale}
+          {#if isStale && management === "full"}
             <button
               type="button"
               class={PILL_CLASS}
@@ -88,28 +101,38 @@
     </div>
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content>
-    {#if isStale}
+    {#if management === "workspaceSettings"}
       <DropdownContextMenu.Item
         class="group flex items-center gap-3.5"
-        disabled={reconnecting}
-        onSelect={() => onRequestReconnect(connection)}
+        onSelect={() => onRequestManage()}
       >
-        {#if reconnecting}
-          <LoaderCircle class="size-4 shrink-0 animate-spin text-muted-foreground" />
-          <span class="block text-sm font-medium">Reconnecting</span>
-        {:else}
-          <RotateCcw class="size-4 shrink-0 text-muted-foreground transition-colors" />
-          <span class="block text-sm font-medium">Reconnect</span>
-        {/if}
+        <Settings2 class="size-4 shrink-0 text-muted-foreground transition-colors" />
+        <span class="block text-sm font-medium">Manage in Integrations</span>
+      </DropdownContextMenu.Item>
+    {:else}
+      {#if isStale}
+        <DropdownContextMenu.Item
+          class="group flex items-center gap-3.5"
+          disabled={reconnecting}
+          onSelect={() => onRequestReconnect(connection)}
+        >
+          {#if reconnecting}
+            <LoaderCircle class="size-4 shrink-0 animate-spin text-muted-foreground" />
+            <span class="block text-sm font-medium">Reconnecting</span>
+          {:else}
+            <RotateCcw class="size-4 shrink-0 text-muted-foreground transition-colors" />
+            <span class="block text-sm font-medium">Reconnect</span>
+          {/if}
+        </DropdownContextMenu.Item>
+      {/if}
+
+      <DropdownContextMenu.Item
+        class="group flex items-center gap-3.5"
+        onSelect={() => onRequestRemove(connection)}
+      >
+        <Trash2 class="size-4 shrink-0 text-muted-foreground transition-colors" />
+        <span class="block text-sm font-medium">Remove</span>
       </DropdownContextMenu.Item>
     {/if}
-
-    <DropdownContextMenu.Item
-      class="group flex items-center gap-3.5"
-      onSelect={() => onRequestRemove(connection)}
-    >
-      <Trash2 class="size-4 shrink-0 text-muted-foreground transition-colors" />
-      <span class="block text-sm font-medium">Remove</span>
-    </DropdownContextMenu.Item>
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

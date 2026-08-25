@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AgentConnections } from "$lib/components/ui/settings/parts/agents/connections";
+  import { AgentConnections } from "$lib/components/ui/settings/parts/agents";
   import { useTitle } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
 

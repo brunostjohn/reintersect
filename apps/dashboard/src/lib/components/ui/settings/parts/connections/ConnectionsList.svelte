@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Connection } from "@reintersect/backend/schema";
+  import type { Connection, ConnectionScope } from "@reintersect/backend/schema";
   import type { OwnedConnectionRow } from "$lib/components/connections";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Plus from "@lucide/svelte/icons/plus";
@@ -12,14 +12,18 @@
   import {
     CONNECTION_POLL_TIMEOUT_MS,
     ConnectionFlow,
+    connectionsInScope,
     connectionsQueryKey,
     dropConnection,
     isOwnedConnection,
     mergeConnections,
     useConnectionCallbackToasts,
-    useOwnedConnections,
+    useScopedConnections,
   } from "$lib/components/connections";
-  import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
+  import {
+    gotoWithinSettings,
+    navigateWithinSettings,
+  } from "$lib/components/ui/settings/settingsNavigation";
   import { useZero } from "$lib/components/zero";
   import { ConnectionsRPCClient, eq } from "$lib/effect";
   import { useAgentNoun } from "$lib/preferences";
@@ -29,13 +33,25 @@
   import OwnedConnectionNotices from "./OwnedConnectionNotices.svelte";
   import RemoveConnectionDialog from "./RemoveConnectionDialog.svelte";
 
+  interface Props {
+    connectionScope?: ConnectionScope;
+  }
+
+  const { connectionScope = "member" }: Props = $props();
+
   const ctx = useAuthContext();
   const queryClient = useQueryClient();
   const agentNoun = useAgentNoun();
   const z = useZero();
-  const owned = useOwnedConnections();
+  // svelte-ignore state_referenced_locally
+  const scoped = useScopedConnections(connectionScope);
 
-  const BROWSE_HREF = "/settings/agents/connectors/add";
+  const WORKSPACE_INTEGRATIONS_HREF = "/settings/workspace/integrations";
+
+  const isWorkspace = $derived(connectionScope === "workspace");
+  const browseHref = $derived(
+    isWorkspace ? "/settings/workspace/connectors/add" : "/settings/agents/connectors/add",
+  );
 
   let search = $state("");
   let removeTarget = $state<Connection | null>(null);
@@ -66,7 +82,13 @@
     }),
   );
 
-  const connections = $derived(mergeConnections(connectionsQuery.data ?? [], owned.connections));
+  const connections = $derived(
+    mergeConnections({
+      composio: connectionsInScope(connectionsQuery.data ?? [], connectionScope),
+      owned: scoped.owned,
+      workspaceIntegrations: scoped.workspaceIntegrations,
+    }),
+  );
 
   const visibleConnections = $derived.by(() => {
     const term = search.trim().toLowerCase();
@@ -107,7 +129,7 @@
     reconnectError = null;
     reconnectTarget = connection;
 
-    const start = await flow.begin(connection.toolkitSlug);
+    const start = await flow.begin(connection.toolkitSlug, connectionScope);
 
     if (!start.ok) {
       reconnectTarget = null;
@@ -178,19 +200,21 @@
   <Button
     class="ml-auto h-9 shrink-0 rounded-md px-3 text-[13px]"
     aria-label="Add a connector"
-    href={BROWSE_HREF}
-    onclick={(event) => navigateWithinSettings(event, BROWSE_HREF)}
+    href={browseHref}
+    onclick={(event) => navigateWithinSettings(event, browseHref)}
   >
     <Plus class="size-4" />
     <span class="hidden sm:inline">Add</span>
   </Button>
 </div>
 
-<OwnedConnectionNotices
-  stale={owned.stale}
-  reconnectingId={reconnectTarget?.id ?? null}
-  onReconnect={(connection) => void requestReconnect(connection)}
-/>
+{#if !isWorkspace}
+  <OwnedConnectionNotices
+    stale={scoped.stale}
+    reconnectingId={reconnectTarget?.id ?? null}
+    onReconnect={(connection) => void requestReconnect(connection)}
+  />
+{/if}
 
 {#if reconnectError}
   <p class="pb-3 text-[13px] text-destructive" role="alert">{reconnectError}</p>
@@ -217,15 +241,21 @@
     <ConnectionsSkeleton />
   {:else if connections.length === 0}
     <div class="flex min-h-56 flex-col items-center justify-center px-6 text-center">
-      <h4 class="font-medium">No connectors yet</h4>
+      <h4 class="font-medium">
+        {isWorkspace ? "No workspace connectors yet" : "No connectors yet"}
+      </h4>
       <p class="mt-1 max-w-sm text-[13px] text-muted-foreground">
-        Connect an app so your {agentNoun.lowerPlural} can read and act on it during a conversation.
+        {#if isWorkspace}
+          Connect an app and {agentNoun.lowerPlural} can use it for everyone here.
+        {:else}
+          Connect an app your {agentNoun.lowerPlural} can use when they work with you.
+        {/if}
       </p>
       <Button
         class="mt-4"
         size="sm"
-        href={BROWSE_HREF}
-        onclick={(event) => navigateWithinSettings(event, BROWSE_HREF)}
+        href={browseHref}
+        onclick={(event) => navigateWithinSettings(event, browseHref)}
       >
         <Plus class="size-3.5" />
         Add a connector
@@ -245,6 +275,7 @@
         reconnecting={reconnectTarget?.id === connection.id}
         onRequestRemove={requestRemove}
         onRequestReconnect={(target) => void requestReconnect(target)}
+        onRequestManage={() => gotoWithinSettings(WORKSPACE_INTEGRATIONS_HREF)}
       />
       {#if index < visibleConnections.length - 1}
         <div class="border-t border-border/70"></div>

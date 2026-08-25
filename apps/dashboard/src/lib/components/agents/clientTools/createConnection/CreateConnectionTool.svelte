@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ConnectionScope } from "@reintersect/backend/schema";
   import type { ClientToolProps } from "$lib/components/agents/parts/types";
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
@@ -20,6 +21,7 @@
     toolkitQueryKey,
   } from "$lib/components/connections";
   import { ConnectionsRPCClient, eq } from "$lib/effect";
+  import { useOrgPermissions } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
 
   type CreateConnectionOutput = Parameters<ClientToolProps<"createConnection">["submit"]>[0];
@@ -36,6 +38,9 @@
   const ctx = useAuthContext();
   const queryClient = useQueryClient();
   const agentNoun = useAgentNoun();
+  const orgPermissions = useOrgPermissions();
+
+  const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
 
   const { toolkitSlug, purpose } = $derived(input);
 
@@ -123,6 +128,8 @@
     await record(output).catch(() => undefined);
   };
 
+  let chosenScope = $state<ConnectionScope>("member");
+
   const flow = new ConnectionFlow({
     onSettled: (outcome) => {
       if (outcome.kind === "connected") {
@@ -131,6 +138,7 @@
           toolkitSlug,
           toolkitName,
           status: "ACTIVE",
+          scope: outcome.scope,
         });
         void finish({ toolkitSlug, outcome: "connected" });
 
@@ -147,13 +155,14 @@
     },
   });
 
-  const signIn = async () => {
+  const signIn = async (scope: ConnectionScope = "member") => {
     if (resolved || flow.isStarting) return;
 
     flowError = null;
+    chosenScope = scope;
     abandonWatch();
 
-    const start = await flow.begin(toolkitSlug);
+    const start = await flow.begin(toolkitSlug, scope);
 
     if (!start.ok) {
       const reason = start.reason ?? `${toolkitName} could not be connected`;
@@ -242,15 +251,33 @@
       onclick={() => void signIn()}
       class="rounded-full"
     >
-      {#if flow.isStarting}
+      {#if flow.isStarting && chosenScope === "member"}
         <LoaderCircleIcon class="size-3.5 animate-spin" />
         Connecting
-      {:else if flow.isWaiting}
+      {:else if flow.pendingScope === "member"}
         Sign in again
       {:else}
         Sign in
       {/if}
     </Button>
+    {#if isAdminOrOwner}
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={flow.isStarting || resolved}
+        class="rounded-full"
+        onclick={() => void signIn("workspace")}
+      >
+        {#if flow.isStarting && chosenScope === "workspace"}
+          <LoaderCircleIcon class="size-3.5 animate-spin" />
+          Connecting
+        {:else if flow.pendingScope === "workspace"}
+          Sign in again
+        {:else}
+          Sign in for workspace
+        {/if}
+      </Button>
+    {/if}
     <Button
       variant="ghost"
       size="sm"

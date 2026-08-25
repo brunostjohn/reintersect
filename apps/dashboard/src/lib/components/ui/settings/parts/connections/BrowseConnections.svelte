@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ToolkitSummary } from "@reintersect/backend/schema";
+  import type { ConnectionScope, ToolkitSummary } from "@reintersect/backend/schema";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
@@ -15,11 +15,12 @@
     CONNECTION_POLL_TIMEOUT_MS,
     ConnectionFlow,
     connectionCatalogQueryKey,
+    connectionsInScope,
     connectionsQueryKey,
     dropConnection,
     patchConnectionStatus,
     seedConnection,
-    useOwnedConnections,
+    useScopedConnections,
   } from "$lib/components/connections";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { ConnectionsRPCClient, eq } from "$lib/effect";
@@ -32,15 +33,26 @@
     readonly nextCursor: string | null;
   }
 
-  const CONNECTIONS_HREF = "/settings/agents/connectors";
+  interface Props {
+    connectionScope?: ConnectionScope;
+  }
+
   const PREFETCH_VIEWPORTS = 1.5;
   const SKELETON_ROWS = 8;
+
+  const { connectionScope = "member" }: Props = $props();
 
   const ctx = useAuthContext();
   const queryClient = useQueryClient();
   const agentNoun = useAgentNoun();
   const appShell = useAppShellContext();
-  const owned = useOwnedConnections();
+  // svelte-ignore state_referenced_locally
+  const scoped = useScopedConnections(connectionScope);
+
+  const isWorkspace = $derived(connectionScope === "workspace");
+  const connectionsHref = $derived(
+    isWorkspace ? "/settings/workspace/connectors" : "/settings/agents/connectors",
+  );
 
   let search = $state("");
   let selectedToolkit = $state<ToolkitSummary | null>(null);
@@ -94,9 +106,11 @@
   });
   const connectedSlugs = $derived(
     new Set(
-      [...(connectionsQuery.data ?? []), ...owned.connections].map(
-        ({ toolkitSlug }) => toolkitSlug,
-      ),
+      [
+        ...connectionsInScope(connectionsQuery.data ?? [], connectionScope),
+        ...scoped.owned,
+        ...scoped.workspaceIntegrations,
+      ].map(({ toolkitSlug }) => toolkitSlug),
     ),
   );
 
@@ -131,7 +145,7 @@
     flowError = null;
     selectedToolkit = toolkit;
 
-    const start = await flow.begin(toolkit.slug);
+    const start = await flow.begin(toolkit.slug, connectionScope);
 
     if (!start.ok) {
       selectedToolkit = null;
@@ -150,6 +164,7 @@
       toolkitSlug: toolkit.slug,
       toolkitName: toolkit.name,
       status: "INITIATED",
+      scope: connectionScope,
     });
   };
 
@@ -203,8 +218,8 @@
 
 <section class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11">
   <a
-    href={CONNECTIONS_HREF}
-    onclick={(event) => navigateWithinSettings(event, CONNECTIONS_HREF)}
+    href={connectionsHref}
+    onclick={(event) => navigateWithinSettings(event, connectionsHref)}
     class="mb-6 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
   >
     <ArrowLeft class="size-3.5" />
@@ -214,7 +229,11 @@
   <header class="mb-6">
     <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">Browse apps</h1>
     <p class="mt-1 text-[13px] text-muted-foreground sm:text-[13.5px]">
-      Connect an app so your {agentNoun.lowerPlural} can read and act on it during a conversation.
+      {#if isWorkspace}
+        Apps connected here are available to every member's {agentNoun.lowerPlural}.
+      {:else}
+        Connect an app your {agentNoun.lowerPlural} can use when they work with you.
+      {/if}
     </p>
   </header>
 

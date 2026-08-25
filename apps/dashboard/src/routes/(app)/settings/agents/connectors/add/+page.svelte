@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BrowseConnections } from "$lib/components/ui/settings/parts/agents/connections";
+  import { BrowseConnections } from "$lib/components/ui/settings/parts/connections";
   import { useTitle } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
 
