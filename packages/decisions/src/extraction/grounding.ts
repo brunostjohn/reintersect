@@ -46,25 +46,29 @@ export const validateExtractionGrounding = Effect.fn("decision.validateExtractio
     const members = HashMap.fromIterable(
       Array.map(conversation.members, (item) => [item.memberId, item] as const),
     );
+    const segmentText = (segments: DecisionConversation["title"]) =>
+      pipe(
+        segments,
+        Array.map((segment) =>
+          segment.type === "text"
+            ? segment.text
+            : pipe(
+                HashMap.get(members, segment.memberId),
+                Option.map((member) => `@${member.displayName}`),
+                Option.getOrElse(() => ""),
+              ),
+        ),
+        Array.join(""),
+      );
     const messageText = HashMap.fromIterable(
       Array.map(
         conversation.messages,
         (item) =>
           [
             item.messageId,
-            pipe(
-              item.content,
-              Array.map((segment) =>
-                segment.type === "text"
-                  ? segment.text
-                  : pipe(
-                      HashMap.get(members, segment.memberId),
-                      Option.map((member) => `@${member.displayName}`),
-                      Option.getOrElse(() => ""),
-                    ),
-              ),
-              Array.join(""),
-            ),
+            item.parentMessageId === null
+              ? `${segmentText(conversation.title)}\n${segmentText(item.content)}`
+              : segmentText(item.content),
           ] as const,
       ),
     );

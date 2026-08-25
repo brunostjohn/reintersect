@@ -510,6 +510,50 @@ describe("decision pipeline contracts", () => {
     });
   });
 
+  const titledConversation = {
+    ...conversation,
+    title: [{ type: "text" as const, text: "Catching replica drift early" }],
+  };
+
+  it.effect("accepts a quote of the authored title citing the root post", () => {
+    const titled = {
+      ...extractionWire,
+      entities: [
+        {
+          ...extractionWire.entities[0],
+          sources: [{ messageId: "message-1", quote: "Catching replica drift early" }],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const decoded = yield* decodeDecisionExtraction(titledConversation, titled);
+
+      expect(decoded.outcome).toBe("decided");
+    });
+  });
+
+  it.effect("rejects a title quote citing a reply instead of the root post", () => {
+    const invalid = {
+      ...extractionWire,
+      entities: [
+        {
+          ...extractionWire.entities[0],
+          sources: [{ messageId: "message-2", quote: "Catching replica drift early" }],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(titledConversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error.issues.join("\n")).toContain(
+        "entities.0.sources.0.quote: Quote does not appear verbatim in its cited message",
+      );
+    });
+  });
+
   it.effect("rejects an entity quote absent from its cited message", () => {
     const invalid = {
       ...extractionWire,
