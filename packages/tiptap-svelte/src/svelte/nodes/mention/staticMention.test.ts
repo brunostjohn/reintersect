@@ -36,7 +36,13 @@ describe("StaticMention", () => {
   it("highlights the current member without upgrading to the interactive mention", () => {
     mountMention();
 
-    expect(document.querySelector(".mention-chip")?.className).toContain("bg-brand-500/15");
+    const chip = document.querySelector(".mention-chip");
+
+    expect(chip?.tagName).toBe("A");
+    expect(chip?.classList).toContain("notiptap");
+    expect(chip?.getAttribute("href")).toBeNull();
+    expect(chip?.getAttribute("draggable")).toBe("false");
+    expect(chip?.className).toContain("bg-brand-500/15");
   });
 
   it("keeps other people neutral", () => {

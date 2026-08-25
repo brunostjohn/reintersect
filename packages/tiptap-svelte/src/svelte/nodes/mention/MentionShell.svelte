@@ -18,6 +18,7 @@
     status: MentionStatus;
     unavailableTitle: string;
     class?: string;
+    href?: string;
     onActivate?: () => void;
     chip: Snippet;
     details: Snippet;
@@ -35,6 +36,7 @@
     status,
     unavailableTitle,
     class: className,
+    href,
     onActivate,
     chip,
     details,
@@ -51,14 +53,16 @@
   });
   const chipClass = $derived(
     cn(
-      "mention-chip inline-flex h-[1lh] max-w-full items-center gap-1 rounded-md border px-1.5 align-middle font-normal leading-[inherit] no-underline decoration-transparent transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+      "mention-chip notiptap inline-flex h-[1lh] max-w-full items-center gap-1 rounded-md border px-1.5 align-middle font-normal leading-[inherit] no-underline decoration-transparent transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
       highlighted
         ? "border-brand-500/35 bg-brand-500/15 text-brand-800 hover:bg-brand-500/20 dark:border-brand-400/40 dark:bg-brand-400/20 dark:text-brand-200"
         : "border-border/80 bg-muted/80 text-foreground/85 hover:bg-muted",
       className,
     ),
   );
-  const actionable = $derived(status === "available" && onActivate !== undefined);
+  const actionable = $derived(
+    status === "available" && href !== undefined && onActivate !== undefined,
+  );
   let open = $state(false);
   let closeTimer: number | undefined;
 
@@ -76,34 +80,15 @@
     }, 120);
   };
 
-  const activate = () => {
+  const activate = (event: MouseEvent) => {
     if (!actionable) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
     cancelScheduledClose();
     open = false;
+    event.preventDefault();
     onActivate?.();
   };
-
-  const handleKeydown = (event: KeyboardEvent) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      activate();
-    } else if (event.key === "Escape") {
-      open = false;
-    }
-  };
-
-  const actionableTriggerAttrs = $derived(
-    actionable
-      ? {
-          role: "button" as const,
-          tabindex: 0,
-          "aria-haspopup": "dialog" as const,
-          "aria-expanded": open,
-          onclick: activate,
-          onkeydown: handleKeydown,
-        }
-      : {},
-  );
 
   onDestroy(cancelScheduledClose);
 </script>
@@ -148,17 +133,19 @@
         "aria-expanded": _ariaExpanded,
         ...triggerProps
       } = _trigger.props}
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <!-- biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useAriaPropsSupportedByRole: trigger remains mounted while availability changes -->
-      <span
+      <a
         {...triggerProps}
         {...clipboardAttrs}
-        {...actionableTriggerAttrs}
+        href={actionable ? href : undefined}
+        draggable="false"
         class={chipClass}
         aria-label={`${typeLabel} mention: ${accessibleLabel}`}
+        aria-haspopup={actionable ? "dialog" : undefined}
+        aria-expanded={actionable ? open : undefined}
+        onclick={actionable ? activate : undefined}
       >
         {@render mentionContent()}
-      </span>
+      </a>
     {/snippet}
   </HoverCard.Trigger>
   <HoverCard.Content

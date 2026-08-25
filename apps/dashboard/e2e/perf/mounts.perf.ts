@@ -17,13 +17,16 @@ const goHome = async (page: Page) => {
   await waitForRealRows(page);
 };
 
+const getCircleSidebarLink = (page: Page, href: string) =>
+  page.getByTestId("circlesSidebar").locator(`a[href="${href}"]`);
+
 const goFrens = async (page: Page) => {
-  await page.locator('a[href="/circles/frens"]').click();
+  await getCircleSidebarLink(page, "/circles/frens").click();
   await waitForRealRows(page);
 };
 
 const goAllHands = async (page: Page) => {
-  await page.locator('a[href="/circles/all-hands"]').click();
+  await getCircleSidebarLink(page, "/circles/all-hands").click();
   await waitForRealRows(page);
 };
 
@@ -56,7 +59,7 @@ const SURFACES: Surface[] = [
   {
     name: "frens feed",
     prepare: goHome,
-    go: (page) => page.locator('a[href="/circles/frens"]').click(),
+    go: (page) => getCircleSidebarLink(page, "/circles/frens").click(),
     rowsCeilingMs: 1500,
     fillCeilingMs: 900,
   },

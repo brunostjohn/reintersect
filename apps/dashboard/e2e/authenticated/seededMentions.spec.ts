@@ -29,7 +29,7 @@ test.describe("seeded mentions", () => {
     ).toBeVisible();
     await adminPage.keyboard.press("Enter");
 
-    const postMention = adminPage.getByRole("button", {
+    const postMention = adminPage.getByRole("link", {
       name: "Post mention: All Hands, Launch retro: what we should keep for the next release",
     });
     await postMention.hover();
@@ -64,6 +64,39 @@ test.describe("seeded mentions", () => {
       "/circles/all-hands/conversation/mentions-all-hands-customer-notes",
     );
     await expect(sourceComposer.getByRole("textbox")).toContainText(draft);
+  });
+
+  test("opens a post mention in a new tab with a modifier click", async ({ adminPage }) => {
+    await adminPage.goto("/circles/all-hands/conversation/mentions-all-hands-customer-notes", {
+      waitUntil: "load",
+    });
+
+    const sourceTextbox = adminPage.locator("svelte=CreateNewPostReply").getByRole("textbox");
+    await sourceTextbox.click();
+    await sourceTextbox.pressSequentially("@launch");
+    await expect(
+      adminPage
+        .getByLabel("Mention suggestions")
+        .getByText("Launch retro: what we should keep for the next release", {
+          exact: true,
+        }),
+    ).toBeVisible();
+    await adminPage.keyboard.press("Enter");
+
+    const postMention = adminPage.getByRole("link", {
+      name: "Post mention: All Hands, Launch retro: what we should keep for the next release",
+    });
+    const openedPagePromise = adminPage.context().waitForEvent("page");
+    await postMention.click({ modifiers: ["ControlOrMeta"] });
+    const openedPage = await openedPagePromise;
+
+    await expect(adminPage).toHaveURL(
+      "/circles/all-hands/conversation/mentions-all-hands-customer-notes",
+    );
+    await expect(openedPage).toHaveURL(
+      "/circles/all-hands/conversation/mentions-all-hands-launch-retro",
+    );
+    await openedPage.close();
   });
 
   test("shows unavailable visuals for seeded private circle and post mentions", async ({

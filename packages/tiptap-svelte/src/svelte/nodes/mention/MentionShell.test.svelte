@@ -8,6 +8,7 @@
     typeLabel: string;
     accessibleLabel?: string;
     contextLabel?: string | null;
+    href?: string;
     chip: Snippet;
     details: Snippet;
   }
@@ -19,13 +20,15 @@
     typeLabel,
     accessibleLabel = label,
     contextLabel,
+    href,
     chip,
     details,
   }: Props = $props();
 </script>
 
-<button
-  type="button"
+<a
+  {href}
+  draggable="false"
   class="mention-chip"
   data-id={id}
   data-text={label}
@@ -34,7 +37,7 @@
   aria-label={`${typeLabel} mention: ${accessibleLabel}`}
 >
   {@render chip()}
-</button>
+</a>
 <div role="dialog" aria-label={`${accessibleLabel} mention details`}>
   {@render details()}
 </div>

@@ -1,8 +1,9 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { onMount, type Snippet } from "svelte";
 
   interface Props {
     open?: boolean;
+    openDelay?: number;
     child?: Snippet<
       [
         {
@@ -18,7 +19,11 @@
     [key: string]: unknown;
   }
 
-  let { open = $bindable(false), child, children }: Props = $props();
+  let { open = $bindable(false), openDelay, child, children }: Props = $props();
+
+  onMount(() => {
+    if (openDelay !== undefined) open = true;
+  });
 </script>
 
 {#if child}

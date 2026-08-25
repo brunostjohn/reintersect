@@ -83,6 +83,7 @@ describe("PostMention", () => {
     expect(chip?.textContent).toContain(postTitle);
     expect(chip?.textContent).not.toContain("Product Circle");
     expect(chip?.querySelector("svg")).toBeNull();
+    expect(chip?.getAttribute("href")).toBe("/circles/product/conversation/post-1");
     expect(titleElement?.className).toContain("max-w-[60ch]");
     expect(titleElement?.className).toContain("truncate");
     expect(chip?.getAttribute("aria-label")).toBe(`Post mention: Product Circle, ${postTitle}`);

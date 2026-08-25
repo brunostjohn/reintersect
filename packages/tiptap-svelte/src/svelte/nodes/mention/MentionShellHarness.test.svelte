@@ -3,10 +3,13 @@
   import MentionShell from "./MentionShell.svelte";
 
   let status = $state<MentionStatus>("loading");
+  let activationCount = $state(0);
 
   export const makeActionable = () => {
     status = "available";
   };
+
+  export const getActivationCount = () => activationCount;
 </script>
 
 <MentionShell
@@ -16,7 +19,8 @@
   typeLabel="Post"
   {status}
   unavailableTitle="This post isn't available"
-  onActivate={() => undefined}
+  href="#mention-target"
+  onActivate={() => (activationCount += 1)}
 >
   {#snippet chip()}
     Post title

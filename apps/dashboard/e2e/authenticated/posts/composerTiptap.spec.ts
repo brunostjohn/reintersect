@@ -208,7 +208,7 @@ test.describe("Composer TipTap menus", () => {
     );
     await adminPage.keyboard.press("Enter");
 
-    const mention = adminPage.getByRole("button", { name: `Person mention: ${userName}` });
+    const mention = adminPage.getByRole("link", { name: `Person mention: ${userName}` });
     await expect(mention).toBeVisible();
     const clockStart = new Date("2030-01-01T00:00:00Z");
     await adminPage.clock.install({ time: clockStart });
@@ -333,7 +333,7 @@ test.describe("Composer TipTap menus", () => {
       ).toBeVisible();
       await page.keyboard.press("Enter");
 
-      const mention = page.getByRole("button", { name: `Person mention: ${userName}` });
+      const mention = page.getByRole("link", { name: `Person mention: ${userName}` });
       const box = await mention.boundingBox();
       if (!box) throw new Error("Mention chip has no touch target");
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);

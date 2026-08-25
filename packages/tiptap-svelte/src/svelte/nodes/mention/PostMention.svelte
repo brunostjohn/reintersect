@@ -49,12 +49,15 @@
     return "loading";
   });
   const accessibleLabel = $derived(circleLabel ? `${circleLabel}, ${displayLabel}` : displayLabel);
+  const href = $derived(
+    post?.team?.slug
+      ? `${base}${conversationPath({ postId: id, teamSlug: post.team.slug })}`
+      : undefined,
+  );
 
   const activate = () => {
-    if (!post?.team?.slug) return;
-    void goto(`${base}${conversationPath({ postId: id, teamSlug: post.team.slug })}`).catch(
-      captureException,
-    );
+    if (!href) return;
+    void goto(href).catch(captureException);
   };
 </script>
 
@@ -69,6 +72,7 @@
   {status}
   unavailableTitle="This post isn’t available to you"
   class={className}
+  {href}
   onActivate={activate}
 >
   {#snippet chip()}

@@ -24,6 +24,7 @@
   const circle = $derived(circleQuery.current);
   const displayLabel = $derived(getMentionDisplayLabel(circle?.name, label));
   const circleEmoji = $derived(circle?.emoji ?? emoji ?? "#");
+  const href = $derived(circle?.slug ? `${base}/circles/${circle.slug}` : undefined);
   const status = $derived.by<MentionStatus>(() => {
     if (circleQuery.error) return "error";
     if (circleQuery.notFound) return "unavailable";
@@ -32,8 +33,8 @@
   });
 
   const activate = () => {
-    if (!circle?.slug) return;
-    void goto(`${base}/circles/${circle.slug}`).catch(captureException);
+    if (!href) return;
+    void goto(href).catch(captureException);
   };
 </script>
 
@@ -48,6 +49,7 @@
   {status}
   unavailableTitle="This circle isn’t available to you"
   class={className}
+  {href}
   onActivate={activate}
 >
   {#snippet chip()}

@@ -134,7 +134,7 @@ describe("buildClipboardPayload", () => {
     const { container, editor } = setup();
     editor.insertAdjacentHTML(
       "beforeend",
-      '<p>before <span class="mention-chip inline-flex" role="button" tabindex="0" aria-label="Person mention: Ada" data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person"><span class="avatar"><img alt="Ada profile" src="avatar.png"></span><span class="label">Ada</span></span> after</p>',
+      '<p>before <a class="mention-chip inline-flex" href="/people/u1" draggable="false" aria-label="Person mention: Ada" data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person"><span class="avatar"><img alt="Ada profile" src="avatar.png"></span><span class="label">Ada</span></a> after</p>',
     );
     const labelText = editor.querySelector(".label")?.firstChild;
     if (!labelText) throw new Error("mention label not found");
@@ -147,6 +147,7 @@ describe("buildClipboardPayload", () => {
     expect(payload?.html).toContain(
       '<span data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person">@Ada</span>',
     );
+    expect(payload?.html).not.toContain("href=");
     expect(payload?.html).not.toContain("mention-chip");
     expect(payload?.html).not.toContain("role=");
     expect(payload?.html).not.toContain("<img");
@@ -186,7 +187,7 @@ describe("buildClipboardPayload", () => {
     const { container, editor } = setup();
     editor.insertAdjacentHTML(
       "beforeend",
-      '<p><span class="mention-chip inline-flex" role="button" data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person"><span class="avatar"><img alt="Ada profile" src="avatar.png"></span><span class="label">Ada</span></span> trailing</p>',
+      '<p><a class="mention-chip inline-flex" href="/people/u1" draggable="false" data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person"><span class="avatar"><img alt="Ada profile" src="avatar.png"></span><span class="label">Ada</span></a> trailing</p>',
     );
     const avatar = editor.querySelector(".avatar");
     const paragraphs = editor.querySelectorAll("p");

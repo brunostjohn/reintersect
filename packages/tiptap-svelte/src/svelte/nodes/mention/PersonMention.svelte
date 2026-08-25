@@ -29,6 +29,7 @@
   const displayLabel = $derived(getMentionDisplayLabel(person?.user?.name, label));
   const imageUrl = $derived(imageResolver(person?.user?.image));
   const isSelf = $derived(id === z.context?.memberId);
+  const href = $derived(person ? `${base}/people/${id}` : undefined);
   const status = $derived.by<MentionStatus>(() => {
     if (personQuery.error) return "error";
     if (personQuery.notFound) return "unavailable";
@@ -37,8 +38,8 @@
   });
 
   const activate = () => {
-    if (!person) return;
-    void goto(`${base}/people/${id}`).catch(captureException);
+    if (!href) return;
+    void goto(href).catch(captureException);
   };
 </script>
 
@@ -54,6 +55,7 @@
   {status}
   unavailableTitle="This person isn’t available to you"
   class={className}
+  {href}
   onActivate={activate}
 >
   {#snippet chip()}

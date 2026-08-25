@@ -234,7 +234,7 @@ test.describe("mentions", () => {
       .click();
 
     const postContent = adminPage.getByTestId("postContent").filter({ hasText: trailingText });
-    const mention = postContent.getByRole("button", {
+    const mention = postContent.getByRole("link", {
       name: `Person mention: ${mentionTarget.name}`,
     });
     await expect(mention).toBeVisible();
@@ -272,7 +272,7 @@ test.describe("mentions", () => {
 
     const postContent = adminPage.getByTestId("postContent").filter({ hasText: trailingText });
     await expect(
-      postContent.getByRole("button", { name: `Person mention: ${mentionTarget.name}` }),
+      postContent.getByRole("link", { name: `Person mention: ${mentionTarget.name}` }),
     ).toBeVisible();
     await postContent
       .locator("p")
@@ -291,7 +291,7 @@ test.describe("mentions", () => {
     await adminPage.keyboard.press("ControlOrMeta+v");
 
     await expect(
-      commentComposer.getByRole("button", { name: `Person mention: ${mentionTarget.name}` }),
+      commentComposer.getByRole("link", { name: `Person mention: ${mentionTarget.name}` }),
     ).toBeVisible();
     await expect(
       commentComposer.locator(`.mention-chip[data-mention-id="${mentionTarget.memberId}"]`),
@@ -379,7 +379,7 @@ test.describe("mentions", () => {
 
     const postContent = adminPage.getByTestId("postContent").filter({ hasText: trailingText });
     const paragraph = postContent.locator("p").first();
-    const mentions = postContent.getByRole("button", {
+    const mentions = postContent.getByRole("link", {
       name: `Person mention: ${mentionTarget.name}`,
     });
     await expect(mentions).toHaveCount(2);
@@ -452,7 +452,7 @@ test.describe("mentions", () => {
     expect(clipboard.prevented).toBe(true);
     expect(clipboard.html.match(/data-type="mention"/g)).toHaveLength(1);
     expect(clipboard.html).not.toContain("mention-chip");
-    expect(clipboard.html).not.toContain('role="button"');
+    expect(clipboard.html).not.toContain("href=");
     expect(clipboard.html).not.toContain("data-rei-selected");
     expect(clipboard.html).not.toContain("<img");
     expect(clipboard.text).toContain(`@${mentionTarget.name}`);
@@ -511,7 +511,7 @@ test.describe("mentions", () => {
     await adminPage.getByTestId("sendMessageButton").click();
     const message = adminPage.getByTestId("messageGroup").filter({ hasText: messageText });
     await expect(
-      message.getByRole("button", { name: `Person mention: ${mentionTarget.name}` }),
+      message.getByRole("link", { name: `Person mention: ${mentionTarget.name}` }),
     ).toBeVisible();
     await awaitServerMutations(adminPage);
   });
