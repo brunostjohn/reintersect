@@ -426,8 +426,14 @@ replacements go through `ComposioSession` rather than the project-level clients.
 cannot do for toolkits without managed auth. `session.toolkits` returns name, logo, `isNoAuth`, and
 connection status per toolkit in one call, so `CheckConnections` uses it instead of a
 `connectedAccounts.list` plus a per-slug `readToolkitMetadata` fan-out — and it reports the session's
-own view, which is what the model actually acts on. The agent's session reaches its tools as
-`AgentComposioSession`, provided through `transformToolEffect` in `runAgent`.
+own view, which is what the model actually acts on. Each agent run holds TWO sessions — the member's
+personal session (`memberId`) and the workspace session (`workspace-{orgId}`) — reached as
+`AgentComposioSessions`, provided through `transformToolEffect` in `runAgent`. The personal session's
+meta tools are wrapped by `apps/background-jobs/src/ai/dualComposio`: search results gain a per-toolkit
+`auth_type` (`"user" | "workspace" | "both"`), and `COMPOSIO_MULTI_EXECUTE_TOOL` items accept an
+`auth` field that routes the whole call to one session — a call whose toolkit is connected at both
+scopes without an explicit `auth`, or one that mixes scopes, is rejected with instructions rather
+than merged, because the per-item response shapes are not merge-safe across two backends.
 
 ### Integrations
 

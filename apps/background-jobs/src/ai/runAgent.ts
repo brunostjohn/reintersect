@@ -1,4 +1,9 @@
 import type { ReasoningEffort } from "@reintersect/effect/schema";
+import type {
+  FreshnessOutcome,
+  IntegrationFreshness,
+  WorkspaceIntegrationFreshness,
+} from "@reintersect/effect/services";
 import type { ModelMessage, UIMessage } from "ai";
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { LayersProvidedByMainLive } from "#layers";
@@ -16,15 +21,18 @@ import {
 import {
   Composio,
   CurrentUser,
+  composioWorkspaceUserId,
   Integrations,
   RedisClientService,
   ResumableStreams,
   UserModelCredentials,
+  WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import { isLoopFinished } from "ai";
-import { Deferred, Effect, Either, Match, Runtime, Scope, Stream } from "effect";
-import { AgentComposioSession } from "#ai/agentSession";
+import { Array, Deferred, Effect, Either, Match, Option, Runtime, Scope, Stream } from "effect";
+import { AgentComposioSessions } from "#ai/agentSession";
 import { clientToolsSink } from "#ai/clientTools/sink";
+import { buildDualComposioTools } from "#ai/dualComposio/wrap";
 import { createFixtureAdapter } from "#ai/fixtureModel";
 import { FullReintersectToolkit, FullReintersectToolkitLive } from "#ai/tools/reintersectToolkit";
 import { IS_LOCAL_DEVELOPMENT } from "#instrumentEnvironment";
@@ -73,6 +81,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   const rs = yield* ResumableStreams;
   const composio = yield* Composio;
   const integrations = yield* Integrations;
+  const workspaceIntegrations = yield* WorkspaceIntegrations;
   const redis = yield* RedisClientService;
   const runtime = yield* Effect.runtime<LayersProvidedByMainLive>();
 
@@ -103,30 +112,51 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     },
   );
 
-  const freshness = yield* integrations.ensureFreshForMember({ memberId });
+  const freshness = yield* Effect.all(
+    [
+      integrations.ensureFreshForMember({ memberId }),
+      workspaceIntegrations.ensureFreshForOrg({ orgId }),
+    ],
+    { concurrency: 2 },
+  ).pipe(
+    Effect.map(
+      ([member, workspace]): ReadonlyArray<
+        FreshnessOutcome<IntegrationFreshness | WorkspaceIntegrationFreshness>
+      > => [...member, ...workspace],
+    ),
+  );
 
   yield* Effect.forEach(
-    freshness,
-    ({ provider, outcome }) =>
+    Array.filterMap(freshness, ({ provider, outcome }) =>
       Either.isLeft(outcome)
-        ? Effect.logWarning("Could not refresh an integration before the agent run", {
+        ? Option.some({
             provider,
             errorTag: outcome.left._tag,
             causeTag: outcome.left.cause._tag,
           })
-        : Effect.void,
+        : Option.none(),
+    ),
+    (failure) =>
+      Effect.logWarning("Could not refresh an integration before the agent run", failure),
     { discard: true },
   );
 
-  const session = yield* composio.create(memberId, { manageConnections: false });
-  const composioTools = yield* session.tools();
+  const [personalSession, workspaceSession] = yield* Effect.all(
+    [
+      composio.create(memberId, { manageConnections: false }),
+      composio.create(composioWorkspaceUserId(orgId), { manageConnections: false }),
+    ],
+    { concurrency: 2 },
+  );
+  const sessions = { personal: personalSession, workspace: workspaceSession };
+  const composioTools = yield* buildDualComposioTools({ sessions, runtime });
 
   const tools = yield* effectToolkitToAiSdkToolset({
     toolkit: FullReintersectToolkit,
     transformToolEffect: (effect) =>
       effect.pipe(
         Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-        Effect.provideService(AgentComposioSession, session),
+        Effect.provideService(AgentComposioSessions, sessions),
       ),
     runtime,
   }).pipe(Effect.provide(FullReintersectToolkitLive));

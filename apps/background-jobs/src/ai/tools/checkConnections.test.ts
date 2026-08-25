@@ -1,7 +1,7 @@
 import type { ComposioSession } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { AgentComposioSession } from "#ai/agentSession";
+import { AgentComposioSessions } from "#ai/agentSession";
 import { CheckConnectionsLive } from "./checkConnections";
 
 const linear = {
@@ -28,20 +28,26 @@ const expired = {
 const noAuth = { slug: "weather", name: "Weather", isNoAuth: true };
 
 interface Harness {
-  readonly layer: Layer.Layer<AgentComposioSession>;
+  readonly layer: Layer.Layer<AgentComposioSessions>;
   readonly queries: unknown[];
 }
 
-const harness = (items: unknown[]): Harness => {
-  const queries: unknown[] = [];
-
-  const layer = Layer.succeed(AgentComposioSession, {
+const sessionStub = (items: unknown[], queries: unknown[]) =>
+  ({
     toolkits: (options: unknown) => {
       queries.push(options);
 
       return Effect.succeed({ items, cursor: undefined, totalPages: 1 });
     },
-  } as unknown as ComposioSession);
+  }) as unknown as ComposioSession;
+
+const harness = (items: unknown[], workspaceItems: unknown[] = []): Harness => {
+  const queries: unknown[] = [];
+
+  const layer = Layer.succeed(AgentComposioSessions, {
+    personal: sessionStub(items, queries),
+    workspace: sessionStub(workspaceItems, []),
+  });
 
   return { layer, queries };
 };
@@ -80,6 +86,7 @@ describe("CheckConnections", () => {
               isActive: true,
               isNoAuth: false,
               status: "ACTIVE",
+              authType: "user",
             },
             {
               toolkitSlug: "notion",
@@ -87,6 +94,7 @@ describe("CheckConnections", () => {
               isActive: false,
               isNoAuth: false,
               status: "EXPIRED",
+              authType: undefined,
             },
             {
               toolkitSlug: "weather",
@@ -94,6 +102,7 @@ describe("CheckConnections", () => {
               isActive: false,
               isNoAuth: true,
               status: undefined,
+              authType: undefined,
             },
           ]);
         }),
@@ -101,4 +110,49 @@ describe("CheckConnections", () => {
       Effect.provide(layer),
     );
   });
+
+  it.effect(
+    "marks a toolkit connected on both scopes and one connected only for the workspace",
+    () => {
+      const workspaceLinear = {
+        slug: "linear",
+        name: "Linear",
+        isNoAuth: false,
+        connection: { isActive: true, connectedAccount: { id: "ca_ws", status: "ACTIVE" } },
+      };
+      const workspacePosthog = {
+        slug: "posthog",
+        name: "PostHog",
+        isNoAuth: false,
+        connection: { isActive: true, connectedAccount: { id: "ca_ph", status: "ACTIVE" } },
+      };
+      const { layer } = harness([linear], [workspaceLinear, workspacePosthog]);
+
+      return CheckConnectionsLive({ toolkitSlugs: undefined }).pipe(
+        Effect.tap((results) =>
+          Effect.sync(() => {
+            expect(results).toEqual([
+              {
+                toolkitSlug: "linear",
+                toolkitName: "Linear",
+                isActive: true,
+                isNoAuth: false,
+                status: "ACTIVE",
+                authType: "both",
+              },
+              {
+                toolkitSlug: "posthog",
+                toolkitName: "PostHog",
+                isActive: true,
+                isNoAuth: false,
+                status: "ACTIVE",
+                authType: "workspace",
+              },
+            ]);
+          }),
+        ),
+        Effect.provide(layer),
+      );
+    },
+  );
 });

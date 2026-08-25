@@ -6,6 +6,7 @@ import type { ModelProvider } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import type { FlexibleSchema, InferSchema, InferUITools, ToolUIPart, UIMessage } from "ai";
 import type { clientTools } from "#ai/clientTools/index";
+import type { MultiExecuteAuth, ToolkitAuthType } from "#ai/schema";
 import type { ReintersectToolkit } from "#ai/tools/reintersectToolkit";
 import { Schema } from "effect";
 
@@ -73,6 +74,8 @@ export interface ComposioToolkitConnectionStatus {
   status_message: string;
   current_user_info?: ComposioJsonObject | null;
   account_type?: ComposioConnectionAccountType | null;
+  /** Injected by the dual-session wrapper: which credential scope(s) this toolkit is connected with. */
+  auth_type?: ToolkitAuthType;
 }
 
 export interface ComposioSearchToolsTimeInfo {
@@ -204,6 +207,8 @@ export interface ComposioMultiExecuteToolCall {
   arguments: ComposioJsonObject;
   /** Present in Composio's execution API, but omitted from some generated schema snapshots. */
   account?: string;
+  /** Injected by the dual-session wrapper: which credential scope runs this tool. */
+  auth?: MultiExecuteAuth;
 }
 
 export interface ComposioMultiExecuteToolInput {
@@ -414,9 +419,8 @@ export const AGENT_ERROR_PART_ID = "agent-error";
 export const isAgentErrorPart = (part: AgentUIMessage["parts"][number]): part is AgentErrorPart =>
   part.type === "data-agentError";
 
-export const isUserContentPart = (
-  part: AgentUIMessage["parts"][number],
-): part is UserContentPart => part.type === "data-userContent";
+export const isUserContentPart = (part: AgentUIMessage["parts"][number]): part is UserContentPart =>
+  part.type === "data-userContent";
 
 export const getUserContent = (message: AgentUIMessage) =>
   message.parts.find(isUserContentPart)?.data;
