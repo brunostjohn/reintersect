@@ -25,6 +25,16 @@ import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#
 const TOP_COMMENTERS_LIMIT = 3;
 
 export const commentServerMutators = {
+  setNotificationMute: defineServerEffectMutator(
+    Schema.Struct({
+      commentId: Schema.String,
+      id: Cuid2Schema,
+      notificationsMuted: Schema.Boolean,
+    }),
+    Effect.fn("comment.setNotificationMute.server")(function* ({ args, ctx }) {
+      yield* commentClientMutators.setNotificationMute.effect({ args, ctx });
+    }),
+  ),
   subscribeThread: defineServerEffectMutator(
     Schema.Struct({
       commentId: Schema.String,

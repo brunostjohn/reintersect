@@ -48,6 +48,12 @@ import {
   teamMemberClientMutators,
 } from "#mutations/teamMember";
 import {
+  type PostNotificationPreference,
+  type PostNotificationPreferenceAction,
+  PostNotificationPreferenceActionSchema,
+  PostNotificationPreferenceSchema,
+} from "#mutations/types";
+import {
   DisconnectWorkspaceIntegrationArgsSchema,
   workspaceIntegrationsClientMutators,
 } from "#mutations/workspaceIntegrations";
@@ -108,6 +114,10 @@ export {
   messageReactionClientMutators,
   notificationsClientMutators,
   orgClientMutators,
+  type PostNotificationPreference,
+  type PostNotificationPreferenceAction,
+  PostNotificationPreferenceActionSchema,
+  PostNotificationPreferenceSchema,
   postClientMutators,
   postDraftClientMutators,
   postReactionClientMutators,

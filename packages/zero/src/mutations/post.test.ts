@@ -52,6 +52,7 @@ describe("[zero.client] post.subscribeComments", () => {
         });
 
         expect(subscriber.postId).toBe(testPostId(0));
+        expect(subscriber.notificationPreference).toBe("following");
         expect(subscriber.receiveNotifications).toBe(true);
         expect(teamMember.teamId).toBe(FRENS_TEAM_ID);
       },
@@ -163,6 +164,55 @@ describe("[zero.client] post.subscribeComments", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(updatedSubscriber.receiveNotifications).toBe(false);
+        expect(updatedSubscriber.notificationPreference).toBe("muted");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should let an explicit follow clear a post mute",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const teamMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: BRUNO_MEMBER_ID,
+              teamId: FRENS_TEAM_ID,
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const existingSubscriber = yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            postId: testPostId(4),
+            teamMemberId: teamMember.id,
+            notificationPreference: "muted",
+            receiveNotifications: false,
+          },
+        });
+
+        const result = yield* runMutator(postClientMutators.setNotificationPreference, {
+          args: {
+            id: createId(),
+            postId: testPostId(4),
+            notificationPreference: "following",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+        const updatedSubscriber = yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
+          where: { id: existingSubscriber.id },
+        });
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(updatedSubscriber).toMatchObject({
+          notificationPreference: "following",
+          receiveNotifications: true,
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

@@ -132,19 +132,26 @@ const advancePostWatermark = Effect.fn("advancePostWatermark")(function* ({
     .pipe(Effect.map(Option.fromNullable));
 
   yield* Option.match(subscriber, {
-    onSome: (sub) =>
-      tx.mutate.teamMessageBoardPostSubscriber
+    onSome: (sub) => {
+      const notificationPreference =
+        sub.notificationPreference ?? (sub.receiveNotifications ? "following" : "muted");
+
+      return tx.mutate.teamMessageBoardPostSubscriber
         .update({
           id: sub.id,
+          notificationPreference,
+          receiveNotifications: notificationPreference === "following",
           lastSeenReplyId: watermark.seenId,
           lastSeenReplyTime: watermark.seenTime,
         })
-        .pipe(Effect.when(() => (sub.lastSeenReplyTime ?? 0) < watermark.seenTime)),
+        .pipe(Effect.when(() => (sub.lastSeenReplyTime ?? 0) < watermark.seenTime));
+    },
     onNone: () =>
       tx.mutate.teamMessageBoardPostSubscriber.insert({
         id: watermark.subscriberId,
         postId,
         teamMemberId,
+        notificationPreference: "default",
         receiveNotifications: false,
         lastSeenReplyId: watermark.seenId,
         lastSeenReplyTime: watermark.seenTime,
@@ -190,11 +197,17 @@ const advanceThreadWatermarks = Effect.fn("advanceThreadWatermarks")(function* (
       pipe(
         HashMap.get(subscriberByCommentId, watermark.commentId),
         Option.filter((sub) => (sub.lastSeenSubreplyTime ?? 0) < watermark.seenTime),
-        Option.map((sub) => ({
-          id: sub.id,
-          lastSeenSubreplyId: watermark.seenId,
-          lastSeenSubreplyTime: watermark.seenTime,
-        })),
+        Option.map((sub) => {
+          const notificationsMuted = sub.notificationsMuted ?? !sub.receiveNotifications;
+
+          return {
+            id: sub.id,
+            notificationsMuted,
+            receiveNotifications: !notificationsMuted,
+            lastSeenSubreplyId: watermark.seenId,
+            lastSeenSubreplyTime: watermark.seenTime,
+          };
+        }),
       ),
     ),
   );
@@ -206,7 +219,8 @@ const advanceThreadWatermarks = Effect.fn("advanceThreadWatermarks")(function* (
       id: watermark.subscriberId,
       commentId: watermark.commentId,
       teamMemberId,
-      receiveNotifications: false,
+      notificationsMuted: false,
+      receiveNotifications: true,
       lastSeenSubreplyId: watermark.seenId,
       lastSeenSubreplyTime: watermark.seenTime,
     })),

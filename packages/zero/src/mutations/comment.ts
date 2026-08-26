@@ -10,8 +10,9 @@ import { maxActivityId } from "#mutations/activity";
 import {
   adjustLockedPostCounters,
   assertCommentOwnership,
-  autoSubscribeToThreadAndPost,
   computeEventPlacement,
+  ensurePostFollow,
+  ensureThreadWatermarkRow,
 } from "#mutations/comment.utils";
 import { findLockedAccessiblePostWithTeam, findLockedCommentPost } from "#mutations/lockedEntities";
 
@@ -108,15 +109,15 @@ export const commentCoreClientMutators = {
         yield* Effect.annotateCurrentSpan({ isReply: true });
       }
 
-      yield* autoSubscribeToThreadAndPost({
-        threadCommentId: repliesToId ?? id,
+      yield* ensurePostFollow({
         postId,
         teamMemberId: teamMember.id,
-        threadSubscriberId,
-        postSubscriberId,
-        memberId: ctx.memberId,
-        userId: ctx.userId,
-        orgId: ctx.orgId,
+        subscriberId: postSubscriberId,
+      });
+      yield* ensureThreadWatermarkRow({
+        rootReplyId: repliesToId ?? id,
+        teamMemberId: teamMember.id,
+        subscriberId: threadSubscriberId,
       });
     }),
   ),

@@ -83,6 +83,7 @@ export const DevPostsApiLive = HttpApiBuilder.group(DevPostsApi, "DevPosts", (ha
                 id: createId(),
                 postId: id,
                 teamMemberId: teamMember.id,
+                notificationPreference: "following",
                 receiveNotifications: true,
               },
             });

@@ -12,6 +12,7 @@ import { isActiveTeamMemberBySession } from "@reintersect/zero/helpers";
 import {
   findLockedAccessibleTeamBySlug,
   findLockedOwnedPostByTeamSlug,
+  PostNotificationPreferenceActionSchema,
   postClientMutators,
 } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
@@ -28,6 +29,16 @@ import {
 } from "#zero/helpers/files";
 
 export const postServerMutators = {
+  setNotificationPreference: defineServerEffectMutator(
+    Schema.Struct({
+      postId: Schema.String,
+      id: Cuid2Schema,
+      notificationPreference: PostNotificationPreferenceActionSchema,
+    }),
+    Effect.fn("post.setNotificationPreference.server")(function* ({ args, ctx }) {
+      yield* postClientMutators.setNotificationPreference.effect({ args, ctx });
+    }),
+  ),
   subscribeComments: defineServerEffectMutator(
     Schema.Struct({
       postId: Schema.String,
@@ -102,6 +113,7 @@ export const postServerMutators = {
         id: createId(),
         postId: id,
         teamMemberId: teamMember.id,
+        notificationPreference: "following",
         receiveNotifications: true,
       });
 

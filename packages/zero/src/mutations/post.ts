@@ -3,7 +3,7 @@ import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { isActiveTeamMemberBySession } from "#helpers/index";
+import { isActiveTeamMemberBySession, type SessionCtx } from "#helpers/index";
 import {
   findLockedAccessiblePost,
   findLockedAccessibleTeamBySlug,
@@ -11,8 +11,79 @@ import {
 } from "#mutations/lockedEntities";
 import { adjustLockedTeamCounters, assertPostOwnership } from "#mutations/post.utils";
 import { postDraftClientMutators } from "#mutations/postDraft";
+import {
+  type PostNotificationPreferenceAction,
+  PostNotificationPreferenceActionSchema,
+} from "#mutations/types";
+
+interface SetPostNotificationPreferenceOptions {
+  ctx: SessionCtx;
+  id: string;
+  notificationPreference: PostNotificationPreferenceAction;
+  postId: string;
+}
+
+const setPostNotificationPreference = Effect.fn("post.setNotificationPreference.client")(
+  function* ({ ctx, id, notificationPreference, postId }: SetPostNotificationPreferenceOptions) {
+    const tx = yield* TransactionService;
+
+    const post = yield* findLockedAccessiblePost({ postId, ctx });
+    const teamMember = yield* tx
+      .run(
+        isActiveTeamMemberBySession(ctx)(builder.teamMember)
+          .where("teamId", "=", post.teamId)
+          .one(),
+      )
+      .pipe(Effect.andThen(Option.fromNullable));
+
+    const subscriber = yield* tx
+      .run(
+        builder.teamMessageBoardPostSubscriber
+          .where("postId", "=", postId)
+          .where("teamMemberId", "=", teamMember.id)
+          .one(),
+      )
+      .pipe(Effect.map(Option.fromNullable));
+    const receiveNotifications = notificationPreference === "following";
+
+    yield* Option.match(subscriber, {
+      onSome: (existing) => {
+        if (
+          existing.notificationPreference === notificationPreference &&
+          existing.receiveNotifications === receiveNotifications
+        ) {
+          return Effect.void;
+        }
+
+        return tx.mutate.teamMessageBoardPostSubscriber.update({
+          id: existing.id,
+          notificationPreference,
+          receiveNotifications,
+        });
+      },
+      onNone: () =>
+        tx.mutate.teamMessageBoardPostSubscriber.insert({
+          id,
+          postId,
+          teamMemberId: teamMember.id,
+          notificationPreference,
+          receiveNotifications,
+        }),
+    });
+  },
+);
 
 export const postClientMutators = {
+  setNotificationPreference: defineEffectMutator(
+    Schema.Struct({
+      postId: Schema.String,
+      id: Schema.String,
+      notificationPreference: PostNotificationPreferenceActionSchema,
+    }),
+    Effect.fn("post.setNotificationPreference.clientMutator")(function* ({ args, ctx }) {
+      yield* setPostNotificationPreference({ ...args, ctx });
+    }),
+  ),
   subscribeComments: defineEffectMutator(
     Schema.Struct({
       postId: Schema.String,
@@ -23,43 +94,11 @@ export const postClientMutators = {
       args: { postId, id, receiveNotifications },
       ctx,
     }) {
-      const tx = yield* TransactionService;
-
-      const post = yield* findLockedAccessiblePost({ postId, ctx });
-      const teamMember = yield* tx
-        .run(
-          isActiveTeamMemberBySession(ctx)(builder.teamMember)
-            .where("teamId", "=", post.teamId)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      const subscriberMaybe = yield* tx
-        .run(
-          builder.teamMessageBoardPostSubscriber
-            .where("postId", "=", postId)
-            .where("teamMemberId", "=", teamMember.id)
-            .one(),
-        )
-        .pipe(Effect.map(Option.fromNullable));
-
-      yield* Option.match(subscriberMaybe, {
-        onSome: Effect.fn("post.subscribeComments.onSome.client")(function* (subscriber) {
-          if (subscriber.receiveNotifications === receiveNotifications) return;
-
-          yield* tx.mutate.teamMessageBoardPostSubscriber.update({
-            id: subscriber.id,
-            receiveNotifications,
-          });
-        }),
-        onNone: Effect.fn("post.subscribeComments.onNone.client")(function* () {
-          yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
-            id,
-            postId,
-            teamMemberId: teamMember.id,
-            receiveNotifications,
-          });
-        }),
+      yield* setPostNotificationPreference({
+        ctx,
+        id,
+        postId,
+        notificationPreference: receiveNotifications ? "following" : "muted",
       });
     }),
   ),

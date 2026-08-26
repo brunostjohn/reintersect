@@ -31,6 +31,12 @@ describe("[zero.client] comment.subscribeThread", () => {
             content: { type: "doc", content: [] },
           },
         });
+        const teamMember = yield* db.teamMember.findFirstOrThrow({
+          where: { memberId: BRUNO_MEMBER_ID, team: { posts: { some: { id: comment.postId } } } },
+        });
+        yield* db.teamMessageBoardPostSubscriber.deleteMany({
+          where: { postId: comment.postId, teamMemberId: teamMember.id },
+        });
         const subscriberId = createId();
 
         const result = yield* runMutator(commentClientMutators.subscribeThread, {
@@ -44,9 +50,72 @@ describe("[zero.client] comment.subscribeThread", () => {
         const subscriber = yield* db.teamMessageBoardPostCommentThreadSubscriber.findUnique({
           where: { id: subscriberId },
         });
+        const postSubscriber = yield* db.teamMessageBoardPostSubscriber.findUnique({
+          where: {
+            postId_teamMemberId: { postId: comment.postId, teamMemberId: teamMember.id },
+          },
+        });
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
         expect(subscriber?.commentId).toBe(comment.id);
+        expect(subscriber?.notificationsMuted).toBe(false);
+        expect(subscriber?.receiveNotifications).toBe(true);
+        expect(postSubscriber).toMatchObject({
+          notificationPreference: "following",
+          receiveNotifications: true,
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should set and clear a thread notification mute",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const comment = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId: testPostId(7),
+            authorId: BRUNO_MEMBER_ID,
+            content: { type: "doc", content: [] },
+          },
+        });
+        const subscriberId = createId();
+
+        yield* runMutator(commentClientMutators.setNotificationMute, {
+          args: {
+            commentId: comment.id,
+            id: subscriberId,
+            notificationsMuted: true,
+          },
+          ctx,
+        });
+        const muted = yield* db.teamMessageBoardPostCommentThreadSubscriber.findUniqueOrThrow({
+          where: { id: subscriberId },
+        });
+
+        expect(muted).toMatchObject({
+          notificationsMuted: true,
+          receiveNotifications: false,
+        });
+
+        yield* runMutator(commentClientMutators.setNotificationMute, {
+          args: {
+            commentId: comment.id,
+            id: createId(),
+            notificationsMuted: false,
+          },
+          ctx,
+        });
+        const unmuted = yield* db.teamMessageBoardPostCommentThreadSubscriber.findUniqueOrThrow({
+          where: { id: subscriberId },
+        });
+
+        expect(unmuted).toMatchObject({
+          notificationsMuted: false,
+          receiveNotifications: true,
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

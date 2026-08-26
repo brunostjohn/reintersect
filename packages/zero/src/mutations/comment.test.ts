@@ -17,7 +17,7 @@ import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { NotAllowedException } from "#effect/errors";
-import { commentClientMutators } from "#mutations/index";
+import { commentClientMutators, postClientMutators } from "#mutations/index";
 
 describe("[zero.client] comment.delete", () => {
   it.effect(
@@ -288,8 +288,10 @@ describe("[zero.client] comment.create", () => {
         });
 
         expect(postSubscribers).toHaveLength(1);
+        expect(postSubscribers[0]?.notificationPreference).toBe("following");
         expect(postSubscribers[0]?.receiveNotifications).toBe(true);
         expect(threadSubscribers).toHaveLength(1);
+        expect(threadSubscribers[0]?.notificationsMuted).toBe(false);
         expect(threadSubscribers[0]?.receiveNotifications).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -379,9 +381,11 @@ describe("[zero.client] comment.create", () => {
 
         expect(subscribers).toHaveLength(1);
         expect(subscribers[0].id).toBe(existingSubscriber.id);
+        expect(subscribers[0].notificationPreference).toBe("following");
         expect(subscribers[0].receiveNotifications).toBe(true);
         expect(threadSubscribers).toHaveLength(1);
         expect(threadSubscribers[0]?.id).toBe(existingThreadSubscriber.id);
+        expect(threadSubscribers[0]?.notificationsMuted).toBe(false);
         expect(threadSubscribers[0]?.receiveNotifications).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -451,8 +455,10 @@ describe("[zero.client] comment.create", () => {
         });
 
         expect(postSubscribers).toHaveLength(1);
+        expect(postSubscribers[0]?.notificationPreference).toBe("following");
         expect(postSubscribers[0]?.receiveNotifications).toBe(true);
         expect(threadSubscribers).toHaveLength(1);
+        expect(threadSubscribers[0]?.notificationsMuted).toBe(false);
         expect(threadSubscribers[0]?.receiveNotifications).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -460,7 +466,60 @@ describe("[zero.client] comment.create", () => {
   );
 
   it.effect(
-    "should re-enable muted post and thread subscriptions when creating a subreply",
+    "should promote a neutral post row when its member replies",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = testPostId(5);
+        const teamMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: AUSTIN_MEMBER_ID,
+              team: { posts: { some: { id: postId } } },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const existingSubscriber = yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            postId,
+            teamMemberId: teamMember.id,
+            notificationPreference: "default",
+            receiveNotifications: false,
+          },
+        });
+
+        yield* runMutator(commentClientMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            eventId: createUlid(Date.now()),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id: createId(),
+            postId,
+            content: { type: "doc", content: [] },
+          },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        });
+
+        const updatedSubscriber = yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
+          where: { id: existingSubscriber.id },
+        });
+
+        expect(updatedSubscriber).toMatchObject({
+          notificationPreference: "following",
+          receiveNotifications: true,
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should preserve explicit post and thread mutes when creating a subreply",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -501,6 +560,22 @@ describe("[zero.client] comment.create", () => {
           },
           ctx,
         });
+        yield* runMutator(postClientMutators.setNotificationPreference, {
+          args: {
+            id: createId(),
+            postId,
+            notificationPreference: "muted",
+          },
+          ctx,
+        });
+        yield* runMutator(commentClientMutators.setNotificationMute, {
+          args: {
+            commentId: topLevelComment.id,
+            id: createId(),
+            notificationsMuted: true,
+          },
+          ctx,
+        });
 
         const postSubscriberBefore = yield* db.teamMessageBoardPostSubscriber
           .findFirst({
@@ -519,9 +594,15 @@ describe("[zero.client] comment.create", () => {
           })
           .pipe(Effect.andThen(Option.fromNullable));
 
-        expect(postSubscriberBefore.receiveNotifications).toBe(false);
+        expect(postSubscriberBefore).toMatchObject({
+          notificationPreference: "muted",
+          receiveNotifications: false,
+        });
         expect(postSubscriberBefore.lastSeenReplyId).toBe(topLevelComment.id);
-        expect(threadSubscriberBefore.receiveNotifications).toBe(false);
+        expect(threadSubscriberBefore).toMatchObject({
+          notificationsMuted: true,
+          receiveNotifications: false,
+        });
         expect(threadSubscriberBefore.lastSeenSubreplyId).toBe(existingSubreply.id);
 
         const newSubreplyId = createId();
@@ -559,14 +640,16 @@ describe("[zero.client] comment.create", () => {
         expect(postSubscribersAfter).toHaveLength(1);
         expect(postSubscribersAfter[0]).toMatchObject({
           id: postSubscriberBefore.id,
-          receiveNotifications: true,
+          notificationPreference: "muted",
+          receiveNotifications: false,
           lastSeenReplyId: postSubscriberBefore.lastSeenReplyId,
           lastSeenReplyTime: postSubscriberBefore.lastSeenReplyTime,
         });
         expect(threadSubscribersAfter).toHaveLength(1);
         expect(threadSubscribersAfter[0]).toMatchObject({
           id: threadSubscriberBefore.id,
-          receiveNotifications: true,
+          notificationsMuted: true,
+          receiveNotifications: false,
           lastSeenSubreplyId: threadSubscriberBefore.lastSeenSubreplyId,
           lastSeenSubreplyTime: threadSubscriberBefore.lastSeenSubreplyTime,
         });

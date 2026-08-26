@@ -97,6 +97,7 @@ describe("[zero.client] comment.markManyAsRead", () => {
           .pipe(Effect.andThen(Option.fromNullable));
         expect(postSub.lastSeenReplyId).toBe(rootB.id);
         expect(postSub.lastSeenReplyTime?.getTime()).toBe(3000);
+        expect(postSub.notificationPreference).toBe("following");
         expect(postSub.receiveNotifications).toBe(true);
 
         const threadSubA = yield* db.teamMessageBoardPostCommentThreadSubscriber
@@ -104,12 +105,14 @@ describe("[zero.client] comment.markManyAsRead", () => {
           .pipe(Effect.andThen(Option.fromNullable));
         expect(threadSubA.lastSeenSubreplyId).toBe(subA.id);
         expect(threadSubA.lastSeenSubreplyTime?.getTime()).toBe(2000);
+        expect(threadSubA.notificationsMuted).toBe(false);
         expect(threadSubA.receiveNotifications).toBe(true);
 
         const threadSubB = yield* db.teamMessageBoardPostCommentThreadSubscriber
           .findFirst({ where: { commentId: rootB.id, teamMemberId } })
           .pipe(Effect.andThen(Option.fromNullable));
         expect(threadSubB.lastSeenSubreplyId).toBe(subB.id);
+        expect(threadSubB.notificationsMuted).toBe(true);
         expect(threadSubB.receiveNotifications).toBe(false);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -117,7 +120,7 @@ describe("[zero.client] comment.markManyAsRead", () => {
   );
 
   it.effect(
-    "inserts muted subscriber rows with the caller-minted ids",
+    "inserts neutral unmuted watermark rows with the caller-minted ids",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -147,6 +150,7 @@ describe("[zero.client] comment.markManyAsRead", () => {
           .findFirst({ where: { postId, teamMemberId } })
           .pipe(Effect.andThen(Option.fromNullable));
         expect(postSub.id).toBe(postSubscriberId);
+        expect(postSub.notificationPreference).toBe("default");
         expect(postSub.receiveNotifications).toBe(false);
         expect(postSub.lastSeenReplyId).toBe(root.id);
         expect(postSub.lastSeenReplyTime?.getTime()).toBe(1000);
@@ -155,7 +159,8 @@ describe("[zero.client] comment.markManyAsRead", () => {
           .findFirst({ where: { commentId: root.id, teamMemberId } })
           .pipe(Effect.andThen(Option.fromNullable));
         expect(threadSub.id).toBe(threadSubscriberId);
-        expect(threadSub.receiveNotifications).toBe(false);
+        expect(threadSub.notificationsMuted).toBe(false);
+        expect(threadSub.receiveNotifications).toBe(true);
         expect(threadSub.lastSeenSubreplyId).toBe(sub.id);
         expect(threadSub.lastSeenSubreplyTime?.getTime()).toBe(2000);
       },

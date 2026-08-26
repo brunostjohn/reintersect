@@ -3,11 +3,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
-import {
-  inAccessiblePostBySession,
-  isActiveTeamMemberBySession,
-  type SessionCtx,
-} from "#helpers/index";
+import { inAccessiblePostBySession, type SessionCtx } from "#helpers/index";
 
 interface ComputeEventPlacementOptions {
   eventId: string;
@@ -90,75 +86,111 @@ export const adjustLockedPostCounters = Effect.fn("comment.adjustLockedPostCount
   },
 );
 
-interface AutoSubscribeOptions {
-  threadCommentId: string;
+interface EnsurePostFollowOptions {
   postId: string;
   teamMemberId: string;
-  threadSubscriberId: string;
-  postSubscriberId: string;
-  memberId: string;
-  userId: string;
-  orgId: string;
+  subscriberId: string;
 }
 
-export const autoSubscribeToThreadAndPost = Effect.fn("comment.autoSubscribe.client")(function* ({
-  threadCommentId,
+export const ensurePostFollow = Effect.fn("comment.ensurePostFollow.client")(function* ({
   postId,
   teamMemberId,
-  threadSubscriberId,
-  postSubscriberId,
-  memberId,
-  userId,
-  orgId,
-}: AutoSubscribeOptions) {
+  subscriberId,
+}: EnsurePostFollowOptions) {
   const tx = yield* TransactionService;
 
-  const threadSubscribers = yield* tx.run(
-    builder.teamMessageBoardPostCommentThreadSubscriber
-      .where("commentId", "=", threadCommentId)
-      .whereExists("teamMember", isActiveTeamMemberBySession({ memberId, userId, orgId })),
-  );
+  const subscriber = yield* tx
+    .run(
+      builder.teamMessageBoardPostSubscriber
+        .where("postId", "=", postId)
+        .where("teamMemberId", "=", teamMemberId)
+        .one(),
+    )
+    .pipe(Effect.map(Option.fromNullable));
 
-  if (threadSubscribers.length === 0) {
-    yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
-      id: threadSubscriberId,
-      commentId: threadCommentId,
-      teamMemberId,
-      receiveNotifications: true,
-    });
-  }
+  yield* Option.match(subscriber, {
+    onNone: () =>
+      tx.mutate.teamMessageBoardPostSubscriber.insert({
+        id: subscriberId,
+        postId,
+        teamMemberId,
+        notificationPreference: "following",
+        receiveNotifications: true,
+      }),
+    onSome: (existing) => {
+      const notificationPreference =
+        existing.notificationPreference ?? (existing.receiveNotifications ? "following" : "muted");
 
-  const mutedThreadSubscribers = threadSubscribers
-    .filter(({ receiveNotifications }) => !receiveNotifications)
-    .map(({ id: subscriberId }) => ({ id: subscriberId, receiveNotifications: true }));
+      if (existing.notificationPreference === "muted" && !existing.receiveNotifications) {
+        return Effect.void;
+      }
+      if (notificationPreference === "muted") {
+        return tx.mutate.teamMessageBoardPostSubscriber.update({
+          id: existing.id,
+          notificationPreference,
+          receiveNotifications: false,
+        });
+      }
+      if (existing.notificationPreference === "following" && existing.receiveNotifications) {
+        return Effect.void;
+      }
 
-  if (mutedThreadSubscribers.length > 0) {
-    yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.updateMany(mutedThreadSubscribers);
-  }
-
-  const postSubscribers = yield* tx.run(
-    builder.teamMessageBoardPostSubscriber
-      .where("postId", "=", postId)
-      .whereExists("teamMember", isActiveTeamMemberBySession({ memberId, userId, orgId })),
-  );
-
-  if (postSubscribers.length === 0) {
-    yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
-      id: postSubscriberId,
-      postId,
-      teamMemberId,
-      receiveNotifications: true,
-    });
-  }
-
-  const mutedPostSubscribers = postSubscribers
-    .filter(({ receiveNotifications }) => !receiveNotifications)
-    .map(({ id: subscriberId }) => ({ id: subscriberId, receiveNotifications: true }));
-
-  if (mutedPostSubscribers.length > 0) {
-    yield* tx.mutate.teamMessageBoardPostSubscriber.updateMany(mutedPostSubscribers);
-  }
+      return tx.mutate.teamMessageBoardPostSubscriber.update({
+        id: existing.id,
+        notificationPreference: "following",
+        receiveNotifications: true,
+      });
+    },
+  });
 });
+
+interface EnsureThreadWatermarkRowOptions {
+  rootReplyId: string;
+  teamMemberId: string;
+  subscriberId: string;
+}
+
+export const ensureThreadWatermarkRow = Effect.fn("comment.ensureThreadWatermarkRow.client")(
+  function* ({ rootReplyId, teamMemberId, subscriberId }: EnsureThreadWatermarkRowOptions) {
+    const tx = yield* TransactionService;
+
+    const subscriber = yield* tx
+      .run(
+        builder.teamMessageBoardPostCommentThreadSubscriber
+          .where("commentId", "=", rootReplyId)
+          .where("teamMemberId", "=", teamMemberId)
+          .one(),
+      )
+      .pipe(Effect.map(Option.fromNullable));
+
+    yield* Option.match(subscriber, {
+      onNone: () =>
+        tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
+          id: subscriberId,
+          commentId: rootReplyId,
+          teamMemberId,
+          notificationsMuted: false,
+          receiveNotifications: true,
+        }),
+      onSome: (existing) => {
+        const notificationsMuted = existing.notificationsMuted ?? !existing.receiveNotifications;
+
+        if (
+          existing.notificationsMuted === notificationsMuted &&
+          existing.receiveNotifications === !notificationsMuted
+        ) {
+          return Effect.void;
+        }
+
+        return tx.mutate.teamMessageBoardPostCommentThreadSubscriber.update({
+          id: existing.id,
+          notificationsMuted,
+          receiveNotifications: !notificationsMuted,
+        });
+      },
+    });
+  },
+);
 
 export const assertCommentOwnership = Effect.fn("comment.assertOwnership.client")(function* (
   commentId: string,
