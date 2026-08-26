@@ -17,7 +17,6 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
-  import DecideAgainDialog from "$lib/components/teams/DecideAgainDialog.svelte";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
@@ -36,6 +35,7 @@
   import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
   import ThreadComposerOverlay from "$lib/components/teams/postView/ThreadComposerOverlay.svelte";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
+  import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import {
     type OverlayGeometry,
@@ -104,11 +104,11 @@
   const isOwnPost = $derived(post.author?.user?.id === auth.userId);
   const presence = usePostPresence(() => post.id, { viewing: true });
   let deleteDialogOpen = $state(false);
-  let decideAgainDialogOpen = $state(false);
+  let updateDecisionDialogOpen = $state(false);
 
-  const handleDecideAgain = () => {
-    decideAgainDialogOpen = false;
-    void decisions.resolve();
+  const handleUpdateDecision = (resolutionNote: JSONContent | null) => {
+    updateDecisionDialogOpen = false;
+    void decisions.resolve(null, resolutionNote);
   };
 
   const handleEdit = () => {
@@ -150,8 +150,8 @@
   class="relative mx-auto flex max-w-screen-xl flex-col gap-6 p-4 pb-3 pt-4 sm:p-6 sm:pb-3 lg:p-8 lg:pb-3 lg:pt-4"
   inert={startCovered && !isEditing}
 >
-  {#if decideAgainDialogOpen}
-    <DecideAgainDialog bind:open={decideAgainDialogOpen} onConfirm={handleDecideAgain} />
+  {#if updateDecisionDialogOpen}
+    <UpdateDecisionDialog bind:open={updateDecisionDialogOpen} onConfirm={handleUpdateDecision} />
   {/if}
   {#if deleteDialogOpen}
     <DeletePostDialog
@@ -217,7 +217,7 @@
       {post}
       {teamSlug}
       onDelete={() => (deleteDialogOpen = true)}
-      onDecideAgain={() => (decideAgainDialogOpen = true)}
+      onUpdateDecision={() => (updateDecisionDialogOpen = true)}
       onEdit={isOwnPost ? handleEdit : undefined}
     />
   </DropdownContextMenu.Root>

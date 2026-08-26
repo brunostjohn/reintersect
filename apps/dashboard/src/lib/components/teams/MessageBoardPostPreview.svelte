@@ -28,13 +28,13 @@
   import { useResizeObserver } from "runed";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
-  import DecideAgainDialog from "$lib/components/teams/DecideAgainDialog.svelte";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
   import HighCommenters from "$lib/components/teams/HighCommenters.svelte";
   import MessageBoardPostActions from "$lib/components/teams/MessageBoardPostActions.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
+  import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { usePostPresence, useRowInteractive, useStartPostDecision } from "$lib/hooks";
   import PostPrefetches from "$lib/prefetches/PostPrefetches.svelte";
@@ -114,13 +114,13 @@
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
   let deleteDialogOpen = $state(false);
-  let decideAgainDialogOpen = $state(false);
+  let updateDecisionDialogOpen = $state(false);
 
   const startDecision = useStartPostDecision();
 
-  const handleDecideAgain = () => {
-    decideAgainDialogOpen = false;
-    void startDecision({ postId: post.id, anchorReplyId: null });
+  const handleUpdateDecision = (resolutionNote: JSONContent | null) => {
+    updateDecisionDialogOpen = false;
+    void startDecision({ postId: post.id, anchorReplyId: null, resolutionNote });
   };
 
   useResizeObserver(
@@ -268,8 +268,8 @@
         {post}
         {teamSlug}
         onDelete={() => (deleteDialogOpen = true)}
-        onDecideAgain={() => (decideAgainDialogOpen = true)}
         onMarkRead={openPost}
+        onUpdateDecision={() => (updateDecisionDialogOpen = true)}
       />
     {/if}
   </DropdownContextMenu.Root>
@@ -278,7 +278,7 @@
     <DeletePostDialog bind:open={deleteDialogOpen} postId={post.id} {teamSlug} />
   {/if}
 
-  {#if decideAgainDialogOpen}
-    <DecideAgainDialog bind:open={decideAgainDialogOpen} onConfirm={handleDecideAgain} />
+  {#if updateDecisionDialogOpen}
+    <UpdateDecisionDialog bind:open={updateDecisionDialogOpen} onConfirm={handleUpdateDecision} />
   {/if}
 </a>

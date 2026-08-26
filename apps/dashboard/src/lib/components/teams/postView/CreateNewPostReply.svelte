@@ -1,14 +1,15 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
+  import type { JSONContent } from "@tiptap/core";
   import { createId } from "@paralleldrive/cuid2";
   import { createUlid } from "@reintersect/database/ulid";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { mutators } from "@reintersect/zero";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
-  import DecideAgainDialog from "$lib/components/teams/DecideAgainDialog.svelte";
   import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
+  import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import { useZero } from "$lib/components/zero";
   import { useLocalEditorDraft, useTyping } from "$lib/hooks";
   import { useSendKeyPreferences } from "$lib/preferences";
@@ -28,7 +29,7 @@
   const decisions = usePostDecisionState();
 
   let resolveOnSend = $state(false);
-  let decideAgainOpen = $state(false);
+  let updateDecisionOpen = $state(false);
 
   const tiptap = createTiptap({
     type: "comments",
@@ -105,15 +106,15 @@
     }
 
     if (decisions.decided) {
-      decideAgainOpen = true;
+      updateDecisionOpen = true;
       return;
     }
 
     void performSendAndResolve();
   };
 
-  const handleDecideAgainConfirm = () => {
-    decideAgainOpen = false;
+  const handleUpdateDecisionConfirm = (_resolutionNote: JSONContent | null) => {
+    updateDecisionOpen = false;
     void performSendAndResolve();
   };
 
@@ -147,5 +148,9 @@
 </div>
 
 {#if decisions.enabled}
-  <DecideAgainDialog bind:open={decideAgainOpen} onConfirm={handleDecideAgainConfirm} />
+  <UpdateDecisionDialog
+    bind:open={updateDecisionOpen}
+    showResolutionNote={false}
+    onConfirm={handleUpdateDecisionConfirm}
+  />
 {/if}

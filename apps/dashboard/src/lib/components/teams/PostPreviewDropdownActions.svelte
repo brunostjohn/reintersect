@@ -31,7 +31,7 @@
     post: CirclePost;
     teamSlug: string;
     onDelete: () => void;
-    onDecideAgain: () => void;
+    onUpdateDecision: () => void;
     onEdit?: () => void;
     onMarkRead?: () => void;
   }
@@ -42,7 +42,7 @@
     post,
     teamSlug,
     onDelete,
-    onDecideAgain,
+    onUpdateDecision,
     onEdit,
     onMarkRead = () => {},
   }: Props = $props();
@@ -84,7 +84,7 @@
   const decisionState = useDecisionState(() => post);
   const handleDecideSelect = () => {
     if (decisionState.decided) {
-      onDecideAgain();
+      onUpdateDecision();
       return;
     }
     void startDecision({ postId: post.id, anchorReplyId: null });
@@ -133,7 +133,7 @@
       onSelect={handleDecideSelect}
     >
       <Gavel class="mr-2 size-4" />
-      {decisionState.decided ? "Resolve again" : "Resolve conversation"}
+      {decisionState.decided ? "Update decision" : "Resolve conversation"}
     </DropdownContextMenu.Item>
   {/if}
   <DropdownContextMenu.Item
