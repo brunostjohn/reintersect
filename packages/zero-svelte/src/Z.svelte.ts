@@ -5,6 +5,7 @@ import {
   type DefaultSchema,
   type MaterializeOptions,
   type MutateRequest,
+  type MutatorResult,
   type MutatorResultDetails,
   type PullRow,
   type Query,
@@ -165,7 +166,7 @@ export class Z<
   #mutationMap = new SvelteMap<
     string,
     {
-      args: ReadonlyJSONValue;
+      args: ReadonlyJSONValue | undefined;
       timestamp: number;
       mutatorName: string;
       hash: string;
@@ -252,15 +253,16 @@ export class Z<
     return this.#pendingServerMutations.hasOutstanding;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  mutateRaw<TInput extends ReadonlyJSONValue | undefined, TWrappedTransaction>(
+    mr: MutateRequest<TInput, TSchema, C, TWrappedTransaction>,
+  ): MutatorResult {
+    return this.mutate(mr);
+  }
+
+  // biome-ignore lint/suspicious/noExplicitAny: matches Zero's branded raw mutation signature
   mutate(mr: MutateRequest<any, TSchema, C, any>) {
     if (!this.#zero) {
-      const result = {
-        server: Promise.resolve({} as MutatorResultDetails),
-        client: Promise.resolve({} as MutatorResultDetails),
-      };
-      this.#pendingServerMutations.track(result.server);
-      return result;
+      throw new Error("Zero client is not available");
     }
 
     if (

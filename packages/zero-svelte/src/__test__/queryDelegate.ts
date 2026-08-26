@@ -34,7 +34,6 @@ const testLogConfig: LogConfig = {
   slowHydrateThreshold: 0,
 };
 
-// biome-ignore lint/nursery/useMaxParams: zero internals, no control over this
 type SourceFactory = (
   lc: any,
   logConfig: LogConfig,
@@ -44,9 +43,8 @@ type SourceFactory = (
   // @ts-expect-error - infer ts
 ) => Source;
 
-// biome-ignore lint/nursery/useMaxParams: zero internals, no control over this
 const createSource: SourceFactory = (
-  lc: any,
+  logContext: any,
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,
@@ -57,7 +55,7 @@ const createSource: SourceFactory = (
     sourceFactory?: SourceFactory;
   };
   if (sourceFactory) {
-    return sourceFactory(lc, logConfig, tableName, columns, primaryKey);
+    return sourceFactory(logContext, logConfig, tableName, columns, primaryKey);
   }
 
   return new MemorySource(tableName, columns, primaryKey);

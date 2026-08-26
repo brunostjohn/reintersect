@@ -1,6 +1,5 @@
 export {
   useZero,
-  useZeroMutation,
   useZeroQuery,
   Z,
   ZERO_CONTEXT_KEY,
@@ -33,4 +32,5 @@ export {
   ZeroVirtualListTailed,
   type ZeroVirtualListTailedProps,
 } from "@reintersect/zero-virtual-list";
+export { useZeroMutation } from "./useZeroMutation.svelte";
 export { default as ZeroInit } from "./ZeroInit.svelte";

@@ -11,7 +11,7 @@ Single entrypoint:
 
 | Entry | Contents |
 | --- | --- |
-| `.` | `Z`, `ZeroProvider`, `useZero`, `ZERO_CONTEXT_KEY`, `useZeroQuery`, `useZeroQueryWithContext`, `Query`, `useZeroMutation`, `usePrefetch`, view factory helpers, and supporting types (`MaybeGetter`, `MaybeQueryGetter`, `QueryResult`, ...) |
+| `.` | `Z`, `ZeroProvider`, `useZero`, `ZERO_CONTEXT_KEY`, `useZeroQuery`, `useZeroQueryWithContext`, `Query`, `createUseZeroMutation`, `usePrefetch`, view factory helpers, and supporting types (`MaybeGetter`, `MaybeQueryGetter`, `QueryResult`, ...) |
 
 The export uses `svelte` and `import` conditions pointing at `dist/`, built with `svelte-package`.
 
@@ -19,13 +19,76 @@ The export uses `svelte` and `import` conditions pointing at `dist/`, built with
 
 | File | Purpose |
 | --- | --- |
-| `src/Z.svelte.ts` | `Z` reactive wrapper around the Zero client. Rebuilds on option changes via `watch.pre`, manages materialized views deduped by query hash, exposes the session context through the `z.context` getter (backed by `$state`), wakes runnable hidden clients through `z.wakeUp()`, and owns the client lifecycle callbacks (see below). |
-| `src/ZeroProvider.svelte` | Creates a `Z` instance and `setContext`s it under `ZERO_CONTEXT_KEY`. |
-| `src/context.ts` | `ZERO_CONTEXT_KEY = Symbol.for("zero-provider")` — a global symbol so embedded consumers (for example tiptap node views) can read the client from a forwarded context map. |
+| `src/Z.svelte.ts` | `Z` reactive wrapper around the Zero client. Rebuilds on option changes via `watch.pre`, manages materialized views deduped by query hash, exposes the session context through the `z.context` getter (backed by `$state`), provides the raw `z.mutateRaw()` escape hatch, wakes runnable hidden clients through `z.wakeUp()`, and owns the client lifecycle callbacks (see below). |
+| `src/ZeroProvider.svelte` | Creates a `Z` instance and provides it with the application-level mutation observability reporter. The dashboard reporter records failures in Sentry; it does not show UI. |
+| `src/context.ts` | Context keys for the Zero client and mutation observability reporter. `ZERO_CONTEXT_KEY` remains a global symbol so embedded consumers (for example tiptap node views) can read the client from a forwarded context map. |
 | `src/query.svelte.ts` | `useZero()` (reads the client from context, throws without a provider), the `Query` class, `useZeroQuery(query, options?)` (the everyday hook), and `useZeroQueryWithContext(query, options?, zeroOverride?, contextGetter?)` (test escape hatches: `zeroOverride` swaps the client, `contextGetter` swaps the session context). The session context defaults to the resolved client's own `z.context`. Function-form queries are disabled (return `undefined`) while the context is `undefined`, giving graceful degradation when unauthenticated. |
 | `src/usePrefetch.svelte.ts` | `usePrefetch(options)` owns a reactive Zero preload and cleans it up on dependency changes or unmount. It defaults omitted TTLs to `"10m"`, accepts `queries: undefined` to disable the preload reactively, and exposes `complete` and `fetching` state. |
 | `src/viewFactory.svelte.ts` | View factory bridging Zero materialized views into Svelte reactivity. |
-| `src/zeroMutation.svelte.ts` | `useZeroMutation` — wraps a mutator with `@tanstack/svelte-query`, splitting client and server promises. |
+| `src/types.ts` | Public mutation lifecycle, failure, reporter, and definition types. |
+| `src/zeroMutation.svelte.ts` | `createUseZeroMutation` — creates a TanStack-backed mutation hook with a host-local error notifier. The hook handles structured Zero results, optimistic or authoritative settlement, invocation context, and late server failure handling. |
+
+## Mutation lifecycle
+
+The dashboard binds `createUseZeroMutation` to its toast notifier and exports the result as
+`useZeroMutation`. It returns one always-async `mutate(args)` method and a reactive `isPending`
+property. Optimistic settlement is the default: the returned promise and `isPending` follow the
+client phase plus `onSuccess`, while the lifecycle continues to observe the server result. Set
+`settlement: "authoritative"` when success must wait for both phases.
+
+```ts
+const publish = useZeroMutation(() => ({
+  mutator: mutators.post.create,
+  errorMessage: "This conversation couldn’t be posted.",
+  onMutate: () => ({ recovery: captureComposerRecovery() }),
+  onSuccess: async (_args, context) => {
+    if (context === undefined) return;
+
+    clearComposer(context.recovery);
+    await goto(postUrl);
+  },
+  onServerFailure: async (_failure, _args, context) => {
+    if (context === undefined) return;
+
+    await restoreComposer(context.recovery);
+  },
+}));
+
+void publish.mutate(input);
+publish.isPending;
+```
+
+`isPending` aggregates every in-flight invocation of the hook instance. When one instance serves
+many list rows, add a `key` extractor to the definition (`key: (args) => args.memberId`) and read
+`isPendingFor(key)` in the row template; a key stays pending until every invocation carrying it
+settles. `isPendingFor` always returns `false` when the definition declares no `key`.
+
+The definition thunk is read once per call. A reactive definition may switch mutators or handlers,
+but an in-flight invocation keeps the configuration it started with. `onMutate` runs before the raw
+Zero mutation and returns invocation context for later handlers. `onError` observes either mutation
+phase without consuming the required default report; `onServerFailure` runs only after optimistic
+client acceptance and `onSuccess`. `onServerSettled` observes every server outcome as a
+discriminated `ZeroMutationServerOutcome` and runs after `onServerFailure`, mirroring TanStack's
+error-then-settled order; `onServerFailure` is its failure subset, so failure-only recovery never
+guards on the success branch. A throwing `onServerFailure` is contained and reported as a lifecycle
+defect rather than suppressing `onServerSettled`, so settled-phase cleanup always runs. Both are unavailable under authoritative settlement, where the server
+outcome already flows through `onSuccess` and `onError`.
+
+Lifecycle callback context is optional because `onMutate` itself is optional. Callbacks must guard
+the context before reading it. When `onMutate` is supplied and completes successfully, its result is
+forwarded to `onSuccess`, `onServerFailure`, and `onServerSettled`.
+
+Every structured client or server failure reaches two separate sinks exactly once. The reporter
+supplied to `ZeroProvider` sends the error plus safe mutation name and phase metadata to Sentry. The
+dashboard notifier shows a production toast only when the definition supplies `errorMessage`;
+development shows a diagnostic toast for every failure. Omitting `errorMessage` is the background
+mutation escape hatch, not an observability opt-out. Mutation arguments are not included in either
+sink. Expected structured failures resolve the public callable after their handlers run, so callers
+do not need `try/catch`. Unexpected lifecycle defects still reject, with an internal rejection
+observer so an intentionally ignored task does not become an unhandled promise rejection.
+
+Use `z.mutateRaw(request)` when a flow genuinely needs Zero's exact `{ client, server }` promises.
+Raw consumers must inspect each resolved result's `type` discriminant themselves.
 
 ## Wake-up
 
@@ -69,5 +132,5 @@ always injects both callbacks:
 
 ## Consumers
 
-- `apps/dashboard` — re-exports the bindings from `$lib/components/zero` and types `Z` in `$lib/authClient.ts`. `ZeroInit.svelte` builds `ZeroOptions` (including the session `context`) from the auth context and renders `ZeroProvider`.
+- `apps/dashboard` — re-exports the bindings from `$lib/components/zero` and types `Z` in `$lib/authClient.ts`. `ZeroInit.svelte` builds `ZeroOptions` (including the session `context`) from the auth context and supplies `ZeroProvider` with a Sentry-only mutation reporter. The dashboard's bound `useZeroMutation` owns user-facing error toasts.
 - `@reintersect/tiptap-svelte` — node views read the client from context (contexts are forwarded by `SvelteNodeViewRenderer`). See the [tiptap-svelte package page](/packages/tiptap-svelte#application-integration).

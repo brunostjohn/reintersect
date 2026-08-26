@@ -18,7 +18,10 @@ vi.mock("$app/state", () => ({
   page: { url: new URL("http://localhost/agents"), state: {} },
 }));
 
-vi.mock("@reintersect/zero-svelte", () => ({ useZero: () => ({ mutate }) }));
+vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
+  ...(await importOriginal()),
+  useZero: () => ({ mutate }),
+}));
 
 vi.mock("@reintersect/zero", () => ({
   mutators: {

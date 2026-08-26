@@ -295,6 +295,14 @@ describe("Z server mutation settlement", () => {
     await expect(z.waitForServerMutations()).rejects.toThrow("Server mutation failed");
     dispose();
   });
+
+  it("fails loudly when a raw mutation has no active Zero client", async () => {
+    const { dispose, z } = makeZ();
+    await z.close();
+
+    expect(() => z.mutateRaw(request)).toThrow("Zero client is not available");
+    dispose();
+  });
 });
 
 describe("Z reconnect supervision", () => {

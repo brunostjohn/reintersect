@@ -1,9 +1,16 @@
+import type { ZeroMutationErrorReporter } from "@reintersect/zero-svelte";
+import { isZeroMutationMeta } from "@reintersect/zero-svelte";
 import { captureException, startSpan, withScope } from "@sentry/sveltekit";
 import { dehydrate, hydrate, MutationCache, QueryCache, QueryClient } from "@tanstack/svelte-query";
 import { parse, stringify } from "superjson";
 import { onMount, setContext } from "svelte";
 import { printConsoleWelcomeMessage } from "$lib/logger";
 import { dev } from "$lib/utils";
+
+export const reportZeroMutationError: ZeroMutationErrorReporter = ({ error, mutatorName, phase }) =>
+  captureException(error, {
+    tags: { mutatorName, mutationPhase: phase },
+  });
 
 export const createQueryClients = () => {
   const MAX_AGE = 1000 * 60 * 60 * 24;
@@ -48,6 +55,8 @@ export const createQueryClients = () => {
     }),
     mutationCache: new MutationCache({
       onError: (err, variables, context, mutation) => {
+        if (isZeroMutationMeta(mutation.meta)) return;
+
         withScope((scope) => {
           scope.setContext("mutation", {
             mutationId: mutation.mutationId,

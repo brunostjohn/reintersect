@@ -2,6 +2,7 @@
   import type { ZeroOptions } from "@reintersect/database/zero";
   import type { Snippet } from "svelte";
   import { mutators, schema } from "@reintersect/zero";
+  import { reportZeroMutationError } from "$lib/backendClient";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { ZeroProvider } from "$lib/components/zero";
   import { ZERO_URL } from "$lib/constants";
@@ -44,7 +45,7 @@
     : undefined;
 </script>
 
-<ZeroProvider options={zeroOpts}>
+<ZeroProvider options={zeroOpts} reportMutationError={reportZeroMutationError}>
   {#if zeroE2eMutationControl}
     {#await zeroE2eMutationControl then module}
       {@const E2eMutationControl = module.default}

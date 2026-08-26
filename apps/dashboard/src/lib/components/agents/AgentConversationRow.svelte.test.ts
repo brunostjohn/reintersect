@@ -12,7 +12,11 @@ vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 
 vi.mock("$lib/hooks", () => ({ useRowInteractive: () => rowInteractive }));
 
-vi.mock("@reintersect/zero-svelte", () => ({ useZero: () => ({ mutate }), usePrefetch: vi.fn() }));
+vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
+  ...(await importOriginal()),
+  useZero: () => ({ mutate }),
+  usePrefetch: vi.fn(),
+}));
 
 vi.mock("@reintersect/zero", () => ({
   getInitialAgentConversationEventPageQuery: vi.fn(),

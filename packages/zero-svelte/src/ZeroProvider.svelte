@@ -9,16 +9,17 @@
     ZeroOptions,
   } from "@reintersect/database/zero";
   import { setContext } from "svelte";
-  import { ZERO_CONTEXT_KEY } from "./context";
+  import { ZERO_CONTEXT_KEY, ZERO_MUTATION_REPORTER_CONTEXT_KEY } from "./context";
+  import type { ZeroMutationErrorReporter } from "./types";
   import { Z } from "./Z.svelte";
 
   type Props = {
-    init?: (zero: Z<S, MD, C>) => void;
     children?: import("svelte").Snippet;
+    reportMutationError: ZeroMutationErrorReporter;
     options: ZeroOptions<S, MD, C>;
   };
 
-  const { init = () => {}, children, options }: Props = $props();
+  const { children, reportMutationError, options }: Props = $props();
 
   // If Zero is not passed in, we construct it. (SSR must be disabled, for now.)
   // Zero doesn't really work SSR today so this is usually the right thing.
@@ -27,8 +28,11 @@
   // component.
 
   const z: Z<S, MD, C> = new Z(() => options as ZeroOptions<S, MD, C>);
+  const mutationErrorReporter: ZeroMutationErrorReporter = (report) =>
+    reportMutationError(report);
 
   setContext(ZERO_CONTEXT_KEY, z);
+  setContext(ZERO_MUTATION_REPORTER_CONTEXT_KEY, mutationErrorReporter);
 
   // Cleanup the Zero instance when this component is destroyed.
 </script>

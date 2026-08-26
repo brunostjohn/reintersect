@@ -82,9 +82,9 @@ Do not use scalar subqueries for search, many-side membership listings, or inten
 Dashboard bindings live in `apps/dashboard/src/lib/components/zero`.
 
 - `ZeroInit.svelte` builds `ZeroOptions` from backend schema/mutators and auth context.
-- `ZeroProvider.svelte` puts the reactive `Z` wrapper into Svelte context.
+- `ZeroProvider.svelte` puts the reactive `Z` wrapper and the application mutation observability reporter into Svelte context. The dashboard reporter records Sentry failures without showing UI.
 - `useZeroQuery` materializes queries and exposes `current`, `details`, `complete`, `incomplete`, `loading`, `notFound`, `error`, and `refetch`.
-- `useZeroMutation` tracks client and server mutation states separately.
+- The dashboard-bound `useZeroMutation` defaults to optimistic client settlement, continues observing authoritative server failure, and supports explicit authoritative settlement when both phases gate success. Supplying `errorMessage` opts into a user-facing production toast; omitting it keeps background failures quiet outside development. Provider-level Sentry reporting remains unconditional.
 - `ZeroVirtualList` is the one virtualized paginated Zero list. It lives in
   `@reintersect/zero-virtual-list` — over the runes adapter in `@reintersect/virtual-svelte` — and is
   re-exported through the dashboard barrel; see [the package page](/packages/zero-virtual-list). All
