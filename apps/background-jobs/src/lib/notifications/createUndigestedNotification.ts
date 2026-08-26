@@ -17,7 +17,7 @@ export const createUndigestedNotification = <
   membersToNotify,
   create,
   ephemeral = false,
-  filterEphemeralRecipients,
+  filterAlertRecipients,
 }: CreateUndigestedNotificationJobOptions<
   Id,
   Fields,
@@ -46,23 +46,23 @@ export const createUndigestedNotification = <
         return;
       }
       const notificationWithType = { ...notification, notificationType: id };
+      const alertMemberIds = filterAlertRecipients
+        ? yield* filterAlertRecipients(members, payload, context)
+        : members;
       if (ephemeral) {
-        const recipients = filterEphemeralRecipients
-          ? yield* filterEphemeralRecipients(members, payload, context)
-          : members;
-        if (recipients.length === 0) return;
+        if (alertMemberIds.length === 0) return;
         if (!notificationWithType.ephemeralId) {
           return yield* Effect.dieMessage(
             `Ephemeral notification "${id}" must return a stable ephemeralId`,
           );
         }
-        yield* createEphemeralNotifications(recipients, {
+        yield* createEphemeralNotifications(alertMemberIds, {
           ...notificationWithType,
           ephemeralId: notificationWithType.ephemeralId,
         });
         return;
       }
-      yield* createNotifications(members, notificationWithType);
+      yield* createNotifications(members, notificationWithType, { alertMemberIds });
     }),
     isJob: (jobId: string) => jobId.startsWith(id),
     parsePayload: (payloadUnknown: unknown) =>

@@ -15,7 +15,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { deterministicUlid } from "@reintersect/database/ulid";
-import { Effect, Exit, Option } from "effect";
+import { Duration, Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import {
@@ -269,7 +269,13 @@ describe("[zero.client] teamMember.add", () => {
             memberId: AUSTIN_MEMBER_ID,
             team: { slug: "all-hands" },
           },
-          data: { disabled: true, notificationMode: "all", subscribed: true },
+          data: {
+            disabled: true,
+            notificationMode: "all",
+            notificationsMutedAt: new Date("2030-01-01T00:00:00.000Z"),
+            notificationsMutedUntil: null,
+            subscribed: true,
+          },
         });
 
         // Verify Austin is disabled
@@ -313,6 +319,8 @@ describe("[zero.client] teamMember.add", () => {
 
         expect(reenabledMember.disabled).toBe(false);
         expect(reenabledMember.notificationMode).toBe("all");
+        expect(reenabledMember.notificationsMutedAt).toEqual(new Date("2030-01-01T00:00:00.000Z"));
+        expect(reenabledMember.notificationsMutedUntil).toBeNull();
         expect(reenabledMember.subscribed).toBe(true);
         // Should keep the same team member record
         expect(reenabledMember.id).toBe(disabledMember.id);
@@ -1174,6 +1182,107 @@ describe("[zero.client] teamMember.setNotificationMode", () => {
   );
 });
 
+describe("[zero.client] teamMember notification mute", () => {
+  const ctx = {
+    memberId: BRUNO_MEMBER_ID,
+    orgId: REINTERSECT_ORG_ID,
+    userId: BRUNO_USER_ID,
+  };
+
+  it.effect(
+    "should derive timed and indefinite mute state from closed presets",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* Effect.forEach(
+          [
+            { preset: "one_hour" as const, duration: Duration.hours(1) },
+            { preset: "eight_hours" as const, duration: Duration.hours(8) },
+            { preset: "one_day" as const, duration: Duration.days(1) },
+            { preset: "one_week" as const, duration: Duration.days(7) },
+            { preset: "indefinite" as const, duration: null },
+          ],
+          Effect.fn(function* ({ preset, duration }) {
+            const result = yield* runMutator(teamMemberClientMutators.setNotificationMute, {
+              args: { teamSlug: "all-hands", preset },
+              ctx,
+            }).pipe(Effect.exit);
+
+            expect(result).toStrictEqual(Exit.succeed(undefined));
+
+            const teamMember = yield* db.teamMember
+              .findFirst({
+                where: { memberId: BRUNO_MEMBER_ID, team: { slug: "all-hands" } },
+              })
+              .pipe(Effect.andThen(Option.fromNullable));
+            const mutedAt = yield* Option.fromNullable(teamMember.notificationsMutedAt);
+            const expectedUntil =
+              duration === null ? null : new Date(mutedAt.getTime() + Duration.toMillis(duration));
+
+            expect(teamMember.notificationsMutedUntil).toEqual(expectedUntil);
+          }),
+          { discard: true },
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should clear both mute timestamps",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.teamMember.updateMany({
+          where: { memberId: BRUNO_MEMBER_ID, team: { slug: "all-hands" } },
+          data: {
+            notificationsMutedAt: new Date("2030-01-01T00:00:00.000Z"),
+            notificationsMutedUntil: new Date("2030-01-01T08:00:00.000Z"),
+          },
+        });
+
+        const result = yield* runMutator(teamMemberClientMutators.setNotificationMute, {
+          args: { teamSlug: "all-hands", preset: null },
+          ctx,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const teamMember = yield* db.teamMember
+          .findFirst({
+            where: { memberId: BRUNO_MEMBER_ID, team: { slug: "all-hands" } },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(teamMember.notificationsMutedAt).toBeNull();
+        expect(teamMember.notificationsMutedUntil).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject an inactive circle member",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(teamMemberClientMutators.setNotificationMute, {
+          args: { teamSlug: "frens", preset: "indefinite" },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("[zero.client] teamMember.subscribe", () => {
   it.effect(
     "should subscribe member to team",
@@ -1312,7 +1421,12 @@ describe("[zero.client] teamMember.leave", () => {
         // Austin is Admin in all-hands team (private)
         yield* db.teamMember.update({
           where: { id: ALL_HANDS_ADMIN_TEAM_MEMBER_ID },
-          data: { notificationMode: "all", subscribed: true },
+          data: {
+            notificationMode: "all",
+            notificationsMutedAt: new Date("2030-01-01T00:00:00.000Z"),
+            notificationsMutedUntil: new Date("2030-01-08T00:00:00.000Z"),
+            subscribed: true,
+          },
         });
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
@@ -1337,6 +1451,8 @@ describe("[zero.client] teamMember.leave", () => {
 
         expect(leftMember.disabled).toBe(true);
         expect(leftMember.notificationMode).toBe("all");
+        expect(leftMember.notificationsMutedAt).toEqual(new Date("2030-01-01T00:00:00.000Z"));
+        expect(leftMember.notificationsMutedUntil).toEqual(new Date("2030-01-08T00:00:00.000Z"));
         expect(leftMember.subscribed).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),

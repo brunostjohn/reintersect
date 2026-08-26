@@ -1,4 +1,3 @@
-import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { messageViewingRedisKey, REALTIME_ACTIVITY_VIEWING_TTL } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
@@ -44,21 +43,23 @@ export const NewDirectMessageNotification = createNotification({
 
     return message && message.toMemberId !== actorId ? [message.toMemberId] : [];
   }),
-  filterEphemeralRecipients: Effect.fn("NewDirectMessageNotification.filterEphemeralRecipients")(
-    function* (memberIds, _payload, { actorId }) {
-      const [recipientId] = memberIds;
-      if (!(actorId && recipientId)) return [];
-      const isViewing = yield* isRecipientViewingConversation(actorId, recipientId).pipe(
-        Effect.catchAll((cause) =>
-          Effect.logWarning("Failed to check direct-message viewing presence", {
-            cause,
-            recipientId,
-          }).pipe(Effect.as(false)),
-        ),
-      );
-      return isViewing ? [] : [recipientId];
-    },
-  ),
+  filterAlertRecipients: Effect.fn("NewDirectMessageNotification.filterAlertRecipients")(function* (
+    memberIds,
+    _payload,
+    { actorId },
+  ) {
+    const [recipientId] = memberIds;
+    if (!(actorId && recipientId)) return [];
+    const isViewing = yield* isRecipientViewingConversation(actorId, recipientId).pipe(
+      Effect.catchAll((cause) =>
+        Effect.logWarning("Failed to check direct-message viewing presence", {
+          cause,
+          recipientId,
+        }).pipe(Effect.as(false)),
+      ),
+    );
+    return isViewing ? [] : [recipientId];
+  }),
   create: Effect.fn("NewDirectMessageNotification.create")(function* ({ messageId }, { actorId }) {
     const db = yield* PrismaService;
     const { getFileIfKey } = yield* S3Service;
@@ -85,7 +86,7 @@ export const NewDirectMessageNotification = createNotification({
       },
     });
     const tags = ["messages"];
-    const body = (yield* convertToPlainText("messages", message.content as JSONContent))
+    const body = (yield* convertToPlainText("messages", message.content))
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 220);

@@ -55,8 +55,8 @@ export interface CreateUndigestedNotificationJobOptions<
   digest?: undefined;
   /** Fan out through the realtime stream and Web Push without persisting an inbox row. */
   ephemeral?: boolean;
-  /** Optional last-moment recipient gate for ephemeral delivery. */
-  filterEphemeralRecipients?: (
+  /** Optional last-moment recipient gate for realtime and Web Push delivery. */
+  filterAlertRecipients?: (
     memberIds: string[],
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
     context: CreateNotificationContext,

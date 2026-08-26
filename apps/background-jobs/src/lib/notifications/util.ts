@@ -5,7 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import { currentTraceContext } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
-import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
+import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { stringify } from "superjson";
 import { tryPipeline } from "./redis";
 import { sendNewNotificationPushes } from "./webPush";
@@ -122,6 +122,11 @@ export const publishNotifications = Effect.fn("notifications.publishNotification
   }
 });
 
+interface CreateNotificationsOptions {
+  alertMemberIds?: ReadonlyArray<string>;
+  txn?: ChainableCommander;
+}
+
 export const createNotifications = Effect.fn("notifications.createNotifications")(function* (
   memberIds: string[],
   {
@@ -137,7 +142,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     deleteKeys,
     readKeys,
   }: NotificationContent & { notificationType: string },
-  txn?: ChainableCommander,
+  { alertMemberIds = memberIds, txn }: CreateNotificationsOptions = {},
 ) {
   const db = yield* PrismaService;
 
@@ -152,8 +157,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
         redirectUrl,
         deleteKeys,
         readKeys,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        data: data as any,
+        data,
         notificationType,
         primaryActionLabel: primaryAction?.label,
         primaryActionUrl: primaryAction?.url,
@@ -163,8 +167,16 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
       })),
     ),
   });
-  const deliveries = yield* createNotificationDeliveries(notifications);
+  const alertMemberIdSet = HashSet.fromIterable(alertMemberIds);
+  const alertNotifications = pipe(
+    notifications,
+    Array.filter(({ memberId }) => HashSet.has(alertMemberIdSet, memberId)),
+  );
 
-  yield* publishNotifications(deliveries, txn);
-  yield* sendNewNotificationPushes(deliveries);
+  if (alertNotifications.length === 0) return;
+
+  const alertDeliveries = yield* createNotificationDeliveries(alertNotifications);
+
+  yield* publishNotifications(alertDeliveries, txn);
+  yield* sendNewNotificationPushes(alertDeliveries);
 });

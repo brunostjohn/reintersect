@@ -46,9 +46,15 @@ describe("mention notification recipients", () => {
       ).toEqual(["member-2"]);
       expect(teamMemberFindFirst).toHaveBeenCalledWith({
         where: {
-          memberId: "member-2",
           disabled: false,
-          member: { deactivated: false },
+          member: {
+            deactivated: false,
+            user: {
+              firstName: { not: null },
+              lastName: { not: null },
+            },
+          },
+          memberId: "member-2",
           team: {
             posts: {
               some: { comments: { some: { id: "comment-1", authorId: "member-1" } } },

@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, HashSet, pipe } from "effect";
+import { Array, Clock, Effect, HashSet, pipe } from "effect";
+import { activeUnmutedNotificationTeamMemberWhere } from "#notifications/notificationRecipientEligibility";
 
 interface GenericPostRecipientOptions {
   actorId: string | undefined;
@@ -10,17 +11,6 @@ interface GenericPostRecipientOptions {
 interface FilterGenericPostRecipientsOptions extends GenericPostRecipientOptions {
   members: Array<{ memberId: string }>;
 }
-
-const ACTIVE_TEAM_MEMBER_WHERE = {
-  disabled: false,
-  member: {
-    deactivated: false,
-    user: {
-      firstName: { not: null },
-      lastName: { not: null },
-    },
-  },
-} satisfies Prisma.TeamMemberWhereInput;
 
 const filterGenericPostRecipients = ({
   actorId,
@@ -49,10 +39,11 @@ const getCircleMembersToNotify = Effect.fn("PostNotification.getCircleMembersToN
   postId,
 }: GetCircleMembersToNotifyOptions) {
   const db = yield* PrismaService;
+  const now = yield* Clock.currentTimeMillis;
 
   const members = yield* db.teamMember.findMany({
     where: {
-      ...ACTIVE_TEAM_MEMBER_WHERE,
+      ...activeUnmutedNotificationTeamMemberWhere(new Date(now)),
       notificationMode: "all",
       team: { posts: { some: { id: postId } } },
     },
@@ -78,6 +69,7 @@ const getPostMembersToNotify = Effect.fn("PostNotification.getPostMembersToNotif
   threadRootCommentId,
 }: GetPostMembersToNotifyOptions) {
   const db = yield* PrismaService;
+  const now = yield* Clock.currentTimeMillis;
 
   const notificationSources = [
     { notificationMode: "all" },
@@ -103,7 +95,7 @@ const getPostMembersToNotify = Effect.fn("PostNotification.getPostMembersToNotif
 
   const members = yield* db.teamMember.findMany({
     where: {
-      ...ACTIVE_TEAM_MEMBER_WHERE,
+      ...activeUnmutedNotificationTeamMemberWhere(new Date(now)),
       team: { posts: { some: { comments: { some: { id: commentId } } } } },
       OR: threadNotificationSources,
     },

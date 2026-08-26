@@ -42,7 +42,11 @@ import {
   TEAM_DESCRIPTION_MAX_LENGTH,
   teamClientMutators,
 } from "#mutations/team";
-import { teamMemberClientMutators } from "#mutations/teamMember";
+import {
+  type TeamNotificationMode,
+  type TeamNotificationMutePreset,
+  teamMemberClientMutators,
+} from "#mutations/teamMember";
 import {
   DisconnectWorkspaceIntegrationArgsSchema,
   workspaceIntegrationsClientMutators,
@@ -110,6 +114,8 @@ export {
   StartGenerationArgsSchema,
   searchesClientMutators,
   TEAM_DESCRIPTION_MAX_LENGTH,
+  type TeamNotificationMode,
+  type TeamNotificationMutePreset,
   teamClientMutators,
   teamMemberClientMutators,
   workspaceIntegrationsClientMutators,

@@ -1,7 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
-import { PrismaService } from "@reintersect/database";
-import { Effect, Layer } from "effect";
+import {
+  ALL_HANDS_TEAM_ID,
+  AUSTIN_MEMBER_ID,
+  BRUNO_MEMBER_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+} from "@reintersect/database";
+import { createAllDbsLayer } from "@reintersect/zero/test";
+import { Clock, Effect, Layer } from "effect";
 import { beforeEach, vi } from "vitest";
+import { filterCircleNotificationAlertRecipients } from "#notifications/notificationRecipientEligibility";
 import {
   resolveNewPostRecipients,
   resolvePostReplyRecipients,
@@ -11,6 +19,20 @@ import {
 const ACTOR_ID = "actor";
 const MENTIONED_MEMBER_ID = "mentioned";
 const OTHER_MEMBER_ID = "other";
+const ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE = {
+  disabled: false,
+  member: {
+    deactivated: false,
+    user: {
+      firstName: { not: null },
+      lastName: { not: null },
+    },
+  },
+  NOT: {
+    notificationsMutedAt: { not: null },
+    OR: [{ notificationsMutedUntil: null }, { notificationsMutedUntil: { gt: expect.any(Date) } }],
+  },
+};
 
 const findMany = vi.fn(() =>
   Effect.succeed([
@@ -73,29 +95,15 @@ describe("generic post notification recipients", () => {
 
       expect(findMany).toHaveBeenNthCalledWith(1, {
         where: {
+          ...ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE,
           notificationMode: "all",
-          disabled: false,
-          member: {
-            deactivated: false,
-            user: {
-              firstName: { not: null },
-              lastName: { not: null },
-            },
-          },
           team: { posts: { some: { id: "post-1" } } },
         },
         select: { memberId: true },
       });
       expect(findMany).toHaveBeenNthCalledWith(2, {
         where: {
-          disabled: false,
-          member: {
-            deactivated: false,
-            user: {
-              firstName: { not: null },
-              lastName: { not: null },
-            },
-          },
+          ...ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE,
           team: { posts: { some: { comments: { some: { id: "reply-1" } } } } },
           OR: [
             { notificationMode: "all" },
@@ -113,14 +121,7 @@ describe("generic post notification recipients", () => {
       });
       expect(findMany).toHaveBeenNthCalledWith(3, {
         where: {
-          disabled: false,
-          member: {
-            deactivated: false,
-            user: {
-              firstName: { not: null },
-              lastName: { not: null },
-            },
-          },
+          ...ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE,
           team: { posts: { some: { comments: { some: { id: "parent-reply-1" } } } } },
           OR: [
             { notificationMode: "all" },
@@ -154,5 +155,74 @@ describe("generic post notification recipients", () => {
         }),
       ).toEqual([MENTIONED_MEMBER_ID, OTHER_MEMBER_ID]);
     }).pipe(Effect.provide(PrismaLayer)),
+  );
+
+  it.effect("keeps only active unmuted alert recipients in the circle", () => {
+    findMany.mockReturnValueOnce(Effect.succeed([{ memberId: OTHER_MEMBER_ID }]));
+
+    return Effect.gen(function* () {
+      expect(
+        yield* filterCircleNotificationAlertRecipients({
+          memberIds: [MENTIONED_MEMBER_ID, OTHER_MEMBER_ID],
+          teamId: "team-1",
+        }),
+      ).toEqual([OTHER_MEMBER_ID]);
+      expect(findMany).toHaveBeenCalledWith({
+        where: {
+          ...ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE,
+          memberId: { in: [MENTIONED_MEMBER_ID, OTHER_MEMBER_ID] },
+          teamId: "team-1",
+        },
+        select: { memberId: true },
+      });
+    }).pipe(Effect.provide(PrismaLayer));
+  });
+});
+
+describe("circle notification mute expiry", () => {
+  it.effect(
+    "admits expired mutes while excluding active timed and indefinite mutes",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const now = yield* Clock.currentTimeMillis;
+
+        yield* db.teamMember.update({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          data: {
+            notificationsMutedAt: new Date(now - 2000),
+            notificationsMutedUntil: new Date(now - 1000),
+          },
+        });
+        yield* db.teamMember.update({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: AUSTIN_MEMBER_ID },
+          },
+          data: {
+            notificationsMutedAt: new Date(now - 1000),
+            notificationsMutedUntil: new Date(now + 1000),
+          },
+        });
+        yield* db.teamMember.update({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: FABIA_MEMBER_ID },
+          },
+          data: {
+            notificationsMutedAt: new Date(now - 1000),
+            notificationsMutedUntil: null,
+          },
+        });
+
+        expect(
+          yield* filterCircleNotificationAlertRecipients({
+            memberIds: [BRUNO_MEMBER_ID, AUSTIN_MEMBER_ID, FABIA_MEMBER_ID],
+            teamId: ALL_HANDS_TEAM_ID,
+          }),
+        ).toEqual([BRUNO_MEMBER_ID]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
   );
 });

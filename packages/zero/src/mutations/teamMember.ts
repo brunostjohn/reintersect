@@ -1,8 +1,7 @@
 import type { DefaultContext } from "@reintersect/database/zero";
-import { TeamNotificationMode } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Clock, Duration, Effect, Match, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import {
@@ -21,13 +20,30 @@ interface AssertActiveOrganizationMemberOptions {
   orgId: string;
 }
 
+export const TeamNotificationModeSchema = Schema.Literal("all", "relevant");
+export type TeamNotificationMode = typeof TeamNotificationModeSchema.Type;
+const TeamNotificationMutePresetSchema = Schema.Literal(
+  "one_hour",
+  "eight_hours",
+  "one_day",
+  "one_week",
+  "indefinite",
+);
+export type TeamNotificationMutePreset = typeof TeamNotificationMutePresetSchema.Type;
+type TeamNotificationTimedMutePreset = Exclude<TeamNotificationMutePreset, "indefinite">;
+
 interface SetNotificationModeOptions {
   ctx: DefaultContext;
   notificationMode: TeamNotificationMode;
   teamSlug: string;
 }
 
-export const TeamNotificationModeSchema = Schema.Enums(TeamNotificationMode);
+const TEAM_NOTIFICATION_MUTE_DURATIONS = {
+  one_hour: Duration.hours(1),
+  eight_hours: Duration.hours(8),
+  one_day: Duration.days(1),
+  one_week: Duration.days(7),
+} as const satisfies Record<TeamNotificationTimedMutePreset, Duration.Duration>;
 
 const assertActiveOrganizationMember = Effect.fn("teamMember.assertActiveOrganizationMember")(
   function* ({ memberId, orgId }: AssertActiveOrganizationMemberOptions) {
@@ -51,22 +67,34 @@ const assertActiveOrganizationMember = Effect.fn("teamMember.assertActiveOrganiz
   },
 );
 
+interface FindNotificationSettingsMemberOptions {
+  ctx: DefaultContext;
+  teamSlug: string;
+}
+
+const findNotificationSettingsMember = Effect.fn("teamMember.findNotificationSettingsMember")(
+  function* ({ ctx, teamSlug }: FindNotificationSettingsMemberOptions) {
+    const tx = yield* TransactionService;
+
+    return yield* tx
+      .run(
+        isActiveTeamMemberBySession(ctx)(builder.teamMember)
+          .whereExists("team", (query) =>
+            query.where("slug", "=", teamSlug).where("orgId", "=", ctx.orgId),
+          )
+          .one(),
+      )
+      .pipe(Effect.andThen(Option.fromNullable));
+  },
+);
+
 const setNotificationMode = Effect.fn("teamMember.setNotificationMode")(function* ({
   ctx,
   notificationMode,
   teamSlug,
 }: SetNotificationModeOptions) {
   const tx = yield* TransactionService;
-
-  const teamMember = yield* tx
-    .run(
-      isActiveTeamMemberBySession(ctx)(builder.teamMember)
-        .whereExists("team", (query) =>
-          query.where("slug", "=", teamSlug).where("orgId", "=", ctx.orgId),
-        )
-        .one(),
-    )
-    .pipe(Effect.andThen(Option.fromNullable));
+  const teamMember = yield* findNotificationSettingsMember({ ctx, teamSlug });
 
   const now = yield* Clock.currentTimeMillis;
 
@@ -74,6 +102,36 @@ const setNotificationMode = Effect.fn("teamMember.setNotificationMode")(function
     id: teamMember.id,
     notificationMode,
     subscribed: notificationMode === "all",
+    updatedAt: now,
+  });
+});
+
+interface SetNotificationMuteOptions extends FindNotificationSettingsMemberOptions {
+  preset: TeamNotificationMutePreset | null;
+}
+
+const setNotificationMute = Effect.fn("teamMember.setNotificationMute")(function* ({
+  ctx,
+  preset,
+  teamSlug,
+}: SetNotificationMuteOptions) {
+  const tx = yield* TransactionService;
+  const teamMember = yield* findNotificationSettingsMember({ ctx, teamSlug });
+
+  const now = yield* Clock.currentTimeMillis;
+  const notificationMute = Match.value(preset).pipe(
+    Match.when(null, () => ({ notificationsMutedAt: null, notificationsMutedUntil: null })),
+    Match.when("indefinite", () => ({ notificationsMutedAt: now, notificationsMutedUntil: null })),
+    Match.orElse((timedPreset) => ({
+      notificationsMutedAt: now,
+      notificationsMutedUntil:
+        now + Duration.toMillis(TEAM_NOTIFICATION_MUTE_DURATIONS[timedPreset]),
+    })),
+  );
+
+  yield* tx.mutate.teamMember.update({
+    id: teamMember.id,
+    ...notificationMute,
     updatedAt: now,
   });
 });
@@ -439,6 +497,18 @@ export const teamMemberClientMutators = {
       ctx,
     }) {
       yield* setNotificationMode({ teamSlug, notificationMode, ctx });
+    }),
+  ),
+  setNotificationMute: defineEffectMutator(
+    Schema.Struct({
+      teamSlug: Schema.String,
+      preset: Schema.NullOr(TeamNotificationMutePresetSchema),
+    }),
+    Effect.fn("teamMember.setNotificationMute.client")(function* ({
+      args: { teamSlug, preset },
+      ctx,
+    }) {
+      yield* setNotificationMute({ teamSlug, preset, ctx });
     }),
   ),
   subscribe: defineEffectMutator(

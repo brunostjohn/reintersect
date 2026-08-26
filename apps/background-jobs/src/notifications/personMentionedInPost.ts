@@ -1,4 +1,3 @@
-import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
@@ -7,6 +6,10 @@ import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect } from "effect";
 import { PersonMentionedInPostPayload } from "#exports/mentionNotifications";
 import { createNotification } from "#lib/notifications/index";
+import {
+  ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
+  filterCircleNotificationAlertRecipients,
+} from "#notifications/notificationRecipientEligibility";
 import { loadMentionPeople } from "#notifications/personMentioned.shared";
 import { summarizePersonMention } from "#notifications/personMentioned.utils";
 import { NotificationKeys } from "#notifications/utils";
@@ -24,9 +27,8 @@ export const resolvePostMentionRecipients = Effect.fn(
   const db = yield* PrismaService;
   const teamMember = yield* db.teamMember.findFirst({
     where: {
+      ...ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
       memberId: mentionedMemberId,
-      disabled: false,
-      member: { deactivated: false },
       team: { posts: { some: { id: postId, authorId: actorId } } },
     },
     select: { memberId: true },
@@ -43,6 +45,18 @@ export const PersonMentionedInPostNotification = createNotification({
   ) {
     return yield* resolvePostMentionRecipients({ ...payload, actorId });
   }),
+  filterAlertRecipients: Effect.fn("PersonMentionedInPostNotification.filterAlertRecipients")(
+    function* (memberIds, { postId }, { actorId }) {
+      const db = yield* PrismaService;
+
+      const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
+        where: { id: postId, authorId: actorId },
+        select: { teamId: true },
+      });
+
+      return yield* filterCircleNotificationAlertRecipients({ memberIds, teamId: post.teamId });
+    },
+  ),
   create: Effect.fn("PersonMentionedInPostNotification.create")(function* (
     { postId, mentionedMemberId },
     { actorId },
@@ -55,17 +69,18 @@ export const PersonMentionedInPostNotification = createNotification({
       where: { id: postId, authorId: actorId },
       include: { team: true },
     });
-    const postTitle = yield* convertToPlainText("title", post.title as JSONContent);
+    const postTitle = yield* convertToPlainText("title", post.title);
     const body = yield* summarizePersonMention({
       actor,
       recipient,
-      sourceContent: post.content as JSONContent,
+      sourceContent: post.content,
       sourceType: "post",
       postTitle,
       team: post.team,
     });
+    const tags = ["circles", "posts", "mentions"];
     return {
-      tags: ["circles", "posts", "mentions"],
+      tags,
       deleteKeys: [NotificationKeys.team(post.team.id), NotificationKeys.post(post.id)],
       readKeys: [NotificationKeys.post(post.id)],
       subject: `${actor.user.firstName} mentioned you in “${postTitle}”`,
@@ -75,7 +90,7 @@ export const PersonMentionedInPostNotification = createNotification({
         circleId: post.team.id,
         postId: post.id,
         workflow: "person-mentioned",
-        tags: ["circles", "posts", "mentions"],
+        tags,
       },
       redirectUrl: getConversationPermalink({
         origin: appUrl,

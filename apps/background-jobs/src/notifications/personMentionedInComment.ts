@@ -1,4 +1,3 @@
-import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { getReplyPermalink } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
@@ -7,6 +6,10 @@ import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect } from "effect";
 import { PersonMentionedInCommentPayload } from "#exports/mentionNotifications";
 import { createNotification } from "#lib/notifications/index";
+import {
+  ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
+  filterCircleNotificationAlertRecipients,
+} from "#notifications/notificationRecipientEligibility";
 import { loadMentionPeople } from "#notifications/personMentioned.shared";
 import { summarizePersonMention } from "#notifications/personMentioned.utils";
 import { NotificationKeys } from "#notifications/utils";
@@ -24,9 +27,8 @@ export const resolveCommentMentionRecipients = Effect.fn(
   const db = yield* PrismaService;
   const teamMember = yield* db.teamMember.findFirst({
     where: {
+      ...ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
       memberId: mentionedMemberId,
-      disabled: false,
-      member: { deactivated: false },
       team: {
         posts: { some: { comments: { some: { id: commentId, authorId: actorId } } } },
       },
@@ -45,6 +47,18 @@ export const PersonMentionedInCommentNotification = createNotification({
   ) {
     return yield* resolveCommentMentionRecipients({ ...payload, actorId });
   }),
+  filterAlertRecipients: Effect.fn("PersonMentionedInCommentNotification.filterAlertRecipients")(
+    function* (memberIds, { commentId }, { actorId }) {
+      const db = yield* PrismaService;
+
+      const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
+        where: { comments: { some: { id: commentId, authorId: actorId } } },
+        select: { teamId: true },
+      });
+
+      return yield* filterCircleNotificationAlertRecipients({ memberIds, teamId: post.teamId });
+    },
+  ),
   create: Effect.fn("PersonMentionedInCommentNotification.create")(function* (
     { commentId, mentionedMemberId },
     { actorId },
@@ -62,15 +76,16 @@ export const PersonMentionedInCommentNotification = createNotification({
     });
     const [comment] = post.comments;
     if (!comment) return yield* Effect.dieMessage(`Comment ${commentId} was not loaded`);
-    const postTitle = yield* convertToPlainText("title", post.title as JSONContent);
+    const postTitle = yield* convertToPlainText("title", post.title);
     const body = yield* summarizePersonMention({
       actor,
       recipient,
-      sourceContent: comment.content as JSONContent,
+      sourceContent: comment.content,
       sourceType: "comment",
       postTitle,
       team: post.team,
     });
+    const tags = ["circles", "posts", "mentions"];
     const redirectUrl = getReplyPermalink({
       origin: appUrl,
       parentReplyId: comment.repliesToId,
@@ -79,7 +94,7 @@ export const PersonMentionedInCommentNotification = createNotification({
       teamSlug: post.team.slug,
     });
     return {
-      tags: ["circles", "posts", "mentions"],
+      tags,
       deleteKeys: [
         NotificationKeys.team(post.team.id),
         NotificationKeys.post(post.id),
@@ -94,7 +109,7 @@ export const PersonMentionedInCommentNotification = createNotification({
         postId: post.id,
         replyId: commentId,
         workflow: "person-mentioned",
-        tags: ["circles", "posts", "mentions"],
+        tags,
       },
       redirectUrl,
     };

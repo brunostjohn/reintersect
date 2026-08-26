@@ -4,7 +4,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
 import { captureException } from "@sentry/bun";
-import { Array, Duration, Effect, Option, pipe } from "effect";
+import { Array, Clock, Duration, Effect, Option, pipe } from "effect";
 import { type NotificationQueueData, NotificationsOnWorker } from "#services/index";
 import { tryPipeline } from "./redis";
 import { createNotifications } from "./util";
@@ -21,11 +21,6 @@ interface CoordinateDigestEventOptions<FirstError, FirstRequirements> {
   digest: DigestDuration;
   payload: unknown;
   createFirst: Effect.Effect<Notification, FirstError, FirstRequirements>;
-}
-
-interface DigestRecipients {
-  membersStartingDigest: string[];
-  membersJoiningDigest: string[];
 }
 
 interface InitializeDigestOptions<FirstError, FirstRequirements> {
@@ -72,7 +67,7 @@ const claimDigestRecipients = Effect.fn("notifications.claimDigestRecipients")(f
 ) {
   const redis = yield* RedisClientService;
   const pipeline = redis.getConnection.pipeline();
-  const claimedAt = Date.now();
+  const claimedAt = yield* Clock.currentTimeMillis;
 
   pipe(
     memberIds,
@@ -92,20 +87,12 @@ const claimDigestRecipients = Effect.fn("notifications.claimDigestRecipients")(f
     return yield* redisPipelineResultError("Failed to claim digest key", failedResult.value[0]);
   }
 
-  const recipients: DigestRecipients = {
-    membersStartingDigest: [],
-    membersJoiningDigest: [],
-  };
+  const [membersJoiningDigest, membersStartingDigest] = Array.partition(
+    memberIds,
+    (_, index) => results[index]?.[1] === "OK",
+  );
 
-  memberIds.forEach((memberId, index) => {
-    if (results[index]?.[1] === "OK") {
-      recipients.membersStartingDigest.push(memberId);
-    } else {
-      recipients.membersJoiningDigest.push(memberId);
-    }
-  });
-
-  return recipients;
+  return { membersStartingDigest, membersJoiningDigest };
 });
 
 const releaseDigestClaims = Effect.fn("notifications.releaseDigestClaims")(function* (
@@ -138,7 +125,8 @@ const scheduleDigestJobs = Effect.fn("notifications.scheduleDigestJobs")(functio
   payload,
 }: ScheduleDigestJobsOptions) {
   const queue = yield* NotificationsOnWorker;
-  const timestamp = Date.now();
+  const timestamp = yield* Clock.currentTimeMillis;
+
   const jobId = `${scope.notificationId}-digested`;
 
   const jobs = pipe(
@@ -186,7 +174,7 @@ const initializeDigest = Effect.fn("notifications.initializeDigest")(function* <
   yield* createNotifications(
     memberIds,
     { ...firstNotification, notificationType: scope.notificationId },
-    pipeline,
+    { txn: pipeline },
   );
 
   yield* scheduleDigestJobs({ memberIds, scope, digest, payload }).pipe(

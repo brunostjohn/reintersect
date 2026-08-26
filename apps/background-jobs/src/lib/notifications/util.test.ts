@@ -1,13 +1,24 @@
 import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
+import { WebPushTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { parse } from "superjson";
 import { afterEach, vi } from "vitest";
-import { publishNotifications } from "./util";
+import { createNotifications, publishNotifications } from "./util";
 
 const sentryMock = vi.hoisted(() => ({ captureException: vi.fn() }));
+const webPushMock = vi.hoisted(() => ({ sendNewNotificationPushes: vi.fn() }));
 
 vi.mock("@sentry/bun", () => sentryMock);
+vi.mock("./webPush", async () => {
+  const { Effect: EffectModule } = await import("effect");
+
+  return {
+    sendNewNotificationPushes: (deliveries: unknown[]) =>
+      EffectModule.sync(() => webPushMock.sendNewNotificationPushes(deliveries)),
+  };
+});
 
 const notification = {
   id: "notification-id",
@@ -39,6 +50,92 @@ const notification = {
 
 afterEach(() => {
   sentryMock.captureException.mockClear();
+  webPushMock.sendNewNotificationPushes.mockClear();
+});
+
+const notificationContent = {
+  notificationType: "test-notification",
+  subject: "Test notification",
+  body: "Notification body",
+  data: {},
+  deleteKeys: [],
+  readKeys: [],
+  tags: ["test"],
+};
+
+const makeCreateNotificationsLayer = () => {
+  const createManyAndReturn = vi.fn(({ data }: { data: Record<string, unknown>[] }) =>
+    Effect.succeed(
+      data.map((row, index) => ({
+        ...notification,
+        ...row,
+        id: `notification-${index}`,
+      })),
+    ),
+  );
+  const publish = vi.fn();
+  const prismaLayer = Layer.succeed(PrismaService, {
+    member: {
+      findMany: () =>
+        Effect.succeed([
+          { id: "alerted-member", organizationId: "organization-id" },
+          { id: "muted-member", organizationId: "organization-id" },
+        ]),
+    },
+    notification: { createManyAndReturn },
+  } as never);
+  const redisLayer = Layer.succeed(RedisClientService, {
+    getConnection: {
+      pipeline: () => ({ exec: () => Promise.resolve([]), publish }),
+    },
+  } as never);
+
+  return {
+    createManyAndReturn,
+    layer: Layer.mergeAll(prismaLayer, redisLayer, WebPushTestLayer),
+    publish,
+  };
+};
+
+describe("createNotifications", () => {
+  it.effect("persists every recipient while alerting only the eligible subset", () => {
+    const { createManyAndReturn, layer, publish } = makeCreateNotificationsLayer();
+
+    return Effect.gen(function* () {
+      yield* createNotifications(["alerted-member", "muted-member"], notificationContent, {
+        alertMemberIds: ["alerted-member"],
+      });
+
+      expect(createManyAndReturn).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({ memberId: "alerted-member" }),
+          expect.objectContaining({ memberId: "muted-member" }),
+        ],
+      });
+      expect(publish).toHaveBeenCalledOnce();
+      expect(publish).toHaveBeenCalledWith(
+        "reintersect::notifications::{alerted-member}",
+        expect.any(String),
+      );
+      expect(webPushMock.sendNewNotificationPushes).toHaveBeenCalledWith([
+        expect.objectContaining({ memberId: "alerted-member" }),
+      ]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("alerts every persisted recipient when no filter is supplied", () => {
+    const { layer, publish } = makeCreateNotificationsLayer();
+
+    return Effect.gen(function* () {
+      yield* createNotifications(["alerted-member", "muted-member"], notificationContent);
+
+      expect(publish).toHaveBeenCalledTimes(2);
+      expect(webPushMock.sendNewNotificationPushes).toHaveBeenCalledWith([
+        expect.objectContaining({ memberId: "alerted-member" }),
+        expect.objectContaining({ memberId: "muted-member" }),
+      ]);
+    }).pipe(Effect.provide(layer));
+  });
 });
 
 describe("publishNotifications", () => {
