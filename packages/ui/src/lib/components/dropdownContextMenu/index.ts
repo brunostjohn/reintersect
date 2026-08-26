@@ -10,6 +10,8 @@ export { default as ContextRoot } from "./ContextRoot.svelte";
 export { default as Group } from "./Group.svelte";
 export { default as GroupHeading } from "./GroupHeading.svelte";
 export { default as Item } from "./Item.svelte";
+export { default as RadioGroup } from "./RadioGroup.svelte";
+export { default as RadioItem } from "./RadioItem.svelte";
 export { default as Root } from "./Root.svelte";
 export { default as Separator } from "./Separator.svelte";
 export { default as Shortcut } from "./Shortcut.svelte";
