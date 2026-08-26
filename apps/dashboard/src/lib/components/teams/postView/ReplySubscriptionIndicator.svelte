@@ -1,44 +1,28 @@
 <script lang="ts">
-  import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import { Tooltip } from "@reintersect/ui";
-  import { useCommentSubscription } from "$lib/hooks";
+  import { useThreadNotificationMute } from "$lib/hooks";
 
   interface Props {
     commentId: string;
-    live?: boolean;
+    live: boolean;
   }
 
-  const { commentId, live = true }: Props = $props();
+  const { commentId, live }: Props = $props();
 
-  const subscription = useCommentSubscription(() => ({ commentId }));
+  const notificationMute = useThreadNotificationMute(() => ({ rootReplyId: commentId }));
 
-  const actionLabel = $derived(
-    subscription.isSubscribed ? "Unsubscribe from this thread" : "Subscribe to this thread",
-  );
-
-  const handleToggleSubscription = async () => {
-    const { client } = subscription.toggle();
-    await client;
-  };
+  const actionLabel = "Turn notifications back on for this thread";
 </script>
 
-{#snippet glyph()}
-  {#if subscription.isSubscribed}
-    <Bell class="size-3" />
-  {:else}
-    <BellOff class="size-3" />
-  {/if}
-{/snippet}
-
-{#if subscription.hasBeenSubscribed && !live}
+{#if notificationMute.isMuted && !live}
   <span
     aria-hidden="true"
     class="inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground"
   >
-    {@render glyph()}
+    <BellOff class="size-3" />
   </span>
-{:else if subscription.hasBeenSubscribed}
+{:else if notificationMute.isMuted}
   <Tooltip.Root delayDuration={300}>
     <Tooltip.Trigger>
       {#snippet child({ props: _triggerProps })}
@@ -46,10 +30,11 @@
           {..._triggerProps}
           type="button"
           aria-label={actionLabel}
+          disabled={!notificationMute.isReady || notificationMute.isPending}
           class="inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onclick={handleToggleSubscription}
+          onclick={() => void notificationMute.setMuted(false)}
         >
-          {@render glyph()}
+          <BellOff class="size-3" />
         </button>
       {/snippet}
     </Tooltip.Trigger>

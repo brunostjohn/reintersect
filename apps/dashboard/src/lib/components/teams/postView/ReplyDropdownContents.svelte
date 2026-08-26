@@ -13,26 +13,19 @@
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
-  import { useCommentSubscription } from "$lib/hooks";
+  import { useThreadNotificationMute } from "$lib/hooks";
   import { getReplyShareData } from "$lib/sharing";
 
   interface Props {
     reply: ConversationEventReply;
     isSubReply?: boolean;
     teamSlug: string;
-    onReplySelect?: () => void;
+    onReplySelect: () => void;
     onDelete: () => void;
-    onEdit?: () => void;
+    onEdit: () => void;
   }
 
-  const {
-    reply,
-    isSubReply = false,
-    teamSlug,
-    onReplySelect = () => {},
-    onDelete,
-    onEdit,
-  }: Props = $props();
+  const { reply, isSubReply = false, teamSlug, onReplySelect, onDelete, onEdit }: Props = $props();
 
   const auth = useAuthContext();
   const decisions = usePostDecisionState();
@@ -41,11 +34,9 @@
   const canDelete = $derived(isAuthor);
   const canEdit = $derived(isAuthor);
 
-  const commentIdToSubscribe = $derived(
-    isSubReply && reply.repliesToId ? reply.repliesToId : reply.id,
-  );
+  const rootReplyId = $derived(isSubReply && reply.repliesToId ? reply.repliesToId : reply.id);
 
-  const subscription = useCommentSubscription(() => ({ commentId: commentIdToSubscribe }));
+  const notificationMute = useThreadNotificationMute(() => ({ rootReplyId }));
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(
@@ -58,16 +49,11 @@
       }),
     );
   };
-
-  const handleToggleSubscription = async () => {
-    const { client } = subscription.toggle();
-    await client;
-  };
 </script>
 
 <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
   <RichContentContextMenuItems />
-  {#if canEdit && onEdit}
+  {#if canEdit}
     <DropdownContextMenu.Item closeOnSelect onSelect={onEdit}>
       <Pencil class="mr-2 size-4" />
       Edit
@@ -102,13 +88,17 @@
       Resolve using this reply
     </DropdownContextMenu.Item>
   {/if}
-  <DropdownContextMenu.Item closeOnSelect onSelect={handleToggleSubscription}>
-    {#if subscription.isSubscribed}
-      <BellOff class="mr-2 size-4" />
-      Unsubscribe from this thread
-    {:else}
+  <DropdownContextMenu.Item
+    closeOnSelect
+    disabled={!notificationMute.isReady || notificationMute.isPending}
+    onSelect={notificationMute.toggle}
+  >
+    {#if notificationMute.isMuted}
       <Bell class="mr-2 size-4" />
-      Subscribe to this thread
+      Turn notifications back on for this thread
+    {:else}
+      <BellOff class="mr-2 size-4" />
+      Mute replies in this thread
     {/if}
   </DropdownContextMenu.Item>
   {#if canDelete}

@@ -2,6 +2,7 @@ import type {
   ConversationEvent,
   ConversationEventReply,
 } from "$lib/components/teams/postView/types";
+import { Array, Option } from "effect";
 import { getContext, setContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -31,8 +32,10 @@ class CommentSubscriptionState {
 
     $effect(() => {
       const next = new Map<string, ThreadSubscriberRow | null>(
-        options().events.flatMap((event) =>
-          event.reply ? [[event.reply.id, event.reply.subscribers ?? null]] : [],
+        Array.filterMap(options().events, (event) =>
+          event.reply
+            ? Option.some([event.reply.id, event.reply.subscribers ?? null] as const)
+            : Option.none(),
         ),
       );
 
@@ -50,10 +53,6 @@ class CommentSubscriptionState {
 
   threadSubscriber(commentId: string) {
     return this.#subscribersByReplyId.get(commentId);
-  }
-
-  isSubscribedToThread(commentId: string) {
-    return this.threadSubscriber(commentId)?.receiveNotifications === true;
   }
 
   get complete() {

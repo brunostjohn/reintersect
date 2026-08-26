@@ -23,19 +23,13 @@
 
   interface Props {
     reply: ConversationEventReply;
-    onReplySelect?: () => void;
+    onReplySelect: () => void;
     openWriteThread?: boolean;
     teamSlug: string;
     onDeleted: () => void;
   }
 
-  const {
-    reply,
-    onReplySelect = () => {},
-    openWriteThread = false,
-    teamSlug,
-    onDeleted,
-  }: Props = $props();
+  const { reply, onReplySelect, openWriteThread = false, teamSlug, onDeleted }: Props = $props();
 
   const auth = useAuthContext();
   let rowElement = $state<HTMLElement | null>(null);
