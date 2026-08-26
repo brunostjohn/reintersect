@@ -4,6 +4,17 @@ enum TeamVisibility {
   connect
 }
 
+enum TeamNotificationMode {
+  all
+  relevant
+}
+
+enum PostNotificationPreference {
+  default
+  following
+  muted
+}
+
 model Team {
   id                       String                                  @id @default(cuid())
   name                     String
@@ -121,29 +132,29 @@ model TeamMessageBoardPostDecisionParticipant {
 }
 
 model TeamMessageBoardPostDecisionRun {
-  id                       String                                  @id
-  postId                   String
-  post                     TeamMessageBoardPost                    @relation("PostDecisionRunHistory", fields: [postId], references: [id], onDelete: Cascade)
-  latestForPost            TeamMessageBoardPost?                   @relation("LatestPostDecisionRun")
-  requestedByMemberId      String?
-  requestedByMember        Member?                                 @relation(fields: [requestedByMemberId], references: [id], onDelete: SetNull)
-  status                   DecisionGenerationStatus                @default(queued)
-  failureReason            String?
-  completedAt              DateTime?
-  createdAt                DateTime                                @default(now())
-  updatedAt                DateTime                                @updatedAt
-  decision                 TeamMessageBoardPostDecision?
-  privateData              TeamMessageBoardPostDecisionRunPrivate?
+  id                  String                                  @id
+  postId              String
+  post                TeamMessageBoardPost                    @relation("PostDecisionRunHistory", fields: [postId], references: [id], onDelete: Cascade)
+  latestForPost       TeamMessageBoardPost?                   @relation("LatestPostDecisionRun")
+  requestedByMemberId String?
+  requestedByMember   Member?                                 @relation(fields: [requestedByMemberId], references: [id], onDelete: SetNull)
+  status              DecisionGenerationStatus                @default(queued)
+  failureReason       String?
+  completedAt         DateTime?
+  createdAt           DateTime                                @default(now())
+  updatedAt           DateTime                                @updatedAt
+  decision            TeamMessageBoardPostDecision?
+  privateData         TeamMessageBoardPostDecisionRunPrivate?
 
   @@index([postId])
   @@index([requestedByMemberId])
 }
 
 model TeamMessageBoardPostDecisionRunPrivate {
-  runId                    String                               @id
-  run                      TeamMessageBoardPostDecisionRun      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  runId                    String                          @id
+  run                      TeamMessageBoardPostDecisionRun @relation(fields: [runId], references: [id], onDelete: Cascade)
   anchorReplyId            String?
-  anchorReply              TeamMessageBoardPostComment?         @relation(fields: [anchorReplyId], references: [id], onDelete: SetNull)
+  anchorReply              TeamMessageBoardPostComment?    @relation(fields: [anchorReplyId], references: [id], onDelete: SetNull)
   failureCode              String?
   pipelineVersion          String
   gatherVersion            String?
@@ -154,26 +165,30 @@ model TeamMessageBoardPostDecisionRunPrivate {
   conversation             Json?
   extraction               Json?
   composition              Json?
-  createdAt                DateTime                             @default(now())
-  updatedAt                DateTime                             @updatedAt
+  createdAt                DateTime                        @default(now())
+  updatedAt                DateTime                        @updatedAt
 
   @@index([anchorReplyId])
 }
 
 model TeamMessageBoardPostSubscriber {
-  id                   String                       @id @default(cuid())
-  postId               String
-  post                 TeamMessageBoardPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
-  teamMemberId         String
-  teamMember           TeamMember                   @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
-  receiveNotifications Boolean                      @default(true)
-  lastSeenReplyId      String?
-  lastSeenReply        TeamMessageBoardPostComment? @relation(fields: [lastSeenReplyId], references: [id], onDelete: SetNull)
-  lastSeenReplyTime    DateTime?
+  id                     String                       @id @default(cuid())
+  postId                 String
+  post                   TeamMessageBoardPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  teamMemberId           String
+  teamMember             TeamMember                   @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  notificationPreference PostNotificationPreference?
+  receiveNotifications   Boolean                      @default(true)
+  hasUnreadActivity      Boolean                      @default(false)
+  lastSeenActivityId     String?
+  lastSeenReplyId        String?
+  lastSeenReply          TeamMessageBoardPostComment? @relation(fields: [lastSeenReplyId], references: [id], onDelete: SetNull)
+  lastSeenReplyTime      DateTime?
 
   @@unique([postId, teamMemberId])
   @@index([lastSeenReplyId])
   @@index([teamMemberId])
+  @@index([teamMemberId, hasUnreadActivity])
 }
 
 model TeamMessageBoardPostTopCommenter {
@@ -190,23 +205,23 @@ model TeamMessageBoardPostTopCommenter {
 }
 
 model TeamMessageBoardPostComment {
-  id          String                       @id @default(cuid())
+  id                      String                                        @id @default(cuid())
   /// [TiptapDocument]
-  content     Json
-  postId      String
-  post        TeamMessageBoardPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
-  createdAt   DateTime                     @default(now())
-  updatedAt   DateTime                     @updatedAt
-  editedAt    DateTime?
-  authorId    String
-  repliesToId String?
-  repliesTo   TeamMessageBoardPostComment? @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
-  replies              TeamMessageBoardPostComment[]                 @relation("RepliesTo")
-  author               Member                                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  reactions            TeamMessageBoardPostCommentReaction[]
-  subscribers          TeamMessageBoardPostCommentThreadSubscriber[]
-  event                TeamMessageBoardPostEvent?
-  activity             TeamMessageBoardActivity?
+  content                 Json
+  postId                  String
+  post                    TeamMessageBoardPost                          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt               DateTime                                      @default(now())
+  updatedAt               DateTime                                      @updatedAt
+  editedAt                DateTime?
+  authorId                String
+  repliesToId             String?
+  repliesTo               TeamMessageBoardPostComment?                  @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
+  replies                 TeamMessageBoardPostComment[]                 @relation("RepliesTo")
+  author                  Member                                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reactions               TeamMessageBoardPostCommentReaction[]
+  subscribers             TeamMessageBoardPostCommentThreadSubscriber[]
+  event                   TeamMessageBoardPostEvent?
+  activity                TeamMessageBoardActivity?
   anchoredDecisionRunData TeamMessageBoardPostDecisionRunPrivate[]
 
   lastSeenByPostSubscribers   TeamMessageBoardPostSubscriber[]
@@ -248,16 +263,16 @@ model TeamMessageBoardEvent {
 }
 
 model TeamMessageBoardActivity {
-  id            String               @id
+  id            String                       @id
   createdAt     DateTime
   teamId        String
-  team          Team                 @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  team          Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
   postId        String
-  post          TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  replyId       String?              @unique
+  post          TeamMessageBoardPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  replyId       String?                      @unique
   reply         TeamMessageBoardPostComment? @relation(fields: [replyId], references: [id], onDelete: Cascade)
   actorMemberId String
-  actorMember   Member               @relation(fields: [actorMemberId], references: [id], onDelete: Cascade)
+  actorMember   Member                       @relation(fields: [actorMemberId], references: [id], onDelete: Cascade)
 
   @@index([teamId, id(sort: Desc)])
   @@index([postId, id(sort: Desc)])
@@ -270,6 +285,7 @@ model TeamMessageBoardPostCommentThreadSubscriber {
   comment              TeamMessageBoardPostComment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
   teamMemberId         String
   teamMember           TeamMember                   @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  notificationsMuted   Boolean?
   receiveNotifications Boolean                      @default(true)
   lastSeenSubreplyId   String?
   lastSeenSubreply     TeamMessageBoardPostComment? @relation("LastSeenSubreply", fields: [lastSeenSubreplyId], references: [id], onDelete: SetNull)
@@ -300,6 +316,9 @@ model TeamMember {
   memberId                                     String
   member                                       Member                                        @relation(fields: [memberId], references: [id], onDelete: Cascade)
   role                                         TeamRole
+  notificationMode                             TeamNotificationMode?
+  notificationsMutedAt                         DateTime?
+  notificationsMutedUntil                      DateTime?
   subscribed                                   Boolean                                       @default(true)
   lastSeenActivityId                           String?
   commentReactions                             TeamMessageBoardPostCommentReaction[]

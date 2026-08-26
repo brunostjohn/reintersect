@@ -137,6 +137,10 @@ describe("[zero.client] org.removeMember", () => {
             },
           },
         });
+        yield* db.teamMember.updateMany({
+          where: { memberId: FABIA_MEMBER_ID },
+          data: { notificationMode: "all", subscribed: true },
+        });
 
         // Bruno is owner, remove Fabia
         const mutatorResult = yield* runMutator(orgClientMutators.removeMember, {
@@ -162,13 +166,14 @@ describe("[zero.client] org.removeMember", () => {
             memberId: FABIA_MEMBER_ID,
             role: { not: "owner" },
           },
-          select: { disabled: true, role: true, subscribed: true },
+          select: { disabled: true, notificationMode: true, role: true, subscribed: true },
         });
 
         expect(removedOrdinaryMemberships.length).toBeGreaterThan(0);
         expect(
           removedOrdinaryMemberships.every(
-            ({ disabled, role, subscribed }) => disabled && role === "member" && !subscribed,
+            ({ disabled, notificationMode, role, subscribed }) =>
+              disabled && notificationMode === "all" && role === "member" && subscribed,
           ),
         ).toBe(true);
         expect(
@@ -177,12 +182,22 @@ describe("[zero.client] org.removeMember", () => {
               memberId: FABIA_MEMBER_ID,
               role: "owner",
             },
-            select: { disabled: true, subscribed: true, teamId: true },
+            select: { disabled: true, notificationMode: true, subscribed: true, teamId: true },
           }),
         ).toEqual(
           expect.arrayContaining([
-            { disabled: false, subscribed: true, teamId: transferableTeamId },
-            { disabled: false, subscribed: true, teamId: soleOwnerTeamId },
+            {
+              disabled: false,
+              notificationMode: "all",
+              subscribed: true,
+              teamId: transferableTeamId,
+            },
+            {
+              disabled: false,
+              notificationMode: "all",
+              subscribed: true,
+              teamId: soleOwnerTeamId,
+            },
           ]),
         );
         expect(

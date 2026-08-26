@@ -100,7 +100,6 @@ export const orgClientMutators = {
               id: teamMembership.id,
               disabled: true,
               role: "member",
-              subscribed: false,
               updatedAt: now,
             });
           }),

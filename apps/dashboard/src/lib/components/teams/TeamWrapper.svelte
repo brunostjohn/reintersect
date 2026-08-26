@@ -7,9 +7,9 @@
   import { queries } from "@reintersect/zero";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
   import MobileCircleDescription from "$lib/components/teams/MobileCircleDescription.svelte";
+  import TeamNotificationSettings from "$lib/components/teams/TeamNotificationSettings.svelte";
   import TeamSidebar from "$lib/components/teams/TeamSidebar.svelte";
   import TeamSkeleton from "$lib/components/teams/TeamSkeleton.svelte";
-  import TeamSubscribeToggle from "$lib/components/teams/TeamSubscribeToggle.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useCirclePermissions } from "$lib/hooks";
   import { registerActiveCircle } from "$lib/stores/activeCircle.svelte";
@@ -135,7 +135,7 @@
           {/if}
         </div>
         <div class="flex shrink-0 -translate-y-2 items-center gap-1 pr-2 sm:translate-y-0 sm:pr-3">
-          <TeamSubscribeToggle teamSlug={slug} />
+          <TeamNotificationSettings teamSlug={slug} />
           <CircleActionsTrigger {slug} />
         </div>
       </div>

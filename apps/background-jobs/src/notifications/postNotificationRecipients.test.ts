@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
+import { beforeEach, vi } from "vitest";
 import {
   resolveNewPostRecipients,
   resolvePostReplyRecipients,
@@ -11,34 +12,25 @@ const ACTOR_ID = "actor";
 const MENTIONED_MEMBER_ID = "mentioned";
 const OTHER_MEMBER_ID = "other";
 
+const findMany = vi.fn(() =>
+  Effect.succeed([
+    { memberId: ACTOR_ID },
+    { memberId: MENTIONED_MEMBER_ID },
+    { memberId: OTHER_MEMBER_ID },
+  ]),
+);
+
 const PrismaLayer = Layer.succeed(PrismaService, {
   teamMember: {
-    findMany: () =>
-      Effect.succeed([
-        { memberId: ACTOR_ID },
-        { memberId: MENTIONED_MEMBER_ID },
-        { memberId: OTHER_MEMBER_ID },
-      ]),
-  },
-  teamMessageBoardPostSubscriber: {
-    findMany: () =>
-      Effect.succeed([
-        { teamMember: { memberId: ACTOR_ID } },
-        { teamMember: { memberId: MENTIONED_MEMBER_ID } },
-        { teamMember: { memberId: OTHER_MEMBER_ID } },
-      ]),
-  },
-  teamMessageBoardPostCommentThreadSubscriber: {
-    findMany: () =>
-      Effect.succeed([
-        { teamMember: { memberId: ACTOR_ID } },
-        { teamMember: { memberId: MENTIONED_MEMBER_ID } },
-        { teamMember: { memberId: OTHER_MEMBER_ID } },
-      ]),
+    findMany,
   },
 } as never);
 
 describe("generic post notification recipients", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it.effect("lets a mention supersede each generic notification path", () =>
     Effect.gen(function* () {
       const options = {
@@ -58,6 +50,97 @@ describe("generic post notification recipients", () => {
       expect(
         yield* resolvePostSubReplyRecipients({ ...options, repliesToId: "parent-reply-1" }),
       ).toEqual([OTHER_MEMBER_ID]);
+    }).pipe(Effect.provide(PrismaLayer)),
+  );
+
+  it.effect("uses positive legacy follows without treating thread watermarks as mutes", () =>
+    Effect.gen(function* () {
+      yield* resolveNewPostRecipients({
+        actorId: ACTOR_ID,
+        excludedMemberIds: [],
+        postId: "post-1",
+      });
+      yield* resolvePostReplyRecipients({
+        actorId: ACTOR_ID,
+        excludedMemberIds: [],
+        replyId: "reply-1",
+      });
+      yield* resolvePostSubReplyRecipients({
+        actorId: ACTOR_ID,
+        excludedMemberIds: [],
+        repliesToId: "parent-reply-1",
+      });
+
+      expect(findMany).toHaveBeenNthCalledWith(1, {
+        where: {
+          notificationMode: "all",
+          disabled: false,
+          member: {
+            deactivated: false,
+            user: {
+              firstName: { not: null },
+              lastName: { not: null },
+            },
+          },
+          team: { posts: { some: { id: "post-1" } } },
+        },
+        select: { memberId: true },
+      });
+      expect(findMany).toHaveBeenNthCalledWith(2, {
+        where: {
+          disabled: false,
+          member: {
+            deactivated: false,
+            user: {
+              firstName: { not: null },
+              lastName: { not: null },
+            },
+          },
+          team: { posts: { some: { comments: { some: { id: "reply-1" } } } } },
+          OR: [
+            { notificationMode: "all" },
+            {
+              postSubscriptions: {
+                some: {
+                  receiveNotifications: true,
+                  post: { comments: { some: { id: "reply-1" } } },
+                },
+              },
+            },
+          ],
+        },
+        select: { memberId: true },
+      });
+      expect(findMany).toHaveBeenNthCalledWith(3, {
+        where: {
+          disabled: false,
+          member: {
+            deactivated: false,
+            user: {
+              firstName: { not: null },
+              lastName: { not: null },
+            },
+          },
+          team: { posts: { some: { comments: { some: { id: "parent-reply-1" } } } } },
+          OR: [
+            { notificationMode: "all" },
+            {
+              postSubscriptions: {
+                some: {
+                  receiveNotifications: true,
+                  post: { comments: { some: { id: "parent-reply-1" } } },
+                },
+              },
+            },
+            {
+              teamMessageBoardPostCommentThreadSubscribers: {
+                some: { commentId: "parent-reply-1", receiveNotifications: true },
+              },
+            },
+          ],
+        },
+        select: { memberId: true },
+      });
     }).pipe(Effect.provide(PrismaLayer)),
   );
 

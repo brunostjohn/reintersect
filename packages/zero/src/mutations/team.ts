@@ -52,7 +52,6 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
         Option.map(({ id }) => ({
           id,
           disabled: false,
-          subscribed: true,
           lastSeenActivityId: team.latestActivityId,
           updatedAt: createdAt,
         })),
@@ -69,7 +68,8 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
       teamId,
       disabled: false,
       role: "member" as const,
-      subscribed: true,
+      notificationMode: "relevant" as const,
+      subscribed: false,
       lastSeenActivityId: team.latestActivityId,
       createdAt,
       updatedAt: createdAt,
@@ -132,7 +132,8 @@ export const teamClientMutators = {
         memberId,
         role: "owner",
         disabled: false,
-        subscribed: true,
+        notificationMode: "relevant",
+        subscribed: false,
         createdAt,
         updatedAt: createdAt,
       });
@@ -201,7 +202,6 @@ export const teamClientMutators = {
           Array.map((id) => ({
             id,
             disabled: true,
-            subscribed: false,
             updatedAt: now,
           })),
         ),

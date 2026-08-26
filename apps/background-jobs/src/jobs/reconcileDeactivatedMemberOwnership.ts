@@ -67,7 +67,7 @@ const reconcileCircle = Effect.fn("ReconcileDeactivatedMemberOwnershipJob.reconc
         });
         yield* db.teamMember.update({
           where: { id: departingMembership.id },
-          data: { disabled: true, role: TeamRole.member, subscribed: false },
+          data: { disabled: true, role: TeamRole.member },
         });
 
         return "transferred" as const;

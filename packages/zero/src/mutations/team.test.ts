@@ -374,6 +374,14 @@ describe("[zero.client] team.transitionToPrivate", () => {
       function* () {
         const db = yield* PrismaService;
 
+        yield* db.teamMember.updateMany({
+          where: {
+            memberId: FABIA_MEMBER_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+          },
+          data: { notificationMode: "all", subscribed: true },
+        });
+
         // All Hands team: Bruno=Owner, Austin=Admin, Fabia=Member
         const mutatorResult = yield* runMutator(teamClientMutators.transitionToPrivate, {
           args: { id: ALL_HANDS_TEAM_ID },
@@ -405,6 +413,8 @@ describe("[zero.client] team.transitionToPrivate", () => {
         // Fabia (Member) should be disabled
         const fabiaTm = team.teamMembers.find((tm) => tm.memberId === FABIA_MEMBER_ID);
         expect(fabiaTm?.disabled).toBe(true);
+        expect(fabiaTm?.notificationMode).toBe("all");
+        expect(fabiaTm?.subscribed).toBe(true);
 
         // Only 2 active members remain
         const activeMembers = team.teamMembers.filter((tm) => !tm.disabled);
@@ -460,6 +470,14 @@ describe("[zero.client] team.transitionToPublic", () => {
       function* () {
         const db = yield* PrismaService;
 
+        yield* db.teamMember.updateMany({
+          where: {
+            memberId: FABIA_MEMBER_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+          },
+          data: { disabled: true, notificationMode: "all", subscribed: true },
+        });
+
         // All Hands team: Bruno=Owner, Austin=Admin, Fabia=Member
         const mutatorResult = yield* runMutator(teamClientMutators.transitionToPublic, {
           args: { id: ALL_HANDS_TEAM_ID, createdAt: Date.now() },
@@ -486,6 +504,10 @@ describe("[zero.client] team.transitionToPublic", () => {
         });
 
         expect(team.teamMembers.length).toBe(activeMembers);
+
+        const fabiaTm = team.teamMembers.find((tm) => tm.memberId === FABIA_MEMBER_ID);
+        expect(fabiaTm?.notificationMode).toBe("all");
+        expect(fabiaTm?.subscribed).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

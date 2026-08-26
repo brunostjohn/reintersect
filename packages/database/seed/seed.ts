@@ -48,6 +48,11 @@ import {
 export * from "./conversations";
 export * from "./ids";
 
+const defaultTeamMemberNotificationPreferences = {
+  notificationMode: "relevant" as const,
+  subscribed: false,
+};
+
 const requiredSeedValue = <T>(value: T | null | undefined, label: string): T => {
   if (value === null || value === undefined) {
     throw new Error(`Missing required seed fixture: ${label}`);
@@ -242,6 +247,7 @@ export const seed = async (db: PrismaClient) => {
       orgId: reintersect.id,
       teamMembers: {
         create: {
+          ...defaultTeamMemberNotificationPreferences,
           memberId: brunoMember.id,
           role: "owner",
         },
@@ -259,6 +265,7 @@ export const seed = async (db: PrismaClient) => {
       orgId: reintersect.id,
       teamMembers: {
         create: {
+          ...defaultTeamMemberNotificationPreferences,
           memberId: fabiaMember.id,
           role: "owner",
         },
@@ -276,6 +283,7 @@ export const seed = async (db: PrismaClient) => {
       orgId: reintersect.id,
       teamMembers: {
         create: {
+          ...defaultTeamMemberNotificationPreferences,
           memberId: austinMember.id,
           role: "owner",
         },
@@ -310,16 +318,19 @@ export const seed = async (db: PrismaClient) => {
         createMany: {
           data: [
             {
+              ...defaultTeamMemberNotificationPreferences,
               memberId: brunoMember.id,
               id: ALL_HANDS_OWNER_TEAM_MEMBER_ID,
               role: "owner",
             },
             {
+              ...defaultTeamMemberNotificationPreferences,
               memberId: fabiaMember.id,
               id: ALL_HANDS_MEMBER_TEAM_MEMBER_ID,
               role: "member",
             },
             {
+              ...defaultTeamMemberNotificationPreferences,
               memberId: austinMember.id,
               id: ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
               role: "admin",
@@ -576,10 +587,12 @@ export const seed = async (db: PrismaClient) => {
         createMany: {
           data: [
             {
+              ...defaultTeamMemberNotificationPreferences,
               memberId: brunoMember.id,
               role: "owner",
             },
             {
+              ...defaultTeamMemberNotificationPreferences,
               memberId: austinMember.id,
               role: "admin",
             },

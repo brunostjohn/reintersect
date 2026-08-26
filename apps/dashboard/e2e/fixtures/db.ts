@@ -324,8 +324,18 @@ export const createCircle = async ({
         slug,
         teamMembers: {
           create: [
-            { memberId: ownerMemberId, role: "owner" },
-            ...members.map(({ memberId, role = "member" }) => ({ memberId, role })),
+            {
+              memberId: ownerMemberId,
+              notificationMode: "relevant",
+              role: "owner",
+              subscribed: false,
+            },
+            ...members.map(({ memberId, role = "member" }) => ({
+              memberId,
+              notificationMode: "relevant" as const,
+              role,
+              subscribed: false,
+            })),
           ],
         },
         visibility,
@@ -383,7 +393,9 @@ export const createCircleMembership = async ({
         id: createId(),
         lastSeenActivityId: team.latestActivityId,
         memberId,
+        notificationMode: "relevant",
         role,
+        subscribed: false,
         teamId: circle.id,
       },
     });

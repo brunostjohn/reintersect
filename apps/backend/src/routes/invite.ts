@@ -76,7 +76,6 @@ const addMemberToPublicTeams = Effect.fn("invite.addMemberToPublicTeams")(functi
         where: { id: teamMember.id },
         data: {
           disabled: false,
-          subscribed: true,
           lastSeenActivityId: latestActivityByTeamId.get(teamMember.teamId) ?? null,
           updatedAt: new Date(),
         },
@@ -93,7 +92,8 @@ const addMemberToPublicTeams = Effect.fn("invite.addMemberToPublicTeams")(functi
           memberId,
           role: "member" as const,
           disabled: false,
-          subscribed: true,
+          notificationMode: "relevant" as const,
+          subscribed: false,
           lastSeenActivityId: t.latestActivityId,
           createdAt: new Date(),
           updatedAt: new Date(),

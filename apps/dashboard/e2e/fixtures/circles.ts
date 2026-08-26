@@ -1,4 +1,4 @@
-import type { TeamVisibility } from "@reintersect/database";
+import type { TeamNotificationMode, TeamVisibility } from "@reintersect/database";
 import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { awaitServerMutations } from "$e2e/fixtures/serverMutations";
@@ -219,51 +219,30 @@ export const expectCircleMemberRole = async ({
   await expect(row.getByRole("cell").nth(2).locator("button").first()).toContainText(displayRole);
 };
 
-interface SubscribeToCircleOptions {
+interface SetCircleNotificationModeOptions {
+  mode: TeamNotificationMode;
   page: Page;
   slug: string;
 }
 
-export const subscribeToCircle = async ({ page, slug }: SubscribeToCircleOptions) => {
+export const setCircleNotificationMode = async ({
+  mode,
+  page,
+  slug,
+}: SetCircleNotificationModeOptions) => {
   await expect(page).toHaveURL(`/circles/${slug}`);
   await expect(page.locator("#team-wrapper")).toBeVisible({ timeout: 30_000 });
 
-  const subscribeButton = page.getByRole("button", {
-    name: "Turn on notifications for new posts in this circle",
+  await page.getByRole("button", { name: "Circle notification settings" }).click();
+  const option = page.getByRole("radio", {
+    name: mode === "all" ? "All activity" : "Relevant activity",
   });
-  const unsubscribeButton = page.getByRole("button", {
-    name: "Turn off notifications for new posts in this circle",
-  });
+  await expect(option).toBeVisible();
 
-  await expect(subscribeButton.or(unsubscribeButton)).toBeVisible({ timeout: 10_000 });
-
-  if (await subscribeButton.isVisible()) {
-    await subscribeButton.click();
-    await expect(unsubscribeButton).toBeVisible();
+  if (!(await option.isChecked())) {
+    await option.click();
     await awaitServerMutations(page);
   }
-};
-
-interface UnsubscribeFromCircleOptions {
-  page: Page;
-  slug: string;
-}
-
-export const unsubscribeFromCircle = async ({ page, slug }: UnsubscribeFromCircleOptions) => {
-  await expect(page).toHaveURL(`/circles/${slug}`);
-  const unsubscribeButton = page.getByRole("button", {
-    name: "Turn off notifications for new posts in this circle",
-  });
-  await expect(unsubscribeButton).toBeVisible();
-  await unsubscribeButton.click();
-  await expect(
-    page.getByRole("button", {
-      name: "Turn on notifications for new posts in this circle",
-    }),
-  ).toBeVisible();
-
-  // Wait for Zero to sync
-  await page.waitForTimeout(1000);
 };
 
 interface LeaveCircleOptions {

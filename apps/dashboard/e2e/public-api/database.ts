@@ -52,8 +52,18 @@ const createGraph = Effect.gen(function* () {
       teamMembers: {
         createMany: {
           data: [
-            { memberId: BRUNO_MEMBER_ID, role: "owner" },
-            { memberId: FABIA_MEMBER_ID, role: "member" },
+            {
+              memberId: BRUNO_MEMBER_ID,
+              notificationMode: "relevant",
+              role: "owner",
+              subscribed: false,
+            },
+            {
+              memberId: FABIA_MEMBER_ID,
+              notificationMode: "relevant",
+              role: "member",
+              subscribed: false,
+            },
           ],
         },
       },
@@ -85,7 +95,14 @@ const createGraph = Effect.gen(function* () {
       name: `Hidden SDK E2E ${token}`,
       orgId: REINTERSECT_ORG_ID,
       slug: hiddenCircleSlug,
-      teamMembers: { create: { memberId: AUSTIN_MEMBER_ID, role: "owner" } },
+      teamMembers: {
+        create: {
+          memberId: AUSTIN_MEMBER_ID,
+          notificationMode: "relevant",
+          role: "owner",
+          subscribed: false,
+        },
+      },
       visibility: "private",
     },
   });

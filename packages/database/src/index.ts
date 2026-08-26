@@ -1,7 +1,7 @@
 export type { DefaultArgs, JsonValue } from "@prisma/client/runtime/client";
 export type { GlobalOmitConfig } from "../generatedClient/internal/prismaNamespace";
 export { PrismaClient } from "../generatedClient/client";
-export { ModelProvider, TeamRole } from "../generatedClient/enums";
+export { ModelProvider, TeamNotificationMode, TeamRole } from "../generatedClient/enums";
 export { PrismaClientService, PrismaConnectionError, PrismaService } from "../generatedEffect";
 export * from "../seed/seed";
 export * from "./browser";

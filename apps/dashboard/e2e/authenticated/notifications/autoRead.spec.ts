@@ -4,7 +4,7 @@ import {
   createCircle,
   getCircleSidebarBadge,
   makePostThroughUI,
-  subscribeToCircle,
+  setCircleNotificationMode,
   test,
   waitForCircleSidebarItem,
 } from "$e2e/fixtures";
@@ -24,7 +24,7 @@ test.describe("Notification auto-read", () => {
     });
 
     await circle.navigateTo({ page: userPage });
-    await subscribeToCircle({ page: userPage, slug: circle.slug });
+    await setCircleNotificationMode({ mode: "all", page: userPage, slug: circle.slug });
     await awaitServerMutations(userPage);
 
     const { postUrl } = await makePostThroughUI({

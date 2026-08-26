@@ -1,3 +1,5 @@
+import type { DefaultContext } from "@reintersect/database/zero";
+import { TeamNotificationMode } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
@@ -9,7 +11,6 @@ import {
   NotAllowedException,
 } from "#effect/errors";
 import { isActiveTeamMemberBySession } from "#helpers/index";
-import { hasName } from "#helpers/user";
 import { maxActivityId } from "#mutations/activity";
 import { findLockedAccessibleTeamBySlug } from "#mutations/lockedEntities";
 import { lockTeamMemberRow, lockTeamRow } from "#mutations/locking";
@@ -19,6 +20,14 @@ interface AssertActiveOrganizationMemberOptions {
   memberId: string;
   orgId: string;
 }
+
+interface SetNotificationModeOptions {
+  ctx: DefaultContext;
+  notificationMode: TeamNotificationMode;
+  teamSlug: string;
+}
+
+export const TeamNotificationModeSchema = Schema.Enums(TeamNotificationMode);
 
 const assertActiveOrganizationMember = Effect.fn("teamMember.assertActiveOrganizationMember")(
   function* ({ memberId, orgId }: AssertActiveOrganizationMemberOptions) {
@@ -41,6 +50,33 @@ const assertActiveOrganizationMember = Effect.fn("teamMember.assertActiveOrganiz
       );
   },
 );
+
+const setNotificationMode = Effect.fn("teamMember.setNotificationMode")(function* ({
+  ctx,
+  notificationMode,
+  teamSlug,
+}: SetNotificationModeOptions) {
+  const tx = yield* TransactionService;
+
+  const teamMember = yield* tx
+    .run(
+      isActiveTeamMemberBySession(ctx)(builder.teamMember)
+        .whereExists("team", (query) =>
+          query.where("slug", "=", teamSlug).where("orgId", "=", ctx.orgId),
+        )
+        .one(),
+    )
+    .pipe(Effect.andThen(Option.fromNullable));
+
+  const now = yield* Clock.currentTimeMillis;
+
+  yield* tx.mutate.teamMember.update({
+    id: teamMember.id,
+    notificationMode,
+    subscribed: notificationMode === "all",
+    updatedAt: now,
+  });
+});
 
 export const teamMemberClientMutators = {
   add: defineEffectMutator(
@@ -85,7 +121,6 @@ export const teamMemberClientMutators = {
             id: member.id,
             disabled: false,
             role: "member",
-            subscribed: true,
             lastSeenActivityId: team.latestActivityId,
             updatedAt: createdAt,
           });
@@ -106,7 +141,8 @@ export const teamMemberClientMutators = {
         createdAt,
         updatedAt: createdAt,
         disabled: false,
-        subscribed: true,
+        notificationMode: "relevant",
+        subscribed: false,
         lastSeenActivityId: team.latestActivityId,
       });
     }),
@@ -156,7 +192,6 @@ export const teamMemberClientMutators = {
               id: existing.id,
               disabled: false,
               role: entry.role,
-              subscribed: true,
               lastSeenActivityId: team.latestActivityId,
               updatedAt: createdAt,
             });
@@ -172,7 +207,8 @@ export const teamMemberClientMutators = {
           createdAt,
           updatedAt: createdAt,
           disabled: false,
-          subscribed: true,
+          notificationMode: "relevant",
+          subscribed: false,
           lastSeenActivityId: team.latestActivityId,
         });
       }
@@ -265,7 +301,6 @@ export const teamMemberClientMutators = {
         id: teamMember.id,
         disabled: true,
         role: "member",
-        subscribed: false,
         updatedAt: now,
       });
     }),
@@ -321,7 +356,6 @@ export const teamMemberClientMutators = {
         id: teamMember.id,
         disabled: true,
         role: "member",
-        subscribed: false,
         updatedAt: now,
       });
     }),
@@ -395,74 +429,32 @@ export const teamMemberClientMutators = {
       });
     }),
   ),
+  setNotificationMode: defineEffectMutator(
+    Schema.Struct({
+      teamSlug: Schema.String,
+      notificationMode: TeamNotificationModeSchema,
+    }),
+    Effect.fn("teamMember.setNotificationMode.client")(function* ({
+      args: { teamSlug, notificationMode },
+      ctx,
+    }) {
+      yield* setNotificationMode({ teamSlug, notificationMode, ctx });
+    }),
+  ),
   subscribe: defineEffectMutator(
     Schema.Struct({
       teamSlug: Schema.String,
     }),
-    Effect.fn("teamMember.subscribe.client")(function* ({
-      args: { teamSlug },
-      ctx: { memberId, orgId },
-    }) {
-      const tx = yield* TransactionService;
-
-      const teamMember = yield* tx
-        .run(
-          builder.teamMember
-            .where("memberId", "=", memberId)
-            .where("disabled", "=", false)
-            .whereExists("team", (q) => q.where("slug", "=", teamSlug).where("orgId", "=", orgId))
-            .whereExists("member", (q) =>
-              q
-                .where("id", "=", memberId)
-                .where("deactivated", "=", false)
-                .whereExists("user", hasName),
-            )
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      const now = yield* Clock.currentTimeMillis;
-
-      yield* tx.mutate.teamMember.update({
-        id: teamMember.id,
-        subscribed: true,
-        updatedAt: now,
-      });
+    Effect.fn("teamMember.subscribe.client")(function* ({ args: { teamSlug }, ctx }) {
+      yield* setNotificationMode({ teamSlug, notificationMode: "all", ctx });
     }),
   ),
   unsubscribe: defineEffectMutator(
     Schema.Struct({
       teamSlug: Schema.String,
     }),
-    Effect.fn("teamMember.unsubscribe.client")(function* ({
-      args: { teamSlug },
-      ctx: { memberId, orgId },
-    }) {
-      const tx = yield* TransactionService;
-
-      const teamMember = yield* tx
-        .run(
-          builder.teamMember
-            .where("memberId", "=", memberId)
-            .where("disabled", "=", false)
-            .whereExists("team", (q) => q.where("slug", "=", teamSlug).where("orgId", "=", orgId))
-            .whereExists("member", (q) =>
-              q
-                .where("id", "=", memberId)
-                .where("deactivated", "=", false)
-                .whereExists("user", hasName),
-            )
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      const now = yield* Clock.currentTimeMillis;
-
-      yield* tx.mutate.teamMember.update({
-        id: teamMember.id,
-        subscribed: false,
-        updatedAt: now,
-      });
+    Effect.fn("teamMember.unsubscribe.client")(function* ({ args: { teamSlug }, ctx }) {
+      yield* setNotificationMode({ teamSlug, notificationMode: "relevant", ctx });
     }),
   ),
 };

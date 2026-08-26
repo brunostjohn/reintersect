@@ -95,7 +95,7 @@ describe("reconcile deactivated member ownership job", () => {
       });
       expect(updateTeamMember).toHaveBeenNthCalledWith(2, {
         where: { id: "departing-team-member" },
-        data: { disabled: true, role: "member", subscribed: false },
+        data: { disabled: true, role: "member" },
       });
     }).pipe(Effect.provide(Layer.merge(layer, JobDependencies)));
   });

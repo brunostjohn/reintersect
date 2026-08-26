@@ -136,6 +136,8 @@ describe("[zero.client] teamMember.add", () => {
         expect(addedMember.memberId).toBe(FABIA_MEMBER_ID);
         expect(addedMember.role).toBe("member");
         expect(addedMember.disabled).toBe(false);
+        expect(addedMember.notificationMode).toBe("relevant");
+        expect(addedMember.subscribed).toBe(false);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -267,7 +269,7 @@ describe("[zero.client] teamMember.add", () => {
             memberId: AUSTIN_MEMBER_ID,
             team: { slug: "all-hands" },
           },
-          data: { disabled: true, subscribed: false },
+          data: { disabled: true, notificationMode: "all", subscribed: true },
         });
 
         // Verify Austin is disabled
@@ -310,6 +312,7 @@ describe("[zero.client] teamMember.add", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(reenabledMember.disabled).toBe(false);
+        expect(reenabledMember.notificationMode).toBe("all");
         expect(reenabledMember.subscribed).toBe(true);
         // Should keep the same team member record
         expect(reenabledMember.id).toBe(disabledMember.id);
@@ -429,6 +432,8 @@ describe("[zero.client] teamMember.batchAdd", () => {
 
         expect(fabiaMember.role).toBe("member");
         expect(fabiaMember.disabled).toBe(false);
+        expect(fabiaMember.notificationMode).toBe("relevant");
+        expect(fabiaMember.subscribed).toBe(false);
 
         const austinMember = yield* db.teamMember
           .findFirst({
@@ -441,6 +446,8 @@ describe("[zero.client] teamMember.batchAdd", () => {
 
         expect(austinMember.role).toBe("admin");
         expect(austinMember.disabled).toBe(false);
+        expect(austinMember.notificationMode).toBe("relevant");
+        expect(austinMember.subscribed).toBe(false);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -497,7 +504,12 @@ describe("[zero.client] teamMember.batchAdd", () => {
             memberId: AUSTIN_MEMBER_ID,
             team: { slug: "all-hands" },
           },
-          data: { disabled: true, role: "member", subscribed: false },
+          data: {
+            disabled: true,
+            role: "member",
+            notificationMode: "all",
+            subscribed: true,
+          },
         });
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
@@ -526,6 +538,7 @@ describe("[zero.client] teamMember.batchAdd", () => {
 
         expect(austinMember.disabled).toBe(false);
         expect(austinMember.role).toBe("admin");
+        expect(austinMember.notificationMode).toBe("all");
         expect(austinMember.subscribed).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -674,6 +687,14 @@ describe("[zero.client] teamMember.remove", () => {
       function* () {
         const db = yield* PrismaService;
 
+        yield* db.teamMember.updateMany({
+          where: {
+            memberId: AUSTIN_MEMBER_ID,
+            team: { slug: "all-hands" },
+          },
+          data: { notificationMode: "all", subscribed: true },
+        });
+
         // Bruno is owner of all-hands, remove Austin
         const mutatorResult = yield* runMutator(teamMemberClientMutators.remove, {
           args: {
@@ -699,7 +720,8 @@ describe("[zero.client] teamMember.remove", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(removedMember.disabled).toBe(true);
-        expect(removedMember.subscribed).toBe(false);
+        expect(removedMember.notificationMode).toBe("all");
+        expect(removedMember.subscribed).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -1056,6 +1078,102 @@ describe("[zero.client] teamMember.updateRole", () => {
   );
 });
 
+describe("[zero.client] teamMember.setNotificationMode", () => {
+  it.effect(
+    "should set all activity and keep the legacy field synchronized",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.setNotificationMode, {
+          args: {
+            teamSlug: "all-hands",
+            notificationMode: "all",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const teamMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: BRUNO_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(teamMember.notificationMode).toBe("all");
+        expect(teamMember.subscribed).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should set relevant activity and keep the legacy field synchronized",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.setNotificationMode, {
+          args: {
+            teamSlug: "all-hands",
+            notificationMode: "relevant",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const teamMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: BRUNO_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(teamMember.notificationMode).toBe("relevant");
+        expect(teamMember.subscribed).toBe(false);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail if user is not a member of the team",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.setNotificationMode, {
+          args: {
+            teamSlug: "frens",
+            notificationMode: "all",
+          },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("[zero.client] teamMember.subscribe", () => {
   it.effect(
     "should subscribe member to team",
@@ -1087,6 +1205,7 @@ describe("[zero.client] teamMember.subscribe", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(subscribedMember.subscribed).toBe(true);
+        expect(subscribedMember.notificationMode).toBe("all");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -1154,6 +1273,7 @@ describe("[zero.client] teamMember.unsubscribe", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(unsubscribedMember.subscribed).toBe(false);
+        expect(unsubscribedMember.notificationMode).toBe("relevant");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -1184,7 +1304,7 @@ describe("[zero.client] teamMember.unsubscribe", () => {
 
 describe("[zero.client] teamMember.leave", () => {
   it.effect(
-    "should disable and unsubscribe a member leaving a private team",
+    "should disable a member without changing notification preferences",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -1192,7 +1312,7 @@ describe("[zero.client] teamMember.leave", () => {
         // Austin is Admin in all-hands team (private)
         yield* db.teamMember.update({
           where: { id: ALL_HANDS_ADMIN_TEAM_MEMBER_ID },
-          data: { subscribed: true },
+          data: { notificationMode: "all", subscribed: true },
         });
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
@@ -1216,7 +1336,8 @@ describe("[zero.client] teamMember.leave", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(leftMember.disabled).toBe(true);
-        expect(leftMember.subscribed).toBe(false);
+        expect(leftMember.notificationMode).toBe("all");
+        expect(leftMember.subscribed).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
