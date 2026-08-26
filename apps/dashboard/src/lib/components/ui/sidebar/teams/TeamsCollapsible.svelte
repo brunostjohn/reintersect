@@ -8,20 +8,30 @@
   import { page } from "$app/state";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
+  import { useCircleNotificationMute } from "$lib/hooks";
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
   import { testIdProps } from "$lib/utils";
 
-  type SidebarCircle = NonNullable<
-    NonNullable<QueryResultType<typeof queries.circles.myCircles>>[number]["team"]
-  >;
+  type SidebarMembership = NonNullable<QueryResultType<typeof queries.circles.myCircles>>[number];
+  type SidebarCircle = NonNullable<SidebarMembership["team"]>;
 
   interface Props {
-    team: SidebarCircle;
-    notificationCount: number;
     lastSeenActivityId: string | null;
+    notificationCount: number;
+    notificationMode: SidebarMembership["notificationMode"];
+    notificationsMutedAt: number | null;
+    notificationsMutedUntil: number | null;
+    team: SidebarCircle;
   }
 
-  const { team, notificationCount, lastSeenActivityId }: Props = $props();
+  const {
+    lastSeenActivityId,
+    notificationCount,
+    notificationMode,
+    notificationsMutedAt,
+    notificationsMutedUntil,
+    team,
+  }: Props = $props();
 
   const isNotify = $derived(notificationCount > 0);
   const href = $derived(circlePath({ teamSlug: team.slug }));
@@ -36,6 +46,10 @@
 
   let leaveDialogOpen = $state(false);
   const sidebar = Sidebar.useSidebar();
+  const circleMute = useCircleNotificationMute(() => ({
+    member: { notificationsMutedAt, notificationsMutedUntil },
+    teamSlug: team.slug,
+  }));
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
@@ -64,7 +78,9 @@
         {#snippet child({ props })}
           <a {href} {...props} data-sveltekit-preload-code="viewport" onclick={closeMobileSidebar}>
             <p>{team.emoji}</p>
-            <span class:font-medium={isNotify}>{team.name}</span>
+            <span class:font-medium={isNotify} class:text-muted-foreground={circleMute.isMuted}>
+              {team.name}
+            </span>
             {#if team.visibility === "private"}
               <Lock class="!size-3 text-muted-foreground" />
             {/if}
@@ -93,6 +109,11 @@
     </Sidebar.MenuItem>
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
-    <CircleActions slug={team.slug} onLeaveRequest={() => (leaveDialogOpen = true)} />
+    <CircleActions
+      slug={team.slug}
+      {circleMute}
+      {notificationMode}
+      onLeaveRequest={() => (leaveDialogOpen = true)}
+    />
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

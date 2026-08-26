@@ -1,23 +1,29 @@
 <script lang="ts">
+  import type { TeamNotificationMode } from "@reintersect/zero/mutations";
   import Copy from "@lucide/svelte/icons/copy";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Settings from "@lucide/svelte/icons/settings";
+  import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
+  import CircleNotificationModeItems from "$lib/components/teams/CircleNotificationModeItems.svelte";
+  import CircleNotificationMuteMenuItem from "$lib/components/teams/CircleNotificationMuteMenuItem.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useCirclePermissions } from "$lib/hooks";
+  import { type CircleNotificationMute, useCirclePermissions } from "$lib/hooks";
   import { standardErrorHandler } from "$lib/utils";
 
   interface Props {
+    circleMute: CircleNotificationMute;
+    notificationMode: TeamNotificationMode | null | undefined;
     slug: string;
-    onLeaveRequest?: () => void;
+    onLeaveRequest: () => void;
   }
 
-  const { slug, onLeaveRequest }: Props = $props();
+  const { circleMute, notificationMode, slug, onLeaveRequest }: Props = $props();
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug }));
@@ -58,9 +64,23 @@
   <span>Copy link</span>
 </DropdownContextMenu.Item>
 
+<DropdownContextMenu.Separator />
+
+<CircleNotificationMuteMenuItem {circleMute} showIcon />
+
+<DropdownContextMenu.Sub>
+  <DropdownContextMenu.SubTrigger>
+    <SlidersHorizontal class="mr-2 size-4" />
+    <span>Notifications</span>
+  </DropdownContextMenu.SubTrigger>
+  <DropdownContextMenu.SubContent class="w-[236px]">
+    <CircleNotificationModeItems teamSlug={slug} {notificationMode} />
+  </DropdownContextMenu.SubContent>
+</DropdownContextMenu.Sub>
+
 {#if !isPublic}
   <DropdownContextMenu.Separator />
-  <DropdownContextMenu.Item destructive onSelect={() => onLeaveRequest?.()}>
+  <DropdownContextMenu.Item destructive onSelect={onLeaveRequest}>
     <LogOut class="mr-2 size-4" />
     <span>Leave circle</span>
   </DropdownContextMenu.Item>

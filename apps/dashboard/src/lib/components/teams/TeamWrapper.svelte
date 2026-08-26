@@ -11,7 +11,7 @@
   import TeamSidebar from "$lib/components/teams/TeamSidebar.svelte";
   import TeamSkeleton from "$lib/components/teams/TeamSkeleton.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useCirclePermissions } from "$lib/hooks";
+  import { useCircleNotificationMute, useCirclePermissions } from "$lib/hooks";
   import { registerActiveCircle } from "$lib/stores/activeCircle.svelte";
   import { getRedirectUrl } from "$lib/utils";
 
@@ -24,9 +24,14 @@
   const { teamSlug: slug, children, child }: Props = $props();
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
+  const teamMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: slug }));
   registerActiveCircle(() => thisCircleQuery.current?.id);
 
   const circlePermissions = useCirclePermissions(() => ({ slug }));
+  const circleMute = useCircleNotificationMute(() => ({
+    member: teamMemberQuery.current,
+    teamSlug: slug,
+  }));
 
   const bannerUrl = $derived(
     thisCircleQuery.current?.image
@@ -135,8 +140,16 @@
           {/if}
         </div>
         <div class="flex shrink-0 -translate-y-2 items-center gap-1 pr-2 sm:translate-y-0 sm:pr-3">
-          <TeamNotificationSettings teamSlug={slug} />
-          <CircleActionsTrigger {slug} />
+          <TeamNotificationSettings
+            teamSlug={slug}
+            {circleMute}
+            notificationMode={teamMemberQuery.current?.notificationMode}
+          />
+          <CircleActionsTrigger
+            {slug}
+            {circleMute}
+            notificationMode={teamMemberQuery.current?.notificationMode}
+          />
         </div>
       </div>
 

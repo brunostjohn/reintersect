@@ -55,11 +55,21 @@
       {:else if teamsQuery.notFound}
         <TeamsEmptyState {isAdmin} onClickCreateCircle={() => (createNewOpen = true)} />
       {:else if teamsQuery.current?.length}
-        {#each teamsQuery.current as { id, team, lastSeenActivityId } (id)}
+        {#each teamsQuery.current as membership (membership.id)}
+          {@const {
+            lastSeenActivityId,
+            notificationMode,
+            notificationsMutedAt,
+            notificationsMutedUntil,
+            team,
+          } = membership}
           {#if team}
             <TeamsCollapsible
               {team}
               {lastSeenActivityId}
+              {notificationMode}
+              {notificationsMutedAt}
+              {notificationsMutedUntil}
               notificationCount={counts?.[team.id] ?? 0}
             />
           {/if}

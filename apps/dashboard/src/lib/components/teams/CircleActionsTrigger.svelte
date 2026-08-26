@@ -1,14 +1,18 @@
 <script lang="ts">
+  import type { TeamNotificationMode } from "@reintersect/zero/mutations";
+  import type { CircleNotificationMute } from "$lib/hooks";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Button, DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
 
   interface Props {
+    circleMute: CircleNotificationMute;
+    notificationMode: TeamNotificationMode | null | undefined;
     slug: string;
   }
 
-  const { slug }: Props = $props();
+  const { circleMute, notificationMode, slug }: Props = $props();
 
   let leaveDialogOpen = $state(false);
 </script>
@@ -38,9 +42,15 @@
     </DropdownContextMenu.Button>
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content
+    class="w-[248px]"
     dropdownAlign="end"
     onCloseAutoFocus={(event) => event.preventDefault()}
   >
-    <CircleActions {slug} onLeaveRequest={() => (leaveDialogOpen = true)} />
+    <CircleActions
+      {slug}
+      {circleMute}
+      {notificationMode}
+      onLeaveRequest={() => (leaveDialogOpen = true)}
+    />
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

@@ -34,8 +34,8 @@ interface OpenNotificationSettingsOptions {
 }
 
 const openNotificationSettings = async ({ page }: OpenNotificationSettingsOptions) => {
-  await page.getByRole("button", { name: "Circle notification settings" }).click();
-  await expect(page.getByText("Choose what should notify you here.")).toBeVisible();
+  await page.getByRole("button", { name: "Notification settings" }).click();
+  await expect(page.getByRole("menuitemradio", { name: /^All activity/ })).toBeVisible();
 };
 
 test.describe("Circle notification modes", () => {
@@ -44,11 +44,15 @@ test.describe("Circle notification modes", () => {
     await openNotificationSettings({ page: userPage });
 
     await expect(
-      userPage.getByRole("radio", { name: notificationModeLabel.relevant }),
-    ).toBeChecked();
+      userPage.getByRole("menuitemradio", {
+        name: new RegExp(`^${notificationModeLabel.relevant}`),
+      }),
+    ).toHaveAttribute("aria-checked", "true");
     await expect(
-      userPage.getByRole("radio", { name: notificationModeLabel.all }),
-    ).not.toBeChecked();
+      userPage.getByRole("menuitemradio", {
+        name: new RegExp(`^${notificationModeLabel.all}`),
+      }),
+    ).toHaveAttribute("aria-checked", "false");
   });
 
   test("persists all and relevant activity choices", async ({ circle, userPage }) => {
@@ -57,7 +61,11 @@ test.describe("Circle notification modes", () => {
 
     await userPage.reload({ waitUntil: "load" });
     await openNotificationSettings({ page: userPage });
-    await expect(userPage.getByRole("radio", { name: notificationModeLabel.all })).toBeChecked();
+    await expect(
+      userPage.getByRole("menuitemradio", {
+        name: new RegExp(`^${notificationModeLabel.all}`),
+      }),
+    ).toHaveAttribute("aria-checked", "true");
 
     await userPage.keyboard.press("Escape");
     await setCircleNotificationMode({ mode: "relevant", page: userPage, slug: circle.slug });
@@ -65,7 +73,9 @@ test.describe("Circle notification modes", () => {
     await userPage.reload({ waitUntil: "load" });
     await openNotificationSettings({ page: userPage });
     await expect(
-      userPage.getByRole("radio", { name: notificationModeLabel.relevant }),
-    ).toBeChecked();
+      userPage.getByRole("menuitemradio", {
+        name: new RegExp(`^${notificationModeLabel.relevant}`),
+      }),
+    ).toHaveAttribute("aria-checked", "true");
   });
 });

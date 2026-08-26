@@ -233,13 +233,13 @@ export const setCircleNotificationMode = async ({
   await expect(page).toHaveURL(`/circles/${slug}`);
   await expect(page.locator("#team-wrapper")).toBeVisible({ timeout: 30_000 });
 
-  await page.getByRole("button", { name: "Circle notification settings" }).click();
-  const option = page.getByRole("radio", {
-    name: mode === "all" ? "All activity" : "Relevant activity",
+  await page.getByRole("button", { name: "Notification settings" }).click();
+  const option = page.getByRole("menuitemradio", {
+    name: new RegExp(`^${mode === "all" ? "All activity" : "Relevant activity"}`),
   });
   await expect(option).toBeVisible();
 
-  if (!(await option.isChecked())) {
+  if ((await option.getAttribute("aria-checked")) !== "true") {
     await option.click();
     await awaitServerMutations(page);
   }
