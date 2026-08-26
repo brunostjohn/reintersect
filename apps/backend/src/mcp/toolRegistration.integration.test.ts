@@ -8,7 +8,7 @@ import type {
 import type { ContextInjectableTool } from "#mcp/services/types";
 import { HttpLayerRouter } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
-import { PostHogMCP } from "@posthog/mcp";
+import { MCP_SESSION_HEADER, PostHogMCP } from "@posthog/mcp";
 import { ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
@@ -89,7 +89,7 @@ const McpServerRoutes = Layer.provide(McpToolRegistration, McpTransport).pipe(
   ),
 );
 
-const request = (body: unknown) =>
+const request = (body: unknown, sessionId?: string) =>
   new Request("http://localhost/mcp", {
     method: "POST",
     headers: {
@@ -97,32 +97,49 @@ const request = (body: unknown) =>
       authorization: "Bearer access-token",
       "content-type": "application/json",
       "mcp-protocol-version": "2025-06-18",
+      ...(sessionId === undefined ? {} : { [MCP_SESSION_HEADER]: sessionId }),
     },
     body: JSON.stringify(body),
   });
 
-interface JsonRpcResponse {
-  id: number;
-  result: Record<string, unknown>;
+interface ExchangeResponse {
+  readonly response: Response;
+  readonly body: string;
+}
+
+interface ExchangeState {
+  readonly sessionId?: string;
+  readonly responses: ReadonlyArray<ExchangeResponse>;
 }
 
 const exchange = (messages: readonly unknown[]) =>
   Effect.acquireUseRelease(
     Effect.sync(() => HttpLayerRouter.toWebHandler(McpServerRoutes, { disableLogger: true })),
     ({ handler }) =>
-      Effect.forEach(messages, (message) =>
-        Effect.promise(() => handler(request(message))).pipe(
-          Effect.flatMap((response) =>
-            Effect.promise((): Promise<JsonRpcResponse> => response.json()),
+      Effect.reduce<unknown, ExchangeState, never, never>(
+        messages,
+        { sessionId: undefined, responses: [] },
+        (state, message) =>
+          Effect.promise(() => handler(request(message, state.sessionId))).pipe(
+            Effect.flatMap((response) =>
+              Effect.promise(async () => ({
+                response,
+                body: await response.text(),
+                sessionId: response.headers.get(MCP_SESSION_HEADER) ?? state.sessionId,
+              })),
+            ),
+            Effect.map(({ response, body, sessionId }) => ({
+              sessionId,
+              responses: [...state.responses, { response, body }],
+            })),
           ),
-        ),
       ),
     ({ dispose }) => Effect.promise(dispose),
   );
 
 describe("MCP HTTP transport", () => {
   it("answers initialize, tools/list and tools/call over JSON-RPC", async () => {
-    const [initialize, list, call] = await Effect.runPromise(
+    const { responses } = await Effect.runPromise(
       exchange([
         {
           jsonrpc: "2.0",
@@ -146,6 +163,8 @@ describe("MCP HTTP transport", () => {
         },
       ]),
     );
+
+    const [initialize, list, call] = responses.map(({ body }) => JSON.parse(body));
 
     expect(initialize).toMatchObject({
       id: 1,
@@ -196,5 +215,31 @@ describe("MCP HTTP transport", () => {
       id: 3,
       result: { isError: false, structuredContent: { circles } },
     });
+  });
+
+  it("accepts initialized notifications with the negotiated session", async () => {
+    const { responses } = await Effect.runPromise(
+      exchange([
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "Codex", version: "0.149.0-alpha.4.1" },
+          },
+        },
+        { jsonrpc: "2.0", method: "notifications/initialized" },
+        { jsonrpc: "2.0", id: 2, method: "tools/list" },
+      ]),
+    );
+
+    expect(responses[0]?.response.status).toBe(200);
+    expect(responses[0]?.response.headers.get(MCP_SESSION_HEADER)).toBeTruthy();
+    expect(responses[1]?.response.status).toBe(202);
+    expect(responses[1]?.body).toBe("");
+    expect(responses[2]?.response.status).toBe(200);
+    expect(JSON.parse(responses[2]?.body ?? "")).toMatchObject({ id: 2 });
   });
 });

@@ -2,7 +2,7 @@ import type { McpPrincipal } from "#mcp/types";
 import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
 import { MCP_SESSION_HEADER } from "@posthog/mcp";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Option } from "effect";
+import { Array, Effect, Option } from "effect";
 import { currentMcpPrincipal } from "#mcp/principal";
 import { McpAnalytics, McpWorkspace } from "#mcp/services/index";
 import {
@@ -60,12 +60,21 @@ export const McpAuth = HttpLayerRouter.middleware(
           Effect.locally(currentMcpPrincipal, Option.some<McpPrincipal>(outcome)),
           withMcpRequestSpan(messages, outcome),
         );
+        const normalizedResponse =
+          messages.length > 0 &&
+          Array.every(messages, ({ id, method }) => id === undefined && method !== undefined)
+            ? HttpServerResponse.empty({ status: 202 })
+            : response;
 
         if (Option.isNone(session) || !session.value.minted) {
-          return response;
+          return normalizedResponse;
         }
 
-        return HttpServerResponse.setHeader(response, MCP_SESSION_HEADER, session.value.token);
+        return HttpServerResponse.setHeader(
+          normalizedResponse,
+          MCP_SESSION_HEADER,
+          session.value.token,
+        );
       }).pipe(
         Effect.provideService(McpAnalytics, analytics),
         Effect.provideService(McpWorkspace, workspace),
