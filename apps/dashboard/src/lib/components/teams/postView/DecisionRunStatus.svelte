@@ -1,37 +1,28 @@
 <script lang="ts">
-  import type { DecisionRunRecord } from "./types";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import CircleDashed from "@lucide/svelte/icons/circle-dashed";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Button, Collapsible, cn, Shimmer, useTimestamp } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
+  import { useDecisionBlockContext } from "./decisionBlockContext.svelte";
 
   interface Props {
-    latestRun?: DecisionRunRecord | null;
-    isPending: boolean;
-    isFailed: boolean;
-    decisionsEnabled: boolean;
-    onRetry: () => void;
-    onCancel?: () => void | Promise<void>;
-    cancelling?: boolean;
+    cancellable?: boolean;
     docked?: boolean;
     embedded?: boolean;
     open?: boolean;
   }
 
   let {
-    latestRun = null,
-    isPending,
-    isFailed,
-    decisionsEnabled,
-    onRetry,
-    onCancel,
-    cancelling = false,
+    cancellable = false,
     docked = false,
     embedded = false,
     open = $bindable(false),
   }: Props = $props();
+
+  const view = useDecisionBlockContext();
+  const latestRun = $derived(view.latestRun);
 
   const STAGES = [
     { id: "gathering", label: "Gathering the conversation" },
@@ -73,9 +64,12 @@
   });
 </script>
 
-{#if isPending && latestRun && latestRun.status !== "publishing"}
+{#if view.isPending && latestRun && latestRun.status !== "publishing"}
   <Collapsible.Root
     {...testIdProps("decisionPending")}
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
     bind:open
     class={cn(
       "decision-run-card group/decision-run relative px-3.5 py-3",
@@ -108,16 +102,16 @@
         </Shimmer>
         <span class="min-w-0 truncate text-[13px] text-muted-foreground">{activeStep}</span>
         <ChevronDown
-          class="ml-1 size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/decision-run:rotate-180"
+          class="ml-1 size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/decision-run:rotate-180 motion-reduce:transition-none"
         />
       </Collapsible.Trigger>
-      {#if decisionsEnabled && onCancel}
+      {#if view.enabled && cancellable}
         <Button
           variant="ghost"
           size="sm"
           class="-my-1 h-7 shrink-0 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-          disabled={cancelling}
-          onclick={onCancel}
+          disabled={view.removing}
+          onclick={() => view.cancelPending()}
         >
           Cancel
         </Button>
@@ -168,9 +162,12 @@
       >.
     </p>
   </Collapsible.Root>
-{:else if isFailed && latestRun}
+{:else if view.isFailed && latestRun}
   <div
     {...testIdProps("decisionFailed")}
+    role={insufficient ? "status" : "alert"}
+    aria-live={insufficient ? "polite" : "assertive"}
+    aria-atomic="true"
     class={cn(
       "px-3.5 py-3",
       !embedded && "border bg-card",
@@ -184,12 +181,12 @@
         <CircleAlert class="size-3.5 shrink-0 text-muted-foreground" />
       {/if}
       <p class="text-[13px] font-medium text-foreground">{failureTitle}</p>
-      {#if decisionsEnabled}
+      {#if view.enabled}
         <Button
           variant="secondary"
           size="sm"
           class="ml-auto h-7 shrink-0 px-2.5 text-xs"
-          onclick={onRetry}
+          onclick={() => view.retry()}
         >
           Try again
         </Button>

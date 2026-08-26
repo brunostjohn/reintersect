@@ -59,7 +59,7 @@ export const mapDecisionFixtureIdentifiers = ({
         ? undefined
         : {
             ...conversation.resolution,
-            resolverMemberId: mapNullableId(conversation.resolution.resolverMemberId),
+            resolverMemberId: mapId(conversation.resolution.resolverMemberId),
           },
     title: mapSegments(conversation.title),
     members: Array.map(conversation.members, (member) => ({

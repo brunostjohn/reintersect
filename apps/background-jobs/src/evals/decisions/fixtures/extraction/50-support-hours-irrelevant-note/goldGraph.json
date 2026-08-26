@@ -1,0 +1,68 @@
+{
+  "decision": {
+    "statement": "Use 8 a.m. to 6 p.m. weekday support coverage for launch week, with no weekend shift.",
+    "sourceMessageIds": [
+      "support-coverage-proposal",
+      "support-coverage-accept",
+      "support-coverage-close"
+    ],
+    "contributorMemberIds": ["member-theo", "member-june", "member-maya"],
+    "evidenceKeys": ["observation-tuesday-launch"],
+    "goalKeys": ["goal-launch-support-coverage"]
+  },
+  "goals": [
+    {
+      "key": "goal-launch-support-coverage",
+      "statement": "Provide additional support coverage during launch week when launch traffic is expected.",
+      "sourceMessageIds": ["support-coverage-post", "support-coverage-accept"],
+      "contributorMemberIds": ["member-maya", "member-june"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "observation-tuesday-launch",
+      "statement": "The launch is on Tuesday, so the expected launch traffic falls during the weekday coverage window.",
+      "sourceMessageIds": ["support-coverage-post", "support-coverage-proposal"],
+      "contributorMemberIds": ["member-maya", "member-theo"],
+      "kind": "observation"
+    }
+  ],
+  "options": [
+    {
+      "key": "option-extended-weekday-coverage",
+      "statement": "Cover support from 8 a.m. to 6 p.m. on weekdays for launch week.",
+      "disposition": "chosen",
+      "sourceMessageIds": [
+        "support-coverage-proposal",
+        "support-coverage-accept",
+        "support-coverage-close"
+      ],
+      "contributorMemberIds": ["member-theo", "member-june", "member-maya"],
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-weekend-coverage",
+      "statement": "Add weekend support coverage for launch week.",
+      "disposition": "rejected",
+      "sourceMessageIds": [
+        "support-coverage-post",
+        "support-coverage-proposal",
+        "support-coverage-accept"
+      ],
+      "contributorMemberIds": ["member-maya", "member-theo", "member-june"],
+      "reasonEvidenceKeys": ["observation-tuesday-launch"]
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [
+    {
+      "key": "trigger-queue-proves-weekend-need",
+      "statement": "Reconsider weekend coverage if the support queue proves it is needed.",
+      "kind": "condition",
+      "sourceMessageIds": ["support-coverage-proposal"]
+    }
+  ],
+  "unresolvedQuestions": []
+}

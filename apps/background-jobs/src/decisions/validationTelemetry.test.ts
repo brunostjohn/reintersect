@@ -8,8 +8,8 @@ import {
 describe("decision validation telemetry", () => {
   it("classifies extraction failures without retaining source values", () => {
     const attributes = extractionValidationAttributes([
-      "evidence.3.sources.0.quote: Quote does not appear verbatim in its cited message",
-      'actionItems.2.ownerMemberId: Unknown reference "secret-member-id"',
+      "evidence[3].sources[0].quote: Quote does not appear verbatim in its cited message",
+      'actionItems[2].ownerMemberId: Unknown reference "secret-member-id"',
     ]);
 
     expect(attributes).toEqual({
@@ -36,13 +36,13 @@ describe("decision validation telemetry", () => {
     expect(
       compositionValidationAttributes(
         new DecisionExtractionShapeError({
-          field: "composition.title",
+          field: "composition.segments.2.evidence",
           reason: "The title must fit the limit",
         }),
       ),
     ).toEqual({
       "decision.validation.failure_count": 1,
-      "decision.validation.failure_fields": ["composition.title"],
+      "decision.validation.failure_fields": ["composition.segments.*.evidence"],
       "decision.validation.failure_types": ["invariant"],
     });
   });

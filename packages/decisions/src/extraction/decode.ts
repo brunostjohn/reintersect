@@ -9,8 +9,15 @@ import { decidedExtractionInvariants } from "./invariants";
 import { deriveRelatedMembers } from "./relations";
 import { assignStoredIds, storedIdRefs, withFallback, withStoredIds } from "./storage";
 
-const invariantLine = (item: Schema.FilterIssue) =>
-  `${Array.join(Array.map(item.path, String), ".")}: ${item.message}`;
+const invariantPath = (path: ReadonlyArray<PropertyKey>) =>
+  Array.join(
+    Array.map(path, (segment, index) =>
+      typeof segment === "number" ? `[${segment}]` : `${index === 0 ? "" : "."}${String(segment)}`,
+    ),
+    "",
+  );
+
+const invariantLine = (item: Schema.FilterIssue) => `${invariantPath(item.path)}: ${item.message}`;
 
 export const decodeDecisionExtraction = Effect.fn("decision.decodeExtraction")(function* (
   conversation: DecisionConversation,

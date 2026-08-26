@@ -1,0 +1,22 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["warm object storage", "12 months"],
+  "requiredEvidenceIncludes": ["immediately downloadable"],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "warm object storage"
+    },
+    {
+      "disposition": ["superseded", "rejected"],
+      "statementIncludes": "archive",
+      "dispositionReasonIncludes": ["12 months", "immediately downloadable", "compliance"]
+    }
+  ]
+}

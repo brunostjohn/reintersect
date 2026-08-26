@@ -15,7 +15,8 @@ import { DecisionPipelineScheduler } from "#services/decisionPipeline";
 interface DecisionGatheringRun {
   id: string;
   postId: string;
-  requestedByMemberId: string | null;
+  createdAt: Date;
+  requestedByMemberId: string;
   resultDecisionId: string | null;
   resolutionNote: JSONContent | null;
   privateData: {
@@ -37,7 +38,7 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
 
   if (
     isCurrentDecisionCheckpoint({
-      checkpoint: run.privateData?.conversation,
+      checkpoint: run.privateData.conversation,
       currentVersion: DECISION_GATHER_VERSION,
       storedVersion: run.privateData.gatherVersion,
     })
@@ -71,10 +72,15 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
   const anchorReplyId = Option.fromNullable(run.privateData.anchorReplyId).pipe(
     Option.filter((anchorId) => comments.some((comment) => comment.id === anchorId)),
   );
-  const resolutionNote = Option.fromNullable(run.resolutionNote).pipe(
-    Option.flatMap((document) =>
-      Option.fromNullable(run.resultDecisionId).pipe(Option.map((id) => ({ id, document }))),
-    ),
+  const resolutionNote = Option.all({
+    document: Option.fromNullable(run.resolutionNote),
+    messageId: Option.fromNullable(run.resultDecisionId),
+  }).pipe(
+    Option.map(({ document, messageId }) => ({
+      messageId,
+      createdAt: run.createdAt.toISOString(),
+      document,
+    })),
   );
   const now = yield* Clock.currentTimeMillis;
   const conversation = yield* gatherDecisionConversation({
@@ -82,7 +88,7 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
     comments,
     anchorReplyId,
     resolutionNote,
-    requestedByMemberId: Option.fromNullable(run.requestedByMemberId),
+    requestedByMemberId: run.requestedByMemberId,
     referenceTime: new Date(now).toISOString(),
     timezone: "UTC",
   }).pipe(

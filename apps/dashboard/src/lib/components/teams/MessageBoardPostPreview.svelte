@@ -6,8 +6,8 @@
   import type { JSONContent } from "@tiptap/core";
   import type { CirclePost } from "$lib/components/teams/types";
   import Gavel from "@lucide/svelte/icons/gavel";
-  import { conversationPath } from "@reintersect/effect/schema";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
+  import { conversationPath } from "@reintersect/effect/schema";
   import {
     DESKTOP_REGIME,
     MaybeStaticContent,
@@ -118,10 +118,8 @@
 
   const startDecision = useStartPostDecision();
 
-  const handleUpdateDecision = (resolutionNote: JSONContent | null) => {
-    updateDecisionDialogOpen = false;
-    void startDecision({ postId: post.id, anchorReplyId: null, resolutionNote });
-  };
+  const handleUpdateDecision = (resolutionNote?: JSONContent) =>
+    startDecision({ postId: post.id, mode: "resolve", resolutionNote });
 
   useResizeObserver(
     () => contentContainer,

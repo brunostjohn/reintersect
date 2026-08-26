@@ -87,7 +87,7 @@
       onUpdateDecision();
       return;
     }
-    void startDecision({ postId: post.id, anchorReplyId: null });
+    void startDecision({ postId: post.id, mode: "resolve" });
   };
 </script>
 

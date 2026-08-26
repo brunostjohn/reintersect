@@ -37,6 +37,11 @@ export class DecisionAnchorReplyNotFoundError extends Schema.TaggedError<Decisio
   { postId: Schema.String, anchorReplyId: Schema.String },
 ) {}
 
+export class DecisionRemovalTargetChangedError extends Schema.TaggedError<DecisionRemovalTargetChangedError>()(
+  "DecisionRemovalTargetChangedError",
+  { postId: Schema.String },
+) {}
+
 export const decisionClientMutators = {
   decide: defineEffectMutator(
     DecideArgsSchema,

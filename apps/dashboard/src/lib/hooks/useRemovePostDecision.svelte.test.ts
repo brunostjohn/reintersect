@@ -44,7 +44,7 @@ describe("useRemovePostDecision", () => {
     expect(mocks.standardErrorHandler).not.toHaveBeenCalled();
   });
 
-  it("shows an error toast when the server resolves with an error", async () => {
+  it("reports authoritative failure in the background", async () => {
     const server = Promise.withResolvers<MutatorResultDetails>();
     const error = { type: "zero" as const, message: "Decision changed" };
     mocks.mutate.mockReturnValue({

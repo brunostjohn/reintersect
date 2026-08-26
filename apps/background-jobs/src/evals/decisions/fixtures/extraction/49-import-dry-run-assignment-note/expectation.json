@@ -1,0 +1,26 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["20", "Thursday"],
+  "requiredEvidenceIncludes": ["mapping errors"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-daria",
+      "statementIncludes": ["import dry run", "importer dry run", "dry-run the importer"]
+    },
+    {
+      "ownerMemberId": "member-daria",
+      "statementIncludes": "error report"
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": null,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["20-account", "20 account", "20 accounts"]
+    }
+  ]
+}

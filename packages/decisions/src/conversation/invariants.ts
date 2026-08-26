@@ -56,6 +56,11 @@ export const conversationInvariants = (conversation: DecisionConversationFields)
   const memberIds = HashSet.fromIterable(memberIdValues);
   const messageIds = HashSet.fromIterable(messageIdValues);
   const rootPosts = Array.filter(conversation.messages, (message) => message.kind === "post");
+  const resolutionNotes = Array.filter(
+    conversation.messages,
+    (message) => message.kind === "resolution_note",
+  );
+  const rootPostId = rootPosts[0]?.messageId;
 
   return [
     ...uniqueIssue(["members"], "memberId", memberIdValues),
@@ -63,8 +68,36 @@ export const conversationInvariants = (conversation: DecisionConversationFields)
     ...(rootPosts.length === 1 && rootPosts[0]?.parentMessageId === null
       ? []
       : [issue(["messages"], "A conversation must contain exactly one root post")]),
+    ...(resolutionNotes.length <= 1
+      ? []
+      : [issue(["messages"], "A conversation can contain at most one resolution note")]),
+    ...(resolutionNotes.length === 0 || conversation.resolution !== undefined
+      ? []
+      : [issue(["messages"], "A resolution note requires resolution context")]),
     ...Array.flatMap(conversation.messages, (message, index) =>
       messageIssues(message, index, memberIds, messageIds),
+    ),
+    ...Array.flatMap(conversation.messages, (message, index) =>
+      message.kind !== "resolution_note"
+        ? []
+        : [
+            ...(message.authorMemberId === conversation.resolution?.resolverMemberId
+              ? []
+              : [
+                  issue(
+                    ["messages", index, "authorMemberId"],
+                    "A resolution note must be authored by the resolver",
+                  ),
+                ]),
+            ...(message.parentMessageId === rootPostId
+              ? []
+              : [
+                  issue(
+                    ["messages", index, "parentMessageId"],
+                    "A resolution note must reference the root post",
+                  ),
+                ]),
+          ],
     ),
     ...mentionIssues(["title"], conversation.title, memberIds),
     ...(conversation.anchorMessageId !== null &&

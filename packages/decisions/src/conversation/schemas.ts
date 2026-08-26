@@ -26,7 +26,7 @@ export const DecisionContentSegmentSchema = Schema.Union(
 
 export const DecisionMessageSchema = Schema.Struct({
   messageId: IdentifierSchema,
-  kind: Schema.Literal("post", "reply"),
+  kind: Schema.Literal("post", "reply", "resolution_note"),
   authorMemberId: IdentifierSchema,
   parentMessageId: Schema.NullOr(IdentifierSchema),
   createdAt: TimestampSchema,
@@ -34,14 +34,9 @@ export const DecisionMessageSchema = Schema.Struct({
 });
 
 export const DecisionResolutionContextSchema = Schema.Struct({
-  resolverMemberId: Schema.NullOr(IdentifierSchema),
+  resolverMemberId: IdentifierSchema,
   mode: Schema.Literal("resolve", "reply_and_resolve"),
-  note: Schema.optional(
-    Schema.Struct({
-      id: IdentifierSchema,
-      content: Schema.Array(DecisionContentSegmentSchema).pipe(Schema.minItems(1)),
-    }),
-  ),
+  note: Schema.optional(Schema.Never),
 });
 
 const DecisionConversationFieldsSchema = Schema.Struct({

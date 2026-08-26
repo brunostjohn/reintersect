@@ -26,6 +26,8 @@ const issueLine = (error: GroundingError) =>
     ? `${error.field}: Unknown reference "${error.value}"`
     : `${error.field}: ${error.reason}`;
 
+const indexedField = (field: string, index: number) => `${field}[${index}]`;
+
 export const groundingIssueLines = (results: readonly Either.Either<unknown, GroundingError>[]) =>
   pipe(results, Array.filterMap(Either.getLeft), Array.map(issueLine));
 
@@ -96,29 +98,29 @@ export const validateExtractionGrounding = Effect.fn("decision.validateExtractio
 
     const decisionResult = yield* normalizeStatement("decision", wire.decision);
     const evidenceResults = yield* Effect.forEach(wire.evidence, (item, index) =>
-      normalizeStatement(`evidence.${index}`, item),
+      normalizeStatement(indexedField("evidence", index), item),
     );
     const goalResults = yield* Effect.forEach(wire.goals, (item, index) =>
-      normalizeStatement(`goals.${index}`, item),
+      normalizeStatement(indexedField("goals", index), item),
     );
     const goalCriteriaResults = yield* Effect.forEach(wire.goals, (item, index) =>
       validateQuotedSources(
-        `goals.${index}.successCriteriaSources`,
+        `${indexedField("goals", index)}.successCriteriaSources`,
         item.successCriteriaSources ?? [],
       ),
     );
     const optionResults = yield* Effect.forEach(wire.options, (item, index) =>
-      normalizeStatement(`options.${index}`, item),
+      normalizeStatement(indexedField("options", index), item),
     );
     const questionResults = yield* Effect.forEach(wire.unresolvedQuestions, (item, index) =>
-      normalizeStatement(`unresolvedQuestions.${index}`, item),
+      normalizeStatement(indexedField("unresolvedQuestions", index), item),
     );
     const ownershipResults = yield* Effect.forEach(wire.actionItems, (item, index) =>
       Effect.either(
         validateActionOwnership({
           actionItem: item,
           members,
-          field: `actionItems.${index}`,
+          field: indexedField("actionItems", index),
           messages,
           messageIds,
           messageText,
@@ -128,7 +130,7 @@ export const validateExtractionGrounding = Effect.fn("decision.validateExtractio
     const reviewTriggerResults = yield* Effect.forEach(wire.reviewTriggers, (item, index) =>
       Effect.either(
         validateReviewTrigger({
-          field: `reviewTriggers.${index}`,
+          field: indexedField("reviewTriggers", index),
           messageIds,
           messageText,
           reviewTrigger: item,
@@ -138,10 +140,13 @@ export const validateExtractionGrounding = Effect.fn("decision.validateExtractio
     const dispositionResults = yield* Effect.forEach(wire.options, (item, index) =>
       item.disposition === "chosen"
         ? Effect.succeed(Either.right(undefined))
-        : validateQuotedSources(`options.${index}.dispositionSources`, item.dispositionSources),
+        : validateQuotedSources(
+            `${indexedField("options", index)}.dispositionSources`,
+            item.dispositionSources,
+          ),
     );
     const entitySourceResults = yield* Effect.forEach(wire.entities, (item, index) =>
-      validateQuotedSources(`entities.${index}.sources`, item.sources),
+      validateQuotedSources(`${indexedField("entities", index)}.sources`, item.sources),
     );
 
     return {

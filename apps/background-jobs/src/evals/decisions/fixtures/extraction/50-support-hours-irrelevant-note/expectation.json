@@ -1,0 +1,21 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["8 to 6", "8-6"], "weekday"],
+  "requiredEvidenceIncludes": ["Tuesday"],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": ["easy to find", "closing"],
+  "forbiddenOptionIncludes": ["easy to find", "closing"],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": ["queue"],
+  "expectedReviewTriggerCount": 1,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["8 to 6", "8-6"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": "weekend"
+    }
+  ]
+}

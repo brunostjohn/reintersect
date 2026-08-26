@@ -4,7 +4,7 @@ import { Array } from "effect";
 type CompositionValidationError = DecisionExtractionShapeError | DecisionReferenceError;
 
 const canonicalField = (issue: string) =>
-  (issue.split(":", 1)[0] ?? "unknown").replace(/\.\d+(?=\.|$)/gu, ".*");
+  (issue.split(":", 1)[0] ?? "unknown").replace(/(?:\[\d+\]|\.\d+)(?=\.|$)/gu, ".*");
 
 const validationType = (issue: string) => {
   const field = canonicalField(issue);

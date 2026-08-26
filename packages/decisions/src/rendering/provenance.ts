@@ -1,15 +1,16 @@
-import type { ProvenanceMarks } from "@reintersect/tiptap/isomorphic";
-import type { DecidedDecisionExtraction, DecisionCompositionSegment } from "#schemas";
+import type { ProvenanceMarks, ProvenanceSourceKind } from "@reintersect/tiptap/isomorphic";
+import type {
+  DecidedDecisionExtraction,
+  DecisionCompositionSegment,
+  DecisionSource,
+} from "#schemas";
 import { provenanceMark } from "@reintersect/tiptap/isomorphic";
 import { Array, HashMap, Option, pipe } from "effect";
 import { decisionEvidenceRefKey } from "#composition/evidenceReference";
 
-export type MessageKinds = HashMap.HashMap<string, "post" | "reply">;
+export type MessageKinds = HashMap.HashMap<string, ProvenanceSourceKind>;
 
-export const sourcesMark = (
-  sources: readonly { readonly messageId: string; readonly quote: string | null }[],
-  kinds: MessageKinds,
-) =>
+export const sourcesMark = (sources: readonly DecisionSource[], kinds: MessageKinds) =>
   HashMap.isEmpty(kinds)
     ? []
     : provenanceMark(
@@ -50,10 +51,7 @@ export const extractionSourceMap = (extraction: DecidedDecisionExtraction) =>
 
 export const segmentProvenanceMarks = (
   segment: Extract<DecisionCompositionSegment, { type: "text" }>,
-  sources: HashMap.HashMap<
-    string,
-    readonly { readonly messageId: string; readonly quote: string | null }[]
-  >,
+  sources: HashMap.HashMap<string, readonly DecisionSource[]>,
   kinds: MessageKinds,
 ): ProvenanceMarks => {
   const cited = pipe(

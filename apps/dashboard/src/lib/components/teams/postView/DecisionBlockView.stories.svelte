@@ -1,7 +1,8 @@
 <script module lang="ts">
   import type { DecisionRunStatus } from "@reintersect/decisions/utils";
   import type { Snippet } from "svelte";
-  import type { DecisionRemovalTarget, DecisionRunRecord, PublishedDecisionRecord } from "./types";
+  import type { PostDecisionModel } from "./postDecisionState.svelte";
+  import type { DecisionRunRecord, PublishedDecisionRecord } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import DecisionBlockView from "./DecisionBlockView.svelte";
 
@@ -225,8 +226,27 @@
 
   const isFailed = (state: StoryState) => state === "failed" || state === "insufficient";
   const isPending = (state: StoryState) => state !== "published" && !isFailed(state);
-  const handleRemove = (_target: DecisionRemovalTarget) => true;
-  const handleResolve = () => undefined;
+  const decisionModel = (state: StoryState, withResolutionNote: boolean) =>
+    ({
+      decision:
+        state === "published"
+          ? {
+              ...decision,
+              sourceRun: {
+                ...sourceRun,
+                resolutionNote: withResolutionNote ? resolutionNote : null,
+              },
+            }
+          : null,
+      latestRun: run(state),
+      enabled: true,
+      pending: isPending(state),
+      failed: isFailed(state),
+      decided: state === "published",
+      removing: false,
+      resolve: () => Promise.resolve(true),
+      remove: () => Promise.resolve(true),
+    }) satisfies PostDecisionModel;
 
   const { Story } = defineMeta<Snippet<[StoryArgs]> & StoryArgs, typeof DecisionBlockView>({
     title: "Dashboard/Decisions/Decision block",
@@ -265,24 +285,7 @@
   {#snippet template({ state, withResolutionNote })}
     <div class="min-h-screen bg-background px-6 py-10 text-foreground">
       <div class="mx-auto max-w-3xl">
-        <DecisionBlockView
-          decision={state === "published"
-            ? {
-                ...decision,
-                sourceRun: {
-                  ...sourceRun,
-                  resolutionNote: withResolutionNote ? resolutionNote : null,
-                },
-              }
-            : null}
-          latestRun={run(state)}
-          isPending={isPending(state)}
-          isFailed={isFailed(state)}
-          decisionsEnabled
-          removing={false}
-          onResolve={handleResolve}
-          onRemove={handleRemove}
-        />
+        <DecisionBlockView decisions={decisionModel(state, withResolutionNote)} />
       </div>
     </div>
   {/snippet}

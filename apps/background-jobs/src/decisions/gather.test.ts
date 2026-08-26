@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Layer, Option } from "effect";
+import { Cause, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { gatherDecisionConversation } from "#decisions/gather";
 
@@ -58,7 +58,7 @@ describe("decision conversation gathering", () => {
         comments: [],
         anchorReplyId: Option.none(),
         resolutionNote: Option.none(),
-        requestedByMemberId: Option.none(),
+        requestedByMemberId: "member-in-organization",
         referenceTime: "2026-08-14T18:00:00.000Z",
         timezone: "UTC",
       });
@@ -80,6 +80,7 @@ describe("decision conversation gathering", () => {
           firstName: "Canonical Name",
         },
       ]);
+      expect(conversation.resolution?.resolverMemberId).toBe("member-in-organization");
       expect(JSON.stringify(conversation)).not.toContain("member-outside-organization");
       expect(JSON.stringify(conversation)).not.toContain("Spoofed Name");
     }).pipe(Effect.provide(layer));
@@ -98,10 +99,11 @@ describe("decision conversation gathering", () => {
   };
 
   interface ResolutionGatherOptions {
-    requestedByMemberId: Option.Option<string>;
+    requestedByMemberId: string;
     anchorReplyId?: Option.Option<string>;
     resolutionNote?: Option.Option<{
-      readonly id: string;
+      readonly messageId: string;
+      readonly createdAt: string;
       readonly document: JSONContent;
     }>;
     comments?: readonly unknown[];
@@ -129,7 +131,7 @@ describe("decision conversation gathering", () => {
   it.effect("uses profile names when the canonical user name is blank", () =>
     Effect.gen(function* () {
       const conversation = yield* gatherWithResolution({
-        requestedByMemberId: Option.none(),
+        requestedByMemberId: "author-1",
         post: {
           ...resolutionPost,
           author: {
@@ -153,7 +155,7 @@ describe("decision conversation gathering", () => {
   it.effect("records a participating resolver and resolve mode without an anchor", () =>
     Effect.gen(function* () {
       const conversation = yield* gatherWithResolution({
-        requestedByMemberId: Option.some("author-1"),
+        requestedByMemberId: "author-1",
       });
 
       expect(conversation.members).toEqual([
@@ -175,7 +177,7 @@ describe("decision conversation gathering", () => {
         },
       ];
       const conversation = yield* gatherWithResolution({
-        requestedByMemberId: Option.some("author-1"),
+        requestedByMemberId: "author-1",
         anchorReplyId: Option.some("reply-1"),
         comments,
       });
@@ -187,12 +189,13 @@ describe("decision conversation gathering", () => {
     }),
   );
 
-  it.effect("captures a rich resolution note with its future Decision id", () =>
+  it.effect("captures a rich resolution note as a citable Decision message", () =>
     Effect.gen(function* () {
       const conversation = yield* gatherWithResolution({
-        requestedByMemberId: Option.some("author-1"),
+        requestedByMemberId: "author-1",
         resolutionNote: Option.some({
-          id: "decision-1",
+          messageId: "decision-1",
+          createdAt: "2026-08-14T17:45:00.000Z",
           document: document([
             { type: "text", text: "Ship this with " },
             {
@@ -206,19 +209,18 @@ describe("decision conversation gathering", () => {
         ],
       });
 
-      expect(conversation.resolution).toMatchObject({
-        resolverMemberId: "author-1",
-        mode: "resolve",
-        note: {
-          id: "decision-1",
-        },
-      });
-      expect(conversation.resolution?.note?.content).toEqual(
-        expect.arrayContaining([
+      expect(conversation.resolution).toEqual({ resolverMemberId: "author-1", mode: "resolve" });
+      expect(conversation.messages.at(-1)).toMatchObject({
+        messageId: "decision-1",
+        kind: "resolution_note",
+        authorMemberId: "author-1",
+        parentMessageId: "post-1",
+        createdAt: "2026-08-14T17:45:00.000Z",
+        content: expect.arrayContaining([
           { type: "text", text: "Ship this with " },
           { type: "personMention", memberId: "owner-1" },
         ]),
-      );
+      });
       expect(conversation.members).toContainEqual({
         memberId: "owner-1",
         displayName: "Canonical Owner",
@@ -228,10 +230,26 @@ describe("decision conversation gathering", () => {
     }),
   );
 
+  it.effect("dies when the resolver does not belong to the organization", () =>
+    Effect.gen(function* () {
+      const cause = yield* gatherWithResolution({
+        requestedByMemberId: "outsider-1",
+        resolutionNote: Option.some({
+          messageId: "decision-1",
+          createdAt: "2026-08-14T17:45:00.000Z",
+          document: document([{ type: "text", text: "Ship it" }]),
+        }),
+      }).pipe(Effect.sandbox, Effect.flip);
+
+      expect(Cause.pretty(cause)).toContain(
+        "Decision resolver is not a member of the post organization",
+      );
+    }),
+  );
   it.effect("adds a non-participating organization resolver to the members", () =>
     Effect.gen(function* () {
       const conversation = yield* gatherWithResolution({
-        requestedByMemberId: Option.some("lurker-1"),
+        requestedByMemberId: "lurker-1",
         fetchedMembers: [
           { id: "lurker-1", user: { name: "Lurking Resolver", email: "lurker@example.com" } },
         ],
@@ -245,21 +263,10 @@ describe("decision conversation gathering", () => {
     }),
   );
 
-  it.effect("leaves the resolver null when they are not an organization member", () =>
-    Effect.gen(function* () {
-      const conversation = yield* gatherWithResolution({
-        requestedByMemberId: Option.some("outsider-1"),
-      });
-
-      expect(conversation.resolution).toEqual({ resolverMemberId: null, mode: "resolve" });
-      expect(JSON.stringify(conversation)).not.toContain("outsider-1");
-    }),
-  );
-
   it.effect("reports the domain error before decoding an oversized conversation", () =>
     Effect.gen(function* () {
       const error = yield* gatherWithResolution({
-        requestedByMemberId: Option.none(),
+        requestedByMemberId: "author-1",
         post: {
           ...resolutionPost,
           content: document([{ type: "text", text: "x".repeat(200_001) }]),

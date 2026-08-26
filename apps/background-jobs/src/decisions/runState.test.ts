@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { DECISION_PIPELINE_VERSION } from "@reintersect/decisions";
-import { Effect, Layer, Option } from "effect";
+import { Cause, Effect, Exit, Layer, Option } from "effect";
 import { beforeEach, vi } from "vitest";
 import { isCurrentDecisionCheckpoint, loadActiveDecisionRun } from "./runState";
 
@@ -21,16 +21,19 @@ vi.mock("@sentry/node", () => ({
 interface DecisionRunOverrides {
   pipelineVersion?: string;
   privateData?: null;
+  requestedByMemberId?: string | null;
   status?: "failed" | "gathering" | "publishing";
 }
 
 const makeRun = ({
   pipelineVersion = DECISION_PIPELINE_VERSION,
   privateData,
+  requestedByMemberId = "member-1",
   status = "gathering",
 }: DecisionRunOverrides = {}) => ({
   id: "run-1",
   postId: "post-1",
+  requestedByMemberId,
   status,
   post: { latestDecisionRunId: "run-1" },
   privateData:
@@ -85,6 +88,20 @@ describe("decision run versions", () => {
 
       expect(Option.getOrThrow(loaded)).toEqual(run);
       expect(updateMany).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("dies when an active run has no resolver", () => {
+    const run = makeRun({ requestedByMemberId: null });
+    const { layer } = makePrismaLayer(run);
+
+    return Effect.gen(function* () {
+      const exit = yield* loadActiveDecisionRun({ decisionRunId: run.id }).pipe(Effect.exit);
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      if (Exit.isFailure(exit)) {
+        expect(Cause.pretty(exit.cause)).toContain("Decision run has no resolver");
+      }
     }).pipe(Effect.provide(layer));
   });
 

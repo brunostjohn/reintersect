@@ -13,6 +13,7 @@ import {
 import {
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,
+  DecisionRemovalTargetChangedError,
 } from "@reintersect/zero/mutations";
 import { Effect, Exit, Option } from "effect";
 import {
@@ -454,7 +455,11 @@ describe("[zero.server] decision.remove", () => {
           ctx: austinCtx,
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(
+            new DecisionRemovalTargetChangedError({ postId: ALL_HANDS_LAUNCH_RETRO_POST_ID }),
+          ),
+        );
         expect(yield* bgJobs.getScheduledJobs).toHaveLength(0);
         expect(
           yield* db.teamMessageBoardPost.findUniqueOrThrow({

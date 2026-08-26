@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { Either, Schema } from "effect";
 
-export const PROVENANCE_SOURCE_KINDS = ["post", "reply"] as const;
+export const PROVENANCE_SOURCE_KINDS = ["post", "reply", "resolution_note"] as const;
 
 export const ProvenanceSourceKindSchema = Schema.Literal(...PROVENANCE_SOURCE_KINDS);
 

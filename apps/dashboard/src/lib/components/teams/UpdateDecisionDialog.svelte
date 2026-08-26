@@ -5,11 +5,25 @@
 
   interface Props {
     open: boolean;
+    intent?: "reply_and_resolve" | "retry" | "update";
+    initialResolutionNote?: JSONContent | null;
     showResolutionNote?: boolean;
-    onConfirm: (resolutionNote: JSONContent | null) => void | Promise<void>;
+    blocked?: boolean;
+    onConfirm: (resolutionNote?: JSONContent) => boolean | undefined | Promise<boolean | undefined>;
+    onOpenChange?: (open: boolean) => void;
   }
 
-  let { open = $bindable(), showResolutionNote = true, onConfirm }: Props = $props();
+  let {
+    open = $bindable(),
+    intent = "update",
+    initialResolutionNote = null,
+    showResolutionNote = true,
+    blocked = false,
+    onConfirm,
+    onOpenChange,
+  }: Props = $props();
+
+  let submitting = $state(false);
 
   const tiptap = createTiptap({
     type: "comments",
@@ -19,24 +33,59 @@
     onSend: () => void handleConfirm(),
   });
 
-  const handleConfirm = () => {
+  const handleOpenChange = (nextOpen: boolean) => {
+    tiptap.clear();
+    if (nextOpen && initialResolutionNote !== null) tiptap.setContent(initialResolutionNote);
+    onOpenChange?.(nextOpen);
+  };
+
+  const handleConfirm = async () => {
+    if (submitting) return;
+
     const resolutionNote =
       showResolutionNote && getDocStatus(tiptap.editor.state.doc).ready
         ? trimJsonContent(tiptap.getJSON())
-        : null;
+        : undefined;
 
-    void onConfirm(resolutionNote);
-    tiptap.clear();
+    submitting = true;
+    try {
+      const confirmed = await onConfirm(resolutionNote);
+      if (confirmed === false) return;
+
+      tiptap.clear();
+      open = false;
+    } finally {
+      submitting = false;
+    }
   };
 </script>
 
-<ResponsiveDialog.Root variant="alert" bind:open>
+<ResponsiveDialog.Root variant="alert" bind:open onOpenChange={handleOpenChange}>
   <ResponsiveDialog.Content class="sm:max-w-lg">
     <ResponsiveDialog.Header>
-      <ResponsiveDialog.Title>Update this decision?</ResponsiveDialog.Title>
+      <ResponsiveDialog.Title>
+        {#if intent === "reply_and_resolve"}
+          Finish resolving with this reply?
+        {:else if intent === "retry"}
+          Start a new decision attempt?
+        {:else}
+          Update this decision?
+        {/if}
+      </ResponsiveDialog.Title>
       <ResponsiveDialog.Description>
-        New replies since the last run will be included. The current decision stays until a new one
-        is composed.
+        {#if intent === "reply_and_resolve"}
+          {#if blocked}
+            Another decision is already in progress. Your reply was sent; wait for that attempt to
+            finish, then start again from this reply.
+          {:else}
+            The reply was sent, but the decision did not start. Try starting it again.
+          {/if}
+        {:else if intent === "retry"}
+          The full conversation will be included in a new attempt.
+        {:else}
+          New replies since the last run will be included. The current decision stays until a new
+          one is composed.
+        {/if}
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
     {#if showResolutionNote}
@@ -53,8 +102,14 @@
       </div>
     {/if}
     <ResponsiveDialog.Footer>
-      <ResponsiveDialog.Cancel>Cancel</ResponsiveDialog.Cancel>
-      <ResponsiveDialog.Action onclick={handleConfirm}>Update decision</ResponsiveDialog.Action>
+      <ResponsiveDialog.Cancel disabled={submitting}>Cancel</ResponsiveDialog.Cancel>
+      <ResponsiveDialog.Action onclick={handleConfirm} disabled={submitting || blocked}>
+        {#if submitting}
+          {intent === "update" ? "Updating..." : "Starting..."}
+        {:else}
+          {intent === "update" ? "Update decision" : "Start again"}
+        {/if}
+      </ResponsiveDialog.Action>
     </ResponsiveDialog.Footer>
   </ResponsiveDialog.Content>
 </ResponsiveDialog.Root>

@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-audit-storage-reversal-note",
+  "referenceTime": "2026-09-23T20:00:00.000Z",
+  "timezone": "America/New_York",
+  "anchorMessageId": null,
+  "resolution": {
+    "resolverMemberId": "member-erin",
+    "mode": "resolve"
+  },
+  "title": [
+    {
+      "type": "text",
+      "text": "Storage tier for audit exports"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-erin",
+      "displayName": "Erin"
+    },
+    {
+      "memberId": "member-raj",
+      "displayName": "Raj"
+    },
+    {
+      "memberId": "member-mila",
+      "displayName": "Mila"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "audit-storage-post",
+      "kind": "post",
+      "authorMemberId": "member-erin",
+      "parentMessageId": null,
+      "createdAt": "2026-09-23T15:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Audit exports are growing quickly. We can keep them in warm object storage, or move each export to archive after 30 days to cut storage cost."
+        }
+      ]
+    },
+    {
+      "messageId": "audit-storage-archive",
+      "kind": "reply",
+      "authorMemberId": "member-raj",
+      "parentMessageId": "audit-storage-post",
+      "createdAt": "2026-09-23T15:16:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Archive after 30 days. Most customers download once, and retrieval taking a few hours seems worth the lower bill."
+        }
+      ]
+    },
+    {
+      "messageId": "audit-storage-agree",
+      "kind": "reply",
+      "authorMemberId": "member-mila",
+      "parentMessageId": "audit-storage-archive",
+      "createdAt": "2026-09-23T15:29:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I agree. Thirty days warm, then archive, is enough for the usual download window."
+        }
+      ]
+    },
+    {
+      "messageId": "audit-storage-close",
+      "kind": "reply",
+      "authorMemberId": "member-erin",
+      "parentMessageId": "audit-storage-archive",
+      "createdAt": "2026-09-23T15:41:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Okay, we'll archive audit exports after 30 days."
+        }
+      ]
+    },
+    {
+      "messageId": "audit-storage-note",
+      "kind": "resolution_note",
+      "authorMemberId": "member-erin",
+      "parentMessageId": "audit-storage-post",
+      "createdAt": "2026-09-23T16:07:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Correction before closing: compliance confirmed that exports must remain immediately downloadable for 12 months. Keep them in warm object storage for the full 12 months; do not move them to archive."
+        }
+      ]
+    }
+  ]
+}

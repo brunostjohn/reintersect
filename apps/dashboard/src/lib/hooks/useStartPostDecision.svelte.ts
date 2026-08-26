@@ -1,26 +1,27 @@
-import type { JSONContent } from "@tiptap/core";
+import type { DecisionResolution } from "$lib/components/teams/postView/types";
 import { createId } from "@paralleldrive/cuid2";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
 
-interface StartPostDecisionOptions {
+type StartPostDecisionOptions = DecisionResolution & {
   postId: string;
-  anchorReplyId: string | null;
-  resolutionNote?: JSONContent | null;
-}
+};
 
 export const useStartPostDecision = () => {
   const z = useZero();
 
   return async (options: StartPostDecisionOptions) => {
+    const resolution =
+      options.mode === "resolve"
+        ? { anchorReplyId: null, resolutionNote: options.resolutionNote ?? null }
+        : { anchorReplyId: options.replyId, resolutionNote: null };
     const { client, server } = z.mutate(
       mutators.decision.decide({
         postId: options.postId,
         decisionRunId: createId(),
         resultDecisionId: createId(),
-        anchorReplyId: options.anchorReplyId,
-        resolutionNote: options.resolutionNote ?? null,
+        ...resolution,
       }),
     );
     void server

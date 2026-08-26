@@ -39,6 +39,48 @@ Run creation is guarded at the other end. The shared `decide` mutator locks the 
 
 `TeamMessageBoardPostDecision` records are immutable revisions. `currentDecisionId` and `latestDecisionRunId` are unique database-backed pointer relations, while `decisions` and `decisionRuns` remain the full history. Zero and search reads follow the pointers rather than guessing from history order. History rows own their database foreign keys back to the post so deleting a post still cascades through its runs and decisions.
 
+### Resolution closeout sources
+
+An optional resolution note remains a Tiptap document on
+`TeamMessageBoardPostDecisionRun.resolutionNote`; it is not copied into a second note table. During
+gathering, the worker projects that document into one synthetic `resolution_note` message. The
+message uses the reserved future Decision ID from `resultDecisionId`, the resolver as its author,
+the root post as its parent, and the run creation time as its timestamp. A conversation may contain
+at most one such message. Active-run loading asserts that every run has the resolver recorded at
+creation; deactivated member rows remain valid resolvers. The Decision ID is reserved for this
+singleton source inside the conversation message namespace. A future Decision-owned source needs
+its own unique identifier rather than reusing the same ID.
+
+The durable v1 checkpoint keeps `resolution.mode` and `anchorMessageId` because they describe how
+the run began. The extraction prompt receives a narrower projection:
+
+```ts
+resolution: {
+  resolverMemberId,
+  reply?: { messageId },
+  note?: { messageId, content },
+}
+```
+
+There is no model-facing `direct` mode. A direct resolve is represented by the absence of both
+optional sources. The projection can carry both named sources even though the current entrypoints
+keep reply-and-resolve and note-and-resolve mutually exclusive, so adding a combined entrypoint
+does not require another input shape. The note is not included in the `replies` list.
+
+The extraction output remains on schema version 1 and continues to cite every source as
+`{messageId, quote}`. Grounding, contributor validation, action ownership, deterministic rendering,
+and provenance therefore handle a note through the existing message path. Rendered note citations
+use `resolution_note` as their provenance kind and load the Tiptap document through an
+access-checked Decision query before linking back to the conversation.
+
+This prompt-and-grounding change stays in one PR above the resolution UI and persistence stack so
+it can be evaluated or reverted independently. It bumps the gather and extraction prompt versions,
+not the conversation, extraction-output, or composition schema versions. The extraction corpus
+includes a focused resolution-note slice covering a material clarification, a reversal, a direct
+assignment, and an irrelevant-note control. A three-run evaluation covers the complete 50-fixture
+corpus without replacing the canonical recorded baseline. Product-derived examples are sanitized
+and checked in as ordinary fixtures; evaluation never reads live workspace data at runtime.
+
 ## Member references
 
 Conversation members carry a `memberId` and a display name, and both the prompt and model output use `memberId` directly. The renderer resolves it to a Tiptap person mention. There is no separate opaque actor identifier.
@@ -85,7 +127,7 @@ Two rules keep the scorer honest. The denominator is derived from the **extracti
 
 ## Grounding invariants
 
-Validation lives on two surfaces. Context-free invariants are `Schema.filter`s on `DecisionConversationSchema` and the decided arm of `DecisionExtractionSchema`, so every decode — including stored checkpoint loads — enforces uniqueness, cross-reference subsets, actor membership, and date cross-field rules with no separate call. Conversation-grounded rules and normalization run once inside `decodeDecisionExtraction`, the single wire-to-domain entrypoint: it aggregates every deterministic issue (grounding and invariant alike) into one `DecisionExtractionValidationError` whose `issues` are `path: message` lines, which is exactly the payload the semantic repair call receives. Growing the pipeline stays cheap by construction: a new reference kind (file attachments, linked posts, Linear issues) adds one index inside `decodeDecisionExtraction` and one rule function; a new extraction field is one edit to the shared field group in `schemas.ts`. Cardinality caps (ten evidence items, four options, and so on) apply only to the wire schema because they exist to keep model output honest per call; the domain schema is deliberately uncapped so long posts and future augmentation can exceed them after validation. The `unresolvedQuestions` contributor-kind union stays deliberately wide.
+Validation lives on two surfaces. Context-free invariants are `Schema.filter`s on `DecisionConversationSchema` and the decided arm of `DecisionExtractionSchema`, so every decode — including stored checkpoint loads — enforces uniqueness, cross-reference subsets, actor membership, and date cross-field rules with no separate call. Conversation-grounded rules and normalization run once inside `decodeDecisionExtraction`, the single wire-to-domain entrypoint: it aggregates every deterministic issue (grounding and invariant alike) into one `DecisionExtractionValidationError` whose `issues` are `path: message` lines, which is exactly the payload the semantic repair call receives. Array positions use zero-based bracket paths such as `evidence[1].sources[0].quote`; brackets keep positional indexes distinct from model-authored handles such as `evidence-1`, and telemetry canonicalizes both bracket paths and older dot-index composition paths to bounded `.*` fields. Growing the pipeline stays cheap by construction: a new reference kind (file attachments, linked posts, Linear issues) adds one index inside `decodeDecisionExtraction` and one rule function; a new extraction field is one edit to the shared field group in `schemas.ts`. Cardinality caps (ten evidence items, four options, and so on) apply only to the wire schema because they exist to keep model output honest per call; the domain schema is deliberately uncapped so long posts and future augmentation can exceed them after validation. The `unresolvedQuestions` contributor-kind union stays deliberately wide.
 
 Each invariant function takes the unfiltered struct type — `DecisionConversationFields`, `DecidedDecisionExtractionFields` — and never the filtered `DecisionConversation` or `DecidedDecisionExtraction`. A predicate typed from the schema it is attached to is a circular type reference, so that schema degrades to `any` and the real errors surface in decoding, projection, and rendering instead of at the cause. Deriving the input from the struct instead of restating its fields is what keeps an invariant and its schema unable to drift apart.
 

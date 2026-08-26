@@ -1,0 +1,69 @@
+{
+  "decision": {
+    "statement": "Dry-run the CSV importer with a 20-account batch on Thursday before opening it to the full customer list.",
+    "sourceMessageIds": ["import-dry-run-proposal", "import-dry-run-close"],
+    "contributorMemberIds": ["member-omar", "member-nina"],
+    "evidenceKeys": ["consideration-bounded-mapping-errors"],
+    "goalKeys": ["goal-safe-import-launch"]
+  },
+  "goals": [
+    {
+      "key": "goal-safe-import-launch",
+      "statement": "Validate the CSV importer before opening it to the full customer list.",
+      "sourceMessageIds": ["import-dry-run-post"],
+      "contributorMemberIds": ["member-nina"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-csv-importer",
+      "name": "CSV importer",
+      "kind": "system",
+      "sourceMessageIds": ["import-dry-run-post", "import-dry-run-close"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "consideration-bounded-mapping-errors",
+      "statement": "A 20-account batch is large enough to expose mapping errors without turning cleanup into a customer-wide incident.",
+      "sourceMessageIds": ["import-dry-run-proposal"],
+      "contributorMemberIds": ["member-omar"],
+      "kind": "tradeoff"
+    }
+  ],
+  "options": [
+    {
+      "key": "option-twenty-account-dry-run",
+      "statement": "Dry-run the importer with 20 accounts on Thursday before opening it to everyone.",
+      "disposition": "chosen",
+      "sourceMessageIds": [
+        "import-dry-run-post",
+        "import-dry-run-proposal",
+        "import-dry-run-close"
+      ],
+      "contributorMemberIds": ["member-nina", "member-omar"],
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-full-customer-list",
+      "statement": "Open the importer directly to the full customer list without a dry run.",
+      "disposition": "rejected",
+      "sourceMessageIds": ["import-dry-run-post", "import-dry-run-close"],
+      "contributorMemberIds": ["member-nina"],
+      "reasonEvidenceKeys": ["consideration-bounded-mapping-errors"]
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-run-import-dry-run",
+      "statement": "run the 20-account import dry run and post the error report",
+      "ownerMemberId": "member-daria",
+      "ownershipKind": "directly_assigned",
+      "dueText": "Thursday morning; error report before noon",
+      "ownershipSourceMessageIds": ["import-dry-run-note"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

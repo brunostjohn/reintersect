@@ -35,8 +35,12 @@ interface GatherDecisionConversationOptions {
   post: PostForDecision;
   comments: readonly CommentForDecision[];
   anchorReplyId: Option.Option<string>;
-  resolutionNote: Option.Option<{ readonly id: string; readonly document: JSONContent }>;
-  requestedByMemberId: Option.Option<string>;
+  resolutionNote: Option.Option<{
+    readonly messageId: string;
+    readonly createdAt: string;
+    readonly document: JSONContent;
+  }>;
+  requestedByMemberId: string;
   referenceTime: string;
   timezone: string;
 }
@@ -122,10 +126,14 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     comment,
     segments: projectDocumentSegments(comment.content),
   }));
-  const projectedResolutionNote = Option.map(resolutionNote, ({ id, document }) => ({
-    id,
-    segments: projectDocumentSegments(document),
-  }));
+  const projectedResolutionNote = Option.map(
+    resolutionNote,
+    ({ messageId, createdAt, document }) => ({
+      messageId,
+      createdAt,
+      segments: projectDocumentSegments(document),
+    }),
+  );
   const lookupMemberIds = pipe(
     [
       projectedTitle,
@@ -135,7 +143,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     ],
     Array.flatten,
     Array.filterMap(mentionedMemberId),
-    Array.appendAll(Option.toArray(requestedByMemberId)),
+    Array.append(requestedByMemberId),
     HashSet.fromIterable,
     Array.fromIterable,
   );
@@ -171,6 +179,24 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
   }
 
   const memberIds = HashSet.fromIterable(Array.map(members, (member) => member.memberId));
+
+  if (!HashSet.has(memberIds, requestedByMemberId)) {
+    return yield* Effect.dieMessage("Decision resolver is not a member of the post organization");
+  }
+
+  const resolutionNoteMessages = pipe(
+    projectedResolutionNote,
+    Option.map((note) => ({
+      messageId: note.messageId,
+      kind: "resolution_note" as const,
+      authorMemberId: requestedByMemberId,
+      parentMessageId: post.id,
+      createdAt: note.createdAt,
+      content: decisionSegments(note.segments, memberIds),
+    })),
+    Option.toArray,
+  );
+
   const messages = [
     {
       messageId: post.id,
@@ -188,16 +214,8 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       createdAt: comment.createdAt.toISOString(),
       content: decisionSegments(segments, memberIds),
     })),
+    ...resolutionNoteMessages,
   ];
-  const resolverMemberId = pipe(
-    requestedByMemberId,
-    Option.filter((memberId) => HashSet.has(memberIds, memberId)),
-    Option.getOrNull,
-  );
-  const gatheredResolutionNote = Option.map(projectedResolutionNote, ({ id, segments }) => ({
-    id,
-    content: decisionSegments(segments, memberIds),
-  }));
   const unvalidatedConversation = {
     schemaVersion: "1",
     conversationId: post.id,
@@ -205,12 +223,8 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     timezone,
     anchorMessageId: Option.getOrNull(anchorReplyId),
     resolution: {
-      resolverMemberId,
+      resolverMemberId: requestedByMemberId,
       mode: Option.isSome(anchorReplyId) ? "reply_and_resolve" : "resolve",
-      ...Option.match(gatheredResolutionNote, {
-        onNone: () => ({}),
-        onSome: (note) => ({ note }),
-      }),
     },
     title: decisionSegments(projectedTitle, memberIds),
     members,

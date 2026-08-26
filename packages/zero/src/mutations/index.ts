@@ -20,6 +20,7 @@ import {
   DecideArgsSchema,
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,
+  DecisionRemovalTargetChangedError,
   decisionClientMutators,
   RemoveDecisionArgsSchema,
 } from "#mutations/decision";
@@ -105,6 +106,7 @@ export {
   DecideArgsSchema,
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,
+  DecisionRemovalTargetChangedError,
   DisconnectWorkspaceIntegrationArgsSchema,
   decisionClientMutators,
   findLockedAccessiblePost,

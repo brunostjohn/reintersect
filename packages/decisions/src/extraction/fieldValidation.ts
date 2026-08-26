@@ -46,7 +46,7 @@ interface NormalizeContributorsOptions {
   sources: readonly DecisionSource[];
 }
 
-export const normalizeContributors = Effect.fn("decision.normalizeContributors")(function* (
+const normalizeContributors = Effect.fn("decision.normalizeContributors")(function* (
   options: NormalizeContributorsOptions,
 ) {
   yield* Effect.forEach(options.contributors, (contributor) =>
@@ -130,7 +130,7 @@ export const validateSourceQuotes = Effect.fn("decision.validateSourceQuotes")(f
             onNone: () =>
               Effect.fail(
                 new DecisionExtractionShapeError({
-                  field: `${options.field}.${index}.quote`,
+                  field: `${options.field}[${index}].quote`,
                   reason: "Quote does not appear verbatim in its cited message",
                 }),
               ),

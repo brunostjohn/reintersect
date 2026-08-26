@@ -26,6 +26,8 @@ interface CitationContext {
 }
 
 const PRIVATE_CIRCLE_REPLY_ID = "citation-fabia-only-reply";
+const CITED_DECISION_ID = "citation-decision";
+const CITED_DECISION_RUN_ID = "citation-decision-run";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,
@@ -39,11 +41,14 @@ const fabiaContext = {
   userId: FABIA_USER_ID,
 };
 
-const queryCitedPost = (ctx: CitationContext, postId: string) =>
-  runZQL(citationQueries.citedPost.fn({ args: { postId }, ctx }));
+interface QueryCitedSourceOptions {
+  ctx: CitationContext;
+  kind: "post" | "reply" | "resolution_note";
+  ref: string;
+}
 
-const queryCitedReply = (ctx: CitationContext, replyId: string) =>
-  runZQL(citationQueries.citedReply.fn({ args: { replyId }, ctx }));
+const queryCitedSource = ({ ctx, kind, ref }: QueryCitedSourceOptions) =>
+  runZQL(citationQueries.citedSource.fn({ args: { kind, ref }, ctx }));
 
 const sandboxContextFor = Effect.fn("sandboxContextFor")(function* (userId: string) {
   const db = yield* PrismaService;
@@ -74,12 +79,44 @@ const createPrivateCircleReply = Effect.gen(function* () {
   });
 });
 
-describe("citations.citedPost", () => {
+const createCitedDecision = Effect.fn("createCitedDecision")(function* (
+  postId = DECISION_DEMO_POST_ID,
+) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPostDecisionRun.create({
+    data: {
+      id: CITED_DECISION_RUN_ID,
+      postId,
+      requestedByMemberId: AUSTIN_MEMBER_ID,
+      resultDecisionId: CITED_DECISION_ID,
+      resolutionNote: validParagraphContent,
+      status: "published",
+    },
+  });
+  yield* db.teamMessageBoardPostDecision.create({
+    data: {
+      id: CITED_DECISION_ID,
+      postId,
+      sourceRunId: CITED_DECISION_RUN_ID,
+      titleText: "Cited decision",
+      document: validParagraphContent,
+      summaryText: "Cited decision",
+      resolvedById: AUSTIN_MEMBER_ID,
+    },
+  });
+});
+
+describe("citations.citedSource post", () => {
   it.effect(
     "resolves the cited post and its author for a circle member",
     () =>
       Effect.gen(function* () {
-        const post = yield* queryCitedPost(brunoContext, DECISION_DEMO_POST_ID);
+        const post = yield* queryCitedSource({
+          ctx: brunoContext,
+          kind: "post",
+          ref: DECISION_DEMO_POST_ID,
+        });
 
         expect(post?.id).toBe(DECISION_DEMO_POST_ID);
         expect(post?.teamId).toBe(ALL_HANDS_TEAM_ID);
@@ -93,7 +130,11 @@ describe("citations.citedPost", () => {
     Effect.gen(function* () {
       const sandboxContext = yield* sandboxContextFor(BRUNO_USER_ID);
 
-      const post = yield* queryCitedPost(sandboxContext, DECISION_DEMO_POST_ID);
+      const post = yield* queryCitedSource({
+        ctx: sandboxContext,
+        kind: "post",
+        ref: DECISION_DEMO_POST_ID,
+      });
 
       expect(post).toBeUndefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
@@ -101,11 +142,16 @@ describe("citations.citedPost", () => {
 
   it.effect("hides a cited post that lives in a circle the member does not belong to", () =>
     Effect.gen(function* () {
-      const forCircleMember = yield* queryCitedPost(
-        fabiaContext,
-        FABIA_ONLY_MENTION_VISUAL_POST_ID,
-      );
-      const forOutsider = yield* queryCitedPost(brunoContext, FABIA_ONLY_MENTION_VISUAL_POST_ID);
+      const forCircleMember = yield* queryCitedSource({
+        ctx: fabiaContext,
+        kind: "post",
+        ref: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+      });
+      const forOutsider = yield* queryCitedSource({
+        ctx: brunoContext,
+        kind: "post",
+        ref: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+      });
 
       expect(forCircleMember?.id).toBe(FABIA_ONLY_MENTION_VISUAL_POST_ID);
       expect(forOutsider).toBeUndefined();
@@ -116,7 +162,11 @@ describe("citations.citedPost", () => {
     Effect.gen(function* () {
       yield* deactivateMember(BRUNO_MEMBER_ID);
 
-      const post = yield* queryCitedPost(brunoContext, DECISION_DEMO_POST_ID);
+      const post = yield* queryCitedSource({
+        ctx: brunoContext,
+        kind: "post",
+        ref: DECISION_DEMO_POST_ID,
+      });
 
       expect(post).toBeUndefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
@@ -124,24 +174,33 @@ describe("citations.citedPost", () => {
 
   it.effect("returns undefined for a post that does not exist", () =>
     Effect.gen(function* () {
-      const post = yield* queryCitedPost(brunoContext, "missing-post");
+      const post = yield* queryCitedSource({
+        ctx: brunoContext,
+        kind: "post",
+        ref: "missing-post",
+      });
 
       expect(post).toBeUndefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });
 
-describe("citations.citedReply", () => {
+describe("citations.citedSource reply", () => {
   it.effect(
     "resolves the cited reply and its author for a circle member",
     () =>
       Effect.gen(function* () {
-        const reply = yield* queryCitedReply(brunoContext, DECISION_DEMO_LET_IT_RIDE_REPLY_ID);
+        const post = yield* queryCitedSource({
+          ctx: brunoContext,
+          kind: "reply",
+          ref: DECISION_DEMO_LET_IT_RIDE_REPLY_ID,
+        });
+        const reply = post?.comments;
 
         expect(reply?.id).toBe(DECISION_DEMO_LET_IT_RIDE_REPLY_ID);
         expect(reply?.postId).toBe(DECISION_DEMO_POST_ID);
-        expect(reply?.post?.id).toBe(DECISION_DEMO_POST_ID);
-        expect(reply?.post?.teamId).toBe(ALL_HANDS_TEAM_ID);
+        expect(post?.id).toBe(DECISION_DEMO_POST_ID);
+        expect(post?.teamId).toBe(ALL_HANDS_TEAM_ID);
         expect(reply?.author?.id).toBe(AUSTIN_MEMBER_ID);
         expect(reply?.author?.user?.id).toBe(AUSTIN_USER_ID);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
@@ -150,11 +209,16 @@ describe("citations.citedReply", () => {
 
   it.effect("exposes the parent reply a cited subreply hangs from", () =>
     Effect.gen(function* () {
-      const subreply = yield* queryCitedReply(brunoContext, DECISION_DEMO_PUSHBACK_REPLY_ID);
+      const post = yield* queryCitedSource({
+        ctx: brunoContext,
+        kind: "reply",
+        ref: DECISION_DEMO_PUSHBACK_REPLY_ID,
+      });
+      const subreply = post?.comments;
 
       expect(subreply?.repliesToId).toBe(DECISION_DEMO_LET_IT_RIDE_REPLY_ID);
-      expect(subreply?.post?.id).toBe(DECISION_DEMO_POST_ID);
-      expect(subreply?.post?.teamId).toBe(ALL_HANDS_TEAM_ID);
+      expect(post?.id).toBe(DECISION_DEMO_POST_ID);
+      expect(post?.teamId).toBe(ALL_HANDS_TEAM_ID);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 
@@ -162,7 +226,11 @@ describe("citations.citedReply", () => {
     Effect.gen(function* () {
       const sandboxContext = yield* sandboxContextFor(BRUNO_USER_ID);
 
-      const reply = yield* queryCitedReply(sandboxContext, DECISION_DEMO_LET_IT_RIDE_REPLY_ID);
+      const reply = yield* queryCitedSource({
+        ctx: sandboxContext,
+        kind: "reply",
+        ref: DECISION_DEMO_LET_IT_RIDE_REPLY_ID,
+      });
 
       expect(reply).toBeUndefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
@@ -172,10 +240,18 @@ describe("citations.citedReply", () => {
     Effect.gen(function* () {
       yield* createPrivateCircleReply;
 
-      const forCircleMember = yield* queryCitedReply(fabiaContext, PRIVATE_CIRCLE_REPLY_ID);
-      const forOutsider = yield* queryCitedReply(brunoContext, PRIVATE_CIRCLE_REPLY_ID);
+      const forCircleMember = yield* queryCitedSource({
+        ctx: fabiaContext,
+        kind: "reply",
+        ref: PRIVATE_CIRCLE_REPLY_ID,
+      });
+      const forOutsider = yield* queryCitedSource({
+        ctx: brunoContext,
+        kind: "reply",
+        ref: PRIVATE_CIRCLE_REPLY_ID,
+      });
 
-      expect(forCircleMember?.id).toBe(PRIVATE_CIRCLE_REPLY_ID);
+      expect(forCircleMember?.comments?.id).toBe(PRIVATE_CIRCLE_REPLY_ID);
       expect(forOutsider).toBeUndefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
@@ -184,7 +260,11 @@ describe("citations.citedReply", () => {
     Effect.gen(function* () {
       yield* deactivateMember(BRUNO_MEMBER_ID);
 
-      const reply = yield* queryCitedReply(brunoContext, DECISION_DEMO_LET_IT_RIDE_REPLY_ID);
+      const reply = yield* queryCitedSource({
+        ctx: brunoContext,
+        kind: "reply",
+        ref: DECISION_DEMO_LET_IT_RIDE_REPLY_ID,
+      });
 
       expect(reply).toBeUndefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
@@ -192,9 +272,100 @@ describe("citations.citedReply", () => {
 
   it.effect("returns undefined for a reply that does not exist", () =>
     Effect.gen(function* () {
-      const reply = yield* queryCitedReply(brunoContext, "missing-reply");
+      const reply = yield* queryCitedSource({
+        ctx: brunoContext,
+        kind: "reply",
+        ref: "missing-reply",
+      });
 
       expect(reply).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+describe("citations.citedSource resolution note", () => {
+  it.effect(
+    "resolves the note, resolver, and parent conversation for a circle member",
+    () =>
+      Effect.gen(function* () {
+        yield* createCitedDecision();
+
+        const post = yield* queryCitedSource({
+          ctx: brunoContext,
+          kind: "resolution_note",
+          ref: CITED_DECISION_ID,
+        });
+        const decision = post?.decisions;
+
+        expect(decision?.id).toBe(CITED_DECISION_ID);
+        expect(post?.id).toBe(DECISION_DEMO_POST_ID);
+        expect(post?.teamId).toBe(ALL_HANDS_TEAM_ID);
+        expect(decision?.sourceRun?.resolutionNote).toEqual(validParagraphContent);
+        expect(decision?.sourceRun?.requestedByMember?.id).toBe(AUSTIN_MEMBER_ID);
+        expect(decision?.sourceRun?.requestedByMember?.user?.id).toBe(AUSTIN_USER_ID);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect("hides the note from a member of another workspace", () =>
+    Effect.gen(function* () {
+      yield* createCitedDecision();
+      const sandboxContext = yield* sandboxContextFor(BRUNO_USER_ID);
+
+      const decision = yield* queryCitedSource({
+        ctx: sandboxContext,
+        kind: "resolution_note",
+        ref: CITED_DECISION_ID,
+      });
+
+      expect(decision).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("hides a note whose conversation belongs to a private circle", () =>
+    Effect.gen(function* () {
+      yield* createCitedDecision(FABIA_ONLY_MENTION_VISUAL_POST_ID);
+
+      const forCircleMember = yield* queryCitedSource({
+        ctx: fabiaContext,
+        kind: "resolution_note",
+        ref: CITED_DECISION_ID,
+      });
+      const forOutsider = yield* queryCitedSource({
+        ctx: brunoContext,
+        kind: "resolution_note",
+        ref: CITED_DECISION_ID,
+      });
+
+      expect(forCircleMember?.decisions?.id).toBe(CITED_DECISION_ID);
+      expect(forOutsider).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("hides the note once the membership is deactivated", () =>
+    Effect.gen(function* () {
+      yield* createCitedDecision();
+      yield* deactivateMember(BRUNO_MEMBER_ID);
+
+      const decision = yield* queryCitedSource({
+        ctx: brunoContext,
+        kind: "resolution_note",
+        ref: CITED_DECISION_ID,
+      });
+
+      expect(decision).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("returns undefined for a decision that does not exist", () =>
+    Effect.gen(function* () {
+      const decision = yield* queryCitedSource({
+        ctx: brunoContext,
+        kind: "resolution_note",
+        ref: "missing-decision",
+      });
+
+      expect(decision).toBeUndefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

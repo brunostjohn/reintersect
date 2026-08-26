@@ -20,13 +20,11 @@ export const useRemovePostDecision = () => {
       }),
     );
     void server
+      .catch((error: unknown) => ({ type: "error" as const, error }))
       .then((result) => {
         if (result.type === "error") {
           standardErrorHandler("Failed to remove the decision", result.error);
         }
-      })
-      .catch((error: unknown) => {
-        standardErrorHandler("Failed to remove the decision", error);
       });
     const optimistic = await client.catch((error: unknown) => ({
       type: "error" as const,

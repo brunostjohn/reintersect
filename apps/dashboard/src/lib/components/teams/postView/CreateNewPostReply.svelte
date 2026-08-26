@@ -30,6 +30,8 @@
 
   let resolveOnSend = $state(false);
   let updateDecisionOpen = $state(false);
+  let sendingAndResolving = $state(false);
+  let resolutionReplyId = $state<string | null>(null);
 
   const tiptap = createTiptap({
     type: "comments",
@@ -45,6 +47,13 @@
   $effect(() => {
     focused = tiptap.isFocused;
   });
+
+  const handleUpdateDecisionOpenChange = (open: boolean) => {
+    if (!open && resolutionReplyId !== null) {
+      resolutionReplyId = null;
+      resolveOnSend = false;
+    }
+  };
 
   const sendReply = () => {
     const createdAt = Date.now();
@@ -73,18 +82,39 @@
     if (!getDocStatus(tiptap.editor.state.doc).ready) tiptap.setContent(content);
   };
 
-  const performSendAndResolve = async () => {
-    const { replyId, content, server } = sendReply();
-    const authoritative = await server.catch((error) => ({ type: "error" as const, error }));
-
-    if (authoritative.type === "error") {
-      standardErrorHandler("Failed to send reply", authoritative.error);
-      restoreFailedReply(content);
-      return;
+  const startReplyResolution = async (replyId: string) => {
+    const started = await decisions.resolve({ mode: "reply_and_resolve", replyId });
+    if (!started) {
+      updateDecisionOpen = true;
+      return false;
     }
 
+    resolutionReplyId = null;
     resolveOnSend = false;
-    await decisions.resolveUsingReply(replyId);
+    return true;
+  };
+
+  const performSendAndResolve = async () => {
+    if (decisions.pending || sendingAndResolving) return false;
+
+    sendingAndResolving = true;
+    try {
+      if (resolutionReplyId !== null) return startReplyResolution(resolutionReplyId);
+
+      const { replyId, content, server } = sendReply();
+      const authoritative = await server.catch((error) => ({ type: "error" as const, error }));
+
+      if (authoritative.type === "error") {
+        standardErrorHandler("Failed to send reply", authoritative.error);
+        restoreFailedReply(content);
+        return false;
+      }
+
+      resolutionReplyId = replyId;
+      return startReplyResolution(replyId);
+    } finally {
+      sendingAndResolving = false;
+    }
   };
 
   const sendWithoutResolving = () => {
@@ -105,6 +135,8 @@
       return;
     }
 
+    if (decisions.pending) return;
+
     if (decisions.decided) {
       updateDecisionOpen = true;
       return;
@@ -113,10 +145,7 @@
     void performSendAndResolve();
   };
 
-  const handleUpdateDecisionConfirm = (_resolutionNote: JSONContent | null) => {
-    updateDecisionOpen = false;
-    void performSendAndResolve();
-  };
+  const handleUpdateDecisionConfirm = (_resolutionNote?: JSONContent) => performSendAndResolve();
 
   const attachFile = () => {
     tiptap.editor.commands.attachFile();
@@ -139,10 +168,10 @@
       onSend={handleSend}
       onAttachFile={attachFile}
       onInsertEmoji={insertEmoji}
-      readyToSend={canSend.current}
+      readyToSend={canSend.current && !(resolveOnSend && decisions.pending)}
       sendsOnEnter={sendKeys.repliesSendOnEnter}
       bind:resolveOnSend
-      canResolve={decisions.enabled}
+      canResolve={decisions.enabled && !decisions.pending}
     />
   </div>
 </div>
@@ -150,7 +179,10 @@
 {#if decisions.enabled}
   <UpdateDecisionDialog
     bind:open={updateDecisionOpen}
+    intent={resolutionReplyId === null ? "update" : "reply_and_resolve"}
+    blocked={decisions.pending}
     showResolutionNote={false}
     onConfirm={handleUpdateDecisionConfirm}
+    onOpenChange={handleUpdateDecisionOpenChange}
   />
 {/if}

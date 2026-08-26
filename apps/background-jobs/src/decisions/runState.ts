@@ -127,6 +127,10 @@ export const loadActiveDecisionRun = Effect.fn("decision.loadActiveRun")(functio
     return Option.none();
   }
 
+  const requestedByMemberId = Option.getOrThrowWith(
+    Option.fromNullable(run.requestedByMemberId),
+    () => new Error("Decision run has no resolver"),
+  );
   const privateData = yield* Option.fromNullable(run.privateData).pipe(
     Option.match({
       onNone: () =>
@@ -146,7 +150,7 @@ export const loadActiveDecisionRun = Effect.fn("decision.loadActiveRun")(functio
       onSome: Effect.succeed,
     }),
   );
-  const activeRun = { ...run, privateData };
+  const activeRun = { ...run, requestedByMemberId, privateData };
 
   yield* Effect.annotateCurrentSpan({
     "decision.pipeline.stored_version": privateData.pipelineVersion,

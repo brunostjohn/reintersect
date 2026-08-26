@@ -3,13 +3,11 @@
   import type { JSONContent } from "@tiptap/core";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { conversationPath, replyPath } from "@reintersect/effect/schema";
   import { buttonVariants, cn, FacehashAvatar, Timestamp } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
-  import { useZeroQuery } from "@reintersect/zero-svelte";
   import { contentToPlainText } from "#svelte/contentToPlainText.ts";
   import { useMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
   import { useDecisionUpdatedAt } from "./decisionUpdatedAtContext.ts";
+  import { useCitationSource } from "./useCitationSource.svelte.ts";
 
   interface Props {
     kind: ProvenanceSourceKind;
@@ -22,35 +20,11 @@
 
   const CONTEXT_WINDOW = 90;
 
-  const isPost = $derived(kind === "post");
-
   const { imageResolver } = useMentionAdapter();
   const decisionUpdatedAt = useDecisionUpdatedAt();
-  const postQuery = useZeroQuery(() =>
-    isPost ? queries.citations.citedPost({ postId: ref }) : undefined,
-  );
-  const replyQuery = useZeroQuery(() =>
-    isPost ? undefined : queries.citations.citedReply({ replyId: ref }),
-  );
-  const source = $derived((isPost ? postQuery.current : replyQuery.current) ?? null);
-  const circleId = $derived(isPost ? postQuery.current?.teamId : replyQuery.current?.post?.teamId);
-  const circleQuery = useZeroQuery(() =>
-    circleId ? queries.circles.byId({ circleId }) : undefined,
-  );
-  const href = $derived.by(() => {
-    const teamSlug = circleQuery.current?.slug;
-    const postId = isPost ? postQuery.current?.id : replyQuery.current?.postId;
-
-    if (!(teamSlug && postId)) return undefined;
-    if (isPost) return conversationPath({ postId, teamSlug });
-
-    return replyPath({
-      parentReplyId: replyQuery.current?.repliesToId,
-      postId,
-      replyId: ref,
-      teamSlug,
-    });
-  });
+  const citationSource = useCitationSource(() => ({ kind, ref }));
+  const citation = $derived(citationSource.current);
+  const source = $derived(citation.source);
 
   const author = $derived(source?.author?.user ?? null);
   const authorName = $derived(userDisplayName(author, "Unknown"));
@@ -58,7 +32,7 @@
   const collapse = (value: string) => value.replace(/\s+/gu, " ").trim();
   const body = $derived(
     source?.content
-      ? collapse(contentToPlainText(source.content as JSONContent, isPost ? "posts" : "comments"))
+      ? collapse(contentToPlainText(source.content as JSONContent, citation.contentType))
       : "",
   );
   const needle = $derived(quote === null ? "" : collapse(quote));
@@ -104,17 +78,23 @@
         class={cn(
           buttonVariants({ variant: "ghost", size: "icon" }),
           "size-7 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground",
-          href === undefined && "pointer-events-none opacity-50",
+          citation.href === undefined && "pointer-events-none opacity-50",
         )}
-        aria-label={isPost ? "Open the original post" : "Open this reply in the thread"}
-        aria-disabled={href === undefined}
-        {href}
+        aria-label={citation.navigationLabel}
+        aria-disabled={citation.href === undefined}
+        href={citation.href}
         onclick={onNavigate}
       >
         <ArrowUpRight class="size-4" />
       </a>
     </div>
   </div>
+
+  {#if citation.label}
+    <p class="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+      {citation.label}
+    </p>
+  {/if}
 
   {#if body === ""}
     <p class="text-[13px] leading-[1.55] text-muted-foreground">Message unavailable</p>

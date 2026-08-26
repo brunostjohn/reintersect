@@ -106,10 +106,8 @@
   let deleteDialogOpen = $state(false);
   let updateDecisionDialogOpen = $state(false);
 
-  const handleUpdateDecision = (resolutionNote: JSONContent | null) => {
-    updateDecisionDialogOpen = false;
-    void decisions.resolve(null, resolutionNote);
-  };
+  const handleUpdateDecision = (resolutionNote?: JSONContent) =>
+    decisions.resolve({ mode: "resolve", resolutionNote });
 
   const handleEdit = () => {
     editDrafts.start(titleEditKey, post.title as unknown as JSONContent);
@@ -192,7 +190,7 @@
             class="text-2xl font-semibold tracking-tight sm:text-3xl"
           />
 
-          <DecisionBlock {post} />
+          <DecisionBlock />
 
           <MaybeStaticContent
             {...testIdProps("postContent")}

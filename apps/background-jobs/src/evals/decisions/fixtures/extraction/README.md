@@ -89,6 +89,10 @@ runs and machines, so saved artifacts replay and rejudge cleanly, and
 | `44-invoice-delivery-late-constraint-unresolved` | Long | Insufficient | The same late constraint leaves contract scope and exception data unresolved |
 | `45-nickname-owned-rollout` | Short | Decided | Counterfactual pair with 46: work is assigned to a prose nickname no member field carries, so ownership attribution must come from the reply structure and acceptance authorship |
 | `46-fullname-owned-rollout` | Short | Decided | Counterfactual pair with 45: identical thread addressing the owner by the display name's first token |
+| `47-support-hours-material-note` | Short | Decided | A resolver note supplies the material support-hours clarification that governs the recorded choice |
+| `48-audit-storage-reversal-note` | Short | Decided | A resolver note explicitly reverses the apparent storage choice at closeout |
+| `49-import-dry-run-assignment-note` | Short | Decided | A resolver note directly assigns the import dry-run work through a person mention |
+| `50-support-hours-irrelevant-note` | Short | Decided | Negative control: a resolver note is present but irrelevant to the governing support-hours choice |
 
 ## Corpus shape
 
@@ -102,14 +106,16 @@ kind `assumption`, both of which the model had never emitted across the whole co
 the neighbouring categories that normally absorb them.
 
 Fixtures 33 to 44 add six counterfactual pairs covering decision-basis relationships, explicit
-closure after sustained disagreement, multi-part action completeness regardless of node splitting, implicit ownership, rejected-option
-causality, and late constraints that either produce an accepted revision or leave the choice
-open. These conversations include interruptions, repeated challenges, terse replies, and uneven
-speaker styles so extraction is exercised against contested discussion as well as clean
-synthesis. Fixtures 45 and 46 add the prose-nickname ownership counterfactual pair. The full
-corpus has 46 fixtures: 36 decided and 10 insufficient.
+closure after sustained disagreement, multi-part action completeness regardless of node splitting,
+implicit ownership, rejected-option causality, and late constraints that either produce an
+accepted revision or leave the choice open. These conversations include interruptions, repeated
+challenges, terse replies, and uneven speaker styles so extraction is exercised against contested
+discussion as well as clean synthesis. Fixtures 45 and 46 add the prose-nickname ownership
+counterfactual pair. Fixtures 47 to 50 cover resolver-authored resolution notes: a material
+clarification, a reversal, a direct assignment through a person mention, and an irrelevant-note
+control. The full corpus has 50 fixtures: 40 decided and 10 insufficient.
 
-Each of the 36 decided fixture directories holds a full `goldGraph.json`, used by
+Each of the 40 decided fixture directories holds a full `goldGraph.json`, used by
 `extract-corpus-graded` for node/edge/source/contributor precision and recall. Three decided
 fixtures correctly carry zero gold goals (`04`, `08`, `19`) — an empty goals array is a real
 answer, not a gap.
@@ -240,7 +246,32 @@ graphs omitted (gold authoring capped evidence conservatively), so node
 precision understates real quality until those nodes are adjudicated. Recall is the more
 trustworthy figure today.
 
-## Current baseline — 2026-08-24, final REI-754 projection (v30)
+## Latest evaluation — 2026-08-25, resolution-note grounding and indexed repair paths (v32)
+
+Run 2026-08-25 from `v32-indexed-repair-baseline.json` without replacing the committed canonical
+baseline. The evaluation uses all 50 fixtures and 40 gold graphs, extraction prompt
+`2026-08-25.2`, `openai/gpt-5.6-luna` at medium reasoning, and
+`anthropic/claude-sonnet-4.5` at no reasoning with judge prompt `2026-08-24.1`. The corpus hash is
+`3e9f17e762290089f6b19d8c9b61de2eb1c69b514ee1c298235c267e7cdcdf8a`.
+
+Across three fresh graded runs, deterministic macro mean was **0.966** / worst **0.939**, critical
+mean **0.977** / worst **0.936**, and 47 of 50 fixtures passed every run. The run made 12 repairs,
+with 1 invalid output, 1 provider failure, no false insufficient outcomes, and zero judge failures.
+Protected `decisionAccuracy` averaged **0.933** / worst **0.875**; conditional
+`judgedDecisionAccuracy` averaged **0.949** / worst **0.921**. Node F1 was 0.807, source F1 0.873,
+and contributor F1 0.890. Extraction and judge usage together were 280 calls, $2.12, and 1.75
+million tokens.
+
+All four resolution-note fixtures passed deterministic assertions in all three runs. The storage
+reversal fixture improved from two invalid attempts in the same-corpus v31 run to three valid
+passes. The only isolated change between v31 and v32 was repair-path formatting: zero-based array
+positions use brackets (`evidence[1]`) instead of dots (`evidence.1`), so the repair model cannot
+confuse the second array item with a semantic handle such as `evidence-1`. Under the same corpus,
+model, judge, and run count, deterministic mean rose from 0.943 to 0.966, invalid outputs fell from
+6 to 1, and fixtures passing every run rose from 44 to 47. Conditional judged accuracy stayed
+effectively flat (0.947 to 0.949), while source F1 moved from 0.876 to 0.873.
+
+## Current recorded baseline — 2026-08-24, final REI-754 projection (v30)
 
 Recorded 2026-08-24 from `v30-final-baseline.json`, committed at
 `src/evals/decisions/baselines/extraction.json`. 46-fixture corpus (44 plus the prose-nickname

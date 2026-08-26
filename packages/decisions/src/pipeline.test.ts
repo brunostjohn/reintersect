@@ -86,6 +86,21 @@ const requirementSource = {
   quote: "Replica lag stayed high for two minutes.",
 } as const;
 
+const resolutionNoteMessage = {
+  messageId: "decision-1",
+  kind: "resolution_note",
+  authorMemberId: "member-1",
+  parentMessageId: "message-1",
+  createdAt: "2026-08-13T17:45:00.000Z",
+  content: [{ type: "text", text: "Ship after the status page is live." }],
+} satisfies DecisionConversation["messages"][number];
+
+const conversationIssues = (input: unknown) =>
+  Schema.decodeUnknown(DecisionConversationSchema, { errors: "all" })(input).pipe(
+    Effect.flip,
+    Effect.map(ParseResult.ArrayFormatter.formatErrorSync),
+  );
+
 const extractionWire = {
   outcome: "decided",
   decision: {
@@ -239,6 +254,116 @@ describe("decision pipeline contracts", () => {
     }),
   );
 
+  it("rejects the obsolete nested resolution note representation", () => {
+    const invalidConversation = {
+      ...conversation,
+      resolution: {
+        resolverMemberId: "member-1",
+        mode: "resolve",
+        note: {
+          id: "decision-1",
+          content: [{ type: "text", text: "Ship after the status page is live." }],
+        },
+      },
+    };
+
+    expect(Schema.decodeUnknownEither(DecisionConversationSchema)(invalidConversation)._tag).toBe(
+      "Left",
+    );
+  });
+
+  it("rejects a resolution without a resolver", () => {
+    const invalidConversation = {
+      ...conversation,
+      resolution: { resolverMemberId: null, mode: "resolve" },
+    };
+
+    expect(Schema.decodeUnknownEither(DecisionConversationSchema)(invalidConversation)._tag).toBe(
+      "Left",
+    );
+  });
+
+  it.effect("rejects more than one resolution note", () =>
+    Effect.gen(function* () {
+      const issues = yield* conversationIssues({
+        ...conversation,
+        resolution: { resolverMemberId: "member-1", mode: "resolve" },
+        messages: [
+          ...conversation.messages,
+          resolutionNoteMessage,
+          { ...resolutionNoteMessage, messageId: "decision-2" },
+        ],
+      });
+
+      expect(issues).toContainEqual(
+        expect.objectContaining({
+          path: ["messages"],
+          message: "A conversation can contain at most one resolution note",
+        }),
+      );
+    }),
+  );
+
+  it.effect("rejects a resolution note without resolution context", () =>
+    Effect.gen(function* () {
+      const issues = yield* conversationIssues({
+        ...conversation,
+        messages: [...conversation.messages, resolutionNoteMessage],
+      });
+
+      expect(issues).toContainEqual(
+        expect.objectContaining({
+          path: ["messages"],
+          message: "A resolution note requires resolution context",
+        }),
+      );
+    }),
+  );
+
+  it.effect("rejects a resolution note that does not reference the root post", () =>
+    Effect.gen(function* () {
+      const issues = yield* conversationIssues({
+        ...conversation,
+        resolution: { resolverMemberId: "member-1", mode: "resolve" },
+        messages: [
+          ...conversation.messages,
+          { ...resolutionNoteMessage, parentMessageId: "message-2" },
+        ],
+      });
+
+      expect(issues).toContainEqual(
+        expect.objectContaining({
+          path: ["messages", 5, "parentMessageId"],
+          message: "A resolution note must reference the root post",
+        }),
+      );
+    }),
+  );
+
+  it.effect("rejects a resolution note not authored by the resolver", () =>
+    Effect.gen(function* () {
+      const invalidConversation = {
+        ...conversation,
+        resolution: { resolverMemberId: "member-1", mode: "resolve" as const },
+        messages: [
+          ...conversation.messages,
+          { ...resolutionNoteMessage, authorMemberId: "member-2" },
+        ],
+      };
+
+      const error = yield* Schema.decodeUnknown(DecisionConversationSchema, { errors: "all" })(
+        invalidConversation,
+      ).pipe(Effect.flip);
+
+      expect(ParseResult.ArrayFormatter.formatErrorSync(error)).toContainEqual(
+        expect.objectContaining({
+          path: ["messages", 5, "authorMemberId"],
+          message: "A resolution note must be authored by the resolver",
+        }),
+      );
+    }),
+  );
+
   it.effect("rejects unvalidated conversations at the decode boundary", () =>
     Effect.gen(function* () {
       const invalidConversation = {
@@ -255,7 +380,7 @@ describe("decision pipeline contracts", () => {
 
       expect(error._tag).toBe("DecisionExtractionValidationError");
       expect(error.issues.join("\n")).toContain(
-        'conversation.messages.0.authorMemberId: Unknown reference "missing-member"',
+        'conversation.messages[0].authorMemberId: Unknown reference "missing-member"',
       );
     }),
   );
@@ -349,7 +474,7 @@ describe("decision pipeline contracts", () => {
       expect(error._tag).toBe("DecisionExtractionValidationError");
       expect(error.issues).toHaveLength(2);
       expect(error.issues.join("\n")).toContain("decision.sources");
-      expect(error.issues.join("\n")).toContain("actionItems.0.ownershipSources");
+      expect(error.issues.join("\n")).toContain("actionItems[0].ownershipSources");
     });
   });
 
@@ -484,7 +609,7 @@ describe("decision pipeline contracts", () => {
       expect(error._tag).toBe("DecisionExtractionValidationError");
       expect(error.issues.join("\n")).toContain('decision.goalIds: Unknown reference "goal-404"');
       expect(error.issues.join("\n")).toContain(
-        'options.0.reasonEvidenceIds: Unknown reference "evidence-404"',
+        'options[0].reasonEvidenceIds: Unknown reference "evidence-404"',
       );
     });
   });
@@ -493,11 +618,11 @@ describe("decision pipeline contracts", () => {
     const invalid = {
       ...extractionWire,
       evidence: [
+        extractionWire.evidence[0],
         {
-          ...extractionWire.evidence[0],
+          ...extractionWire.evidence[1],
           sources: [{ messageId: "message-2", quote: "Replica lag stayed high for two minutes." }],
         },
-        ...extractionWire.evidence.slice(1),
       ],
     } satisfies DecisionExtractionWire;
 
@@ -506,7 +631,7 @@ describe("decision pipeline contracts", () => {
 
       expect(error._tag).toBe("DecisionExtractionValidationError");
       expect(error.issues.join("\n")).toContain(
-        "evidence.0.sources.0.quote: Quote does not appear verbatim in its cited message",
+        "evidence[1].sources[0].quote: Quote does not appear verbatim in its cited message",
       );
     });
   });
@@ -550,7 +675,7 @@ describe("decision pipeline contracts", () => {
 
       expect(error._tag).toBe("DecisionExtractionValidationError");
       expect(error.issues.join("\n")).toContain(
-        "entities.0.sources.0.quote: Quote does not appear verbatim in its cited message",
+        "entities[0].sources[0].quote: Quote does not appear verbatim in its cited message",
       );
     });
   });
@@ -571,7 +696,7 @@ describe("decision pipeline contracts", () => {
 
       expect(error._tag).toBe("DecisionExtractionValidationError");
       expect(error.issues.join("\n")).toContain(
-        "entities.0.sources.0.quote: Quote does not appear verbatim in its cited message",
+        "entities[0].sources[0].quote: Quote does not appear verbatim in its cited message",
       );
     });
   });
@@ -741,7 +866,7 @@ describe("decision pipeline contracts", () => {
       const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
 
       expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain("actionItems.0.ownershipKind");
+      expect(error.issues.join("\n")).toContain("actionItems[0].ownershipKind");
     });
   });
 
@@ -792,7 +917,7 @@ describe("decision pipeline contracts", () => {
       );
 
       expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain("actionItems.0.ownershipSources");
+      expect(error.issues.join("\n")).toContain("actionItems[0].ownershipSources");
     });
   });
 
@@ -1260,6 +1385,63 @@ describe("decision pipeline contracts", () => {
                 kind: "post",
                 ref: "message-1",
                 quote: "A customer found stale data before we did.",
+              },
+            ],
+          },
+        }),
+      );
+    }),
+  );
+
+  it.effect("renders a cited resolution note with its dedicated provenance kind", () =>
+    Effect.gen(function* () {
+      const resolutionNote = {
+        messageId: "decision-1",
+        kind: "resolution_note" as const,
+        authorMemberId: "member-1",
+        parentMessageId: "message-1",
+        createdAt: "2026-08-13T17:45:00.000Z",
+        content: [{ type: "text" as const, text: "Wait for the status page before shipping." }],
+      };
+      const noteConversation = {
+        ...conversation,
+        resolution: { resolverMemberId: "member-1", mode: "resolve" as const },
+        messages: [...conversation.messages, resolutionNote],
+      };
+      const noteWire = {
+        ...extractionWire,
+        evidence: [
+          {
+            ...extractionWire.evidence[0],
+            statement: "Shipping must wait for the status page.",
+            sources: [
+              {
+                messageId: "decision-1",
+                quote: "Wait for the status page before shipping.",
+              },
+            ],
+          },
+          ...extractionWire.evidence.slice(1),
+        ],
+      } satisfies DecisionExtractionWire;
+      const extraction = yield* decodeDecisionExtraction(noteConversation, noteWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const document = yield* renderDecisionDocument(
+        extraction,
+        namedComposition(extraction.evidence[0]?.id ?? ""),
+        noteConversation,
+      );
+
+      expect(JSON.stringify(document)).toContain(
+        JSON.stringify({
+          type: "provenance",
+          attrs: {
+            sources: [
+              {
+                kind: "resolution_note",
+                ref: "decision-1",
+                quote: "Wait for the status page before shipping.",
               },
             ],
           },

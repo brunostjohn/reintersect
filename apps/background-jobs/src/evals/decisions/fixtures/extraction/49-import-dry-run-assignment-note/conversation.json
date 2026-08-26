@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-import-dry-run-assignment-note",
+  "referenceTime": "2026-09-24T21:00:00.000Z",
+  "timezone": "America/Chicago",
+  "anchorMessageId": null,
+  "resolution": {
+    "resolverMemberId": "member-nina",
+    "mode": "resolve"
+  },
+  "title": [
+    {
+      "type": "text",
+      "text": "Customer import dry run"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-nina",
+      "displayName": "Nina"
+    },
+    {
+      "memberId": "member-omar",
+      "displayName": "Omar"
+    },
+    {
+      "memberId": "member-daria",
+      "displayName": "Daria"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "import-dry-run-post",
+      "kind": "post",
+      "authorMemberId": "member-nina",
+      "parentMessageId": null,
+      "createdAt": "2026-09-24T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Before opening the CSV importer to everyone, should we dry-run a 20-account batch on Thursday or go straight to the full customer list?"
+        }
+      ]
+    },
+    {
+      "messageId": "import-dry-run-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-omar",
+      "parentMessageId": "import-dry-run-post",
+      "createdAt": "2026-09-24T16:17:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Use the 20-account batch Thursday. It is large enough to expose mapping errors without making cleanup a customer-wide incident."
+        }
+      ]
+    },
+    {
+      "messageId": "import-dry-run-close",
+      "kind": "reply",
+      "authorMemberId": "member-nina",
+      "parentMessageId": "import-dry-run-proposal",
+      "createdAt": "2026-09-24T16:29:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed. We'll dry-run the importer with 20 accounts on Thursday before opening it to the full list."
+        }
+      ]
+    },
+    {
+      "messageId": "import-dry-run-note",
+      "kind": "resolution_note",
+      "authorMemberId": "member-nina",
+      "parentMessageId": "import-dry-run-post",
+      "createdAt": "2026-09-24T16:34:00.000Z",
+      "content": [
+        {
+          "type": "personMention",
+          "memberId": "member-daria"
+        },
+        {
+          "type": "text",
+          "text": ", run the import dry run Thursday morning and post the error report before noon."
+        }
+      ]
+    }
+  ]
+}

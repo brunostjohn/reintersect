@@ -1,9 +1,13 @@
 import type { DecisionConversation } from "#conversation/schemas";
-import { Array, Option } from "effect";
+import { Array, Option, pipe } from "effect";
 
 type ConversationMessage = DecisionConversation["messages"][number];
+type ConversationReply = ConversationMessage & { readonly kind: "reply" };
 
-const projectReply = (message: ConversationMessage) => ({
+const isReply = (message: ConversationMessage): message is ConversationReply =>
+  message.kind === "reply";
+
+const projectReply = (message: ConversationReply) => ({
   messageId: message.messageId,
   authorMemberId: message.authorMemberId,
   parentMessageId: message.parentMessageId,
@@ -13,23 +17,40 @@ const projectReply = (message: ConversationMessage) => ({
 
 export const buildExtractionConversationProjection = (conversation: DecisionConversation) => {
   const root = Option.getOrThrowWith(
-    Array.findFirst(conversation.messages, (message) => message.parentMessageId === null),
+    Array.findFirst(conversation.messages, (message) => message.kind === "post"),
     () => new Error("Decision conversation is missing its root post"),
+  );
+  const closingReply = Array.findFirst(
+    conversation.messages,
+    (message) => message.kind === "reply" && message.messageId === conversation.anchorMessageId,
+  );
+  const resolutionNote = Array.findFirst(
+    conversation.messages,
+    (message) => message.kind === "resolution_note",
+  );
+  const resolution = Option.fromNullable(conversation.resolution).pipe(
+    Option.map((context) => ({
+      resolverMemberId: context.resolverMemberId,
+      ...Option.match(closingReply, {
+        onNone: () => ({}),
+        onSome: (reply) => ({ reply: { messageId: reply.messageId } }),
+      }),
+      ...Option.match(resolutionNote, {
+        onNone: () => ({}),
+        onSome: (note) => ({
+          note: { messageId: note.messageId, content: note.content },
+        }),
+      }),
+    })),
+    Option.match({
+      onNone: () => ({}),
+      onSome: (projected) => ({ resolution: projected }),
+    }),
   );
 
   return {
     referenceTime: conversation.referenceTime,
-    ...(conversation.anchorMessageId === null
-      ? {}
-      : { anchorMessageId: conversation.anchorMessageId }),
-    ...(conversation.resolution === undefined
-      ? {}
-      : {
-          resolution: {
-            resolverMemberId: conversation.resolution.resolverMemberId,
-            mode: conversation.resolution.mode,
-          },
-        }),
+    ...resolution,
     members: Array.map(conversation.members, (member) => ({
       memberId: member.memberId,
       displayName: member.displayName,
@@ -41,10 +62,6 @@ export const buildExtractionConversationProjection = (conversation: DecisionConv
       title: conversation.title,
       content: root.content,
     },
-    // The v1 conversation schema stores one parentless root post alongside every reply.
-    // `post` already projects that root, so keep only messages with parents here.
-    replies: Array.filterMap(conversation.messages, (message) =>
-      message.parentMessageId === null ? Option.none() : Option.some(projectReply(message)),
-    ),
+    replies: pipe(conversation.messages, Array.filter(isReply), Array.map(projectReply)),
   };
 };

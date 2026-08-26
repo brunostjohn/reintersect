@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import type { DecisionRunRecord, PublishedDecisionRecord } from "./types";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Gavel from "@lucide/svelte/icons/gavel";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
@@ -11,59 +10,43 @@
   import { testIdProps } from "$lib/utils";
   import DecisionCardFooter from "./DecisionCardFooter.svelte";
   import DecisionRunStatus from "./DecisionRunStatus.svelte";
+  import { useDecisionBlockContext } from "./decisionBlockContext.svelte";
 
   interface Props {
-    decision: PublishedDecisionRecord;
-    latestRun?: DecisionRunRecord | null;
-    isPending: boolean;
-    isFailed: boolean;
-    decisionsEnabled: boolean;
-    onRetry: () => void;
-    onUpdate: () => void;
-    onRemove: () => void;
-    removing: boolean;
     embedded?: boolean;
   }
 
-  const {
-    decision,
-    latestRun = null,
-    isPending,
-    isFailed,
-    decisionsEnabled,
-    onRetry,
-    onUpdate,
-    onRemove,
-    removing,
-    embedded = false,
-  }: Props = $props();
+  const { embedded = false }: Props = $props();
+
+  const view = useDecisionBlockContext();
+  const decision = $derived.by(() => {
+    const current = view.decision;
+    if (current === null) throw new Error("Published decision is unavailable");
+
+    return current;
+  });
 
   provideDecisionUpdatedAt(() => decision.updatedAt);
-
-  const updating = $derived(isPending && latestRun?.status !== "publishing");
-  const dockedStatus = $derived(
-    !embedded && latestRun !== null && latestRun.status !== "publishing" && (updating || isFailed),
-  );
 </script>
 
 <div class={cn("flex flex-col", !embedded && "[container-type:inline-size]")}>
-  {#if dockedStatus}
-    <DecisionRunStatus {latestRun} {isPending} {isFailed} {decisionsEnabled} {onRetry} docked />
+  {#if !embedded && view.dockedStatus}
+    <DecisionRunStatus docked />
   {/if}
 
   <div
     {...testIdProps("decisionBlock")}
     class={cn(
-      "flex flex-col px-6 pt-5 transition-opacity",
+      "flex flex-col px-6 pt-5 transition-opacity motion-reduce:transition-none",
       !embedded && "rounded-xl border border-border bg-card",
-      !embedded && dockedStatus && "rounded-t-none border-t-0",
-      updating && "opacity-80",
+      !embedded && view.dockedStatus && "rounded-t-none border-t-0",
+      view.updating && "opacity-80",
     )}
   >
     <div class="flex items-center gap-2 text-muted-foreground">
       <Gavel class="size-3.5" />
       <p class="text-xs font-semibold uppercase tracking-[0.09em]">Decision</p>
-      {#if decisionsEnabled}
+      {#if view.enabled}
         <Dropdown.Root>
           <Dropdown.Trigger>
             {#snippet child({ props })}
@@ -82,18 +65,22 @@
           <Dropdown.Content align="end">
             <Dropdown.Item
               {...testIdProps("updateDecisionItem")}
-              disabled={updating}
-              onSelect={onUpdate}
+              disabled={view.updating}
+              onSelect={() => view.update()}
             >
-              {#if updating}
-                <LoaderCircle class="mr-2 size-4 animate-spin" />
+              {#if view.updating}
+                <LoaderCircle class="mr-2 size-4 animate-spin motion-reduce:animate-none" />
               {:else}
                 <RefreshCw class="mr-2 size-4" />
               {/if}
               Update decision
             </Dropdown.Item>
             <Dropdown.Separator />
-            <Dropdown.Item class="text-destructive" disabled={removing} onSelect={onRemove}>
+            <Dropdown.Item
+              class="text-destructive"
+              disabled={view.removing}
+              onSelect={() => view.requestRemove()}
+            >
               <Trash class="mr-2 size-4" />
               Remove decision
             </Dropdown.Item>

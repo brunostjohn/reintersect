@@ -25,12 +25,16 @@ export type PublishedDecisionRecord = Omit<PublishedDecisionQueryRecord, "source
 };
 
 export const asDecisionRunRecord = (run: DecisionPost["latestDecisionRun"]) =>
-  run as DecisionRunRecord | null;
+  (run ?? null) as DecisionRunRecord | null;
 
 export const asPublishedDecisionRecord = (decision: DecisionPost["currentDecision"]) =>
-  decision as PublishedDecisionRecord | null;
+  (decision ?? null) as PublishedDecisionRecord | null;
 
 export interface DecisionRemovalTarget {
   expectedDecisionId: string | null;
   expectedDecisionRunId: string | null;
 }
+
+export type DecisionResolution =
+  | { mode: "resolve"; resolutionNote?: JSONContent }
+  | { mode: "reply_and_resolve"; replyId: string };

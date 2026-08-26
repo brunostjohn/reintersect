@@ -29,8 +29,8 @@
     submitting = true;
     const resolutionNote = getDocStatus(tiptap.editor.state.doc).ready
       ? trimJsonContent(tiptap.getJSON())
-      : null;
-    const started = await startDecision({ postId, anchorReplyId: null, resolutionNote });
+      : undefined;
+    const started = await startDecision({ postId, mode: "resolve", resolutionNote });
     submitting = false;
 
     if (started) {

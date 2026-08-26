@@ -4,6 +4,7 @@ import { defer, logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import {
   DecideArgsSchema,
+  DecisionRemovalTargetChangedError,
   decisionClientMutators,
   RemoveDecisionArgsSchema,
 } from "@reintersect/zero/mutations";
@@ -93,19 +94,21 @@ export const decisionServerMutators = {
         ctx,
       });
 
-      if (!didRemove) return;
+      yield* Effect.fail(new DecisionRemovalTargetChangedError({ postId })).pipe(
+        Effect.when(() => !didRemove),
+      );
 
       yield* Option.fromNullable(removedDecisionId).pipe(
-        Option.match({
-          onNone: () => Effect.void,
-          onSome: (decisionId) =>
-            schedule("remove-post-decision-notifications", {
-              payload: { decisionId },
-              idempotencyKey: `${decisionId}:remove-decision-notifications`,
-              attempts: 3,
-              backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
-            }).pipe(defer),
-        }),
+        Option.map((decisionId) =>
+          schedule("remove-post-decision-notifications", {
+            payload: { decisionId },
+            idempotencyKey: `${decisionId}:remove-decision-notifications`,
+            attempts: 3,
+            backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+          }).pipe(defer),
+        ),
+        Effect.transposeOption,
+        Effect.asVoid,
       );
       yield* defer(schedulePostSync(postId), schedulePostDecisionSync(postId));
     }),

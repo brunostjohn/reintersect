@@ -1,12 +1,30 @@
-import type { JSONContent } from "@tiptap/core";
-import type { DecisionPost, DecisionRemovalTarget } from "./types";
+import type {
+  DecisionPost,
+  DecisionRemovalTarget,
+  DecisionResolution,
+  DecisionRunRecord,
+  PublishedDecisionRecord,
+} from "./types";
 import { getContext, setContext } from "svelte";
 import { useFeatureFlag, useRemovePostDecision, useStartPostDecision } from "$lib/hooks";
+import { asDecisionRunRecord, asPublishedDecisionRecord } from "./types";
 import { useDecisionState } from "./useDecisionState.svelte";
 
 const POST_DECISION_STATE_CTX_KEY = "postDecisionState";
 
-class PostDecisionState {
+export interface PostDecisionModel {
+  readonly decision: PublishedDecisionRecord | null;
+  readonly latestRun: DecisionRunRecord | null;
+  readonly enabled: boolean;
+  readonly pending: boolean;
+  readonly failed: boolean;
+  readonly decided: boolean;
+  readonly removing: boolean;
+  resolve: (resolution: DecisionResolution) => Promise<boolean>;
+  remove: (target?: DecisionRemovalTarget) => Promise<boolean>;
+}
+
+class PostDecisionState implements PostDecisionModel {
   #post: DecisionPost;
   readonly #decisionState;
   readonly #decisionsFeatureFlag;
@@ -32,6 +50,14 @@ class PostDecisionState {
     return this.#decisionsFeatureFlag.flagValue;
   }
 
+  get decision() {
+    return asPublishedDecisionRecord(this.#post.currentDecision);
+  }
+
+  get latestRun() {
+    return asDecisionRunRecord(this.#post.latestDecisionRun);
+  }
+
   get pending() {
     return this.#starting || this.#decisionState.pending;
   }
@@ -48,23 +74,18 @@ class PostDecisionState {
     return this.#removing;
   }
 
-  async resolve(anchorReplyId: string | null = null, resolutionNote: JSONContent | null = null) {
-    if (this.pending) return;
+  async resolve(resolution: DecisionResolution) {
+    if (this.pending) return false;
 
     this.#starting = true;
     try {
       return await this.#startDecision({
         postId: this.#post.id,
-        anchorReplyId,
-        resolutionNote,
+        ...resolution,
       });
     } finally {
       this.#starting = false;
     }
-  }
-
-  resolveUsingReply(replyId: string) {
-    return this.resolve(replyId, null);
   }
 
   async remove(target?: DecisionRemovalTarget) {

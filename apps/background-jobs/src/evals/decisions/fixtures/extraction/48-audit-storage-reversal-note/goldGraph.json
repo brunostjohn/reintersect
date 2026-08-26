@@ -1,0 +1,61 @@
+{
+  "decision": {
+    "statement": "Keep audit exports in warm object storage and immediately downloadable for the full 12-month compliance period; do not move them to archive after 30 days.",
+    "sourceMessageIds": ["audit-storage-post", "audit-storage-close", "audit-storage-note"],
+    "contributorMemberIds": ["member-erin"],
+    "evidenceKeys": ["requirement-immediate-downloads"],
+    "goalKeys": ["goal-audit-export-storage"]
+  },
+  "goals": [
+    {
+      "key": "goal-audit-export-storage",
+      "statement": "Choose a sustainable storage policy for growing audit exports.",
+      "sourceMessageIds": ["audit-storage-post"],
+      "contributorMemberIds": ["member-erin"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "requirement-immediate-downloads",
+      "statement": "Compliance requires audit exports to remain immediately downloadable for 12 months.",
+      "sourceMessageIds": ["audit-storage-note"],
+      "contributorMemberIds": ["member-erin"],
+      "kind": "requirement"
+    },
+    {
+      "key": "consideration-archive-cost",
+      "statement": "Moving exports to archive after 30 days would reduce storage cost but retrieval could take a few hours.",
+      "sourceMessageIds": ["audit-storage-archive"],
+      "contributorMemberIds": ["member-raj"],
+      "kind": "tradeoff"
+    }
+  ],
+  "options": [
+    {
+      "key": "option-warm-storage",
+      "statement": "Keep audit exports in warm object storage for the full 12 months.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["audit-storage-post", "audit-storage-note"],
+      "contributorMemberIds": ["member-erin"],
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-archive-after-thirty-days",
+      "statement": "Move audit exports to archive after 30 days.",
+      "disposition": "superseded",
+      "sourceMessageIds": [
+        "audit-storage-archive",
+        "audit-storage-agree",
+        "audit-storage-close",
+        "audit-storage-note"
+      ],
+      "contributorMemberIds": ["member-raj", "member-mila", "member-erin"],
+      "reasonEvidenceKeys": ["requirement-immediate-downloads"]
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

@@ -82,7 +82,7 @@
     <DropdownContextMenu.Item
       closeOnSelect
       disabled={decisions.pending}
-      onSelect={() => void decisions.resolveUsingReply(reply.id)}
+      onSelect={() => void decisions.resolve({ mode: "reply_and_resolve", replyId: reply.id })}
     >
       <Gavel class="mr-2 size-4" />
       Resolve using this reply

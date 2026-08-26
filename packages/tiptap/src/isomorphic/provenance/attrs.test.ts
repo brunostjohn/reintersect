@@ -27,6 +27,7 @@ describe("provenance HTML attributes", () => {
       sources: [
         { kind: "post", ref: "post-1", quote: "ship on Friday" },
         { kind: "reply", ref: "reply-9", quote: null },
+        { kind: "resolution_note", ref: "decision-1", quote: "wait for the status page" },
       ],
     };
     const rendered = provenanceAttrsToHtml(attrs);
