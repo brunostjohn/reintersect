@@ -196,3 +196,225 @@ describe("[zero.server] decision.decide", () => {
     ),
   );
 });
+
+describe("[zero.server] decision.remove", () => {
+  it.effect(
+    "clears the decision and schedules notification and search cleanup",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const decisionId = createId();
+        const runId = createId();
+
+        yield* db.teamMessageBoardPostDecisionRun.create({
+          data: {
+            id: runId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            requestedByMemberId: AUSTIN_MEMBER_ID,
+            status: "published",
+          },
+        });
+        yield* db.teamMessageBoardPostDecision.create({
+          data: {
+            id: decisionId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            sourceRunId: runId,
+            titleText: "Launch with the revised plan",
+            document: validParagraphContent,
+            summaryText: "The team agreed to launch with the revised plan.",
+            resolvedById: AUSTIN_MEMBER_ID,
+          },
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+          data: { currentDecisionId: decisionId, latestDecisionRunId: runId },
+        });
+
+        const mutatorResult = yield* runMutator(decisionServerMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: decisionId,
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+        });
+        expect(post).toMatchObject({ currentDecisionId: null, latestDecisionRunId: null });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        expect(jobs).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              jobId: "remove-post-decision-notifications",
+              payload: { decisionId },
+              idempotencyKey: `${decisionId}:remove-decision-notifications`,
+            }),
+            expect.objectContaining({
+              jobId: "sync-post-to-meilisearch",
+              payload: { postId: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+            }),
+            expect.objectContaining({
+              jobId: "sync-post-decision-to-meilisearch",
+              payload: { postId: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+            }),
+          ]),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "schedules notification cleanup when the decision publishes during cancellation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const decisionId = createId();
+        const runId = createId();
+
+        yield* db.teamMessageBoardPostDecisionRun.create({
+          data: {
+            id: runId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            requestedByMemberId: AUSTIN_MEMBER_ID,
+            status: "publishing",
+          },
+        });
+        yield* db.teamMessageBoardPostDecision.create({
+          data: {
+            id: decisionId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            sourceRunId: runId,
+            titleText: "Launch with the revised plan",
+            document: validParagraphContent,
+            summaryText: "The team agreed to launch with the revised plan.",
+            resolvedById: AUSTIN_MEMBER_ID,
+          },
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+          data: { currentDecisionId: decisionId, latestDecisionRunId: runId },
+        });
+
+        yield* runMutator(decisionServerMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: null,
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        });
+
+        expect(yield* bgJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "remove-post-decision-notifications",
+            payload: { decisionId },
+            idempotencyKey: `${decisionId}:remove-decision-notifications`,
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects an inaccessible post and schedules no cleanup",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const mutatorResult = yield* runMutator(decisionServerMutators.remove, {
+          args: {
+            postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+            expectedDecisionId: null,
+            expectedDecisionRunId: null,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new DecisionPostNotFoundError({ postId: FABIA_ONLY_MENTION_VISUAL_POST_ID })),
+        );
+        expect(yield* bgJobs.getScheduledJobs).toHaveLength(0);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "leaves a newer decision run current and schedules no cleanup",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const decisionId = createId();
+        const decisionRunId = createId();
+        const newerRunId = createId();
+
+        yield* db.teamMessageBoardPostDecisionRun.createMany({
+          data: [
+            {
+              id: decisionRunId,
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              requestedByMemberId: AUSTIN_MEMBER_ID,
+              status: "published",
+            },
+            {
+              id: newerRunId,
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              requestedByMemberId: AUSTIN_MEMBER_ID,
+              status: "queued",
+            },
+          ],
+        });
+        yield* db.teamMessageBoardPostDecision.create({
+          data: {
+            id: decisionId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            sourceRunId: decisionRunId,
+            titleText: "Launch with the revised plan",
+            document: validParagraphContent,
+            summaryText: "The team agreed to launch with the revised plan.",
+            resolvedById: AUSTIN_MEMBER_ID,
+          },
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+          data: { currentDecisionId: decisionId, latestDecisionRunId: newerRunId },
+        });
+
+        const mutatorResult = yield* runMutator(decisionServerMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: decisionId,
+            expectedDecisionRunId: decisionRunId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* bgJobs.getScheduledJobs).toHaveLength(0);
+        expect(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+          }),
+        ).toMatchObject({ currentDecisionId: decisionId, latestDecisionRunId: newerRunId });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});

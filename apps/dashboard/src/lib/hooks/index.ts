@@ -27,6 +27,7 @@ export * from "./usePostPresence.svelte";
 export * from "./usePostReadState.svelte";
 export * from "./usePostUnreadActivity.svelte";
 export * from "./useQueryMultiToggleState.svelte";
+export * from "./useRemovePostDecision.svelte";
 export * from "./useRowInteractive.svelte";
 export * from "./useStartPostDecision.svelte";
 export * from "./useThreadNotificationMute.svelte";

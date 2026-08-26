@@ -21,6 +21,7 @@ import {
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,
   decisionClientMutators,
+  RemoveDecisionArgsSchema,
 } from "#mutations/decision";
 import { integrationsClientMutators } from "#mutations/integrations";
 import {
@@ -129,6 +130,7 @@ export {
   postClientMutators,
   postDraftClientMutators,
   postReactionClientMutators,
+  RemoveDecisionArgsSchema,
   resolvePostNotificationPreference,
   resolveThreadNotificationMute,
   StartGenerationArgsSchema,

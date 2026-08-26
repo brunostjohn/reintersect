@@ -11,6 +11,12 @@ export const DecideArgsSchema = Schema.Struct({
   anchorReplyId: Schema.NullOr(Schema.String),
 });
 
+export const RemoveDecisionArgsSchema = Schema.Struct({
+  postId: Schema.String,
+  expectedDecisionId: Schema.NullOr(Schema.String),
+  expectedDecisionRunId: Schema.NullOr(Schema.String),
+});
+
 export class DecisionPostNotFoundError extends Schema.TaggedError<DecisionPostNotFoundError>()(
   "DecisionPostNotFoundError",
   { postId: Schema.String },
@@ -94,6 +100,82 @@ export const decisionClientMutators = {
         id: postId,
         latestDecisionRunId: decisionRunId,
       });
+    }),
+  ),
+  remove: defineEffectMutator(
+    RemoveDecisionArgsSchema,
+    Effect.fn("decision.remove.client")(function* ({
+      args: { postId, expectedDecisionId, expectedDecisionRunId },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+      const post = yield* findLockedAccessiblePost({ postId, ctx }).pipe(
+        Effect.catchTag("NoSuchElementException", () => new DecisionPostNotFoundError({ postId })),
+      );
+
+      if (post.currentDecisionId === null && post.latestDecisionRunId === null) {
+        return { didRemove: false, removedDecisionId: null };
+      }
+
+      const currentDecision = yield* Option.fromNullable(post.currentDecisionId).pipe(
+        Option.map((decisionId) =>
+          tx
+            .run(builder.teamMessageBoardPostDecision.where("id", "=", decisionId).one())
+            .pipe(Effect.map(Option.fromNullable)),
+        ),
+        Effect.transposeOption,
+        Effect.map(Option.flatten),
+      );
+      const expectedDecisionMatches = Option.match(currentDecision, {
+        onNone: () => expectedDecisionId === null,
+        onSome: (decision) =>
+          decision.id === expectedDecisionId ||
+          (expectedDecisionId === null && decision.sourceRunId === expectedDecisionRunId),
+      });
+      const expectedRunMatches = post.latestDecisionRunId === expectedDecisionRunId;
+
+      if (!(expectedDecisionMatches && expectedRunMatches)) {
+        return { didRemove: false, removedDecisionId: null };
+      }
+
+      const latestRun = yield* Option.fromNullable(post.latestDecisionRunId).pipe(
+        Option.map((runId) =>
+          tx
+            .run(builder.teamMessageBoardPostDecisionRun.where("id", "=", runId).one())
+            .pipe(Effect.map(Option.fromNullable)),
+        ),
+        Effect.transposeOption,
+        Effect.map(Option.flatten),
+      );
+      const activeRun = Option.filter(latestRun, (run) => isActiveDecisionRunStatus(run.status));
+
+      yield* Option.match(activeRun, {
+        onNone: () => Effect.void,
+        onSome: (run) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis;
+
+            yield* tx.mutate.teamMessageBoardPostDecisionRun.update({
+              id: run.id,
+              status: "superseded",
+              completedAt: now,
+              updatedAt: now,
+            });
+          }),
+      });
+      yield* tx.mutate.teamMessageBoardPost.update({
+        id: postId,
+        currentDecisionId: null,
+        latestDecisionRunId: null,
+      });
+
+      return {
+        didRemove: true,
+        removedDecisionId: Option.match(currentDecision, {
+          onNone: () => null,
+          onSome: ({ id }) => id,
+        }),
+      };
     }),
   ),
 };

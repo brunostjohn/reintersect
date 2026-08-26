@@ -35,6 +35,22 @@ export const schedulePostSync = Effect.fn("search.schedulePostSync")(function* (
   );
 });
 
+export const schedulePostDecisionSync = Effect.fn("search.schedulePostDecisionSync")(function* (
+  postId: string,
+) {
+  const schedule = yield* BackgroundJobs;
+
+  yield* schedule("sync-post-decision-to-meilisearch", {
+    payload: { postId },
+    ...SEARCH_SYNC_JOB_OPTIONS,
+    deduplication: searchSyncDeduplication(`post-decision:${postId}`),
+  }).pipe(
+    Effect.catchAll((error) =>
+      Effect.logError("Failed to schedule post decision search sync", { cause: error, postId }),
+    ),
+  );
+});
+
 export const scheduleCommentSync = Effect.fn("search.scheduleCommentSync")(function* (
   commentId: string,
 ) {

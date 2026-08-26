@@ -1,8 +1,13 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { defer, logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { DecideArgsSchema, decisionClientMutators } from "@reintersect/zero/mutations";
-import { Clock, Effect } from "effect";
+import {
+  DecideArgsSchema,
+  decisionClientMutators,
+  RemoveDecisionArgsSchema,
+} from "@reintersect/zero/mutations";
+import { Clock, Effect, Option } from "effect";
+import { schedulePostDecisionSync, schedulePostSync } from "#meilisearchSync";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const decisionServerMutators = {
@@ -60,6 +65,36 @@ export const decisionServerMutators = {
       );
 
       yield* defer(scheduleGathering);
+    }),
+  ),
+  remove: defineServerEffectMutator(
+    RemoveDecisionArgsSchema,
+    Effect.fn("decision.remove.server")(function* ({
+      args: { postId, expectedDecisionId, expectedDecisionRunId },
+      ctx,
+    }) {
+      const schedule = yield* BackgroundJobs;
+
+      const { didRemove, removedDecisionId } = yield* decisionClientMutators.remove.effect({
+        args: { postId, expectedDecisionId, expectedDecisionRunId },
+        ctx,
+      });
+
+      if (!didRemove) return;
+
+      yield* Option.fromNullable(removedDecisionId).pipe(
+        Option.match({
+          onNone: () => Effect.void,
+          onSome: (decisionId) =>
+            schedule("remove-post-decision-notifications", {
+              payload: { decisionId },
+              idempotencyKey: `${decisionId}:remove-decision-notifications`,
+              attempts: 3,
+              backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+            }).pipe(defer),
+        }),
+      );
+      yield* defer(schedulePostSync(postId), schedulePostDecisionSync(postId));
     }),
   ),
 };

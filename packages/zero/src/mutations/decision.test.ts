@@ -44,6 +44,44 @@ const movePostToAnotherActiveRun = Effect.fn("decision.test.movePostToAnotherAct
   });
 });
 
+interface PublishDecisionOptions {
+  decisionId: string;
+  runId: string;
+  status?: "published" | "publishing";
+}
+
+const publishDecision = Effect.fn("decision.test.publishDecision")(function* ({
+  decisionId,
+  runId,
+  status = "published",
+}: PublishDecisionOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPostDecisionRun.create({
+    data: {
+      id: runId,
+      postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      requestedByMemberId: AUSTIN_MEMBER_ID,
+      status,
+    },
+  });
+  yield* db.teamMessageBoardPostDecision.create({
+    data: {
+      id: decisionId,
+      postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      sourceRunId: runId,
+      titleText: "Launch with the revised plan",
+      document: validParagraphContent,
+      summaryText: "The team agreed to launch with the revised plan.",
+      resolvedById: AUSTIN_MEMBER_ID,
+    },
+  });
+  yield* db.teamMessageBoardPost.update({
+    where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+    data: { currentDecisionId: decisionId, latestDecisionRunId: runId },
+  });
+});
+
 describe("[zero.client] decision.decide", () => {
   it.effect(
     "creates a queued run and points the post at it",
@@ -375,6 +413,249 @@ describe("[zero.client] decision.decide", () => {
             postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
             decisionRunId: createId(),
             anchorReplyId: null,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new DecisionPostNotFoundError({ postId: FABIA_ONLY_MENTION_VISUAL_POST_ID })),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] decision.remove", () => {
+  it.effect(
+    "removes a published decision from the post without deleting its record",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const decisionId = createId();
+        const runId = createId();
+
+        yield* publishDecision({ decisionId, runId });
+
+        const mutatorResult = yield* runMutator(decisionClientMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: decisionId,
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+        });
+        const decision = yield* db.teamMessageBoardPostDecision.findUnique({
+          where: { id: decisionId },
+        });
+        const run = yield* db.teamMessageBoardPostDecisionRun.findUniqueOrThrow({
+          where: { id: runId },
+        });
+
+        expect(post).toMatchObject({ currentDecisionId: null, latestDecisionRunId: null });
+        expect(decision).toMatchObject({ id: decisionId, sourceRunId: runId });
+        expect(run.status).toBe("published");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "cancels the active decision run",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const runId = createId();
+
+        yield* movePostToAnotherActiveRun(runId);
+
+        const mutatorResult = yield* runMutator(decisionClientMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: null,
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+        });
+        const run = yield* db.teamMessageBoardPostDecisionRun.findUniqueOrThrow({
+          where: { id: runId },
+        });
+
+        expect(post).toMatchObject({ currentDecisionId: null, latestDecisionRunId: null });
+        expect(run.status).toBe("superseded");
+        expect(run.completedAt).not.toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "removes the current decision while canceling its active replacement",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const decisionId = createId();
+        const publishedRunId = createId();
+        const replacementRunId = createId();
+
+        yield* publishDecision({ decisionId, runId: publishedRunId });
+        yield* movePostToAnotherActiveRun(replacementRunId);
+
+        const mutatorResult = yield* runMutator(decisionClientMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: decisionId,
+            expectedDecisionRunId: replacementRunId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+        });
+        const publishedRun = yield* db.teamMessageBoardPostDecisionRun.findUniqueOrThrow({
+          where: { id: publishedRunId },
+        });
+        const replacementRun = yield* db.teamMessageBoardPostDecisionRun.findUniqueOrThrow({
+          where: { id: replacementRunId },
+        });
+
+        expect(post).toMatchObject({ currentDecisionId: null, latestDecisionRunId: null });
+        expect(publishedRun.status).toBe("published");
+        expect(replacementRun.status).toBe("superseded");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "removes a decision that published after the client requested cancellation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const decisionId = createId();
+        const runId = createId();
+
+        yield* publishDecision({ decisionId, runId, status: "publishing" });
+
+        const mutatorResult = yield* runMutator(decisionClientMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: null,
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+        });
+        const decision = yield* db.teamMessageBoardPostDecision.findUnique({
+          where: { id: decisionId },
+        });
+        const run = yield* db.teamMessageBoardPostDecisionRun.findUniqueOrThrow({
+          where: { id: runId },
+        });
+
+        expect(post).toMatchObject({ currentDecisionId: null, latestDecisionRunId: null });
+        expect(decision).not.toBeNull();
+        expect(run.status).toBe("superseded");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "is idempotent after the decision has already been removed",
+    Effect.fn(
+      function* () {
+        const decisionId = createId();
+        const runId = createId();
+        const args = {
+          postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+          expectedDecisionId: decisionId,
+          expectedDecisionRunId: runId,
+        };
+
+        yield* publishDecision({ decisionId, runId });
+        yield* runMutator(decisionClientMutators.remove, { args, ctx: austinCtx });
+
+        const retryResult = yield* runMutator(decisionClientMutators.remove, {
+          args,
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(retryResult).toStrictEqual(Exit.succeed(undefined));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "leaves a newer decision run current",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const decisionId = createId();
+        const runId = createId();
+        const newerRunId = createId();
+
+        yield* publishDecision({ decisionId, runId });
+        yield* movePostToAnotherActiveRun(newerRunId);
+
+        const mutatorResult = yield* runMutator(decisionClientMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: decisionId,
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+        });
+
+        expect(post).toMatchObject({
+          currentDecisionId: decisionId,
+          latestDecisionRunId: newerRunId,
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects a member without access to the post's circle",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(decisionClientMutators.remove, {
+          args: {
+            postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+            expectedDecisionId: null,
+            expectedDecisionRunId: null,
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
