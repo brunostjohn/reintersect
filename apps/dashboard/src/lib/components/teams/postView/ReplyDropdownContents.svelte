@@ -95,7 +95,7 @@
   >
     {#if notificationMute.isMuted}
       <Bell class="mr-2 size-4" />
-      Turn notifications back on for this thread
+      Unmute thread
     {:else}
       <BellOff class="mr-2 size-4" />
       Mute replies in this thread

@@ -10,6 +10,7 @@ import {
   findLockedAccessibleTeamBySlug,
   findLockedOwnedPostByTeamSlug,
 } from "#mutations/lockedEntities";
+import { canonicalPostNotificationFields } from "#mutations/notificationPreferences";
 import { adjustLockedTeamCounters, assertPostOwnership } from "#mutations/post.utils";
 import { postDraftClientMutators } from "#mutations/postDraft";
 import {
@@ -57,21 +58,20 @@ const setPostNotificationPreference = Effect.fn("post.setNotificationPreference.
   function* ({ ctx, id, notificationPreference, postId }: SetPostNotificationPreferenceOptions) {
     const tx = yield* TransactionService;
     const { subscriber, teamMemberId } = yield* findPostSubscriber({ ctx, postId });
-    const receiveNotifications = notificationPreference === "following";
+    const notificationFields = canonicalPostNotificationFields(notificationPreference);
 
     yield* Option.match(subscriber, {
       onSome: (existing) => {
         if (
-          existing.notificationPreference === notificationPreference &&
-          existing.receiveNotifications === receiveNotifications
+          existing.notificationPreference === notificationFields.notificationPreference &&
+          existing.receiveNotifications === notificationFields.receiveNotifications
         ) {
           return Effect.void;
         }
 
         return tx.mutate.teamMessageBoardPostSubscriber.update({
           id: existing.id,
-          notificationPreference,
-          receiveNotifications,
+          ...notificationFields,
         });
       },
       onNone: () =>
@@ -79,8 +79,7 @@ const setPostNotificationPreference = Effect.fn("post.setNotificationPreference.
           id,
           postId,
           teamMemberId,
-          notificationPreference,
-          receiveNotifications,
+          ...notificationFields,
           hasUnreadActivity: false,
         }),
     });
@@ -101,12 +100,19 @@ const clearPostUnreadActivity = Effect.fn("post.clearUnreadActivity.client")(fun
   throughActivityId,
 }: ClearPostUnreadActivityOptions) {
   const tx = yield* TransactionService;
-  const { subscriber, teamMemberId } = yield* findPostSubscriber({ ctx, postId });
+  const subscriberState = yield* findPostSubscriber({ ctx, postId }).pipe(
+    Effect.map(Option.some),
+    Effect.catchTag("NoSuchElementException", () => Effect.succeed(Option.none())),
+  );
+  if (Option.isNone(subscriberState)) return;
+
   const feedEvent = yield* tx
     .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
-    .pipe(Effect.andThen(Option.fromNullable));
+    .pipe(Effect.map(Option.fromNullable));
+  if (Option.isNone(feedEvent)) return;
 
-  const currentActivityId = feedEvent.activitySortPath;
+  const { subscriber, teamMemberId } = subscriberState.value;
+  const currentActivityId = feedEvent.value.activitySortPath;
   if (currentActivityId === null || currentActivityId > throughActivityId) return;
 
   yield* Option.match(subscriber, {
@@ -115,8 +121,7 @@ const clearPostUnreadActivity = Effect.fn("post.clearUnreadActivity.client")(fun
         id,
         postId,
         teamMemberId,
-        notificationPreference: "default",
-        receiveNotifications: false,
+        ...canonicalPostNotificationFields("default"),
         hasUnreadActivity: false,
         lastSeenActivityId: currentActivityId,
       }),
@@ -154,8 +159,7 @@ const markPostUnreadActivity = Effect.fn("post.markUnreadActivity.client")(funct
         id,
         postId,
         teamMemberId,
-        notificationPreference: "default",
-        receiveNotifications: false,
+        ...canonicalPostNotificationFields("default"),
         hasUnreadActivity: true,
       }),
     onSome: (existing) =>

@@ -11,7 +11,10 @@ import {
 } from "#mutations/ai";
 import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
-import { commentWatermarkClientMutators } from "#mutations/comment.watermarks";
+import {
+  commentWatermarkClientMutators,
+  MarkManyAsReadSchema,
+} from "#mutations/comment.watermarks";
 import { commentReactionClientMutators } from "#mutations/commentReaction";
 import {
   DecideArgsSchema,
@@ -31,6 +34,10 @@ import {
 import { memberClientMutators } from "#mutations/member";
 import { messageClientMutators } from "#mutations/message";
 import { messageReactionClientMutators } from "#mutations/messageReaction";
+import {
+  resolvePostNotificationPreference,
+  resolveThreadNotificationMute,
+} from "#mutations/notificationPreferences";
 import { notificationsClientMutators } from "#mutations/notifications";
 import { orgClientMutators } from "#mutations/org";
 import { postClientMutators } from "#mutations/post";
@@ -109,6 +116,7 @@ export {
   type GenerationLifecycleFields,
   integrationsClientMutators,
   isGenerationActive,
+  MarkManyAsReadSchema,
   memberClientMutators,
   messageClientMutators,
   messageReactionClientMutators,
@@ -121,6 +129,8 @@ export {
   postClientMutators,
   postDraftClientMutators,
   postReactionClientMutators,
+  resolvePostNotificationPreference,
+  resolveThreadNotificationMute,
   StartGenerationArgsSchema,
   searchesClientMutators,
   TEAM_DESCRIPTION_MAX_LENGTH,

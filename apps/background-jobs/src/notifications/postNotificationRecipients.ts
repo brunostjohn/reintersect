@@ -1,7 +1,10 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
-import { activeUnmutedNotificationTeamMemberWhere } from "#notifications/notificationRecipientEligibility";
+import {
+  activeUnmutedNotificationTeamMemberWhere,
+  filterCircleNotificationAlertRecipients,
+} from "#notifications/notificationRecipientEligibility";
 
 interface GenericPostRecipientOptions {
   actorId: string | undefined;
@@ -166,6 +169,28 @@ export const resolvePostReplyRecipients = Effect.fn("PostReplyNotification.resol
 interface ResolvePostSubReplyRecipientsOptions extends GenericPostRecipientOptions {
   repliesToId: string;
 }
+
+interface FilterPostDigestAlertRecipientsOptions {
+  eventIds: readonly string[];
+  memberIds: string[];
+}
+
+export const filterPostDigestAlertRecipients = Effect.fn(
+  "PostNotification.filterDigestAlertRecipients",
+)(function* ({ eventIds, memberIds }: FilterPostDigestAlertRecipientsOptions) {
+  const db = yield* PrismaService;
+
+  const event = yield* db.teamMessageBoardPostComment.findFirst({
+    where: { id: { in: Array.fromIterable(eventIds) } },
+    select: { post: { select: { teamId: true } } },
+  });
+  if (!event) return [];
+
+  return yield* filterCircleNotificationAlertRecipients({
+    memberIds,
+    teamId: event.post.teamId,
+  });
+});
 
 export const resolvePostSubReplyRecipients = Effect.fn(
   "PostSubReplyNotification.resolveRecipients",

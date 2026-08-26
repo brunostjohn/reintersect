@@ -102,6 +102,7 @@ export default defineConfig({
     ? [sveltekit(), partytownVite({})]
     : [
         sentrySvelteKit({
+          autoUploadSourceMaps: commitHash.length > 0,
           sourceMapsUploadOptions: {
             project: "dashboard",
             org: "reintersect",

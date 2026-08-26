@@ -8,6 +8,7 @@ import { RealtimeActivityService } from "#services/realtimeActivity";
 import { applyActivityState, authorizeTypingScope } from "./activityState";
 import { makeActivityBroker } from "./broker";
 import { actorFor, makeConnectionRegistry } from "./connections";
+import { logRealtimeActivityHandlerFailure } from "./handlerFailure";
 import { refreshConnectionPresence } from "./presenceHeartbeat";
 
 const PRESENCE_REFRESH_INTERVAL = Duration.seconds(15);
@@ -123,7 +124,10 @@ export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
           return mailbox;
         },
         Effect.onError((cause) =>
-          Effect.logError("Failed to handle realtimeActivity.listenActivity", { cause }),
+          logRealtimeActivityHandlerFailure(
+            "Failed to handle realtimeActivity.listenActivity",
+            cause,
+          ),
         ),
       ),
 
@@ -142,7 +146,10 @@ export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
           );
         },
         Effect.onError((cause) =>
-          Effect.logError("Failed to handle realtimeActivity.setActivityState", { cause }),
+          logRealtimeActivityHandlerFailure(
+            "Failed to handle realtimeActivity.setActivityState",
+            cause,
+          ),
         ),
       ),
 
@@ -151,7 +158,7 @@ export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
           yield* withConnection(clientId, (state) => pulseTyping(scope, state));
         },
         Effect.onError((cause) =>
-          Effect.logError("Failed to handle realtimeActivity.pulseTyping", { cause }),
+          logRealtimeActivityHandlerFailure("Failed to handle realtimeActivity.pulseTyping", cause),
         ),
       ),
 
@@ -160,7 +167,7 @@ export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
           yield* withConnection(clientId, (state) => stopTyping(scope, state));
         },
         Effect.onError((cause) =>
-          Effect.logError("Failed to handle realtimeActivity.stopTyping", { cause }),
+          logRealtimeActivityHandlerFailure("Failed to handle realtimeActivity.stopTyping", cause),
         ),
       ),
     };

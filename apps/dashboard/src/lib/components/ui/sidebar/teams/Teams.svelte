@@ -70,7 +70,7 @@
               {notificationMode}
               {notificationsMutedAt}
               {notificationsMutedUntil}
-              notificationCount={counts?.[team.id] ?? 0}
+              notificationCount={counts[team.id] ?? 0}
             />
           {/if}
         {/each}

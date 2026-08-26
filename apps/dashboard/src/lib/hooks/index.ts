@@ -2,6 +2,7 @@ export * from "./hover.svelte";
 export * from "./isMac.svelte";
 export * from "./queryArgs.svelte";
 export * from "./useCircleActivityVisit.svelte";
+export * from "./useCircleAmbientActivity.svelte";
 export * from "./useCircleNotificationMute.svelte";
 export * from "./useCirclePermissions.svelte";
 export * from "./useCircleReadState.svelte";

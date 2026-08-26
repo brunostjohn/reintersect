@@ -101,6 +101,11 @@ export interface CreateDigestedNotificationJobOptions<
     originalPayload: Schema.Schema.Type<Schema.Struct<Fields>>,
     eventIds: string[],
   ) => Effect.Effect<string[], unknown, LayersProvidedByMainLive>;
+  filterAlertRecipients?: (
+    memberIds: string[],
+    originalPayload: Schema.Schema.Type<Schema.Struct<Fields>>,
+    eventIds: string[],
+  ) => Effect.Effect<string[], unknown, LayersProvidedByMainLive>;
 }
 
 export type CreateNotificationJobOptions<

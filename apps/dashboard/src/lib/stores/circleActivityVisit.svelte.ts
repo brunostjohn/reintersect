@@ -1,4 +1,4 @@
-import { createContext } from "svelte";
+import { createContext, untrack } from "svelte";
 
 interface BaselineOptions {
   circleSlug: string;
@@ -11,9 +11,10 @@ class CircleActivityVisit {
   readonly #baselines = new Map<string, string | null>();
   readonly #advancing = new Map<string, string>();
   readonly #openedActivityByPostId = new Map<string, string>();
+  #openedActivityRevision = $state(0);
 
   baseline({ circleSlug, persistedActivityId, teamId }: BaselineOptions) {
-    this.enterCircle(circleSlug);
+    this.#enterCircle(circleSlug);
 
     if (!this.#baselines.has(teamId)) this.#baselines.set(teamId, persistedActivityId);
     return this.#baselines.get(teamId) ?? null;
@@ -28,10 +29,7 @@ class CircleActivityVisit {
   }
 
   enterCircle(circleSlug: string) {
-    if (this.#circleSlug === circleSlug) return;
-
-    this.#clear();
-    this.#circleSlug = circleSlug;
+    if (this.#enterCircle(circleSlug)) this.#publishOpenedActivity();
   }
 
   openPost({
@@ -50,10 +48,12 @@ class CircleActivityVisit {
       (openedActivityId === undefined || openedActivityId < throughActivityId)
     ) {
       this.#openedActivityByPostId.set(postId, throughActivityId);
+      this.#publishOpenedActivity();
     }
   }
 
   hasOpenedActivity(postId: string, activityId: string) {
+    void this.#openedActivityRevision;
     const openedActivityId = this.#openedActivityByPostId.get(postId);
     return openedActivityId !== undefined && openedActivityId >= activityId;
   }
@@ -71,14 +71,29 @@ class CircleActivityVisit {
   }
 
   leaveCircleArea() {
+    if (this.#circleSlug === null) return;
+
     this.#clear();
     this.#circleSlug = null;
+    this.#publishOpenedActivity();
+  }
+
+  #enterCircle(circleSlug: string) {
+    if (this.#circleSlug === circleSlug) return false;
+
+    this.#clear();
+    this.#circleSlug = circleSlug;
+    return true;
   }
 
   #clear() {
     this.#baselines.clear();
     this.#advancing.clear();
     this.#openedActivityByPostId.clear();
+  }
+
+  #publishOpenedActivity() {
+    this.#openedActivityRevision = untrack(() => this.#openedActivityRevision) + 1;
   }
 }
 

@@ -1,4 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
+import { UlidSchema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
@@ -97,6 +98,26 @@ export const circleQueries = {
           q.where("actorMemberId", "!=", ctx.memberId).orderBy("id", "desc").one(),
         ),
       ),
+  ),
+  unseenActivityOutsidePost: defineQuery(
+    Schema.Struct({
+      afterActivityId: Schema.optional(UlidSchema),
+      excludedPostId: Schema.String,
+      teamId: Schema.String,
+    }),
+    ({ args: { afterActivityId, excludedPostId, teamId }, ctx }) => {
+      const unseenActivity = builder.teamMessageBoardActivity
+        .where("teamId", "=", teamId)
+        .where("postId", "!=", excludedPostId)
+        .where("actorMemberId", "!=", ctx.memberId)
+        .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true });
+      const activityAfterWatermark =
+        afterActivityId === undefined
+          ? unseenActivity
+          : unseenActivity.where("id", ">", afterActivityId);
+
+      return activityAfterWatermark.orderBy("id", "desc").one();
+    },
   ),
   searchMembersNotInCircle: defineQuery(
     Schema.Struct({

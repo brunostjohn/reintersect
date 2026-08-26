@@ -1,7 +1,5 @@
 import type { TeamNotificationMutePreset } from "@reintersect/zero/mutations";
-import { useTimeout } from "@reintersect/ui";
 import { mutators } from "@reintersect/zero";
-import { Duration } from "effect";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
 import {
@@ -35,24 +33,18 @@ export const useCircleNotificationMute = (options: () => UseCircleNotificationMu
     };
   });
 
-  const expiry = useTimeout(() => ({
-    time:
-      muteState.nextUnmuteAt === null
-        ? Duration.infinity
-        : Duration.millis(Math.max(0, muteState.nextUnmuteAt - Date.now())),
-    execute: () => {
-      expiryEpoch++;
-    },
-  }));
-
   $effect(() => {
-    if (muteState.nextUnmuteAt === null) {
-      expiry.stop();
-      return;
-    }
+    const { nextUnmuteAt } = muteState;
+    if (nextUnmuteAt === null) return;
 
-    expiry.start();
-    return expiry.stop;
+    const expiry = setTimeout(
+      () => {
+        expiryEpoch++;
+      },
+      Math.max(0, nextUnmuteAt - Date.now()),
+    );
+
+    return () => clearTimeout(expiry);
   });
 
   const setMute = async (preset: TeamNotificationMutePreset | null) => {

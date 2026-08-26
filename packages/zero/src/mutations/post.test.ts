@@ -21,6 +21,75 @@ import { postClientMutators, postDraftClientMutators } from "#mutations/index";
 
 describe("[zero.client] post.clearUnreadActivity", () => {
   it.effect(
+    "does nothing when the post is unavailable to the optimistic replica",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const subscriberId = createId();
+
+        const result = yield* runMutator(postClientMutators.clearUnreadActivity, {
+          args: {
+            id: subscriberId,
+            postId: createId(),
+            throughActivityId: deterministicUlid(Date.UTC(2026, 7, 24), "missing-post"),
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.count({ where: { id: subscriberId } }),
+        ).toBe(0);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "does nothing while the post activity event is unavailable to the optimistic replica",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = createId();
+        const subscriberId = createId();
+
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: postId,
+            title: {},
+            content: {},
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+
+        const result = yield* runMutator(postClientMutators.clearUnreadActivity, {
+          args: {
+            id: subscriberId,
+            postId,
+            throughActivityId: deterministicUlid(Date.UTC(2026, 7, 24), "missing-event"),
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.count({ where: { id: subscriberId } }),
+        ).toBe(0);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "clears only through the activity observed by the open post",
     Effect.fn(
       function* () {

@@ -32,6 +32,31 @@ describe("CircleActivityVisit", () => {
     cleanup();
   });
 
+  it("reactively publishes opened activity", () => {
+    const visit = createCircleActivityVisit();
+    const result: { current?: boolean } = {};
+    const cleanup = $effect.root(() => {
+      const opened = $derived(visit.hasOpenedActivity("post-1", "activity-1"));
+
+      $effect(() => {
+        result.current = opened;
+      });
+    });
+
+    flushSync();
+    expect(result.current).toBe(false);
+
+    visit.openPost({
+      circleSlug: "friends",
+      postId: "post-1",
+      throughActivityId: "activity-1",
+    });
+    flushSync();
+
+    expect(result.current).toBe(true);
+    cleanup();
+  });
+
   it("keeps the entry baseline while revisiting the same circle", () => {
     const visit = createCircleActivityVisit();
 

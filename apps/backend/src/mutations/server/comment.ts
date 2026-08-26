@@ -12,6 +12,7 @@ import {
   commentClientMutators,
   findLockedAccessiblePostWithTeam,
   findLockedCommentPost,
+  MarkManyAsReadSchema,
 } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
@@ -25,6 +26,15 @@ import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#
 const TOP_COMMENTERS_LIMIT = 3;
 
 export const commentServerMutators = {
+  markManyAsRead: defineServerEffectMutator(
+    MarkManyAsReadSchema,
+    Effect.fn("comment.markManyAsRead.server")(function* ({ args, ctx }) {
+      yield* Effect.gen(function* () {
+        yield* findLockedAccessiblePostWithTeam({ postId: args.postId, ctx });
+        yield* commentClientMutators.markManyAsRead.effect({ args, ctx });
+      }).pipe(Effect.catchTag("NoSuchElementException", () => Effect.void));
+    }),
+  ),
   setNotificationMute: defineServerEffectMutator(
     Schema.Struct({
       commentId: Schema.String,

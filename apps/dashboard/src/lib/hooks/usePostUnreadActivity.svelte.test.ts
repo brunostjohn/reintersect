@@ -30,11 +30,13 @@ describe("usePostUnreadActivity", () => {
   it("clears each observed post activity boundary once", () => {
     const state = $state<{ activityId?: string }>({});
     const cleanup = $effect.root(() => {
-      usePostUnreadActivity(() =>
-        state.activityId === undefined
-          ? undefined
-          : { activityId: state.activityId, postId: "post-1" },
-      );
+      usePostUnreadActivity(() => ({
+        post:
+          state.activityId === undefined
+            ? undefined
+            : { feedEvent: { activitySortPath: state.activityId }, id: "post-1" },
+        postId: "post-1",
+      }));
     });
 
     flushSync();
@@ -69,11 +71,13 @@ describe("usePostUnreadActivity", () => {
     });
     const state = $state<{ activityId?: string }>({});
     const cleanup = $effect.root(() => {
-      usePostUnreadActivity(() =>
-        state.activityId === undefined
-          ? undefined
-          : { activityId: state.activityId, postId: "post-1" },
-      );
+      usePostUnreadActivity(() => ({
+        post:
+          state.activityId === undefined
+            ? undefined
+            : { feedEvent: { activitySortPath: state.activityId }, id: "post-1" },
+        postId: "post-1",
+      }));
     });
 
     flushSync(() => {
@@ -95,7 +99,10 @@ describe("usePostUnreadActivity", () => {
       server: Promise.resolve({ type: "error", error }),
     });
     const cleanup = $effect.root(() => {
-      usePostUnreadActivity(() => ({ activityId: "activity-1", postId: "post-1" }));
+      usePostUnreadActivity(() => ({
+        post: { feedEvent: { activitySortPath: "activity-1" }, id: "post-1" },
+        postId: "post-1",
+      }));
     });
 
     flushSync();
@@ -107,6 +114,19 @@ describe("usePostUnreadActivity", () => {
     );
 
     expect(zeroMock.mutate).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it("ignores a stale post while the route changes", () => {
+    const cleanup = $effect.root(() => {
+      usePostUnreadActivity(() => ({
+        post: { feedEvent: { activitySortPath: "activity-1" }, id: "post-1" },
+        postId: "post-2",
+      }));
+    });
+
+    flushSync();
+    expect(zeroMock.mutate).not.toHaveBeenCalled();
     cleanup();
   });
 });

@@ -1,7 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
-import { useTimeout } from "@reintersect/ui";
-import { Duration } from "effect";
 import {
   getNextCircleNotificationUnmuteAt,
   isCircleNotificationMuted,
@@ -29,24 +27,18 @@ export const useVisiblePostActivity = (activity: () => PostActivity | undefined)
 
     return { current, nextUnmuteAt };
   });
-  const expiry = useTimeout(() => ({
-    time:
-      visibility.nextUnmuteAt === null
-        ? Duration.infinity
-        : Duration.millis(Math.max(0, visibility.nextUnmuteAt - Date.now())),
-    execute: () => {
-      currentTime = Date.now();
-    },
-  }));
-
   $effect(() => {
-    if (visibility.nextUnmuteAt === null) {
-      expiry.stop();
-      return;
-    }
+    const { nextUnmuteAt } = visibility;
+    if (nextUnmuteAt === null) return;
 
-    expiry.start();
-    return expiry.stop;
+    const expiry = setTimeout(
+      () => {
+        currentTime = Date.now();
+      },
+      Math.max(0, nextUnmuteAt - Date.now()),
+    );
+
+    return () => clearTimeout(expiry);
   });
 
   return {

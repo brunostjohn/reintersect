@@ -8,7 +8,11 @@
   import { page } from "$app/state";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
-  import { useCircleNotificationMute, useCircleReadState } from "$lib/hooks";
+  import {
+    useCircleAmbientActivity,
+    useCircleNotificationMute,
+    useCircleReadState,
+  } from "$lib/hooks";
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
   import { testIdProps } from "$lib/utils";
 
@@ -45,17 +49,14 @@
     member: { notificationsMutedAt, notificationsMutedUntil },
     teamSlug: team.slug,
   }));
-  const hasCurrentActivity = $derived(
-    team.messageBoardActivity !== undefined &&
-      (lastSeenActivityId === null || team.messageBoardActivity.id > lastSeenActivityId),
-  );
+  const ambientActivity = useCircleAmbientActivity(() => ({ lastSeenActivityId, team }));
   const circleRead = useCircleReadState(() => ({
     currentActivityId: team.messageBoardActivity?.id ?? null,
-    isUnread: notificationCount > 0 || hasCurrentActivity,
+    isUnread: notificationCount > 0 || ambientActivity.isUnread,
     teamId: team.id,
   }));
   const isNotify = $derived(notificationCount > 0 && !circleMute.isMuted);
-  const hasAmbientActivity = $derived(!circleMute.isMuted && hasCurrentActivity);
+  const hasAmbientActivity = $derived(!circleMute.isMuted && ambientActivity.isUnread);
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
@@ -87,6 +88,9 @@
             <span class:font-medium={isNotify} class:text-muted-foreground={circleMute.isMuted}>
               {team.name}
             </span>
+            {#if !isNotify && hasAmbientActivity}
+              <span class="sr-only">New activity</span>
+            {/if}
             {#if team.visibility === "private"}
               <Lock class="!size-3 text-muted-foreground" />
             {/if}
@@ -99,8 +103,8 @@
         </Sidebar.MenuBadge>
       {:else if hasAmbientActivity}
         <Sidebar.MenuBadge
+          aria-hidden="true"
           class="transition-opacity group-hover/menu-item:lg:opacity-0"
-          aria-label="New circle activity"
         >
           <span class="size-2 rounded-full bg-brand-500"></span>
         </Sidebar.MenuBadge>

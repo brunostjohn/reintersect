@@ -4,6 +4,12 @@ import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { inAccessiblePostBySession, type SessionCtx } from "#helpers/index";
+import {
+  canonicalPostNotificationFields,
+  canonicalThreadNotificationFields,
+  resolvePostNotificationPreference,
+  resolveThreadNotificationMute,
+} from "#mutations/notificationPreferences";
 
 interface ComputeEventPlacementOptions {
   eventId: string;
@@ -114,32 +120,24 @@ export const ensurePostFollow = Effect.fn("comment.ensurePostFollow.client")(fun
         id: subscriberId,
         postId,
         teamMemberId,
-        notificationPreference: "following",
-        receiveNotifications: true,
+        ...canonicalPostNotificationFields("following"),
         hasUnreadActivity: false,
       }),
     onSome: (existing) => {
-      const notificationPreference =
-        existing.notificationPreference ?? (existing.receiveNotifications ? "following" : "muted");
+      const currentPreference = resolvePostNotificationPreference(existing);
+      const targetPreference = currentPreference === "muted" ? "muted" : "following";
+      const notificationFields = canonicalPostNotificationFields(targetPreference);
 
-      if (existing.notificationPreference === "muted" && !existing.receiveNotifications) {
-        return Effect.void;
-      }
-      if (notificationPreference === "muted") {
-        return tx.mutate.teamMessageBoardPostSubscriber.update({
-          id: existing.id,
-          notificationPreference,
-          receiveNotifications: false,
-        });
-      }
-      if (existing.notificationPreference === "following" && existing.receiveNotifications) {
+      if (
+        existing.notificationPreference === notificationFields.notificationPreference &&
+        existing.receiveNotifications === notificationFields.receiveNotifications
+      ) {
         return Effect.void;
       }
 
       return tx.mutate.teamMessageBoardPostSubscriber.update({
         id: existing.id,
-        notificationPreference: "following",
-        receiveNotifications: true,
+        ...notificationFields,
       });
     },
   });
@@ -170,23 +168,23 @@ export const ensureThreadWatermarkRow = Effect.fn("comment.ensureThreadWatermark
           id: subscriberId,
           commentId: rootReplyId,
           teamMemberId,
-          notificationsMuted: false,
-          receiveNotifications: true,
+          ...canonicalThreadNotificationFields(false),
         }),
       onSome: (existing) => {
-        const notificationsMuted = existing.notificationsMuted ?? !existing.receiveNotifications;
+        const notificationFields = canonicalThreadNotificationFields(
+          resolveThreadNotificationMute(existing),
+        );
 
         if (
-          existing.notificationsMuted === notificationsMuted &&
-          existing.receiveNotifications === !notificationsMuted
+          existing.notificationsMuted === notificationFields.notificationsMuted &&
+          existing.receiveNotifications === notificationFields.receiveNotifications
         ) {
           return Effect.void;
         }
 
         return tx.mutate.teamMessageBoardPostCommentThreadSubscriber.update({
           id: existing.id,
-          notificationsMuted,
-          receiveNotifications: !notificationsMuted,
+          ...notificationFields,
         });
       },
     });

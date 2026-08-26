@@ -11,7 +11,6 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { Effect, Exit, Option } from "effect";
-import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { commentClientMutators } from "#mutations/index";
 
@@ -56,7 +55,7 @@ const findBrunoTeamMemberId = Effect.fn("findBrunoTeamMemberId")(function* (post
 
 describe("[zero.client] comment.markManyAsRead", () => {
   it.effect(
-    "advances existing post and thread watermarks in one call",
+    "advances existing watermarks without changing notification preferences",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -97,7 +96,7 @@ describe("[zero.client] comment.markManyAsRead", () => {
           .pipe(Effect.andThen(Option.fromNullable));
         expect(postSub.lastSeenReplyId).toBe(rootB.id);
         expect(postSub.lastSeenReplyTime?.getTime()).toBe(3000);
-        expect(postSub.notificationPreference).toBe("following");
+        expect(postSub.notificationPreference).toBeNull();
         expect(postSub.receiveNotifications).toBe(true);
 
         const threadSubA = yield* db.teamMessageBoardPostCommentThreadSubscriber
@@ -105,14 +104,14 @@ describe("[zero.client] comment.markManyAsRead", () => {
           .pipe(Effect.andThen(Option.fromNullable));
         expect(threadSubA.lastSeenSubreplyId).toBe(subA.id);
         expect(threadSubA.lastSeenSubreplyTime?.getTime()).toBe(2000);
-        expect(threadSubA.notificationsMuted).toBe(false);
+        expect(threadSubA.notificationsMuted).toBeNull();
         expect(threadSubA.receiveNotifications).toBe(true);
 
         const threadSubB = yield* db.teamMessageBoardPostCommentThreadSubscriber
           .findFirst({ where: { commentId: rootB.id, teamMemberId } })
           .pipe(Effect.andThen(Option.fromNullable));
         expect(threadSubB.lastSeenSubreplyId).toBe(subB.id);
-        expect(threadSubB.notificationsMuted).toBe(true);
+        expect(threadSubB.notificationsMuted).toBeNull();
         expect(threadSubB.receiveNotifications).toBe(false);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -259,7 +258,7 @@ describe("[zero.client] comment.markManyAsRead", () => {
   );
 
   it.effect(
-    "fails without writes when the caller has no access to the post",
+    "does nothing when the post is unavailable to the optimistic replica",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -280,7 +279,7 @@ describe("[zero.client] comment.markManyAsRead", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(result).toStrictEqual(Exit.succeed(undefined));
 
         const subscribers = yield* db.teamMessageBoardPostSubscriber.findMany({
           where: { postId, teamMember: { memberId: FABIA_MEMBER_ID } },

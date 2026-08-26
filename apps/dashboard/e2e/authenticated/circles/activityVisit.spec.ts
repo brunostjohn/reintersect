@@ -85,5 +85,9 @@ test.describe("Circle activity visits", () => {
 
     await expect(adminPage).toHaveURL(circle.url);
     await expect(activityPreview.getByText("New activity", { exact: true })).toHaveCount(0);
+    await awaitServerMutations(adminPage);
+
+    await circle.navigateTo({ page: userPage });
+    await awaitServerMutations(userPage);
   });
 });

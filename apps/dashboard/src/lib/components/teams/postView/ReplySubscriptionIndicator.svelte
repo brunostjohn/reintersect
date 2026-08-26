@@ -12,7 +12,7 @@
 
   const notificationMute = useThreadNotificationMute(() => ({ rootReplyId: commentId }));
 
-  const actionLabel = "Turn notifications back on for this thread";
+  const actionLabel = "Unmute thread";
 </script>
 
 {#if notificationMute.isMuted && !live}

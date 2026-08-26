@@ -103,10 +103,13 @@ describe("useCircleNotificationMute", () => {
       notificationsMutedUntil: null,
     });
 
+    expect(vi.getTimerCount()).toBe(0);
+
     await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60 * 1000);
     flushSync();
 
     expect(circleMute.isMuted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
     cleanup();
   });
 

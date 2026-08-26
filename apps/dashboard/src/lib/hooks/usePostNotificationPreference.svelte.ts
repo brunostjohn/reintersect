@@ -4,6 +4,7 @@ import type {
 } from "@reintersect/zero/mutations";
 import { createId } from "@paralleldrive/cuid2";
 import { mutators, type Schema } from "@reintersect/zero";
+import { resolvePostNotificationPreference } from "@reintersect/zero/mutations";
 import { useCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
 import { useZero, type Z } from "$lib/components/zero";
 import { invariant, standardErrorHandler } from "$lib/utils";
@@ -35,10 +36,7 @@ class PostNotificationPreferenceStore {
     this.#subscriber = $derived(options().subscriber);
     this.#preference = $derived.by<PostNotificationPreference>(() => {
       if (!this.#subscriber) return "default";
-      return (
-        this.#subscriber.notificationPreference ??
-        (this.#subscriber.receiveNotifications ? "following" : "muted")
-      );
+      return resolvePostNotificationPreference(this.#subscriber);
     });
   }
 

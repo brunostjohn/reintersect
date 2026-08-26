@@ -11,6 +11,7 @@ import { Clock, Effect, Layer } from "effect";
 import { beforeEach, vi } from "vitest";
 import { filterCircleNotificationAlertRecipients } from "#notifications/notificationRecipientEligibility";
 import {
+  filterPostDigestAlertRecipients,
   resolveNewPostRecipients,
   resolvePostReplyRecipients,
   resolvePostSubReplyRecipients,
@@ -41,10 +42,14 @@ const findMany = vi.fn(() =>
     { memberId: OTHER_MEMBER_ID },
   ]),
 );
+const findFirstComment = vi.fn(() => Effect.succeed({ post: { teamId: "team-1" } }));
 
 const PrismaLayer = Layer.succeed(PrismaService, {
   teamMember: {
     findMany,
+  },
+  teamMessageBoardPostComment: {
+    findFirst: findFirstComment,
   },
 } as never);
 
@@ -220,6 +225,31 @@ describe("generic post notification recipients", () => {
           teamId: "team-1",
         }),
       ).toEqual([OTHER_MEMBER_ID]);
+      expect(findMany).toHaveBeenCalledWith({
+        where: {
+          ...ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE,
+          memberId: { in: [MENTIONED_MEMBER_ID, OTHER_MEMBER_ID] },
+          teamId: "team-1",
+        },
+        select: { memberId: true },
+      });
+    }).pipe(Effect.provide(PrismaLayer));
+  });
+
+  it.effect("rechecks circle mute state before delivering a post digest alert", () => {
+    findMany.mockReturnValueOnce(Effect.succeed([{ memberId: OTHER_MEMBER_ID }]));
+
+    return Effect.gen(function* () {
+      expect(
+        yield* filterPostDigestAlertRecipients({
+          eventIds: ["reply-1", "reply-2"],
+          memberIds: [MENTIONED_MEMBER_ID, OTHER_MEMBER_ID],
+        }),
+      ).toEqual([OTHER_MEMBER_ID]);
+      expect(findFirstComment).toHaveBeenCalledWith({
+        where: { id: { in: ["reply-1", "reply-2"] } },
+        select: { post: { select: { teamId: true } } },
+      });
       expect(findMany).toHaveBeenCalledWith({
         where: {
           ...ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE,

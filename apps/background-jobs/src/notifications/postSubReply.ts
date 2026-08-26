@@ -7,7 +7,10 @@ import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/serve
 import { Array, Duration, Effect, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
 import { filterPostSubReplyDigestEvents } from "#notifications/postDigestEvents";
-import { resolvePostSubReplyRecipients } from "#notifications/postNotificationRecipients";
+import {
+  filterPostDigestAlertRecipients,
+  resolvePostSubReplyRecipients,
+} from "#notifications/postNotificationRecipients";
 import { generateHeading } from "#notifications/postReply.utils";
 import { summarizeSubReplies } from "#notifications/postSubReply.utils";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
@@ -44,6 +47,8 @@ export const PostSubReplyNotification = createNotification({
   }),
   filterDigestedEvents: (memberId, { repliesToId }, eventIds) =>
     filterPostSubReplyDigestEvents({ eventIds, memberId, repliesToId }),
+  filterAlertRecipients: (memberIds: string[], _payload: unknown, eventIds: string[]) =>
+    filterPostDigestAlertRecipients({ eventIds, memberIds }),
   createFirst: Effect.fn("PostSubReplyNotification.createFirst")(function* ({ replyId }) {
     const db = yield* PrismaService;
     const { getFileIfKey } = yield* S3Service;

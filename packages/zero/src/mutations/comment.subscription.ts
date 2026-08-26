@@ -5,6 +5,7 @@ import { defineEffectMutator } from "#effect/client";
 import { isActiveTeamMemberBySession, type SessionCtx } from "#helpers/index";
 import { ensurePostFollow } from "#mutations/comment.utils";
 import { findLockedCommentPost } from "#mutations/lockedEntities";
+import { canonicalThreadNotificationFields } from "#mutations/notificationPreferences";
 
 interface SetThreadNotificationMuteOptions {
   commentId: string;
@@ -36,21 +37,20 @@ const setThreadNotificationMute = Effect.fn("comment.setNotificationMute.client"
         .one(),
     )
     .pipe(Effect.map(Option.fromNullable));
-  const receiveNotifications = !notificationsMuted;
+  const notificationFields = canonicalThreadNotificationFields(notificationsMuted);
 
   yield* Option.match(subscriber, {
     onSome: (existing) => {
       if (
-        existing.notificationsMuted === notificationsMuted &&
-        existing.receiveNotifications === receiveNotifications
+        existing.notificationsMuted === notificationFields.notificationsMuted &&
+        existing.receiveNotifications === notificationFields.receiveNotifications
       ) {
         return Effect.void;
       }
 
       return tx.mutate.teamMessageBoardPostCommentThreadSubscriber.update({
         id: existing.id,
-        notificationsMuted,
-        receiveNotifications,
+        ...notificationFields,
       });
     },
     onNone: () =>
@@ -58,8 +58,7 @@ const setThreadNotificationMute = Effect.fn("comment.setNotificationMute.client"
         id,
         commentId,
         teamMemberId: teamMember.id,
-        notificationsMuted,
-        receiveNotifications,
+        ...notificationFields,
       }),
   });
 

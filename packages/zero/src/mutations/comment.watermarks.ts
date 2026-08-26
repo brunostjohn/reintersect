@@ -4,6 +4,10 @@ import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { hasActiveTeamMemberBySession, isActiveTeamMemberBySession } from "#helpers/index";
+import {
+  canonicalPostNotificationFields,
+  canonicalThreadNotificationFields,
+} from "#mutations/notificationPreferences";
 
 const PostWatermarkSchema = Schema.Struct({
   seenReplyId: Schema.String,
@@ -16,7 +20,7 @@ const ThreadWatermarkSchema = Schema.Struct({
   subscriberId: Cuid2Schema,
 });
 
-const MarkManyAsReadSchema = Schema.Struct({
+export const MarkManyAsReadSchema = Schema.Struct({
   postId: Schema.String,
   post: Schema.optional(PostWatermarkSchema),
   threads: Schema.Array(ThreadWatermarkSchema).pipe(Schema.maxItems(200)),
@@ -132,27 +136,20 @@ const advancePostWatermark = Effect.fn("advancePostWatermark")(function* ({
     .pipe(Effect.map(Option.fromNullable));
 
   yield* Option.match(subscriber, {
-    onSome: (sub) => {
-      const notificationPreference =
-        sub.notificationPreference ?? (sub.receiveNotifications ? "following" : "muted");
-
-      return tx.mutate.teamMessageBoardPostSubscriber
+    onSome: (sub) =>
+      tx.mutate.teamMessageBoardPostSubscriber
         .update({
           id: sub.id,
-          notificationPreference,
-          receiveNotifications: notificationPreference === "following",
           lastSeenReplyId: watermark.seenId,
           lastSeenReplyTime: watermark.seenTime,
         })
-        .pipe(Effect.when(() => (sub.lastSeenReplyTime ?? 0) < watermark.seenTime));
-    },
+        .pipe(Effect.when(() => (sub.lastSeenReplyTime ?? 0) < watermark.seenTime)),
     onNone: () =>
       tx.mutate.teamMessageBoardPostSubscriber.insert({
         id: watermark.subscriberId,
         postId,
         teamMemberId,
-        notificationPreference: "default",
-        receiveNotifications: false,
+        ...canonicalPostNotificationFields("default"),
         hasUnreadActivity: false,
         lastSeenReplyId: watermark.seenId,
         lastSeenReplyTime: watermark.seenTime,
@@ -198,17 +195,11 @@ const advanceThreadWatermarks = Effect.fn("advanceThreadWatermarks")(function* (
       pipe(
         HashMap.get(subscriberByCommentId, watermark.commentId),
         Option.filter((sub) => (sub.lastSeenSubreplyTime ?? 0) < watermark.seenTime),
-        Option.map((sub) => {
-          const notificationsMuted = sub.notificationsMuted ?? !sub.receiveNotifications;
-
-          return {
-            id: sub.id,
-            notificationsMuted,
-            receiveNotifications: !notificationsMuted,
-            lastSeenSubreplyId: watermark.seenId,
-            lastSeenSubreplyTime: watermark.seenTime,
-          };
-        }),
+        Option.map((sub) => ({
+          id: sub.id,
+          lastSeenSubreplyId: watermark.seenId,
+          lastSeenSubreplyTime: watermark.seenTime,
+        })),
       ),
     ),
   );
@@ -222,8 +213,7 @@ const advanceThreadWatermarks = Effect.fn("advanceThreadWatermarks")(function* (
             id: watermark.subscriberId,
             commentId: watermark.commentId,
             teamMemberId,
-            notificationsMuted: false,
-            receiveNotifications: true,
+            ...canonicalThreadNotificationFields(false),
             lastSeenSubreplyId: watermark.seenId,
             lastSeenSubreplyTime: watermark.seenTime,
           }),
@@ -254,15 +244,19 @@ export const commentWatermarkClientMutators = {
             .whereExists("team", hasActiveTeamMemberBySession({ memberId, userId, orgId }))
             .one(),
         )
-        .pipe(Effect.andThen(Option.fromNullable));
+        .pipe(Effect.map(Option.fromNullable));
+
+      if (Option.isNone(postRow)) return;
 
       const teamMember = yield* tx
         .run(
           isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
-            .where("teamId", "=", postRow.teamId)
+            .where("teamId", "=", postRow.value.teamId)
             .one(),
         )
-        .pipe(Effect.andThen(Option.fromNullable));
+        .pipe(Effect.map(Option.fromNullable));
+
+      if (Option.isNone(teamMember)) return;
 
       const referencedIds = pipe(
         threads,
@@ -303,12 +297,12 @@ export const commentWatermarkClientMutators = {
       yield* Option.match(postWatermark, {
         onNone: () => Effect.void,
         onSome: (watermark) =>
-          advancePostWatermark({ postId, memberId, teamMemberId: teamMember.id, watermark }),
+          advancePostWatermark({ postId, memberId, teamMemberId: teamMember.value.id, watermark }),
       });
 
       yield* advanceThreadWatermarks({
         memberId,
-        teamMemberId: teamMember.id,
+        teamMemberId: teamMember.value.id,
         watermarks: threadWatermarks,
       }).pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(threadWatermarks)));
     }),

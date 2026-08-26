@@ -86,6 +86,7 @@ export const createDigestedNotification = <
   extractGroupId,
   extractId,
   filterDigestedEvents,
+  filterAlertRecipients,
 }: CreateDigestedNotificationJobOptions<
   Id,
   Fields,
@@ -186,7 +187,15 @@ export const createDigestedNotification = <
           return;
         }
 
-        yield* createNotifications([memberId], { ...notification, notificationType: id });
+        const alertMemberIds = filterAlertRecipients
+          ? yield* filterAlertRecipients([memberId], payload, eventIds)
+          : [memberId];
+
+        yield* createNotifications(
+          [memberId],
+          { ...notification, notificationType: id },
+          { alertMemberIds },
+        );
         yield* deleteDigestState(scope, memberId);
       }),
     },

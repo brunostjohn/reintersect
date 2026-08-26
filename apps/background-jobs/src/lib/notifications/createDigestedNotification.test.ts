@@ -75,6 +75,63 @@ const makePrismaLayer = () => {
 };
 
 describe("createDigestedNotification", () => {
+  it.effect("persists a muted digest without realtime or Push delivery", () => {
+    const prisma = makePrismaLayer();
+    const filterAlertRecipients = vi.fn(() => Effect.succeed([]));
+    const digestNotification = createDigestedNotification<
+      "filtered-digest",
+      { eventId: typeof Schema.String },
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never
+    >({
+      id: "filtered-digest",
+      payload: Schema.Struct({ eventId: Schema.String }),
+      membersToNotify: () => Effect.succeed([]),
+      digest: Duration.minutes(5),
+      createFirst: () => Effect.succeed(notification),
+      createDigested: () => Effect.succeed(notification),
+      extractGroupId: () => Effect.succeed("group-1"),
+      extractId: ({ eventId }) => Effect.succeed(eventId),
+      filterAlertRecipients,
+    });
+    const scope = makeDigestScope("filtered-digest", "group-1");
+    const memberId = "muted-member";
+    const eventsKey = digestArrayKey(scope, memberId);
+    const claimKey = digestClaimKey(scope, memberId);
+    const originalPayload = { eventId: "event-1" };
+    const payload = { memberId, groupId: "group-1", payload: originalPayload };
+    const runDigest = digestNotification.digested.run(payload) as Effect.Effect<
+      void,
+      unknown,
+      PrismaService | RedisClientService
+    >;
+
+    return Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+
+      const pipeline = redis.getConnection.pipeline();
+      pipeline.set(claimKey, Date.now(), "NX");
+      pipeline.lpush(eventsKey, "event-2");
+      yield* tryPipeline(async () => await pipeline.exec(), pipeline);
+
+      const { publications } = yield* observeRedisPublications({ operation: runDigest });
+
+      expect(filterAlertRecipients).toHaveBeenCalledWith([memberId], originalPayload, ["event-2"]);
+      expect(prisma.notifications).toHaveLength(1);
+      expect(publications).toStrictEqual([]);
+      expect(yield* runRedisCommand((client) => client.exists(claimKey))).toBe(0);
+      expect(yield* runRedisCommand((client) => client.exists(eventsKey))).toBe(0);
+    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, WebPushTestLayer, prisma.layer)));
+  });
+
   it.effect("keeps digest state after failure and deletes it after a successful retry", () => {
     const prisma = makePrismaLayer();
     const seenEventIds: string[][] = [];

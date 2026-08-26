@@ -3,6 +3,16 @@ import { mutators } from "@reintersect/zero";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
 
+interface PostUnreadActivityPost {
+  feedEvent: { activitySortPath: string | null } | null | undefined;
+  id: string;
+}
+
+interface UsePostUnreadActivityOptions {
+  post: PostUnreadActivityPost | undefined;
+  postId: string;
+}
+
 interface PostUnreadActivityBoundary {
   activityId: string;
   postId: string;
@@ -13,14 +23,20 @@ const isSameBoundary = (
   right: PostUnreadActivityBoundary,
 ) => left?.postId === right.postId && left.activityId === right.activityId;
 
-export const usePostUnreadActivity = (boundary: () => PostUnreadActivityBoundary | undefined) => {
+export const usePostUnreadActivity = (options: () => UsePostUnreadActivityOptions) => {
   const z = useZero();
   let requested = $state<PostUnreadActivityBoundary>();
   let retried = $state<PostUnreadActivityBoundary>();
 
   $effect(() => {
-    const current = boundary();
-    if (current === undefined || isSameBoundary(requested, current)) return;
+    const { post, postId } = options();
+    if (post?.id !== postId) return;
+
+    const activityId = post.feedEvent?.activitySortPath;
+    if (!activityId) return;
+
+    const current = { activityId, postId };
+    if (isSameBoundary(requested, current)) return;
 
     requested = current;
     const { client, server } = z.mutate(

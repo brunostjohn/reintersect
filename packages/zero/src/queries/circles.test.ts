@@ -1,8 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   ALL_HANDS_DISCUSSION_POST_ID,
+  ALL_HANDS_LAUNCH_RETRO_POST_ID,
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
+  BRUNO_RE_MEMBER_ID,
+  BRUNO_RE_USER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_TEAM_ID,
@@ -26,6 +29,12 @@ const brunoContext = {
   memberId: BRUNO_MEMBER_ID,
   orgId: REINTERSECT_ORG_ID,
   userId: BRUNO_USER_ID,
+};
+
+const brunoReContext = {
+  memberId: BRUNO_RE_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_RE_USER_ID,
 };
 
 const fabiaContext = {
@@ -149,5 +158,147 @@ describe("circles.myCircles", () => {
         expect(allHands?.team?.messageBoardActivity?.id).toBe(latestOtherActivityId);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
+  );
+});
+
+describe("circles.unseenActivityOutsidePost", () => {
+  it.effect(
+    "finds older unseen activity when the latest activity belongs to the excluded post",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const olderOtherPostActivityId = deterministicUlid(
+          Date.UTC(2031, 0, 1),
+          "older-other-post",
+        );
+        const latestExcludedPostActivityId = deterministicUlid(
+          Date.UTC(2031, 0, 2),
+          "latest-excluded-post",
+        );
+
+        yield* db.teamMessageBoardActivity.createMany({
+          data: [
+            {
+              id: olderOtherPostActivityId,
+              createdAt: new Date("2031-01-01T00:00:00.000Z"),
+              teamId: ALL_HANDS_TEAM_ID,
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              actorMemberId: FABIA_MEMBER_ID,
+            },
+            {
+              id: latestExcludedPostActivityId,
+              createdAt: new Date("2031-01-02T00:00:00.000Z"),
+              teamId: ALL_HANDS_TEAM_ID,
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              actorMemberId: FABIA_MEMBER_ID,
+            },
+          ],
+        });
+
+        const activity = yield* runZQL(
+          circleQueries.unseenActivityOutsidePost.fn({
+            args: {
+              afterActivityId: deterministicUlid(Date.UTC(2030, 0, 1), "watermark"),
+              excludedPostId: ALL_HANDS_DISCUSSION_POST_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+            },
+            ctx: brunoContext,
+          }),
+        );
+        const activityAfterOtherPost = yield* runZQL(
+          circleQueries.unseenActivityOutsidePost.fn({
+            args: {
+              afterActivityId: olderOtherPostActivityId,
+              excludedPostId: ALL_HANDS_DISCUSSION_POST_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+            },
+            ctx: brunoContext,
+          }),
+        );
+
+        expect(activity?.id).toBe(olderOtherPostActivityId);
+        expect(activityAfterOtherPost).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect("does not expose activity from a circle outside the current workspace", () =>
+    Effect.gen(function* () {
+      const sandboxContext = yield* sandboxContextFor(BRUNO_USER_ID);
+
+      const activity = yield* runZQL(
+        circleQueries.unseenActivityOutsidePost.fn({
+          args: {
+            afterActivityId: undefined,
+            excludedPostId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+          },
+          ctx: sandboxContext,
+        }),
+      );
+
+      expect(activity).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("does not expose activity to a different member in the same workspace", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const activityId = deterministicUlid(Date.UTC(2031, 0, 3), "different-member");
+
+      yield* db.teamMessageBoardActivity.create({
+        data: {
+          id: activityId,
+          createdAt: new Date("2031-01-03T00:00:00.000Z"),
+          teamId: ALL_HANDS_TEAM_ID,
+          postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+          actorMemberId: FABIA_MEMBER_ID,
+        },
+      });
+
+      const activity = yield* runZQL(
+        circleQueries.unseenActivityOutsidePost.fn({
+          args: {
+            afterActivityId: undefined,
+            excludedPostId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+          },
+          ctx: brunoReContext,
+        }),
+      );
+
+      expect(activity).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("does not expose activity after the member is deactivated", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const activityId = deterministicUlid(Date.UTC(2031, 0, 4), "deactivated-member");
+
+      yield* db.teamMessageBoardActivity.create({
+        data: {
+          id: activityId,
+          createdAt: new Date("2031-01-04T00:00:00.000Z"),
+          teamId: ALL_HANDS_TEAM_ID,
+          postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+          actorMemberId: FABIA_MEMBER_ID,
+        },
+      });
+      yield* deactivateMember(BRUNO_MEMBER_ID);
+
+      const activity = yield* runZQL(
+        circleQueries.unseenActivityOutsidePost.fn({
+          args: {
+            afterActivityId: undefined,
+            excludedPostId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+          },
+          ctx: brunoContext,
+        }),
+      );
+
+      expect(activity).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

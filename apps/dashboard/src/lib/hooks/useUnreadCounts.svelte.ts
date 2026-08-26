@@ -1,5 +1,7 @@
 import { queries } from "@reintersect/zero";
+import { page } from "$app/state";
 import { useZeroQuery } from "$lib/components/zero";
+import { getRecentPostId } from "$lib/stores/recentPostHistory.svelte";
 import { useVisiblePostActivity } from "./useVisiblePostActivity.svelte";
 
 export const useUnreadCounts = () => {
@@ -12,6 +14,7 @@ export const useUnreadCounts = () => {
   const postActivityQuery = useZeroQuery(() => queries.posts.myUnreadActivity());
   const conversationsQuery = useZeroQuery(() => queries.people.conversations({ fromOthers: true }));
   const visiblePostActivity = useVisiblePostActivity(() => postActivityQuery.current);
+  const currentPostId = $derived(getRecentPostId(page.url.pathname));
 
   const notifications = $derived(
     notificationsQuery.current?.filter(({ isSnoozed }) => !isSnoozed).length ?? 0,
@@ -24,8 +27,8 @@ export const useUnreadCounts = () => {
   const badgeCount = $derived(postActivity + conversations);
   const complete = $derived(postActivityQuery.complete && conversationsQuery.complete);
   const circleCounts = $derived(
-    visiblePostActivity.current.reduce<Record<string, number>>((counts, { teamMember }) => {
-      if (teamMember !== undefined) {
+    visiblePostActivity.current.reduce<Record<string, number>>((counts, { postId, teamMember }) => {
+      if (teamMember !== undefined && postId !== currentPostId) {
         counts[teamMember.teamId] = (counts[teamMember.teamId] ?? 0) + 1;
       }
       return counts;

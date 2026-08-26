@@ -33,16 +33,8 @@
     return heldPost.current;
   });
 
-  const postUnreadActivity = $derived.by(() => {
-    const currentPost = thisPostQuery.current;
-    if (currentPost?.id !== postId) return;
-
-    const activityId = currentPost.feedEvent?.activitySortPath;
-    return activityId ? { activityId, postId } : undefined;
-  });
-
   useNotificationRead(() => NotificationKeys.post(postId));
-  usePostUnreadActivity(() => postUnreadActivity);
+  usePostUnreadActivity(() => ({ post: thisPostQuery.current, postId }));
 
   useTitle((titleStore) => {
     if (thisPostQuery.current?.title) {
