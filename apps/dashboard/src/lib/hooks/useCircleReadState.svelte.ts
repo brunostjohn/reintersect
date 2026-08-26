@@ -4,7 +4,6 @@ import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
 
 interface UseCircleReadStateOptions {
-  currentActivityId: string | null;
   isUnread: boolean;
   teamId: string;
 }
@@ -22,11 +21,10 @@ class CircleReadState {
   }
 
   markRead = () => {
-    const { currentActivityId, teamId } = this.#options;
+    const { teamId } = this.#options;
     const { server: activityServer } = this.#z.mutate(
       mutators.teamMember.markAllActivityRead({
         teamId,
-        throughActivityId: currentActivityId,
       }),
     );
     void activityServer.then(

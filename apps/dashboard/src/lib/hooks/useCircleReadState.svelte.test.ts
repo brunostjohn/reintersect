@@ -28,21 +28,13 @@ vi.mock("$lib/components/zero", () => ({
 
 vi.mock("$lib/utils", () => ({ standardErrorHandler: readStateMock.standardErrorHandler }));
 
-const createReadState = ({
-  currentActivityId,
-  isUnread,
-}: {
-  currentActivityId: string | null;
-  isUnread: boolean;
-}) => {
+const createReadState = ({ isUnread }: { isUnread: boolean }) => {
   const state = $state<{
-    currentActivityId: string | null;
     isUnread: boolean;
     readState?: ReturnType<typeof useCircleReadState>;
-  }>({ currentActivityId, isUnread });
+  }>({ isUnread });
   const cleanup = $effect.root(() => {
     state.readState = useCircleReadState(() => ({
-      currentActivityId: state.currentActivityId,
       isUnread: state.isUnread,
       teamId: "team-1",
     }));
@@ -65,7 +57,6 @@ describe("useCircleReadState", () => {
 
   it("marks all circle activity and durable notifications read", () => {
     const { cleanup, readState } = createReadState({
-      currentActivityId: "activity-2",
       isUnread: true,
     });
 
@@ -75,7 +66,6 @@ describe("useCircleReadState", () => {
       mutator: "teamMember.markAllActivityRead",
       args: {
         teamId: "team-1",
-        throughActivityId: "activity-2",
       },
     });
     expect(readStateMock.mutate).toHaveBeenCalledWith({

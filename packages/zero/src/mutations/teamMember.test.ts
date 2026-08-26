@@ -104,11 +104,18 @@ describe("[zero.client] teamMember.markActivitySeen", () => {
 
 describe("[zero.client] teamMember.markAllActivityRead", () => {
   it.effect(
-    "does not advance the circle watermark when the circle has no activity",
+    "clears unread posts without advancing the circle watermark when the circle has no activity",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
-        const throughActivityId = deterministicUlid(Date.UTC(2030, 0, 1), "unobserved");
+        const postId = createId();
+        const subscriberId = createId();
+        const membership = yield* db.teamMember.findUniqueOrThrow({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          select: { id: true },
+        });
 
         yield* db.team.update({
           where: { id: ALL_HANDS_TEAM_ID },
@@ -120,9 +127,28 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
           },
           data: { lastSeenActivityId: null },
         });
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: postId,
+            title: {},
+            content: {},
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+        yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            id: subscriberId,
+            postId,
+            teamMemberId: membership.id,
+            notificationPreference: "default",
+            receiveNotifications: false,
+            hasUnreadActivity: true,
+          },
+        });
 
         yield* runMutator(teamMemberClientMutators.markAllActivityRead, {
-          args: { teamId: ALL_HANDS_TEAM_ID, throughActivityId },
+          args: { teamId: ALL_HANDS_TEAM_ID },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
@@ -137,6 +163,12 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
           select: { lastSeenActivityId: true },
         });
         expect(teamMember.lastSeenActivityId).toBeNull();
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
+            where: { id: subscriberId },
+            select: { hasUnreadActivity: true, lastSeenActivityId: true },
+          }),
+        ).toEqual({ hasUnreadActivity: false, lastSeenActivityId: null });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -202,10 +234,7 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
           userId: BRUNO_USER_ID,
         };
         yield* runMutator(teamMemberClientMutators.markAllActivityRead, {
-          args: {
-            teamId: ALL_HANDS_TEAM_ID,
-            throughActivityId: currentActivityId,
-          },
+          args: { teamId: ALL_HANDS_TEAM_ID },
           ctx,
         });
 
@@ -227,7 +256,7 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
   );
 
   it.effect(
-    "keeps post activity newer than the observed circle boundary unread",
+    "marks every unread post through the current circle activity head",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -304,10 +333,7 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
         });
 
         yield* runMutator(teamMemberClientMutators.markAllActivityRead, {
-          args: {
-            teamId: ALL_HANDS_TEAM_ID,
-            throughActivityId: observedActivityId,
-          },
+          args: { teamId: ALL_HANDS_TEAM_ID },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
@@ -320,7 +346,7 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
             where: { id: teamMember.id },
             select: { lastSeenActivityId: true },
           }),
-        ).toEqual({ lastSeenActivityId: observedActivityId });
+        ).toEqual({ lastSeenActivityId: newerActivityId });
         expect(
           yield* db.teamMessageBoardPostSubscriber.findMany({
             where: { id: { in: [observedSubscriberId, newerSubscriberId] } },
@@ -332,9 +358,13 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
             {
               id: observedSubscriberId,
               hasUnreadActivity: false,
-              lastSeenActivityId: observedActivityId,
+              lastSeenActivityId: newerActivityId,
             },
-            { id: newerSubscriberId, hasUnreadActivity: true, lastSeenActivityId: null },
+            {
+              id: newerSubscriberId,
+              hasUnreadActivity: false,
+              lastSeenActivityId: newerActivityId,
+            },
           ].sort((left, right) => left.id.localeCompare(right.id)),
         );
       },

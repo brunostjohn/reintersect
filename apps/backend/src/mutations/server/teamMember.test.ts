@@ -12,6 +12,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { deterministicUlid } from "@reintersect/database/ulid";
 import { Effect, Exit } from "effect";
 import {
   createServerTestLayer,
@@ -41,6 +42,71 @@ describe("[zero.server] teamMember.add", () => {
         }).pipe(Effect.exit);
 
         expectParseError(mutatorResult, "Invalid cuid2 ID");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] teamMember.markAllActivityRead", () => {
+  it.effect(
+    "marks every unread post subscription in the circle read",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const activityId = deterministicUlid(Date.UTC(2030, 0, 1), "circle-head");
+        const postIds = [createId(), createId()];
+        const teamMember = yield* db.teamMember.findUniqueOrThrow({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          select: { id: true },
+        });
+
+        yield* db.team.update({
+          where: { id: ALL_HANDS_TEAM_ID },
+          data: { latestActivityId: activityId },
+        });
+        yield* db.teamMessageBoardPost.createMany({
+          data: postIds.map((id) => ({
+            id,
+            title: {},
+            content: {},
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: FABIA_MEMBER_ID,
+          })),
+        });
+        yield* db.teamMessageBoardPostSubscriber.createMany({
+          data: postIds.map((postId) => ({
+            id: createId(),
+            postId,
+            teamMemberId: teamMember.id,
+            notificationPreference: "default" as const,
+            receiveNotifications: false,
+            hasUnreadActivity: true,
+          })),
+        });
+
+        yield* runMutator(teamMemberServerMutators.markAllActivityRead, {
+          args: { teamId: ALL_HANDS_TEAM_ID },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findMany({
+            where: { postId: { in: postIds } },
+            orderBy: { postId: "asc" },
+            select: { hasUnreadActivity: true, lastSeenActivityId: true },
+          }),
+        ).toEqual([
+          { hasUnreadActivity: false, lastSeenActivityId: activityId },
+          { hasUnreadActivity: false, lastSeenActivityId: activityId },
+        ]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

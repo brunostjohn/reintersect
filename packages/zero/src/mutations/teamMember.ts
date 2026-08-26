@@ -1,7 +1,7 @@
 import type { DefaultContext } from "@reintersect/database/zero";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
-import { Array, Clock, Duration, Effect, HashMap, Match, Option, pipe, Schema } from "effect";
+import { Array, Clock, Duration, Effect, Match, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import {
@@ -314,12 +314,8 @@ export const teamMemberClientMutators = {
   markAllActivityRead: defineEffectMutator(
     Schema.Struct({
       teamId: Schema.String,
-      throughActivityId: Schema.NullOr(UlidSchema),
     }),
-    Effect.fn("teamMember.markAllActivityRead.client")(function* ({
-      args: { teamId, throughActivityId },
-      ctx,
-    }) {
+    Effect.fn("teamMember.markAllActivityRead.client")(function* ({ args: { teamId }, ctx }) {
       const tx = yield* TransactionService;
 
       const teamMemberQuery = isActiveTeamMemberBySession(ctx)(builder.teamMember)
@@ -339,54 +335,29 @@ export const teamMemberClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      if (throughActivityId === null || team.latestActivityId === null) return;
-
       const subscriptions = yield* tx.run(
         builder.teamMessageBoardPostSubscriber
           .where("teamMemberId", "=", teamMember.id)
           .where("hasUnreadActivity", "=", true),
       );
-      const postIds = pipe(
-        subscriptions,
-        Array.map(({ postId }) => postId),
-      );
-      const events =
-        postIds.length === 0
-          ? []
-          : yield* tx.run(builder.teamMessageBoardEvent.where("postId", "IN", postIds));
-      const eventByPostId = pipe(
-        events,
-        Array.map((event) => [event.postId, event] as const),
-        HashMap.fromIterable,
-      );
-      const subscriptionUpdates = pipe(
-        subscriptions,
-        Array.filterMap((subscription) =>
-          pipe(
-            HashMap.get(eventByPostId, subscription.postId),
-            Option.flatMap(({ activitySortPath }) => Option.fromNullable(activitySortPath)),
-            Option.filter((activityId) => activityId <= throughActivityId),
-            Option.map((activityId) => ({
-              id: subscription.id,
-              hasUnreadActivity: false,
-              lastSeenActivityId: maxActivityId(subscription.lastSeenActivityId, activityId),
-            })),
-          ),
-        ),
-      );
+      const subscriptionUpdates = Array.map(subscriptions, (subscription) => ({
+        id: subscription.id,
+        hasUnreadActivity: false,
+        lastSeenActivityId:
+          team.latestActivityId === null
+            ? subscription.lastSeenActivityId
+            : maxActivityId(subscription.lastSeenActivityId, team.latestActivityId),
+      }));
 
       if (subscriptionUpdates.length > 0) {
         yield* tx.mutate.teamMessageBoardPostSubscriber.updateMany(subscriptionUpdates);
       }
 
-      const observedCircleActivityId =
-        team.latestActivityId !== null && throughActivityId > team.latestActivityId
-          ? team.latestActivityId
-          : throughActivityId;
+      if (team.latestActivityId === null) return;
 
       yield* tx.mutate.teamMember.update({
         id: teamMember.id,
-        lastSeenActivityId: maxActivityId(teamMember.lastSeenActivityId, observedCircleActivityId),
+        lastSeenActivityId: maxActivityId(teamMember.lastSeenActivityId, team.latestActivityId),
       });
     }),
   ),

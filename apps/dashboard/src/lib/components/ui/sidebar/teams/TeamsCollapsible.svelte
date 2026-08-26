@@ -51,7 +51,6 @@
   }));
   const ambientActivity = useCircleAmbientActivity(() => ({ lastSeenActivityId, team }));
   const circleRead = useCircleReadState(() => ({
-    currentActivityId: team.messageBoardActivity?.id ?? null,
     isUnread: notificationCount > 0 || ambientActivity.isUnread,
     teamId: team.id,
   }));
