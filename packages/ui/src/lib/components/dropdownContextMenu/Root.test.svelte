@@ -3,17 +3,22 @@
 
   interface Props {
     exclusive?: boolean;
+    onFirstContextOpenChange?: (open: boolean) => void;
     onFirstOpenChange?: (open: boolean) => void;
     onParentClick?: () => void;
   }
 
-  const { exclusive, onFirstOpenChange, onParentClick }: Props = $props();
+  const { exclusive, onFirstContextOpenChange, onFirstOpenChange, onParentClick }: Props = $props();
 </script>
 
 <button type="button" data-testid="outside">Outside</button>
 
 <a href="/target" onclick={onParentClick}>
-  <DropdownContextMenu.Root {exclusive} onDropdownOpenChange={onFirstOpenChange}>
+  <DropdownContextMenu.Root
+    {exclusive}
+    onContextMenuOpenChange={onFirstContextOpenChange}
+    onDropdownOpenChange={onFirstOpenChange}
+  >
     <DropdownContextMenu.Area>
       <DropdownContextMenu.Button>First menu</DropdownContextMenu.Button>
     </DropdownContextMenu.Area>

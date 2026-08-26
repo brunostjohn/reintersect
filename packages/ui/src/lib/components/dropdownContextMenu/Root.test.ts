@@ -57,6 +57,32 @@ describe("DropdownContextMenu.Root", () => {
     },
   );
 
+  it("closes the previous context menu when another dropdown opens", async () => {
+    const onFirstContextOpenChange = vi.fn();
+    render(RootTest, { onFirstContextOpenChange });
+
+    await fireEvent.contextMenu(screen.getByRole("button", { name: "First menu" }));
+    expect(screen.getByText("First action")).toBeInstanceOf(HTMLElement);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Second menu" }));
+
+    expect(screen.getByText("Second action")).toBeInstanceOf(HTMLElement);
+    expect(screen.queryByText("First action")).toBeNull();
+    expect(onFirstContextOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("closes the previous dropdown when another context menu opens", async () => {
+    const onFirstOpenChange = vi.fn();
+    render(RootTest, { onFirstOpenChange });
+    await openFirstMenu();
+
+    await fireEvent.contextMenu(screen.getByRole("button", { name: "Second menu" }));
+
+    expect(screen.getByText("Second action")).toBeInstanceOf(HTMLElement);
+    expect(screen.queryByText("First action")).toBeNull();
+    expect(onFirstOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("allows simultaneous menus when exclusivity is disabled", async () => {
     render(RootTest, { exclusive: false });
     await openFirstMenu();

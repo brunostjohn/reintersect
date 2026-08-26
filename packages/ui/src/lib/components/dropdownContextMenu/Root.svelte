@@ -1,5 +1,5 @@
 <script module lang="ts">
-  interface ActiveDropdown {
+  interface ActiveMenu {
     close: () => void;
   }
 
@@ -9,7 +9,7 @@
 
   // The hybrid trigger stops propagation to protect ancestor links, so Bits cannot always observe
   // the interaction that opens another root. Track the explicit exclusivity contract here.
-  const activeDropdowns = new WeakMap<Document, ActiveDropdown>();
+  const activeMenus = new WeakMap<Document, ActiveMenu>();
 </script>
 
 <script lang="ts">
@@ -61,7 +61,19 @@
     onDropdownOpenChange?.(false);
   };
 
-  const dropdownRegistration = { close: closeDropdown };
+  const closeContextMenu = () => {
+    if (!contextMenuOpen) return;
+
+    contextMenuOpen = false;
+    onContextMenuOpenChange?.(false);
+  };
+
+  const closeMenu = () => {
+    closeDropdown();
+    closeContextMenu();
+  };
+
+  const menuRegistration = { close: closeMenu };
 
   const onInteractOutside = (e: MouseEvent) => {
     e.preventDefault();
@@ -76,20 +88,23 @@
   setContext(onInteractOutsideContextKey, onInteractOutside);
 
   $effect(() => {
-    const { triggerElement } = dropdownOrContextMenu;
-    if (!(exclusive && dropdownOpen && triggerElement)) return;
+    if (!(exclusive && (dropdownOpen || contextMenuOpen))) return;
 
-    const { ownerDocument } = triggerElement;
-    const activeDropdown = activeDropdowns.get(ownerDocument);
-    if (activeDropdown && activeDropdown !== dropdownRegistration) {
-      activeDropdown.close();
+    const ownerDocument =
+      dropdownOrContextMenu.triggerElement?.ownerDocument ??
+      contextMenuInvocation.current?.trigger.ownerDocument;
+    if (!ownerDocument) return;
+
+    const activeMenu = activeMenus.get(ownerDocument);
+    if (activeMenu && activeMenu !== menuRegistration) {
+      activeMenu.close();
     }
 
-    activeDropdowns.set(ownerDocument, dropdownRegistration);
+    activeMenus.set(ownerDocument, menuRegistration);
 
     return () => {
-      if (activeDropdowns.get(ownerDocument) === dropdownRegistration) {
-        activeDropdowns.delete(ownerDocument);
+      if (activeMenus.get(ownerDocument) === menuRegistration) {
+        activeMenus.delete(ownerDocument);
       }
     };
   });
