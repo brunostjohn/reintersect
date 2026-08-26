@@ -21,6 +21,7 @@ export interface CommentsPresetConfig {
   placeholder?: string;
   editorId?: string;
   onSend?: () => void;
+  allowUploads?: boolean;
   contexts: Contexts;
 }
 
@@ -29,6 +30,7 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
     placeholder = "Start typing or press '/' for commands...",
     editorId = "",
     onSend,
+    allowUploads = true,
     contexts,
   } = config;
 
@@ -44,24 +46,28 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
     richTextLink(),
     createCodeBlock(contexts),
     typography(),
-    FileNode.configure({ contexts }),
-    FilePlaceholder.configure({ contexts }),
-    ImagePlaceholder.configure({ contexts }),
-    Image.configure({ contexts }),
+    ...(allowUploads
+      ? [
+          FileNode.configure({ contexts }),
+          FilePlaceholder.configure({ contexts }),
+          ImagePlaceholder.configure({ contexts }),
+          Image.configure({ contexts }),
+          FileHandler.configure({
+            allowedMimeTypes: [],
+            onDrop: HandleFileInsertion,
+            onPaste: HandleFilePaste,
+            onValidationError: (errors) => {
+              errors.forEach((error) => {
+                toast.error("file validation error", {
+                  position: "bottom-right",
+                  description: error.reason,
+                });
+              });
+            },
+          }),
+        ]
+      : []),
     Mention.configure({ contexts }),
-    FileHandler.configure({
-      allowedMimeTypes: [],
-      onDrop: HandleFileInsertion,
-      onPaste: HandleFilePaste,
-      onValidationError: (errors) => {
-        errors.forEach((error) => {
-          toast.error("file validation error", {
-            position: "bottom-right",
-            description: error.reason,
-          });
-        });
-      },
-    }),
     sharedEmoji(),
     PasteCleanup,
     collapseSelectionOnEscape,

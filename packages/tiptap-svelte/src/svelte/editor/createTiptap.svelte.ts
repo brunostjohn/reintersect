@@ -68,6 +68,7 @@ export class TiptapController {
             onEscapeEnd: config.onEscapeEnd,
             onSend: config.onSend,
             disableDefaultExtensions: config.disableDefaultExtensions ?? false,
+            allowUploads: config.allowUploads ?? true,
           },
         }),
       ],

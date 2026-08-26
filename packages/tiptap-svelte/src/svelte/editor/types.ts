@@ -25,6 +25,7 @@ export interface TiptapConfig {
   scrollThreshold?: () => number | undefined;
   /** Create-time only. */
   disableDefaultExtensions?: boolean;
+  allowUploads?: boolean;
   onContentChangeSync?: () => void;
   onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;

@@ -9,6 +9,7 @@
   import { useZeroQuery } from "@reintersect/zero-svelte";
   import { contentToPlainText } from "#svelte/contentToPlainText.ts";
   import { useMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
+  import { useDecisionUpdatedAt } from "./decisionUpdatedAtContext.ts";
 
   interface Props {
     kind: ProvenanceSourceKind;
@@ -24,6 +25,7 @@
   const isPost = $derived(kind === "post");
 
   const { imageResolver } = useMentionAdapter();
+  const decisionUpdatedAt = useDecisionUpdatedAt();
   const postQuery = useZeroQuery(() =>
     isPost ? queries.citations.citedPost({ postId: ref }) : undefined,
   );
@@ -77,7 +79,10 @@
   const trailing = $derived(
     after.length > CONTEXT_WINDOW ? `${after.slice(0, CONTEXT_WINDOW)}…` : after,
   );
-  const quoteMissing = $derived(quote !== null && body !== "" && matchIndex < 0);
+  const decisionTimestamp = $derived(decisionUpdatedAt?.());
+  const editedSinceDecision = $derived(
+    source?.editedAt != null && decisionTimestamp != null && source.editedAt > decisionTimestamp,
+  );
 </script>
 
 <div class="flex flex-col gap-2 px-3.5 py-3">
@@ -121,11 +126,7 @@
         class="bg-transparent font-medium text-foreground">{matched}</mark>{trailing}</p>
   {/if}
 
-  {#if quoteMissing}
-    <p class="text-xs italic text-muted-foreground">
-      This message was edited after the decision was written.
-    </p>
-  {:else if source?.editedAt}
-    <p class="text-xs text-muted-foreground">Edited since</p>
+  {#if editedSinceDecision}
+    <p class="text-xs text-muted-foreground">Edited since this decision</p>
   {/if}
 </div>

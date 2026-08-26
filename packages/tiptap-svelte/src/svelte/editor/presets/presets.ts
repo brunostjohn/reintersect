@@ -19,6 +19,7 @@ export interface PresetConfig {
   onEscapeEnd?: () => void;
   onSend?: () => void;
   disableDefaultExtensions?: boolean;
+  allowUploads?: boolean;
 }
 
 export type PresetType = TiptapContentType;

@@ -18,6 +18,7 @@ export {
   takeTopLevelBlocks,
   trimJsonContent,
 } from "@reintersect/tiptap/isomorphic";
+export { provideDecisionUpdatedAt } from "#svelte/marks/provenance/decisionUpdatedAtContext.ts";
 export { default as InteractiveCodeBlock } from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
 export { default as StaticImage } from "#svelte/nodes/image/components/StaticImage.svelte";
 export { getAssetUrl } from "#svelte/nodes/utils.ts";
