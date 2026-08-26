@@ -303,6 +303,30 @@ describe("Z server mutation settlement", () => {
     expect(() => z.mutateRaw(request)).toThrow("Zero client is not available");
     dispose();
   });
+
+  it("drops a tried mutation when no active Zero client remains", async () => {
+    const { dispose, z } = makeZ();
+    await z.close();
+
+    expect(z.tryMutate(request)).toBeUndefined();
+    expect(zeroMocks.mutate).not.toHaveBeenCalled();
+    dispose();
+  });
+
+  it("performs a tried mutation while the Zero client is active", async () => {
+    zeroMocks.mutate.mockReturnValue({
+      client: Promise.resolve(successfulMutation),
+      server: Promise.resolve(successfulMutation),
+    });
+    const { dispose, z } = makeZ();
+
+    const mutation = z.tryMutate(request);
+
+    expect(mutation).toBeDefined();
+    expect(zeroMocks.mutate).toHaveBeenCalledOnce();
+    await expect(mutation?.server).resolves.toEqual(successfulMutation);
+    dispose();
+  });
 });
 
 describe("Z reconnect supervision", () => {

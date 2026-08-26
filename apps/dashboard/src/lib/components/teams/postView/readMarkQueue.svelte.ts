@@ -120,7 +120,7 @@ class ReadMarkQueue {
       subscriberId: createId(),
     }));
 
-    const { server } = this.#z.mutate(
+    const mutation = this.#z.tryMutate(
       mutators.comment.markManyAsRead({
         postId: pending.postId,
         threads,
@@ -130,12 +130,17 @@ class ReadMarkQueue {
       }),
     );
 
-    const restoreFailedBatch = (result: MutatorResultDetails) => {
-      if (result.type === "error") this.#restoreForRetry(pending);
+    if (mutation === undefined) {
+      this.#restoreForRetry(pending);
+      return;
+    }
+
+    const restoreFailedBatch = (settled: MutatorResultDetails) => {
+      if (settled.type === "error") this.#restoreForRetry(pending);
       else this.#failedFlushes = 0;
     };
 
-    void server.then(restoreFailedBatch, () => this.#restoreForRetry(pending));
+    void mutation.server.then(restoreFailedBatch, () => this.#restoreForRetry(pending));
   }
 
   #restoreForRetry(pending: PendingReadMarks) {

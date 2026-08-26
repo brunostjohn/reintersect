@@ -13,7 +13,7 @@ interface MarkManyAsReadArgs {
 const mocks = vi.hoisted(() => ({
   beforeNavigate: vi.fn(),
   markManyAsRead: vi.fn((args: MarkManyAsReadArgs) => args),
-  mutate: vi.fn(),
+  tryMutate: vi.fn(),
 }));
 
 vi.mock("@reintersect/zero", () => ({
@@ -21,7 +21,7 @@ vi.mock("@reintersect/zero", () => ({
 }));
 
 vi.mock("$lib/components/zero", () => ({
-  useZero: () => ({ mutate: mocks.mutate }),
+  useZero: () => ({ tryMutate: mocks.tryMutate }),
 }));
 
 vi.mock("$app/navigation", () => ({ beforeNavigate: mocks.beforeNavigate }));
@@ -67,7 +67,7 @@ const setDocumentHidden = (hidden: boolean) => {
 beforeEach(() => {
   vi.useFakeTimers();
   harness.postId = "post-1";
-  mocks.mutate.mockReturnValue({
+  mocks.tryMutate.mockReturnValue({
     client: Promise.resolve({ type: "success" }),
     server: Promise.resolve({ type: "success" }),
   });
@@ -116,7 +116,7 @@ describe("ReadMarkQueue", () => {
 
     vi.advanceTimersByTime(1);
     expect(mocks.markManyAsRead).toHaveBeenCalledOnce();
-    expect(mocks.mutate).toHaveBeenCalledOnce();
+    expect(mocks.tryMutate).toHaveBeenCalledOnce();
 
     const args = flushedArgs();
     expect(args.postId).toBe("post-1");
@@ -154,17 +154,17 @@ describe("ReadMarkQueue", () => {
 
     queue.report({ id: "reply-1", createdAt: 100, repliesToId: null });
     queue.flush();
-    expect(mocks.mutate).toHaveBeenCalledOnce();
+    expect(mocks.tryMutate).toHaveBeenCalledOnce();
 
     queue.flush();
     vi.advanceTimersByTime(10_000);
-    expect(mocks.mutate).toHaveBeenCalledOnce();
+    expect(mocks.tryMutate).toHaveBeenCalledOnce();
     cleanup();
   });
 
   it("restores a failed server batch without replacing newer watermarks", async () => {
     const serverResult = Promise.withResolvers<MutatorResultDetails>();
-    mocks.mutate.mockReturnValueOnce({
+    mocks.tryMutate.mockReturnValueOnce({
       client: Promise.resolve({ type: "success" }),
       server: serverResult.promise,
     });
@@ -200,7 +200,7 @@ describe("ReadMarkQueue", () => {
 
   it("restores a batch when the server result rejects", async () => {
     const serverResult = Promise.withResolvers<MutatorResultDetails>();
-    mocks.mutate.mockReturnValueOnce({
+    mocks.tryMutate.mockReturnValueOnce({
       client: Promise.resolve({ type: "success" }),
       server: serverResult.promise,
     });
@@ -215,6 +215,21 @@ describe("ReadMarkQueue", () => {
     queue.flush();
 
     expect(mocks.markManyAsRead).toHaveBeenCalledTimes(2);
+    expect(flushedArgs(1).post?.seenReplyId).toBe("reply-1");
+    cleanup();
+  });
+
+  it("restores a dropped batch for retry", () => {
+    mocks.tryMutate.mockReturnValueOnce(undefined);
+    const { cleanup, queue } = createQueue();
+
+    queue.report({ id: "reply-1", createdAt: 100, repliesToId: null });
+    queue.flush();
+    expect(mocks.tryMutate).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(1000);
+
+    expect(mocks.tryMutate).toHaveBeenCalledTimes(2);
     expect(flushedArgs(1).post?.seenReplyId).toBe("reply-1");
     cleanup();
   });
@@ -243,7 +258,7 @@ describe("ReadMarkQueue", () => {
   });
 
   it("schedules one retry flush for a restored batch and does not hot-loop", async () => {
-    mocks.mutate.mockReturnValue({
+    mocks.tryMutate.mockReturnValue({
       client: Promise.resolve({ type: "success" }),
       server: Promise.resolve({ type: "error", error: { type: "zero", message: "Offline" } }),
     });
@@ -270,7 +285,7 @@ describe("ReadMarkQueue", () => {
 
     queue.flush();
 
-    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(mocks.tryMutate).not.toHaveBeenCalled();
     cleanup();
   });
 

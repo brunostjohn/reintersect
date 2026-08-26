@@ -59,7 +59,7 @@
     browserNotification.onclick = () => {
       browserNotification.close();
       if (!isEphemeralNotificationData(delivery.data)) {
-        z.mutate(mutators.notifications.changeReadStatus({ id: delivery.id, isRead: true }));
+        z.tryMutate(mutators.notifications.changeReadStatus({ id: delivery.id, isRead: true }));
       }
       void closeBrowserNotificationsByIds([delivery.id]);
       if (isDesktop.current) void app.focus({ steal: true });

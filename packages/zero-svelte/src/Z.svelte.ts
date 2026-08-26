@@ -259,6 +259,12 @@ export class Z<
     return this.mutate(mr);
   }
 
+  tryMutate<TInput extends ReadonlyJSONValue | undefined, TWrappedTransaction>(
+    mr: MutateRequest<TInput, TSchema, C, TWrappedTransaction>,
+  ): MutatorResult | undefined {
+    return this.#zero ? this.mutate(mr) : undefined;
+  }
+
   // biome-ignore lint/suspicious/noExplicitAny: matches Zero's branded raw mutation signature
   mutate(mr: MutateRequest<any, TSchema, C, any>) {
     if (!this.#zero) {

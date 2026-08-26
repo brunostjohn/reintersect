@@ -179,8 +179,12 @@ void rename.mutate({ id, title });
   `mutation.isPendingFor(rowId)` in the row template instead of per-row pending state.
 - `useZeroMutation` requires component initialization. Module-level or detached flows (queues,
   browser `Notification` handlers) use `z.mutateRaw(request)` and inspect each resolved result's
-  `type` discriminant themselves; both `z.mutate` and `z.mutateRaw` throw once the Zero client is
-  torn down, so detached closures must tolerate that.
+  `type` discriminant themselves.
+- `z.mutate` and `z.mutateRaw` throw once the Zero client is torn down, so a mutation is never
+  silently dropped. A closure that can outlive the client — a browser `Notification` handler, a
+  `pagehide` or `visibilitychange` flush, a timer — calls `z.tryMutate(request)`, which returns
+  `undefined` instead of throwing. Handle that `undefined` deliberately: skip the write when the
+  state reconciles on next load, or restore the work for retry when it must not be lost.
 - Zero synchronization updates subscribed queries without a manual cache refresh; never refetch or
   invalidate after a mutation.
 
