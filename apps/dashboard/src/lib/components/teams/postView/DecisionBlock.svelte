@@ -1,9 +1,9 @@
 <script lang="ts">
+  import type { JSONContent } from "@tiptap/core";
   import type { DecisionPost } from "./types";
-  import DecideAgainDialog from "$lib/components/teams/DecideAgainDialog.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
-  import DecisionRunStatus from "./DecisionRunStatus.svelte";
-  import PublishedDecision from "./PublishedDecision.svelte";
+  import DecisionBlockView from "./DecisionBlockView.svelte";
+  import { asDecisionRunRecord, asPublishedDecisionRecord } from "./types";
 
   interface Props {
     post: DecisionPost;
@@ -12,42 +12,22 @@
   const { post }: Props = $props();
 
   const decisions = usePostDecisionState();
-  const decision = $derived(post.currentDecision);
+  const decision = $derived(asPublishedDecisionRecord(post.currentDecision));
+  const latestRun = $derived(asDecisionRunRecord(post.latestDecisionRun));
   const isPending = $derived(decisions.pending);
   const isFailed = $derived(decisions.failed);
 
-  let openDecideAgainDialog = $state(false);
-
-  const handleDecide = () => {
-    void decisions.resolve();
-  };
-
-  const handleDecideAgain = () => {
-    openDecideAgainDialog = false;
-    handleDecide();
-  };
+  const handleDecide = (resolutionNote: JSONContent | null = null) =>
+    decisions.resolve(null, resolutionNote);
 </script>
 
-{#if decisions.enabled}
-  <DecideAgainDialog bind:open={openDecideAgainDialog} onConfirm={handleDecideAgain} />
-{/if}
-
-{#if decision}
-  <PublishedDecision
-    {post}
-    {decision}
-    {isPending}
-    {isFailed}
-    decisionsEnabled={decisions.enabled}
-    onRetry={handleDecide}
-    onResolveAgain={() => (openDecideAgainDialog = true)}
-  />
-{:else}
-  <DecisionRunStatus
-    {post}
-    {isPending}
-    {isFailed}
-    decisionsEnabled={decisions.enabled}
-    onRetry={handleDecide}
-  />
-{/if}
+<DecisionBlockView
+  {decision}
+  {latestRun}
+  {isPending}
+  {isFailed}
+  decisionsEnabled={decisions.enabled}
+  removing={decisions.removing}
+  onResolve={handleDecide}
+  onRemove={(target) => decisions.remove(target)}
+/>

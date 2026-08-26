@@ -1,5 +1,6 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
+import type { JSONContent } from "@tiptap/core";
 
 export type ConversationEvent = NonNullable<
   QueryResultType<typeof queries.events.conversationEvents>
@@ -9,4 +10,27 @@ export type ConversationEventReply = NonNullable<ConversationEvent["reply"]>;
 
 export type DecisionPost = NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
 
-export type PublishedDecisionRecord = NonNullable<DecisionPost["currentDecision"]>;
+type DecisionRunQueryRecord = NonNullable<DecisionPost["latestDecisionRun"]>;
+type PublishedDecisionQueryRecord = NonNullable<DecisionPost["currentDecision"]>;
+type PublishedDecisionSourceRun = NonNullable<PublishedDecisionQueryRecord["sourceRun"]>;
+
+type WithResolutionNote<Run> = Omit<Run, "resolutionNote"> & {
+  resolutionNote: JSONContent | null;
+};
+
+export type DecisionRunRecord = WithResolutionNote<DecisionRunQueryRecord>;
+
+export type PublishedDecisionRecord = Omit<PublishedDecisionQueryRecord, "sourceRun"> & {
+  sourceRun: WithResolutionNote<PublishedDecisionSourceRun> | null;
+};
+
+export const asDecisionRunRecord = (run: DecisionPost["latestDecisionRun"]) =>
+  run as DecisionRunRecord | null;
+
+export const asPublishedDecisionRecord = (decision: DecisionPost["currentDecision"]) =>
+  decision as PublishedDecisionRecord | null;
+
+export interface DecisionRemovalTarget {
+  expectedDecisionId: string | null;
+  expectedDecisionRunId: string | null;
+}

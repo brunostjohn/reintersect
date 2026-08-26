@@ -1,123 +1,157 @@
 <script lang="ts">
-  import type { DecisionPost, PublishedDecisionRecord } from "./types";
+  import type { PublishedDecisionRecord } from "./types";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { Button, useTimestamp } from "@reintersect/ui";
-  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
-  import { testIdProps } from "$lib/utils";
+  import { MaybeStaticContent, READ_ONLY_RICH_TEXT_CONFIG } from "@reintersect/tiptap-svelte";
+  import { FacehashAvatar, useTimestamp } from "@reintersect/ui";
+  import { wrapApollo } from "$lib/utils";
 
   interface Props {
-    post: DecisionPost;
     decision: PublishedDecisionRecord;
-    isPending: boolean;
-    isFailed: boolean;
-    decisionsEnabled: boolean;
-    onRetry: () => void;
   }
 
-  const { post, decision, isPending, isFailed, decisionsEnabled, onRetry }: Props = $props();
+  const { decision }: Props = $props();
+
+  let noteOpen = $state(false);
 
   const participants = $derived(decision.participants);
+  const replyCount = $derived(decision.sourceRun?.commentCountAtResolve);
+  const resolutionNote = $derived(decision.sourceRun?.resolutionNote);
   const visibleParticipants = $derived(participants.slice(0, 3));
   const wideOverflowCount = $derived(Math.max(0, participants.length - 3));
   const narrowOverflowCount = $derived(Math.max(0, participants.length - 2));
-  const latestRun = $derived(post.latestDecisionRun);
   const resolverName = $derived(userDisplayName(decision.resolvedBy?.user, "a former member"));
   const decisionDate = $derived(new Date(decision.createdAt));
   const decisionTimestamp = useTimestamp(() => ({ time: decisionDate }));
-  const latestRunDate = $derived(new Date(latestRun?.createdAt ?? 0));
-  const latestRunTimestamp = useTimestamp(() => ({ time: latestRunDate }));
-  const replyLabel = $derived(
-    `${post.commentCount} ${post.commentCount === 1 ? "reply" : "replies"}`,
-  );
+  const participantName = (participant: PublishedDecisionRecord["participants"][number]) =>
+    userDisplayName(participant.member?.user);
+  const replyLabel = $derived.by(() => {
+    if (replyCount === undefined) return null;
+    const noun = replyCount === 1 ? "reply" : "replies";
+    return `${replyCount} ${noun}`;
+  });
   const participantLabel = $derived(
     `${participants.length} ${participants.length === 1 ? "contributor" : "contributors"}`,
   );
 </script>
 
-<div class="mt-6 flex min-w-0 items-center gap-3 border-t border-border/70 py-3.5">
-  {#if participants.length > 0}
-    <div class="flex shrink-0 items-center">
-      {#each visibleParticipants as participant, index (participant.id)}
-        <div
-          class:decision-participant-third={index === 2}
-          class="relative size-[22px] shrink-0 {index === 0 ? '' : '-ml-[7px]'}"
+<div class="mt-6 border-t border-border/70">
+  <div class="flex min-w-0 items-center gap-3 py-3.5">
+    {#if participants.length > 0}
+      <div class="flex shrink-0 items-center">
+        {#each visibleParticipants as participant, index (participant.id)}
+          <div
+            class:decision-participant-third={index === 2}
+            class="relative size-[22px] shrink-0 {index === 0 ? '' : '-ml-[7px]'}"
+          >
+            <FacehashAvatar
+              id={participant.memberId}
+              name={participantName(participant)}
+              imageUrl={wrapApollo(participant.member?.user?.image)}
+              class="size-[22px] ring-2 ring-card"
+            />
+          </div>
+        {/each}
+        {#if wideOverflowCount > 0}
+          <div
+            class="decision-participant-wide-overflow -ml-[7px] flex size-[22px] items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground ring-2 ring-card"
+          >
+            +{wideOverflowCount}
+          </div>
+        {/if}
+        {#if narrowOverflowCount > 0}
+          <div
+            class="decision-participant-narrow-overflow -ml-[7px] hidden size-[22px] items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground ring-2 ring-card"
+          >
+            +{narrowOverflowCount}
+          </div>
+        {/if}
+      </div>
+    {/if}
+    <div class="min-w-0">
+      {#if replyLabel}
+        <p class="truncate text-[12.5px] leading-none text-muted-foreground">
+          Based on <span class="text-foreground/90">{replyLabel}</span>
+          {#if participants.length > 0}
+            from <span class="text-foreground/90">{participantLabel}</span>
+          {/if}
+        </p>
+      {/if}
+      <p
+        class="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-xs leading-none text-muted-foreground"
+        class:mt-1={replyLabel !== null}
+      >
+        <span class="truncate"
+          >Resolved by <span class="text-foreground/90">{resolverName}</span></span
         >
-          <AvatarWrapper
-            memberId={participant.memberId}
-            user={participant.member?.user ?? null}
-            class="size-[22px] ring-2 ring-card"
+        <time
+          class="shrink-0"
+          datetime={decisionDate.toISOString()}
+          title={decisionDate.toLocaleString()}
+          >{decisionTimestamp.time}</time
+        >
+        {#if resolutionNote}
+          <button
+            type="button"
+            class="ml-0.5 inline-flex shrink-0 cursor-pointer items-center text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-expanded={noteOpen}
+            aria-controls={`decision-resolution-note-${decision.id}`}
+            onclick={() => (noteOpen = !noteOpen)}
+          >
+            with note
+          </button>
+        {/if}
+      </p>
+    </div>
+  </div>
+
+  {#if resolutionNote}
+    <div
+      id={`decision-resolution-note-${decision.id}`}
+      class="decision-resolution-note-grid"
+      class:decision-resolution-note-grid-open={noteOpen}
+      aria-hidden={!noteOpen}
+      inert={!noteOpen}
+    >
+      <div class="min-h-0 overflow-hidden">
+        <div
+          class="decision-resolution-note-inner pb-4 pt-1 text-[13px] leading-[1.55] text-muted-foreground"
+        >
+          <MaybeStaticContent
+            content={resolutionNote}
+            memoKey={`${decision.sourceRunId}:resolution-note`}
+            type="comments"
+            config={READ_ONLY_RICH_TEXT_CONFIG}
           />
         </div>
-      {/each}
-      {#if wideOverflowCount > 0}
-        <div
-          class="decision-participant-wide-overflow -ml-[7px] flex size-[22px] items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground ring-2 ring-card"
-        >
-          +{wideOverflowCount}
-        </div>
-      {/if}
-      {#if narrowOverflowCount > 0}
-        <div
-          class="decision-participant-narrow-overflow -ml-[7px] hidden size-[22px] items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground ring-2 ring-card"
-        >
-          +{narrowOverflowCount}
-        </div>
-      {/if}
+      </div>
     </div>
-  {/if}
-  <div class="min-w-0">
-    <p class="truncate text-[12.5px] leading-none text-muted-foreground">
-      Based on <span class="text-foreground/90">{replyLabel}</span>
-      {#if participants.length > 0}
-        from <span class="text-foreground/90">{participantLabel}</span>
-      {/if}
-    </p>
-    <p
-      class="mt-1 flex min-w-0 items-center gap-1 whitespace-nowrap text-xs leading-none text-muted-foreground"
-    >
-      <span class="truncate"
-        >Resolved by <span class="text-foreground/90">{resolverName}</span></span
-      >
-      <time
-        class="shrink-0"
-        datetime={decisionDate.toISOString()}
-        title={decisionDate.toLocaleString()}
-        >{decisionTimestamp.time}</time
-      >
-    </p>
-    {#if isPending && latestRun}
-      <p
-        {...testIdProps("decisionPending")}
-        class="mt-1.5 text-xs leading-[1.45] text-muted-foreground"
-      >
-        <span class="decision-shimmer" data-text="Regenerating">Regenerating</span>, started
-        <time datetime={latestRunDate.toISOString()} title={latestRunDate.toLocaleString()}
-          >{latestRunTimestamp.time}</time
-        >. Replies posted since then are not included yet.
-      </p>
-    {:else if isFailed && latestRun}
-      <p
-        {...testIdProps("decisionFailed")}
-        class="mt-1.5 text-xs leading-[1.45] text-muted-foreground"
-      >
-        {latestRun.failureReason ??
-            "We couldn't make a clear decision from the replies since this was resolved."}
-      </p>
-    {/if}
-  </div>
-  {#if decisionsEnabled && isFailed && latestRun}
-    <Button
-      variant="link"
-      size="sm"
-      class="ml-auto h-auto shrink-0 self-end p-0 text-xs text-foreground underline underline-offset-4"
-      onclick={onRetry}
-    >
-      Try again
-    </Button>
   {/if}
 </div>
 
 <style>
+  .decision-resolution-note-grid {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .decision-resolution-note-grid-open {
+    grid-template-rows: 1fr;
+  }
+
+  .decision-resolution-note-inner {
+    opacity: 0;
+    transform: translateY(-4px);
+    transition:
+      opacity 180ms cubic-bezier(0.4, 0, 0.2, 1),
+      transform 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .decision-resolution-note-grid-open .decision-resolution-note-inner {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
   @container (max-width: 419px) {
     .decision-participant-third,
     .decision-participant-wide-overflow {
@@ -129,47 +163,10 @@
     }
   }
 
-  .decision-shimmer {
-    position: relative;
-    display: inline-block;
-    color: var(--shimmer-base, hsl(var(--muted-foreground)));
-  }
-
-  .decision-shimmer::before {
-    position: absolute;
-    inset: 0;
-    color: transparent;
-    pointer-events: none;
-    content: attr(data-text);
-    background-image: linear-gradient(
-      90deg,
-      transparent 0%,
-      transparent 40%,
-      var(--shimmer-highlight, hsl(var(--foreground))) 50%,
-      transparent 60%,
-      transparent 100%
-    );
-    background-repeat: no-repeat;
-    background-size: var(--shimmer-band, 400%) 100%;
-    background-clip: text;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: decision-shimmer var(--shimmer-dur, 2000ms) var(--shimmer-ease, linear) infinite;
-  }
-
-  @keyframes decision-shimmer {
-    0% {
-      background-position: 100% 0;
-    }
-
-    100% {
-      background-position: 0% 0;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .decision-shimmer::before {
-      animation: none;
+    .decision-resolution-note-grid,
+    .decision-resolution-note-inner {
+      transition: none;
     }
   }
 </style>

@@ -1,6 +1,7 @@
-import type { DecisionPost } from "./types";
+import type { JSONContent } from "@tiptap/core";
+import type { DecisionPost, DecisionRemovalTarget } from "./types";
 import { getContext, setContext } from "svelte";
-import { useFeatureFlag, useStartPostDecision } from "$lib/hooks";
+import { useFeatureFlag, useRemovePostDecision, useStartPostDecision } from "$lib/hooks";
 import { useDecisionState } from "./useDecisionState.svelte";
 
 const POST_DECISION_STATE_CTX_KEY = "postDecisionState";
@@ -10,7 +11,9 @@ class PostDecisionState {
   readonly #decisionState;
   readonly #decisionsFeatureFlag;
   readonly #startDecision;
+  readonly #removeDecision;
   #starting;
+  #removing;
 
   constructor(post: () => DecisionPost) {
     this.#post = $derived(post());
@@ -20,7 +23,9 @@ class PostDecisionState {
       () => ({ inDevValue: true, fallbackValue: false }),
     );
     this.#startDecision = useStartPostDecision();
+    this.#removeDecision = useRemovePostDecision();
     this.#starting = $state(false);
+    this.#removing = $state(false);
   }
 
   get enabled() {
@@ -39,19 +44,50 @@ class PostDecisionState {
     return this.#decisionState.decided;
   }
 
-  async resolve(anchorReplyId: string | null = null) {
+  get removing() {
+    return this.#removing;
+  }
+
+  async resolve(anchorReplyId: string | null = null, resolutionNote: JSONContent | null = null) {
     if (this.pending) return;
 
     this.#starting = true;
     try {
-      return await this.#startDecision({ postId: this.#post.id, anchorReplyId });
+      return await this.#startDecision({
+        postId: this.#post.id,
+        anchorReplyId,
+        resolutionNote,
+      });
     } finally {
       this.#starting = false;
     }
   }
 
   resolveUsingReply(replyId: string) {
-    return this.resolve(replyId);
+    return this.resolve(replyId, null);
+  }
+
+  async remove(target?: DecisionRemovalTarget) {
+    if (this.#removing) return false;
+
+    const expectedDecisionId = target
+      ? target.expectedDecisionId
+      : (this.#post.currentDecision?.id ?? null);
+    const expectedDecisionRunId = target
+      ? target.expectedDecisionRunId
+      : (this.#post.latestDecisionRun?.id ?? null);
+    if (expectedDecisionId === null && expectedDecisionRunId === null) return false;
+
+    this.#removing = true;
+    try {
+      return await this.#removeDecision({
+        postId: this.#post.id,
+        expectedDecisionId,
+        expectedDecisionRunId,
+      });
+    } finally {
+      this.#removing = false;
+    }
   }
 }
 
