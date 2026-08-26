@@ -67,7 +67,7 @@
       {/if}
       <span>Mute</span>
     </DropdownContextMenu.SubTrigger>
-    <DropdownContextMenu.SubContent class="w-[172px]">
+    <DropdownContextMenu.SubContent>
       {#each CIRCLE_NOTIFICATION_MUTE_OPTIONS as option (option.preset)}
         {#if option.preset === "indefinite"}
           <DropdownContextMenu.Separator />

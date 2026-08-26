@@ -213,6 +213,7 @@
       </div>
     </DropdownContextMenu.Area>
     <PostPreviewDropdownActions
+      currentActivityId={post.feedEvent?.activitySortPath ?? null}
       {post}
       {teamSlug}
       onDelete={() => (deleteDialogOpen = true)}

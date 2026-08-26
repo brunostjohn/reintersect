@@ -42,6 +42,7 @@
   import { useCircleActivityVisitContext } from "$lib/stores/circleActivityVisit.svelte";
 
   interface Props {
+    currentActivityId: string | null;
     feedEventId: string;
     post: CirclePost;
     teamSlug: string;
@@ -51,6 +52,7 @@
 
   const {
     feedEventId,
+    currentActivityId,
     post,
     teamSlug,
     fetchNextPage = () => {},
@@ -76,7 +78,7 @@
     activityVisit.openPost({
       circleSlug: teamSlug,
       postId: post.id,
-      throughActivityId: latestAmbientActivityId ?? null,
+      throughActivityId: currentActivityId,
     });
   };
 
@@ -261,10 +263,13 @@
     </DropdownContextMenu.Area>
     {#if dropdownOpen || contextMenuOpen}
       <PostPreviewDropdownActions
+        {currentActivityId}
+        hasAmbientActivity={ambientActivityLabel !== null}
         {post}
         {teamSlug}
         onDelete={() => (deleteDialogOpen = true)}
         onDecideAgain={() => (decideAgainDialogOpen = true)}
+        onMarkRead={openPost}
       />
     {/if}
   </DropdownContextMenu.Root>

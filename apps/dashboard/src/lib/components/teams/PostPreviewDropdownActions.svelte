@@ -3,6 +3,8 @@
   import type { CirclePost } from "$lib/components/teams/types";
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
+  import Check from "@lucide/svelte/icons/check";
+  import CircleDot from "@lucide/svelte/icons/circle-dot";
   import Gavel from "@lucide/svelte/icons/gavel";
   import LinkIcon from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
@@ -15,18 +17,35 @@
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
-  import { useFeatureFlag, usePostNotificationPreference, useStartPostDecision } from "$lib/hooks";
+  import {
+    useFeatureFlag,
+    usePostNotificationPreference,
+    usePostReadState,
+    useStartPostDecision,
+  } from "$lib/hooks";
   import { getConversationShareData } from "$lib/sharing";
 
   interface Props {
+    currentActivityId: string | null;
+    hasAmbientActivity?: boolean;
     post: CirclePost;
     teamSlug: string;
     onDelete: () => void;
     onDecideAgain: () => void;
     onEdit?: () => void;
+    onMarkRead?: () => void;
   }
 
-  const { post, teamSlug, onDelete, onDecideAgain, onEdit }: Props = $props();
+  const {
+    currentActivityId,
+    hasAmbientActivity = false,
+    post,
+    teamSlug,
+    onDelete,
+    onDecideAgain,
+    onEdit,
+    onMarkRead = () => {},
+  }: Props = $props();
 
   const auth = useAuthContext();
   const startDecision = useStartPostDecision();
@@ -40,6 +59,12 @@
   const notificationPreference = usePostNotificationPreference(() => ({
     postId: post.id,
     subscriber: post.subscribers ?? null,
+  }));
+  const readState = usePostReadState(() => ({
+    currentActivityId,
+    isUnread: hasAmbientActivity || post.subscribers?.hasUnreadActivity === true,
+    onMarkRead,
+    postId: post.id,
   }));
 
   const conversationTitle = $derived(
@@ -88,6 +113,19 @@
         title: conversationTitle,
       })}
   />
+  <DropdownContextMenu.Item
+    closeOnSelect
+    disabled={!readState.canToggle}
+    onSelect={readState.toggle}
+  >
+    {#if readState.isUnread}
+      <Check class="mr-2 size-4" />
+      Mark as read
+    {:else}
+      <CircleDot class="mr-2 size-4" />
+      Mark as unread
+    {/if}
+  </DropdownContextMenu.Item>
   {#if decisionsFeatureFlag.flagValue}
     <DropdownContextMenu.Item
       closeOnSelect

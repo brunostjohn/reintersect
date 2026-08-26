@@ -152,7 +152,12 @@
   >
     {#snippet children(item)}
       {#if item.post}
-        <MessageBoardPostPreview feedEventId={item.id} post={item.post} teamSlug={data.slug} />
+        <MessageBoardPostPreview
+          currentActivityId={item.activitySortPath}
+          feedEventId={item.id}
+          post={item.post}
+          teamSlug={data.slug}
+        />
       {:else}
         <PostPreviewSkeleton />
       {/if}

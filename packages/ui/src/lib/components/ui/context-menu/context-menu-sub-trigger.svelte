@@ -25,5 +25,7 @@
   {...restProps}
 >
   {@render children?.()}
-  <ChevronRight class="ml-auto size-4" />
+  <span class="ml-auto flex shrink-0 pl-4">
+    <ChevronRight />
+  </span>
 </ContextMenuPrimitive.SubTrigger>

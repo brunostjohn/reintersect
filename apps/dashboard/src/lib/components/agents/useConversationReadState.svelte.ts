@@ -1,5 +1,6 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import { createId } from "@paralleldrive/cuid2";
+import { NotificationKeys } from "@reintersect/effect/schema";
 import { mutators, type queries } from "@reintersect/zero";
 import { useZero } from "@reintersect/zero-svelte";
 import { isConversationGenerating } from "$lib/components/agents/generationStatus.svelte";
@@ -45,6 +46,11 @@ class ConversationReadState {
         conversationId,
         readStateId: createId(),
         lastReadAt: Date.now(),
+      }),
+    );
+    this.#z.mutate(
+      mutators.notifications.markReadByReadKey({
+        readKey: NotificationKeys.agentConversation(conversationId),
       }),
     );
   };

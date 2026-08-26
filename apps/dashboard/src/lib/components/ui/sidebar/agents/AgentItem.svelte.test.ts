@@ -44,6 +44,12 @@ vi.mock("@reintersect/zero", () => ({
         args,
       }),
     },
+    notifications: {
+      markReadByReadKey: (args: { readKey: string }) => ({
+        mutator: "notifications.markReadByReadKey",
+        args,
+      }),
+    },
   },
 }));
 
@@ -195,6 +201,10 @@ describe("AgentItem", () => {
     expect(mutate).toHaveBeenCalledWith(
       expect.objectContaining({ mutator: "ai.markConversationRead" }),
     );
+    expect(mutate).toHaveBeenCalledWith({
+      mutator: "notifications.markReadByReadKey",
+      args: { readKey: "agentConversation::conversation-1" },
+    });
   });
 
   it("marks the conversation unread from the menu once it has been read", async () => {

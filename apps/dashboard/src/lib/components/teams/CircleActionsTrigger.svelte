@@ -42,7 +42,6 @@
     </DropdownContextMenu.Button>
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content
-    class="w-[248px]"
     dropdownAlign="end"
     onCloseAutoFocus={(event) => event.preventDefault()}
   >

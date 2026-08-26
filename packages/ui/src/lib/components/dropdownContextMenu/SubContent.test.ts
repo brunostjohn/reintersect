@@ -12,8 +12,10 @@ const openSubmenu = async () => {
   await fireEvent.click(trigger);
 
   const submenuItem = await screen.findByRole("menuitem", { name: "One hour" });
+  const submenuContent = submenuItem.closest('[role="menu"]');
+  if (!(submenuContent instanceof HTMLElement)) throw new Error("Submenu was not rendered");
 
-  return { rootContent, submenuItem };
+  return { rootContent, submenuContent, submenuItem, trigger };
 };
 
 const clickWithPointer = async (target: HTMLElement) => {
@@ -23,6 +25,18 @@ const clickWithPointer = async (target: HTMLElement) => {
 };
 
 describe("DropdownContextMenu.SubContent", () => {
+  it("sizes menu surfaces from content and reserves space before submenu chevrons", async () => {
+    render(SubContentTest);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Dropdown menu" }));
+    const { rootContent, submenuContent, trigger } = await openSubmenu();
+    const chevronColumn = trigger.querySelector("svg")?.parentElement;
+
+    expect(rootContent.classList.contains("w-max")).toBe(true);
+    expect(submenuContent.classList.contains("w-max")).toBe(true);
+    expect(chevronColumn?.classList.contains("pl-4")).toBe(true);
+  });
+
   it("keeps dropdown submenus in the unclipped Bits menu tree", async () => {
     render(SubContentTest);
 

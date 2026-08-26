@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TeamNotificationMode } from "@reintersect/zero/mutations";
+  import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Settings from "@lucide/svelte/icons/settings";
@@ -13,17 +14,22 @@
   import CircleNotificationModeItems from "$lib/components/teams/CircleNotificationModeItems.svelte";
   import CircleNotificationMuteMenuItem from "$lib/components/teams/CircleNotificationMuteMenuItem.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { type CircleNotificationMute, useCirclePermissions } from "$lib/hooks";
+  import {
+    type CircleNotificationMute,
+    type CircleReadStateStore,
+    useCirclePermissions,
+  } from "$lib/hooks";
   import { standardErrorHandler } from "$lib/utils";
 
   interface Props {
     circleMute: CircleNotificationMute;
+    circleRead?: CircleReadStateStore;
     notificationMode: TeamNotificationMode | null | undefined;
     slug: string;
     onLeaveRequest: () => void;
   }
 
-  const { circleMute, notificationMode, slug, onLeaveRequest }: Props = $props();
+  const { circleMute, circleRead, notificationMode, slug, onLeaveRequest }: Props = $props();
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug }));
@@ -64,6 +70,13 @@
   <span>Copy link</span>
 </DropdownContextMenu.Item>
 
+{#if circleRead?.isUnread}
+  <DropdownContextMenu.Item onSelect={circleRead.markRead}>
+    <Check class="mr-2 size-4" />
+    <span>Mark as read</span>
+  </DropdownContextMenu.Item>
+{/if}
+
 <DropdownContextMenu.Separator />
 
 <CircleNotificationMuteMenuItem {circleMute} showIcon />
@@ -73,7 +86,7 @@
     <SlidersHorizontal class="mr-2 size-4" />
     <span>Notifications</span>
   </DropdownContextMenu.SubTrigger>
-  <DropdownContextMenu.SubContent class="w-[236px]">
+  <DropdownContextMenu.SubContent>
     <CircleNotificationModeItems teamSlug={slug} {notificationMode} />
   </DropdownContextMenu.SubContent>
 </DropdownContextMenu.Sub>

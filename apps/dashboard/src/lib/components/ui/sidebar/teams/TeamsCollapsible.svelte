@@ -8,7 +8,7 @@
   import { page } from "$app/state";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
-  import { useCircleNotificationMute } from "$lib/hooks";
+  import { useCircleNotificationMute, useCircleReadState } from "$lib/hooks";
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
   import { testIdProps } from "$lib/utils";
 
@@ -45,12 +45,17 @@
     member: { notificationsMutedAt, notificationsMutedUntil },
     teamSlug: team.slug,
   }));
-  const isNotify = $derived(notificationCount > 0 && !circleMute.isMuted);
-  const hasAmbientActivity = $derived(
-    !circleMute.isMuted &&
-      team.messageBoardActivity !== undefined &&
+  const hasCurrentActivity = $derived(
+    team.messageBoardActivity !== undefined &&
       (lastSeenActivityId === null || team.messageBoardActivity.id > lastSeenActivityId),
   );
+  const circleRead = useCircleReadState(() => ({
+    currentActivityId: team.messageBoardActivity?.id ?? null,
+    isUnread: notificationCount > 0 || hasCurrentActivity,
+    teamId: team.id,
+  }));
+  const isNotify = $derived(notificationCount > 0 && !circleMute.isMuted);
+  const hasAmbientActivity = $derived(!circleMute.isMuted && hasCurrentActivity);
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
@@ -113,6 +118,7 @@
     <CircleActions
       slug={team.slug}
       {circleMute}
+      {circleRead}
       {notificationMode}
       onLeaveRequest={() => (leaveDialogOpen = true)}
     />
