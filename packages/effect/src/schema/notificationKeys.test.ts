@@ -9,6 +9,10 @@ describe("notification keys", () => {
     );
   });
 
+  it("creates a canonical decision resource key", () => {
+    expect(NotificationKeys.decision("decision-id")).toBe("decision::decision-id");
+  });
+
   it("rejects removed member-scoped team keys", () => {
     expect(() =>
       Schema.decodeUnknownSync(TeamNotificationKeySchema)("team::team-id::member::member-id"),

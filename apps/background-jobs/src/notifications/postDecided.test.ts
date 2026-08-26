@@ -1,13 +1,14 @@
 import type { RedisClientService, S3Service, WebPush } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { NotificationKeys } from "@reintersect/effect/schema";
 import {
   observeRedisPublications,
   RedisTestLayer,
   S3TestLayer,
   WebPushTestLayer,
 } from "@reintersect/effect/test";
-import { Effect, Exit, Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { PostDecidedNotification } from "#notifications/postDecided";
 
@@ -35,7 +36,7 @@ describe("PostDecidedNotification", () => {
         findMany: () => Effect.succeed([{ teamMember: { memberId: "recipient-1" } }]),
       },
       teamMessageBoardPostDecision: {
-        findFirstOrThrow: () =>
+        findFirst: () =>
           Effect.succeed({
             titleText: "Weight customer feedback by real-world impact",
             resolvedBy: {
@@ -45,6 +46,7 @@ describe("PostDecidedNotification", () => {
               },
             },
             post: {
+              currentDecisionId: DECISION_ID,
               team: {
                 id: "team-1",
                 name: "Customer Support",
@@ -69,6 +71,11 @@ describe("PostDecidedNotification", () => {
           expect.objectContaining({
             subject: "Austin resolved a conversation in 🤵🏽‍♀️Customer Support.",
             avatar: "https://apollo.cdn.reintersect.com/avatars/austin.png",
+            deleteKeys: [
+              NotificationKeys.team("team-1"),
+              NotificationKeys.post(POST_ID),
+              NotificationKeys.decision(DECISION_ID),
+            ],
           }),
         ],
       });
@@ -76,27 +83,65 @@ describe("PostDecidedNotification", () => {
   });
 
   it.effect("does not fan out when the decision belongs to another post", () => {
-    const findFirstOrThrow = vi.fn(() => Effect.fail({ _tag: "DecisionPostMismatch" as const }));
+    const findFirst = vi.fn(() => Effect.succeed(null));
     const createManyAndReturn = vi.fn();
     const prismaLayer = Layer.succeed(PrismaService, {
       teamMessageBoardPostSubscriber: {
         findMany: () => Effect.succeed([{ teamMember: { memberId: RESOLVER_ID } }]),
       },
-      teamMessageBoardPostDecision: { findFirstOrThrow },
+      teamMessageBoardPostDecision: { findFirst },
       notification: { createManyAndReturn },
     } as never);
 
     return Effect.gen(function* () {
-      const { result, publications } = yield* observeRedisPublications({
-        operation: notification
-          .run({ postId: POST_ID, decisionId: DECISION_ID }, { actorId: RESOLVER_ID })
-          .pipe(Effect.exit),
+      const { publications } = yield* observeRedisPublications({
+        operation: notification.run(
+          { postId: POST_ID, decisionId: DECISION_ID },
+          { actorId: RESOLVER_ID },
+        ),
       });
 
-      expect(Exit.isFailure(result)).toBe(true);
-      expect(findFirstOrThrow).toHaveBeenCalledWith(
+      expect(findFirst).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: DECISION_ID, postId: POST_ID } }),
       );
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+      expect(publications).toStrictEqual([]);
+    }).pipe(Effect.provide(notificationTestLayer(prismaLayer)));
+  });
+
+  it.effect("does not persist after the decision is removed", () => {
+    const createManyAndReturn = vi.fn();
+    const prismaLayer = Layer.succeed(PrismaService, {
+      teamMessageBoardPostSubscriber: {
+        findMany: () => Effect.succeed([{ teamMember: { memberId: "recipient-1" } }]),
+      },
+      teamMessageBoardPostDecision: {
+        findFirst: () =>
+          Effect.succeed({
+            titleText: "Weight customer feedback by real-world impact",
+            resolvedBy: null,
+            post: {
+              currentDecisionId: null,
+              team: {
+                id: "team-1",
+                name: "Customer Support",
+                emoji: "🤵🏽‍♀️",
+                slug: "customer-support",
+              },
+            },
+          }),
+      },
+      notification: { createManyAndReturn },
+    } as never);
+
+    return Effect.gen(function* () {
+      const { publications } = yield* observeRedisPublications({
+        operation: notification.run(
+          { postId: POST_ID, decisionId: DECISION_ID },
+          { actorId: RESOLVER_ID },
+        ),
+      });
+
       expect(createManyAndReturn).not.toHaveBeenCalled();
       expect(publications).toStrictEqual([]);
     }).pipe(Effect.provide(notificationTestLayer(prismaLayer)));

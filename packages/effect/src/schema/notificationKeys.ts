@@ -18,6 +18,12 @@ const ReplyNotificationKey = Brand.refined<ReplyNotificationKey>(
   (s) => Brand.error(`Expected ${s} to be a reply notification key`),
 );
 
+export type DecisionNotificationKey = string & Brand.Brand<"DecisionNotificationKey">;
+const DecisionNotificationKey = Brand.refined<DecisionNotificationKey>(
+  (s) => s.startsWith("decision::"),
+  (s) => Brand.error(`Expected ${s} to be a decision notification key`),
+);
+
 export type ConversationNotificationKey = string & Brand.Brand<"ConversationNotificationKey">;
 const ConversationNotificationKey = Brand.refined<ConversationNotificationKey>(
   (s) => s.startsWith("conversation::"),
@@ -35,6 +41,7 @@ export type NotificationKey =
   | TeamNotificationKey
   | PostNotificationKey
   | ReplyNotificationKey
+  | DecisionNotificationKey
   | ConversationNotificationKey
   | AgentConversationNotificationKey;
 
@@ -44,6 +51,10 @@ export const PostNotificationKeySchema = Schema.String.pipe(Schema.fromBrand(Pos
 
 export const ReplyNotificationKeySchema = Schema.String.pipe(
   Schema.fromBrand(ReplyNotificationKey),
+);
+
+export const DecisionNotificationKeySchema = Schema.String.pipe(
+  Schema.fromBrand(DecisionNotificationKey),
 );
 
 export const ConversationNotificationKeySchema = Schema.String.pipe(
@@ -58,6 +69,7 @@ export const NotificationKeySchema = Schema.Union(
   TeamNotificationKeySchema,
   PostNotificationKeySchema,
   ReplyNotificationKeySchema,
+  DecisionNotificationKeySchema,
   ConversationNotificationKeySchema,
   AgentConversationNotificationKeySchema,
 );
@@ -66,6 +78,7 @@ export const NotificationKeys = {
   team: (teamId: string) => TeamNotificationKey(`team::${teamId}`),
   post: (postId: string) => PostNotificationKey(`post::${postId}`),
   reply: (replyId: string) => ReplyNotificationKey(`reply::${replyId}`),
+  decision: (decisionId: string) => DecisionNotificationKey(`decision::${decisionId}`),
   conversation: (memberId: string) => ConversationNotificationKey(`conversation::${memberId}`),
   agentConversation: (conversationId: string) =>
     AgentConversationNotificationKey(`agentConversation::${conversationId}`),

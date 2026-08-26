@@ -34,7 +34,7 @@ export const PostDecidedNotification = createNotification({
     const db = yield* PrismaService;
     const { getFileIfKey } = yield* S3Service;
 
-    const decision = yield* db.teamMessageBoardPostDecision.findFirstOrThrow({
+    const decision = yield* db.teamMessageBoardPostDecision.findFirst({
       where: { id: decisionId, postId },
       include: {
         resolvedBy: { include: { user: true } },
@@ -42,12 +42,18 @@ export const PostDecidedNotification = createNotification({
       },
     });
 
+    if (decision === null || decision.post.currentDecisionId !== decisionId) return;
+
     const resolverName = decision.resolvedBy?.user.firstName?.trim() || "A member";
     const { team } = decision.post;
 
     return {
       tags: ["circles", "posts", "decisions"],
-      deleteKeys: [NotificationKeys.team(team.id), NotificationKeys.post(postId)],
+      deleteKeys: [
+        NotificationKeys.team(team.id),
+        NotificationKeys.post(postId),
+        NotificationKeys.decision(decisionId),
+      ],
       readKeys: [NotificationKeys.post(postId)],
       subject: `${resolverName} resolved a conversation in ${team.emoji}${team.name}.`,
       body: decision.titleText,

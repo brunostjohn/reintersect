@@ -23,6 +23,7 @@ export * from "./refreshIntegrationTokens";
 export * from "./removeCircleMemberNotifications";
 export * from "./removeCommentSubtreeArtifacts";
 export * from "./removeNotifications";
+export * from "./removePostDecisionNotifications";
 export * from "./removeWorkspaceMemberNotifications";
 export * from "./runGeneration";
 export * from "./sendMagicLinkEmail";

@@ -5,6 +5,7 @@ import { RedisTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer, Option, Schema } from "effect";
 import { vi } from "vitest";
 import { RemoveCircleMemberNotifications } from "#jobs/removeCircleMemberNotifications";
+import { RemovePostDecisionNotifications } from "#jobs/removePostDecisionNotifications";
 import { RemoveWorkspaceMemberNotifications } from "#jobs/removeWorkspaceMemberNotifications";
 import { jobs } from "#jobsList";
 
@@ -42,10 +43,15 @@ const notificationSelection = {
 
 describe("notification cleanup jobs", () => {
   const revokedAt = new Date("2026-08-12T00:00:00.000Z").getTime();
+  const decisionId = "decision-id";
 
-  it("registers and decodes both cleanup jobs", () => {
+  it("registers and decodes the cleanup jobs", () => {
     expect(jobs).toEqual(
-      expect.arrayContaining([RemoveCircleMemberNotifications, RemoveWorkspaceMemberNotifications]),
+      expect.arrayContaining([
+        RemoveCircleMemberNotifications,
+        RemovePostDecisionNotifications,
+        RemoveWorkspaceMemberNotifications,
+      ]),
     );
     expect(
       Schema.decodeUnknownSync(RemoveCircleMemberNotifications.payload)({
@@ -59,6 +65,27 @@ describe("notification cleanup jobs", () => {
         revokedAt,
       }),
     ).toEqual({ memberId: "member-id", revokedAt });
+    expect(
+      Schema.decodeUnknownSync(RemovePostDecisionNotifications.payload)({
+        decisionId,
+      }),
+    ).toEqual({ decisionId });
+  });
+
+  it.effect("removes notifications for only the removed decision", () => {
+    const { findMany, layer } = makePrismaLayer();
+
+    return Effect.gen(function* () {
+      yield* RemovePostDecisionNotifications.run({ decisionId }, Option.none());
+
+      expect(findMany).toHaveBeenCalledExactlyOnceWith({
+        where: {
+          memberId: undefined,
+          deleteKeys: { hasSome: [NotificationKeys.decision(decisionId)] },
+        },
+        select: notificationSelection,
+      });
+    }).pipe(Effect.provide(Layer.merge(layer, RedisTestLayer)));
   });
 
   it.effect("translates circle access revocation into member and team scope", () => {
