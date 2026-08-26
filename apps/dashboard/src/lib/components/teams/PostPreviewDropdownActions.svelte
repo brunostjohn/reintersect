@@ -15,7 +15,7 @@
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
-  import { useFeatureFlag, usePostSubscription, useStartPostDecision } from "$lib/hooks";
+  import { useFeatureFlag, usePostNotificationPreference, useStartPostDecision } from "$lib/hooks";
   import { getConversationShareData } from "$lib/sharing";
 
   interface Props {
@@ -37,7 +37,7 @@
 
   const isAuthor = $derived(post.author?.user?.id === auth.userId);
 
-  const subscription = usePostSubscription(() => ({
+  const notificationPreference = usePostNotificationPreference(() => ({
     postId: post.id,
     subscriber: post.subscribers ?? null,
   }));
@@ -54,11 +54,6 @@
         teamSlug,
       }),
     );
-  };
-
-  const handleToggleSubscription = async () => {
-    const { client } = subscription.toggle();
-    await client;
   };
 
   const decisionState = useDecisionState(() => post);
@@ -103,13 +98,17 @@
       {decisionState.decided ? "Resolve again" : "Resolve conversation"}
     </DropdownContextMenu.Item>
   {/if}
-  <DropdownContextMenu.Item closeOnSelect onSelect={handleToggleSubscription}>
-    {#if subscription.isSubscribed}
+  <DropdownContextMenu.Item
+    closeOnSelect
+    disabled={!notificationPreference.isReady || notificationPreference.isPending}
+    onSelect={notificationPreference.toggle}
+  >
+    {#if notificationPreference.isReceivingNotifications}
       <BellOff class="mr-2 size-4" />
-      Unsubscribe from this conversation
+      Turn off notifications for this post
     {:else}
       <Bell class="mr-2 size-4" />
-      Subscribe to this conversation
+      Follow post
     {/if}
   </DropdownContextMenu.Item>
   {#if isAuthor}

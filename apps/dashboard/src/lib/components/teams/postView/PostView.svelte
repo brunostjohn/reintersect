@@ -44,7 +44,7 @@
     ZeroVirtualList,
     type ZeroVirtualListController,
   } from "$lib/components/zero";
-  import { usePermalinkHash, usePostPresence, usePostSubscription } from "$lib/hooks";
+  import { usePermalinkHash, usePostNotificationPreference, usePostPresence } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
@@ -87,9 +87,9 @@
   });
 
   const postWatermarkQuery = useZeroQuery(() => queries.posts.isSubscribed({ postId: post.id }));
-  const subscription = usePostSubscription(() => ({
+  const notificationPreference = usePostNotificationPreference(() => ({
     postId: post.id,
-    subscriber: post.subscribers,
+    subscriber: post.subscribers ?? null,
   }));
 
   provideCommentSubscriptionState(() => ({
@@ -119,11 +119,6 @@
   const handleEdit = () => {
     editDrafts.start(titleEditKey, post.title as unknown as JSONContent);
     editDrafts.start(contentEditKey, post.content as JSONContent);
-  };
-
-  const handleToggleSubscription = async () => {
-    const { client } = subscription.toggle();
-    await client;
   };
 
   const compareEvents = (a: ConversationEvent, b: ConversationEvent) => {
@@ -182,7 +177,10 @@
             {#if post.editedAt}
               <EditedTimestamp editedAt={post.editedAt} />
             {/if}
-            <PostPreviewSubscriptionIndicator postId={post.id} />
+            <PostPreviewSubscriptionIndicator
+              postId={post.id}
+              subscriber={post.subscribers ?? null}
+            />
             <PostActionsDropdown {...testIdProps("postActions")} postId={post.id} {teamSlug} />
           </div>
         </div>
@@ -243,12 +241,13 @@
       variant="ghost"
       size="sm"
       class="ml-auto text-muted-foreground hover:text-primary"
-      onclick={handleToggleSubscription}
+      disabled={!notificationPreference.isReady || notificationPreference.isPending}
+      onclick={notificationPreference.toggle}
     >
-      {#if subscription.isSubscribed}
-        Unsubscribe
+      {#if notificationPreference.isReceivingNotifications}
+        Turn off notifications
       {:else}
-        Subscribe
+        Follow post
       {/if}
     </Button>
   </div>

@@ -6,6 +6,7 @@
   import Sticker from "@lucide/svelte/icons/sticker";
   import { queries } from "@reintersect/zero";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
+  import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
   import MobileCircleDescription from "$lib/components/teams/MobileCircleDescription.svelte";
   import TeamNotificationSettings from "$lib/components/teams/TeamNotificationSettings.svelte";
   import TeamSidebar from "$lib/components/teams/TeamSidebar.svelte";
@@ -25,6 +26,7 @@
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
   const teamMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: slug }));
+  provideCircleNotificationState(() => teamMemberQuery.current?.notificationMode);
   registerActiveCircle(() => thisCircleQuery.current?.id);
 
   const circlePermissions = useCirclePermissions(() => ({ slug }));

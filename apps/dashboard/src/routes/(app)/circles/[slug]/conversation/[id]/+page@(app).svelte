@@ -6,6 +6,7 @@
   import { NotificationKeys } from "@reintersect/effect/schema";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { queries } from "@reintersect/zero";
+  import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
   import { useNotificationRead, useTitle } from "$lib/hooks";
@@ -17,6 +18,9 @@
   const { postId, teamSlug } = $derived(data);
 
   const thisPostQuery = useZeroQuery(() => queries.posts.thisPost({ postId }));
+  const teamMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug }));
+
+  provideCircleNotificationState(() => teamMemberQuery.current?.notificationMode);
 
   const heldPost = { postId: "", current: null as Post | null };
   const post = $derived.by(() => {
