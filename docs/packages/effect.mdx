@@ -15,7 +15,12 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/schema`
 - `@reintersect/effect/types`
 - `@reintersect/effect/utils`
+- `@reintersect/effect/utils/userDisplayName`
 - `@reintersect/effect/test`
+
+Browser-facing code imports `userDisplayName`, `profileName`, and `UNKNOWN_MEMBER_NAME` from
+`@reintersect/effect/utils/userDisplayName`. The broader `utils` barrel also exports server
+utilities and should stay out of browser module graphs.
 
 ## Schemas
 

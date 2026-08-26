@@ -36,6 +36,10 @@
       "types": "./src/utils/index.ts",
       "default": "./src/utils/index.ts"
     },
+    "./utils/userDisplayName": {
+      "types": "./src/utils/userDisplayName.ts",
+      "default": "./src/utils/userDisplayName.ts"
+    },
     "./telemetry": {
       "types": "./src/telemetry.ts",
       "default": "./src/telemetry.ts"
