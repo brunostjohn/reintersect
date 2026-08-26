@@ -3,8 +3,7 @@
   import Check from "@lucide/svelte/icons/check";
   import { DropdownContextMenu } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
-  import { useZero } from "$lib/components/zero";
-  import { standardErrorHandler } from "$lib/utils";
+  import { useZeroMutation } from "$lib/components/zero";
 
   interface Props {
     notificationMode: TeamNotificationMode | null | undefined;
@@ -13,36 +12,18 @@
 
   const { notificationMode, teamSlug }: Props = $props();
 
-  const z = useZero();
-
-  let isPending = $state(false);
-
   const selectedMode = $derived<TeamNotificationMode>(
     notificationMode === "all" ? "all" : "relevant",
   );
+  const updateNotificationMode = useZeroMutation(() => ({
+    errorMessage: "Failed to update circle notifications",
+    mutator: mutators.teamMember.setNotificationMode,
+  }));
 
-  const setMode = async (newMode: TeamNotificationMode) => {
-    if (isPending || newMode === selectedMode) return;
+  const setMode = (newMode: TeamNotificationMode) => {
+    if (newMode === selectedMode) return;
 
-    try {
-      isPending = true;
-
-      const { client, server } = z.mutate(
-        mutators.teamMember.setNotificationMode({ teamSlug, notificationMode: newMode }),
-      );
-      void server.then(
-        (result) => {
-          if (result.type === "error") {
-            standardErrorHandler("Failed to update circle notifications", result.error);
-          }
-        },
-        (error) => standardErrorHandler("Failed to update circle notifications", error),
-      );
-
-      await client.catch(() => undefined);
-    } finally {
-      isPending = false;
-    }
+    void updateNotificationMode.mutate({ teamSlug, notificationMode: newMode });
   };
 </script>
 
@@ -50,7 +31,7 @@
   <DropdownContextMenu.RadioItem
     value="all"
     closeOnSelect={false}
-    disabled={notificationMode === undefined || isPending}
+    disabled={notificationMode === undefined || updateNotificationMode.isPending}
     textValue="All activity"
     onSelect={() => void setMode("all")}
   >
@@ -72,7 +53,7 @@
   <DropdownContextMenu.RadioItem
     value="relevant"
     closeOnSelect={false}
-    disabled={notificationMode === undefined || isPending}
+    disabled={notificationMode === undefined || updateNotificationMode.isPending}
     textValue="Relevant activity"
     onSelect={() => void setMode("relevant")}
   >

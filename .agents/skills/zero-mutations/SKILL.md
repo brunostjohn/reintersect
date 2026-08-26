@@ -144,19 +144,45 @@ Keep `defer` before `Effect.when` so the selected scheduling Effect retains post
 
 ## Dashboard handling
 
-Call the registered mutation through the contextual Zero client:
+Declare the mutation once with `useZeroMutation` from `$lib/components/zero`; call sites stay bare:
 
 ```ts
-const { server } = z.mutate(mutators.article.rename({ id, title }));
-const result = await server.catch((error) => ({ type: "error" as const, error }));
+const rename = useZeroMutation(() => ({
+  mutator: mutators.article.rename,
+  errorMessage: "Couldn’t rename the conversation",
+  onMutate: () => ({ previousTitle: title }),
+  onServerFailure: (_failure, _args, { previousTitle }) => {
+    title = previousTitle;
+  },
+}));
 
-if (result.type === "error") {
-  // Present the failure and keep local input recoverable.
-  return;
-}
+void rename.mutate({ id, title });
 ```
 
-Mutation results are discriminated by `type`; inspect the discriminant rather than treating every resolved promise as success. Use the client result only when the UI must wait for the optimistic transaction, and use the server result when authoritative acceptance matters. Zero synchronization updates subscribed queries without a manual cache refresh.
+- Optimistic settlement is the default: `mutate(args)` and `isPending` follow the client phase plus
+  `onSuccess` while the lifecycle keeps observing the server result. Use
+  `settlement: "authoritative"` when success must wait for server acceptance (destructive confirms,
+  navigation gated on the authoritative row); `onServerFailure` and `onServerSettled` are type
+  errors there.
+- Never wrap `mutate` in `try/catch` or attach `server.catch`. Every structured failure reaches
+  Sentry and the toast notifier exactly once through the provider reporter and the dashboard
+  notifier. `errorMessage` opts into the production toast; omitting it keeps a background mutation
+  quiet in production while development still shows a diagnostic toast.
+- `onServerFailure(failure, args, context)` handles late server rejection of an optimistic
+  mutation (rollback, recovery). `onServerSettled(outcome, args, context)` observes every server
+  outcome as a discriminated `ZeroMutationServerOutcome` and runs after `onServerFailure`; reach
+  for it only when the success branch also acts. A throwing `onServerFailure` is contained and
+  reported as a lifecycle defect, so it never suppresses `onServerSettled`.
+- `onMutate` runs before the raw mutation and returns invocation context threaded into
+  `onSuccess`, `onError`, `onServerFailure`, and `onServerSettled`.
+- When one declaration serves many list rows, add `key: (args) => args.rowId` and read
+  `mutation.isPendingFor(rowId)` in the row template instead of per-row pending state.
+- `useZeroMutation` requires component initialization. Module-level or detached flows (queues,
+  browser `Notification` handlers) use `z.mutateRaw(request)` and inspect each resolved result's
+  `type` discriminant themselves; both `z.mutate` and `z.mutateRaw` throw once the Zero client is
+  torn down, so detached closures must tolerate that.
+- Zero synchronization updates subscribed queries without a manual cache refresh; never refetch or
+  invalidate after a mutation.
 
 ## Tests
 

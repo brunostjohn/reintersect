@@ -53,15 +53,20 @@ is pending.
 
 ## Mutations
 
-- Invoke registered mutators through contextual `z.mutate(...)`.
-- Await the client result when optimistic acceptance gates the next interaction.
-- Await the server result when authoritative acceptance gates navigation, destructive completion,
-  or success messaging.
-- Catch adapter rejection and inspect the resolved result discriminant; settlement alone is not
-  success.
-- Preserve editable input until the relevant result succeeds.
+- Declare mutations at component initialization with `useZeroMutation` from
+  `$lib/components/zero`; call sites are bare `void mutation.mutate(args)` with no `try/catch`
+  and no `server.catch`.
+- Put lifecycle policy at the declaration: `errorMessage` for the user-facing failure toast,
+  `onSuccess` for optimistic continuation, `onServerFailure` and `onServerSettled` for late
+  server outcomes, and `settlement: "authoritative"` when success must wait for the server.
+- Drive disabled and spinner state from `mutation.isPending`, or from `isPendingFor(key)` with a
+  `key` extractor when one declaration serves many rows.
+- Use `z.mutateRaw(...)` only for flows that cannot declare a hook at component init or that
+  genuinely consume Zero's raw `{ client, server }` promises; inspect each resolved result's
+  `type` discriminant, since settlement alone is not success.
+- Preserve editable input until the relevant phase succeeds.
 - Let synchronization update active reads. Do not add refetch loops or cache invalidation.
-- Use `useZeroMutation` only when TanStack mutation lifecycle state materially helps the UI.
+- Read the dashboard-handling section of `zero-mutations` for full lifecycle semantics.
 
 ## Route specialized work
 

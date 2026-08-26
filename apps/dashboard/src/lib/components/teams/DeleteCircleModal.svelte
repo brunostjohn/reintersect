@@ -5,8 +5,7 @@
   import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { useZero } from "$lib/components/zero";
-  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { useZeroMutation } from "$lib/components/zero";
 
   interface Props {
     name: string;
@@ -27,39 +26,28 @@
   }: Props = $props();
 
   let open = $state(false);
-  let isPending = $state(false);
   let confirmationName = $state("");
 
   const confirmationMatches = $derived(confirmationName === name);
+  const deleteCircleMutation = useZeroMutation(() => ({
+    errorMessage: "Failed to delete circle",
+    mutator: mutators.team.delete,
+    onSuccess: async () => {
+      open = false;
+      onSuccess?.();
+      await goto(resolve("/"));
+    },
+  }));
 
-  const z = useZero();
-
-  const deleteCircle = async () => {
-    if (!confirmationMatches || isPending) {
-      return;
-    }
-
-    isPending = true;
-
-    const { client, server } = z.mutate(mutators.team.delete({ slug }));
-    server.catch(standardErrorHandlerFactory("Failed to delete circle"));
-
-    try {
-      await client;
-    } catch (error) {
-      standardErrorHandler("Failed to delete circle", error);
-    }
-
-    open = false;
-    onSuccess?.();
-    await goto(resolve("/"));
+  const deleteCircle = () => {
+    if (!confirmationMatches || deleteCircleMutation.isPending) return;
+    void deleteCircleMutation.mutate({ slug });
   };
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) return;
 
     confirmationName = "";
-    isPending = false;
   };
 </script>
 
@@ -88,17 +76,17 @@
         bind:value={confirmationName}
         autocomplete="off"
         spellcheck={false}
-        disabled={isPending}
+        disabled={deleteCircleMutation.isPending}
       />
     </div>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel disabled={isPending}>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Cancel disabled={deleteCircleMutation.isPending}>Cancel</AlertDialog.Cancel>
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
-        disabled={isPending || !confirmationMatches}
+        disabled={deleteCircleMutation.isPending || !confirmationMatches}
         onclick={deleteCircle}
       >
-        {#if isPending}
+        {#if deleteCircleMutation.isPending}
           <LoaderCircle class="size-4 animate-spin" />
           Please wait...
         {:else}
