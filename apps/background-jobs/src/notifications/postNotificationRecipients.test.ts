@@ -75,7 +75,7 @@ describe("generic post notification recipients", () => {
     }).pipe(Effect.provide(PrismaLayer)),
   );
 
-  it.effect("uses positive legacy follows without treating thread watermarks as mutes", () =>
+  it.effect("uses canonical preferences with legacy thread fallbacks", () =>
     Effect.gen(function* () {
       yield* resolveNewPostRecipients({
         actorId: ACTOR_ID,
@@ -110,8 +110,26 @@ describe("generic post notification recipients", () => {
             {
               postSubscriptions: {
                 some: {
-                  receiveNotifications: true,
                   post: { comments: { some: { id: "reply-1" } } },
+                  OR: [
+                    { notificationPreference: "following" },
+                    { notificationPreference: null, receiveNotifications: true },
+                  ],
+                },
+              },
+            },
+          ],
+          AND: [
+            {
+              NOT: {
+                postSubscriptions: {
+                  some: {
+                    post: { comments: { some: { id: "reply-1" } } },
+                    OR: [
+                      { notificationPreference: "muted" },
+                      { notificationPreference: null, receiveNotifications: false },
+                    ],
+                  },
                 },
               },
             },
@@ -128,14 +146,49 @@ describe("generic post notification recipients", () => {
             {
               postSubscriptions: {
                 some: {
-                  receiveNotifications: true,
                   post: { comments: { some: { id: "parent-reply-1" } } },
+                  OR: [
+                    { notificationPreference: "following" },
+                    { notificationPreference: null, receiveNotifications: true },
+                  ],
                 },
               },
             },
             {
               teamMessageBoardPostCommentThreadSubscribers: {
-                some: { commentId: "parent-reply-1", receiveNotifications: true },
+                some: {
+                  commentId: "parent-reply-1",
+                  notificationsMuted: null,
+                  receiveNotifications: true,
+                },
+              },
+            },
+          ],
+          AND: [
+            {
+              NOT: {
+                postSubscriptions: {
+                  some: {
+                    post: { comments: { some: { id: "parent-reply-1" } } },
+                    OR: [
+                      { notificationPreference: "muted" },
+                      { notificationPreference: null, receiveNotifications: false },
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              NOT: {
+                teamMessageBoardPostCommentThreadSubscribers: {
+                  some: {
+                    commentId: "parent-reply-1",
+                    OR: [
+                      { notificationsMuted: true },
+                      { notificationsMuted: null, receiveNotifications: false },
+                    ],
+                  },
+                },
               },
             },
           ],

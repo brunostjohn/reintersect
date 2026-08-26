@@ -1,6 +1,6 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
-import { Array, Clock, Effect, HashSet, pipe } from "effect";
+import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
 import { activeUnmutedNotificationTeamMemberWhere } from "#notifications/notificationRecipientEligibility";
 
 interface GenericPostRecipientOptions {
@@ -24,8 +24,9 @@ const filterGenericPostRecipients = ({
 
   return pipe(
     members,
-    Array.map(({ memberId }) => memberId),
-    Array.filter((memberId) => !HashSet.has(allExcludedMemberIds, memberId)),
+    Array.filterMap(({ memberId }) =>
+      HashSet.has(allExcludedMemberIds, memberId) ? Option.none() : Option.some(memberId),
+    ),
   );
 };
 
@@ -71,33 +72,66 @@ const getPostMembersToNotify = Effect.fn("PostNotification.getPostMembersToNotif
   const db = yield* PrismaService;
   const now = yield* Clock.currentTimeMillis;
 
-  const notificationSources = [
-    { notificationMode: "all" },
-    {
+  const postForComment = { comments: { some: { id: commentId } } };
+  const postFollow = {
+    postSubscriptions: {
+      some: {
+        post: postForComment,
+        OR: [
+          { notificationPreference: "following" },
+          { notificationPreference: null, receiveNotifications: true },
+        ],
+      },
+    },
+  } satisfies Prisma.TeamMemberWhereInput;
+  const postMute = {
+    NOT: {
       postSubscriptions: {
         some: {
-          receiveNotifications: true,
-          post: { comments: { some: { id: commentId } } },
+          post: postForComment,
+          OR: [
+            { notificationPreference: "muted" },
+            { notificationPreference: null, receiveNotifications: false },
+          ],
         },
       },
     },
-  ] satisfies Prisma.TeamMemberWhereInput[];
-  const threadNotificationSources = threadRootCommentId
-    ? [
-        ...notificationSources,
-        {
+  } satisfies Prisma.TeamMemberWhereInput;
+  const threadMute = threadRootCommentId
+    ? ({
+        NOT: {
           teamMessageBoardPostCommentThreadSubscribers: {
-            some: { commentId: threadRootCommentId, receiveNotifications: true },
+            some: {
+              commentId: threadRootCommentId,
+              OR: [
+                { notificationsMuted: true },
+                { notificationsMuted: null, receiveNotifications: false },
+              ],
+            },
           },
         },
-      ]
-    : notificationSources;
+      } satisfies Prisma.TeamMemberWhereInput)
+    : undefined;
+  const legacyThreadFollow = threadRootCommentId
+    ? ({
+        teamMessageBoardPostCommentThreadSubscribers: {
+          some: {
+            commentId: threadRootCommentId,
+            notificationsMuted: null,
+            receiveNotifications: true,
+          },
+        },
+      } satisfies Prisma.TeamMemberWhereInput)
+    : undefined;
 
   const members = yield* db.teamMember.findMany({
     where: {
       ...activeUnmutedNotificationTeamMemberWhere(new Date(now)),
       team: { posts: { some: { comments: { some: { id: commentId } } } } },
-      OR: threadNotificationSources,
+      OR: legacyThreadFollow
+        ? [{ notificationMode: "all" }, postFollow, legacyThreadFollow]
+        : [{ notificationMode: "all" }, postFollow],
+      AND: threadMute ? [postMute, threadMute] : [postMute],
     },
     select: { memberId: true },
   });
