@@ -1,10 +1,11 @@
+import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { gatherDecisionConversation } from "#decisions/gather";
 
-const document = (content: readonly Record<string, unknown>[]) => ({
+const document = (content: JSONContent[]): JSONContent => ({
   type: "doc",
   content: [{ type: "paragraph", content }],
 });
@@ -56,6 +57,7 @@ describe("decision conversation gathering", () => {
         post,
         comments: [],
         anchorReplyId: Option.none(),
+        resolutionNote: Option.none(),
         requestedByMemberId: Option.none(),
         referenceTime: "2026-08-14T18:00:00.000Z",
         timezone: "UTC",
@@ -98,6 +100,10 @@ describe("decision conversation gathering", () => {
   interface ResolutionGatherOptions {
     requestedByMemberId: Option.Option<string>;
     anchorReplyId?: Option.Option<string>;
+    resolutionNote?: Option.Option<{
+      readonly id: string;
+      readonly document: JSONContent;
+    }>;
     comments?: readonly unknown[];
     fetchedMembers?: readonly unknown[];
     post?: unknown;
@@ -108,6 +114,7 @@ describe("decision conversation gathering", () => {
       post: (options.post ?? resolutionPost) as never,
       comments: (options.comments ?? []) as never,
       anchorReplyId: options.anchorReplyId ?? Option.none(),
+      resolutionNote: options.resolutionNote ?? Option.none(),
       requestedByMemberId: options.requestedByMemberId,
       referenceTime: "2026-08-14T18:00:00.000Z",
       timezone: "UTC",
@@ -177,6 +184,47 @@ describe("decision conversation gathering", () => {
         resolverMemberId: "author-1",
         mode: "reply_and_resolve",
       });
+    }),
+  );
+
+  it.effect("captures a rich resolution note with its future Decision id", () =>
+    Effect.gen(function* () {
+      const conversation = yield* gatherWithResolution({
+        requestedByMemberId: Option.some("author-1"),
+        resolutionNote: Option.some({
+          id: "decision-1",
+          document: document([
+            { type: "text", text: "Ship this with " },
+            {
+              type: "mention",
+              attrs: { id: "owner-1", itemType: "person", text: "Spoofed owner" },
+            },
+          ]),
+        }),
+        fetchedMembers: [
+          { id: "owner-1", user: { name: "Canonical Owner", email: "owner@example.com" } },
+        ],
+      });
+
+      expect(conversation.resolution).toMatchObject({
+        resolverMemberId: "author-1",
+        mode: "resolve",
+        note: {
+          id: "decision-1",
+        },
+      });
+      expect(conversation.resolution?.note?.content).toEqual(
+        expect.arrayContaining([
+          { type: "text", text: "Ship this with " },
+          { type: "personMention", memberId: "owner-1" },
+        ]),
+      );
+      expect(conversation.members).toContainEqual({
+        memberId: "owner-1",
+        displayName: "Canonical Owner",
+        firstName: "Canonical Owner",
+      });
+      expect(JSON.stringify(conversation)).not.toContain("Spoofed owner");
     }),
   );
 

@@ -1,4 +1,7 @@
-import { isActiveDecisionRunStatus } from "@reintersect/decisions/runStatus";
+import {
+  DecisionResolutionNoteSchema,
+  isActiveDecisionRunStatus,
+} from "@reintersect/decisions/utils";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
@@ -8,8 +11,15 @@ import { findLockedAccessiblePost } from "#mutations/lockedEntities";
 export const DecideArgsSchema = Schema.Struct({
   postId: Schema.String,
   decisionRunId: Schema.String,
+  resultDecisionId: Schema.String,
   anchorReplyId: Schema.NullOr(Schema.String),
-});
+  resolutionNote: Schema.NullOr(DecisionResolutionNoteSchema),
+}).pipe(
+  Schema.filter(
+    ({ anchorReplyId, resolutionNote }) =>
+      anchorReplyId === null || resolutionNote === null || "reply resolution cannot include a note",
+  ),
+);
 
 export const RemoveDecisionArgsSchema = Schema.Struct({
   postId: Schema.String,
@@ -31,7 +41,7 @@ export const decisionClientMutators = {
   decide: defineEffectMutator(
     DecideArgsSchema,
     Effect.fn("decision.decide.client")(function* ({
-      args: { postId, decisionRunId, anchorReplyId },
+      args: { postId, decisionRunId, resultDecisionId, anchorReplyId, resolutionNote },
       ctx,
     }) {
       const tx = yield* TransactionService;
@@ -92,7 +102,9 @@ export const decisionClientMutators = {
         id: decisionRunId,
         postId,
         requestedByMemberId: ctx.memberId,
-        commentCountAtResolve: 0,
+        commentCountAtResolve: post.commentCount,
+        resultDecisionId,
+        resolutionNote,
         status: "queued",
         createdAt: now,
         updatedAt: now,

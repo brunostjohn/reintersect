@@ -38,12 +38,15 @@ describe("[zero.server] decision.decide", () => {
         const bgJobs = yield* BackgroundJobsTest;
 
         const decisionRunId = createId();
+        const resultDecisionId = createId();
 
         const mutatorResult = yield* runMutator(decisionServerMutators.decide, {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId,
+            resultDecisionId,
             anchorReplyId: null,
+            resolutionNote: validParagraphContent,
           },
           ctx: austinCtx,
         }).pipe(Effect.exit);
@@ -55,6 +58,12 @@ describe("[zero.server] decision.decide", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(post.latestDecisionRunId).toBe(decisionRunId);
+
+        expect(
+          yield* db.teamMessageBoardPostDecisionRun.findUniqueOrThrow({
+            where: { id: decisionRunId },
+          }),
+        ).toMatchObject({ resultDecisionId, resolutionNote: validParagraphContent });
 
         const privateData = yield* db.teamMessageBoardPostDecisionRunPrivate.findUnique({
           where: { runId: decisionRunId },
@@ -103,7 +112,9 @@ describe("[zero.server] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId,
+            resultDecisionId: createId(),
             anchorReplyId: anchorId,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         }).pipe(Effect.exit);
@@ -118,6 +129,40 @@ describe("[zero.server] decision.decide", () => {
           decisionRunId,
           anchorReplyId: anchorId,
         });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a resolution note that is not a valid comments document",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const decisionRunId = createId();
+
+        const mutatorResult = yield* runMutator(decisionServerMutators.decide, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            decisionRunId,
+            resultDecisionId: createId(),
+            anchorReplyId: null,
+            resolutionNote: {
+              type: "doc",
+              content: [{ type: "not-a-comments-node" }],
+            },
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(mutatorResult)).toBe(true);
+        expect(
+          yield* db.teamMessageBoardPostDecisionRun.findUnique({ where: { id: decisionRunId } }),
+        ).toBeNull();
+        expect(yield* bgJobs.getScheduledJobs).toHaveLength(0);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -147,7 +192,9 @@ describe("[zero.server] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId,
+            resultDecisionId: createId(),
             anchorReplyId: foreignAnchorId,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         }).pipe(Effect.exit);
@@ -179,7 +226,9 @@ describe("[zero.server] decision.decide", () => {
           args: {
             postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
             decisionRunId: createId(),
+            resultDecisionId: createId(),
             anchorReplyId: null,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         }).pipe(Effect.exit);

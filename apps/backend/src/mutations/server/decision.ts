@@ -1,6 +1,7 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { defer, logAndIgnoreFailure } from "@reintersect/effect/utils";
+import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import {
   DecideArgsSchema,
   decisionClientMutators,
@@ -14,14 +15,26 @@ export const decisionServerMutators = {
   decide: defineServerEffectMutator(
     DecideArgsSchema,
     Effect.fn("decision.decide.server")(function* ({
-      args: { postId, decisionRunId, anchorReplyId },
+      args: { postId, decisionRunId, resultDecisionId, anchorReplyId, resolutionNote },
       ctx,
     }) {
       const schedule = yield* BackgroundJobs;
       const db = yield* PrismaService;
 
+      const validatedResolutionNote = yield* Option.fromNullable(resolutionNote).pipe(
+        Option.map((document) => validateTiptapDocument({ type: "comments", document })),
+        Effect.transposeOption,
+        Effect.map(Option.getOrNull),
+      );
+
       yield* decisionClientMutators.decide.effect({
-        args: { postId, decisionRunId, anchorReplyId },
+        args: {
+          postId,
+          decisionRunId,
+          resultDecisionId,
+          anchorReplyId,
+          resolutionNote: validatedResolutionNote,
+        },
         ctx,
       });
 

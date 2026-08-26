@@ -39,6 +39,7 @@ export const postQueries = {
         .related("currentDecision", (q) =>
           q
             .related("resolvedBy", (mq) => mq.related("user").one())
+            .related("sourceRun", (rq) => rq.one())
             .related("participants", (pq) =>
               pq.orderBy("rank", "asc").related("member", (mq) => mq.related("user").one()),
             )

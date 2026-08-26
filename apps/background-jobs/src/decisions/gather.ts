@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { type Prisma, PrismaService } from "@reintersect/database";
 import { type DecisionContentSegment, DecisionConversationSchema } from "@reintersect/decisions";
 import { userDisplayName } from "@reintersect/effect/utils";
@@ -34,6 +35,7 @@ interface GatherDecisionConversationOptions {
   post: PostForDecision;
   comments: readonly CommentForDecision[];
   anchorReplyId: Option.Option<string>;
+  resolutionNote: Option.Option<{ readonly id: string; readonly document: JSONContent }>;
   requestedByMemberId: Option.Option<string>;
   referenceTime: string;
   timezone: string;
@@ -100,6 +102,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
   post,
   comments,
   anchorReplyId,
+  resolutionNote,
   requestedByMemberId,
   referenceTime,
   timezone,
@@ -119,8 +122,17 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     comment,
     segments: projectDocumentSegments(comment.content),
   }));
+  const projectedResolutionNote = Option.map(resolutionNote, ({ id, document }) => ({
+    id,
+    segments: projectDocumentSegments(document),
+  }));
   const lookupMemberIds = pipe(
-    [projectedTitle, projectedPost, ...Array.map(projectedComments, (item) => item.segments)],
+    [
+      projectedTitle,
+      projectedPost,
+      ...Array.map(projectedComments, (item) => item.segments),
+      ...Array.map(Option.toArray(projectedResolutionNote), (note) => note.segments),
+    ],
     Array.flatten,
     Array.filterMap(mentionedMemberId),
     Array.appendAll(Option.toArray(requestedByMemberId)),
@@ -182,6 +194,10 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     Option.filter((memberId) => HashSet.has(memberIds, memberId)),
     Option.getOrNull,
   );
+  const gatheredResolutionNote = Option.map(projectedResolutionNote, ({ id, segments }) => ({
+    id,
+    content: decisionSegments(segments, memberIds),
+  }));
   const unvalidatedConversation = {
     schemaVersion: "1",
     conversationId: post.id,
@@ -191,6 +207,10 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     resolution: {
       resolverMemberId,
       mode: Option.isSome(anchorReplyId) ? "reply_and_resolve" : "resolve",
+      ...Option.match(gatheredResolutionNote, {
+        onNone: () => ({}),
+        onSome: (note) => ({ note }),
+      }),
     },
     title: decisionSegments(projectedTitle, memberIds),
     members,

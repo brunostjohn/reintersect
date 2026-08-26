@@ -26,9 +26,9 @@
       "types": "./src/versions.ts",
       "default": "./src/versions.ts"
     },
-    "./runStatus": {
-      "types": "./src/runStatus.ts",
-      "default": "./src/runStatus.ts"
+    "./utils": {
+      "types": "./src/utils.ts",
+      "default": "./src/utils.ts"
     }
   },
   "peerDependencies": {

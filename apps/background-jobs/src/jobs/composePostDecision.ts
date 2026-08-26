@@ -97,10 +97,11 @@ export const ComposePostDecision = createJob({
           where: { sourceRunId: run.id },
         });
         const created = existing === null;
+        const decisionId = run.resultDecisionId ?? createId();
         const decision = yield* existing === null
           ? db.teamMessageBoardPostDecision.create({
               data: {
-                id: createId(),
+                id: decisionId,
                 postId: run.postId,
                 sourceRunId: run.id,
                 titleText: composition.title,

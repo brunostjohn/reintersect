@@ -11,7 +11,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { ACTIVE_DECISION_RUN_STATUSES } from "@reintersect/decisions/runStatus";
+import { ACTIVE_DECISION_RUN_STATUSES } from "@reintersect/decisions/utils";
 import { Effect, Exit, Option } from "effect";
 import { createAllDbsLayer, runMutator, validParagraphContent } from "#__test__/index";
 import {
@@ -89,12 +89,15 @@ describe("[zero.client] decision.decide", () => {
       function* () {
         const db = yield* PrismaService;
         const decisionRunId = createId();
+        const resultDecisionId = createId();
 
         const mutatorResult = yield* runMutator(decisionClientMutators.decide, {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId,
+            resultDecisionId,
             anchorReplyId: null,
+            resolutionNote: validParagraphContent,
           },
           ctx: austinCtx,
         }).pipe(Effect.exit);
@@ -114,6 +117,9 @@ describe("[zero.client] decision.decide", () => {
         expect(run).toMatchObject({
           postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
           requestedByMemberId: AUSTIN_MEMBER_ID,
+          commentCountAtResolve: post.commentCount,
+          resultDecisionId,
+          resolutionNote: validParagraphContent,
           status: "queued",
         });
       },
@@ -142,7 +148,9 @@ describe("[zero.client] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId,
+            resultDecisionId: createId(),
             anchorReplyId: anchorId,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         }).pipe(Effect.exit);
@@ -153,6 +161,43 @@ describe("[zero.client] decision.decide", () => {
           .findUnique({ where: { id: decisionRunId } })
           .pipe(Effect.andThen(Option.fromNullable));
         expect(run.status).toBe("queued");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects a resolution note when resolving with a reply",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const anchorId = createId();
+        const decisionRunId = createId();
+
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: anchorId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            content: validParagraphContent,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+
+        const mutatorResult = yield* runMutator(decisionClientMutators.decide, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            decisionRunId,
+            resultDecisionId: createId(),
+            anchorReplyId: anchorId,
+            resolutionNote: validParagraphContent,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(mutatorResult)).toBe(true);
+        expect(
+          yield* db.teamMessageBoardPostDecisionRun.findUnique({ where: { id: decisionRunId } }),
+        ).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -179,7 +224,9 @@ describe("[zero.client] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId,
+            resultDecisionId: createId(),
             anchorReplyId: foreignAnchorId,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         }).pipe(Effect.exit);
@@ -212,7 +259,9 @@ describe("[zero.client] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId: firstRunId,
+            resultDecisionId: createId(),
             anchorReplyId: null,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         });
@@ -221,7 +270,9 @@ describe("[zero.client] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId: secondRunId,
+            resultDecisionId: createId(),
             anchorReplyId: null,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         }).pipe(Effect.exit);
@@ -264,7 +315,9 @@ describe("[zero.client] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId: firstRunId,
+            resultDecisionId: createId(),
             anchorReplyId: null,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         });
@@ -281,7 +334,9 @@ describe("[zero.client] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId: secondRunId,
+            resultDecisionId: createId(),
             anchorReplyId: anchorId,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         }).pipe(Effect.exit);
@@ -332,7 +387,9 @@ describe("[zero.client] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId: abandonedRunId,
+            resultDecisionId: createId(),
             anchorReplyId: null,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         });
@@ -342,7 +399,9 @@ describe("[zero.client] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId,
+            resultDecisionId: createId(),
             anchorReplyId: null,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         }).pipe(Effect.exit);
@@ -380,7 +439,9 @@ describe("[zero.client] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId: firstRunId,
+            resultDecisionId: createId(),
             anchorReplyId: null,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         });
@@ -393,7 +454,9 @@ describe("[zero.client] decision.decide", () => {
           args: {
             postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             decisionRunId: secondRunId,
+            resultDecisionId: createId(),
             anchorReplyId: null,
+            resolutionNote: null,
           },
           ctx: austinCtx,
         }).pipe(Effect.exit);
@@ -412,7 +475,9 @@ describe("[zero.client] decision.decide", () => {
           args: {
             postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
             decisionRunId: createId(),
+            resultDecisionId: createId(),
             anchorReplyId: null,
+            resolutionNote: null,
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -477,7 +542,16 @@ describe("[zero.client] decision.remove", () => {
         const db = yield* PrismaService;
         const runId = createId();
 
-        yield* movePostToAnotherActiveRun(runId);
+        yield* runMutator(decisionClientMutators.decide, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            decisionRunId: runId,
+            resultDecisionId: createId(),
+            anchorReplyId: null,
+            resolutionNote: null,
+          },
+          ctx: austinCtx,
+        });
 
         const mutatorResult = yield* runMutator(decisionClientMutators.remove, {
           args: {

@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { DECISION_GATHER_VERSION } from "@reintersect/decisions";
 import { Clock, Effect, Option, Schema } from "effect";
@@ -15,6 +16,8 @@ interface DecisionGatheringRun {
   id: string;
   postId: string;
   requestedByMemberId: string | null;
+  resultDecisionId: string | null;
+  resolutionNote: JSONContent | null;
   privateData: {
     anchorReplyId: string | null;
     conversation: unknown;
@@ -68,11 +71,17 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
   const anchorReplyId = Option.fromNullable(run.privateData.anchorReplyId).pipe(
     Option.filter((anchorId) => comments.some((comment) => comment.id === anchorId)),
   );
+  const resolutionNote = Option.fromNullable(run.resolutionNote).pipe(
+    Option.flatMap((document) =>
+      Option.fromNullable(run.resultDecisionId).pipe(Option.map((id) => ({ id, document }))),
+    ),
+  );
   const now = yield* Clock.currentTimeMillis;
   const conversation = yield* gatherDecisionConversation({
     post,
     comments,
     anchorReplyId,
+    resolutionNote,
     requestedByMemberId: Option.fromNullable(run.requestedByMemberId),
     referenceTime: new Date(now).toISOString(),
     timezone: "UTC",

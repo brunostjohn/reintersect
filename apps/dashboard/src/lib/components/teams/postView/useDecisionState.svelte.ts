@@ -1,4 +1,4 @@
-import { isActiveDecisionRunStatus } from "@reintersect/decisions/runStatus";
+import { isActiveDecisionRunStatus } from "@reintersect/decisions/utils";
 
 const STALE_PENDING_MS = 15 * 60 * 1000;
 
