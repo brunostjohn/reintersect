@@ -2,6 +2,7 @@ import { Effect, Match, Schema } from "effect";
 import { Notifications } from "#exports/services/notifications";
 import { scheduleCommentMentionNotifications } from "#jobs/mentionNotificationScheduling";
 import { createJob } from "#lib/jobs/index";
+import { markPostUnreadActivity } from "#notifications/postUnreadActivity";
 
 export const CreateCommentNotifications = createJob({
   id: "create-comment-notifications",
@@ -18,6 +19,8 @@ export const CreateCommentNotifications = createJob({
     repliesToId,
   }) {
     const notify = yield* Notifications;
+
+    yield* markPostUnreadActivity({ actorId, commentId, mentionedMemberIds });
 
     const excludedMemberIds = yield* scheduleCommentMentionNotifications({
       actorId,

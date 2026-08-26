@@ -1,4 +1,5 @@
 import { PrismaService } from "@reintersect/database";
+import { ULID_LENGTH, withUlidTimestamp } from "@reintersect/database/ulid";
 import { Array, DateTime, Effect, Number, Option, Order, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 
@@ -46,6 +47,14 @@ export const DeleteExpiredMessageBoardActivity = createJob({
       Effect.map(DateTime.subtract({ months: MESSAGE_BOARD_ACTIVITY_RETENTION_MONTHS })),
       Effect.map(DateTime.toDateUtc),
     );
+    const cutoffActivityId = withUlidTimestamp("Z".repeat(ULID_LENGTH), cutoff.getTime());
+    const { count: expiredUnreadPostCount } = yield* db.teamMessageBoardPostSubscriber.updateMany({
+      where: {
+        hasUnreadActivity: true,
+        post: { feedEvent: { activitySortPath: { lte: cutoffActivityId } } },
+      },
+      data: { hasUnreadActivity: false },
+    });
     const { count: expiredCount } = yield* db.teamMessageBoardActivity.deleteMany({
       where: { createdAt: { lte: cutoff } },
     });
@@ -53,11 +62,13 @@ export const DeleteExpiredMessageBoardActivity = createJob({
     yield* Effect.annotateCurrentSpan({
       seenByAllCount,
       expiredCount,
+      expiredUnreadPostCount,
       cutoff: cutoff.toISOString(),
     });
     yield* Effect.logInfo("Compacted message board activity", {
       seenByAllCount,
       expiredCount,
+      expiredUnreadPostCount,
       cutoff,
     });
   }),

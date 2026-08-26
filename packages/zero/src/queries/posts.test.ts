@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import {
   ALL_HANDS_LAUNCH_RETRO_POST_ID,
   BRUNO_MEMBER_ID,
@@ -98,6 +99,90 @@ describe("posts.recent", () => {
         const postsAfterDeactivation = yield* queryRecentPosts(brunoContext, requestedPostIds);
 
         expect(postsAfterDeactivation).toHaveLength(0);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("posts.myUnreadActivity", () => {
+  it.effect(
+    "returns unread posts only for the active session membership",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const postId = testPostId(0);
+        const teamMember = yield* db.teamMember.findFirstOrThrow({
+          where: { memberId: BRUNO_MEMBER_ID, team: { posts: { some: { id: postId } } } },
+        });
+        const ctx = {
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        };
+
+        yield* db.teamMessageBoardPostSubscriber.upsert({
+          where: { postId_teamMemberId: { postId, teamMemberId: teamMember.id } },
+          create: {
+            id: createId(),
+            postId,
+            teamMemberId: teamMember.id,
+            notificationPreference: "default",
+            receiveNotifications: false,
+            hasUnreadActivity: true,
+          },
+          update: { hasUnreadActivity: true },
+        });
+
+        const unread = yield* runZQL(postQueries.myUnreadActivity.fn({ args: undefined, ctx }));
+
+        expect(unread).toEqual([
+          expect.objectContaining({
+            postId,
+            hasUnreadActivity: true,
+            teamMember: expect.objectContaining({ id: teamMember.id }),
+          }),
+        ]);
+
+        yield* db.teamMember.update({
+          where: { id: teamMember.id },
+          data: { disabled: true },
+        });
+
+        expect(yield* runZQL(postQueries.myUnreadActivity.fn({ args: undefined, ctx }))).toEqual(
+          [],
+        );
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "excludes a malformed subscriber row whose post is outside the member's circles",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const teamMember = yield* db.teamMember.findFirstOrThrow({
+          where: { memberId: BRUNO_MEMBER_ID, team: { orgId: REINTERSECT_ORG_ID } },
+        });
+        const ctx = {
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        };
+
+        yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            id: createId(),
+            postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+            teamMemberId: teamMember.id,
+            notificationPreference: "default",
+            receiveNotifications: false,
+            hasUnreadActivity: true,
+          },
+        });
+
+        expect(yield* runZQL(postQueries.myUnreadActivity.fn({ args: undefined, ctx }))).toEqual(
+          [],
+        );
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

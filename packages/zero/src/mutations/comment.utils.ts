@@ -116,6 +116,7 @@ export const ensurePostFollow = Effect.fn("comment.ensurePostFollow.client")(fun
         teamMemberId,
         notificationPreference: "following",
         receiveNotifications: true,
+        hasUnreadActivity: false,
       }),
     onSome: (existing) => {
       const notificationPreference =

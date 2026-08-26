@@ -4,6 +4,7 @@ import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { isActiveTeamMemberBySession, type SessionCtx } from "#helpers/index";
+import { maxActivityId } from "#mutations/activity";
 import {
   findLockedAccessiblePost,
   findLockedAccessibleTeamBySlug,
@@ -68,12 +69,84 @@ const setPostNotificationPreference = Effect.fn("post.setNotificationPreference.
           teamMemberId: teamMember.id,
           notificationPreference,
           receiveNotifications,
+          hasUnreadActivity: false,
         }),
     });
   },
 );
 
+interface ClearPostUnreadActivityOptions {
+  ctx: SessionCtx;
+  id: string;
+  postId: string;
+  throughActivityId: string;
+}
+
+const clearPostUnreadActivity = Effect.fn("post.clearUnreadActivity.client")(function* ({
+  ctx,
+  id,
+  postId,
+  throughActivityId,
+}: ClearPostUnreadActivityOptions) {
+  const tx = yield* TransactionService;
+
+  const post = yield* findLockedAccessiblePost({ postId, ctx });
+  const teamMember = yield* tx
+    .run(
+      isActiveTeamMemberBySession(ctx)(builder.teamMember).where("teamId", "=", post.teamId).one(),
+    )
+    .pipe(Effect.andThen(Option.fromNullable));
+  const feedEvent = yield* tx
+    .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
+    .pipe(Effect.andThen(Option.fromNullable));
+  const subscriber = yield* tx
+    .run(
+      builder.teamMessageBoardPostSubscriber
+        .where("postId", "=", postId)
+        .where("teamMemberId", "=", teamMember.id)
+        .one(),
+    )
+    .pipe(Effect.map(Option.fromNullable));
+
+  const currentActivityId = feedEvent.activitySortPath;
+  if (currentActivityId === null || currentActivityId > throughActivityId) return;
+
+  yield* Option.match(subscriber, {
+    onNone: () =>
+      tx.mutate.teamMessageBoardPostSubscriber.insert({
+        id,
+        postId,
+        teamMemberId: teamMember.id,
+        notificationPreference: "default",
+        receiveNotifications: false,
+        hasUnreadActivity: false,
+        lastSeenActivityId: currentActivityId,
+      }),
+    onSome: (existing) => {
+      if (!existing.hasUnreadActivity && existing.lastSeenActivityId === currentActivityId) {
+        return Effect.void;
+      }
+
+      return tx.mutate.teamMessageBoardPostSubscriber.update({
+        id: existing.id,
+        hasUnreadActivity: false,
+        lastSeenActivityId: maxActivityId(existing.lastSeenActivityId, currentActivityId),
+      });
+    },
+  });
+});
+
 export const postClientMutators = {
+  clearUnreadActivity: defineEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+      postId: Schema.String,
+      throughActivityId: UlidSchema,
+    }),
+    Effect.fn("post.clearUnreadActivity.clientMutator")(function* ({ args, ctx }) {
+      yield* clearPostUnreadActivity({ ...args, ctx });
+    }),
+  ),
   setNotificationPreference: defineEffectMutator(
     Schema.Struct({
       postId: Schema.String,

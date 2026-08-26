@@ -1,11 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import {
+  ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
   ALL_HANDS_DISCUSSION_POST_ID,
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   PrismaService,
 } from "@reintersect/database";
-import { deterministicUlid } from "@reintersect/database/ulid";
+import { deterministicUlid, ULID_LENGTH, withUlidTimestamp } from "@reintersect/database/ulid";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, Option, TestClock } from "effect";
 import { vi } from "vitest";
@@ -26,9 +28,11 @@ describe("DeleteExpiredMessageBoardActivity", () => {
     const deleteMany = vi.fn(({ where }: { where: { teamId?: string } }) =>
       Effect.succeed({ count: where.teamId === undefined ? 4 : 7 }),
     );
+    const updateMany = vi.fn(() => Effect.succeed({ count: 3 }));
     const prismaLayer = Layer.succeed(PrismaService, {
       team: { findMany },
       teamMessageBoardActivity: { deleteMany },
+      teamMessageBoardPostSubscriber: { updateMany },
     } as never);
 
     return Effect.gen(function* () {
@@ -55,6 +59,22 @@ describe("DeleteExpiredMessageBoardActivity", () => {
           createdAt: { lte: new Date("2026-05-21T12:00:00.000Z") },
         },
       });
+      expect(updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: {
+          hasUnreadActivity: true,
+          post: {
+            feedEvent: {
+              activitySortPath: {
+                lte: withUlidTimestamp(
+                  "Z".repeat(ULID_LENGTH),
+                  new Date("2026-05-21T12:00:00.000Z").getTime(),
+                ),
+              },
+            },
+          },
+        },
+        data: { hasUnreadActivity: false },
+      });
     }).pipe(Effect.provide(prismaLayer));
   });
 
@@ -67,6 +87,8 @@ describe("DeleteExpiredMessageBoardActivity", () => {
         const pinnedId = deterministicUlid(Date.UTC(2026, 7, 19), "pinned");
         const oldestSeenId = deterministicUlid(Date.UTC(2026, 7, 20), "oldest-seen");
         const newerId = deterministicUlid(Date.UTC(2026, 7, 21), "newer");
+        const expiredPostActivityId = deterministicUlid(Date.UTC(2026, 0, 1), "expired-post");
+        const subscriberId = createId();
 
         yield* db.teamMember.updateMany({
           where: {
@@ -94,6 +116,27 @@ describe("DeleteExpiredMessageBoardActivity", () => {
             },
           ],
         });
+        yield* db.teamMessageBoardEvent.update({
+          where: { postId: ALL_HANDS_DISCUSSION_POST_ID },
+          data: { activitySortPath: expiredPostActivityId },
+        });
+        yield* db.teamMessageBoardPostSubscriber.upsert({
+          where: {
+            postId_teamMemberId: {
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              teamMemberId: ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
+            },
+          },
+          create: {
+            id: subscriberId,
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamMemberId: ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
+            notificationPreference: "following",
+            receiveNotifications: true,
+            hasUnreadActivity: true,
+          },
+          update: { hasUnreadActivity: true },
+        });
 
         yield* TestClock.setTime(new Date("2026-08-21T12:00:00.000Z").getTime());
         yield* DeleteExpiredMessageBoardActivity.run({}, Option.none());
@@ -104,6 +147,17 @@ describe("DeleteExpiredMessageBoardActivity", () => {
         expect(
           yield* db.teamMessageBoardActivity.findUnique({ where: { id: newerId } }),
         ).not.toBeNull();
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
+            where: {
+              postId_teamMemberId: {
+                postId: ALL_HANDS_DISCUSSION_POST_ID,
+                teamMemberId: ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
+              },
+            },
+            select: { hasUnreadActivity: true, notificationPreference: true },
+          }),
+        ).toEqual({ hasUnreadActivity: false, notificationPreference: "following" });
 
         yield* db.teamMember.update({
           where: {

@@ -1,7 +1,21 @@
 import { describe, expect, it } from "@effect/vitest";
 import { NotificationsTest, NotificationsTestLayer } from "@reintersect/background-jobs/test";
-import { Effect, Option } from "effect";
+import { PrismaService } from "@reintersect/database";
+import { Effect, Layer, Option } from "effect";
 import { CreateCommentNotifications } from "#jobs/createCommentNotifications";
+
+const PrismaTestLayer = Layer.succeed(PrismaService, {
+  $transaction: (effect: Effect.Effect<unknown>) => effect,
+  teamMember: { findMany: () => Effect.succeed([]) },
+  teamMessageBoardPostComment: {
+    findFirstOrThrow: () =>
+      Effect.succeed({
+        event: { id: "activity-1" },
+        post: { authorId: "actor-1", id: "post-1", teamId: "team-1" },
+      }),
+  },
+} as never);
+const TestLayer = Layer.merge(NotificationsTestLayer, PrismaTestLayer);
 
 describe("createCommentNotifications", () => {
   it.effect("schedules mentions before a generic reply with the same recipients excluded", () =>
@@ -43,7 +57,7 @@ describe("createCommentNotifications", () => {
           options: {},
         },
       ]);
-    }).pipe(Effect.provide(NotificationsTestLayer)),
+    }).pipe(Effect.provide(TestLayer)),
   );
 
   it.effect("routes sub-replies through their generic notification", () =>
@@ -73,6 +87,6 @@ describe("createCommentNotifications", () => {
           options: {},
         },
       ]);
-    }).pipe(Effect.provide(NotificationsTestLayer)),
+    }).pipe(Effect.provide(TestLayer)),
   );
 });

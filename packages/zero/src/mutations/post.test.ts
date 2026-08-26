@@ -13,11 +13,82 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { createUlid } from "@reintersect/database/ulid";
+import { createUlid, deterministicUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { postClientMutators, postDraftClientMutators } from "#mutations/index";
+
+describe("[zero.client] post.clearUnreadActivity", () => {
+  it.effect(
+    "clears only through the activity observed by the open post",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = createId();
+        const subscriberId = createId();
+        const currentActivityId = deterministicUlid(Date.UTC(2026, 7, 24), "current");
+        const newerActivityId = deterministicUlid(Date.UTC(2026, 7, 25), "newer");
+
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: postId,
+            title: {},
+            content: {},
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+        yield* db.teamMessageBoardEvent.create({
+          data: {
+            id: currentActivityId,
+            teamId: ALL_HANDS_TEAM_ID,
+            postId,
+            sortPath: currentActivityId,
+            activitySortPath: currentActivityId,
+          },
+        });
+        const ctx = {
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        };
+        yield* runMutator(postClientMutators.clearUnreadActivity, {
+          args: { id: subscriberId, postId, throughActivityId: currentActivityId },
+          ctx,
+        });
+
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
+            where: { id: subscriberId },
+            select: { hasUnreadActivity: true, lastSeenActivityId: true },
+          }),
+        ).toEqual({ hasUnreadActivity: false, lastSeenActivityId: currentActivityId });
+
+        yield* db.teamMessageBoardPostSubscriber.update({
+          where: { id: subscriberId },
+          data: { hasUnreadActivity: true },
+        });
+        yield* db.teamMessageBoardEvent.update({
+          where: { id: currentActivityId },
+          data: { activitySortPath: newerActivityId },
+        });
+        yield* runMutator(postClientMutators.clearUnreadActivity, {
+          args: { id: createId(), postId, throughActivityId: currentActivityId },
+          ctx,
+        });
+
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
+            where: { id: subscriberId },
+            select: { hasUnreadActivity: true, lastSeenActivityId: true },
+          }),
+        ).toEqual({ hasUnreadActivity: true, lastSeenActivityId: currentActivityId });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
 
 describe("[zero.client] post.subscribeComments", () => {
   it.effect(

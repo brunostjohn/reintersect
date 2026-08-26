@@ -15,7 +15,7 @@ import {
   PostNotificationPreferenceActionSchema,
   postClientMutators,
 } from "@reintersect/zero/mutations";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
@@ -29,6 +29,16 @@ import {
 } from "#zero/helpers/files";
 
 export const postServerMutators = {
+  clearUnreadActivity: defineServerEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+      postId: Schema.String,
+      throughActivityId: UlidSchema,
+    }),
+    Effect.fn("post.clearUnreadActivity.server")(function* ({ args, ctx }) {
+      yield* postClientMutators.clearUnreadActivity.effect({ args, ctx });
+    }),
+  ),
   setNotificationPreference: defineServerEffectMutator(
     Schema.Struct({
       postId: Schema.String,
@@ -115,6 +125,7 @@ export const postServerMutators = {
         teamMemberId: teamMember.id,
         notificationPreference: "following",
         receiveNotifications: true,
+        hasUnreadActivity: false,
       });
 
       yield* Option.match(consumedDraft, {
@@ -125,11 +136,12 @@ export const postServerMutators = {
 
       const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: team.id });
       const mentionedMemberIds = getMentionNotificationRecipientIds(content);
+      const firstPostAt = yield* Clock.currentTimeMillis;
 
       yield* defer(
         session.capture("message_board_post_created", {
           post_id: id,
-          $set_once: { first_post_at: new Date() },
+          $set_once: { first_post_at: new Date(firstPostAt) },
         }),
       );
 
@@ -182,9 +194,9 @@ export const postServerMutators = {
       });
 
       yield* deleteAssociatedUploads("Post", postId);
-      if (commentIds.length > 0) {
-        yield* deleteAssociatedUploads("Comment", commentIds);
-      }
+      yield* deleteAssociatedUploads("Comment", commentIds).pipe(
+        Effect.when(() => commentIds.length > 0),
+      );
 
       const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: team.id });
       yield* defer(

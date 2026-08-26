@@ -2,7 +2,14 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccess, myPostSub, postReactions, topCommenters } from "#helpers/index";
+import {
+  hasAccess,
+  inAccessibleTeamBySession,
+  isActiveTeamMemberBySession,
+  myPostSub,
+  postReactions,
+  topCommenters,
+} from "#helpers/index";
 
 export const postQueries = {
   recent: defineQuery(
@@ -28,6 +35,7 @@ export const postQueries = {
         .related("subscribers", myPostSub(ctx))
         .related("topCommenters", topCommenters)
         .related("team")
+        .related("feedEvent", (q) => q.one())
         .related("currentDecision", (q) =>
           q
             .related("resolvedBy", (mq) => mq.related("user").one())
@@ -51,6 +59,13 @@ export const postQueries = {
         .whereExists("teamMember", (q) => q.where("memberId", "=", ctx.memberId), { scalar: true })
         .related("teamMember", (q) => q.where("memberId", "=", ctx.memberId).one())
         .one(),
+  ),
+  myUnreadActivity: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.teamMessageBoardPostSubscriber
+      .where("hasUnreadActivity", "=", true)
+      .whereExists("teamMember", isActiveTeamMemberBySession(ctx))
+      .whereExists("post", inAccessibleTeamBySession(ctx))
+      .related("teamMember", (q) => q.where("memberId", "=", ctx.memberId).one()),
   ),
 };
 

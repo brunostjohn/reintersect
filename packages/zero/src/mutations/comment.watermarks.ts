@@ -153,6 +153,7 @@ const advancePostWatermark = Effect.fn("advancePostWatermark")(function* ({
         teamMemberId,
         notificationPreference: "default",
         receiveNotifications: false,
+        hasUnreadActivity: false,
         lastSeenReplyId: watermark.seenId,
         lastSeenReplyTime: watermark.seenTime,
       }),
@@ -214,16 +215,19 @@ const advanceThreadWatermarks = Effect.fn("advanceThreadWatermarks")(function* (
 
   const inserts = pipe(
     watermarks,
-    Array.filter((watermark) => !HashMap.has(subscriberByCommentId, watermark.commentId)),
-    Array.map((watermark) => ({
-      id: watermark.subscriberId,
-      commentId: watermark.commentId,
-      teamMemberId,
-      notificationsMuted: false,
-      receiveNotifications: true,
-      lastSeenSubreplyId: watermark.seenId,
-      lastSeenSubreplyTime: watermark.seenTime,
-    })),
+    Array.filterMap((watermark) =>
+      HashMap.has(subscriberByCommentId, watermark.commentId)
+        ? Option.none()
+        : Option.some({
+            id: watermark.subscriberId,
+            commentId: watermark.commentId,
+            teamMemberId,
+            notificationsMuted: false,
+            receiveNotifications: true,
+            lastSeenSubreplyId: watermark.seenId,
+            lastSeenSubreplyTime: watermark.seenTime,
+          }),
+    ),
   );
 
   yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber
