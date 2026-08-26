@@ -64,6 +64,45 @@ export const notificationsServerMutators = {
       );
     }),
   ),
+  markReadByDeleteKey: defineServerEffectMutator(
+    Schema.Struct({
+      deleteKey: NotificationKeySchema,
+    }),
+    Effect.fn("notifications.markReadByDeleteKey.server")(function* ({ args: { deleteKey }, ctx }) {
+      const db = yield* PrismaService;
+      const schedule = yield* BackgroundJobs;
+
+      const now = yield* Clock.currentTimeMillis;
+
+      const notifications = yield* db.notification.updateManyAndReturn({
+        where: {
+          memberId: ctx.memberId,
+          isRead: false,
+          isArchived: false,
+          isSnoozed: false,
+          deleteKeys: { has: deleteKey },
+        },
+        data: {
+          isRead: true,
+          readAt: new Date(now),
+        },
+        select: { id: true },
+      });
+
+      yield* schedule("queue-push-notification-dismissals", {
+        payload: {
+          userId: ctx.userId,
+          ids: pipe(
+            notifications,
+            Array.map(({ id }) => id),
+          ),
+        },
+      }).pipe(
+        defer,
+        Effect.when(() => notifications.length > 0),
+      );
+    }),
+  ),
   deleteByDeleteKey: defineServerEffectMutator(
     Schema.Struct({
       deleteKey: NotificationKeySchema,

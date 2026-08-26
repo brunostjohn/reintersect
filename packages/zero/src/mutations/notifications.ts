@@ -20,7 +20,9 @@ export const notificationsClientMutators = {
         .run(builder.notification.where("id", "=", id).where("memberId", "=", memberId).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
-      yield* tx.mutate.notification.update({ id, isRead, readAt: isRead ? Date.now() : null });
+      const readAt = isRead ? yield* Clock.currentTimeMillis : null;
+
+      yield* tx.mutate.notification.update({ id, isRead, readAt });
     }),
   ),
   markReadByReadKey: defineEffectMutator(
@@ -42,6 +44,38 @@ export const notificationsClientMutators = {
       const matchingNotifications = pipe(
         notifications,
         Array.filter((notification) => notification.readKeys.includes(readKey)),
+        Array.map(({ id }) => ({ id, isRead: true, readAt })),
+      );
+
+      if (matchingNotifications.length > 0) {
+        yield* tx.mutate.notification.updateMany(matchingNotifications);
+      }
+
+      return pipe(
+        matchingNotifications,
+        Array.map(({ id }) => id),
+      );
+    }),
+  ),
+  markReadByDeleteKey: defineEffectMutator(
+    Schema.Struct({
+      deleteKey: NotificationKeySchema,
+    }),
+    Effect.fn("notifications.markReadByDeleteKey.client")(function* ({ args: { deleteKey }, ctx }) {
+      const tx = yield* TransactionService;
+      const readAt = yield* Clock.currentTimeMillis;
+
+      const notifications = yield* tx.run(
+        builder.notification
+          .where("memberId", "=", ctx.memberId)
+          .where("isRead", "=", false)
+          .where("isArchived", "=", false)
+          .where("isSnoozed", "=", false),
+      );
+
+      const matchingNotifications = pipe(
+        notifications,
+        Array.filter((notification) => notification.deleteKeys.includes(deleteKey)),
         Array.map(({ id }) => ({ id, isRead: true, readAt })),
       );
 

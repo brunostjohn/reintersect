@@ -39,6 +39,15 @@ export const postServerMutators = {
       yield* postClientMutators.clearUnreadActivity.effect({ args, ctx });
     }),
   ),
+  markUnreadActivity: defineServerEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+      postId: Schema.String,
+    }),
+    Effect.fn("post.markUnreadActivity.server")(function* ({ args, ctx }) {
+      yield* postClientMutators.markUnreadActivity.effect({ args, ctx });
+    }),
+  ),
   setNotificationPreference: defineServerEffectMutator(
     Schema.Struct({
       postId: Schema.String,

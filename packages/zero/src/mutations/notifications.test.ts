@@ -244,6 +244,66 @@ describe("[zero.client] notifications.markReadByReadKey", () => {
   );
 });
 
+describe("[zero.client] notifications.markReadByDeleteKey", () => {
+  it.effect(
+    "marks only current member notifications whose delete keys contain the requested key",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const deleteKey = NotificationKeys.team("team-id");
+        const matching = yield* db.notification.create({
+          data: {
+            memberId: BRUNO_MEMBER_ID,
+            body: "Matching notification",
+            isRead: false,
+            isArchived: false,
+            isSnoozed: false,
+            deleteKeys: [deleteKey],
+            data: {},
+            notificationType: "test",
+          },
+        });
+        const nonMatching = yield* db.notification.create({
+          data: {
+            memberId: BRUNO_MEMBER_ID,
+            body: "Non-matching notification",
+            isRead: false,
+            isArchived: false,
+            isSnoozed: false,
+            deleteKeys: [NotificationKeys.team("other-team-id")],
+            data: {},
+            notificationType: "test",
+          },
+        });
+
+        const result = yield* runMutator(notificationsClientMutators.markReadByDeleteKey, {
+          args: { deleteKey },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.notification.findMany({
+            where: { id: { in: [matching.id, nonMatching.id] } },
+            orderBy: { id: "asc" },
+            select: { id: true, isRead: true, readAt: true },
+          }),
+        ).toEqual(
+          [
+            { id: matching.id, isRead: true, readAt: expect.any(Date) },
+            { id: nonMatching.id, isRead: false, readAt: null },
+          ].sort((left, right) => left.id.localeCompare(right.id)),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("[zero.client] notifications.changeArchivedStatus", () => {
   it.effect(
     "should change archived status of own notification",

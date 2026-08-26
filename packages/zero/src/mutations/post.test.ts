@@ -90,6 +90,113 @@ describe("[zero.client] post.clearUnreadActivity", () => {
   );
 });
 
+describe("[zero.client] post.markUnreadActivity", () => {
+  it.effect(
+    "marks an existing subscriber unread without changing its notification preference",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = createId();
+        const teamMember = yield* db.teamMember.findFirstOrThrow({
+          where: { memberId: BRUNO_MEMBER_ID, teamId: ALL_HANDS_TEAM_ID },
+          select: { id: true },
+        });
+        const subscriberId = createId();
+
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: postId,
+            title: {},
+            content: {},
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+        yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            id: subscriberId,
+            postId,
+            teamMemberId: teamMember.id,
+            notificationPreference: "following",
+            receiveNotifications: true,
+          },
+        });
+
+        yield* runMutator(postClientMutators.markUnreadActivity, {
+          args: { id: createId(), postId },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
+            where: { id: subscriberId },
+            select: {
+              hasUnreadActivity: true,
+              notificationPreference: true,
+              receiveNotifications: true,
+            },
+          }),
+        ).toEqual({
+          hasUnreadActivity: true,
+          notificationPreference: "following",
+          receiveNotifications: true,
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "creates a default subscriber when the post has no member row",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = createId();
+        const subscriberId = createId();
+
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: postId,
+            title: {},
+            content: {},
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+
+        yield* runMutator(postClientMutators.markUnreadActivity, {
+          args: { id: subscriberId, postId },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
+            where: { id: subscriberId },
+            select: {
+              hasUnreadActivity: true,
+              notificationPreference: true,
+              receiveNotifications: true,
+            },
+          }),
+        ).toEqual({
+          hasUnreadActivity: true,
+          notificationPreference: "default",
+          receiveNotifications: false,
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("[zero.client] post.subscribeComments", () => {
   it.effect(
     "should create a subscriber for a post",

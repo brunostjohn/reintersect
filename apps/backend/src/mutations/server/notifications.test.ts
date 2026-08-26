@@ -159,6 +159,72 @@ describe("[zero.server] notifications.markReadByReadKey", () => {
   );
 });
 
+describe("[zero.server] notifications.markReadByDeleteKey", () => {
+  it.effect(
+    "marks matching notifications and schedules their push dismissals",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const backgroundJobs = yield* BackgroundJobsTest;
+        const deleteKey = NotificationKeys.team("team-id");
+        const matching = yield* db.notification.create({
+          data: {
+            memberId: BRUNO_MEMBER_ID,
+            body: "Matching notification",
+            isRead: false,
+            isArchived: false,
+            isSnoozed: false,
+            deleteKeys: [deleteKey],
+            data: {},
+            notificationType: "test",
+          },
+        });
+        const nonMatching = yield* db.notification.create({
+          data: {
+            memberId: BRUNO_MEMBER_ID,
+            body: "Non-matching notification",
+            isRead: false,
+            isArchived: false,
+            isSnoozed: false,
+            deleteKeys: [NotificationKeys.team("other-team-id")],
+            data: {},
+            notificationType: "test",
+          },
+        });
+
+        yield* notificationsServerMutators.markReadByDeleteKey.effect({
+          args: { deleteKey },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(
+          yield* db.notification.findMany({
+            where: { id: { in: [matching.id, nonMatching.id] } },
+            orderBy: { id: "asc" },
+            select: { id: true, isRead: true },
+          }),
+        ).toEqual(
+          [
+            { id: matching.id, isRead: true },
+            { id: nonMatching.id, isRead: false },
+          ].sort((left, right) => left.id.localeCompare(right.id)),
+        );
+        expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "queue-push-notification-dismissals",
+            payload: { userId: BRUNO_USER_ID, ids: [matching.id] },
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("[zero.server] notifications push dismissal scheduling", () => {
   it.effect(
     "schedules dismissal only when marking a notification read",

@@ -102,6 +102,247 @@ describe("[zero.client] teamMember.markActivitySeen", () => {
   );
 });
 
+describe("[zero.client] teamMember.markAllActivityRead", () => {
+  it.effect(
+    "does not advance the circle watermark when the circle has no activity",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const throughActivityId = deterministicUlid(Date.UTC(2030, 0, 1), "unobserved");
+
+        yield* db.team.update({
+          where: { id: ALL_HANDS_TEAM_ID },
+          data: { latestActivityId: null },
+        });
+        yield* db.teamMember.update({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          data: { lastSeenActivityId: null },
+        });
+
+        yield* runMutator(teamMemberClientMutators.markAllActivityRead, {
+          args: { teamId: ALL_HANDS_TEAM_ID, throughActivityId },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const teamMember = yield* db.teamMember.findUniqueOrThrow({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          select: { lastSeenActivityId: true },
+        });
+        expect(teamMember.lastSeenActivityId).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "advances the circle and post watermarks through all observed activity",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = createId();
+        const subscriberId = createId();
+        const olderActivityId = deterministicUlid(Date.UTC(2030, 0, 1), "older");
+        const currentActivityId = deterministicUlid(Date.UTC(2030, 0, 2), "current");
+        const teamMember = yield* db.teamMember.findUniqueOrThrow({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          select: { id: true },
+        });
+
+        yield* db.team.update({
+          where: { id: ALL_HANDS_TEAM_ID },
+          data: { latestActivityId: currentActivityId },
+        });
+        yield* db.teamMember.update({
+          where: { id: teamMember.id },
+          data: { lastSeenActivityId: olderActivityId },
+        });
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: postId,
+            title: {},
+            content: {},
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+        yield* db.teamMessageBoardEvent.create({
+          data: {
+            id: currentActivityId,
+            teamId: ALL_HANDS_TEAM_ID,
+            postId,
+            sortPath: currentActivityId,
+            activitySortPath: currentActivityId,
+          },
+        });
+        yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            id: subscriberId,
+            postId,
+            teamMemberId: teamMember.id,
+            notificationPreference: "default",
+            receiveNotifications: false,
+            hasUnreadActivity: true,
+            lastSeenActivityId: olderActivityId,
+          },
+        });
+
+        const ctx = {
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        };
+        yield* runMutator(teamMemberClientMutators.markAllActivityRead, {
+          args: {
+            teamId: ALL_HANDS_TEAM_ID,
+            throughActivityId: currentActivityId,
+          },
+          ctx,
+        });
+
+        expect(
+          yield* db.teamMember.findUniqueOrThrow({
+            where: { id: teamMember.id },
+            select: { lastSeenActivityId: true },
+          }),
+        ).toEqual({ lastSeenActivityId: currentActivityId });
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
+            where: { id: subscriberId },
+            select: { hasUnreadActivity: true, lastSeenActivityId: true },
+          }),
+        ).toEqual({ hasUnreadActivity: false, lastSeenActivityId: currentActivityId });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps post activity newer than the observed circle boundary unread",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const observedActivityId = deterministicUlid(Date.UTC(2030, 0, 2), "observed");
+        const newerActivityId = deterministicUlid(Date.UTC(2030, 0, 3), "newer");
+        const teamMember = yield* db.teamMember.findUniqueOrThrow({
+          where: {
+            teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+          },
+          select: { id: true },
+        });
+        const observedPost = yield* db.teamMessageBoardPost.create({
+          data: {
+            id: createId(),
+            title: {},
+            content: {},
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+        const newerPost = yield* db.teamMessageBoardPost.create({
+          data: {
+            id: createId(),
+            title: {},
+            content: {},
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+        const observedSubscriberId = createId();
+        const newerSubscriberId = createId();
+
+        yield* db.team.update({
+          where: { id: ALL_HANDS_TEAM_ID },
+          data: { latestActivityId: newerActivityId },
+        });
+        yield* db.teamMessageBoardEvent.createMany({
+          data: [
+            {
+              id: observedActivityId,
+              teamId: ALL_HANDS_TEAM_ID,
+              postId: observedPost.id,
+              sortPath: observedActivityId,
+              activitySortPath: observedActivityId,
+            },
+            {
+              id: newerActivityId,
+              teamId: ALL_HANDS_TEAM_ID,
+              postId: newerPost.id,
+              sortPath: newerActivityId,
+              activitySortPath: newerActivityId,
+            },
+          ],
+        });
+        yield* db.teamMessageBoardPostSubscriber.createMany({
+          data: [
+            {
+              id: observedSubscriberId,
+              postId: observedPost.id,
+              teamMemberId: teamMember.id,
+              notificationPreference: "default",
+              receiveNotifications: false,
+              hasUnreadActivity: true,
+            },
+            {
+              id: newerSubscriberId,
+              postId: newerPost.id,
+              teamMemberId: teamMember.id,
+              notificationPreference: "default",
+              receiveNotifications: false,
+              hasUnreadActivity: true,
+            },
+          ],
+        });
+
+        yield* runMutator(teamMemberClientMutators.markAllActivityRead, {
+          args: {
+            teamId: ALL_HANDS_TEAM_ID,
+            throughActivityId: observedActivityId,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(
+          yield* db.teamMember.findUniqueOrThrow({
+            where: { id: teamMember.id },
+            select: { lastSeenActivityId: true },
+          }),
+        ).toEqual({ lastSeenActivityId: observedActivityId });
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findMany({
+            where: { id: { in: [observedSubscriberId, newerSubscriberId] } },
+            orderBy: { id: "asc" },
+            select: { id: true, hasUnreadActivity: true, lastSeenActivityId: true },
+          }),
+        ).toEqual(
+          [
+            {
+              id: observedSubscriberId,
+              hasUnreadActivity: false,
+              lastSeenActivityId: observedActivityId,
+            },
+            { id: newerSubscriberId, hasUnreadActivity: true, lastSeenActivityId: null },
+          ].sort((left, right) => left.id.localeCompare(right.id)),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("[zero.client] teamMember.add", () => {
   it.effect(
     "should add a member to a team when user is admin",

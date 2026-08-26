@@ -162,6 +162,15 @@ export const teamMemberServerMutators = {
       yield* teamMemberClientMutators.markActivitySeen.effect({ args, ctx });
     }),
   ),
+  markAllActivityRead: defineServerEffectMutator(
+    Schema.Struct({
+      teamId: Schema.String,
+      throughActivityId: Schema.NullOr(UlidSchema),
+    }),
+    Effect.fn("teamMember.markAllActivityRead.server")(function* ({ args, ctx }) {
+      yield* teamMemberClientMutators.markAllActivityRead.effect({ args, ctx });
+    }),
+  ),
   remove: defineServerEffectMutator(
     Schema.Struct({
       teamSlug: Schema.String,
