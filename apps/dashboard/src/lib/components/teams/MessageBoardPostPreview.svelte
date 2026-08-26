@@ -61,6 +61,7 @@
   const decision = $derived(post.currentDecision);
   const latestAmbientActivityId = $derived(post.activity?.[0]?.id);
   const ambientActivityLabel = $derived.by(() => {
+    if (post.subscribers?.hasUnreadActivity) return "New activity";
     if (
       latestAmbientActivityId === undefined ||
       activityVisit.hasOpenedActivity(post.id, latestAmbientActivityId)

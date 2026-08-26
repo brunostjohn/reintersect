@@ -11,11 +11,11 @@
     if (!unread.complete) return;
 
     if (isDesktop.current) {
-      void app.setBadgeCount(unread.total);
+      void app.setBadgeCount(unread.badgeCount);
       return;
     }
 
-    void setBadge(unread.total);
+    void setBadge(unread.badgeCount);
   });
 </script>
 

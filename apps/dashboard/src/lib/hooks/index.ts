@@ -22,6 +22,7 @@ export * from "./usePostDraftAutosave.svelte";
 export * from "./usePosthogIdentified.svelte";
 export * from "./usePostNotificationPreference.svelte";
 export * from "./usePostPresence.svelte";
+export * from "./usePostUnreadActivity.svelte";
 export * from "./useQueryMultiToggleState.svelte";
 export * from "./useRowInteractive.svelte";
 export * from "./useStartPostDecision.svelte";

@@ -33,13 +33,8 @@
     team,
   }: Props = $props();
 
-  const isNotify = $derived(notificationCount > 0);
   const href = $derived(circlePath({ teamSlug: team.slug }));
   const isActive = $derived(page.url.pathname === href || page.url.pathname.startsWith(`${href}/`));
-  const hasAmbientActivity = $derived(
-    team.messageBoardActivity !== undefined &&
-      (lastSeenActivityId === null || team.messageBoardActivity.id > lastSeenActivityId),
-  );
 
   // const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);
   // const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
@@ -50,6 +45,12 @@
     member: { notificationsMutedAt, notificationsMutedUntil },
     teamSlug: team.slug,
   }));
+  const isNotify = $derived(notificationCount > 0 && !circleMute.isMuted);
+  const hasAmbientActivity = $derived(
+    !circleMute.isMuted &&
+      team.messageBoardActivity !== undefined &&
+      (lastSeenActivityId === null || team.messageBoardActivity.id > lastSeenActivityId),
+  );
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);

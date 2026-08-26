@@ -9,7 +9,7 @@
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useNotificationRead, useTitle } from "$lib/hooks";
+  import { useNotificationRead, usePostUnreadActivity, useTitle } from "$lib/hooks";
 
   type Post = NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
 
@@ -33,7 +33,16 @@
     return heldPost.current;
   });
 
+  const postUnreadActivity = $derived.by(() => {
+    const currentPost = thisPostQuery.current;
+    if (currentPost?.id !== postId) return;
+
+    const activityId = currentPost.feedEvent?.activitySortPath;
+    return activityId ? { activityId, postId } : undefined;
+  });
+
   useNotificationRead(() => NotificationKeys.post(postId));
+  usePostUnreadActivity(() => postUnreadActivity);
 
   useTitle((titleStore) => {
     if (thisPostQuery.current?.title) {

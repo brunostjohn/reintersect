@@ -25,6 +25,7 @@
   import { Button, ContextMenu, cn, Dropdown, FacehashAvatar, mergeProps } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { getDayGroupLabel, getDayKey } from "$lib/components/dateGrouping";
+  import NotificationAvatarImage from "$lib/components/notifications/NotificationAvatarImage.svelte";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
   import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
   import ReplyAuthorAvatars from "$lib/components/notifications/ReplyAuthorAvatars.svelte";
@@ -128,11 +129,10 @@
             class="size-10 min-h-10 min-w-10 xl:size-12 xl:min-h-12 xl:min-w-12"
           />
         {:else if notificationVisual.notificationAvatar}
-          <img
-            alt="Profile"
-            src={notificationVisual.notificationAvatar}
+          <NotificationAvatarImage
+            imageUrl={notificationVisual.notificationAvatar}
             class="size-10 min-h-10 min-w-10 rounded-full bg-opacity-100 xl:size-12 xl:min-h-12 xl:min-w-12"
-          >
+          />
         {/if}
         {@const Icon = workflowIdToIconMap[notificationVisual.workflow ?? ""]}
         {#if Icon}

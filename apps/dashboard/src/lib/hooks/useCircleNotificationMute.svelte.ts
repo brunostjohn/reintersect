@@ -4,11 +4,11 @@ import { mutators } from "@reintersect/zero";
 import { Duration } from "effect";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
-
-interface CircleNotificationMuteMember {
-  notificationsMutedAt: number | null;
-  notificationsMutedUntil: number | null;
-}
+import {
+  type CircleNotificationMuteMember,
+  getNextCircleNotificationUnmuteAt,
+  isCircleNotificationMuted,
+} from "./circleNotificationMute";
 
 interface UseCircleNotificationMuteOptions {
   member: CircleNotificationMuteMember | undefined;
@@ -25,26 +25,28 @@ export const useCircleNotificationMute = (options: () => UseCircleNotificationMu
 
   const mutedAt = $derived(member?.notificationsMutedAt ?? null);
   const mutedUntil = $derived(member?.notificationsMutedUntil ?? null);
-  const isMuted = $derived.by(() => {
+  const muteState = $derived.by(() => {
     void expiryEpoch;
-    return mutedAt !== null && (mutedUntil === null || mutedUntil > Date.now());
+    const now = Date.now();
+
+    return {
+      isMuted: isCircleNotificationMuted(member, now),
+      nextUnmuteAt: getNextCircleNotificationUnmuteAt(member, now),
+    };
   });
 
   const expiry = useTimeout(() => ({
     time:
-      mutedUntil === null
+      muteState.nextUnmuteAt === null
         ? Duration.infinity
-        : Duration.millis(Math.max(0, mutedUntil - Date.now())),
+        : Duration.millis(Math.max(0, muteState.nextUnmuteAt - Date.now())),
     execute: () => {
       expiryEpoch++;
-      if (mutedUntil !== null && mutedUntil > Date.now()) expiry.restart();
     },
   }));
 
   $effect(() => {
-    const hasActiveTimedMute = mutedAt !== null && mutedUntil !== null && mutedUntil > Date.now();
-
-    if (!hasActiveTimedMute) {
+    if (muteState.nextUnmuteAt === null) {
       expiry.stop();
       return;
     }
@@ -83,7 +85,7 @@ export const useCircleNotificationMute = (options: () => UseCircleNotificationMu
       return member !== undefined;
     },
     get isMuted() {
-      return isMuted;
+      return muteState.isMuted;
     },
     get isPending() {
       return isPending;

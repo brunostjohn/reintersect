@@ -11,8 +11,9 @@
   import { useUnreadCounts } from "$lib/hooks";
 
   const unread = useUnreadCounts();
-  const unreadCount = $derived(unread.notifications);
-  const unreadCountLabel = $derived(unreadCount >= 100 ? "99+" : String(unreadCount));
+  const unreadNotificationLabel = $derived(
+    unread.notifications >= 100 ? "99+" : String(unread.notifications),
+  );
   const draftsQuery = useZeroQuery(() => queries.postDrafts.mine());
   const draftCount = $derived(draftsQuery.current?.length ?? 0);
   const sidebar = Sidebar.useSidebar();
@@ -26,7 +27,7 @@
       title: "Home",
       url: "/",
       icon: House,
-      badge: unreadCount > 0 ? unreadCountLabel : undefined,
+      badge: unread.notifications > 0 ? unreadNotificationLabel : undefined,
     },
     ...(draftCount > 0
       ? [
@@ -49,6 +50,7 @@
         });
       },
       icon: Settings,
+      badge: undefined,
     },
   ]);
 </script>

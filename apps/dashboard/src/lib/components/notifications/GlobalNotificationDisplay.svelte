@@ -5,6 +5,7 @@
   import { FacehashAvatar } from "@reintersect/ui";
   import { cn } from "@reintersect/ui/utils";
   import { Debounced } from "runed";
+  import NotificationAvatarImage from "$lib/components/notifications/NotificationAvatarImage.svelte";
   import { workflowIdToIconMap } from "$lib/components/notifications/NotificationItem.svelte";
   import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
   import ReplyAuthorAvatars from "$lib/components/notifications/ReplyAuthorAvatars.svelte";
@@ -56,11 +57,10 @@
           class="size-12 min-h-12 min-w-12"
         />
       {:else if notificationVisual.notificationAvatar}
-        <img
-          alt="Profile"
-          src={notificationVisual.notificationAvatar}
+        <NotificationAvatarImage
+          imageUrl={notificationVisual.notificationAvatar}
           class="size-12 min-h-12 min-w-12 rounded-full bg-opacity-100"
-        >
+        />
       {:else}
         <div class="flex size-12 items-center justify-center rounded-full bg-muted">
           {#if Icon}

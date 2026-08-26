@@ -8,7 +8,7 @@
     READ_ONLY_RICH_TEXT_CONFIG,
     READ_ONLY_TITLE_CONFIG,
   } from "@reintersect/tiptap-svelte";
-  import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
+  import { DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
   import {
     CONVERSATION_EVENTS_PAGE_SIZE,
     getConversationEventPageQuery,
@@ -44,7 +44,7 @@
     ZeroVirtualList,
     type ZeroVirtualListController,
   } from "$lib/components/zero";
-  import { usePermalinkHash, usePostNotificationPreference, usePostPresence } from "$lib/hooks";
+  import { usePermalinkHash, usePostPresence } from "$lib/hooks";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
@@ -87,11 +87,6 @@
   });
 
   const postWatermarkQuery = useZeroQuery(() => queries.posts.isSubscribed({ postId: post.id }));
-  const notificationPreference = usePostNotificationPreference(() => ({
-    postId: post.id,
-    subscriber: post.subscribers ?? null,
-  }));
-
   provideCommentSubscriptionState(() => ({
     events: controller?.loadedRows ?? [],
     complete: controller?.complete ?? false,
@@ -236,20 +231,6 @@
     {#if presence.viewerCount > 0}
       <HereIndicator count={presence.viewerCount} />
     {/if}
-
-    <Button
-      variant="ghost"
-      size="sm"
-      class="ml-auto text-muted-foreground hover:text-primary"
-      disabled={!notificationPreference.isReady || notificationPreference.isPending}
-      onclick={notificationPreference.toggle}
-    >
-      {#if notificationPreference.isReceivingNotifications}
-        Turn off notifications
-      {:else}
-        Follow post
-      {/if}
-    </Button>
   </div>
 
   {#if startCovered}
