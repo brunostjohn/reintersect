@@ -112,6 +112,7 @@ model TeamMessageBoardPostDecision {
   resolvedBy     Member?                                   @relation(fields: [resolvedById], references: [id], onDelete: SetNull)
   participants   TeamMessageBoardPostDecisionParticipant[]
   createdAt      DateTime                                  @default(now())
+  updatedAt      DateTime                                  @default(now()) @updatedAt
 
   @@index([postId, createdAt(sort: Desc)])
   @@index([resolvedById])
@@ -132,19 +133,23 @@ model TeamMessageBoardPostDecisionParticipant {
 }
 
 model TeamMessageBoardPostDecisionRun {
-  id                  String                                  @id
-  postId              String
-  post                TeamMessageBoardPost                    @relation("PostDecisionRunHistory", fields: [postId], references: [id], onDelete: Cascade)
-  latestForPost       TeamMessageBoardPost?                   @relation("LatestPostDecisionRun")
-  requestedByMemberId String?
-  requestedByMember   Member?                                 @relation(fields: [requestedByMemberId], references: [id], onDelete: SetNull)
-  status              DecisionGenerationStatus                @default(queued)
-  failureReason       String?
-  completedAt         DateTime?
-  createdAt           DateTime                                @default(now())
-  updatedAt           DateTime                                @updatedAt
-  decision            TeamMessageBoardPostDecision?
-  privateData         TeamMessageBoardPostDecisionRunPrivate?
+  id                       String                                  @id
+  postId                   String
+  post                     TeamMessageBoardPost                    @relation("PostDecisionRunHistory", fields: [postId], references: [id], onDelete: Cascade)
+  latestForPost            TeamMessageBoardPost?                   @relation("LatestPostDecisionRun")
+  requestedByMemberId      String?
+  requestedByMember        Member?                                 @relation(fields: [requestedByMemberId], references: [id], onDelete: SetNull)
+  commentCountAtResolve    Int                                     @default(0)
+  resultDecisionId         String?                                 @unique
+  /// [TiptapDocument]
+  resolutionNote           Json?
+  status                   DecisionGenerationStatus                @default(queued)
+  failureReason            String?
+  completedAt              DateTime?
+  createdAt                DateTime                                @default(now())
+  updatedAt                DateTime                                @updatedAt
+  decision                 TeamMessageBoardPostDecision?
+  privateData              TeamMessageBoardPostDecisionRunPrivate?
 
   @@index([postId])
   @@index([requestedByMemberId])

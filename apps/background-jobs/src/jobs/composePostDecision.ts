@@ -131,6 +131,7 @@ export const ComposePostDecision = createJob({
           where: { id: run.id },
           data: {
             status: "publishing",
+            resultDecisionId: decision.id,
             failureReason: null,
             completedAt: null,
           },

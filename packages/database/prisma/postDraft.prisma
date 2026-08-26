@@ -4,7 +4,9 @@ model PostDraft {
   member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
   teamId    String?
   team      Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  /// [TiptapDocument]
   title     Json
+  /// [TiptapDocument]
   content   Json
   updatedAt DateTime @updatedAt
 

@@ -92,6 +92,7 @@ export const decisionClientMutators = {
         id: decisionRunId,
         postId,
         requestedByMemberId: ctx.memberId,
+        commentCountAtResolve: 0,
         status: "queued",
         createdAt: now,
         updatedAt: now,

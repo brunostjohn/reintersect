@@ -36,6 +36,12 @@ export const DecisionMessageSchema = Schema.Struct({
 export const DecisionResolutionContextSchema = Schema.Struct({
   resolverMemberId: Schema.NullOr(IdentifierSchema),
   mode: Schema.Literal("resolve", "reply_and_resolve"),
+  note: Schema.optional(
+    Schema.Struct({
+      id: IdentifierSchema,
+      content: Schema.Array(DecisionContentSegmentSchema).pipe(Schema.minItems(1)),
+    }),
+  ),
 });
 
 const DecisionConversationFieldsSchema = Schema.Struct({

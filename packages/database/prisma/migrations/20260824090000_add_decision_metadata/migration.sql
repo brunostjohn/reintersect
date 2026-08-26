@@ -1,0 +1,5 @@
+ALTER TABLE "TeamMessageBoardPostDecisionRun"
+ADD COLUMN "commentCountAtResolve" INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE "TeamMessageBoardPostDecision"
+ADD COLUMN "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;

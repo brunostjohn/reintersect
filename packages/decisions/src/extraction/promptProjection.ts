@@ -22,7 +22,14 @@ export const buildExtractionConversationProjection = (conversation: DecisionConv
     ...(conversation.anchorMessageId === null
       ? {}
       : { anchorMessageId: conversation.anchorMessageId }),
-    ...(conversation.resolution === undefined ? {} : { resolution: conversation.resolution }),
+    ...(conversation.resolution === undefined
+      ? {}
+      : {
+          resolution: {
+            resolverMemberId: conversation.resolution.resolverMemberId,
+            mode: conversation.resolution.mode,
+          },
+        }),
     members: Array.map(conversation.members, (member) => ({
       memberId: member.memberId,
       displayName: member.displayName,
