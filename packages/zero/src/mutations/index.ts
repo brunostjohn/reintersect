@@ -9,6 +9,7 @@ import {
   isGenerationActive,
   StartGenerationArgsSchema,
 } from "#mutations/ai";
+import { aiShareClientMutators } from "#mutations/ai.share";
 import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
 import {
@@ -74,7 +75,10 @@ export const commentClientMutators = {
 };
 
 const __clientMutators = {
-  ai: aiClientMutators,
+  ai: {
+    ...aiClientMutators,
+    ...aiShareClientMutators,
+  },
   comment: commentClientMutators,
   commentReaction: commentReactionClientMutators,
   decision: decisionClientMutators,
@@ -100,6 +104,7 @@ export const clientMutators = defineMutators(__clientMutators);
 export {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
+  aiShareClientMutators,
   assistantPlaceholderMessage,
   CircleDescriptionSchema,
   commentReactionClientMutators,

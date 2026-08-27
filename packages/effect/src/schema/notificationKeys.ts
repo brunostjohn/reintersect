@@ -82,4 +82,6 @@ export const NotificationKeys = {
   conversation: (memberId: string) => ConversationNotificationKey(`conversation::${memberId}`),
   agentConversation: (conversationId: string) =>
     AgentConversationNotificationKey(`agentConversation::${conversationId}`),
+  agentConversationShare: (conversationId: string, memberId: string) =>
+    AgentConversationNotificationKey(`agentConversation::${conversationId}::share::${memberId}`),
 } as const;

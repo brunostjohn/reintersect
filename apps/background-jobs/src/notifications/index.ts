@@ -1,4 +1,5 @@
 export * from "./addedToCircle";
+export * from "./agentConversationShared";
 export * from "./agentNeedsAttention";
 export * from "./agentNeedsAttentionShared";
 export * from "./newDirectMessage";

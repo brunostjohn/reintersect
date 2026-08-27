@@ -41,6 +41,25 @@ export interface BackendAnalyticsEventProperties {
     conversation_id: string;
     message_id: string;
   };
+  agent_conversation_shared: {
+    conversation_id: string;
+    target_member_id: string;
+  };
+  agent_conversation_shared_with_circle: {
+    conversation_id: string;
+    circle_id: string;
+  };
+  agent_conversation_unshared: {
+    conversation_id: string;
+    target_member_id: string;
+  };
+  agent_conversation_unshared_from_circle: {
+    conversation_id: string;
+    circle_id: string;
+  };
+  agent_conversation_left: {
+    conversation_id: string;
+  };
   workspace_created: {
     workspace_id: string;
     workspace_slug: string;

@@ -5,6 +5,7 @@ import { Channel, Effect, Sink, Stream } from "effect";
 import { NodeInspectSymbol } from "effect/Inspectable";
 import {
   AddedToCircleNotification,
+  AgentConversationSharedNotification,
   AgentNeedsAttentionNotification,
   AgentNeedsAttentionSharedNotification,
   NewDirectMessageNotification,
@@ -18,6 +19,7 @@ import {
 
 export const notifications = [
   AddedToCircleNotification,
+  AgentConversationSharedNotification,
   AgentNeedsAttentionNotification,
   AgentNeedsAttentionSharedNotification,
   NewDirectMessageNotification,

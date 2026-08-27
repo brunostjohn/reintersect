@@ -1,76 +1,155 @@
 ---
 title: "Agent collaboration design"
-description: "Decisions the collaborative version of agent conversations must honor, and where v1 already prepared for it."
+description: "The decisions collaborative agent conversations honor, and where the access policy lives."
 ---
 
-V1 agent conversations are single-member: the owner is the only reader and the only writer. The
-schema and access paths were shaped so that going collaborative changes policy bodies, not tables.
-This page records what is already in place and the decisions that must be made deliberately before
-shares ship.
+Agent conversations are collaborative: the owner can grant workspace members and circles access
+through `SharedMemberToMemberAgentConversation` and `SharedCircleToMemberAgentConversation`, and
+anyone with a writable grant can send, stop, and steer the conversation. The schema was shaped in
+v1 so that going collaborative changed policy bodies, not tables. This page records the load-bearing
+decisions and their homes.
 
-## What v1 already prepared
+## Structural facts sharing relies on
 
-- `SharedMemberToMemberAgentConversation` and `SharedCircleToMemberAgentConversation` exist with a
-  `SharePermission` level, `grantedById`, and timestamps. Nothing writes them yet; the only readers
-  are the chat routes and `realtimeActivityAccess`.
+- Grants carry a `SharePermission` level (`read` or `readWrite`), `grantedById`, and timestamps.
+  Every grant the product writes today is `readWrite`; `read` covers viewing, reactions, stop,
+  copy, and leave, and exists so read-only sharing can ship without another migration.
 - Every event payload row records its actor (`authorId`, `triggeredById`, `actorId`) and its
   `conversationId`, so multi-writer history is attributable and cross-conversation writes are
   rejected at the write path.
-- `MemberAgentConversation.organizationId` pins the owning workspace. Share mutators must validate
-  that a grantee member or circle belongs to the same organization before inserting a grant; the
-  column exists so queries and integrity checks can enforce it cheaply.
-- Read state (`MemberAgentConversationRead`) and feedback are keyed by `[memberId, …]`, so they
-  already support any number of participants.
+- `MemberAgentConversation.organizationId` pins the owning workspace. The share mutators validate
+  that a grantee member or circle belongs to the same organization before inserting a grant.
+- Read state (`MemberAgentConversationRead`), participation
+  (`MemberAgentConversationParticipant`), and feedback are keyed by `[memberId, …]`, so they
+  support any number of participants. Participant rows drive the sidebar: a conversation appears
+  only after the member sends (the owner's row is created with the conversation), ordered by that
+  member's `lastParticipatedAt`.
 - Generations run on the credentials of the member who triggered them (`ThirdPartyModelAuth` is
-  per-user), which is the correct model under sharing: a grantee spends their own quota, never the
-  owner's.
+  per-user), so a grantee spends their own quota, never the owner's. The same member's composio
+  personal session and integration refresh ride the run; the workspace session stays org-scoped.
+  `generationRequestedById` records who owns the in-flight run and `lastRespondedById` who
+  triggered the last completed response (dot colors and composer gating read them).
 
 ## Access policy lives in exactly two places
 
-- Zero: `accessibleAgentConversation` / `accessibleAgentConversationById` in
+- Zero: `accessibleAgentConversation` / `reactableAgentConversation` /
+  `writableAgentConversation` / `ownedAgentConversation` (each with a `ById` variant) in
   `packages/zero/src/helpers/agentConversation.ts`, used by every agent query and mutator guard.
-- Prisma: `agentConversationAccessibleBy` in
-  `apps/backend/src/services/realtimeActivityAccess.ts`, used by the chat routes, realtime
-  presence, and (for v2) the generation job.
+  Owned guards rename, delete, and grant management; writable guards send, edit, regenerate, and
+  model changes; reactable guards feedback and reactions (every readable tier reacts, so it equals
+  accessible today); accessible guards reads and read-state.
+- Prisma: `agentConversationAccessibleBy` / `agentConversationWritableBy` in
+  `packages/database/src/accessPolicies.ts` (re-exported by
+  `apps/backend/src/services/realtimeActivityAccess.ts`), used by the chat routes, realtime
+  presence, and the generation job (`upsertChatAndGetMessages` fails with
+  `ConversationAccessRevokedError` when access disappears between enqueue and run).
 
-Going collaborative means widening those two bodies from owner-only to owner-or-shared and
-relaxing the `where: { id, memberId }` owner filter in `upsertChatAndGetMessages`. Do not add a
-third policy home.
+Do not add a third policy home.
 
 <Warning>
-The event queries wrap the conversation filter in a `{ scalar: true }` subquery. That claim holds
-today because the literal conversation id pins the subquery to one row. An OR across share tables
-inside the same subquery needs a fresh scalar proof per the `zero-scalar-check` skill — the
-documented failure mode is a silent empty result, not an error. Keep a test with a non-matching
-identity next to any widened filter.
+The event queries gate access with `whereExists("conversation", …, { scalar: true })`: the
+subquery is pinned by the literal conversation id, so it pre-resolves even though the widened
+policy contains non-scalar `exists` over the share tables (verified against zero 1.8.0 by the
+runZQL access suites). The grant `exists` branches inside the policy helper must stay non-scalar —
+they are correlated to the outer row, never literal-pinned, and marking them scalar silently
+returns zero rows for grantees (the helper and query suites fail if you try). Keep a test with a
+non-matching identity next to the widened filter.
 </Warning>
 
 ## Permission semantics
 
 - Treat `SharePermission` (and every replicated enum) as append-only. `ALTER TYPE … ADD VALUE` is
-  sync-safe; renames and removals rewrite the column and force a zero-cache resync.
+  sync-safe; renames and removals rewrite the column and force a zero-cache resync. The one
+  deliberate exception was `20260826120000_simplify_share_permission`, which rewrote the enum to
+  `read`/`readWrite` while the share tables were provably empty in production — that door closed
+  the moment grants shipped.
 - Compare permissions through an explicit rank map, never string or declaration-order comparison,
   and default-deny values the client does not recognize — stale clients will see enum values that
   did not exist when they were built.
 - Ownership is the `memberId` column, not a permission level. Transfer is an update of that column
   and should remain an explicit, audited operation.
 
-## Decisions required before shares ship
+## Resolved sharing decisions
 
-- **Core memory.** `MemberAgentConversationSystemCoreMemory` is a per-member singleton injected
-  into prompts. In a shared conversation the trigger's personal memory would surface to every
-  viewer through the response. Decide whether shared conversations inject only the owner's memory,
-  no memory, or per-trigger memory with consent — before the first grant is writable.
-- **Children.** Shares attach to one conversation row. `parentId` chains exist in the schema
-  (nothing creates them yet), so decide whether sharing a parent covers its children; child access
-  checks would need parent traversal. Deleting a parent cascades its subtree.
-- **Soft delete.** `deletedAt` currently has no writer. When delete UX ships, decide whether
-  soft-deleting removes share rows — today they would survive, so a restore silently re-exposes
-  the conversation to prior grantees.
-- **Notifications.** `agentNeedsAttention` routes to the conversation owner. Once non-owners can
-  trigger generations it must route to `triggeredById` instead.
-- **Message edits.** `editUserMessage` rewrites history after the edited message. Under sharing,
-  restrict edits to the author (the `authorId` column makes that checkable) or record an editor.
+- **Core memory.** `MemberAgentConversationSystemCoreMemory` has no injection path today. When
+  injection ships, shared conversations inject no one's personal memory: gate it in
+  `apps/background-jobs/src/ai/preparePrompts.ts` on the conversation having any grant row, so a
+  responder's private context never surfaces to other participants.
+- **Children.** Shares attach to one conversation row. `parentId` chains still have no writer;
+  child access traversal stays out of scope until they do.
+- **Soft delete.** Share rows survive `deletedAt`; every access path filters deleted rows, and no
+  restore UX exists. Revisit if restore ships, because restoring silently re-exposes the
+  conversation to prior grantees.
+- **Notifications.** `agentNeedsAttention` routes to the `triggeredById` of the latest assistant
+  message, falling back to the owner for legacy rows. Direct member grants get an
+  `agent-conversation-shared` notification; circle shares are silent and rely on the shared
+  filters in the conversation list.
+- **Message edits.** `editUserMessage` is author-only, and both edit and regenerate are rejected
+  when any other participant's user message trails the target — rewriting may only destroy the
+  caller's own tail.
+- **Rights.** Rename, delete, and grant management are owner-only. Grantees may leave, which
+  removes their direct grant and participant row; circle-derived access persists.
+- **Turn-taking.** One generation at a time, serialized by the existing conversation mutex.
+  The stop endpoint accepts anyone with access, but the dashboard offers stop only to members
+  with usable model credentials; a member without them reads but cannot send or stop.
+- **Private copies.** `ai.copyConversation` forks a conversation for anyone with read access —
+  the copy belongs solely to the copier (`copiedFromId` records provenance, `SetNull` on source
+  delete). The client body inserts only the conversation, participant, and read rows
+  optimistically; the server override copies every event inside the push transaction. Three
+  invariants live there: the embedded assistant `message.id` is rewritten to the new row id
+  (resume runs upsert by the JSON id — a verbatim copy collides with the source's primary key),
+  `sortPath` is copied byte-for-byte with fresh event ULIDs (ordering is by sortPath
+  everywhere), and every copied assistant message is settled — streaming parts drop, pending
+  client-tool parts flip to their canonical cancellation, and a message left without
+  substantive parts drops with its event, which is what makes copy-while-generating safe.
+  `harnessState` is never copied (it is external-harness resume state; two conversations must
+  not share a session), and neither are shares, feedback, or `initiatedFromPostId`. Copies over
+  `MAX_COPY_EVENTS` events are refused.
+- **Pending-prompt lifecycle.** Any member with write access may answer or reject the model's
+  pending question or access request. Rejection is durable: `ai.rejectClientTool` flips the
+  pending part to its canonical cancellation (builders hoisted to
+  `packages/effect/src/schema/agentClientTools.ts` so `packages/zero` can share them), no-ops
+  silently when the part is already resolved or a generation is active, and its server override
+  clears `agentConversation::{id}`-keyed notifications post-commit. The `createConnection` card
+  auto-resolves "already connected" only for the turn-starter; every other credentialed viewer
+  gets an explicit "Continue with your {toolkit}" button so opening a shared chat never spends
+  their quota implicitly. The `WatchConnection` RPC gates on the writable predicate, not
+  ownership, so a grantee responder can start a connection watch.
+- **Attention notifications.** Two undigested definitions fire from the run finalizer with the
+  same 30s delay and self-suppression: `agent-needs-attention` for the turn-starter ("Your
+  agent…") and `agent-needs-attention-shared` for everyone else who has actually participated
+  ("{Name}'s agent…"). Shared recipients are participant rows re-intersected with current
+  access (revoked grantees keep stale participant rows), minus deactivated members, minus every
+  member currently viewing the conversation (one presence read), minus muted members. For
+  access requests the shared fan-out narrows further to members who can already reach the
+  toolkit — first-party via `IntegrationConnection` rows, Composio via per-member account
+  lookups with a workspace-account short-circuit; Composio failure over-notifies rather than
+  silently dropping. Both share the `agentConversation::{id}` delete key, so run start,
+  opening the conversation, rejection, and `watchConnection` resume all clear them.
+- **Muting.** `MemberAgentConversationMute` is per-(member, conversation), created by
+  `ai.muteConversation` for anyone with access. Muting filters recipients in all three agent
+  notification definitions (attention, shared attention, share notification) and therefore Web
+  Push too; it never affects unread dots or read state.
+- **Manual unread.** `markConversationUnread` upserts `markedUnreadAt` on the read row instead
+  of deleting it; `markConversationRead` clears it even when the watermark would not advance.
+  A manual unread always renders the purple "self" dot regardless of who last responded.
+- **Reactions.** Emoji reactions exist only in shared conversations.
+  `MemberAgentConversationMessageReaction` is member-owned with nullable `userMessageId` /
+  `assistantMessageId` parents (exactly one set, per-member-per-emoji uniqueness enforced in the
+  mutator like every reaction table). `ai.addMessageReaction` gates on
+  `reactableAgentConversationById` **and** `sharedAgentConversation` — the conversation must
+  currently hold at least one grant row — while `ai.removeMessageReaction` gates only on access,
+  so when the last grant disappears existing pills freeze: still visible, nothing new can be
+  added, and removing your own reaction keeps working. Reactions have no side effects — no
+  notifications, no unread impact, and the model never sees them — and copies never receive
+  them (the copy override's closed payload enumeration skips the table). The dashboard offers
+  the picker from the hover action rows only while a message has no reactions; once pills render
+  (or on phones, where the pill row always carries an inline trigger when sharing is active),
+  the pill row owns adding.
+- **Typing.** Agent chats use the shared realtime typing pipeline through the
+  `agentConversation` typing scope, access-gated by `allowedAgentConversations`. The scope is a
+  new member of the strict `TypingScopeSchema` union, so the backend must deploy before any
+  dashboard that sends it — an old backend rejects the payload and kills the presence stream.
 
 ## Concurrency invariants that must survive v2
 

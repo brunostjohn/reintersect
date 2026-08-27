@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
-import { NotificationKeys, TeamNotificationKeySchema } from "./notificationKeys";
+import {
+  AgentConversationNotificationKeySchema,
+  NotificationKeys,
+  TeamNotificationKeySchema,
+} from "./notificationKeys";
 
 describe("notification keys", () => {
   it("accepts canonical team resource keys", () => {
@@ -17,5 +21,13 @@ describe("notification keys", () => {
     expect(() =>
       Schema.decodeUnknownSync(TeamNotificationKeySchema)("team::team-id::member::member-id"),
     ).toThrow();
+  });
+
+  it("round-trips per-grantee agent conversation share keys", () => {
+    const key = NotificationKeys.agentConversationShare("conversation-id", "member-id");
+
+    expect(key).toBe("agentConversation::conversation-id::share::member-id");
+    expect(Schema.decodeUnknownSync(AgentConversationNotificationKeySchema)(key)).toBe(key);
+    expect(key).not.toBe(NotificationKeys.agentConversation("conversation-id"));
   });
 });
