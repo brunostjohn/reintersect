@@ -6,7 +6,8 @@
   import type { GenerationControlState } from "$lib/components/agents/useGenerationControl.svelte";
   import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { onMount } from "svelte";
-  import { useLocalEditorDraft } from "$lib/hooks";
+  import TypersWrapper from "$lib/components/TypersWrapper.svelte";
+  import { useLocalEditorDraft, useTyping } from "$lib/hooks";
   import BottomAccessories from "./BottomAccessories.svelte";
 
   const UNZOOMED_SCALE_TOLERANCE = 1.01;
@@ -47,11 +48,18 @@
     bottomInset = $bindable(0),
   }: Props = $props();
 
+  const typing = useTyping(() =>
+    chatId && conversationReady ? { kind: "agentConversation", conversationId: chatId } : null,
+  );
+
   const tiptap = createTiptap({
     type: "agentPrompt",
     placeholder: "Ask anything",
     editorClass: "min-h-[44px] px-4 pt-3 pb-2",
     onSend: () => void handleSubmit(),
+    onContentChangeSync: () => {
+      if (tiptap.isFocused) typing.startTyping();
+    },
   });
   useLocalEditorDraft({ scope: "agentPrompt", id: () => chatId ?? chat.id, controller: tiptap });
 
@@ -94,6 +102,7 @@
     const draftId = chatId ?? chat.id;
 
     tiptap.clear();
+    typing.stopTyping();
 
     const outcome = await composerSend.send(content);
 
@@ -110,6 +119,11 @@
   style:bottom="{keyboardInset}px"
 >
   <div class="mx-auto max-w-3xl">
+    <TypersWrapper
+      typers={typing.activeTypers}
+      containerClass="border-muted-foreground/10 bg-muted/30 mx-auto w-[95%] rounded-t-2xl border border-b-0 px-3 py-1.5 backdrop-blur-lg"
+    />
+
     <BottomAccessories
       {generation}
       {tiptap}
