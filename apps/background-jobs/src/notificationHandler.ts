@@ -22,12 +22,14 @@ export const processQueuedNotificationJob = Effect.fn("notifications.processQueu
 ) {
   const {
     name,
-    data: { actorId, payload },
+    data: { actorId, notificationId, payload },
   } = queuedJob;
 
   yield* Effect.logTrace(`running notification job for ${name}`);
 
-  const notification = Array.findFirst(notifications, matchesName(name));
+  const notification = Array.findFirst(notifications, ({ id }) => id === notificationId).pipe(
+    Option.orElse(() => Array.findFirst(notifications, matchesName(name))),
+  );
 
   if (Option.isNone(notification)) {
     yield* logUnknownNotificationJob(
