@@ -16,6 +16,7 @@ import {
 } from "@reintersect/database/agentFixtures";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { seedAgentListStates } from "./agentListStates";
+import { seedOwnerParticipantRows, seedSharedConversations } from "./agentShares";
 import { BRUNO_USER_ID, FABIA_USER_ID } from "./ids";
 
 const BASE_MS = Date.UTC(2026, 0, 1);
@@ -275,6 +276,8 @@ export const seedAgentConversations = async ({ db, memberId }: SeedAgentConversa
   });
 
   await seedAgentListStates({ db, memberId, organizationId });
+  await seedSharedConversations({ db, organizationId });
+  await seedOwnerParticipantRows(db);
   await seedFixtureModelAuth(db);
 };
 

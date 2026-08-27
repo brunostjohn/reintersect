@@ -131,6 +131,15 @@ const main = async () => {
     }),
   });
 
+  await db.memberAgentConversationParticipant.createMany({
+    data: Array.from({ length: CONVERSATION_COUNT }, (_unused, index) => ({
+      id: `${ID_PREFIX}part${String(index).padStart(4, "0")}`,
+      memberId: BRUNO_MEMBER_ID,
+      conversationId: conversationId(index),
+      lastParticipatedAt: new Date(respondedAtMs(index)),
+    })),
+  });
+
   await db.memberAgentConversationRead.createMany({
     data: Array.from({ length: CONVERSATION_COUNT }, (_unused, index) => index)
       .filter((index) => readState(index) !== "none")

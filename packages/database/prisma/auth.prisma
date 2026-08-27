@@ -132,12 +132,17 @@ model Member {
   topCommenterEntries                           TeamMessageBoardPostTopCommenter[]
   fileUploads                                   FileUpload[]
   memberAgentConversations                      MemberAgentConversation[]
+  memberAgentConversationsGenerationRequested   MemberAgentConversation[]                 @relation("AgentConversationGenerationRequestedBy")
+  memberAgentConversationsLastRespondedTo       MemberAgentConversation[]                 @relation("AgentConversationLastRespondedBy")
+  memberAgentConversationParticipants           MemberAgentConversationParticipant[]
   memberAgentConversationSystemCoreMemory       MemberAgentConversationSystemCoreMemory?
   sharedMemberToMemberAgentConversations        SharedMemberToMemberAgentConversation[]   @relation("SharedMemberAgentConversationGrantee")
   sharedMemberToMemberAgentConversationsGranted SharedMemberToMemberAgentConversation[]   @relation("SharedMemberAgentConversationGrantedBy")
   sharedCircleToMemberAgentConversationsGranted SharedCircleToMemberAgentConversation[]
   memberAgentConversationMessageFeedback        MemberAgentConversationMessageFeedback[]
+  memberAgentConversationMessageReactions       MemberAgentConversationMessageReaction[]
   memberAgentConversationReads                  MemberAgentConversationRead[]
+  memberAgentConversationMutes                  MemberAgentConversationMute[]
   memberAgentConversationUserMessages           MemberAgentConversationUserMessage[]
   memberAgentConversationAssistantMessages      MemberAgentConversationAssistantMessage[]
   memberAgentConversationSystemEvents           MemberAgentConversationSystemEvent[]
