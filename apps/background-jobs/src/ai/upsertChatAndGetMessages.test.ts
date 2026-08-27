@@ -2,13 +2,17 @@ import type { ClientToolResult } from "#ai/clientTools/index";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider, PrismaService } from "@reintersect/database";
-import { Effect, Layer } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import { vi } from "vitest";
-import { upsertChatAndGetMessages } from "#ai/upsertChatAndGetMessages";
+import {
+  ConversationAccessRevokedError,
+  upsertChatAndGetMessages,
+} from "#ai/upsertChatAndGetMessages";
 
 const CHAT_ID = "conversation-1";
 const MEMBER_ID = "member-1";
 const ORGANIZATION_ID = "org-1";
+const USER_ID = "user-account-1";
 const STREAM_ID = "stream-1";
 const ASSISTANT_MESSAGE_ID = "assistant-1";
 const TOOL_CALL_ID = "ask-1";
@@ -62,11 +66,16 @@ const makeStoredAssistantMessage = (message: AgentUIMessage = pendingQuestion) =
   };
 };
 
-const makePrismaLayer = (stored: ReturnType<typeof makeStoredAssistantMessage>) =>
+const makePrismaLayer = (
+  stored: ReturnType<typeof makeStoredAssistantMessage>,
+  options?: { writable?: boolean },
+) =>
   Layer.succeed(PrismaService, {
     memberAgentConversation: {
-      upsert: () => Effect.succeed({ id: CHAT_ID, title: "Inbox triage" }),
-      update: () => Effect.succeed({}),
+      findUnique: () => Effect.succeed({ id: CHAT_ID, title: "Inbox triage" }),
+      findFirst: () => Effect.succeed((options?.writable ?? true) ? { id: CHAT_ID } : null),
+      create: () => Effect.succeed({ id: CHAT_ID, title: "Inbox triage" }),
+      update: () => Effect.succeed({ id: CHAT_ID, title: "Inbox triage" }),
     },
     memberAgentConversationAssistantMessage: {
       findFirst: () => Effect.succeed({ id: ASSISTANT_MESSAGE_ID, message: stored.read() }),
@@ -115,6 +124,7 @@ const run = (clientToolResult?: ClientToolResult, assistantMessageId?: string) =
     assistantMessageId,
     memberId: MEMBER_ID,
     organizationId: ORGANIZATION_ID,
+    userId: USER_ID,
     modelProvider: ModelProvider.AnthropicClaudeCode,
     modelId: "claude-opus-4-5",
     newUiMessage: pendingQuestion,
@@ -178,5 +188,19 @@ describe("upsertChatAndGetMessages", () => {
 
       expect(startedAt).toBeUndefined();
     }).pipe(Effect.provide(makePrismaLayer(stored)));
+  });
+
+  it.effect("fails when the sender's access was revoked between enqueue and run", () => {
+    const stored = makeStoredAssistantMessage();
+
+    return Effect.gen(function* () {
+      const exit = yield* run().pipe(Effect.exit);
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new ConversationAccessRevokedError({ conversationId: CHAT_ID, memberId: MEMBER_ID }),
+        ),
+      );
+    }).pipe(Effect.provide(makePrismaLayer(stored, { writable: false })));
   });
 });

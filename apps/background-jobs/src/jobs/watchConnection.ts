@@ -38,7 +38,7 @@ const resolveAndResume = Effect.fn("jobs.watchConnection.resolveAndResume")(func
   const { scheduleGeneration } = yield* GenerationScheduler;
 
   const conversation = yield* db.memberAgentConversation
-    .findUnique({ where: { id: chatId, memberId } })
+    .findUnique({ where: { id: chatId } })
     .pipe(Effect.map(Option.fromNullable));
 
   const model = Option.flatMap(conversation, ({ modelProvider, modelId, reasoningEffort }) =>

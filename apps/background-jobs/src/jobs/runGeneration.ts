@@ -74,7 +74,6 @@ export const RunGeneration = createJob({
           .updateMany({
             where: {
               id: chatId,
-              memberId,
               OR: [
                 { ongoingStreamId: streamId },
                 { ongoingStreamId: null, generationRequestedAt: { not: null } },
@@ -97,7 +96,7 @@ export const RunGeneration = createJob({
         if (!failed) return;
 
         yield* db.memberAgentConversation.updateMany({
-          where: { id: chatId, memberId, ongoingStreamId: null },
+          where: { id: chatId, ongoingStreamId: null },
           data: { generationRequestedAt: null, hasError: true },
         });
       }).pipe(
@@ -137,6 +136,7 @@ export const RunGeneration = createJob({
       newUiMessage,
       memberId,
       organizationId: userData.orgId,
+      userId: userData.userId,
       clientToolResult,
     });
 
@@ -149,12 +149,15 @@ export const RunGeneration = createJob({
         const respondedAt = yield* Clock.currentTimeMillis;
 
         yield* db.memberAgentConversation.updateMany({
-          where: { id: chatId, memberId, ongoingStreamId: streamId },
+          where: { id: chatId, ongoingStreamId: streamId },
           data: {
             ongoingStreamId: null,
             generationRequestedAt: null,
             ...(failed && { hasError: true }),
-            ...(!cancelled && { lastRespondedAt: new Date(respondedAt) }),
+            ...(!cancelled && {
+              lastRespondedAt: new Date(respondedAt),
+              lastRespondedById: memberId,
+            }),
           },
         });
 

@@ -1,10 +1,14 @@
 import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { ClientToolResult } from "#ai/clientTools/index";
 import type { AgentUIMessage } from "#exports/ai/index";
-import { type ModelProvider, PrismaService } from "@reintersect/database";
+import {
+  agentConversationWritableBy,
+  type ModelProvider,
+  PrismaService,
+} from "@reintersect/database";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { convertToModelMessages, validateUIMessages } from "@reintersect/effect/ai";
-import { Array, Clock, Effect, Option, pipe } from "effect";
+import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { cancelUnansweredClientTools } from "#ai/cancelUnansweredClientTools";
 import { eventsToUiMessages } from "#ai/eventsToUiMessages";
 import { resolveClientToolCall } from "#ai/resolveClientToolCall";
@@ -28,6 +32,14 @@ export const refreshConversationCounts = Effect.fn("ai.refreshConversationCounts
   });
 });
 
+export class ConversationAccessRevokedError extends Schema.TaggedError<ConversationAccessRevokedError>()(
+  "ConversationAccessRevokedError",
+  {
+    conversationId: Schema.String,
+    memberId: Schema.String,
+  },
+) {}
+
 export interface UpsertChatAndGetMessagesOptions {
   chatId: string;
   streamId: string;
@@ -38,6 +50,7 @@ export interface UpsertChatAndGetMessagesOptions {
   reasoningEffort?: ReasoningEffort;
   memberId: string;
   organizationId: string;
+  userId: string;
   newUiMessage: AgentUIMessage;
   clientToolResult?: ClientToolResult;
 }
@@ -53,30 +66,57 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
   newUiMessage,
   memberId,
   organizationId,
+  userId,
   clientToolResult,
 }: UpsertChatAndGetMessagesOptions) {
   const db = yield* PrismaService;
 
-  const chat = yield* db.memberAgentConversation.upsert({
-    where: { id: chatId, memberId },
-    update: {
-      ongoingStreamId: streamId,
-      generationRequestedAt: null,
-      hasError: false,
-      modelProvider,
-      modelId,
-      reasoningEffort,
-    },
-    create: {
-      id: chatId,
-      ongoingStreamId: streamId,
-      title: "New Chat",
-      memberId,
-      organizationId,
-      modelProvider,
-      modelId,
-      reasoningEffort,
-    },
+  const existing = yield* db.memberAgentConversation
+    .findUnique({ where: { id: chatId } })
+    .pipe(Effect.map(Option.fromNullable));
+
+  const chat = yield* Option.match(existing, {
+    onNone: () =>
+      db.memberAgentConversation.create({
+        data: {
+          id: chatId,
+          ongoingStreamId: streamId,
+          title: "New Chat",
+          memberId,
+          organizationId,
+          modelProvider,
+          modelId,
+          reasoningEffort,
+        },
+      }),
+    onSome: () =>
+      Effect.gen(function* () {
+        const writable = yield* db.memberAgentConversation
+          .findFirst({
+            where: {
+              id: chatId,
+              AND: [agentConversationWritableBy({ memberId, orgId: organizationId, userId })],
+            },
+            select: { id: true },
+          })
+          .pipe(Effect.map(Option.fromNullable));
+
+        if (Option.isNone(writable)) {
+          return yield* new ConversationAccessRevokedError({ conversationId: chatId, memberId });
+        }
+
+        return yield* db.memberAgentConversation.update({
+          where: { id: chatId },
+          data: {
+            ongoingStreamId: streamId,
+            generationRequestedAt: null,
+            hasError: false,
+            modelProvider,
+            modelId,
+            reasoningEffort,
+          },
+        });
+      }),
   });
 
   yield* Option.match(Option.fromNullable(clientToolResult), {
