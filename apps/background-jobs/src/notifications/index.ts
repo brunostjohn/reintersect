@@ -1,5 +1,6 @@
 export * from "./addedToCircle";
 export * from "./agentNeedsAttention";
+export * from "./agentNeedsAttentionShared";
 export * from "./newDirectMessage";
 export * from "./newPost";
 export * from "./personMentionedInComment";

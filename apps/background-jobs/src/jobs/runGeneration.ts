@@ -8,7 +8,7 @@ import {
   ValidUIMessage,
 } from "@reintersect/effect/schema";
 import { publishGenerationTrace, RedisClientService } from "@reintersect/effect/services";
-import { Cause, Clock, Duration, Effect, Exit, Fiber, Schema } from "effect";
+import { Cause, Clock, Config, Duration, Effect, Exit, Fiber, Schema } from "effect";
 import { ClientToolResultSchema } from "#ai/clientTools/index";
 import {
   createTitle,
@@ -22,7 +22,9 @@ import { createJob } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
 import { NotificationKeys } from "#notifications/utils";
 
-const AGENT_ATTENTION_NOTIFICATION_DELAY = Duration.seconds(30);
+const AGENT_ATTENTION_NOTIFICATION_DELAY = Config.duration(
+  "AGENT_ATTENTION_NOTIFICATION_DELAY",
+).pipe(Config.withDefault(Duration.seconds(30)));
 
 export const RunGeneration = createJob({
   id: "run-generation",
@@ -163,10 +165,16 @@ export const RunGeneration = createJob({
 
         if (cancelled) return;
 
+        const attentionDelay = yield* AGENT_ATTENTION_NOTIFICATION_DELAY;
         yield* notify("agent-needs-attention", {
           payload: { conversationId: chatId },
           idempotencyKey: streamId,
-          delay: Duration.toMillis(AGENT_ATTENTION_NOTIFICATION_DELAY),
+          delay: Duration.toMillis(attentionDelay),
+        });
+        yield* notify("agent-needs-attention-shared", {
+          payload: { conversationId: chatId },
+          idempotencyKey: streamId,
+          delay: Duration.toMillis(attentionDelay),
         });
       }).pipe(
         Effect.catchAllCause((cause) =>

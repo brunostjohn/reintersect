@@ -77,14 +77,24 @@ const makeCreateManyAndReturn = () =>
   vi.fn((_args: { data: readonly CreatedNotificationRow[] }) => Effect.succeed([]));
 
 interface PrismaLayerOptions {
-  readonly conversation?: { memberId: string; title: string | null } | null;
+  readonly conversation?: {
+    memberId: string;
+    organizationId?: string;
+    title: string | null;
+  } | null;
   readonly message?: unknown;
+  readonly triggeredById?: string | null;
+  readonly mutes?: ReadonlyArray<{ memberId: string }>;
+  readonly existingNotifications?: ReadonlyArray<{ memberId: string }>;
   readonly createManyAndReturn?: ReturnType<typeof makeCreateManyAndReturn>;
 }
 
 const makePrismaLayer = ({
-  conversation = { memberId: OWNER_ID, title: "Ship the thing" },
+  conversation = { memberId: OWNER_ID, organizationId: "org-1", title: "Ship the thing" },
   message = assistantMessage("input-available"),
+  triggeredById = null,
+  mutes = [],
+  existingNotifications = [],
   createManyAndReturn = makeCreateManyAndReturn(),
 }: PrismaLayerOptions = {}) =>
   Layer.succeed(PrismaService, {
@@ -92,10 +102,12 @@ const makePrismaLayer = ({
       findFirst: () => Effect.succeed(conversation),
     },
     memberAgentConversationEvent: {
-      findFirst: () => Effect.succeed(message === null ? null : { assistantMessage: { message } }),
+      findFirst: () =>
+        Effect.succeed(message === null ? null : { assistantMessage: { message, triggeredById } }),
     },
+    memberAgentConversationMute: { findMany: () => Effect.succeed(mutes) },
     member: { findMany: () => Effect.succeed([]) },
-    notification: { createManyAndReturn },
+    notification: { findMany: () => Effect.succeed(existingNotifications), createManyAndReturn },
   } as never);
 
 const makeComposioLayer = (getBySlug: () => Effect.Effect<{ name: string }, unknown>) =>
@@ -170,6 +182,57 @@ describe("AgentNeedsAttentionNotification", () => {
     }).pipe(Effect.provide(NotificationTestLayer(makePrismaLayer({ createManyAndReturn }))));
   });
 
+  it.effect("routes to whoever triggered the waiting run instead of the owner", () => {
+    const createManyAndReturn = makeCreateManyAndReturn();
+
+    return Effect.gen(function* () {
+      yield* notification.run({ conversationId: CONVERSATION_ID }, {});
+
+      expect(createManyAndReturn).toHaveBeenCalledTimes(1);
+      const [row] = createManyAndReturn.mock.calls[0]?.[0]?.data ?? [];
+      expect(row?.memberId).toBe("member-trigger");
+    }).pipe(
+      Effect.provide(
+        NotificationTestLayer(
+          makePrismaLayer({ triggeredById: "member-trigger", createManyAndReturn }),
+        ),
+      ),
+    );
+  });
+
+  it.effect("stays quiet while the triggerer is watching, even if the owner is away", () => {
+    const createManyAndReturn = makeCreateManyAndReturn();
+
+    return Effect.gen(function* () {
+      yield* addViewingPresence("member-trigger");
+      yield* notification.run({ conversationId: CONVERSATION_ID }, {});
+
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    }).pipe(
+      Effect.provide(
+        NotificationTestLayer(
+          makePrismaLayer({ triggeredById: "member-trigger", createManyAndReturn }),
+        ),
+      ),
+    );
+  });
+
+  it.effect("stays quiet when the recipient muted the conversation", () => {
+    const createManyAndReturn = makeCreateManyAndReturn();
+
+    return Effect.gen(function* () {
+      yield* notification.run({ conversationId: CONVERSATION_ID }, {});
+
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    }).pipe(
+      Effect.provide(
+        NotificationTestLayer(
+          makePrismaLayer({ mutes: [{ memberId: OWNER_ID }], createManyAndReturn }),
+        ),
+      ),
+    );
+  });
+
   it.effect("stays quiet once the question has been answered", () => {
     const createManyAndReturn = makeCreateManyAndReturn();
 
@@ -200,8 +263,9 @@ describe("AgentNeedsAttentionNotification", () => {
       memberAgentConversationEvent: {
         findFirst: () => Effect.succeed({ assistantMessage: { message: remaining.shift() } }),
       },
+      memberAgentConversationMute: { findMany: () => Effect.succeed([]) },
       member: { findMany: () => Effect.succeed([]) },
-      notification: { createManyAndReturn },
+      notification: { findMany: () => Effect.succeed([]), createManyAndReturn },
     } as never);
 
     return Effect.gen(function* () {
@@ -327,6 +391,25 @@ describe("AgentNeedsAttentionNotification", () => {
                 subtitle: "The release train leaves at 5.",
               }),
             ),
+          }),
+        ),
+      ),
+    );
+  });
+
+  it.effect("does not renotify a recipient who still has a live attention row", () => {
+    const createManyAndReturn = makeCreateManyAndReturn();
+
+    return Effect.gen(function* () {
+      yield* notification.run({ conversationId: CONVERSATION_ID }, {});
+
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    }).pipe(
+      Effect.provide(
+        NotificationTestLayer(
+          makePrismaLayer({
+            createManyAndReturn,
+            existingNotifications: [{ memberId: OWNER_ID }],
           }),
         ),
       ),
