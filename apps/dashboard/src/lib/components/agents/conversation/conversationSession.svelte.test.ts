@@ -1,13 +1,42 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { ChatTransport, UIMessageChunk } from "ai";
+import { Chat } from "@ai-sdk/svelte";
+import { assistantPlaceholderMessage } from "@reintersect/zero/mutations";
 import { describe, expect, it, vi } from "vitest";
 import { ConversationSession, type ConversationSessionDeps } from "./conversationSession.svelte";
 
+const replay = vi.hoisted(() => ({ chunks: [] as unknown[] }));
+
 vi.mock("@sentry/sveltekit", () => ({ captureException: vi.fn() }));
+
+vi.mock("ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("ai")>();
+
+  class ReplayTransport {
+    sendMessages() {
+      return Promise.reject(new Error("unexpected send"));
+    }
+
+    reconnectToStream() {
+      return Promise.resolve(
+        new ReadableStream({
+          start(controller) {
+            for (const chunk of replay.chunks) controller.enqueue(chunk);
+            controller.close();
+          },
+        }),
+      );
+    }
+  }
+
+  return { ...actual, DefaultChatTransport: ReplayTransport };
+});
 
 const deps: ConversationSessionDeps = {
   modelId: () => "model-a",
   modelVendor: () => "AnthropicClaudeCode",
   modelReasoningEffort: () => undefined,
+  resumeSeed: () => undefined,
 };
 
 const userMessage = (id: string) => ({ id, role: "user", parts: [] }) as unknown as AgentUIMessage;
@@ -15,10 +44,66 @@ const userMessage = (id: string) => ({ id, role: "user", parts: [] }) as unknown
 const assistantMessage = (id: string) =>
   ({ id, role: "assistant", parts: [] }) as unknown as AgentUIMessage;
 
+const completedAssistant = (id: string, text: string) =>
+  ({
+    id,
+    role: "assistant",
+    parts: [{ type: "step-start" }, { type: "text", text, state: "done" }],
+  }) as unknown as AgentUIMessage;
+
+const partialAssistant = (id: string, text: string) =>
+  ({
+    id,
+    role: "assistant",
+    parts: [{ type: "step-start" }, { type: "text", text, state: "streaming" }],
+  }) as unknown as AgentUIMessage;
+
+const placeholder = (id: string) =>
+  assistantPlaceholderMessage(id, 1000) as unknown as AgentUIMessage;
+
+const replayOf = (messageId: string, text: string): UIMessageChunk[] => [
+  { type: "start", messageId },
+  { type: "start-step" },
+  { type: "text-start", id: "fixturetext" },
+  { type: "text-delta", id: "fixturetext", delta: text },
+  { type: "text-end", id: "fixturetext" },
+  { type: "finish-step" },
+  { type: "finish" },
+];
+
+const replayTransport = (chunks: UIMessageChunk[]): ChatTransport<AgentUIMessage> => ({
+  sendMessages: () => Promise.reject(new Error("unexpected send")),
+  reconnectToStream: () =>
+    Promise.resolve(
+      new ReadableStream<UIMessageChunk>({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(chunk);
+          controller.close();
+        },
+      }),
+    ),
+});
+
+const textOf = (message: AgentUIMessage) =>
+  message.parts.flatMap((part) => (part.type === "text" ? [part.text] : []));
+
+const idsOf = (session: ConversationSession) => session.chat.messages.map(({ id }) => id);
+
 const makeSession = (id?: string, resetToken = 0, seedMessages: AgentUIMessage[] = []) =>
   new ConversationSession({ id, resetToken, seedMessages, deps });
 
+const makeSeededSession = (resumeSeed: ConversationSessionDeps["resumeSeed"]) =>
+  new ConversationSession({
+    id: "convo-a",
+    resetToken: 0,
+    seedMessages: [],
+    deps: { ...deps, resumeSeed },
+  });
+
 const settleMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const settled = (session: ConversationSession) =>
+  vi.waitFor(() => expect(session.isAttachedToStream).toBe(false));
 
 describe("ConversationSession", () => {
   it("mints a chat id when constructed without one and adopts a given id", () => {
@@ -145,5 +230,74 @@ describe("ConversationSession", () => {
     expect(session.modelVendorOverride).toBe("OpenAICodex");
     expect(session.modelReasoningEffortOverride).toBe("high");
     expect(session.hasModelReasoningEffortOverride).toBe(true);
+  });
+});
+
+describe("attachToStream seeding", () => {
+  it("the AI SDK continues a trailing assistant message on resume", async () => {
+    const chat = new Chat<AgentUIMessage>({
+      id: "convo-a",
+      messages: [completedAssistant("a1", "First reply")],
+      transport: replayTransport(replayOf("a2", "Second reply")),
+    });
+
+    await chat.resumeStream();
+
+    expect(chat.messages.map(({ id }) => id)).toEqual(["a1", "a2"]);
+    expect(textOf(chat.messages[1] as AgentUIMessage)).toEqual(["First reply", "Second reply"]);
+  });
+
+  it("seeds a foreign attach from Zero so the stream continues the empty placeholder", async () => {
+    replay.chunks = replayOf("a2", "Second reply");
+    const session = makeSeededSession(() => [
+      userMessage("u1"),
+      completedAssistant("a1", "First reply"),
+      userMessage("uB2"),
+      placeholder("a2"),
+    ]);
+    session.chat.messages = [userMessage("u1"), completedAssistant("a1", "First reply")];
+
+    session.attachToStream();
+    await settled(session);
+
+    expect(idsOf(session)).toEqual(["u1", "a1", "uB2", "a2"]);
+    expect(textOf(session.chat.messages[1] as AgentUIMessage)).toEqual(["First reply"]);
+    expect(textOf(session.chat.messages[3] as AgentUIMessage)).toEqual(["Second reply"]);
+  });
+
+  it("re-seeds an own stream on re-attach after a drop so replay does not double parts", async () => {
+    replay.chunks = replayOf("a2", "Second reply");
+    const session = makeSeededSession(() => [userMessage("u1"), placeholder("a2")]);
+    session.chat.messages = [userMessage("u1"), partialAssistant("a2", "Sec")];
+
+    session.attachToStream();
+    await settled(session);
+
+    expect(idsOf(session)).toEqual(["u1", "a2"]);
+    expect(textOf(session.chat.messages[1] as AgentUIMessage)).toEqual(["Second reply"]);
+  });
+
+  it("does not reseed while waiting for its own stream", async () => {
+    replay.chunks = replayOf("a2", "Second reply");
+    const session = makeSeededSession(() => []);
+    session.chat.messages = [userMessage("u1"), placeholder("a2")];
+
+    session.handleGenerationQueued();
+    await settled(session);
+
+    expect(idsOf(session)).toEqual(["u1", "a2"]);
+    expect(textOf(session.chat.messages[1] as AgentUIMessage)).toEqual(["Second reply"]);
+  });
+
+  it("keeps chat messages when the Zero seed is unavailable", async () => {
+    replay.chunks = replayOf("a2", "Second reply");
+    const session = makeSeededSession(() => undefined);
+    session.chat.messages = [userMessage("u1")];
+
+    session.attachToStream();
+    await settled(session);
+
+    expect(idsOf(session)).toEqual(["u1", "a2"]);
+    expect(textOf(session.chat.messages[1] as AgentUIMessage)).toEqual(["Second reply"]);
   });
 });

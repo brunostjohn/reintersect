@@ -421,9 +421,9 @@ Use `$set_once` to set first-seen person properties without overwriting them on 
 
 ## Agent stream recovery
 
-`src/lib/components/agents/Conversation.svelte` owns the AI SDK `Chat` for a conversation and is the
-only consumer of the chat SSE stream. It reattaches through `chat.resumeStream()` on mount and again
-whenever a generation is live but the chat has gone idle.
+`src/lib/components/agents/conversation/conversationSession.svelte.ts` owns the AI SDK `Chat` for a
+conversation and is the only consumer of the chat SSE stream. It reattaches through
+`chat.resumeStream()` on mount and again whenever a generation is live but the chat has gone idle.
 
 The reconnect exists because the SDK cannot tell a dropped connection from a finished one:
 `consumeStream` breaks on any body EOF and immediately reports `ready`, with no check that a `finish`
@@ -433,7 +433,11 @@ conversation row. That is only meaningful after a settle delay, because the work
 `ongoingStreamId` in Postgres and Zero syncs that a beat behind the client's own status transition.
 
 Attempts are keyed by stream id, so a new generation always gets a fresh budget, and a single
-in-flight flag keeps the mount-time attach and the recovery timer from racing each other. `onError`
+in-flight flag keeps the mount-time attach and the recovery timer from racing each other.
+Every attach the session did not request itself first replaces `chat.messages` with Zero's current
+snapshot, so the trailing message is the persisted assistant placeholder rather than a finished
+reply: the SDK continues whichever assistant message is last, and a viewer watching a teammate's
+generation would otherwise see the previous reply prepended to the new one. `onError`
 reports to Sentry on every failure; the user only sees a toast once the retry budget is spent, since
 a recovered drop is not worth interrupting them for.
 

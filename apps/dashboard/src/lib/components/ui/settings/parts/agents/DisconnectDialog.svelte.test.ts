@@ -15,7 +15,8 @@ vi.mock("@reintersect/zero", () => ({
   mutators: { ai: { disconnectProvider: vi.fn() } },
 }));
 
-vi.mock("@reintersect/zero-svelte", () => ({
+vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
+  ...(await importOriginal()),
   useZero: () => ({ mutate: mocks.mutate }),
 }));
 

@@ -16,6 +16,7 @@ export interface ConversationSessionDeps {
   modelId: () => string | null | undefined;
   modelVendor: () => ModelVendor | null | undefined;
   modelReasoningEffort: () => ReasoningEffort | undefined;
+  resumeSeed: () => AgentUIMessage[] | undefined;
 }
 
 interface ConversationSessionOptions {
@@ -44,9 +45,11 @@ export class ConversationSession {
   modelVendorOverride = $state<ModelVendor | null>(null);
   modelReasoningEffortOverride = $state<ReasoningEffort | undefined>();
   hasModelReasoningEffortOverride = $state(false);
+  readonly #deps: ConversationSessionDeps;
   #disposed = false;
 
   constructor({ id, resetToken, seedMessages, deps }: ConversationSessionOptions) {
+    this.#deps = deps;
     this.routeId = id;
     this.resetToken = resetToken;
 
@@ -91,6 +94,10 @@ export class ConversationSession {
 
   attachToStream = () => {
     if (this.#disposed || this.isAttachedToStream) return;
+
+    const seed = this.waitForOwnStream ? undefined : this.#deps.resumeSeed();
+
+    if (seed !== undefined) this.chat.messages = seed;
 
     this.isAttachedToStream = true;
     void this.chat.resumeStream().finally(() => {

@@ -44,6 +44,7 @@ export class ConversationCore {
     modelId: () => this.#modelId,
     modelVendor: () => this.#modelVendor,
     modelReasoningEffort: () => this.#modelReasoningEffort,
+    resumeSeed: () => this.#zeroSeed(),
   };
   #session: ConversationSession;
   readonly #conversationId;
@@ -278,6 +279,12 @@ export class ConversationCore {
     }));
 
     useConversationDevtools(this);
+  }
+
+  #zeroSeed() {
+    if (this.#messages.current === undefined || this.#messages.stale) return undefined;
+
+    return $state.snapshot(this.#uiMessages) as AgentUIMessage[];
   }
 
   #createSession(nextId: string | undefined, nextToken: number, seedMessages: AgentUIMessage[]) {
