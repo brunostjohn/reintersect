@@ -1,4 +1,4 @@
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import { AgentClientToolNameSchema, Cuid2Schema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 
 export const AddMessageReactionArgsSchema = Schema.Struct({
@@ -13,4 +13,11 @@ export const RemoveMessageReactionArgsSchema = Schema.Struct({
   conversationId: Cuid2Schema,
   messageId: Cuid2Schema,
   emoji: Schema.String,
+});
+
+export const RejectClientToolArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+  messageId: Cuid2Schema,
+  toolCallId: Schema.String,
+  toolName: AgentClientToolNameSchema,
 });

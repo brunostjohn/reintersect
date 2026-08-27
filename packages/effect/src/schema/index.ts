@@ -1,3 +1,4 @@
+export * from "./agentClientTools";
 export * from "./agentFeedback";
 export * from "./apiKey";
 export * from "./authorizationGrant";

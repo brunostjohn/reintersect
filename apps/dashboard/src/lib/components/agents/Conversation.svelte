@@ -466,6 +466,7 @@
       {modelVendor}
       runningTriggeredByOther={generation.isGenerating && !runTriggeredByMe}
       isShared={isGuestConversation}
+      turnStartedByMe={runTriggeredByMe}
       conversationReady={conversationId === undefined || convo.current !== undefined}
       bind:bottomInset
     />

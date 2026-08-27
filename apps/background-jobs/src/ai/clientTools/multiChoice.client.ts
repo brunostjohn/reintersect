@@ -1,50 +1,8 @@
 import { clientTool } from "@reintersect/effect/ai/clientTool";
+import { MultiChoiceOutput } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 
-export const MultiChoiceOutput = Schema.Struct({
-  answers: Schema.Array(
-    Schema.Union(
-      Schema.Struct({
-        question: Schema.String.pipe(
-          Schema.annotations({
-            description: "Title of the question this answers, exactly as asked.",
-          }),
-        ),
-        selected: Schema.Literal("reply"),
-        reply: Schema.String.pipe(
-          Schema.annotations({
-            description: "The chosen reply, exactly as offered.",
-          }),
-        ),
-      }).pipe(
-        Schema.annotations({
-          description: "The user picked one of the offered replies.",
-        }),
-      ),
-      Schema.Struct({
-        question: Schema.String,
-        selected: Schema.Literal("userTyped"),
-        answer: Schema.String,
-      }).pipe(
-        Schema.annotations({
-          description: "The user typed their own answer instead of picking an offered reply.",
-        }),
-      ),
-      Schema.Struct({
-        question: Schema.String,
-        selected: Schema.Literal("skipped"),
-      }).pipe(
-        Schema.annotations({
-          description: "The user chose not to answer this question.",
-        }),
-      ),
-    ),
-  ).pipe(
-    Schema.annotations({
-      description: "One answer per question, in the same order as asked.",
-    }),
-  ),
-});
+export { MultiChoiceOutput };
 
 export const multiChoice = clientTool({
   description:

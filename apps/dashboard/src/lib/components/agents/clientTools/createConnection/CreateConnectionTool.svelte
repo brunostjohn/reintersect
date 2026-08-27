@@ -33,6 +33,7 @@
     chatId,
     messageId,
     toolCallId,
+    startedByMe,
   }: ClientToolProps<"createConnection"> = $props();
 
   const ctx = useAuthContext();
@@ -198,7 +199,7 @@
   };
 
   $effect(() => {
-    if (activeConnection === undefined) return;
+    if (!startedByMe || activeConnection === undefined) return;
 
     untrack(() => {
       if (resolved || flow.isStarting || flow.isWaiting) return;
@@ -245,39 +246,52 @@
   {/if}
 
   <div class="flex items-center gap-2">
-    <Button
-      size="sm"
-      disabled={flow.isStarting || resolved}
-      onclick={() => void signIn()}
-      class="rounded-full"
-    >
-      {#if flow.isStarting && chosenScope === "member"}
-        <LoaderCircleIcon class="size-3.5 animate-spin" />
-        Connecting
-      {:else if flow.pendingScope === "member"}
-        Sign in again
-      {:else}
-        Sign in
-      {/if}
-    </Button>
-    {#if isAdminOrOwner}
+    {#if !startedByMe && activeConnection !== undefined}
       <Button
-        variant="outline"
+        size="sm"
+        disabled={resolved}
+        class="rounded-full"
+        onclick={() => void finish({ toolkitSlug, outcome: "alreadyConnected" })}
+      >
+        Continue with your {toolkitName}
+      </Button>
+    {:else}
+      <Button
         size="sm"
         disabled={flow.isStarting || resolved}
+        onclick={() => void signIn()}
         class="rounded-full"
-        onclick={() => void signIn("workspace")}
       >
-        {#if flow.isStarting && chosenScope === "workspace"}
+        {#if flow.isStarting && chosenScope === "member"}
           <LoaderCircleIcon class="size-3.5 animate-spin" />
           Connecting
-        {:else if flow.pendingScope === "workspace"}
+        {:else if flow.pendingScope === "member"}
           Sign in again
         {:else}
-          Sign in for workspace
+          Sign in
         {/if}
       </Button>
+
+      {#if isAdminOrOwner}
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={flow.isStarting || resolved}
+          class="rounded-full"
+          onclick={() => void signIn("workspace")}
+        >
+          {#if flow.isStarting && chosenScope === "workspace"}
+            <LoaderCircleIcon class="size-3.5 animate-spin" />
+            Connecting
+          {:else if flow.pendingScope === "workspace"}
+            Sign in again
+          {:else}
+            Sign in for workspace
+          {/if}
+        </Button>
+      {/if}
     {/if}
+
     <Button
       variant="ghost"
       size="sm"

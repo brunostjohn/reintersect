@@ -26,6 +26,7 @@
     modelVendor: (typeof ModelProviderSchema)["Type"] | null | undefined;
     runningTriggeredByOther?: boolean;
     isShared?: boolean;
+    turnStartedByMe?: boolean;
     conversationReady?: boolean;
     bottomInset?: number;
   }
@@ -41,6 +42,7 @@
     modelVendor,
     runningTriggeredByOther = false,
     isShared = false,
+    turnStartedByMe = true,
     conversationReady = true,
     bottomInset = $bindable(0),
   }: Props = $props();
@@ -120,6 +122,7 @@
       {modelVendor}
       {runningTriggeredByOther}
       {isShared}
+      {turnStartedByMe}
     />
   </div>
 </div>

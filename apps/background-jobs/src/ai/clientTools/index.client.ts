@@ -1,12 +1,16 @@
 import type { InferUITools } from "ai";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import {
+  agentClientToolCancellations,
+  CreateConnectionOutput,
+  Cuid2Schema,
+  MultiChoiceOutput,
+} from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import {
-  CreateConnectionOutput,
   connectionPurposeSentence,
   createConnection,
 } from "#ai/clientTools/createConnection.client";
-import { MultiChoiceOutput, multiChoice } from "#ai/clientTools/multiChoice.client";
+import { multiChoice } from "#ai/clientTools/multiChoice.client";
 
 export { connectionPurposeSentence, createConnection, multiChoice };
 
@@ -36,11 +40,6 @@ export const ClientToolResultSchema = Schema.Union(
 
 export type ClientToolResult = typeof ClientToolResultSchema.Type;
 
-export const clientToolCancellations = {
-  createConnection: ({ toolkitSlug }) => ({ toolkitSlug, outcome: "cancelled" }),
-  multiChoice: ({ questions }) => ({
-    answers: questions.map(({ title }) => ({ question: title, selected: "skipped" })),
-  }),
-} satisfies {
+export const clientToolCancellations: {
   [K in ClientToolName]: (input: ClientTools[K]["input"]) => ClientTools[K]["output"];
-};
+} = agentClientToolCancellations;

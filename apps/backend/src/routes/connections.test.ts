@@ -12,6 +12,7 @@ import { type Context, Effect, Layer, Option, Schema } from "effect";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { ConnectionsRPCLive } from "#routes/connections";
 import { ConnectionsRPC } from "#rpc";
+import { agentConversationWritableBy } from "#services/realtimeActivityAccess";
 
 class PrismaRecordNotFoundTestError extends Schema.TaggedError<PrismaRecordNotFoundTestError>()(
   "PrismaRecordNotFoundError",
@@ -167,7 +168,8 @@ interface OwnedIntegrationStub {
 }
 
 interface InfraStubOptions {
-  ownedChatIds?: readonly string[];
+  writableChatIds?: readonly string[];
+  onConversationLookup?: (where: unknown) => void;
   messagesByChatId?: Readonly<Record<string, readonly string[]>>;
   onSchedule?: (jobId: string, request: { payload: Record<string, unknown> }) => void;
   onInterrupt?: (watchId: string) => void;
@@ -177,7 +179,8 @@ interface InfraStubOptions {
 }
 
 const infraStub = ({
-  ownedChatIds = ["chat_1"],
+  writableChatIds = ["chat_1"],
+  onConversationLookup,
   messagesByChatId = { chat_1: ["msg_1"] },
   onSchedule,
   onInterrupt,
@@ -195,10 +198,13 @@ const infraStub = ({
     } as unknown as RedisClientService),
     Layer.succeed(PrismaService, {
       memberAgentConversation: {
-        findUniqueOrThrow: ({ where }: { where: { id: string } }) =>
-          ownedChatIds.includes(where.id)
+        findFirstOrThrow: ({ where }: { where: { id: string } }) => {
+          onConversationLookup?.(where);
+
+          return writableChatIds.includes(where.id)
             ? Effect.succeed({ id: where.id })
-            : Effect.fail(new PrismaRecordNotFoundTestError({ message: "not found" })),
+            : Effect.fail(new PrismaRecordNotFoundTestError({ message: "not found" }));
+        },
       },
       memberAgentConversationAssistantMessage: {
         findFirstOrThrow: ({
@@ -505,7 +511,7 @@ describe("ConnectionsRPC connection watch", () => {
     );
 
   it.effect(
-    "refuses to watch a chat the member does not own",
+    "refuses to watch a chat the member cannot write",
     Effect.fn(function* () {
       const scheduled: string[] = [];
 
@@ -516,6 +522,26 @@ describe("ConnectionsRPC connection watch", () => {
 
       expect(error._tag).toBe("UnauthorizedError");
       expect(scheduled).toEqual([]);
+    }),
+  );
+
+  it.effect(
+    "scopes the chat lookup to conversations the member can write",
+    Effect.fn(function* () {
+      const wheres: unknown[] = [];
+
+      yield* callWatch(watchPayload, {
+        onConversationLookup: (where) => wheres.push(where),
+      }).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)));
+
+      expect(wheres).toStrictEqual([
+        {
+          id: "chat_1",
+          AND: [
+            agentConversationWritableBy({ memberId: MEMBER_ID, orgId: "org_1", userId: "user_1" }),
+          ],
+        },
+      ]);
     }),
   );
 

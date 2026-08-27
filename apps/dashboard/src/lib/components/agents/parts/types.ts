@@ -45,4 +45,5 @@ export type ClientToolProps<T extends ClientToolName> = {
   chatId: string;
   messageId: string;
   toolCallId: string;
+  startedByMe: boolean;
 };

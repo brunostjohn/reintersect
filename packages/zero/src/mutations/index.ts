@@ -11,8 +11,10 @@ import {
 } from "#mutations/ai";
 import {
   AddMessageReactionArgsSchema,
+  RejectClientToolArgsSchema,
   RemoveMessageReactionArgsSchema,
 } from "#mutations/ai/schemas";
+import { aiClientToolMutators } from "#mutations/ai.clientTools";
 import { aiReactionClientMutators } from "#mutations/ai.reactions";
 import { aiShareClientMutators } from "#mutations/ai.share";
 import { commentCoreClientMutators } from "#mutations/comment";
@@ -82,6 +84,7 @@ export const commentClientMutators = {
 const __clientMutators = {
   ai: {
     ...aiClientMutators,
+    ...aiClientToolMutators,
     ...aiReactionClientMutators,
     ...aiShareClientMutators,
   },
@@ -111,6 +114,7 @@ export {
   AddMessageReactionArgsSchema,
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
+  aiClientToolMutators,
   aiReactionClientMutators,
   aiShareClientMutators,
   assistantPlaceholderMessage,
@@ -145,6 +149,7 @@ export {
   postClientMutators,
   postDraftClientMutators,
   postReactionClientMutators,
+  RejectClientToolArgsSchema,
   RemoveDecisionArgsSchema,
   RemoveMessageReactionArgsSchema,
   resolvePostNotificationPreference,

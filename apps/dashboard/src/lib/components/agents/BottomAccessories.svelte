@@ -32,6 +32,7 @@
     modelVendor?: (typeof ModelProviderSchema)["Type"] | null;
     runningTriggeredByOther?: boolean;
     isShared?: boolean;
+    turnStartedByMe?: boolean;
   }
 
   const {
@@ -46,6 +47,7 @@
     modelVendor = null,
     runningTriggeredByOther = false,
     isShared = false,
+    turnStartedByMe = true,
   }: Props = $props();
 
   const clientTools = useClientTools(() => ({
@@ -117,7 +119,7 @@
     {isShared}
   />
 {:else if clientTools.promptBlocked}
-  <ClientToolResolver {clientTools} {chatId} />
+  <ClientToolResolver {clientTools} {chatId} startedByMe={turnStartedByMe} />
 {:else}
   <div
     class="border-input bg-popover cursor-text relative z-10 w-full rounded-3xl border p-0 shadow-xs bg-opacity-50 backdrop-blur-xl dark:backdrop-brightness-50 backdrop-saturate-150 border-opacity-75"

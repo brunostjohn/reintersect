@@ -13,6 +13,7 @@ import { ConnectionError, ConnectionNotConnectableCause, UnauthorizedError } fro
 import { CurrentPaid } from "#middleware/paid/definition";
 import { ConnectionsRPC } from "#rpc";
 import { type Connection, ConnectionStatusSchema } from "#schema/index";
+import { agentConversationWritableBy } from "#services/realtimeActivityAccess";
 import {
   describeComposioFailure,
   listReachableConnections,
@@ -183,10 +184,21 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
         connectedAccountId,
         toolkitSlug,
       }) {
-        const { org, member } = yield* CurrentPaid;
+        const { org, member, user } = yield* CurrentPaid;
 
         yield* db.memberAgentConversation
-          .findUniqueOrThrow({ where: { id: chatId, memberId: member.id } })
+          .findFirstOrThrow({
+            where: {
+              id: chatId,
+              AND: [
+                agentConversationWritableBy({
+                  memberId: member.id,
+                  orgId: org.id,
+                  userId: user.id,
+                }),
+              ],
+            },
+          })
           .pipe(
             Effect.catchTags({
               PrismaRecordNotFoundError: () =>

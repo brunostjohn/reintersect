@@ -1,9 +1,11 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { NotificationKeys } from "@reintersect/effect/schema";
 import { Composio, RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Fiber, Option, Schedule, Schema } from "effect";
 import { resolveClientToolCall } from "#ai/resolveClientToolCall";
 import { createJob } from "#lib/jobs/index";
+import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
 import { GenerationScheduler } from "#services/generationScheduling";
 
 const POLL_INTERVAL = Duration.seconds(30);
@@ -81,6 +83,17 @@ const resolveAndResume = Effect.fn("jobs.watchConnection.resolveAndResume")(func
     if (Option.isNone(resolved)) {
       return yield* mutex.unlock;
     }
+
+    yield* deleteNotificationsByDeleteKeyForAllMembers(
+      NotificationKeys.agentConversation(chatId),
+    ).pipe(
+      Effect.catchAllCause((cause) =>
+        Effect.logWarning("Failed to clear agent attention notifications after resume", {
+          cause,
+          chatId,
+        }),
+      ),
+    );
 
     const unlockId = createId();
 
