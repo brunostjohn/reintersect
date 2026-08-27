@@ -8,6 +8,8 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
 
+  const UNZOOMED_SCALE_TOLERANCE = 1.01;
+
   interface ComposerSessionRef {
     handleCloseRequest: (intent?: "explicit" | "passive") => boolean;
   }
@@ -93,7 +95,7 @@
   let keyboardInset = $state(0);
 
   const updateKeyboardInset = () => {
-    if (!visualViewport) {
+    if (!visualViewport || visualViewport.scale > UNZOOMED_SCALE_TOLERANCE) {
       keyboardInset = 0;
       return;
     }
