@@ -8,6 +8,7 @@ import { RedisTestLayer } from "#testFixtures/redis";
 import { ResendTestLayer } from "#testFixtures/resend";
 import { S3TestLayer } from "#testFixtures/s3";
 import { StripeTestLayer } from "#testFixtures/stripe";
+import { UserModelCredentialsTestLayer } from "#testFixtures/userModelCredentials";
 import { WebPushTestLayer } from "#testFixtures/webPush";
 
 export const TestLayer = Layer.mergeAll(
@@ -20,5 +21,6 @@ export const TestLayer = Layer.mergeAll(
   ResendTestLayer,
   S3TestLayer,
   StripeTestLayer,
+  UserModelCredentialsTestLayer,
   WebPushTestLayer,
 );

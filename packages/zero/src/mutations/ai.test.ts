@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  AUSTIN_MEMBER_ID,
+  AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
@@ -25,6 +27,12 @@ const fabiaContext = {
   memberId: FABIA_MEMBER_ID,
   orgId: REINTERSECT_ORG_ID,
   userId: FABIA_USER_ID,
+};
+
+const austinContext = {
+  memberId: AUSTIN_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: AUSTIN_USER_ID,
 };
 
 const SEEDED_LAST_MESSAGE_AT = new Date("2026-01-01T00:00:00.000Z");
@@ -1015,6 +1023,250 @@ describe("ai.deleteConversation", () => {
         }).pipe(Effect.exit);
 
         expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+const grantShare = Effect.fn("test.grantShare")(function* (options: {
+  conversationId: string;
+  memberId: string;
+  permission?: "read" | "readWrite";
+}) {
+  const db = yield* PrismaService;
+
+  yield* db.sharedMemberToMemberAgentConversation.create({
+    data: {
+      id: createId(),
+      conversationId: options.conversationId,
+      memberId: options.memberId,
+      permission: options.permission ?? "readWrite",
+      grantedById: BRUNO_MEMBER_ID,
+    },
+  });
+});
+
+describe("[zero.client] ai sharing send path", () => {
+  it.effect(
+    "lets a grantee send, records participation, and flips the multi-participant flag",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+        const participantId = createId();
+
+        yield* grantShare({ conversationId, memberId: FABIA_MEMBER_ID });
+
+        const result = yield* runMutator(aiClientMutators.startGeneration, {
+          args: { ...startGenerationArgs(conversationId), participantId },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.hasMultipleParticipants).toBe(true);
+        expect(conversation.generationRequestedById).toBe(FABIA_MEMBER_ID);
+
+        const participant = yield* db.memberAgentConversationParticipant.findFirst({
+          where: { conversationId, memberId: FABIA_MEMBER_ID },
+        });
+
+        expect(participant?.id).toBe(participantId);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps the flag false for owner sends and bumps participation on repeat sends",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+        const participantId = createId();
+
+        yield* runMutator(aiClientMutators.startGeneration, {
+          args: { ...startGenerationArgs(conversationId), participantId },
+          ctx: brunoContext,
+        });
+
+        const first = yield* db.memberAgentConversationParticipant
+          .findFirst({ where: { conversationId, memberId: BRUNO_MEMBER_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: { generationRequestedAt: null },
+        });
+        yield* runMutator(aiClientMutators.startGeneration, {
+          args: { ...startGenerationArgs(conversationId), participantId: createId() },
+          ctx: brunoContext,
+        });
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const second = yield* db.memberAgentConversationParticipant
+          .findFirst({ where: { conversationId, memberId: BRUNO_MEMBER_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.hasMultipleParticipants).toBe(false);
+        expect(conversation.generationRequestedById).toBe(BRUNO_MEMBER_ID);
+        expect(second.id).toBe(first.id);
+        expect(second.lastParticipatedAt.getTime()).toBeGreaterThanOrEqual(
+          first.lastParticipatedAt.getTime(),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects sends from non-grantees and read-tier grantees",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* grantShare({
+          conversationId,
+          memberId: FABIA_MEMBER_ID,
+          permission: "read",
+        });
+
+        const readTier = yield* runMutator(aiClientMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+        const bystander = yield* runMutator(aiClientMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        const rejection = Exit.fail(
+          new NotAllowedException({ message: "You don't have access to this conversation." }),
+        );
+
+        expect(readTier).toStrictEqual(rejection);
+        expect(bystander).toStrictEqual(rejection);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "restricts edits to the author",
+    Effect.fn(
+      function* () {
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+
+        yield* grantShare({ conversationId: turn.conversationId, memberId: FABIA_MEMBER_ID });
+
+        const result = yield* runMutator(aiClientMutators.editUserMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            userMessageId: turn.userMessageId,
+            content: validParagraphContent,
+          },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Only the author can edit this message." })),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "blocks rewrites once another participant replied after the target",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const turn = yield* seedTurn(BRUNO_MEMBER_ID);
+        const fabiaMessageId = createId();
+        const fabiaEventId = createUlid(Date.now() + 60_000);
+
+        yield* grantShare({ conversationId: turn.conversationId, memberId: FABIA_MEMBER_ID });
+        yield* db.memberAgentConversationUserMessage.create({
+          data: {
+            id: fabiaMessageId,
+            conversationId: turn.conversationId,
+            authorId: FABIA_MEMBER_ID,
+            content: validParagraphContent,
+          },
+        });
+        yield* db.memberAgentConversationEvent.create({
+          data: {
+            id: fabiaEventId,
+            conversationId: turn.conversationId,
+            sortPath: fabiaEventId,
+            userMessageId: fabiaMessageId,
+          },
+        });
+
+        const blockedEdit = yield* runMutator(aiClientMutators.editUserMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            userMessageId: turn.userMessageId,
+            content: validParagraphContent,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+        const blockedRegenerate = yield* runMutator(aiClientMutators.regenerateAssistantMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            assistantMessageId: turn.assistantMessageId,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+        const ownTailEdit = yield* runMutator(aiClientMutators.editUserMessage, {
+          args: {
+            conversationId: turn.conversationId,
+            userMessageId: fabiaMessageId,
+            content: validParagraphContent,
+          },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        const rejection = Exit.fail(
+          new NotAllowedException({
+            message: "Another participant has replied after this message.",
+          }),
+        );
+
+        expect(blockedEdit).toStrictEqual(rejection);
+        expect(blockedRegenerate).toStrictEqual(rejection);
+        expect(ownTailEdit).toStrictEqual(Exit.succeed(undefined));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps rename and delete owner-only under sharing",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* grantShare({ conversationId, memberId: FABIA_MEMBER_ID });
+
+        const rename = yield* runMutator(aiClientMutators.conversationTitle, {
+          args: { id: conversationId, title: "Fabia's title" },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+        const remove = yield* runMutator(aiClientMutators.deleteConversation, {
+          args: { id: conversationId },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(rename).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(remove).toStrictEqual(Exit.fail(new NoSuchElementException()));
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

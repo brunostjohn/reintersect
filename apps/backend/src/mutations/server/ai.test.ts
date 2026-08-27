@@ -11,7 +11,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { RedisClientService, RedisKeyValueStoreLayer } from "@reintersect/effect/services";
-import { RedisTestLayer } from "@reintersect/effect/test";
+import { makeUserModelCredentialsTestLayer, RedisTestLayer } from "@reintersect/effect/test";
 import {
   GenerationInProgressException,
   NotAllowedException,
@@ -553,5 +553,86 @@ describe("[zero.server] ai.disconnectProvider", () => {
       expect(remaining).toBeNull();
       expect(yield* kv.has(MODELS_CACHE_KEY)).toBe(false);
     }, withDisconnectDeps),
+  );
+});
+
+describe("[zero.server] ai.startGeneration sharing", () => {
+  it.effect(
+    "schedules the generation for a grantee under the sender's identity",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* db.sharedMemberToMemberAgentConversation.create({
+          data: {
+            id: createId(),
+            conversationId,
+            memberId: FABIA_MEMBER_ID,
+            permission: "readWrite",
+            grantedById: BRUNO_MEMBER_ID,
+          },
+        });
+
+        const args = startGenerationArgs(conversationId);
+        const result = yield* runMutator(aiServerMutators.startGeneration, {
+          args: { ...args, participantId: createId() },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* bgJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "run-generation",
+            idempotencyKey: args.streamId,
+            payload: expect.objectContaining({ memberId: FABIA_MEMBER_ID }),
+          }),
+        );
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: conversationId },
+        });
+
+        expect(conversation.hasMultipleParticipants).toBe(true);
+        expect(conversation.generationRequestedById).toBe(FABIA_MEMBER_ID);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects the send when the caller lacks model credentials",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        const result = yield* runMutator(aiServerMutators.startGeneration, {
+          args: startGenerationArgs(conversationId),
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: "Connect this model provider before sending.",
+            }),
+          ),
+        );
+      },
+      Effect.provide(
+        Layer.mergeAll(
+          createServerTestLayer({ seed: true }),
+          makeUserModelCredentialsTestLayer({ hasCredentials: false }),
+        ),
+      ),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
   );
 });

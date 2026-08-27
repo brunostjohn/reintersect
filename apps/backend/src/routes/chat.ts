@@ -17,7 +17,10 @@ import { Clock, Duration, Effect, Layer, Option, Schedule, Schema } from "effect
 import { Api } from "#api";
 import { CurrentPaid } from "#client";
 import { PaidMiddlewareLive } from "#middleware/index";
-import { agentConversationAccessibleBy } from "#services/realtimeActivityAccess";
+import {
+  agentConversationAccessibleBy,
+  agentConversationWritableBy,
+} from "#services/realtimeActivityAccess";
 
 const GENERATION_HANDOFF_TIMEOUT = Duration.seconds(15);
 const RESUME_ACK_RETRY_INTERVAL = Duration.millis(100);
@@ -57,7 +60,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           clientToolResult,
         },
       }) {
-        const { user, member } = yield* CurrentPaid;
+        const { user, member, org } = yield* CurrentPaid;
         const rs = yield* ResumableStreams;
         const { scheduleJob } = yield* BackgroundJobs;
         const redis = yield* RedisClientService;
@@ -79,8 +82,20 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           reasoningEffort,
         });
 
-        yield* db.memberAgentConversation
-          .findFirst({ where: { id, memberId: member.id }, select: { id: true } })
+        const chat = yield* db.memberAgentConversation
+          .findFirst({
+            where: {
+              id,
+              AND: [
+                agentConversationWritableBy({
+                  memberId: member.id,
+                  orgId: org.id,
+                  userId: user.id,
+                }),
+              ],
+            },
+            select: { id: true, memberId: true },
+          })
           .pipe(
             Effect.catchTag("PrismaConnectionError", (error) => Effect.die(error)),
             Effect.andThen(Option.fromNullable),
@@ -111,8 +126,12 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
 
           const staged = yield* db.memberAgentConversation
             .updateMany({
-              where: { id, memberId: member.id },
-              data: { generationRequestedAt: new Date(now) },
+              where: { id },
+              data: {
+                generationRequestedAt: new Date(now),
+                generationRequestedById: member.id,
+                ...(member.id !== chat.memberId && { hasMultipleParticipants: true }),
+              },
             })
             .pipe(
               Effect.tapError((error) =>
@@ -126,6 +145,24 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           if (staged.count === 0) {
             return yield* new NotFoundError({ message: "Chat not found" });
           }
+
+          yield* db.memberAgentConversationParticipant
+            .upsert({
+              where: { memberId_conversationId: { memberId: member.id, conversationId: id } },
+              create: {
+                id: createId(),
+                memberId: member.id,
+                conversationId: id,
+                lastParticipatedAt: new Date(now),
+              },
+              update: { lastParticipatedAt: new Date(now) },
+            })
+            .pipe(
+              Effect.tapError((error) => Effect.logError("Failed to record participation", error)),
+              Effect.mapError(
+                () => new GenericError({ message: "Failed to record participation" }),
+              ),
+            );
 
           yield* scheduleJob("run-generation", {
             idempotencyKey: streamId,
@@ -147,7 +184,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
             Effect.tapError(() =>
               db.memberAgentConversation
                 .updateMany({
-                  where: { id, memberId: member.id, ongoingStreamId: null },
+                  where: { id, ongoingStreamId: null },
                   data: { generationRequestedAt: null, hasError: true },
                 })
                 .pipe(Effect.ignore),

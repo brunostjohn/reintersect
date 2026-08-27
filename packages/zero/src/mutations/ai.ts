@@ -14,6 +14,7 @@ import {
   accessibleAgentConversation,
   accessibleAgentConversationById,
   ownedAgentConversationById,
+  writableAgentConversationById,
 } from "#helpers/index";
 
 export const AGENT_MESSAGE_SCHEMA_VERSION = 1;
@@ -42,6 +43,7 @@ export const StartGenerationArgsSchema = Schema.Struct({
   eventId: UlidSchema,
   assistantMessageId: Cuid2Schema,
   assistantEventId: UlidSchema,
+  participantId: Schema.optional(Cuid2Schema),
   startedAt: Schema.Int,
   modelProvider: ModelProviderSchema,
   modelId: Schema.String,
@@ -52,16 +54,55 @@ export const StartGenerationArgsSchema = Schema.Struct({
   }),
 });
 
+const upsertParticipant = Effect.fn("ai.upsertParticipant")(function* (options: {
+  conversationId: string;
+  memberId: string;
+  participantId: string | undefined;
+  now: number;
+}) {
+  const tx = yield* TransactionService;
+
+  const existing = yield* tx
+    .run(
+      builder.memberAgentConversationParticipant
+        .where("conversationId", "=", options.conversationId)
+        .where("memberId", "=", options.memberId)
+        .one(),
+    )
+    .pipe(Effect.map(Option.fromNullable));
+
+  yield* Option.match(existing, {
+    onSome: ({ id }) =>
+      tx.mutate.memberAgentConversationParticipant.update({
+        id,
+        lastParticipatedAt: options.now,
+        updatedAt: options.now,
+      }),
+    onNone: () =>
+      Effect.transposeMapOption(Option.fromNullable(options.participantId), (participantId) =>
+        tx.mutate.memberAgentConversationParticipant.insert({
+          id: participantId,
+          memberId: options.memberId,
+          conversationId: options.conversationId,
+          lastParticipatedAt: options.now,
+          createdAt: options.now,
+          updatedAt: options.now,
+        }),
+      ),
+  });
+});
+
 export const aiClientMutators = {
   createConversation: defineEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,
+      participantId: Schema.optional(Cuid2Schema),
       modelProvider: ModelProviderSchema,
       modelId: Schema.String,
       reasoningEffort: Schema.optional(ReasoningEffort),
     }),
     Effect.fn("ai.createConversation.client")(function* ({
-      args: { id, modelProvider, modelId, reasoningEffort },
+      args: { id, participantId, modelProvider, modelId, reasoningEffort },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -87,6 +128,8 @@ export const aiClientMutators = {
         createdAt: now,
         updatedAt: now,
       });
+
+      yield* upsertParticipant({ conversationId: id, memberId, participantId, now });
     }),
   ),
   startGeneration: defineEffectMutator(
@@ -97,6 +140,7 @@ export const aiClientMutators = {
         eventId,
         assistantMessageId,
         assistantEventId,
+        participantId,
         startedAt,
         modelProvider,
         modelId,
@@ -116,7 +160,7 @@ export const aiClientMutators = {
 
       const conversation = yield* tx
         .run(
-          accessibleAgentConversationById(
+          writableAgentConversationById(
             { memberId },
             conversationId,
           )(builder.memberAgentConversation).one(),
@@ -132,7 +176,7 @@ export const aiClientMutators = {
               Option.isNone,
               () =>
                 new NotAllowedException({
-                  message: "This conversation belongs to another member.",
+                  message: "You don't have access to this conversation.",
                 }),
             ),
           ),
@@ -149,6 +193,7 @@ export const aiClientMutators = {
             modelId,
             reasoningEffort,
             generationRequestedAt: now,
+            generationRequestedById: memberId,
             hasError: false,
             hasMultipleParticipants: false,
             eventCount: 2,
@@ -167,7 +212,10 @@ export const aiClientMutators = {
               tx.mutate.memberAgentConversation.update({
                 id: conversationId,
                 generationRequestedAt: now,
+                generationRequestedById: memberId,
                 hasError: false,
+                ...(current.memberId !== memberId &&
+                  !current.hasMultipleParticipants && { hasMultipleParticipants: true }),
                 modelProvider,
                 modelId,
                 ...(reasoningEffort !== undefined && { reasoningEffort }),
@@ -178,6 +226,8 @@ export const aiClientMutators = {
               }),
           }),
       });
+
+      yield* upsertParticipant({ conversationId, memberId, participantId, now });
 
       yield* tx.mutate.memberAgentConversationUserMessage.upsert({
         id: userMessage.id,
@@ -231,7 +281,7 @@ export const aiClientMutators = {
 
       const conversation = yield* tx
         .run(
-          accessibleAgentConversationById(
+          writableAgentConversationById(
             { memberId },
             conversationId,
           )(builder.memberAgentConversation).one(),
@@ -252,6 +302,23 @@ export const aiClientMutators = {
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
+
+      const trailing = yield* tx.run(
+        builder.memberAgentConversationEvent
+          .where("conversationId", "=", conversationId)
+          .where("sortPath", ">", event.sortPath)
+          .related("userMessage"),
+      );
+
+      const foreignTail = trailing.some(
+        ({ userMessage }) => userMessage != null && userMessage.authorId !== memberId,
+      );
+
+      if (foreignTail) {
+        return yield* new NotAllowedException({
+          message: "Another participant has replied after this message.",
+        });
+      }
 
       yield* tx.mutate.memberAgentConversationEvent.delete({ id: event.id });
       yield* tx.mutate.memberAgentConversationAssistantMessage.delete({ id: assistantMessageId });
@@ -280,7 +347,7 @@ export const aiClientMutators = {
 
       const conversation = yield* tx
         .run(
-          accessibleAgentConversationById(
+          writableAgentConversationById(
             { memberId },
             conversationId,
           )(builder.memberAgentConversation).one(),
@@ -290,6 +357,21 @@ export const aiClientMutators = {
       if (isGenerationActive(conversation, now)) {
         return yield* new GenerationInProgressException({
           message: "A generation is already running for this conversation.",
+        });
+      }
+
+      const message = yield* tx
+        .run(
+          builder.memberAgentConversationUserMessage
+            .where("id", "=", userMessageId)
+            .where("conversationId", "=", conversationId)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      if (message.authorId !== memberId) {
+        return yield* new NotAllowedException({
+          message: "Only the author can edit this message.",
         });
       }
 
@@ -305,8 +387,19 @@ export const aiClientMutators = {
       const trailing = yield* tx.run(
         builder.memberAgentConversationEvent
           .where("conversationId", "=", conversationId)
-          .where("sortPath", ">", event.sortPath),
+          .where("sortPath", ">", event.sortPath)
+          .related("userMessage"),
       );
+
+      const foreignTail = trailing.some(
+        ({ userMessage }) => userMessage != null && userMessage.authorId !== memberId,
+      );
+
+      if (foreignTail) {
+        return yield* new NotAllowedException({
+          message: "Another participant has replied after this message.",
+        });
+      }
 
       yield* tx.mutate.memberAgentConversationUserMessage.update({
         id: userMessageId,
@@ -567,9 +660,7 @@ export const aiClientMutators = {
       const tx = yield* TransactionService;
 
       yield* tx
-        .run(
-          accessibleAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one(),
-        )
+        .run(writableAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* tx.mutate.memberAgentConversation.update({ id, modelProvider, modelId });
@@ -587,9 +678,7 @@ export const aiClientMutators = {
       const tx = yield* TransactionService;
 
       yield* tx
-        .run(
-          accessibleAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one(),
-        )
+        .run(writableAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* tx.mutate.memberAgentConversation.update({ id, reasoningEffort });

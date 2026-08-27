@@ -9,7 +9,11 @@ import {
   ModelProviderSchema,
   ReasoningEffort,
 } from "@reintersect/effect/schema";
-import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
+import {
+  AnalyticsService,
+  RedisClientService,
+  validateModelSelection,
+} from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
@@ -17,7 +21,7 @@ import {
   GenerationInProgressException,
   NotAllowedException,
 } from "@reintersect/zero/effect/errors";
-import { accessibleAgentConversationById } from "@reintersect/zero/helpers";
+import { writableAgentConversationById } from "@reintersect/zero/helpers";
 import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
@@ -33,12 +37,13 @@ export const aiServerMutators = {
   createConversation: defineServerEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,
+      participantId: Schema.optional(Cuid2Schema),
       modelProvider: ModelProviderSchema,
       modelId: Schema.String,
       reasoningEffort: Schema.optional(ReasoningEffort),
     }),
     Effect.fn("ai.createConversation.server")(function* ({
-      args: { id, modelProvider, modelId, reasoningEffort },
+      args: { id, participantId, modelProvider, modelId, reasoningEffort },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -50,21 +55,32 @@ export const aiServerMutators = {
 
       yield* Option.match(existing, {
         onNone: () =>
-          tx.mutate.memberAgentConversation.insert({
-            id,
-            memberId,
-            organizationId: orgId,
-            title: "New Chat",
-            modelProvider,
-            modelId,
-            reasoningEffort,
-            hasError: false,
-            hasMultipleParticipants: false,
-            eventCount: 0,
-            messageCount: 0,
-            lastMessageAt: now,
-            createdAt: now,
-            updatedAt: now,
+          Effect.gen(function* () {
+            yield* tx.mutate.memberAgentConversation.insert({
+              id,
+              memberId,
+              organizationId: orgId,
+              title: "New Chat",
+              modelProvider,
+              modelId,
+              reasoningEffort,
+              hasError: false,
+              hasMultipleParticipants: false,
+              eventCount: 0,
+              messageCount: 0,
+              lastMessageAt: now,
+              createdAt: now,
+              updatedAt: now,
+            });
+
+            yield* tx.mutate.memberAgentConversationParticipant.insert({
+              id: participantId ?? createId(),
+              memberId,
+              conversationId: id,
+              lastParticipatedAt: now,
+              createdAt: now,
+              updatedAt: now,
+            });
           }),
         onSome: (conversation) =>
           Effect.succeed(conversation).pipe(
@@ -95,13 +111,14 @@ export const aiServerMutators = {
         eventId,
         assistantMessageId,
         assistantEventId,
+        participantId,
         startedAt,
         modelProvider,
         modelId,
         reasoningEffort,
         userMessage,
       },
-      ctx: { memberId, orgId },
+      ctx: { memberId, orgId, userId },
     }) {
       const tx = yield* TransactionService;
       const redis = yield* RedisClientService;
@@ -121,9 +138,26 @@ export const aiServerMutators = {
 
       if (existingEvent) return;
 
+      yield* validateModelSelection({ modelProvider, userId, modelId, reasoningEffort }).pipe(
+        Effect.catchTags({
+          ModelCredentialsMissingError: () =>
+            new NotAllowedException({
+              message: "Connect this model provider before sending.",
+            }),
+          ModelNotAvailableError: () =>
+            new NotAllowedException({
+              message: "This model isn't available on your subscription.",
+            }),
+          ReasoningEffortUnsupportedError: () =>
+            new NotAllowedException({
+              message: "This model doesn't support the selected reasoning effort.",
+            }),
+        }),
+      );
+
       const conversation = yield* tx
         .run(
-          accessibleAgentConversationById(
+          writableAgentConversationById(
             { memberId },
             conversationId,
           )(builder.memberAgentConversation).one(),
@@ -139,7 +173,7 @@ export const aiServerMutators = {
 
             if (Option.isSome(shadowed)) {
               return yield* new NotAllowedException({
-                message: "This conversation belongs to another member.",
+                message: "You don't have access to this conversation.",
               });
             }
 
@@ -152,6 +186,7 @@ export const aiServerMutators = {
               modelId,
               reasoningEffort,
               generationRequestedAt: now,
+              generationRequestedById: memberId,
               hasError: false,
               hasMultipleParticipants: false,
               eventCount: 2,
@@ -172,7 +207,10 @@ export const aiServerMutators = {
             yield* tx.mutate.memberAgentConversation.update({
               id: conversationId,
               generationRequestedAt: now,
+              generationRequestedById: memberId,
               hasError: false,
+              ...(current.memberId !== memberId &&
+                !current.hasMultipleParticipants && { hasMultipleParticipants: true }),
               modelProvider,
               modelId,
               ...(reasoningEffort !== undefined && { reasoningEffort }),
@@ -181,6 +219,33 @@ export const aiServerMutators = {
               lastMessageAt: now,
               updatedAt: now,
             });
+          }),
+      });
+
+      const participant = yield* tx
+        .run(
+          builder.memberAgentConversationParticipant
+            .where("conversationId", "=", conversationId)
+            .where("memberId", "=", memberId)
+            .one(),
+        )
+        .pipe(Effect.map(Option.fromNullable));
+
+      yield* Option.match(participant, {
+        onSome: ({ id }) =>
+          tx.mutate.memberAgentConversationParticipant.update({
+            id,
+            lastParticipatedAt: now,
+            updatedAt: now,
+          }),
+        onNone: () =>
+          tx.mutate.memberAgentConversationParticipant.insert({
+            id: participantId ?? createId(),
+            memberId,
+            conversationId,
+            lastParticipatedAt: now,
+            createdAt: now,
+            updatedAt: now,
           }),
       });
 
@@ -338,7 +403,7 @@ export const aiServerMutators = {
 
               yield* Effect.logError("Failed to schedule the run-generation job", error);
               yield* db.memberAgentConversation.updateMany({
-                where: { id: conversationId, memberId, ongoingStreamId: null },
+                where: { id: conversationId, ongoingStreamId: null },
                 data: { generationRequestedAt: null, hasError: true },
               });
               yield* redis
