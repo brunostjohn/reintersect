@@ -11,6 +11,7 @@ import { ClientToolResultSchema } from "@reintersect/background-jobs/ai/clientTo
 import {
   AssertionError,
   GenericError,
+  InvalidTiptapContentError,
   MeilisearchError,
   ModelCredentialsMissingError,
   ModelNotAvailableError,
@@ -471,6 +472,7 @@ export const ChatApi = HttpApiGroup.make("Chat")
       .addError(ModelNotAvailableError)
       .addError(NotFoundError)
       .addError(ReasoningEffortUnsupportedError)
+      .addError(InvalidTiptapContentError)
       .middleware(PaidMiddleware),
   )
   .add(

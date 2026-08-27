@@ -11,6 +11,7 @@ export * from "./logAndIgnoreFailure";
 export * from "./objectIf";
 export * from "./pkce";
 export * from "./streamTransforms";
+export * from "./systemMetadata";
 export * from "./traceContext";
 export * from "./traceparent";
 export * from "./userDisplayName";

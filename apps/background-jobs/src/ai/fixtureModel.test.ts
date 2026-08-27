@@ -1,4 +1,5 @@
 import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart } from "@ai-sdk/provider";
+import { SYSTEM_METADATA_CLOSE_TAG, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { APICallError } from "ai";
 import { describe, expect, it } from "vitest";
 import { createFixtureAdapter } from "#ai/fixtureModel";
@@ -36,6 +37,28 @@ describe("createFixtureAdapter", () => {
     expect(parts.at(-1)?.type).toBe("finish");
     expect(parts.some((part) => part.type === "reasoning-delta")).toBe(true);
     expect(text).toContain("Summarise the billing changes.");
+  });
+
+  it("echoes what the sender wrote, not the sender block", async () => {
+    const model = createFixtureAdapter()("fixture:echo");
+    const { stream } = await model.doStream({
+      prompt: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `${SYSTEM_METADATA_OPEN_TAG}\nsender: Ada Lovelace\n${SYSTEM_METADATA_CLOSE_TAG}\n\nShip it.`,
+            },
+          ],
+        },
+      ],
+    } as LanguageModelV4CallOptions);
+    const text = (await drain(stream))
+      .map((part) => (part.type === "text-delta" ? part.delta : ""))
+      .join("");
+
+    expect(text).toBe("You said:\n\n> Ship it.");
   });
 
   it("alternates the flaky stream between an overload and a recovery", async () => {

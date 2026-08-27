@@ -1,15 +1,33 @@
 import type { JSONContent } from "@tiptap/core";
 import type { AgentUIMessage } from "#exports/ai/index";
+import {
+  profileName,
+  SYSTEM_MESSAGE_TAG,
+  SYSTEM_METADATA_CLOSE_TAG,
+  SYSTEM_METADATA_OPEN_TAG,
+} from "@reintersect/effect/utils";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
+import { promptContextValue } from "#ai/devPrompt";
 
 const BLOCK_SEPARATOR = "\n\n";
+const UNNAMED_SENDER = "Teammate";
+
+export interface AgentConversationUserMessageRow {
+  id: string;
+  content: JSONContent;
+  author: { user: { firstName: string | null; lastName: string | null } };
+}
 
 export interface AgentConversationEventRow {
   id: string;
   sortPath: string;
-  userMessage: { id: string; content: JSONContent } | null;
+  userMessage: AgentConversationUserMessageRow | null;
   assistantMessage: { id: string; message: unknown } | null;
   systemEvent: { id: string; kind: string; data: { summary: string } } | null;
+}
+
+export interface EventsToUiMessagesOptions {
+  readonly attributeSenders: boolean;
 }
 
 type Entry =
@@ -17,14 +35,28 @@ type Entry =
   | { readonly role: "assistant"; readonly message: AgentUIMessage };
 
 const systemEventToMarkdown = ({ kind, data }: { kind: string; data: { summary: string } }) =>
-  `<system-message kind="${kind}">\n${data.summary}\n</system-message>`;
+  `<${SYSTEM_MESSAGE_TAG} kind="${kind}">\n${data.summary}\n</${SYSTEM_MESSAGE_TAG}>`;
 
-const toEntry = (event: AgentConversationEventRow): Entry | null => {
+const senderBlock = ({ author }: AgentConversationUserMessageRow) => {
+  const sender = promptContextValue(profileName(author.user)) || UNNAMED_SENDER;
+
+  return `${SYSTEM_METADATA_OPEN_TAG}\nsender: ${sender}\n${SYSTEM_METADATA_CLOSE_TAG}`;
+};
+
+const userMessageToMarkdown = (row: AgentConversationUserMessageRow, attributeSenders: boolean) => {
+  const body = agentDocToMarkdown(row.content);
+
+  if (body.length === 0 || !attributeSenders) return body;
+
+  return `${senderBlock(row)}${BLOCK_SEPARATOR}${body}`;
+};
+
+const toEntry = (event: AgentConversationEventRow, attributeSenders: boolean): Entry | null => {
   if (event.userMessage !== null) {
     return {
       role: "user",
       id: event.userMessage.id,
-      text: agentDocToMarkdown(event.userMessage.content),
+      text: userMessageToMarkdown(event.userMessage, attributeSenders),
     };
   }
 
@@ -55,10 +87,11 @@ const mergedText = (message: AgentUIMessage, addition: string) => {
 
 export const eventsToUiMessages = (
   events: readonly AgentConversationEventRow[],
+  { attributeSenders }: EventsToUiMessagesOptions,
 ): AgentUIMessage[] =>
   events
     .flatMap((event) => {
-      const entry = toEntry(event);
+      const entry = toEntry(event, attributeSenders);
 
       return entry === null || (entry.role === "user" && entry.text.length === 0) ? [] : [entry];
     })

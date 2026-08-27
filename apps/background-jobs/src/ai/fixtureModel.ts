@@ -4,6 +4,7 @@ import type {
   LanguageModelV4StreamPart,
 } from "@ai-sdk/provider";
 import { heading, prose } from "@reintersect/database/agentFixtures";
+import { stripSystemMetadata } from "@reintersect/effect/utils";
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 
@@ -61,7 +62,9 @@ const promptText = (prompt: LanguageModelV4Prompt) => {
 
   if (lastUser === undefined) return "";
 
-  return lastUser.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+  return stripSystemMetadata(
+    lastUser.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+  );
 };
 
 const overloadedError = () =>

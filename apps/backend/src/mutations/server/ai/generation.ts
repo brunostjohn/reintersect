@@ -9,7 +9,11 @@ import {
   RedisClientService,
   validateModelSelection,
 } from "@reintersect/effect/services";
-import { defer } from "@reintersect/effect/utils";
+import {
+  containsSystemMetadataSentinel,
+  defer,
+  SYSTEM_METADATA_SENTINEL_REJECTION,
+} from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
 import {
@@ -26,6 +30,12 @@ import {
 } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
+
+const AgentUserContentSchema = TiptapContentSchema.pipe(
+  Schema.filter((content) =>
+    containsSystemMetadataSentinel(content) ? SYSTEM_METADATA_SENTINEL_REJECTION : true,
+  ),
+);
 
 export const aiGenerationServerMutators = {
   createConversation: defineServerEffectMutator(
@@ -96,7 +106,7 @@ export const aiGenerationServerMutators = {
       ...StartGenerationArgsSchema.fields,
       userMessage: Schema.Struct({
         id: Cuid2Schema,
-        content: TiptapContentSchema,
+        content: AgentUserContentSchema,
       }),
     }),
     Effect.fn("ai.startGeneration.server")(function* ({
@@ -436,7 +446,7 @@ export const aiGenerationServerMutators = {
     Schema.Struct({
       conversationId: Cuid2Schema,
       userMessageId: Cuid2Schema,
-      content: TiptapContentSchema,
+      content: AgentUserContentSchema,
     }),
     Effect.fn("ai.editUserMessage.server")(function* ({ args, ctx }) {
       const analytics = yield* AnalyticsService;

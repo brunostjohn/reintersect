@@ -2,15 +2,20 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
+import { getUserContent } from "@reintersect/background-jobs/ai";
 import { PrismaService } from "@reintersect/database";
 import { toSSEStream } from "@reintersect/effect";
-import { GenericError, NotFoundError } from "@reintersect/effect/errors";
+import { GenericError, InvalidTiptapContentError, NotFoundError } from "@reintersect/effect/errors";
 import {
   generationTraceLinks,
   RedisClientService,
   ResumableStreams,
   validateModelSelection,
 } from "@reintersect/effect/services";
+import {
+  containsSystemMetadataSentinel,
+  SYSTEM_METADATA_SENTINEL_REJECTION,
+} from "@reintersect/effect/utils";
 import { GENERATION_REQUEST_STALE_MS } from "@reintersect/zero/mutations";
 import { UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Clock, Duration, Effect, Layer, Option, Schedule, Schema } from "effect";
@@ -74,6 +79,12 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           "gen_ai.provider.name": modelProvider,
           "gen_ai.request.model": modelId,
         });
+
+        if (containsSystemMetadataSentinel(getUserContent(newUiMessage))) {
+          return yield* new InvalidTiptapContentError({
+            message: SYSTEM_METADATA_SENTINEL_REJECTION,
+          });
+        }
 
         yield* validateModelSelection({
           modelProvider,

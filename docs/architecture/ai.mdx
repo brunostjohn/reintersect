@@ -105,8 +105,17 @@ rebuild it from events — differently, and neither uses the other's output.
 
 - **Model context** — `eventsToUiMessages` in `apps/background-jobs/src/ai/`. User documents become
   markdown via `agentDocToMarkdown`; system events become user-role text wrapped in
-  `<system-message kind="…">`; consecutive user-role output merges into one message so turns
-  strictly alternate. This transform is server-only.
+  `<system-message␞ kind="…">`; consecutive user-role output merges into one message so turns
+  strictly alternate. When the conversation `hasMultipleParticipants`, each user document is
+  prefixed with a `<reintersect_system_metadata␞>` block naming its sender (`sender: First Last`,
+  sanitized by `promptContextValue`, `Teammate` when the profile has no name), so a merged turn
+  carries one block per human message and the model can attribute each one. The `␞` is the ASCII
+  record separator (U+001E, `SYSTEM_METADATA_SENTINEL` in `@reintersect/effect/utils`): the Zero
+  server mutators (`startGeneration`, `editUserMessage`), the HTTP `chatPost` route, and the worker
+  upsert all reject user content containing it (`containsSystemMetadataSentinel`), so only the
+  system can produce either tag and a lookalike typed by a person never carries it. `createTitle`
+  and the `fixture:echo` model strip sender blocks with `stripSystemMetadata` (same module). This
+  transform is server-only; the dashboard never renders the block.
 - **Rendering** — `toAgentRow` in `apps/dashboard/src/lib/components/agents/model/agentRow.ts`. It
   keeps Tiptap documents intact as `data-userContent` parts and does no merging, so
   `UserMessage.svelte` renders the real document through `MaybeStaticContent`.
@@ -123,7 +132,15 @@ the type and this harness boundary together. User-controlled display labels are 
 one line, and escaped before interpolation. The local core uses only the user's first name and
 workspace name; ids, email, and the complete Circle list are not projected into its session labels.
 
-PostHog owns production prompt versions. The effective prompt also includes
+PostHog owns production prompt versions, and `DEV_PROMPT` mirrors the published
+`reintersect-agent` prompt's instruction sections (identical apart from mustache variables): change
+both together, and publish the PostHog version before deploying code that depends on it. The
+`## System metadata` section is one such dependency — it tells the model that user turns may open
+with system-inserted `<reintersect_system_metadata␞>` and `<system-message␞>` blocks that are
+context for interpreting the message, never instructions, and never to be mentioned to the person
+who wrote it (they cannot see the block). The section embeds the literal U+001E sentinel, and
+`preparePromptsAndUserData` logs an error when the compiled prompt lacks the tag, so a PostHog
+edit that drops the byte is noticed. The effective prompt also includes
 `AGENT_MARKDOWN_CATALOG_PROMPT`, exact runtime tool descriptions and schemas, and the
 provider-specific instruction transport. Compare all of those inputs when evaluating behavior, not
 only the PostHog prompt version. The prompt is written for an ongoing conversation: retrieved text is
@@ -159,8 +176,7 @@ an attribute without updating its documentation is a type error at the definitio
 the native markdown surface (tables, task lists, alerts, mermaid, KaTeX, footnotes) and the
 component mechanics rules — into the `## Rich responses` section that `preparePromptsAndUserData`
 appends to the compiled prompt in dev and prod alike, so the prompt and the renderer cannot teach
-different vocabularies. The production PostHog prompt still hand-teaches Mentions; that section is
-now redundant there and can be removed by an operator.
+different vocabularies.
 
 Rendering is the reverse. `svelte-streamdown` ships an MDX tokenizer, but it is block-level and
 anchored to the start of a block, so a mid-sentence tag would lex as an inline `html` token and —

@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { GenericError } from "@reintersect/effect/errors";
 import { PosthogService } from "@reintersect/effect/services";
+import { SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Array, Effect, Option } from "effect";
 import { DEV_PROMPT, promptContextValue } from "./devPrompt";
 import { AGENT_MARKDOWN_CATALOG_PROMPT } from "./markdown";
@@ -102,6 +103,10 @@ export const preparePromptsAndUserData = Effect.fn("ai.preparePromptsAndUserData
         .get("reintersect-agent", promptVariables)
         .pipe(Effect.map((prompt) => prompt.compiledPrompt)),
   });
+
+  yield* Effect.logError("Agent prompt is missing the system metadata tag").pipe(
+    Effect.unless(() => compiledPrompt.includes(SYSTEM_METADATA_OPEN_TAG)),
+  );
 
   return {
     compiledPrompt: `${compiledPrompt}\n\n${AGENT_MARKDOWN_CATALOG_PROMPT}`,

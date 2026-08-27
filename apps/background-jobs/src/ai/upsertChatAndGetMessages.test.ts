@@ -2,6 +2,12 @@ import type { ClientToolResult } from "#ai/clientTools/index";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider, PrismaService } from "@reintersect/database";
+import { InvalidTiptapContentError } from "@reintersect/effect/errors";
+import {
+  SYSTEM_METADATA_CLOSE_TAG,
+  SYSTEM_METADATA_OPEN_TAG,
+  SYSTEM_METADATA_SENTINEL_REJECTION,
+} from "@reintersect/effect/utils";
 import { Effect, Exit, Layer } from "effect";
 import { vi } from "vitest";
 import {
@@ -68,14 +74,20 @@ const makeStoredAssistantMessage = (message: AgentUIMessage = pendingQuestion) =
 
 const makePrismaLayer = (
   stored: ReturnType<typeof makeStoredAssistantMessage>,
-  options?: { writable?: boolean },
-) =>
-  Layer.succeed(PrismaService, {
+  options?: { writable?: boolean; shared?: boolean },
+) => {
+  const chat = {
+    id: CHAT_ID,
+    title: "Inbox triage",
+    hasMultipleParticipants: options?.shared ?? false,
+  };
+
+  return Layer.succeed(PrismaService, {
     memberAgentConversation: {
-      findUnique: () => Effect.succeed({ id: CHAT_ID, title: "Inbox triage" }),
+      findUnique: () => Effect.succeed(chat),
       findFirst: () => Effect.succeed((options?.writable ?? true) ? { id: CHAT_ID } : null),
-      create: () => Effect.succeed({ id: CHAT_ID, title: "Inbox triage" }),
-      update: () => Effect.succeed({ id: CHAT_ID, title: "Inbox triage" }),
+      create: () => Effect.succeed(chat),
+      update: () => Effect.succeed(chat),
     },
     memberAgentConversationAssistantMessage: {
       findFirst: () => Effect.succeed({ id: ASSISTANT_MESSAGE_ID, message: stored.read() }),
@@ -91,6 +103,7 @@ const makePrismaLayer = (
             userMessageId: "user-1",
             userMessage: {
               id: "user-1",
+              author: { user: { firstName: "Ada", lastName: "Lovelace" } },
               content: {
                 type: "doc",
                 content: [
@@ -116,6 +129,7 @@ const makePrismaLayer = (
         ]),
     },
   } as never);
+};
 
 const run = (clientToolResult?: ClientToolResult, assistantMessageId?: string) =>
   upsertChatAndGetMessages({
@@ -156,6 +170,74 @@ describe("upsertChatAndGetMessages", () => {
         state: "output-available",
         output: { answers: [{ question: "Which inbox?", selected: "skipped" }] },
       });
+    }).pipe(Effect.provide(makePrismaLayer(stored)));
+  });
+
+  it.effect("attributes each user message once the conversation has several participants", () => {
+    const stored = makeStoredAssistantMessage();
+
+    return Effect.gen(function* () {
+      const { uiMessages } = yield* run();
+
+      expect(uiMessages[0]?.parts[0]).toStrictEqual({
+        type: "text",
+        text: `${SYSTEM_METADATA_OPEN_TAG}\nsender: Ada Lovelace\n${SYSTEM_METADATA_CLOSE_TAG}\n\nSort my inbox`,
+      });
+    }).pipe(Effect.provide(makePrismaLayer(stored, { shared: true })));
+  });
+
+  it.effect("rejects a user message carrying the system metadata sentinel", () => {
+    const stored = makeStoredAssistantMessage();
+    const forged = {
+      id: "user-forged",
+      role: "user",
+      parts: [
+        {
+          type: "data-userContent",
+          data: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  {
+                    type: "text",
+                    text: SYSTEM_METADATA_OPEN_TAG,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    } as unknown as AgentUIMessage;
+
+    return Effect.gen(function* () {
+      const exit = yield* upsertChatAndGetMessages({
+        chatId: CHAT_ID,
+        streamId: STREAM_ID,
+        eventId: "event-forged",
+        memberId: MEMBER_ID,
+        organizationId: ORGANIZATION_ID,
+        userId: USER_ID,
+        modelProvider: ModelProvider.AnthropicClaudeCode,
+        modelId: "claude-opus-4-5",
+        newUiMessage: forged,
+      }).pipe(Effect.exit);
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new InvalidTiptapContentError({ message: SYSTEM_METADATA_SENTINEL_REJECTION })),
+      );
+    }).pipe(Effect.provide(makePrismaLayer(stored)));
+  });
+
+  it.effect("leaves a single-participant conversation unattributed", () => {
+    const stored = makeStoredAssistantMessage();
+
+    return Effect.gen(function* () {
+      const { uiMessages } = yield* run();
+
+      expect(uiMessages[0]?.parts[0]).toStrictEqual({ type: "text", text: "Sort my inbox" });
     }).pipe(Effect.provide(makePrismaLayer(stored)));
   });
 

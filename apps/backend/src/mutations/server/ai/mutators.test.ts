@@ -12,6 +12,7 @@ import {
 import { createUlid } from "@reintersect/database/ulid";
 import { RedisClientService, RedisKeyValueStoreLayer } from "@reintersect/effect/services";
 import { makeUserModelCredentialsTestLayer, RedisTestLayer } from "@reintersect/effect/test";
+import { SYSTEM_METADATA_OPEN_TAG, SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
 import {
   GenerationInProgressException,
   NotAllowedException,
@@ -20,6 +21,7 @@ import { Effect, Exit, Layer } from "effect";
 import {
   createAllDbsLayer,
   createServerTestLayer,
+  expectParseError,
   MockConfigProvider,
   runMutator,
   validParagraphContent,
@@ -65,6 +67,32 @@ const startGenerationArgs = (conversationId: string) => ({
   modelId: "gpt-5.5",
   userMessage: { id: createId(), content: validParagraphContent },
 });
+
+const sentinelParagraph = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [{ type: "text", text: SYSTEM_METADATA_OPEN_TAG }],
+    },
+  ],
+};
+
+const sentinelMention = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "cc " },
+        {
+          type: "mention",
+          attrs: { id: FABIA_MEMBER_ID, label: `Fabia${SYSTEM_METADATA_SENTINEL}` },
+        },
+      ],
+    },
+  ],
+};
 
 describe("[zero.server] ai.createConversation", () => {
   it.effect(
@@ -127,6 +155,35 @@ describe("[zero.server] ai.createConversation", () => {
 });
 
 describe("[zero.server] ai.startGeneration", () => {
+  it.effect(
+    "rejects user content carrying the system metadata sentinel",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation();
+
+        const inText = yield* runMutator(aiServerMutators.startGeneration, {
+          args: {
+            ...startGenerationArgs(conversationId),
+            userMessage: { id: createId(), content: sentinelParagraph },
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+        const inMention = yield* runMutator(aiServerMutators.startGeneration, {
+          args: {
+            ...startGenerationArgs(conversationId),
+            userMessage: { id: createId(), content: sentinelMention },
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expectParseError(inText, "Content contains a reserved system character");
+        expectParseError(inMention, "Content contains a reserved system character");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
   it.effect(
     "refuses a conversation owned by another member without shadowing it",
     Effect.fn(
@@ -632,6 +689,28 @@ describe("[zero.server] ai.startGeneration sharing", () => {
           makeUserModelCredentialsTestLayer({ hasCredentials: false }),
         ),
       ),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] ai.editUserMessage", () => {
+  it.effect(
+    "rejects edited content carrying the system metadata sentinel",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(aiServerMutators.editUserMessage, {
+          args: {
+            conversationId: createId(),
+            userMessageId: createId(),
+            content: sentinelParagraph,
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expectParseError(result, "Content contains a reserved system character");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );

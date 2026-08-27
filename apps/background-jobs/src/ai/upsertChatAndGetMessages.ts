@@ -8,6 +8,11 @@ import {
 } from "@reintersect/database";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { convertToModelMessages, validateUIMessages } from "@reintersect/effect/ai";
+import { InvalidTiptapContentError } from "@reintersect/effect/errors";
+import {
+  containsSystemMetadataSentinel,
+  SYSTEM_METADATA_SENTINEL_REJECTION,
+} from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { cancelUnansweredClientTools } from "#ai/cancelUnansweredClientTools";
 import { eventsToUiMessages } from "#ai/eventsToUiMessages";
@@ -71,6 +76,12 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
 }: UpsertChatAndGetMessagesOptions) {
   const db = yield* PrismaService;
 
+  const userContent = getUserContent(newUiMessage);
+
+  if (containsSystemMetadataSentinel(userContent)) {
+    return yield* new InvalidTiptapContentError({ message: SYSTEM_METADATA_SENTINEL_REJECTION });
+  }
+
   const existing = yield* db.memberAgentConversation
     .findUnique({ where: { id: chatId } })
     .pipe(Effect.map(Option.fromNullable));
@@ -124,8 +135,6 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
     onSome: (result) => resolveClientToolCall({ chatId, ...result }),
   });
 
-  const userContent = getUserContent(newUiMessage);
-
   if (userContent !== undefined) {
     const userEventId = yield* Option.fromNullable(eventId);
     const now = yield* Clock.currentTimeMillis;
@@ -170,7 +179,13 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
   const events = yield* db.memberAgentConversationEvent.findMany({
     where: { conversationId: chat.id },
     orderBy: [{ sortPath: "asc" }, { id: "asc" }],
-    include: { userMessage: true, assistantMessage: true, systemEvent: true },
+    include: {
+      userMessage: {
+        include: { author: { select: { user: { select: { firstName: true, lastName: true } } } } },
+      },
+      assistantMessage: true,
+      systemEvent: true,
+    },
   });
 
   const [historyEvents, placeholderEvents] = Array.partition(
@@ -187,7 +202,7 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
   );
 
   const { messages: dbUiMessages, cancelled } = cancelUnansweredClientTools(
-    eventsToUiMessages(historyEvents),
+    eventsToUiMessages(historyEvents, { attributeSenders: chat.hasMultipleParticipants }),
   );
 
   yield* Effect.annotateCurrentSpan("cancelledClientToolCalls", cancelled.length);

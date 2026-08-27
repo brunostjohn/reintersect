@@ -4,6 +4,7 @@ import { DevToolsTelemetry } from "@ai-sdk/devtools";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import { createClaudeCode, createCodex, streamText } from "@reintersect/effect/ai";
 import { PosthogService } from "@reintersect/effect/services";
+import { stripSystemMetadata } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option, pipe } from "effect";
 import { IS_LOCAL_DEVELOPMENT } from "#instrumentEnvironment";
 
@@ -33,6 +34,7 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
         parts,
         Array.map((part) => (part.type === "text" ? part.text : "")),
         Array.join(""),
+        stripSystemMetadata,
       ),
     ),
     Option.getOrElse(() => ""),
