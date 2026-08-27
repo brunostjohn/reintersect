@@ -87,8 +87,8 @@
               variant="ghost"
               aria-label="Share conversation"
               class={cn(
-                "border-border/60 bg-background/60 text-muted-foreground rounded-full border backdrop-blur",
-                { "bg-accent text-primary": open },
+                "bg-background/60 text-muted-foreground rounded-full backdrop-blur",
+                { "border-border/60 border": isPhone.current, "bg-accent text-primary": open },
               )}
             >
               <Share2 class="size-4" />
