@@ -7,6 +7,7 @@
   import { Button, cn, MessageKit, useIsPhone } from "@reintersect/ui";
   import { isPendingClientToolPart } from "$lib/components/agents/useClientTools.svelte";
   import { getMessageText } from "$lib/components/agents/utils";
+  import { testIdProps } from "$lib/utils";
   import AddReactionAction from "./AddReactionAction.svelte";
   import MessageCopyButton from "./MessageCopyButton.svelte";
   import MessageFeedbackActions from "./MessageFeedbackActions.svelte";
@@ -62,6 +63,7 @@
 </script>
 
 <MessageKit.Actions
+  {...testIdProps("assistantMessageActions")}
   class={cn(
     "-ml-2.5 mt-4 flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100",
     (reactionPickerOpen || (isLastMessage && turnSettled)) && "opacity-100",

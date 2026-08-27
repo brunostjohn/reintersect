@@ -49,6 +49,25 @@ test.describe("model selector", () => {
       .toContain("fixture:slow");
   });
 
+  test("falls back to the first available model when the remembered one is gone", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
+    const storageKey = `reintersect::preferences::agent-model::${workspaceActors.admin.userId}`;
+    const remembered = JSON.stringify({
+      modelId: "claude-opus-4-5",
+      provider: "AnthropicClaudeCode",
+    });
+    await adminPage.addInitScript(([key, value]) => localStorage.setItem(key, value), [
+      storageKey,
+      remembered,
+    ] as const);
+
+    await openAgentComposer(adminPage);
+
+    await expect(modelSelectorTrigger(adminPage)).toContainText("Fixture: Echo");
+  });
+
   test("persists a conversation model change durably", async ({ adminPage }) => {
     await openAgentComposer(adminPage);
     await pickAgentModel(adminPage, "Fixture: Echo");

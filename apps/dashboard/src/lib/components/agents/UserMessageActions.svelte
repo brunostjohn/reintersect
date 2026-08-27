@@ -5,6 +5,7 @@
   import { getUserContent } from "@reintersect/background-jobs/ai";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { Button, cn, MessageKit, Timestamp, useIsPhone } from "@reintersect/ui";
+  import { testIdProps } from "$lib/utils";
   import AddReactionAction from "./AddReactionAction.svelte";
   import MessageCopyButton from "./MessageCopyButton.svelte";
 
@@ -50,6 +51,7 @@
 </script>
 
 <MessageKit.Actions
+  {...testIdProps("userMessageActions")}
   class={cn(
     "flex items-center gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100",
     reactionPickerOpen && "opacity-100",

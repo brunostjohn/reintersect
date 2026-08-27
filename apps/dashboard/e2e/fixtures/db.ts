@@ -16,6 +16,11 @@ import {
   createUlid,
   decodeUlidTime,
 } from "@reintersect/database/ulid";
+import {
+  agentConversationTypingRedisKey,
+  agentConversationViewingRedisKey,
+  REALTIME_ACTIVITY_VIEWING_TTL,
+} from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Cause, Clock, Duration, Effect, Layer, ManagedRuntime, Option, Schedule } from "effect";
@@ -704,6 +709,31 @@ export const getDownloadLinkShareIds = async () =>
     );
     return keys.map((key) => key.split("::").at(-1) ?? "");
   }).pipe(TestRuntime.runPromise);
+
+const livePresenceMemberIds = (key: string) =>
+  Effect.gen(function* () {
+    const redis = yield* RedisClientService;
+    const now = yield* Clock.currentTimeMillis;
+
+    const entries = yield* Effect.promise(() =>
+      redis.getConnection.zrange(key, 0, -1, "WITHSCORES"),
+    );
+    const cutoff = now - Duration.toMillis(REALTIME_ACTIVITY_VIEWING_TTL);
+    const live: string[] = [];
+    for (let index = 0; index < entries.length; index += 2) {
+      const instance = entries[index];
+      const score = Number(entries[index + 1]);
+      if (instance && score >= cutoff) live.push(instance.split(":", 1)[0] ?? "");
+    }
+
+    return live;
+  }).pipe(TestRuntime.runPromise);
+
+export const getLiveAgentViewingMemberIds = async (conversationId: string) =>
+  livePresenceMemberIds(agentConversationViewingRedisKey(conversationId));
+
+export const getLiveAgentTypingMemberIds = async (conversationId: string) =>
+  livePresenceMemberIds(agentConversationTypingRedisKey(conversationId));
 
 const setWorkspaceTrialDaysRemainingEffect = Effect.fn("setWorkspaceTrialDaysRemaining")(function* (
   organizationId: string,

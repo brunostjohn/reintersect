@@ -7,28 +7,12 @@ import {
   fillEditor,
   isolatedTest,
   seededTest,
+  setConversationTitle,
+  waitForGenerationSettled,
 } from "$e2e/fixtures";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 1 });
 const prisma = new PrismaClient({ adapter });
-
-const setConversationTitle = (conversationId: string, title: string) =>
-  prisma.memberAgentConversation.update({ where: { id: conversationId }, data: { title } });
-
-const waitForGenerationSettled = (conversationId: string) =>
-  expect
-    .poll(
-      async () => {
-        const conversation = await prisma.memberAgentConversation.findUnique({
-          where: { id: conversationId },
-          select: { ongoingStreamId: true, lastRespondedAt: true },
-        });
-
-        return conversation?.ongoingStreamId === null && conversation.lastRespondedAt !== null;
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true);
 
 const waitForConversationRead = (conversationId: string) =>
   expect

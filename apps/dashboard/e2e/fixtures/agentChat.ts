@@ -1,6 +1,6 @@
-import type { Page, Route } from "@playwright/test";
 import type { AgentScriptChat } from "@reintersect/database/agentFixtures";
 import { createId } from "@paralleldrive/cuid2";
+import { expect, type Page, type Route } from "@playwright/test";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { type ModelProvider, PrismaClient } from "@reintersect/database";
 import {
@@ -164,3 +164,113 @@ export const getConversationGenerationState = async (conversationId: string) =>
       reasoningEffort: true,
     },
   });
+
+export const setConversationTitle = (conversationId: string, title: string) =>
+  prisma.memberAgentConversation.update({ where: { id: conversationId }, data: { title } });
+
+export const setConversationModel = (
+  conversationId: string,
+  model: { modelProvider: "AnthropicClaudeCode" | "OpenAICodex"; modelId: string },
+) => prisma.memberAgentConversation.update({ where: { id: conversationId }, data: model });
+
+export const waitForGenerationSettled = (conversationId: string) =>
+  expect
+    .poll(
+      async () => {
+        const conversation = await prisma.memberAgentConversation.findUnique({
+          where: { id: conversationId },
+          select: { ongoingStreamId: true, lastRespondedAt: true },
+        });
+
+        return conversation?.ongoingStreamId === null && conversation.lastRespondedAt !== null;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+
+export const getMemberShareGrants = async (conversationId: string) => {
+  const grants = await prisma.sharedMemberToMemberAgentConversation.findMany({
+    where: { conversationId },
+    select: { memberId: true },
+  });
+
+  return grants.map(({ memberId }) => memberId);
+};
+
+export const getCircleShareGrants = async (conversationId: string) => {
+  const grants = await prisma.sharedCircleToMemberAgentConversation.findMany({
+    where: { conversationId },
+    select: { teamId: true },
+  });
+
+  return grants.map(({ teamId }) => teamId);
+};
+
+export const countConversationShares = async (conversationId: string) => {
+  const [members, circles] = await Promise.all([
+    prisma.sharedMemberToMemberAgentConversation.count({ where: { conversationId } }),
+    prisma.sharedCircleToMemberAgentConversation.count({ where: { conversationId } }),
+  ]);
+
+  return members + circles;
+};
+
+export const getParticipantMemberIds = async (conversationId: string) => {
+  const participants = await prisma.memberAgentConversationParticipant.findMany({
+    where: { conversationId },
+    select: { memberId: true },
+  });
+
+  return participants.map(({ memberId }) => memberId);
+};
+
+export const getConversationReactions = async (conversationId: string) =>
+  prisma.memberAgentConversationMessageReaction.findMany({
+    where: {
+      OR: [{ userMessage: { conversationId } }, { assistantMessage: { conversationId } }],
+    },
+    select: { memberId: true, emoji: true, userMessageId: true, assistantMessageId: true },
+  });
+
+export const getMuteRow = async (memberId: string, conversationId: string) =>
+  prisma.memberAgentConversationMute.findUnique({
+    where: { memberId_conversationId: { memberId, conversationId } },
+  });
+
+export const getReadState = async (memberId: string, conversationId: string) =>
+  prisma.memberAgentConversationRead.findUnique({
+    where: { memberId_conversationId: { memberId, conversationId } },
+    select: { lastReadAt: true, markedUnreadAt: true },
+  });
+
+export const getAgentNotifications = async (memberId: string, notificationType: string) =>
+  prisma.notification.findMany({
+    where: { memberId, notificationType },
+    select: { subject: true, body: true, data: true, createdAt: true },
+    orderBy: { createdAt: "asc" },
+  });
+
+export const getConversationCopyMeta = async (conversationId: string) =>
+  prisma.memberAgentConversation.findUniqueOrThrow({
+    where: { id: conversationId },
+    select: { copiedFromId: true, hasMultipleParticipants: true, title: true },
+  });
+
+interface StoredToolPart {
+  type: string;
+  state?: string;
+  output?: unknown;
+}
+
+export const getLatestClientToolPart = async (conversationId: string) => {
+  const row = await prisma.memberAgentConversationAssistantMessage.findFirst({
+    where: { conversationId },
+    orderBy: { createdAt: "desc" },
+    select: { message: true },
+  });
+
+  const message = row?.message as { parts?: StoredToolPart[] } | null | undefined;
+  const [toolPart] = (message?.parts ?? []).filter((part) => part.type.startsWith("tool-"));
+
+  return toolPart;
+};

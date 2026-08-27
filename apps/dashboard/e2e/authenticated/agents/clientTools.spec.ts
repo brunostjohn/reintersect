@@ -31,14 +31,14 @@ test.describe("pending client tools", () => {
 
     const freeText = resolver.getByPlaceholder("Answer in your own words...");
     await expect(freeText).toBeVisible();
-    await expect(resolver.getByRole("button", { name: "Skip" })).toBeVisible();
+    await expect(resolver.getByRole("button", { name: "Skip", exact: true })).toBeVisible();
 
     await freeText.click();
     await freeText.pressSequentially("Summarise the shared inbox only");
-    await expect(resolver.getByRole("button", { name: "Next" })).toBeVisible();
+    await expect(resolver.getByRole("button", { name: "Next", exact: true })).toBeVisible();
 
     await freeText.fill("");
-    await expect(resolver.getByRole("button", { name: "Skip" })).toBeVisible();
+    await expect(resolver.getByRole("button", { name: "Skip", exact: true })).toBeVisible();
   });
 
   test("shows the create-connection card instead of the composer", async ({ adminPage }) => {

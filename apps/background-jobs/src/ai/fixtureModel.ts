@@ -19,6 +19,30 @@ const FINISH: LanguageModelV4StreamPart = {
   finishReason: { unified: "stop", raw: "stop" },
 };
 
+const QUESTION_TOOL_CALL: LanguageModelV4StreamPart = {
+  type: "tool-call",
+  toolCallId: "fixturequestioncall",
+  toolName: "multiChoice",
+  input: JSON.stringify({
+    questions: [
+      {
+        title: "Which environment should I target?",
+        subtitle: "Pick where this change lands first.",
+        replies: [
+          { reply: "Staging", replySubtitle: "Deploy to staging and verify before promoting." },
+          { reply: "Production", replySubtitle: "Ship straight to production." },
+        ],
+      },
+    ],
+  }),
+};
+
+const QUESTION_FINISH: LanguageModelV4StreamPart = {
+  type: "finish",
+  usage: FIXTURE_USAGE,
+  finishReason: { unified: "tool-calls", raw: "tool_use" },
+};
+
 const textParts = (id: string, text: string): LanguageModelV4StreamPart[] => [
   { type: "text-start", id },
   ...text.split(/(?<= )/).map((delta) => ({ type: "text-delta" as const, id, delta })),
@@ -101,6 +125,22 @@ const fixtureChunks = ({ modelId, options }: FixtureStreamOptions) => {
         ),
         ...textParts("fixturetext", prose({ paragraphs: 10, seed: 7 })),
         FINISH,
+      ],
+    };
+  }
+
+  if (modelId === "fixture:question") {
+    return {
+      chunkDelayInMs: 20,
+      chunks: [
+        STREAM_START,
+        ...reasoningParts(
+          "fixturereasoning",
+          "**Pausing for input**\nThis fixture asks one question and waits for the user's answer.",
+        ),
+        ...textParts("fixturetext", "Before I continue, one quick question."),
+        QUESTION_TOOL_CALL,
+        QUESTION_FINISH,
       ],
     };
   }

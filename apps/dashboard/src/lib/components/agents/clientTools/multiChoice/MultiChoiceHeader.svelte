@@ -41,6 +41,7 @@
         variant="ghost"
         size="icon"
         class="size-7 [@media(pointer:coarse)]:size-9 rounded-full"
+        aria-label="Previous question"
         disabled={isAdvancing || activeIndex === 0}
         onclick={onPrevious}
       >
@@ -51,6 +52,7 @@
         variant="ghost"
         size="icon"
         class="size-7 [@media(pointer:coarse)]:size-9 rounded-full"
+        aria-label="Next question"
         disabled={isAdvancing || activeIndex === questionCount - 1}
         onclick={onNext}
       >
@@ -61,6 +63,7 @@
       variant="ghost"
       size="icon"
       class="size-7 rounded-full"
+      aria-label="Skip all questions"
       disabled={isResolving}
       onclick={onClose}
     >

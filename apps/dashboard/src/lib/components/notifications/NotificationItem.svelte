@@ -37,6 +37,7 @@
   import { DASHBOARD_URL } from "$lib/constants";
   import { useRowInteractive } from "$lib/hooks";
   import { closeBrowserNotificationsByIds } from "$lib/pushNotifications";
+  import { testIdProps } from "$lib/utils";
 
   interface Props {
     notification: NonNullable<QueryResultType<typeof queries.notifications.byId>>;
@@ -97,6 +98,7 @@
     })}
     variant="ghost"
     size="icon"
+    aria-label="Notification actions"
     class="size-10 rounded-full xl:size-9"
   >
     <Ellipsis class="size-4" />
@@ -106,6 +108,7 @@
 {#snippet rowBody(triggerProps: Record<string, unknown>)}
   <div
     {...triggerProps}
+    {...testIdProps("notificationItem")}
     bind:this={rowElement}
     data-permalink-ring=""
     class={cn(

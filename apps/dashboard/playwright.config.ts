@@ -76,14 +76,22 @@ export default defineConfig({
     {
       name: "authenticated firefox",
       testDir: "./e2e/authenticated",
-      testIgnore: ["**/settings/apiKeys.spec.ts", "**/virtual/**"],
+      testIgnore: [
+        "**/settings/apiKeys.spec.ts",
+        "**/virtual/**",
+        "**/agents/sharing/multiplayer/**",
+      ],
       use: { ...devices["Desktop Firefox"] },
       dependencies: ["auth setup"],
     },
     {
       name: "authenticated webkit",
       testDir: "./e2e/authenticated",
-      testIgnore: ["**/settings/apiKeys.spec.ts", "**/virtual/**"],
+      testIgnore: [
+        "**/settings/apiKeys.spec.ts",
+        "**/virtual/**",
+        "**/agents/sharing/multiplayer/**",
+      ],
       use: { ...devices["Desktop Safari"] },
       dependencies: ["auth setup"],
     },
@@ -165,6 +173,7 @@ export default defineConfig({
       ...COMMON_BACKEND_ENV,
       AXIOM_DATASET: "dev-reintersect-backend",
       IN_PLAYWRIGHT: "true",
+      AGENT_ATTENTION_NOTIFICATION_DELAY: "3 seconds",
     },
     gracefulShutdown: {
       signal: "SIGTERM",

@@ -3,6 +3,8 @@ import { expect, type Page } from "@playwright/test";
 const EMOJI_SEARCH_TERMS = {
   "😂": "tears of joy",
   "👍": "thumbs up",
+  "🎉": "party popper",
+  "❤️": "red heart",
 } as const;
 
 const getEmojiSearchTerm = (emoji: string) =>

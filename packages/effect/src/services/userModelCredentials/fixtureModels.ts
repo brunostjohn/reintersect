@@ -58,4 +58,11 @@ export const FIXTURE_MODEL_DETAILS: readonly ModelDetails[] = [
     description: "Every generation fails with an overload and ends in a failed error card.",
     reasoningEfforts: FIXTURE_EFFORTS,
   },
+  {
+    provider: "AnthropicClaudeCode",
+    id: "fixture:question",
+    displayName: "Fixture: Question",
+    description: "Asks one multi-choice question, then pauses until you answer.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
 ];

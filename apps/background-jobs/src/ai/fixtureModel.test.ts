@@ -58,6 +58,23 @@ describe("createFixtureAdapter", () => {
     expect(text).toContain("Recovered after the overload.");
   });
 
+  it("emits a pending multi-choice tool call from the question fixture", async () => {
+    const model = createFixtureAdapter()("fixture:question");
+    const { stream } = await model.doStream(CALL_OPTIONS);
+    const parts = await drain(stream);
+
+    const [toolCall] = parts.flatMap((part) => (part.type === "tool-call" ? [part] : []));
+    expect(toolCall).toMatchObject({ toolName: "multiChoice" });
+    expect(parts.at(-1)).toMatchObject({ finishReason: { unified: "tool-calls" } });
+
+    const input = JSON.parse(toolCall?.input ?? "{}") as {
+      questions: { title: string; replies: { reply: string; replySubtitle: string }[] }[];
+    };
+    expect(input.questions).toHaveLength(1);
+    expect(input.questions[0]?.title).toBe("Which environment should I target?");
+    expect(input.questions[0]?.replies.length).toBeGreaterThanOrEqual(2);
+  });
+
   it("always errors the error fixture's stream", async () => {
     const adapter = createFixtureAdapter();
     const model = adapter("fixture:error");

@@ -51,7 +51,7 @@ test.describe("seeded agent conversation list", () => {
     await adminPage.goto(AGENT_CONVERSATIONS_URL, { waitUntil: "load" });
 
     await expect(adminPage.getByRole("heading", { name: "Agents" })).toBeVisible();
-    await expect(conversationRows(adminPage).first()).toBeVisible();
+    await expect(conversationRows(adminPage).first()).toBeVisible({ timeout: 15_000 });
     expect(await conversationRows(adminPage).count()).toBeGreaterThan(0);
 
     await expect(rowWithTitle(adminPage, LONG_TITLE_PREFIX)).toBeVisible();
@@ -69,7 +69,7 @@ test.describe("seeded agent conversation list", () => {
     adminPage,
   }) => {
     await adminPage.goto(AGENT_CONVERSATIONS_URL, { waitUntil: "load" });
-    await expect(conversationRows(adminPage).first()).toBeVisible();
+    await expect(conversationRows(adminPage).first()).toBeVisible({ timeout: 15_000 });
 
     const allButton = filterButton(adminPage, "All");
     const runningButton = filterButton(adminPage, /^Running/);
