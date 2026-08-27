@@ -19,8 +19,10 @@ const CONNECTED = {
   refreshFailedAt: null,
 };
 
-const readGate = <T>(read: (gate: ReturnType<typeof useModelProviderGate>) => T) =>
-  read(useModelProviderGate());
+const readGate = <T>(
+  read: (gate: ReturnType<typeof useModelProviderGate>) => T,
+  inputs?: { requiredProvider?: "AnthropicClaudeCode" | "OpenAICodex" | null },
+) => read(useModelProviderGate(inputs === undefined ? undefined : () => inputs));
 
 beforeEach(() => resetConnectedProviders());
 
@@ -56,6 +58,44 @@ describe("useModelProviderGate", () => {
 
     expect(readGate((gate) => gate.blockedBy)).toBe("stale");
     expect(readGate((gate) => gate.staleProviders)).toEqual(["AnthropicClaudeCode"]);
+  });
+
+  it("blocks with 'missingForModel' when the conversation's provider is not connected", () => {
+    resetConnectedProviders({ current: [CONNECTED] });
+
+    expect(readGate((gate) => gate.blockedBy, { requiredProvider: "OpenAICodex" })).toBe(
+      "missingForModel",
+    );
+  });
+
+  it("does not block when the conversation's provider is usable", () => {
+    resetConnectedProviders({ current: [CONNECTED] });
+
+    expect(
+      readGate((gate) => gate.blockedBy, { requiredProvider: "AnthropicClaudeCode" }),
+    ).toBeUndefined();
+  });
+
+  it("still reports 'none' for a model gap when nothing is connected at all", () => {
+    resetConnectedProviders({ notFound: true });
+
+    expect(readGate((gate) => gate.blockedBy, { requiredProvider: "OpenAICodex" })).toBe("none");
+  });
+
+  it("still reports 'stale' for a model gap when every provider needs reconnecting", () => {
+    resetConnectedProviders({ current: [{ ...CONNECTED, refreshFailedAt: Date.now() }] });
+
+    expect(readGate((gate) => gate.blockedBy, { requiredProvider: "OpenAICodex" })).toBe("stale");
+  });
+
+  it("treats a stale required provider as missing while another provider is usable", () => {
+    resetConnectedProviders({
+      current: [CONNECTED, { ...CONNECTED, provider: "OpenAICodex", refreshFailedAt: Date.now() }],
+    });
+
+    expect(readGate((gate) => gate.blockedBy, { requiredProvider: "OpenAICodex" })).toBe(
+      "missingForModel",
+    );
   });
 
   it("reports only the stale providers, not every connected one", () => {

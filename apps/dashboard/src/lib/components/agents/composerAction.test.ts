@@ -31,4 +31,37 @@ describe("getComposerAction", () => {
       "send",
     );
   });
+
+  it("stays a stop button while someone else's generation runs, even with a typed reply", () => {
+    expect(
+      getComposerAction({
+        isGenerating: true,
+        isStopping: false,
+        hasPrompt: true,
+        runningTriggeredByOther: true,
+      }),
+    ).toBe("stop");
+  });
+
+  it("keeps stop-then-send for the caller's own running generation", () => {
+    expect(
+      getComposerAction({
+        isGenerating: true,
+        isStopping: false,
+        hasPrompt: true,
+        runningTriggeredByOther: false,
+      }),
+    ).toBe("send");
+  });
+
+  it("never blocks sending when nothing is running in a shared conversation", () => {
+    expect(
+      getComposerAction({
+        isGenerating: false,
+        isStopping: false,
+        hasPrompt: true,
+        runningTriggeredByOther: false,
+      }),
+    ).toBe("send");
+  });
 });

@@ -1,34 +1,62 @@
 <script lang="ts">
   import type { ModelProvider } from "@reintersect/database";
+  import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
   import PlugZap from "@lucide/svelte/icons/plug-zap";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { Button } from "@reintersect/ui";
   import { resolve } from "$app/paths";
+  import ModelSelector from "$lib/components/agents/ModelSelector.svelte";
   import { providerDisplayName } from "$lib/components/ui/settings/parts/agents/providerRow";
   import { useAgentNoun } from "$lib/preferences";
 
   interface Props {
-    reason: "none" | "stale";
+    reason: "none" | "stale" | "missingForModel";
     staleProviders?: readonly ModelProvider[];
+    requiredProvider?: ModelProvider | null;
+    chatId?: string;
+    onModelChange?: (
+      modelId: string,
+      modelVendor: (typeof ModelProviderSchema)["Type"],
+      modelReasoningEffort: ReasoningEffort | undefined,
+    ) => void;
+    isShared?: boolean;
   }
 
-  const { reason, staleProviders = [] }: Props = $props();
+  const {
+    reason,
+    staleProviders = [],
+    requiredProvider = null,
+    chatId,
+    onModelChange = () => {},
+    isShared = false,
+  }: Props = $props();
 
   const agentNoun = useAgentNoun();
 
   const staleNames = $derived(staleProviders.map(providerDisplayName));
   const isStale = $derived(reason === "stale");
+  const isModelGap = $derived(reason === "missingForModel");
 
   const heading = $derived.by(() => {
+    if (isModelGap && requiredProvider !== null) {
+      return `This conversation runs on ${providerDisplayName(requiredProvider)}`;
+    }
+    if (isModelGap) return "This conversation runs on a provider you haven't connected";
     if (!isStale) return "No model provider connected";
+
     const [only] = staleNames;
 
-    return staleNames.length === 1 && only
-      ? `${only} needs reconnecting`
-      : "Your model providers need reconnecting";
+    if (staleNames.length === 1 && only) return `${only} needs reconnecting`;
+
+    return "Your model providers need reconnecting";
   });
 
   const body = $derived.by(() => {
+    if (isModelGap) return "Switch it to a model from a provider you've connected to reply.";
+    if (!isStale && isShared) {
+      return "You can read this shared conversation, but replying needs your own Claude or ChatGPT plan. Connect a provider to join in.";
+    }
     if (!isStale) {
       return `${agentNoun.titlePlural} run on your own Claude or ChatGPT plan. Connect a provider to start a conversation.`;
     }
@@ -54,6 +82,8 @@
       >
         {#if isStale}
           <TriangleAlert class="size-4" />
+        {:else if isModelGap}
+          <RefreshCw class="size-4" />
         {:else}
           <PlugZap class="size-4" />
         {/if}
@@ -63,13 +93,20 @@
         <p class="text-muted-foreground text-sm">{body}</p>
       </div>
     </div>
-    <Button
-      class="shrink-0 self-start @md:self-center"
-      variant="outline"
-      size="sm"
-      href={resolve("/settings/agents")}
-    >
-      {action}
-    </Button>
+
+    {#if isModelGap}
+      <div class="shrink-0 self-start @md:self-center">
+        <ModelSelector {onModelChange} {chatId} />
+      </div>
+    {:else}
+      <Button
+        class="shrink-0 self-start @md:self-center border-card-foreground/15 bg-primary-foreground/30 rounded-lg"
+        variant="outline"
+        size="sm"
+        href={resolve("/settings/agents")}
+      >
+        {action}
+      </Button>
+    {/if}
   </div>
 </div>

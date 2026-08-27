@@ -8,14 +8,28 @@ import {
 import { useZeroQuery } from "$lib/components/zero";
 import { dev } from "$lib/utils";
 
-export type ModelProviderBlock = "none" | "stale";
+export type ModelProviderBlock = "none" | "stale" | "missingForModel";
+
+interface ModelProviderGateInputs {
+  requiredProvider?: ModelProvider | null;
+}
 
 export class ModelProviderGateState {
+  readonly #inputs: () => ModelProviderGateInputs;
+
+  constructor(inputs: () => ModelProviderGateInputs = () => ({})) {
+    this.#inputs = inputs;
+  }
+
   readonly #query = useZeroQuery(() => queries.ai.modelProviders({}));
 
   readonly #rows = $derived((this.#query.current ?? []) as readonly ConnectedProviderRecord[]);
 
   readonly #stale = $derived(this.#rows.filter(needsReconnect));
+
+  readonly #usable = $derived(
+    this.#rows.filter((row) => !needsReconnect(row)).map(({ provider }) => provider),
+  );
 
   readonly #block = $derived.by(() => {
     const forced = dev ? (agentDevtoolsSeam.store?.forcedProviderGate ?? null) : null;
@@ -25,9 +39,17 @@ export class ModelProviderGateState {
     if (this.#query.error || this.#query.loading) return undefined;
     if (this.#query.notFound) return "none" as const;
 
-    return this.#rows.length > 0 && this.#stale.length === this.#rows.length
-      ? ("stale" as const)
-      : undefined;
+    if (this.#rows.length > 0 && this.#stale.length === this.#rows.length) {
+      return "stale" as const;
+    }
+
+    const required = this.#inputs().requiredProvider;
+
+    if (required != null && this.#usable.length > 0 && !this.#usable.includes(required)) {
+      return "missingForModel" as const;
+    }
+
+    return undefined;
   });
 
   get blockedBy(): ModelProviderBlock | undefined {
@@ -47,4 +69,5 @@ export class ModelProviderGateState {
   }
 }
 
-export const useModelProviderGate = () => new ModelProviderGateState();
+export const useModelProviderGate = (inputs?: () => ModelProviderGateInputs) =>
+  new ModelProviderGateState(inputs);

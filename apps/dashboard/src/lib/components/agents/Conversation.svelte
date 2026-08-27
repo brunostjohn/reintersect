@@ -24,6 +24,7 @@
   import { isMoreAdvanced } from "$lib/components/agents/messageProgress";
   import PromptInput from "$lib/components/agents/PromptInput.svelte";
   import AgentErrorCard from "$lib/components/agents/parts/AgentErrorCard.svelte";
+  import { isRunTriggeredByMe } from "$lib/components/agents/runOwnership";
   import { getTurnPhase } from "$lib/components/agents/turnState";
   import { isPendingClientToolPart } from "$lib/components/agents/useClientTools.svelte";
   import { createComposerSend } from "$lib/components/agents/useComposerSend.svelte";
@@ -118,6 +119,7 @@
 
   useConversationAttention({
     conversationId: () => conversationId,
+    conversationReady: () => convo.current !== undefined,
     lastRespondedAt: () => convo.current?.lastRespondedAt ?? undefined,
   });
 
@@ -142,6 +144,17 @@
   );
 
   const hasMultipleParticipants = $derived(convo.current?.hasMultipleParticipants ?? false);
+  const generationRequestedById = $derived(convo.current?.generationRequestedById ?? null);
+  const runTriggeredByMe = $derived(
+    isRunTriggeredByMe({
+      conversationOwnerId: convo.current?.memberId,
+      generationRequestedById,
+      myMemberId: auth.memberId,
+    }),
+  );
+  const isGuestConversation = $derived(
+    convo.current !== undefined && convo.current.memberId !== auth.memberId,
+  );
 
   const selfPerson = useZeroQuery(() =>
     hasMultipleParticipants ? queries.people.person({ memberId: auth.memberId }) : undefined,
@@ -183,6 +196,7 @@
     modelId,
     modelVendor,
     modelReasoningEffort,
+    runTriggeredByMe,
     onConversationCreated: session.handleConversationCreated,
     onGenerationQueued: session.handleGenerationQueued,
     onGenerationRejected: session.handleGenerationRejected,
@@ -450,6 +464,9 @@
       messagesFromZero={uiMessages}
       {modelId}
       {modelVendor}
+      runningTriggeredByOther={generation.isGenerating && !runTriggeredByMe}
+      isShared={isGuestConversation}
+      conversationReady={conversationId === undefined || convo.current !== undefined}
       bind:bottomInset
     />
   {/if}

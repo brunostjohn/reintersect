@@ -29,6 +29,9 @@
     disablePromptSubmit?: boolean;
     chat: Chat<AgentUIMessage>;
     messagesFromZero: AgentUIMessage[];
+    modelVendor?: (typeof ModelProviderSchema)["Type"] | null;
+    runningTriggeredByOther?: boolean;
+    isShared?: boolean;
   }
 
   const {
@@ -40,6 +43,9 @@
     disablePromptSubmit = false,
     chat,
     messagesFromZero,
+    modelVendor = null,
+    runningTriggeredByOther = false,
+    isShared = false,
   }: Props = $props();
 
   const clientTools = useClientTools(() => ({
@@ -48,7 +54,7 @@
     isGenerating: generation.isGenerating,
   }));
 
-  const modelProviders = useModelProviderGate();
+  const modelProviders = useModelProviderGate(() => ({ requiredProvider: modelVendor }));
 
   let editorReady = $state(false);
 
@@ -76,6 +82,7 @@
       isGenerating: generation.isGenerating,
       isStopping: generation.isStopping,
       hasPrompt: !tiptap.isBlank,
+      runningTriggeredByOther,
     }),
   );
 
@@ -104,6 +111,10 @@
   <NoModelProvider
     reason={modelProviders.blockedBy}
     staleProviders={modelProviders.staleProviders}
+    requiredProvider={modelVendor}
+    {chatId}
+    {onModelChange}
+    {isShared}
   />
 {:else if clientTools.promptBlocked}
   <ClientToolResolver {clientTools} {chatId} />

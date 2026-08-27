@@ -24,6 +24,9 @@
     messagesFromZero: AgentUIMessage[];
     modelId: string | null | undefined;
     modelVendor: (typeof ModelProviderSchema)["Type"] | null | undefined;
+    runningTriggeredByOther?: boolean;
+    isShared?: boolean;
+    conversationReady?: boolean;
     bottomInset?: number;
   }
 
@@ -36,6 +39,9 @@
     messagesFromZero,
     modelId,
     modelVendor,
+    runningTriggeredByOther = false,
+    isShared = false,
+    conversationReady = true,
     bottomInset = $bindable(0),
   }: Props = $props();
 
@@ -47,7 +53,7 @@
   });
   useLocalEditorDraft({ scope: "agentPrompt", id: () => chatId ?? chat.id, controller: tiptap });
 
-  const disablePromptSubmit = $derived(!(modelId && modelVendor));
+  const disablePromptSubmit = $derived(!(conversationReady && modelId && modelVendor));
 
   let keyboardInset = $state(0);
 
@@ -78,6 +84,7 @@
   });
 
   const handleSubmit = async () => {
+    if (disablePromptSubmit) return;
     if (!composerSend.canSend) return;
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
@@ -110,6 +117,9 @@
       {disablePromptSubmit}
       {chat}
       {messagesFromZero}
+      {modelVendor}
+      {runningTriggeredByOther}
+      {isShared}
     />
   </div>
 </div>

@@ -51,11 +51,13 @@ class ConversationReadMarker {
 
 interface ConversationAttentionOptions {
   conversationId: () => string | undefined;
+  conversationReady: () => boolean;
   lastRespondedAt: () => number | undefined;
 }
 
 export const useConversationAttention = ({
   conversationId,
+  conversationReady,
   lastRespondedAt,
 }: ConversationAttentionOptions) => {
   const z = useZero();
@@ -67,7 +69,7 @@ export const useConversationAttention = ({
 
   $effect(() => {
     const id = conversationId();
-    if (!id) return;
+    if (!(id && conversationReady())) return;
 
     return activity.registerViewingAgentConversation(id);
   });

@@ -24,6 +24,7 @@ interface ComposerSendInputs {
   modelId: string | null | undefined;
   modelVendor: (typeof ModelProviderSchema)["Type"] | null | undefined;
   modelReasoningEffort: ReasoningEffort | undefined;
+  runTriggeredByMe: boolean;
   onConversationCreated: (id: string) => void;
   onGenerationQueued: () => void;
   onGenerationRejected: (error: unknown) => void;
@@ -41,6 +42,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
       modelId,
       modelVendor,
       modelReasoningEffort,
+      runTriggeredByMe,
       onConversationCreated,
       onGenerationQueued,
       onGenerationRejected,
@@ -49,6 +51,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
 
     if (!(modelId && modelVendor) || generation.isStopping || generation.isPending)
       return "rejected";
+    if (generation.isGenerating && !runTriggeredByMe) return "rejected";
 
     if (generation.isGenerating) await generation.stop();
 
@@ -62,6 +65,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
     const messageId = createId();
     const streamId = createId();
     const assistantMessageId = createId();
+    const participantId = createId();
     const now = Date.now();
     const eventId = createUlid(now);
     const assistantEventId = createUlid(now + 1);
@@ -74,6 +78,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
         eventId,
         assistantMessageId,
         assistantEventId,
+        participantId,
         startedAt,
         modelProvider: modelVendor,
         modelId,
@@ -132,9 +137,14 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
     send,
     sendText,
     get canSend() {
-      const { generation, modelId, modelVendor } = inputs();
+      const { generation, modelId, modelVendor, runTriggeredByMe } = inputs();
 
-      return Boolean(modelId && modelVendor) && !generation.isStopping && !generation.isPending;
+      return (
+        Boolean(modelId && modelVendor) &&
+        !generation.isStopping &&
+        !generation.isPending &&
+        !(generation.isGenerating && !runTriggeredByMe)
+      );
     },
   };
 };
