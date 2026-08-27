@@ -5,9 +5,12 @@
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import MessageCircleReply from "@lucide/svelte/icons/message-circle-reply";
   import MessageSquare from "@lucide/svelte/icons/message-square";
+  import Share2 from "@lucide/svelte/icons/share-2";
 
   export const workflowIdToIconMap = {
+    "agent-conversation-shared": Share2,
     "agent-needs-attention": Bot,
+    "agent-needs-attention-shared": Bot,
     "new-circle-post": MessageCircle,
     "new-direct-message": MessageSquare,
     "new-post-reply": MessageCircleReply,

@@ -1,6 +1,7 @@
 export interface ConversationFixture {
   id: string;
   title: string | null;
+  memberId?: string;
   ongoingStreamId?: string | null;
   hasError?: boolean;
   lastRespondedAt?: number | null;
@@ -37,6 +38,7 @@ export const makeConversations = (count: number): ConversationFixture[] =>
   Array.from({ length: count }, (_, index) => ({
     id: `conversation-${index}`,
     title: `Conversation ${index}`,
+    memberId: "member-me",
     ongoingStreamId: null,
   }));
 

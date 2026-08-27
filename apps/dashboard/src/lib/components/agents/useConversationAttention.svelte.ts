@@ -5,6 +5,7 @@ import { useDebounce } from "runed";
 import { untrack } from "svelte";
 import { on } from "svelte/events";
 import { beforeNavigate } from "$app/navigation";
+import { useAuthContext } from "$lib/components/authGuard/context";
 import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
 import { useZero } from "$lib/components/zero";
 import { useWindowFocus } from "$lib/hooks/useWindowFocus.svelte";
@@ -61,6 +62,7 @@ export const useConversationAttention = ({
   lastRespondedAt,
 }: ConversationAttentionOptions) => {
   const z = useZero();
+  const auth = useAuthContext();
   const activity = useRealtimeActivity();
   const readContext = useNotificationReadContext();
   const isIdle = useIsIdle(READ_MARK_IDLE_TIMEOUT_MS);
@@ -81,6 +83,11 @@ export const useConversationAttention = ({
     const deleteKey = NotificationKeys.agentConversation(id);
     readContext.setActiveReadKey(deleteKey);
     z.mutate(mutators.notifications.deleteByDeleteKey({ deleteKey }));
+    z.mutate(
+      mutators.notifications.deleteByDeleteKey({
+        deleteKey: NotificationKeys.agentConversationShare(id, auth.memberId),
+      }),
+    );
 
     return () => readContext.clearActiveReadKey(deleteKey);
   });

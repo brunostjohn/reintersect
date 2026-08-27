@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/sv
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
+import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import AgentItem from "$lib/components/ui/sidebar/agents/AgentItem.svelte";
 
 const mutate = vi.fn(() => ({
@@ -23,7 +24,17 @@ vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
   useZero: () => ({ mutate }),
 }));
 
+vi.mock("$lib/components/zero", () => ({
+  useZero: () => ({ mutate }),
+  useZeroQuery: () => ({ current: undefined }),
+}));
+
 vi.mock("@reintersect/zero", () => ({
+  queries: {
+    ai: { conversation: vi.fn() },
+    circles: { myCircles: vi.fn() },
+    orgs: { orgMembers: vi.fn() },
+  },
   mutators: {
     ai: {
       conversationTitle: (args: { id: string; title: string }) => ({
@@ -59,11 +70,17 @@ vi.mock("@reintersect/zero", () => ({
 const AGENT: ConversationFixture = {
   id: "conversation-1",
   title: "Ship the thing",
+  memberId: "member-me",
   ongoingStreamId: null,
   hasError: false,
 };
 
-const renderItem = (agent: ConversationFixture) => render(AgentItem, { props: { agent } as never });
+const AUTH_CONTEXT = new Map([
+  [AUTH_CTX_KEY, { memberId: "member-me", orgId: "org-1", userId: "user-1" }],
+]);
+
+const renderItem = (agent: ConversationFixture) =>
+  render(AgentItem, { props: { agent } as never, context: AUTH_CONTEXT });
 
 const openMenu = async () => {
   await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));

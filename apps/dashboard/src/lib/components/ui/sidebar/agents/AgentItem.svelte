@@ -13,8 +13,10 @@
   import ConversationStatusIcon from "$lib/components/agents/ConversationStatusIcon.svelte";
   import DeleteConversationDialog from "$lib/components/agents/DeleteConversationDialog.svelte";
   import { isConversationGenerating } from "$lib/components/agents/generationStatus.svelte";
+  import ShareConversationDialog from "$lib/components/agents/sharing/ShareConversationDialog.svelte";
   import { useConversationReadState } from "$lib/components/agents/useConversationReadState.svelte";
   import { useCopyConversation } from "$lib/components/agents/useCopyConversation.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { getActiveConversationId } from "$lib/components/ui/sidebar/agents/activeConversation";
   import { testIdProps } from "$lib/utils";
 
@@ -26,17 +28,21 @@
 
   const sidebar = Sidebar.useSidebar();
   const z = useZero();
+  const auth = useAuthContext();
 
   let isEditing = $state(false);
   let pendingRename = $state(false);
   let draft = $state("");
   let deleteDialogMounted = $state(false);
   let deleteDialogOpen = $state(false);
+  let shareDialogMounted = $state(false);
+  let shareDialogOpen = $state(false);
 
   const readState = useConversationReadState(() => agent);
   const copyState = useCopyConversation(() => agent.id);
 
   const isActiveConversation = $derived(getActiveConversationId() === agent.id);
+  const isOwner = $derived(agent.memberId === auth.memberId);
   const canRename = $derived(!!agent.title && agent.title !== "New Chat");
   const isGenerating = $derived(isConversationGenerating(agent));
 
@@ -51,6 +57,11 @@
   const requestDelete = () => {
     deleteDialogMounted = true;
     deleteDialogOpen = true;
+  };
+
+  const requestShare = () => {
+    shareDialogMounted = true;
+    shareDialogOpen = true;
   };
 
   const handleDeleted = () => {
@@ -182,9 +193,11 @@
   <DropdownContextMenu.Content onCloseAutoFocus={handleMenuCloseAutoFocus}>
     <ConversationMenuItems
       {canRename}
+      {isOwner}
       {readState}
       onRename={requestRename}
       onDelete={requestDelete}
+      onShare={requestShare}
       onCopy={() => void copyState.copy()}
     />
   </DropdownContextMenu.Content>
@@ -195,5 +208,13 @@
     conversationId={agent.id}
     bind:open={deleteDialogOpen}
     onDeleted={handleDeleted}
+  />
+{/if}
+
+{#if shareDialogMounted}
+  <ShareConversationDialog
+    conversationId={agent.id}
+    bind:open={shareDialogOpen}
+    onLeft={handleDeleted}
   />
 {/if}

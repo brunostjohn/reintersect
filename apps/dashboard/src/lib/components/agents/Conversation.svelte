@@ -8,6 +8,8 @@
   import { watch } from "runed";
   import { untrack } from "svelte";
   import { fade } from "svelte/transition";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
   import AgentConversationNotFound from "$lib/components/agents/AgentConversationNotFound.svelte";
   import AgentMessageList from "$lib/components/agents/AgentMessageList.svelte";
   import { chatOverridesByMessageId, toAgentRows } from "$lib/components/agents/agentRow";
@@ -38,6 +40,7 @@
   import { useAgentNoun } from "$lib/preferences";
   import { dev } from "$lib/utils";
   import { conversationMessageMeta, type MessageAuthor } from "./eventsToChatMessages";
+  import ShareConversationPopover from "./sharing/ShareConversationPopover.svelte";
 
   const RECONNECT_SETTLE_DELAY_MS = 1500;
   const RECONNECT_BACKOFF_STEP_MS = 1000;
@@ -426,6 +429,12 @@
           </div>
         {/if}
       </div>
+
+      {#if convo.current !== undefined && conversationId !== undefined}
+        <div class="absolute right-4 top-3 z-20">
+          <ShareConversationPopover {conversationId} onLeft={() => goto(resolve("/agents"))} />
+        </div>
+      {/if}
 
       {#if convo.current?.copiedFromId != null}
         <div class="absolute left-4 top-3 z-20">

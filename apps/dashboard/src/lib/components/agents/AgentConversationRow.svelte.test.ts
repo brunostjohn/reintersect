@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AgentConversationRowTestHost from "$lib/components/agents/AgentConversationRowTestHost.svelte";
+import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 
 const mutate = vi.fn(() => ({
   client: Promise.resolve({ type: "success" as const }),
@@ -18,9 +19,18 @@ vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
   usePrefetch: vi.fn(),
 }));
 
+vi.mock("$lib/components/zero", () => ({
+  useZero: () => ({ mutate }),
+  useZeroQuery: () => ({ current: undefined }),
+}));
+
 vi.mock("@reintersect/zero", () => ({
   getInitialAgentConversationEventPageQuery: vi.fn(),
-  queries: { ai: { conversation: vi.fn() } },
+  queries: {
+    ai: { conversation: vi.fn() },
+    circles: { myCircles: vi.fn() },
+    orgs: { orgMembers: vi.fn() },
+  },
   mutators: {
     ai: {
       conversationTitle: (args: { id: string; title: string }) => ({
@@ -56,6 +66,7 @@ vi.mock("@reintersect/zero", () => ({
 interface ConversationFixture {
   id: string;
   title: string | null;
+  memberId?: string;
   lastMessageAt: number;
   ongoingStreamId?: string | null;
   hasError?: boolean;
@@ -70,6 +81,7 @@ interface ConversationFixture {
 const CONVERSATION: ConversationFixture = {
   id: "conversation-1",
   title: "Ship the thing",
+  memberId: "member-me",
   lastMessageAt: new Date(2026, 0, 1).getTime(),
   ongoingStreamId: null,
   hasError: false,
@@ -80,7 +92,10 @@ const renderRow = (
   conversation: ConversationFixture,
   previousConversation?: ConversationFixture | null,
 ) =>
-  render(AgentConversationRowTestHost, { props: { conversation, previousConversation } as never });
+  render(AgentConversationRowTestHost, {
+    props: { conversation, previousConversation } as never,
+    context: new Map([[AUTH_CTX_KEY, { memberId: "member-me", orgId: "org-1", userId: "user-1" }]]),
+  });
 
 const openMenu = async () => {
   await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));

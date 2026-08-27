@@ -22,8 +22,10 @@
   } from "$lib/components/agents/conversationMeta";
   import DeleteConversationDialog from "$lib/components/agents/DeleteConversationDialog.svelte";
   import { isConversationGenerating } from "$lib/components/agents/generationStatus.svelte";
+  import ShareConversationDialog from "$lib/components/agents/sharing/ShareConversationDialog.svelte";
   import { useConversationReadState } from "$lib/components/agents/useConversationReadState.svelte";
   import { useCopyConversation } from "$lib/components/agents/useCopyConversation.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { getDayGroupLabel, getDayKey } from "$lib/components/dateGrouping";
   import { useRowInteractive } from "$lib/hooks";
   import AgentConversationPrefetches from "$lib/prefetches/AgentConversationPrefetches.svelte";
@@ -39,6 +41,7 @@
   const { conversation, previousConversation }: Props = $props();
 
   const z = useZero();
+  const auth = useAuthContext();
 
   let rowElement = $state<HTMLAnchorElement>();
   let isEditing = $state(false);
@@ -47,6 +50,8 @@
   let prefetchArmed = $state(false);
   let deleteDialogMounted = $state(false);
   let deleteDialogOpen = $state(false);
+  let shareDialogMounted = $state(false);
+  let shareDialogOpen = $state(false);
 
   const interactive = useRowInteractive(() => rowElement ?? null);
   const readState = useConversationReadState(() => conversation);
@@ -61,6 +66,7 @@
 
   const title = $derived(conversation.title ?? "New Chat");
   const canRename = $derived(!!conversation.title && conversation.title !== "New Chat");
+  const isOwner = $derived(conversation.memberId === auth.memberId);
 
   const currentDayKey = $derived(getDayKey(conversation.lastMessageAt));
   const previousDayKey = $derived(
@@ -94,6 +100,11 @@
   const requestDelete = () => {
     deleteDialogMounted = true;
     deleteDialogOpen = true;
+  };
+
+  const requestShare = () => {
+    shareDialogMounted = true;
+    shareDialogOpen = true;
   };
 
   const handleMenuCloseAutoFocus = (event: Event) => {
@@ -281,9 +292,11 @@
     <DropdownContextMenu.Content onCloseAutoFocus={handleMenuCloseAutoFocus}>
       <ConversationMenuItems
         {canRename}
+        {isOwner}
         {readState}
         onRename={requestRename}
         onDelete={requestDelete}
+        onShare={requestShare}
         onCopy={() => void copyState.copy()}
       />
     </DropdownContextMenu.Content>
@@ -291,5 +304,9 @@
 
   {#if deleteDialogMounted}
     <DeleteConversationDialog conversationId={conversation.id} bind:open={deleteDialogOpen} />
+  {/if}
+
+  {#if shareDialogMounted}
+    <ShareConversationDialog conversationId={conversation.id} bind:open={shareDialogOpen} />
   {/if}
 </div>
