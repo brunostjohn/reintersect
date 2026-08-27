@@ -32,10 +32,16 @@ export const ReplyTypingScopeSchema = Schema.Struct({
   commentId: Schema.String,
 });
 
+export const AgentConversationTypingScopeSchema = Schema.Struct({
+  kind: Schema.Literal("agentConversation"),
+  conversationId: Schema.String,
+});
+
 export const TypingScopeSchema = Schema.Union(
   MessageTypingScopeSchema,
   PostTypingScopeSchema,
   ReplyTypingScopeSchema,
+  AgentConversationTypingScopeSchema,
 );
 
 export type TypingScope = Schema.Schema.Type<typeof TypingScopeSchema>;
@@ -121,6 +127,9 @@ export const messageViewingRedisKey = (memberIdA: string, memberIdB: string) => 
 export const agentConversationViewingRedisKey = (conversationId: string) =>
   `${REALTIME_ACTIVITY_KEY_PREFIX}::agentConversation::{${conversationId}}::viewing`;
 
+export const agentConversationTypingRedisKey = (conversationId: string) =>
+  `${REALTIME_ACTIVITY_KEY_PREFIX}::agentConversation::{${conversationId}}::typing`;
+
 /** Redis ZSET containing the member's focused dashboard connection instances. */
 export const memberFocusedRedisKey = (memberId: string) =>
   `${REALTIME_ACTIVITY_KEY_PREFIX}::member::{${memberId}}::focused`;
@@ -140,6 +149,8 @@ export const activityScopeKey = (scope: ActivityScope, selfMemberId: string): st
       return `post:${scope.postId}:typing`;
     case "reply":
       return `post:${scope.postId}:comment:${scope.commentId}:typing`;
+    case "agentConversation":
+      return `agentConversation:${scope.conversationId}:typing`;
     case "postViewing":
       return `post:${scope.postId}:viewing`;
   }

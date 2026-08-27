@@ -131,15 +131,20 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
           const partnerIds = missed.flatMap((scope) =>
             scope.kind === "message" ? [scope.memberId] : [],
           );
-
-          const [accessiblePosts, allowedComments, allowedPartners] = yield* Effect.all(
-            [
-              accessiblePostIds(postIds, session),
-              policy.allowedCommentTyping(comments, session),
-              policy.allowedDmPartners(partnerIds, session),
-            ],
-            { concurrency: "unbounded" },
+          const conversationIds = missed.flatMap((scope) =>
+            scope.kind === "agentConversation" ? [scope.conversationId] : [],
           );
+
+          const [accessiblePosts, allowedComments, allowedPartners, allowedConversations] =
+            yield* Effect.all(
+              [
+                accessiblePostIds(postIds, session),
+                policy.allowedCommentTyping(comments, session),
+                policy.allowedDmPartners(partnerIds, session),
+                policy.allowedAgentConversations(conversationIds, session),
+              ],
+              { concurrency: "unbounded" },
+            );
 
           const isAllowed = (scope: TypingScope) => {
             switch (scope.kind) {
@@ -149,6 +154,8 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
                 return accessiblePosts.has(scope.postId);
               case "reply":
                 return allowedComments.has(scope.commentId);
+              case "agentConversation":
+                return allowedConversations.has(scope.conversationId);
             }
           };
 

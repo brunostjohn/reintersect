@@ -30,6 +30,8 @@ export const typingRedisKey = (scope: TypingScope, selfMemberId: string): string
       return `${KEY_PREFIX}::post::{${scope.postId}}::typing`;
     case "reply":
       return `${KEY_PREFIX}::post::{${scope.postId}}::comment::{${scope.commentId}}::typing`;
+    case "agentConversation":
+      return `${KEY_PREFIX}::agentConversation::{${scope.conversationId}}::typing`;
   }
 };
 

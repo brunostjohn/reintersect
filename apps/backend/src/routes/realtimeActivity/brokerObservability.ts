@@ -17,6 +17,7 @@ export const scopeKind = (scopeKey: string) => {
   if (scopeKey.endsWith(":viewing")) return "viewing";
   if (scopeKey.includes(":comment:")) return "replyTyping";
   if (scopeKey.startsWith("messages:dm:")) return "messageTyping";
+  if (scopeKey.startsWith("agentConversation:")) return "agentConversationTyping";
   if (scopeKey.endsWith(":typing")) return "postTyping";
   return "unknown";
 };

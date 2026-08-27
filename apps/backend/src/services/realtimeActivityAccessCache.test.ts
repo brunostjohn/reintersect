@@ -14,6 +14,7 @@ const session = {
 };
 
 interface PolicyState {
+  readonly allowedAgentConversationIds: Set<string>;
   readonly allowedCommentIds: Set<string>;
   readonly allowedPartnerIds: Set<string>;
   readonly allowedPostIds: Set<string>;
@@ -48,6 +49,15 @@ const makePolicyLayer = (state: PolicyState, calls: PolicyCalls) =>
           partnerMemberIds.filter((memberId) => state.allowedPartnerIds.has(memberId)),
         );
       }),
+    allowedAgentConversations: (conversationIds: readonly string[]) =>
+      Effect.sync(
+        () =>
+          new Set(
+            conversationIds.filter((conversationId) =>
+              state.allowedAgentConversationIds.has(conversationId),
+            ),
+          ),
+      ),
   } as unknown as Context.Tag.Service<typeof RealtimeActivityAccessPolicy>);
 
 const makeTestLayer = (state: PolicyState, calls: PolicyCalls) =>
@@ -56,6 +66,7 @@ const makeTestLayer = (state: PolicyState, calls: PolicyCalls) =>
   );
 
 const makeState = (allowedPostIds: string[] = []): PolicyState => ({
+  allowedAgentConversationIds: new Set(),
   allowedCommentIds: new Set(),
   allowedPartnerIds: new Set(),
   allowedPostIds: new Set(allowedPostIds),
