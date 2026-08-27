@@ -6,6 +6,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { Attachment } from "svelte/attachments";
+  import BellOff from "@lucide/svelte/icons/bell-off";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Button, cn, DropdownContextMenu, mergeProps, Timestamp } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
@@ -29,6 +30,7 @@
     conversationShareEntries,
   } from "$lib/components/agents/shareEntries";
   import ShareConversationDialog from "$lib/components/agents/sharing/ShareConversationDialog.svelte";
+  import { useConversationMuteState } from "$lib/components/agents/useConversationMuteState.svelte";
   import { useConversationReadState } from "$lib/components/agents/useConversationReadState.svelte";
   import { useCopyConversation } from "$lib/components/agents/useCopyConversation.svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -61,6 +63,7 @@
 
   const interactive = useRowInteractive(() => rowElement ?? null);
   const readState = useConversationReadState(() => conversation);
+  const muteState = useConversationMuteState(() => conversation);
   const copyState = useCopyConversation(() => conversation.id);
 
   const latchPrefetch = () => {
@@ -266,6 +269,9 @@
                 class="mr-0.5"
               />
             {/if}
+            {#if muteState.isMuted}
+              <BellOff class="text-muted-foreground size-3.5" aria-label="Notifications muted" />
+            {/if}
             {#if isGenerating}
               <span class="sr-only">Responding</span>
             {/if}
@@ -309,9 +315,11 @@
     </DropdownContextMenu.Area>
     <DropdownContextMenu.Content onCloseAutoFocus={handleMenuCloseAutoFocus}>
       <ConversationMenuItems
+        conversationId={conversation.id}
         {canRename}
         {isOwner}
         {readState}
+        {muteState}
         onRename={requestRename}
         onDelete={requestDelete}
         onShare={requestShare}

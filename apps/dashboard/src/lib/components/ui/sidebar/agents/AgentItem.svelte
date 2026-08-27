@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { Attachment } from "svelte/attachments";
+  import BellOff from "@lucide/svelte/icons/bell-off";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
@@ -14,6 +15,7 @@
   import DeleteConversationDialog from "$lib/components/agents/DeleteConversationDialog.svelte";
   import { isConversationGenerating } from "$lib/components/agents/generationStatus.svelte";
   import ShareConversationDialog from "$lib/components/agents/sharing/ShareConversationDialog.svelte";
+  import { useConversationMuteState } from "$lib/components/agents/useConversationMuteState.svelte";
   import { useConversationReadState } from "$lib/components/agents/useConversationReadState.svelte";
   import { useCopyConversation } from "$lib/components/agents/useCopyConversation.svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -39,6 +41,7 @@
   let shareDialogOpen = $state(false);
 
   const readState = useConversationReadState(() => agent);
+  const muteState = useConversationMuteState(() => agent);
   const copyState = useCopyConversation(() => agent.id);
 
   const isActiveConversation = $derived(getActiveConversationId() === agent.id);
@@ -161,8 +164,12 @@
             </a>
           {/snippet}
         </Sidebar.MenuButton>
-        {#if readState.hasUnread || isGenerating || agent.hasError}
+        {#if readState.hasUnread || isGenerating || agent.hasError || muteState.isMuted}
           <Sidebar.MenuBadge class="gap-1 transition-opacity group-hover/menu-item:lg:opacity-0">
+            {#if muteState.isMuted}
+              <BellOff class="text-muted-foreground size-3.5" aria-label="Notifications muted" />
+            {/if}
+
             <ConversationStatusIcon {isGenerating} hasError={agent.hasError} class="size-3.5" />
             {#if readState.hasUnread}
               {#if readState.unreadVariant === "other"}
@@ -193,9 +200,11 @@
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content onCloseAutoFocus={handleMenuCloseAutoFocus}>
     <ConversationMenuItems
+      conversationId={agent.id}
       {canRename}
       {isOwner}
       {readState}
+      {muteState}
       onRename={requestRename}
       onDelete={requestDelete}
       onShare={requestShare}
