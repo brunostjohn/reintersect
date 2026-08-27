@@ -31,10 +31,11 @@
   import { useGenerationControl } from "$lib/components/agents/useGenerationControl.svelte";
   import { useMessageFeedback } from "$lib/components/agents/useMessageFeedback.svelte";
   import { useTurnRewrite } from "$lib/components/agents/useTurnRewrite.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { usePermalinkHash, useTitle } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
   import { dev } from "$lib/utils";
-  import { conversationMessageMeta } from "./eventsToChatMessages";
+  import { conversationMessageMeta, type MessageAuthor } from "./eventsToChatMessages";
 
   const RECONNECT_SETTLE_DELAY_MS = 1500;
   const RECONNECT_BACKOFF_STEP_MS = 1000;
@@ -48,6 +49,8 @@
   }
 
   const { id, resetToken = 0 }: Props = $props();
+
+  const auth = useAuthContext();
 
   const sessionDeps: ConversationSessionDeps = {
     modelId: () => modelId,
@@ -137,6 +140,26 @@
   const isPendingGeneration = $derived(
     isConversationPendingGeneration({ ongoingStreamId, generationRequestedAt }),
   );
+
+  const hasMultipleParticipants = $derived(convo.current?.hasMultipleParticipants ?? false);
+
+  const selfPerson = useZeroQuery(() =>
+    hasMultipleParticipants ? queries.people.person({ memberId: auth.memberId }) : undefined,
+  );
+  const selfAuthor = $derived.by((): MessageAuthor | undefined => {
+    if (!hasMultipleParticipants) return undefined;
+
+    const user = selfPerson.current?.user;
+
+    if (user === undefined) return undefined;
+
+    return {
+      memberId: auth.memberId,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      image: user.image,
+    };
+  });
   const isChatIdle = $derived(session.chat.status === "ready" || session.chat.status === "error");
   const reconnectAttempts = $derived(
     session.reconnects.streamId === ongoingStreamId ? session.reconnects.attempts : 0,
@@ -375,6 +398,9 @@
           {lastAssistantMessageId}
           lastMessageId={lastRenderedMessage?.id}
           {turnSettled}
+          showUserAuthors={hasMultipleParticipants}
+          {selfAuthor}
+          myMemberId={auth.memberId}
           {feedbackApi}
           onRegenerate={turnRewrite.regenerate}
           onResendEdit={turnRewrite.resendEditedMessage}

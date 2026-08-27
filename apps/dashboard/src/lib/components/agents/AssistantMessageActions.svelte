@@ -46,7 +46,7 @@
 
 <MessageKit.Actions
   class={cn(
-    "-ml-2.5 mt-4 flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100",
+    "-ml-2.5 mt-4 flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100",
     isLastMessage && turnSettled && "opacity-100",
     (message.parts.length === 0 ||
       isPlaceholder ||

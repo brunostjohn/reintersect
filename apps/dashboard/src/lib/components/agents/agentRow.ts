@@ -3,6 +3,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { ConversationEventRow, ConversationMessageMeta } from "./eventsToChatMessages";
 import { settleStreamingParts } from "@reintersect/background-jobs/ai";
 import { createUlid } from "@reintersect/database/ulid";
+import { toMessageAuthor } from "./eventsToChatMessages";
 
 export interface AgentEventRow extends ConversationEventRow {
   localMessage?: AgentUIMessage;
@@ -60,6 +61,7 @@ export const toAgentRow = (
         createdAt: event.userMessage.createdAt,
         eventId: event.id,
         sortPath: event.sortPath,
+        author: toMessageAuthor(event.userMessage),
       },
     };
   }

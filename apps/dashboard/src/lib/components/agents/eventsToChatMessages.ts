@@ -8,10 +8,34 @@ export interface MessageFeedback {
   reason: string | null;
 }
 
+export interface MessageAuthor {
+  memberId: string;
+  firstName: string | null;
+  lastName: string | null;
+  image: string | null;
+}
+
+interface MessageAuthorRow {
+  id: string;
+  user?: {
+    firstName?: string | null;
+    lastName?: string | null;
+    image?: string | null;
+  } | null;
+}
+
+export interface ConversationUserMessageRow {
+  id: string;
+  content: unknown;
+  createdAt: number;
+  authorId?: string;
+  author?: MessageAuthorRow | null;
+}
+
 export interface ConversationEventRow {
   id: string;
   sortPath: string;
-  userMessage?: { id: string; content: unknown; createdAt: number } | null;
+  userMessage?: ConversationUserMessageRow | null;
   assistantMessage?: {
     id: string;
     message: unknown;
@@ -26,7 +50,26 @@ export interface ConversationMessageMeta {
   eventId: string;
   feedback?: MessageFeedback;
   sortPath: string;
+  author?: MessageAuthor;
 }
+
+export const authorDisplayName = (author: MessageAuthor) =>
+  [author.firstName, author.lastName].filter(Boolean).join(" ") || "Teammate";
+
+export const toMessageAuthor = (
+  userMessage: Pick<ConversationUserMessageRow, "author" | "authorId">,
+): MessageAuthor | undefined => {
+  const memberId = userMessage.author?.id ?? userMessage.authorId;
+
+  if (memberId === undefined) return undefined;
+
+  return {
+    memberId,
+    firstName: userMessage.author?.user?.firstName ?? null,
+    lastName: userMessage.author?.user?.lastName ?? null,
+    image: userMessage.author?.user?.image ?? null,
+  };
+};
 
 const toChatMessage = (event: ConversationEventRow): AgentUIMessage | null => {
   if (event.userMessage) {
@@ -57,6 +100,7 @@ const toMessageMeta = (event: ConversationEventRow): [string, ConversationMessag
         eventId: event.id,
         feedback: event.assistantMessage?.feedback?.[0],
         sortPath: event.sortPath,
+        ...(event.userMessage && { author: toMessageAuthor(event.userMessage) }),
       },
     ],
   ];

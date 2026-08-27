@@ -13,9 +13,10 @@
     canEdit: boolean;
     interactive: boolean;
     onEdit: () => void;
+    class?: string;
   }
 
-  const { message, meta, canEdit, interactive, onEdit }: Props = $props();
+  const { message, meta, canEdit, interactive, onEdit, class: className }: Props = $props();
 
   const copyText = () => {
     const content = getUserContent(message);
@@ -26,7 +27,8 @@
 
 <MessageKit.Actions
   class={cn(
-    "flex items-center gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100",
+    "flex items-center gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100",
+    className,
   )}
 >
   {#if meta}

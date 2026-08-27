@@ -9,6 +9,7 @@
     ZeroVirtualListController,
   } from "$lib/components/zero";
   import type { AgentEventRow, AgentStartRow } from "./agentRow";
+  import type { MessageAuthor } from "./eventsToChatMessages";
   import type { MessageFeedbackApi } from "./useMessageFeedback.svelte";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { cn, MessageKit } from "@reintersect/ui";
@@ -44,6 +45,9 @@
     lastAssistantMessageId: string | undefined;
     lastMessageId: string | undefined;
     turnSettled: boolean;
+    showUserAuthors?: boolean;
+    selfAuthor?: MessageAuthor;
+    myMemberId?: string;
     feedbackApi: MessageFeedbackApi;
     onRegenerate: (assistantMessageId: string) => void;
     onResendEdit: (options: { content: JSONContent; userMessageId: string }) => Promise<boolean>;
@@ -62,6 +66,9 @@
     lastAssistantMessageId,
     lastMessageId,
     turnSettled,
+    showUserAuthors = false,
+    selfAuthor,
+    myMemberId,
     feedbackApi,
     onRegenerate,
     onResendEdit,
@@ -148,6 +155,9 @@
             {turnSettled}
             isLastUserMessage={row.messageId === lastUserMessageId}
             meta={row.meta}
+            showAuthor={showUserAuthors}
+            {selfAuthor}
+            {myMemberId}
             {onResendEdit}
           />
         {/if}

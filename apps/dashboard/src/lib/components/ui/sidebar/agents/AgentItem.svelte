@@ -151,9 +151,17 @@
           <Sidebar.MenuBadge class="gap-1 transition-opacity group-hover/menu-item:lg:opacity-0">
             <ConversationStatusIcon {isGenerating} hasError={agent.hasError} class="size-3.5" />
             {#if readState.hasUnread}
-              <span class="size-2 rounded-full bg-brand-500">
-                <span class="sr-only">Unread response</span>
-              </span>
+              {#if readState.unreadVariant === "other"}
+                <span
+                  class="size-2 rounded-full bg-white ring-1 ring-foreground/30 dark:ring-white/40"
+                >
+                  <span class="sr-only">Unread response from a teammate</span>
+                </span>
+              {:else}
+                <span class="size-2 rounded-full bg-brand-500">
+                  <span class="sr-only">Unread response</span>
+                </span>
+              {/if}
             {/if}
           </Sidebar.MenuBadge>
         {/if}

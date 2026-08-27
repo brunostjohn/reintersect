@@ -244,9 +244,17 @@
               class={cn("size-3.5", isGenerating && "text-brand-600 dark:text-brand-300")}
             />
             {#if readState.hasUnread}
-              <span class="size-2 rounded-full bg-brand-600 dark:bg-brand-300">
-                <span class="sr-only">Unread response</span>
-              </span>
+              {#if readState.unreadVariant === "other"}
+                <span
+                  class="size-2 rounded-full bg-white ring-1 ring-foreground/30 dark:ring-white/40"
+                >
+                  <span class="sr-only">Unread response from a teammate</span>
+                </span>
+              {:else}
+                <span class="size-2 rounded-full bg-brand-600 dark:bg-brand-300">
+                  <span class="sr-only">Unread response</span>
+                </span>
+              {/if}
             {/if}
             <Timestamp
               variant="timeOfDay"

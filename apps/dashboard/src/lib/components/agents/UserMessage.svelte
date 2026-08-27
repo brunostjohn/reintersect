@@ -1,14 +1,16 @@
 <script lang="ts">
   import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
   import type { JSONContent } from "@tiptap/core";
-  import type { ConversationMessageMeta } from "./eventsToChatMessages";
+  import type { ConversationMessageMeta, MessageAuthor } from "./eventsToChatMessages";
   import { getUserContent } from "@reintersect/background-jobs/ai";
   import { MaybeStaticContent, setRichContentInteractive } from "@reintersect/tiptap-svelte";
   import { untrack } from "svelte";
   import { getSendRevealDelayMs } from "$lib/components/agents/sendReveal";
+  import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useRowInteractive } from "$lib/hooks";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
   import EditAgentPromptEditor from "./EditAgentPromptEditor.svelte";
+  import { authorDisplayName } from "./eventsToChatMessages";
   import UserMessageActions from "./UserMessageActions.svelte";
 
   interface Props {
@@ -16,6 +18,9 @@
     meta?: ConversationMessageMeta;
     isLastUserMessage?: boolean;
     turnSettled?: boolean;
+    showAuthor?: boolean;
+    selfAuthor?: MessageAuthor;
+    myMemberId?: string;
     onResendEdit: (options: { content: JSONContent; userMessageId: string }) => Promise<boolean>;
   }
 
@@ -24,6 +29,9 @@
     meta,
     isLastUserMessage = false,
     turnSettled = false,
+    showAuthor = false,
+    selfAuthor,
+    myMemberId,
     onResendEdit,
   }: Props = $props();
 
@@ -36,7 +44,13 @@
   const content = $derived(getUserContent(message));
   const editKey = $derived(messageEditKey(message.id));
   const isEditing = $derived(editDrafts.has(editKey));
-  const canEdit = $derived(isLastUserMessage && turnSettled && content !== undefined);
+  const author = $derived(meta?.author ?? selfAuthor);
+  const isOwnMessage = $derived(
+    meta?.author === undefined || myMemberId === undefined || meta.author.memberId === myMemberId,
+  );
+  const canEdit = $derived(
+    isLastUserMessage && turnSettled && content !== undefined && isOwnMessage,
+  );
 
   const handleEdit = () => {
     if (!content) return;
@@ -60,13 +74,33 @@
     />
   {:else}
     {#if content}
-      <MaybeStaticContent
-        class="bg-muted text-primary max-w-[85%] rounded-3xl px-5 py-2.5 sm:max-w-[75%]"
-        type="agentPrompt"
-        {content}
-        memoKey={message.id}
-        config={{ compactProse: true }}
-      />
+      {#if showAuthor && author !== undefined}
+        <span class="text-muted-foreground mr-14 max-w-[75%] truncate text-[11px]">
+          {authorDisplayName(author)}
+        </span>
+
+        <div class="flex w-full flex-row items-start justify-end gap-2">
+          <MaybeStaticContent
+            class="bg-muted text-primary max-w-[calc(85%-2rem)] rounded-3xl px-5 py-2.5 sm:max-w-[calc(75%-2rem)]"
+            type="agentPrompt"
+            {content}
+            memoKey={message.id}
+            config={{ compactProse: true }}
+          />
+
+          <div class="flex max-h-12 items-center self-stretch">
+            <RowAvatar memberId={author.memberId} user={author} class="size-6 shrink-0" />
+          </div>
+        </div>
+      {:else}
+        <MaybeStaticContent
+          class="bg-muted text-primary max-w-[85%] rounded-3xl px-5 py-2.5 sm:max-w-[75%]"
+          type="agentPrompt"
+          {content}
+          memoKey={message.id}
+          config={{ compactProse: true }}
+        />
+      {/if}
     {/if}
 
     <UserMessageActions
@@ -75,6 +109,7 @@
       {canEdit}
       interactive={interactive.ready}
       onEdit={handleEdit}
+      class={showAuthor && author !== undefined ? "mr-8" : undefined}
     />
   {/if}
 </div>

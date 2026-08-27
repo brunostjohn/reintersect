@@ -4,6 +4,8 @@ export interface ConversationFixture {
   ongoingStreamId?: string | null;
   hasError?: boolean;
   lastRespondedAt?: number | null;
+  lastRespondedById?: string | null;
+  hasMultipleParticipants?: boolean;
   readStates?: { lastReadAt: number } | null;
 }
 
