@@ -80,6 +80,7 @@
     findCategoryRowIndex,
     getHeaderRowIndexes,
     isEmojiCategory,
+    type PickerRow,
     SECTION_HEADER_HEIGHT,
   } from "#lib/components/emojiPicker/emojiPickerRows.js";
   import { getRecentEmoji, saveRecentEmoji } from "#lib/components/emojiPicker/recentEmoji.js";
@@ -112,11 +113,12 @@
 
   let scrollDiv: HTMLDivElement | null = $state(null);
   let virtualizerContainer: HTMLDivElement | null = $state(null);
-  let virtualizer: VirtualizerHandle | undefined = $state();
+  let virtualizerInstance = $state<unknown>();
   let viewportWidth = $state(0);
   let scrollOffset = $state(0);
   let virtualizerStartMargin = $state(0);
   let previousSearchQuery = $state("");
+  const virtualizer = $derived(virtualizerInstance as VirtualizerHandle | undefined);
 
   const transition = crossfade({ fallback: (e) => fade(e, { duration: 100 }) });
 
@@ -291,16 +293,16 @@
         {/if}
         <div bind:this={virtualizerContainer}>
           <Virtualizer
-            bind:this={virtualizer}
+            bind:this={virtualizerInstance}
             data={pickerRows}
-            getKey={(row) => row.key}
+            getKey={(row: PickerRow) => row.key}
             scrollRef={scrollDiv ?? undefined}
             startMargin={virtualizerStartMargin}
             bufferSize={216}
             keepMounted={headerRowIndexes}
-            onscroll={(offset) => (scrollOffset = offset)}
+            onscroll={(offset: number) => (scrollOffset = offset)}
           >
-            {#snippet children(_row)}
+            {#snippet children(_row: PickerRow)}
               <EmojiPickerVirtualList
                 {columnCount}
                 fullWidth={fillsContainer}
