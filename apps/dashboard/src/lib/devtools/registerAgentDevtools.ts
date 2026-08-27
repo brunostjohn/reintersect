@@ -1,5 +1,4 @@
-import { agentDevtoolsSeam } from "$lib/components/agents/devtoolsSeam.svelte";
-import { DevToolsChatTransport } from "$lib/components/agents/devtoolsTransport";
+import { agentDevtoolsSeam, DevToolsChatTransport } from "$lib/components/agents/devtools";
 import { agentChatDevTools } from "$lib/devtools/agentChatDevTools.svelte";
 
 export const registerAgentDevtools = () => {

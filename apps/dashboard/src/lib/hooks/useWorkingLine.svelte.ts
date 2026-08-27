@@ -1,6 +1,6 @@
 import type { WorkingLine } from "$lib/components/agents/workingLines";
-import { WORKING_LINES } from "$lib/components/agents/workingLineCatalogue";
 import { DEFAULT_WORKING_LINE, pickWorkingLine } from "$lib/components/agents/workingLines";
+import { WORKING_LINES } from "$lib/components/agents/workingLines/workingLineCatalogue";
 import { useFeatureFlag } from "./useFeatureFlag.svelte";
 
 interface WorkingLineOptions {

@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { ClientToolName, ClientTools } from "@reintersect/background-jobs/ai/clientTools";
   import type { Component } from "svelte";
+  import type { ClientToolsState } from "$lib/components/agents/hooks";
   import type { ClientToolProps } from "$lib/components/agents/parts/types";
-  import type { ClientToolsState } from "$lib/components/agents/useClientTools.svelte";
   import { mutators } from "@reintersect/zero";
   import { useZero } from "@reintersect/zero-svelte";
   import { CreateConnectionTool } from "./createConnection";

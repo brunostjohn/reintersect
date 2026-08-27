@@ -4,7 +4,7 @@ import type {
   AgentChatDevToolsHandle,
   ForcedModel,
   ForcedProviderGate,
-} from "$lib/components/agents/devtoolsSeam.svelte";
+} from "$lib/components/agents/devtools";
 
 const RECORDED_CHUNK_CAP = 1000;
 

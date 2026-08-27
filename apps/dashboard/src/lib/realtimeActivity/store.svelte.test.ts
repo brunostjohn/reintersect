@@ -418,3 +418,45 @@ describe("RealtimeActivityStore focused presence", () => {
     cleanup();
   });
 });
+
+describe("RealtimeActivityStore activity state resend", () => {
+  const runSend = (call: unknown, client: MockActivityClient) =>
+    Effect.runPromise(
+      (call as (rpcClient: MockActivityClient) => Effect.Effect<unknown, unknown>)(client).pipe(
+        Effect.catchAll(() => Effect.void),
+      ),
+    );
+
+  it("re-sends the activity state after a failed SetActivityState", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+
+    const unregister = store.registerViewingAgentConversation("conversation-1");
+    await Promise.resolve();
+
+    expect(connectionMock.runRpc).toHaveBeenCalledOnce();
+
+    const failingClient = vi.fn<MockActivityClient>(
+      () => Effect.fail("boom") as unknown as Effect.Effect<void>,
+    );
+    await runSend(connectionMock.runRpc.mock.calls[0]?.[0], failingClient);
+
+    vi.advanceTimersByTime(2000);
+    await Promise.resolve();
+
+    expect(connectionMock.runRpc).toHaveBeenCalledTimes(2);
+
+    const succeedingClient = vi.fn<MockActivityClient>(() => Effect.void);
+    await runSend(connectionMock.runRpc.mock.calls[1]?.[0], succeedingClient);
+    expect(succeedingClient).toHaveBeenCalledWith("SetActivityState", expect.anything());
+
+    vi.advanceTimersByTime(10_000);
+    await Promise.resolve();
+
+    expect(connectionMock.runRpc).toHaveBeenCalledTimes(2);
+
+    unregister();
+    store.dispose();
+    cleanup();
+  });
+});

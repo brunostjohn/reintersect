@@ -9,7 +9,6 @@
   } from "@reintersect/background-jobs/ai/clientTools";
   import { Button } from "@reintersect/ui";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { Effect } from "effect";
   import { untrack } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import {
@@ -18,11 +17,15 @@
     connectionsQueryKey,
     seedConnection,
     ToolkitLogo,
-    toolkitQueryKey,
   } from "$lib/components/connections";
-  import { ConnectionsRPCClient, eq } from "$lib/effect";
   import { useOrgPermissions } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
+  import {
+    connectionsQueryOptions,
+    stopConnectionWatchMutationOptions,
+    toolkitQueryOptions,
+    watchConnectionMutationOptions,
+  } from "./connectionQueries";
 
   type CreateConnectionOutput = Parameters<ClientToolProps<"createConnection">["submit"]>[0];
 
@@ -49,54 +52,13 @@
   let watchId = $state<string | null>(null);
   let flowError = $state<string | null>(null);
 
-  const toolkitQuery = createQuery(() =>
-    eq.queryOptions({
-      queryKey: toolkitQueryKey(toolkitSlug),
-      staleTime: Number.POSITIVE_INFINITY,
-      queryFn: Effect.fnUntraced(function* () {
-        const client = yield* ConnectionsRPCClient;
-
-        return yield* client.GetToolkit({ slug: toolkitSlug });
-      }),
-    }),
-  );
-
-  const connectionsQuery = createQuery(() =>
-    eq.queryOptions({
-      queryKey: connectionsQueryKey(ctx.memberId),
-      queryFn: Effect.fnUntraced(function* () {
-        const client = yield* ConnectionsRPCClient;
-
-        return yield* client.ListConnections();
-      }),
-    }),
-  );
+  const toolkitQuery = createQuery(() => toolkitQueryOptions(toolkitSlug));
+  const connectionsQuery = createQuery(() => connectionsQueryOptions(ctx.memberId));
 
   const watchMutation = createMutation(() =>
-    eq.mutationOptions({
-      mutationFn: Effect.fnUntraced(function* (connectedAccountId: string) {
-        const client = yield* ConnectionsRPCClient;
-
-        return yield* client.WatchConnection({
-          chatId,
-          messageId,
-          toolCallId,
-          connectedAccountId,
-          toolkitSlug,
-        });
-      }),
-    }),
+    watchConnectionMutationOptions({ chatId, messageId, toolCallId, toolkitSlug }),
   );
-
-  const stopMutation = createMutation(() =>
-    eq.mutationOptions({
-      mutationFn: Effect.fnUntraced(function* (id: string) {
-        const client = yield* ConnectionsRPCClient;
-
-        return yield* client.StopConnectionWatch({ watchId: id });
-      }),
-    }),
-  );
+  const stopMutation = createMutation(() => stopConnectionWatchMutationOptions());
 
   const toolkitName = $derived(toolkitQuery.data?.name ?? toolkitSlug);
   const subtitle = $derived(connectionPurposeSentence({ toolkitName, purpose }));

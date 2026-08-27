@@ -1,0 +1,387 @@
+import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import { getInitialAgentConversationEventPageQuery, queries } from "@reintersect/zero";
+import { useZeroQuery } from "@reintersect/zero-svelte";
+import { watch } from "runed";
+import { untrack } from "svelte";
+import { agentDevtoolsSeam } from "$lib/components/agents/devtools";
+import {
+  createComposerSend,
+  useGenerationControl,
+  useMessageFeedback,
+  useTurnRewrite,
+} from "$lib/components/agents/hooks";
+import {
+  conversationMessageMeta,
+  getTurnPhase,
+  isConversationPendingGeneration,
+  isRunTriggeredByMe,
+  type MessageAuthor,
+  toAgentRows,
+} from "$lib/components/agents/model";
+import { conversationHasShares } from "$lib/components/agents/rows";
+import { useAuthContext } from "$lib/components/authGuard/context";
+import { useAgentNoun } from "$lib/preferences";
+import { dev } from "$lib/utils";
+import { useConversationDevtools } from "./conversationDevtools.svelte";
+import { resolveConversationId } from "./conversationIdentity";
+import { ConversationReconnect } from "./conversationReconnect.svelte";
+import { ConversationSession, type ConversationSessionDeps } from "./conversationSession.svelte";
+import { ConversationTail } from "./conversationTail.svelte";
+import { resolveLostConnectionError, resolveTransportError } from "./transportError";
+
+interface ConversationCoreInputs {
+  id: () => string | undefined;
+  resetToken: () => number;
+  onSessionReset: () => void;
+  onScrollToEnd: () => void;
+}
+
+export class ConversationCore {
+  readonly #inputs: ConversationCoreInputs;
+  readonly #auth = useAuthContext();
+  readonly #agentNoun = useAgentNoun();
+  readonly #sessionDeps: ConversationSessionDeps = {
+    modelId: () => this.#modelId,
+    modelVendor: () => this.#modelVendor,
+    modelReasoningEffort: () => this.#modelReasoningEffort,
+  };
+  #session: ConversationSession;
+  readonly #conversationId;
+  readonly #convo;
+  readonly #messages;
+  readonly #newestEvents;
+  readonly #uiMessages;
+  readonly #messageMeta;
+  readonly #conversationMissing;
+  readonly #conversationReady;
+  readonly #conversationConfirmed;
+  readonly #devForcedModel;
+  readonly #modelId;
+  readonly #modelVendor;
+  readonly #modelReasoningEffort;
+  readonly #ongoingStreamId;
+  readonly #generationRequestedAt;
+  readonly #isPendingGeneration;
+  readonly #hasMultipleParticipants;
+  readonly #generationRequestedById;
+  readonly #runTriggeredByMe;
+  readonly #isGuestConversation;
+  readonly #reactionsEnabled;
+  readonly #selfPerson;
+  readonly #selfAuthor = $derived.by((): MessageAuthor | undefined => {
+    if (!this.#hasMultipleParticipants) return undefined;
+
+    const user = this.#selfPerson.current?.user;
+
+    if (user === undefined) return undefined;
+
+    return {
+      memberId: this.#auth.memberId,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      image: user.image,
+    };
+  });
+  readonly #reconnect;
+  readonly #generation;
+  readonly #composerSend;
+  readonly #feedbackApi;
+  readonly #lostConnectionError;
+  readonly #devSimulatedError;
+  readonly #transportError;
+  readonly #tail;
+  readonly #turnPhase;
+  readonly #turnSettled;
+  readonly #turnRewrite;
+
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: reactive declaration sequence, not control flow
+  constructor(inputs: ConversationCoreInputs) {
+    this.#inputs = inputs;
+
+    // svelte-ignore state_referenced_locally
+    this.#session = $state.raw(
+      this.#createSession(this.#inputs.id(), this.#inputs.resetToken(), []),
+    );
+
+    this.#conversationId = $derived(
+      resolveConversationId({
+        routeId: this.#session.routeId,
+        createdConversationId: this.#session.createdConversationId,
+        id: this.#inputs.id(),
+      }),
+    );
+
+    this.#convo = useZeroQuery(() =>
+      this.#conversationId === undefined
+        ? undefined
+        : queries.ai.conversation({ id: this.#conversationId }),
+    );
+    this.#messages = useZeroQuery(
+      () =>
+        this.#conversationId === undefined
+          ? undefined
+          : getInitialAgentConversationEventPageQuery({ conversationId: this.#conversationId }),
+      () => ({ ttl: "5m" }),
+    );
+    this.#newestEvents = $derived((this.#messages.current ?? []).toReversed());
+    this.#uiMessages = $derived(toAgentRows(this.#newestEvents).map((row) => row.message));
+    this.#messageMeta = $derived(conversationMessageMeta(this.#newestEvents));
+    this.#conversationMissing = $derived(
+      this.#inputs.id() !== undefined && this.#convo.notFound && !this.#convo.stale,
+    );
+    this.#conversationReady = $derived(this.#convo.current !== undefined);
+    this.#conversationConfirmed = $derived(
+      this.#convo.complete && this.#convo.current !== undefined,
+    );
+
+    untrack(() => {
+      this.#session.chat.messages = $state.snapshot(this.#uiMessages) as AgentUIMessage[];
+    });
+
+    watch.pre(
+      [() => this.#inputs.id(), () => this.#inputs.resetToken()],
+      ([nextId, nextToken]) => {
+        if (nextToken === this.#session.resetToken && this.#session.matches(nextId)) {
+          this.#session.routeId = nextId;
+          return;
+        }
+
+        const seedMessages =
+          nextId === undefined || this.#messages.stale
+            ? []
+            : ($state.snapshot(this.#uiMessages) as AgentUIMessage[]);
+        this.#inputs.onSessionReset();
+        this.#session.dispose();
+        this.#session = this.#createSession(nextId, nextToken, seedMessages);
+      },
+      { lazy: true },
+    );
+
+    this.#devForcedModel = $derived(dev ? (agentDevtoolsSeam.store?.forcedModel ?? null) : null);
+
+    this.#modelId = $derived(
+      this.#session.modelIdOverride ??
+        this.#convo.current?.modelId ??
+        this.#devForcedModel?.modelId,
+    );
+    this.#modelVendor = $derived(
+      this.#session.modelVendorOverride ??
+        this.#convo.current?.modelProvider ??
+        this.#devForcedModel?.vendor,
+    );
+    this.#modelReasoningEffort = $derived(
+      this.#session.hasModelReasoningEffortOverride
+        ? this.#session.modelReasoningEffortOverride
+        : (this.#convo.current?.reasoningEffort ?? undefined),
+    );
+
+    this.#ongoingStreamId = $derived(this.#convo.current?.ongoingStreamId ?? null);
+    this.#generationRequestedAt = $derived(this.#convo.current?.generationRequestedAt ?? null);
+    this.#isPendingGeneration = $derived(
+      isConversationPendingGeneration({
+        ongoingStreamId: this.#ongoingStreamId,
+        generationRequestedAt: this.#generationRequestedAt,
+      }),
+    );
+
+    this.#hasMultipleParticipants = $derived(this.#convo.current?.hasMultipleParticipants ?? false);
+    this.#generationRequestedById = $derived(this.#convo.current?.generationRequestedById ?? null);
+    this.#runTriggeredByMe = $derived(
+      isRunTriggeredByMe({
+        conversationOwnerId: this.#convo.current?.memberId,
+        generationRequestedById: this.#generationRequestedById,
+        myMemberId: this.#auth.memberId,
+      }),
+    );
+    this.#isGuestConversation = $derived(
+      this.#convo.current !== undefined && this.#convo.current.memberId !== this.#auth.memberId,
+    );
+    this.#reactionsEnabled = $derived(
+      this.#convo.current !== undefined && conversationHasShares(this.#convo.current),
+    );
+
+    this.#selfPerson = useZeroQuery(() => queries.people.meMember());
+
+    this.#reconnect = new ConversationReconnect({
+      session: () => this.#session,
+      ongoingStreamId: () => this.#ongoingStreamId,
+      isStopping: () => this.#generation.isStopping,
+    });
+
+    this.#generation = useGenerationControl(() => ({
+      chat: this.#session.chat,
+      conversationId: this.#conversationId,
+      ongoingStreamId: this.#ongoingStreamId,
+      isPendingGeneration: this.#isPendingGeneration,
+    }));
+
+    this.#composerSend = createComposerSend(() => ({
+      chat: this.#session.chat,
+      chatId: this.#conversationId,
+      generation: this.#generation,
+      modelId: this.#modelId,
+      modelVendor: this.#modelVendor,
+      modelReasoningEffort: this.#modelReasoningEffort,
+      runTriggeredByMe: this.#runTriggeredByMe,
+      onConversationCreated: this.#session.handleConversationCreated,
+      onGenerationQueued: this.#session.handleGenerationQueued,
+      onGenerationRejected: this.#session.handleGenerationRejected,
+      onScrollToEnd: this.#inputs.onScrollToEnd,
+    }));
+
+    this.#feedbackApi = useMessageFeedback(() => this.#conversationId);
+
+    this.#lostConnectionError = $derived(
+      resolveLostConnectionError({
+        hasExhaustedReconnects: this.#reconnect.hasExhaustedReconnects,
+        agentNoun: this.#agentNoun.lower,
+      }),
+    );
+
+    this.#devSimulatedError = $derived(
+      dev ? (agentDevtoolsSeam.store?.simulatedError ?? null) : null,
+    );
+
+    this.#transportError = $derived(
+      resolveTransportError({
+        devSimulatedError: this.#devSimulatedError,
+        sendRejection: this.#session.sendRejection,
+        lostConnectionError: this.#lostConnectionError,
+        chatError: this.#session.chat.error,
+        agentNoun: this.#agentNoun.lower,
+      }),
+    );
+
+    this.#tail = new ConversationTail({
+      session: () => this.#session,
+      uiMessages: () => this.#uiMessages,
+    });
+
+    this.#turnPhase = $derived(
+      getTurnPhase({
+        status: this.#session.chat.status,
+        ongoingStreamId: this.#ongoingStreamId,
+        isPendingGeneration: this.#isPendingGeneration,
+        hasExhaustedReconnects: this.#reconnect.hasExhaustedReconnects,
+        isStopping: this.#generation.isStopping,
+        isAwaitingUser: this.#tail.isAwaitingUser,
+      }),
+    );
+    this.#turnSettled = $derived(this.#turnPhase === "settled");
+
+    this.#turnRewrite = useTurnRewrite(() => ({
+      chat: this.#session.chat,
+      conversationId: this.#conversationId,
+      messageMeta: this.#messageMeta,
+      turnSettled: this.#turnSettled,
+      uiMessages: this.#uiMessages,
+    }));
+
+    useConversationDevtools(this);
+  }
+
+  #createSession(nextId: string | undefined, nextToken: number, seedMessages: AgentUIMessage[]) {
+    return new ConversationSession({
+      id: nextId,
+      resetToken: nextToken,
+      seedMessages,
+      deps: this.#sessionDeps,
+    });
+  }
+
+  get session() {
+    return this.#session;
+  }
+
+  get conversationId() {
+    return this.#conversationId;
+  }
+
+  get convo() {
+    return this.#convo;
+  }
+
+  get uiMessages() {
+    return this.#uiMessages;
+  }
+
+  get conversationMissing() {
+    return this.#conversationMissing;
+  }
+
+  get conversationReady() {
+    return this.#conversationReady;
+  }
+
+  get conversationConfirmed() {
+    return this.#conversationConfirmed;
+  }
+
+  get modelId() {
+    return this.#modelId;
+  }
+
+  get modelVendor() {
+    return this.#modelVendor;
+  }
+
+  get ongoingStreamId() {
+    return this.#ongoingStreamId;
+  }
+
+  get hasMultipleParticipants() {
+    return this.#hasMultipleParticipants;
+  }
+
+  get runTriggeredByMe() {
+    return this.#runTriggeredByMe;
+  }
+
+  get isGuestConversation() {
+    return this.#isGuestConversation;
+  }
+
+  get reactionsEnabled() {
+    return this.#reactionsEnabled;
+  }
+
+  get selfAuthor() {
+    return this.#selfAuthor;
+  }
+
+  get reconnect() {
+    return this.#reconnect;
+  }
+
+  get generation() {
+    return this.#generation;
+  }
+
+  get composerSend() {
+    return this.#composerSend;
+  }
+
+  get feedbackApi() {
+    return this.#feedbackApi;
+  }
+
+  get transportError() {
+    return this.#transportError;
+  }
+
+  get tail() {
+    return this.#tail;
+  }
+
+  get turnPhase() {
+    return this.#turnPhase;
+  }
+
+  get turnSettled() {
+    return this.#turnSettled;
+  }
+
+  get turnRewrite() {
+    return this.#turnRewrite;
+  }
+}

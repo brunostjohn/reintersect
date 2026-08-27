@@ -4,11 +4,12 @@ import {
   OBSERVED_ACTIVITY_POSTS_CAP,
   WATCHED_ACTIVITY_TYPING_SCOPES_CAP,
 } from "@reintersect/effect/schema";
-import { Duration } from "effect";
+import { Duration, Effect } from "effect";
 import { createContext, onDestroy } from "svelte";
 import { dev } from "$app/environment";
 import { RealtimeActivityConnection } from "$lib/realtimeActivity/connection";
 
+const ACTIVITY_STATE_RESEND_DELAY = Duration.seconds(2);
 const TYPING_REFRESH = Duration.seconds(2);
 const TYPING_IDLE = Duration.seconds(5);
 const IDLE_CLOSE = Duration.seconds(10);
@@ -59,6 +60,7 @@ export class RealtimeActivityStore {
 
   #activityStateSendPending = false;
   #activityStateSendQueued = false;
+  #activityStateResendTimer: ReturnType<typeof setTimeout> | null = null;
   #activeTyping: ActiveTypingState | null = null;
   #closeTimer: ReturnType<typeof setTimeout> | null = null;
   #focusBlurTimer: ReturnType<typeof setTimeout> | null = null;
@@ -107,6 +109,8 @@ export class RealtimeActivityStore {
     this.#closeTimer = null;
     if (this.#userIdleTimer) clearTimeout(this.#userIdleTimer);
     this.#userIdleTimer = null;
+    if (this.#activityStateResendTimer) clearTimeout(this.#activityStateResendTimer);
+    this.#activityStateResendTimer = null;
     this.#clearFocusBlurTimer();
 
     this.#clearActiveTyping();
@@ -496,11 +500,23 @@ export class RealtimeActivityStore {
     };
   }
 
+  #scheduleActivityStateResend = () => {
+    if (this.#activityStateResendTimer) return;
+    this.#activityStateResendTimer = setTimeout(() => {
+      this.#activityStateResendTimer = null;
+      this.#queueActivityStateSend();
+    }, Duration.toMillis(ACTIVITY_STATE_RESEND_DELAY));
+  };
+
   #sendActivityState = () => {
     const desiredState = this.#desiredState;
-    if (!this.#connection.runRpc((client) => client("SetActivityState", desiredState))) {
-      this.#activityStateSendPending = true;
-    }
+    const offered = this.#connection.runRpc((client) =>
+      client("SetActivityState", desiredState).pipe(
+        Effect.tapError(() => Effect.sync(this.#scheduleActivityStateResend)),
+      ),
+    );
+
+    if (!offered) this.#activityStateSendPending = true;
   };
 
   #flushPendingActivityState() {

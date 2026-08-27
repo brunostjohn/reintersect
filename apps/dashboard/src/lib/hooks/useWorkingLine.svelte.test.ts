@@ -1,7 +1,7 @@
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WORKING_LINES } from "$lib/components/agents/workingLineCatalogue";
 import { DEFAULT_WORKING_LINE, pickWorkingLine } from "$lib/components/agents/workingLines";
+import { WORKING_LINES } from "$lib/components/agents/workingLines/workingLineCatalogue";
 import { useWorkingLine } from "./useWorkingLine.svelte";
 
 interface FlagResult {

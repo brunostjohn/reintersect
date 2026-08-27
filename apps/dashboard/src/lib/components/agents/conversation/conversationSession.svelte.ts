@@ -1,0 +1,148 @@
+import type { AgentErrorData, AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
+import { Chat } from "@ai-sdk/svelte";
+import { createId } from "@paralleldrive/cuid2";
+import { captureException } from "@sentry/sveltekit";
+import { DefaultChatTransport } from "ai";
+import { AgentDevtoolsSeamTransport } from "$lib/components/agents/devtools";
+import { AgentTailEvents } from "$lib/components/agents/model";
+import { API_URL } from "$lib/constants";
+import { useAgentNoun } from "$lib/preferences/agentNoun.svelte";
+import { dev } from "$lib/utils";
+
+type ModelVendor = (typeof ModelProviderSchema)["Type"];
+
+export interface ConversationSessionDeps {
+  modelId: () => string | null | undefined;
+  modelVendor: () => ModelVendor | null | undefined;
+  modelReasoningEffort: () => ReasoningEffort | undefined;
+}
+
+interface ConversationSessionOptions {
+  id: string | undefined;
+  resetToken: number;
+  seedMessages: AgentUIMessage[];
+  deps: ConversationSessionDeps;
+}
+
+interface ReconnectRecord {
+  streamId: string;
+  attempts: number;
+}
+
+export class ConversationSession {
+  readonly resetToken: number;
+  readonly chat: Chat<AgentUIMessage>;
+  readonly tailEvents = new AgentTailEvents();
+  routeId = $state<string | undefined>();
+  createdConversationId = $state<string | undefined>();
+  sendRejection = $state<AgentErrorData | undefined>();
+  isAttachedToStream = $state(false);
+  waitForOwnStream = $state(false);
+  reconnects = $state<ReconnectRecord>({ streamId: "", attempts: 0 });
+  modelIdOverride = $state<string | null>(null);
+  modelVendorOverride = $state<ModelVendor | null>(null);
+  modelReasoningEffortOverride = $state<ReasoningEffort | undefined>();
+  hasModelReasoningEffortOverride = $state(false);
+  #disposed = false;
+
+  constructor({ id, resetToken, seedMessages, deps }: ConversationSessionOptions) {
+    this.routeId = id;
+    this.resetToken = resetToken;
+
+    const serverTransport = new DefaultChatTransport<AgentUIMessage>({
+      api: `${API_URL}/chat`,
+      credentials: "include",
+      prepareSendMessagesRequest: ({ id: requestId, messages, body }) => ({
+        body: {
+          id: requestId,
+          message: messages[messages.length - 1],
+          modelId: deps.modelId(),
+          modelProvider: deps.modelVendor(),
+          reasoningEffort: deps.modelReasoningEffort(),
+          ...body,
+        },
+      }),
+      prepareReconnectToStreamRequest: ({ id: requestId }) => ({
+        api: `${API_URL}/chat/stream/${requestId}${this.waitForOwnStream ? "?wait=1" : ""}`,
+        credentials: "include",
+      }),
+    });
+
+    this.chat = new Chat<AgentUIMessage>({
+      id,
+      messages: seedMessages,
+      generateId: () => createId(),
+      transport: dev ? new AgentDevtoolsSeamTransport(serverTransport) : serverTransport,
+      onError: (error) => {
+        captureException(error);
+      },
+    }) as Chat<AgentUIMessage>;
+  }
+
+  matches(id: string | undefined) {
+    return id !== undefined && (id === this.routeId || id === this.createdConversationId);
+  }
+
+  dispose = () => {
+    this.#disposed = true;
+    void this.chat.stop();
+  };
+
+  attachToStream = () => {
+    if (this.#disposed || this.isAttachedToStream) return;
+
+    this.isAttachedToStream = true;
+    void this.chat.resumeStream().finally(() => {
+      this.isAttachedToStream = false;
+      this.waitForOwnStream = false;
+    });
+  };
+
+  retryTransport = () => {
+    this.chat.clearError();
+    this.reconnects = { streamId: "", attempts: 0 };
+
+    if (this.chat.messages.at(-1)?.role === "assistant") {
+      void this.chat.regenerate();
+      return;
+    }
+
+    this.attachToStream();
+  };
+
+  handleConversationCreated = (id: string) => {
+    this.createdConversationId = id;
+  };
+
+  handleGenerationQueued = () => {
+    if (this.#disposed) return;
+
+    this.sendRejection = undefined;
+    this.waitForOwnStream = true;
+    this.attachToStream();
+  };
+
+  handleGenerationRejected = (error: unknown) => {
+    captureException(error);
+    this.sendRejection = {
+      kind: "internal",
+      phase: "failed",
+      provider: null,
+      title: "Couldn't send that message",
+      detail: `The message was rejected before it reached the ${useAgentNoun().lower}. It has not been charged.`,
+      retryable: false,
+    };
+  };
+
+  setModelOverrides = (
+    modelId: string,
+    modelVendor: ModelVendor,
+    modelReasoningEffort: ReasoningEffort | undefined,
+  ) => {
+    this.modelIdOverride = modelId;
+    this.modelVendorOverride = modelVendor;
+    this.modelReasoningEffortOverride = modelReasoningEffort;
+    this.hasModelReasoningEffortOverride = true;
+  };
+}

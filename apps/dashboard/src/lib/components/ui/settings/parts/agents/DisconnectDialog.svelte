@@ -6,7 +6,7 @@
   import { mutators } from "@reintersect/zero";
   import { useZero } from "@reintersect/zero-svelte";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { refreshAvailableModels } from "$lib/components/agents/modelQueries";
+  import { refreshAvailableModels } from "$lib/components/agents/composer";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useAgentNoun } from "$lib/preferences";
   import { standardErrorHandler } from "$lib/utils";

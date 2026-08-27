@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ComposerSend } from "$lib/components/agents/useComposerSend.svelte";
+  import type { ComposerSend } from "$lib/components/agents/hooks/useComposerSend.svelte";
   import { setMentionAdapter } from "@reintersect/tiptap-svelte";
   import { untrack } from "svelte";
   import AgentMarkdown from "./AgentMarkdown.svelte";

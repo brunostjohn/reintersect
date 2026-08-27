@@ -8,7 +8,7 @@
   import { Button, Stepper } from "@reintersect/ui";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
-  import { refreshAvailableModels } from "$lib/components/agents/modelQueries";
+  import { refreshAvailableModels } from "$lib/components/agents/composer";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { eq, ModelRPCClient } from "$lib/effect";
   import { ConnectFlowState, failureMessage } from "./connectFlow.svelte";

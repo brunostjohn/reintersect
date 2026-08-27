@@ -4,12 +4,16 @@
   import { curveMonotoneX } from "d3-shape";
   import { AreaChart, BarChart, type ChartState, LineChart, PieChart } from "layerchart";
   import { cubicInOut } from "svelte/easing";
-  import { enumAttr, numberAttr, stringAttr } from "$lib/components/agents/mdx/attrs";
-
-  interface ChartPoint {
-    label: string;
-    value: number;
-  }
+  import { enumAttr, stringAttr } from "$lib/components/agents/mdx/attrs";
+  import {
+    CHART_KINDS,
+    type ChartPoint,
+    chartAxisTicks,
+    chartBandPadding,
+    chartPointsFrom,
+    chartSlicesFrom,
+    LABELED_POINTS_MAX,
+  } from "./chartData";
 
   interface Props {
     props: Record<string, unknown>;
@@ -18,50 +22,13 @@
 
   const { props: attributes, token }: Props = $props();
 
-  const CHART_KINDS = ["bar", "line", "area", "pie"] as const;
-  const MAX_POINTS = 24;
-  const MAX_SLICES = 5;
-  const LABELED_POINTS_MAX = 8;
-  const AXIS_LABELS_MAX = 8;
-
-  const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === "object" && value !== null;
-
   const kind = $derived(enumAttr(CHART_KINDS, attributes.kind, "bar"));
   const title = $derived(stringAttr(attributes.title));
   const unit = $derived(stringAttr(attributes.unit));
   const seriesLabel = $derived(unit ?? title ?? "Value");
 
-  const points = $derived(
-    (token.tokens ?? [])
-      .flatMap((child): ChartPoint[] => {
-        if (!isRecord(child) || child.type !== "mdx" || child.tagName !== "Point") return [];
-
-        const pointAttributes = isRecord(child.attributes) ? child.attributes : {};
-        const label = stringAttr(pointAttributes.label) ?? "";
-        const value = numberAttr(pointAttributes.value);
-
-        return label.length === 0 || value === undefined || value < 0 ? [] : [{ label, value }];
-      })
-      .slice(0, MAX_POINTS),
-  );
-
-  const sliceColor = (index: number) => `var(--chart-${index + 1})`;
-
-  const slices = $derived.by(() => {
-    const named =
-      points.length <= MAX_SLICES
-        ? points
-        : [
-            ...points.slice(0, MAX_SLICES - 1),
-            {
-              label: "Other",
-              value: points.slice(MAX_SLICES - 1).reduce((sum, point) => sum + point.value, 0),
-            },
-          ];
-
-    return named.map((point, index) => ({ ...point, color: sliceColor(index) }));
-  });
+  const points = $derived(chartPointsFrom(token.tokens));
+  const slices = $derived(chartSlicesFrom(points));
 
   const config = $derived({
     value: { label: seriesLabel, color: "var(--chart-1)" },
@@ -77,20 +44,8 @@
       : false,
   );
 
-  const bandPadding = $derived.by(() => {
-    if (points.length <= 2) return 0.6;
-    if (points.length <= 4) return 0.4;
-
-    return 0.25;
-  });
-
-  const xTicks = $derived.by(() => {
-    if (points.length <= AXIS_LABELS_MAX) return undefined;
-
-    const stride = Math.ceil(points.length / AXIS_LABELS_MAX);
-
-    return points.filter((_, index) => index % stride === 0).map((point) => point.label);
-  });
+  const bandPadding = $derived(chartBandPadding(points.length));
+  const xTicks = $derived(chartAxisTicks(points));
 
   let context = $state<ChartState<ChartPoint>>();
 </script>

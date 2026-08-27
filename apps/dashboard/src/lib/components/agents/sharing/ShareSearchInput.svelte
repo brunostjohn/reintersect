@@ -6,6 +6,7 @@
   import { Badge, Command, type CommandRef, Popover } from "@reintersect/ui";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { testIdProps } from "$lib/utils";
+  import { stagedShareKey as stageKey } from "./shareOptions";
 
   interface Props {
     staged: SvelteMap<string, StagedShare>;
@@ -30,9 +31,6 @@
   let popoverOpen = $state(false);
   let inputRef: HTMLInputElement | null = $state(null);
   let commandRef: CommandRef = $state(null)!;
-
-  const stageKey = (entry: StagedShare) =>
-    entry.kind === "member" ? `member-${entry.memberId}` : `circle-${entry.teamId}`;
 
   const entryLabel = (entry: StagedShare) =>
     entry.kind === "member" ? (entry.user?.name ?? "") : entry.name;

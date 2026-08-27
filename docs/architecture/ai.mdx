@@ -107,9 +107,9 @@ rebuild it from events — differently, and neither uses the other's output.
   markdown via `agentDocToMarkdown`; system events become user-role text wrapped in
   `<system-message kind="…">`; consecutive user-role output merges into one message so turns
   strictly alternate. This transform is server-only.
-- **Rendering** — `eventsToChatMessages` in `apps/dashboard/src/lib/components/agents/`. It keeps
-  Tiptap documents intact as `data-userContent` parts and does no merging, so `UserMessage.svelte`
-  renders the real document through `MaybeStaticContent`.
+- **Rendering** — `toAgentRow` in `apps/dashboard/src/lib/components/agents/model/agentRow.ts`. It
+  keeps Tiptap documents intact as `data-userContent` parts and does no merging, so
+  `UserMessage.svelte` renders the real document through `MaybeStaticContent`.
 
 `agentDocToMarkdown` is hand-written rather than reusing `@reintersect/tiptap/utils`
 `convertToMarkdown`, which routes through HTML and would emit mention spans.

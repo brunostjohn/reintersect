@@ -2,7 +2,7 @@
   import { getInitialAgentSidebarConversationsPageQuery, queries } from "@reintersect/zero";
   import { usePrefetch } from "@reintersect/zero-svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { availableModelsQueryOptions } from "$lib/components/agents/modelQueries";
+  import { availableModelsQueryOptions } from "$lib/components/agents/composer";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { SIDEBAR_CONVERSATION_LIMIT } from "$lib/components/ui/sidebar/agents/constants";
   import { useZeroQuery } from "$lib/components/zero";

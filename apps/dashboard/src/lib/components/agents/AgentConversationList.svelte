@@ -9,11 +9,13 @@
     queries,
   } from "@reintersect/zero";
   import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
-  import AgentConversationFilters from "$lib/components/agents/AgentConversationFilters.svelte";
-  import AgentConversationRow from "$lib/components/agents/AgentConversationRow.svelte";
-  import AgentConversationRowSkeleton from "$lib/components/agents/AgentConversationRowSkeleton.svelte";
-  import AgentConversationsEmptyState from "$lib/components/agents/AgentConversationsEmptyState.svelte";
-  import AgentConversationsErrorState from "$lib/components/agents/AgentConversationsErrorState.svelte";
+  import {
+    AgentConversationFilters,
+    AgentConversationRow,
+    AgentConversationRowSkeleton,
+    AgentConversationsEmptyState,
+    AgentConversationsErrorState,
+  } from "$lib/components/agents/rows";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { ZeroVirtualList } from "$lib/components/zero";
   import { useAgentNoun } from "$lib/preferences";

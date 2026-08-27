@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { AgentErrorData } from "@reintersect/background-jobs/ai";
-  import type { ForcedProviderGate } from "$lib/components/agents/devtoolsSeam.svelte";
+  import type { ForcedProviderGate } from "$lib/components/agents/devtools";
   import { Button, Input, Label, Switch } from "@reintersect/ui";
   import { agentChatDevTools } from "$lib/devtools/agentChatDevTools.svelte";
 
