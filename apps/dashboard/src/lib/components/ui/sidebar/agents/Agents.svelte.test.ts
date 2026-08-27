@@ -16,8 +16,13 @@ const { CONVERSATIONS_PAGE_QUERY, conversationQuery } = vi.hoisted(() => ({
 }));
 
 vi.mock("@reintersect/zero", () => ({
-  getInitialAgentConversationsPageQuery: () => CONVERSATIONS_PAGE_QUERY,
-  queries: { ai: { conversations: vi.fn(), conversation: conversationQuery } },
+  getInitialAgentSidebarConversationsPageQuery: () => CONVERSATIONS_PAGE_QUERY,
+  queries: {
+    ai: { conversations: vi.fn(), conversation: conversationQuery },
+    circles: { myCircles: vi.fn() },
+    orgs: { orgMembers: vi.fn() },
+  },
+  mutators: { ai: {} },
 }));
 
 vi.mock("@reintersect/zero-svelte", () => ({
@@ -39,9 +44,32 @@ vi.mock("$lib/components/zero", async () => {
   );
 
   return {
+    useZero: () => ({ mutate: vi.fn() }),
     useZeroQuery: (getQuery: () => unknown) => {
       const requested = getQuery();
-      if (requested === CONVERSATIONS_PAGE_QUERY) return testState.conversationsQuery;
+      if (requested === CONVERSATIONS_PAGE_QUERY)
+        return {
+          get current() {
+            return testState.conversationsQuery.current.map((conversation) => ({
+              id: `participant-${conversation.id}`,
+              conversationId: conversation.id,
+              conversation,
+            }));
+          },
+          get loading() {
+            return testState.conversationsQuery.loading;
+          },
+          get notFound() {
+            return testState.conversationsQuery.notFound;
+          },
+          get incompleteWithData() {
+            return testState.conversationsQuery.incompleteWithData;
+          },
+          get error() {
+            return testState.conversationsQuery.error;
+          },
+          refetch: () => testState.conversationsQuery.refetch(),
+        };
 
       return {
         get current() {

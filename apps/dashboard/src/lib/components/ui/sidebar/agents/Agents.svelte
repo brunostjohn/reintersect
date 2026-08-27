@@ -3,7 +3,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Plus from "@lucide/svelte/icons/plus";
   import { cn, mergeProps, Sidebar } from "@reintersect/ui";
-  import { getInitialAgentConversationsPageQuery, queries } from "@reintersect/zero";
+  import { getInitialAgentSidebarConversationsPageQuery, queries } from "@reintersect/zero";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import StaggeredShow from "$lib/components/StaggeredShow.svelte";
@@ -18,13 +18,17 @@
 
   const sidebar = Sidebar.useSidebar();
   const agentNoun = useAgentNoun();
-  const agentQuery = useZeroQuery(() => getInitialAgentConversationsPageQuery());
+  const agentQuery = useZeroQuery(() => getInitialAgentSidebarConversationsPageQuery());
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
   };
 
-  const current = $derived(agentQuery.current ?? []);
+  const current = $derived(
+    (agentQuery.current ?? []).flatMap(({ conversation }) =>
+      conversation === undefined ? [] : [conversation],
+    ),
+  );
 
   let lastCurrent = $state<typeof current>([]);
 

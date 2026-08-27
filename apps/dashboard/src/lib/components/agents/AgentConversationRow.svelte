@@ -12,6 +12,7 @@
   import { useZero } from "@reintersect/zero-svelte";
   import { resolve } from "$app/paths";
   import AgentAvatar from "$lib/components/agents/AgentAvatar.svelte";
+  import AvatarStack from "$lib/components/agents/AvatarStack.svelte";
   import ConversationMenuItems from "$lib/components/agents/ConversationMenuItems.svelte";
   import ConversationStatusIcon from "$lib/components/agents/ConversationStatusIcon.svelte";
   import {
@@ -22,6 +23,11 @@
   } from "$lib/components/agents/conversationMeta";
   import DeleteConversationDialog from "$lib/components/agents/DeleteConversationDialog.svelte";
   import { isConversationGenerating } from "$lib/components/agents/generationStatus.svelte";
+  import {
+    conversationHasShares,
+    conversationSharedWithCount,
+    conversationShareEntries,
+  } from "$lib/components/agents/shareEntries";
   import ShareConversationDialog from "$lib/components/agents/sharing/ShareConversationDialog.svelte";
   import { useConversationReadState } from "$lib/components/agents/useConversationReadState.svelte";
   import { useCopyConversation } from "$lib/components/agents/useCopyConversation.svelte";
@@ -67,6 +73,8 @@
   const title = $derived(conversation.title ?? "New Chat");
   const canRename = $derived(!!conversation.title && conversation.title !== "New Chat");
   const isOwner = $derived(conversation.memberId === auth.memberId);
+  const hasShares = $derived(conversationHasShares(conversation));
+  const shareEntries = $derived(hasShares ? conversationShareEntries(conversation) : []);
 
   const currentDayKey = $derived(getDayKey(conversation.lastMessageAt));
   const previousDayKey = $derived(
@@ -210,7 +218,10 @@
               <input
                 type="text"
                 aria-label="Conversation title"
-                class="w-full min-w-0 bg-transparent text-sm focus:outline-none"
+                class={cn(
+                  "w-full min-w-0 bg-transparent text-sm font-medium focus:outline-none",
+                  readState.hasUnread && "font-semibold",
+                )}
                 onblur={commitRename}
                 onkeydown={handleKeyDown}
                 bind:value={draft}
@@ -248,6 +259,13 @@
           </div>
 
           <div class="flex shrink-0 items-center gap-1.5">
+            {#if hasShares}
+              <AvatarStack
+                entries={shareEntries}
+                sharedWithCount={conversationSharedWithCount(conversation)}
+                class="mr-0.5"
+              />
+            {/if}
             {#if isGenerating}
               <span class="sr-only">Responding</span>
             {/if}

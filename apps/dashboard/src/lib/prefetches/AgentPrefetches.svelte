@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getInitialAgentConversationsPageQuery, queries } from "@reintersect/zero";
+  import { getInitialAgentSidebarConversationsPageQuery, queries } from "@reintersect/zero";
   import { usePrefetch } from "@reintersect/zero-svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { availableModelsQueryOptions } from "$lib/components/agents/modelQueries";
@@ -12,17 +12,19 @@
   const queryClient = useQueryClient();
 
   const _conversationsPrefetch = usePrefetch(() => ({
-    queries: getInitialAgentConversationsPageQuery(),
+    queries: getInitialAgentSidebarConversationsPageQuery(),
   }));
 
   const _modelProvidersPrefetch = usePrefetch(() => ({
     queries: queries.ai.modelProviders({}),
   }));
 
-  const conversationsQuery = useZeroQuery(() => getInitialAgentConversationsPageQuery());
+  const conversationsQuery = useZeroQuery(() => getInitialAgentSidebarConversationsPageQuery());
 
   const sidebarConversations = $derived(
-    (conversationsQuery.current ?? []).slice(0, SIDEBAR_CONVERSATION_LIMIT),
+    (conversationsQuery.current ?? [])
+      .flatMap(({ conversation }) => (conversation === undefined ? [] : [{ id: conversation.id }]))
+      .slice(0, SIDEBAR_CONVERSATION_LIMIT),
   );
 
   $effect(() => {

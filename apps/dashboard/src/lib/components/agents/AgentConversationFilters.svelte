@@ -15,6 +15,10 @@
 
   const runningQuery = useZeroQuery(() => getAgentConversationsFilterCountQuery("running"));
   const failedQuery = useZeroQuery(() => getAgentConversationsFilterCountQuery("failed"));
+  const sharedWithMeQuery = useZeroQuery(() =>
+    getAgentConversationsFilterCountQuery("sharedWithMe"),
+  );
+  const sharedByMeQuery = useZeroQuery(() => getAgentConversationsFilterCountQuery("sharedByMe"));
 
   const clampedCount = (length: number | undefined) => {
     if (!length) return undefined;
@@ -25,6 +29,8 @@
 
   const runningCount = $derived(clampedCount(runningQuery.current?.length));
   const failedCount = $derived(clampedCount(failedQuery.current?.length));
+  const sharedWithMeCount = $derived(clampedCount(sharedWithMeQuery.current?.length));
+  const sharedByMeCount = $derived(clampedCount(sharedByMeQuery.current?.length));
 </script>
 
 {#snippet segment(
@@ -53,10 +59,14 @@
   </button>
 {/snippet}
 
-<fieldset aria-label="Filter conversations" class="flex w-fit items-center gap-1">
+<fieldset aria-label="Filter conversations" class="flex w-fit flex-wrap items-center gap-1">
   {@render segment("All", null)}
 
   {@render segment("Running", "running", runningCount)}
 
   {@render segment("Failed", "failed", failedCount, "text-destructive")}
+
+  {@render segment("Shared with me", "sharedWithMe", sharedWithMeCount)}
+
+  {@render segment("Shared by me", "sharedByMe", sharedByMeCount)}
 </fieldset>

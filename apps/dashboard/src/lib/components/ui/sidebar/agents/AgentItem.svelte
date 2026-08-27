@@ -132,6 +132,7 @@
                 type="text"
                 aria-label="Conversation title"
                 class="min-w-0 flex-1 bg-transparent focus:outline-none relative -left-2"
+                class:font-medium={readState.hasUnread}
                 onblur={commitRename}
                 onkeydown={handleKeyDown}
                 bind:value={draft}
