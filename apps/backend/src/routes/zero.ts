@@ -73,7 +73,9 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
           yield* Effect.annotateCurrentSpan({ "zero.request_hash": jsonHash });
 
           const queriesCached = yield* redis
-            .get(`reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}::${jsonHash}`)
+            .get(
+              `reintersect::zero::{queries}::v4::${org.id}::${member.id}::${user.id}::${jsonHash}`,
+            )
             .pipe(
               Effect.map(Option.fromNullable),
               Effect.mapError(() => new DbError({ message: "Failed to get queries" })),
@@ -101,7 +103,7 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
           const newQueriesString = yield* Effect.sync(() => JSON.stringify(newQueries));
 
           yield* redis.set(
-            `reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}::${jsonHash}`,
+            `reintersect::zero::{queries}::v4::${org.id}::${member.id}::${user.id}::${jsonHash}`,
             newQueriesString,
             {
               expire: Duration.hours(1),

@@ -1,5 +1,4 @@
-import type { PaginationDir, TimeStartRow } from "#helpers/index";
-import type { AgentConversationFilter } from "#queries/ai";
+import type { AgentConversationFilter, PaginationDir, TimeStartRow } from "#helpers/index";
 import { defineQueries } from "@reintersect/database/zero";
 import { aiQueries } from "#queries/ai";
 import { circleQueries } from "#queries/circles";
@@ -33,6 +32,7 @@ export const queries = defineQueries({
 
 export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 30;
 export const AGENT_CONVERSATIONS_PAGE_SIZE = 50;
+export const AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE = 50;
 export const CIRCLE_FEED_PAGE_SIZE = 50;
 export const CONVERSATION_EVENTS_PAGE_SIZE = 50;
 export const DM_MESSAGES_PAGE_SIZE = 100;
@@ -77,7 +77,7 @@ type AgentConversationsPageQuery = typeof queries.ai.conversations;
 type AgentConversationsPageQueryOptions = Parameters<AgentConversationsPageQuery>[0];
 type AgentConversationsPageQueryResult = ReturnType<AgentConversationsPageQuery>;
 
-export type { AgentConversationFilter } from "#queries/ai";
+export type { AgentConversationFilter } from "#helpers/index";
 
 export const AGENT_CONVERSATION_FILTER_COUNT_LIMIT = 100;
 
@@ -105,6 +105,25 @@ export const getAgentConversationsFilterCountQuery = (
     start: null,
     filter,
   });
+
+type AgentSidebarConversationsPageQuery = typeof queries.ai.sidebarConversations;
+type AgentSidebarConversationsPageQueryOptions = Parameters<AgentSidebarConversationsPageQuery>[0];
+type AgentSidebarConversationsPageQueryResult = ReturnType<AgentSidebarConversationsPageQuery>;
+
+export const getAgentSidebarConversationsPageQuery = ({
+  dir,
+  limit,
+  start,
+}: AgentSidebarConversationsPageQueryOptions): AgentSidebarConversationsPageQueryResult =>
+  queries.ai.sidebarConversations({ dir, limit, start });
+
+export const getInitialAgentSidebarConversationsPageQuery =
+  (): AgentSidebarConversationsPageQueryResult =>
+    getAgentSidebarConversationsPageQuery({
+      dir: "backward",
+      limit: AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE,
+      start: null,
+    });
 
 export const getCircleFeedPageQuery = ({
   teamId,

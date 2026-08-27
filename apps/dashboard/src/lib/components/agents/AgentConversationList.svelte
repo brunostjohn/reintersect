@@ -51,11 +51,24 @@
       title: "No failed conversations",
       body: "Conversations whose last response failed will show up here.",
     },
+    sharedWithMe: {
+      title: "Nothing shared with you yet",
+      body: "Conversations teammates share with you will show up here.",
+    },
+    sharedByMe: {
+      title: "You haven't shared any conversations",
+      body: "Share a conversation from its page to work on it together.",
+    },
   });
 
   const filterStore = useQueryState(
     "filter",
-    parseAsStringLiteral<AgentConversationFilter>(["running", "failed"]),
+    parseAsStringLiteral<AgentConversationFilter>([
+      "running",
+      "failed",
+      "sharedWithMe",
+      "sharedByMe",
+    ]),
   );
 
   let retryEpoch = $state(0);

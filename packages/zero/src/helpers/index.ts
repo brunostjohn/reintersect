@@ -11,6 +11,14 @@ export {
   writableAgentConversationById,
 } from "./agentConversation";
 export {
+  type AgentConversationFilter,
+  AgentConversationFilterSchema,
+  agentMessageReactions,
+  withConversationFilter,
+  withConversationRelated,
+  withEventMessageRelated,
+} from "./agentConversationQuery";
+export {
   commentReactions,
   inAccessiblePost,
   inAccessiblePostBySession,
