@@ -11,18 +11,20 @@ class ConversationReadState {
   #z = useZero();
   #conversation: Conversation;
   #lastReadAt: number;
+  #markedUnreadAt: number | null;
   #lastRespondedAt: number;
   #isStreaming: boolean;
 
   constructor(conversation: () => Conversation) {
     this.#conversation = $derived(conversation());
     this.#lastReadAt = $derived(this.#conversation.readStates?.lastReadAt ?? 0);
+    this.#markedUnreadAt = $derived(this.#conversation.readStates?.markedUnreadAt ?? null);
     this.#lastRespondedAt = $derived(this.#conversation.lastRespondedAt ?? 0);
     this.#isStreaming = $derived(isConversationGenerating(this.#conversation));
   }
 
   get isRead() {
-    return this.#lastRespondedAt <= this.#lastReadAt;
+    return this.#markedUnreadAt === null && this.#lastRespondedAt <= this.#lastReadAt;
   }
 
   get hasUnread() {
@@ -37,7 +39,9 @@ class ConversationReadState {
     const conversationId = this.#conversation.id;
 
     if (this.isRead) {
-      this.#z.mutate(mutators.ai.markConversationUnread({ conversationId }));
+      this.#z.mutate(
+        mutators.ai.markConversationUnread({ conversationId, readStateId: createId() }),
+      );
       return;
     }
 

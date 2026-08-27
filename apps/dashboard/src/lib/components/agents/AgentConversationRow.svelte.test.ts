@@ -35,7 +35,7 @@ vi.mock("@reintersect/zero", () => ({
         mutator: "ai.markConversationRead",
         args,
       }),
-      markConversationUnread: (args: { conversationId: string }) => ({
+      markConversationUnread: (args: { conversationId: string; readStateId: string }) => ({
         mutator: "ai.markConversationUnread",
         args,
       }),
@@ -299,7 +299,7 @@ describe("AgentConversationRow", () => {
 
     expect(mutate).toHaveBeenCalledWith({
       mutator: "ai.markConversationUnread",
-      args: { conversationId: "conversation-1" },
+      args: { conversationId: "conversation-1", readStateId: expect.any(String) },
     });
   });
 

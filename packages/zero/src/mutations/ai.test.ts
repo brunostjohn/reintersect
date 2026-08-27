@@ -873,49 +873,20 @@ describe("[zero.client] ai conversation mutators", () => {
   );
 
   it.effect(
-    "drops the read watermark when the owner marks a conversation unread",
+    "stamps markedUnreadAt and keeps the watermark when the owner marks a conversation unread",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
         const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+        const lastReadAt = Date.now();
 
         yield* runMutator(aiClientMutators.markConversationRead, {
-          args: { conversationId, readStateId: createId(), lastReadAt: Date.now() },
+          args: { conversationId, readStateId: createId(), lastReadAt },
           ctx: brunoContext,
         });
 
-        const marked = yield* db.memberAgentConversationRead.findMany({
-          where: { conversationId },
-        });
-
-        expect(marked).toHaveLength(1);
-
         const result = yield* runMutator(aiClientMutators.markConversationUnread, {
-          args: { conversationId },
-          ctx: brunoContext,
-        }).pipe(Effect.exit);
-
-        expect(result).toStrictEqual(Exit.succeed(undefined));
-
-        const cleared = yield* db.memberAgentConversationRead.findMany({
-          where: { conversationId },
-        });
-
-        expect(cleared).toStrictEqual([]);
-      },
-      Effect.provide(createAllDbsLayer({ seed: true })),
-    ),
-  );
-
-  it.effect(
-    "treats marking an already unread conversation as a no-op",
-    Effect.fn(
-      function* () {
-        const db = yield* PrismaService;
-        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
-
-        const result = yield* runMutator(aiClientMutators.markConversationUnread, {
-          args: { conversationId },
+          args: { conversationId, readStateId: createId() },
           ctx: brunoContext,
         }).pipe(Effect.exit);
 
@@ -923,7 +894,66 @@ describe("[zero.client] ai conversation mutators", () => {
 
         const reads = yield* db.memberAgentConversationRead.findMany({ where: { conversationId } });
 
-        expect(reads).toStrictEqual([]);
+        expect(reads).toHaveLength(1);
+        expect(reads[0]?.markedUnreadAt).not.toBeNull();
+        expect(reads[0]?.lastReadAt).toStrictEqual(new Date(lastReadAt));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "creates a marked-unread read row when none exists",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+        const readStateId = createId();
+
+        const result = yield* runMutator(aiClientMutators.markConversationUnread, {
+          args: { conversationId, readStateId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const reads = yield* db.memberAgentConversationRead.findMany({ where: { conversationId } });
+
+        expect(reads).toHaveLength(1);
+        expect(reads[0]?.id).toBe(readStateId);
+        expect(reads[0]?.markedUnreadAt).not.toBeNull();
+        expect(reads[0]?.lastReadAt).toStrictEqual(new Date(0));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "marking read clears a manual unread even when the watermark is current",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+        const lastReadAt = Date.now();
+
+        yield* runMutator(aiClientMutators.markConversationRead, {
+          args: { conversationId, readStateId: createId(), lastReadAt },
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiClientMutators.markConversationUnread, {
+          args: { conversationId, readStateId: createId() },
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiClientMutators.markConversationRead, {
+          args: { conversationId, readStateId: createId(), lastReadAt },
+          ctx: brunoContext,
+        });
+
+        const reads = yield* db.memberAgentConversationRead.findMany({ where: { conversationId } });
+
+        expect(reads).toHaveLength(1);
+        expect(reads[0]?.markedUnreadAt).toBeNull();
+        expect(reads[0]?.lastReadAt).toStrictEqual(new Date(lastReadAt));
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -942,7 +972,7 @@ describe("[zero.client] ai conversation mutators", () => {
         });
 
         const result = yield* runMutator(aiClientMutators.markConversationUnread, {
-          args: { conversationId },
+          args: { conversationId, readStateId: createId() },
           ctx: fabiaContext,
         }).pipe(Effect.exit);
 
@@ -951,6 +981,109 @@ describe("[zero.client] ai conversation mutators", () => {
         const reads = yield* db.memberAgentConversationRead.findMany({ where: { conversationId } });
 
         expect(reads).toHaveLength(1);
+        expect(reads[0]?.markedUnreadAt).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] ai mute mutators", () => {
+  it.effect(
+    "mutes idempotently and unmutes for the owner",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* runMutator(aiClientMutators.muteConversation, {
+          args: { conversationId, muteId: createId() },
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiClientMutators.muteConversation, {
+          args: { conversationId, muteId: createId() },
+          ctx: brunoContext,
+        });
+
+        const muted = yield* db.memberAgentConversationMute.findMany({
+          where: { conversationId },
+        });
+
+        expect(muted).toHaveLength(1);
+        expect(muted[0]?.memberId).toBe(BRUNO_MEMBER_ID);
+
+        yield* runMutator(aiClientMutators.unmuteConversation, {
+          args: { conversationId },
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiClientMutators.unmuteConversation, {
+          args: { conversationId },
+          ctx: brunoContext,
+        });
+
+        const cleared = yield* db.memberAgentConversationMute.findMany({
+          where: { conversationId },
+        });
+
+        expect(cleared).toStrictEqual([]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lets a grantee mute a conversation shared with them",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* db.sharedMemberToMemberAgentConversation.create({
+          data: {
+            id: createId(),
+            memberId: FABIA_MEMBER_ID,
+            conversationId,
+            permission: "read",
+            grantedById: BRUNO_MEMBER_ID,
+          },
+        });
+
+        const result = yield* runMutator(aiClientMutators.muteConversation, {
+          args: { conversationId, muteId: createId() },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const muted = yield* db.memberAgentConversationMute.findMany({
+          where: { conversationId },
+        });
+
+        expect(muted[0]?.memberId).toBe(FABIA_MEMBER_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to mute a conversation the caller cannot access",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        const result = yield* runMutator(aiClientMutators.muteConversation, {
+          args: { conversationId, muteId: createId() },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const muted = yield* db.memberAgentConversationMute.findMany({
+          where: { conversationId },
+        });
+
+        expect(muted).toStrictEqual([]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
