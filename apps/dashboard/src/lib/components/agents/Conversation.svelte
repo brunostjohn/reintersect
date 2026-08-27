@@ -301,7 +301,7 @@
   );
   const turnSettled = $derived(turnPhase === "settled");
 
-  const feedbackApi = useMessageFeedback();
+  const feedbackApi = useMessageFeedback(() => conversationId);
 
   const turnRewrite = useTurnRewrite(() => ({
     chat: session.chat,

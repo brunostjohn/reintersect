@@ -339,6 +339,7 @@ describe("[zero.client] ai message feedback mutators", () => {
         yield* runMutator(aiClientMutators.setMessageFeedback, {
           args: {
             id: feedbackId,
+            conversationId: turn.conversationId,
             assistantMessageId: turn.assistantMessageId,
             rating: "Down",
             reason: null,
@@ -357,6 +358,7 @@ describe("[zero.client] ai message feedback mutators", () => {
         yield* runMutator(aiClientMutators.setMessageFeedback, {
           args: {
             id: feedbackId,
+            conversationId: turn.conversationId,
             assistantMessageId: turn.assistantMessageId,
             rating: "Down",
             reason: "It ignored half the question",
@@ -392,6 +394,7 @@ describe("[zero.client] ai message feedback mutators", () => {
         yield* runMutator(aiClientMutators.setMessageFeedback, {
           args: {
             id: firstDeviceFeedbackId,
+            conversationId: turn.conversationId,
             assistantMessageId: turn.assistantMessageId,
             rating: "Down",
             reason: null,
@@ -402,6 +405,7 @@ describe("[zero.client] ai message feedback mutators", () => {
         const secondDevice = yield* runMutator(aiClientMutators.setMessageFeedback, {
           args: {
             id: createId(),
+            conversationId: turn.conversationId,
             assistantMessageId: turn.assistantMessageId,
             rating: "Up",
             reason: null,
@@ -433,6 +437,7 @@ describe("[zero.client] ai message feedback mutators", () => {
         const result = yield* runMutator(aiClientMutators.setMessageFeedback, {
           args: {
             id: createId(),
+            conversationId: turn.conversationId,
             assistantMessageId: turn.assistantMessageId,
             rating: "Up",
             reason: null,
@@ -463,6 +468,7 @@ describe("[zero.client] ai message feedback mutators", () => {
         yield* runMutator(aiClientMutators.setMessageFeedback, {
           args: {
             id: feedbackId,
+            conversationId: turn.conversationId,
             assistantMessageId: turn.assistantMessageId,
             rating: "Up",
             reason: null,
@@ -505,6 +511,7 @@ describe("[zero.client] ai message feedback mutators", () => {
         yield* runMutator(aiClientMutators.setMessageFeedback, {
           args: {
             id: feedbackId,
+            conversationId: turn.conversationId,
             assistantMessageId: turn.assistantMessageId,
             rating: "Down",
             reason: "wrong",

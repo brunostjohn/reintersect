@@ -2,6 +2,7 @@ import type { Mutators } from "@reintersect/zero";
 import { defineMutators } from "@reintersect/database/zero";
 import { clientMutators } from "@reintersect/zero/mutations";
 import { aiServerMutators } from "#mutations/server/ai";
+import { aiReactionServerMutators } from "#mutations/server/ai.reactions";
 import { aiShareServerMutators } from "#mutations/server/ai.share";
 import { commentServerMutators } from "#mutations/server/comment";
 import { commentReactionServerMutators } from "#mutations/server/commentReaction";
@@ -23,6 +24,7 @@ import { workspaceIntegrationsServerMutators } from "#mutations/server/workspace
 const __serverOverrides = {
   ai: {
     ...aiServerMutators,
+    ...aiReactionServerMutators,
     ...aiShareServerMutators,
   },
   comment: commentServerMutators,

@@ -459,32 +459,30 @@ export const aiServerMutators = {
   setMessageFeedback: defineServerEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,
+      conversationId: Cuid2Schema,
       assistantMessageId: Cuid2Schema,
       rating: AgentMessageFeedbackRating,
       reason: Schema.NullOr(Schema.Trim.pipe(Schema.nonEmptyString())),
     }),
-    Effect.fn("ai.setMessageFeedback.server")(function* ({ args, ctx }) {
+    Effect.fn("ai.setMessageFeedback.server")(function* ({
+      args: { id, conversationId, assistantMessageId, rating, reason },
+      ctx,
+    }) {
       const analytics = yield* AnalyticsService;
-      const tx = yield* TransactionService;
 
-      yield* aiClientMutators.setMessageFeedback.effect({ args, ctx });
-
-      const { conversationId } = yield* tx
-        .run(
-          builder.memberAgentConversationEvent
-            .where("assistantMessageId", "=", args.assistantMessageId)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
+      yield* aiClientMutators.setMessageFeedback.effect({
+        args: { id, conversationId, assistantMessageId, rating, reason },
+        ctx,
+      });
 
       const session = analytics.sessionFromCtx(ctx);
 
       yield* defer(
         session.capture("agent_message_feedback", {
           conversation_id: conversationId,
-          message_id: args.assistantMessageId,
-          rating: args.rating,
-          ...(args.reason === null ? {} : { reason: args.reason }),
+          message_id: assistantMessageId,
+          rating,
+          ...(reason === null ? {} : { reason }),
         }),
       );
     }),

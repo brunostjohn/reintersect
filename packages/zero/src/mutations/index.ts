@@ -9,6 +9,11 @@ import {
   isGenerationActive,
   StartGenerationArgsSchema,
 } from "#mutations/ai";
+import {
+  AddMessageReactionArgsSchema,
+  RemoveMessageReactionArgsSchema,
+} from "#mutations/ai/schemas";
+import { aiReactionClientMutators } from "#mutations/ai.reactions";
 import { aiShareClientMutators } from "#mutations/ai.share";
 import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
@@ -77,6 +82,7 @@ export const commentClientMutators = {
 const __clientMutators = {
   ai: {
     ...aiClientMutators,
+    ...aiReactionClientMutators,
     ...aiShareClientMutators,
   },
   comment: commentClientMutators,
@@ -102,8 +108,10 @@ export type ClientMutatorsUntouched = typeof __clientMutators;
 export const clientMutators = defineMutators(__clientMutators);
 
 export {
+  AddMessageReactionArgsSchema,
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
+  aiReactionClientMutators,
   aiShareClientMutators,
   assistantPlaceholderMessage,
   CircleDescriptionSchema,
@@ -138,6 +146,7 @@ export {
   postDraftClientMutators,
   postReactionClientMutators,
   RemoveDecisionArgsSchema,
+  RemoveMessageReactionArgsSchema,
   resolvePostNotificationPreference,
   resolveThreadNotificationMute,
   StartGenerationArgsSchema,

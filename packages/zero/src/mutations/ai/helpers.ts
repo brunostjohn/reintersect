@@ -26,3 +26,26 @@ export const ownedConversationGuard = Effect.fn("ai.helpers.ownedConversationGua
       );
   },
 );
+
+export const messageEvent = (conversationId: string, messageId: string) =>
+  builder.memberAgentConversationEvent
+    .where("conversationId", "=", conversationId)
+    .where(({ cmp, or }) =>
+      or(cmp("userMessageId", "=", messageId), cmp("assistantMessageId", "=", messageId)),
+    );
+
+export const ownMessageReaction = (options: {
+  messageId: string;
+  emoji: string;
+  memberId: string;
+}) =>
+  builder.memberAgentConversationMessageReaction
+    .where(({ cmp, or }) =>
+      or(
+        cmp("userMessageId", "=", options.messageId),
+        cmp("assistantMessageId", "=", options.messageId),
+      ),
+    )
+    .where("emoji", "=", options.emoji)
+    .where("memberId", "=", options.memberId)
+    .one();

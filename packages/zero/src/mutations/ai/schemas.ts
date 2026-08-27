@@ -1,0 +1,16 @@
+import { Cuid2Schema } from "@reintersect/effect/schema";
+import { Schema } from "effect";
+
+export const AddMessageReactionArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+  messageId: Cuid2Schema,
+  emoji: Schema.String,
+  id: Cuid2Schema,
+  createdAt: Schema.Int,
+});
+
+export const RemoveMessageReactionArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+  messageId: Cuid2Schema,
+  emoji: Schema.String,
+});

@@ -60,6 +60,10 @@ export interface BackendAnalyticsEventProperties {
   agent_conversation_left: {
     conversation_id: string;
   };
+  agent_message_reaction_added: {
+    conversation_id: string;
+    emoji: string;
+  };
   workspace_created: {
     workspace_id: string;
     workspace_slug: string;

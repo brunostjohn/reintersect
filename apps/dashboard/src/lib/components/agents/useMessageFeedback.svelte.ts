@@ -15,7 +15,9 @@ export interface MessageFeedbackApi {
   set: (options: SetMessageFeedbackOptions) => Promise<void>;
 }
 
-export const useMessageFeedback = (): MessageFeedbackApi => {
+export const useMessageFeedback = (
+  getConversationId: () => string | undefined,
+): MessageFeedbackApi => {
   const z = useZero();
 
   const settle = async (server: Promise<{ type: "success" | "error" }>) => {
@@ -26,6 +28,14 @@ export const useMessageFeedback = (): MessageFeedbackApi => {
 
   return {
     clear: (id) => settle(z.mutate(mutators.ai.clearMessageFeedback({ id })).server),
-    set: (options) => settle(z.mutate(mutators.ai.setMessageFeedback(options)).server),
+    set: (options) => {
+      const conversationId = getConversationId();
+
+      if (conversationId === undefined) return Promise.resolve();
+
+      return settle(
+        z.mutate(mutators.ai.setMessageFeedback({ ...options, conversationId })).server,
+      );
+    },
   };
 };

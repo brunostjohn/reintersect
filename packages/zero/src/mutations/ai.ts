@@ -11,9 +11,9 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
 import {
-  accessibleAgentConversation,
   accessibleAgentConversationById,
   ownedAgentConversationById,
+  reactableAgentConversationById,
   writableAgentConversationById,
 } from "#helpers/index";
 
@@ -448,12 +448,13 @@ export const aiClientMutators = {
   setMessageFeedback: defineEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,
+      conversationId: Cuid2Schema,
       assistantMessageId: Cuid2Schema,
       rating: AgentMessageFeedbackRating,
       reason: Schema.NullOr(Schema.Trim.pipe(Schema.nonEmptyString())),
     }),
     Effect.fn("ai.setMessageFeedback.client")(function* ({
-      args: { id, assistantMessageId, rating, reason },
+      args: { id, conversationId, assistantMessageId, rating, reason },
       ctx: { memberId },
     }) {
       const tx = yield* TransactionService;
@@ -462,8 +463,15 @@ export const aiClientMutators = {
       yield* tx
         .run(
           builder.memberAgentConversationEvent
+            .where("conversationId", "=", conversationId)
             .where("assistantMessageId", "=", assistantMessageId)
-            .whereExists("conversation", accessibleAgentConversation({ memberId }))
+            .whereExists(
+              "conversation",
+              reactableAgentConversationById({ memberId }, conversationId),
+              {
+                scalar: true,
+              },
+            )
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
