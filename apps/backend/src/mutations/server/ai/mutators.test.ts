@@ -24,7 +24,7 @@ import {
   runMutator,
   validParagraphContent,
 } from "#__test__/index";
-import { aiServerMutators } from "#mutations/server/ai";
+import { aiServerMutators } from "#mutations/server/ai/index";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,

@@ -5,7 +5,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NoActionsOnYourselfException, NotAllowedException } from "#effect/errors";
 import { accessibleAgentConversationById, hasAccessToTeam } from "#helpers/index";
-import { ownedConversationGuard } from "#mutations/ai/helpers";
+import { ownedConversationGuard } from "./helpers.ts";
 
 const DEFAULT_SHARE_PERMISSION = "readWrite" as const;
 

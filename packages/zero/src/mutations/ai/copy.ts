@@ -3,7 +3,7 @@ import { Clock, Effect, Option } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { accessibleAgentConversationById } from "#helpers/index";
-import { CopyConversationArgsSchema } from "#mutations/ai/schemas";
+import { CopyConversationArgsSchema } from "./schemas.ts";
 
 export const aiCopyClientMutators = {
   copyConversation: defineEffectMutator(

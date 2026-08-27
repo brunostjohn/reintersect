@@ -14,7 +14,7 @@ import {
 import { Effect, Exit } from "effect";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { NoActionsOnYourselfException, NotAllowedException } from "#effect/errors";
-import { aiShareClientMutators } from "#mutations/ai.share";
+import { aiShareClientMutators } from "#mutations/ai/share";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,

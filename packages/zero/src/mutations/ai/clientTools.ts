@@ -3,9 +3,9 @@ import { Clock, Effect, Option } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { writableAgentConversationById } from "#helpers/index";
-import { isGenerationActive } from "#mutations/ai";
-import { rejectedClientToolMessage } from "#mutations/ai/messageParts";
-import { RejectClientToolArgsSchema } from "#mutations/ai/schemas";
+import { isGenerationActive } from "./generation.ts";
+import { rejectedClientToolMessage } from "./messageParts.ts";
+import { RejectClientToolArgsSchema } from "./schemas.ts";
 
 export const aiClientToolMutators = {
   rejectClientTool: defineEffectMutator(

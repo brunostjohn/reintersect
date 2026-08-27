@@ -12,7 +12,7 @@ import {
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
-import { aiShareServerMutators } from "#mutations/server/ai.share";
+import { aiShareServerMutators } from "#mutations/server/ai/share";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,

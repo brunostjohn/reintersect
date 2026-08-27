@@ -1,4 +1,10 @@
-import { AgentClientToolNameSchema, Cuid2Schema } from "@reintersect/effect/schema";
+import {
+  AgentClientToolNameSchema,
+  Cuid2Schema,
+  ModelProviderSchema,
+  ReasoningEffort,
+  UlidSchema,
+} from "@reintersect/effect/schema";
 import { Schema } from "effect";
 
 export const AddMessageReactionArgsSchema = Schema.Struct({
@@ -27,4 +33,21 @@ export const CopyConversationArgsSchema = Schema.Struct({
   newConversationId: Cuid2Schema,
   participantId: Cuid2Schema,
   readStateId: Cuid2Schema,
+});
+
+export const StartGenerationArgsSchema = Schema.Struct({
+  conversationId: Cuid2Schema,
+  streamId: Cuid2Schema,
+  eventId: UlidSchema,
+  assistantMessageId: Cuid2Schema,
+  assistantEventId: UlidSchema,
+  participantId: Schema.optional(Cuid2Schema),
+  startedAt: Schema.Int,
+  modelProvider: ModelProviderSchema,
+  modelId: Schema.String,
+  reasoningEffort: Schema.optional(ReasoningEffort),
+  userMessage: Schema.Struct({
+    id: Cuid2Schema,
+    content: Schema.Any,
+  }),
 });

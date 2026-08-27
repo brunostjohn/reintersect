@@ -3,12 +3,7 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import {
-  AgentMessageFeedbackRating,
-  Cuid2Schema,
-  ModelProviderSchema,
-  ReasoningEffort,
-} from "@reintersect/effect/schema";
+import { Cuid2Schema, ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
 import {
   AnalyticsService,
   RedisClientService,
@@ -30,10 +25,9 @@ import {
   StartGenerationArgsSchema,
 } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option, Schema } from "effect";
-import { invalidateAvailableModels } from "#availableModelsCache";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
-export const aiServerMutators = {
+export const aiGenerationServerMutators = {
   createConversation: defineServerEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,
@@ -96,6 +90,7 @@ export const aiServerMutators = {
       });
     }),
   ),
+
   startGeneration: defineServerEffectMutator(
     Schema.Struct({
       ...StartGenerationArgsSchema.fields,
@@ -415,6 +410,7 @@ export const aiServerMutators = {
       );
     }),
   ),
+
   regenerateAssistantMessage: defineServerEffectMutator(
     Schema.Struct({
       conversationId: Cuid2Schema,
@@ -435,6 +431,7 @@ export const aiServerMutators = {
       );
     }),
   ),
+
   editUserMessage: defineServerEffectMutator(
     Schema.Struct({
       conversationId: Cuid2Schema,
@@ -454,79 +451,6 @@ export const aiServerMutators = {
           message_id: args.userMessageId,
         }),
       );
-    }),
-  ),
-  setMessageFeedback: defineServerEffectMutator(
-    Schema.Struct({
-      id: Cuid2Schema,
-      conversationId: Cuid2Schema,
-      assistantMessageId: Cuid2Schema,
-      rating: AgentMessageFeedbackRating,
-      reason: Schema.NullOr(Schema.Trim.pipe(Schema.nonEmptyString())),
-    }),
-    Effect.fn("ai.setMessageFeedback.server")(function* ({
-      args: { id, conversationId, assistantMessageId, rating, reason },
-      ctx,
-    }) {
-      const analytics = yield* AnalyticsService;
-
-      yield* aiClientMutators.setMessageFeedback.effect({
-        args: { id, conversationId, assistantMessageId, rating, reason },
-        ctx,
-      });
-
-      const session = analytics.sessionFromCtx(ctx);
-
-      yield* defer(
-        session.capture("agent_message_feedback", {
-          conversation_id: conversationId,
-          message_id: assistantMessageId,
-          rating,
-          ...(reason === null ? {} : { reason }),
-        }),
-      );
-    }),
-  ),
-  clearMessageFeedback: defineServerEffectMutator(
-    Schema.Struct({
-      id: Cuid2Schema,
-    }),
-    Effect.fn("ai.clearMessageFeedback.server")(function* ({ args, ctx }) {
-      const analytics = yield* AnalyticsService;
-      const tx = yield* TransactionService;
-
-      const feedback = yield* tx
-        .run(builder.memberAgentConversationMessageFeedback.where("id", "=", args.id).one())
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      const { conversationId } = yield* tx
-        .run(
-          builder.memberAgentConversationEvent
-            .where("assistantMessageId", "=", feedback.assistantMessageId)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      yield* aiClientMutators.clearMessageFeedback.effect({ args, ctx });
-
-      const session = analytics.sessionFromCtx(ctx);
-
-      yield* defer(
-        session.capture("agent_message_feedback_cleared", {
-          conversation_id: conversationId,
-          message_id: feedback.assistantMessageId,
-        }),
-      );
-    }),
-  ),
-  disconnectProvider: defineServerEffectMutator(
-    Schema.Struct({
-      provider: ModelProviderSchema,
-    }),
-    Effect.fn("ai.disconnectProvider.server")(function* ({ args, ctx }) {
-      yield* aiClientMutators.disconnectProvider.effect({ args, ctx });
-
-      yield* defer(invalidateAvailableModels(ctx.userId));
     }),
   ),
 };

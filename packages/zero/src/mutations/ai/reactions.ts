@@ -7,11 +7,8 @@ import {
   reactableAgentConversationById,
   sharedAgentConversation,
 } from "#helpers/index";
-import { messageEvent, ownMessageReaction } from "#mutations/ai/helpers";
-import {
-  AddMessageReactionArgsSchema,
-  RemoveMessageReactionArgsSchema,
-} from "#mutations/ai/schemas";
+import { messageEvent, ownMessageReaction } from "./helpers.ts";
+import { AddMessageReactionArgsSchema, RemoveMessageReactionArgsSchema } from "./schemas.ts";
 
 export const aiReactionClientMutators = {
   addMessageReaction: defineEffectMutator(

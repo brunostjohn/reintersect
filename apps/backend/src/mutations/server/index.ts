@@ -1,11 +1,7 @@
 import type { Mutators } from "@reintersect/zero";
 import { defineMutators } from "@reintersect/database/zero";
 import { clientMutators } from "@reintersect/zero/mutations";
-import { aiServerMutators } from "#mutations/server/ai";
-import { aiClientToolServerMutators } from "#mutations/server/ai.clientTools";
-import { aiCopyServerMutators } from "#mutations/server/ai.copy";
-import { aiReactionServerMutators } from "#mutations/server/ai.reactions";
-import { aiShareServerMutators } from "#mutations/server/ai.share";
+import { aiServerMutators } from "#mutations/server/ai/index";
 import { commentServerMutators } from "#mutations/server/comment";
 import { commentReactionServerMutators } from "#mutations/server/commentReaction";
 import { decisionServerMutators } from "#mutations/server/decision";
@@ -24,13 +20,7 @@ import { teamMemberServerMutators } from "#mutations/server/teamMember";
 import { workspaceIntegrationsServerMutators } from "#mutations/server/workspaceIntegrations";
 
 const __serverOverrides = {
-  ai: {
-    ...aiServerMutators,
-    ...aiClientToolServerMutators,
-    ...aiCopyServerMutators,
-    ...aiReactionServerMutators,
-    ...aiShareServerMutators,
-  },
+  ai: aiServerMutators,
   comment: commentServerMutators,
   commentReaction: commentReactionServerMutators,
   decision: decisionServerMutators,

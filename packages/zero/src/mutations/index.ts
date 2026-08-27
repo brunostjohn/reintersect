@@ -1,25 +1,24 @@
 import type {} from "@reintersect/effect";
 import { defineMutators } from "@reintersect/database/zero";
 import {
+  AddMessageReactionArgsSchema,
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
+  aiClientToolMutators,
+  aiCopyClientMutators,
+  aiReactionClientMutators,
+  aiShareClientMutators,
   assistantPlaceholderMessage,
+  CopyConversationArgsSchema,
   GENERATION_REQUEST_STALE_MS,
   type GenerationLifecycleFields,
   isGenerationActive,
-  StartGenerationArgsSchema,
-} from "#mutations/ai";
-import { MAX_COPY_EVENTS, settledCopiedAssistantMessage } from "#mutations/ai/messageParts";
-import {
-  AddMessageReactionArgsSchema,
-  CopyConversationArgsSchema,
+  MAX_COPY_EVENTS,
   RejectClientToolArgsSchema,
   RemoveMessageReactionArgsSchema,
-} from "#mutations/ai/schemas";
-import { aiClientToolMutators } from "#mutations/ai.clientTools";
-import { aiCopyClientMutators } from "#mutations/ai.copy";
-import { aiReactionClientMutators } from "#mutations/ai.reactions";
-import { aiShareClientMutators } from "#mutations/ai.share";
+  StartGenerationArgsSchema,
+  settledCopiedAssistantMessage,
+} from "#mutations/ai/index";
 import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
 import {
@@ -85,13 +84,7 @@ export const commentClientMutators = {
 };
 
 const __clientMutators = {
-  ai: {
-    ...aiClientMutators,
-    ...aiClientToolMutators,
-    ...aiCopyClientMutators,
-    ...aiReactionClientMutators,
-    ...aiShareClientMutators,
-  },
+  ai: aiClientMutators,
   comment: commentClientMutators,
   commentReaction: commentReactionClientMutators,
   decision: decisionClientMutators,

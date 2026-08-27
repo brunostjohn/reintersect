@@ -1,21 +1,11 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import {
-  AgentMessageFeedbackRating,
-  Cuid2Schema,
-  ModelProviderSchema,
-  ReasoningEffort,
-  UlidSchema,
-} from "@reintersect/effect/schema";
+import { Cuid2Schema, ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
-import {
-  accessibleAgentConversationById,
-  ownedAgentConversationById,
-  reactableAgentConversationById,
-  writableAgentConversationById,
-} from "#helpers/index";
+import { writableAgentConversationById } from "#helpers/index";
+import { StartGenerationArgsSchema } from "./schemas.ts";
 
 export const AGENT_MESSAGE_SCHEMA_VERSION = 1;
 export const GENERATION_REQUEST_STALE_MS = 30_000;
@@ -35,23 +25,6 @@ export const assistantPlaceholderMessage = (assistantMessageId: string, startedA
   role: "assistant" as const,
   parts: [{ type: "step-start" as const, startedAt }],
   metadata: { timing: { startedAt, steps: [] } },
-});
-
-export const StartGenerationArgsSchema = Schema.Struct({
-  conversationId: Cuid2Schema,
-  streamId: Cuid2Schema,
-  eventId: UlidSchema,
-  assistantMessageId: Cuid2Schema,
-  assistantEventId: UlidSchema,
-  participantId: Schema.optional(Cuid2Schema),
-  startedAt: Schema.Int,
-  modelProvider: ModelProviderSchema,
-  modelId: Schema.String,
-  reasoningEffort: Schema.optional(ReasoningEffort),
-  userMessage: Schema.Struct({
-    id: Cuid2Schema,
-    content: Schema.Any,
-  }),
 });
 
 const upsertParticipant = Effect.fn("ai.upsertParticipant")(function* (options: {
@@ -92,7 +65,7 @@ const upsertParticipant = Effect.fn("ai.upsertParticipant")(function* (options: 
   });
 });
 
-export const aiClientMutators = {
+export const aiGenerationClientMutators = {
   createConversation: defineEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,
@@ -132,6 +105,7 @@ export const aiClientMutators = {
       yield* upsertParticipant({ conversationId: id, memberId, participantId, now });
     }),
   ),
+
   startGeneration: defineEffectMutator(
     StartGenerationArgsSchema,
     Effect.fn("ai.startGeneration.client")(function* ({
@@ -267,6 +241,7 @@ export const aiClientMutators = {
       });
     }),
   ),
+
   regenerateAssistantMessage: defineEffectMutator(
     Schema.Struct({
       conversationId: Cuid2Schema,
@@ -332,6 +307,7 @@ export const aiClientMutators = {
       });
     }),
   ),
+
   editUserMessage: defineEffectMutator(
     Schema.Struct({
       conversationId: Cuid2Schema,
@@ -443,338 +419,6 @@ export const aiClientMutators = {
         lastMessageAt: now,
         updatedAt: now,
       });
-    }),
-  ),
-  setMessageFeedback: defineEffectMutator(
-    Schema.Struct({
-      id: Cuid2Schema,
-      conversationId: Cuid2Schema,
-      assistantMessageId: Cuid2Schema,
-      rating: AgentMessageFeedbackRating,
-      reason: Schema.NullOr(Schema.Trim.pipe(Schema.nonEmptyString())),
-    }),
-    Effect.fn("ai.setMessageFeedback.client")(function* ({
-      args: { id, conversationId, assistantMessageId, rating, reason },
-      ctx: { memberId },
-    }) {
-      const tx = yield* TransactionService;
-      const now = yield* Clock.currentTimeMillis;
-
-      yield* tx
-        .run(
-          builder.memberAgentConversationEvent
-            .where("conversationId", "=", conversationId)
-            .where("assistantMessageId", "=", assistantMessageId)
-            .whereExists(
-              "conversation",
-              reactableAgentConversationById({ memberId }, conversationId),
-              {
-                scalar: true,
-              },
-            )
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      const existing = yield* tx.run(
-        builder.memberAgentConversationMessageFeedback
-          .where("assistantMessageId", "=", assistantMessageId)
-          .where("memberId", "=", memberId)
-          .one(),
-      );
-
-      if (existing) {
-        yield* tx.mutate.memberAgentConversationMessageFeedback.update({
-          id: existing.id,
-          rating,
-          reason,
-          updatedAt: now,
-        });
-
-        return;
-      }
-
-      yield* tx.mutate.memberAgentConversationMessageFeedback.insert({
-        id,
-        memberId,
-        assistantMessageId,
-        rating,
-        reason,
-        createdAt: now,
-        updatedAt: now,
-      });
-    }),
-  ),
-  clearMessageFeedback: defineEffectMutator(
-    Schema.Struct({
-      id: Cuid2Schema,
-    }),
-    Effect.fn("ai.clearMessageFeedback.client")(function* ({ args: { id }, ctx: { memberId } }) {
-      const tx = yield* TransactionService;
-
-      yield* tx
-        .run(
-          builder.memberAgentConversationMessageFeedback
-            .where("id", "=", id)
-            .where("memberId", "=", memberId)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      yield* tx.mutate.memberAgentConversationMessageFeedback.delete({ id });
-    }),
-  ),
-  disconnectProvider: defineEffectMutator(
-    Schema.Struct({
-      provider: ModelProviderSchema,
-    }),
-    Effect.fn("ai.disconnectProvider.client")(function* ({ args: { provider }, ctx: { userId } }) {
-      const tx = yield* TransactionService;
-
-      const { id } = yield* tx
-        .run(
-          builder.thirdPartyModelAuth
-            .where("provider", "=", provider)
-            .where("userId", "=", userId)
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      yield* tx.mutate.thirdPartyModelAuth.delete({ id });
-    }),
-  ),
-  conversationTitle: defineEffectMutator(
-    Schema.Struct({
-      id: Schema.String,
-      title: Schema.String,
-    }),
-    Effect.fn("ai.conversationTitle.client")(function* ({
-      args: { id, title },
-      ctx: { memberId },
-    }) {
-      const tx = yield* TransactionService;
-
-      yield* tx
-        .run(ownedAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      yield* tx.mutate.memberAgentConversation.update({ id, title });
-    }),
-  ),
-  markConversationRead: defineEffectMutator(
-    Schema.Struct({
-      conversationId: Cuid2Schema,
-      readStateId: Cuid2Schema,
-      lastReadAt: Schema.Number,
-    }),
-    Effect.fn("ai.markConversationRead.client")(function* ({
-      args: { conversationId, readStateId, lastReadAt },
-      ctx: { memberId },
-    }) {
-      const tx = yield* TransactionService;
-
-      yield* tx
-        .run(
-          accessibleAgentConversationById(
-            { memberId },
-            conversationId,
-          )(builder.memberAgentConversation).one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      const existing = yield* tx
-        .run(
-          builder.memberAgentConversationRead
-            .where("conversationId", "=", conversationId)
-            .where("memberId", "=", memberId)
-            .one(),
-        )
-        .pipe(Effect.map(Option.fromNullable));
-
-      yield* Option.match(existing, {
-        onSome: (read) =>
-          tx.mutate.memberAgentConversationRead
-            .update({
-              id: read.id,
-              lastReadAt: Math.max(read.lastReadAt, lastReadAt),
-              markedUnreadAt: null,
-            })
-            .pipe(Effect.when(() => read.lastReadAt < lastReadAt || read.markedUnreadAt !== null)),
-        onNone: () =>
-          tx.mutate.memberAgentConversationRead.insert({
-            id: readStateId,
-            memberId,
-            conversationId,
-            lastReadAt,
-          }),
-      });
-    }),
-  ),
-  markConversationUnread: defineEffectMutator(
-    Schema.Struct({
-      conversationId: Cuid2Schema,
-      readStateId: Cuid2Schema,
-    }),
-    Effect.fn("ai.markConversationUnread.client")(function* ({
-      args: { conversationId, readStateId },
-      ctx: { memberId },
-    }) {
-      const tx = yield* TransactionService;
-      const now = yield* Clock.currentTimeMillis;
-
-      yield* tx
-        .run(
-          accessibleAgentConversationById(
-            { memberId },
-            conversationId,
-          )(builder.memberAgentConversation).one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      const existing = yield* tx
-        .run(
-          builder.memberAgentConversationRead
-            .where("conversationId", "=", conversationId)
-            .where("memberId", "=", memberId)
-            .one(),
-        )
-        .pipe(Effect.map(Option.fromNullable));
-
-      yield* Option.match(existing, {
-        onSome: ({ id }) =>
-          tx.mutate.memberAgentConversationRead.update({ id, markedUnreadAt: now }),
-        onNone: () =>
-          tx.mutate.memberAgentConversationRead.insert({
-            id: readStateId,
-            memberId,
-            conversationId,
-            lastReadAt: 0,
-            markedUnreadAt: now,
-          }),
-      });
-    }),
-  ),
-  muteConversation: defineEffectMutator(
-    Schema.Struct({
-      conversationId: Cuid2Schema,
-      muteId: Cuid2Schema,
-    }),
-    Effect.fn("ai.muteConversation.client")(function* ({
-      args: { conversationId, muteId },
-      ctx: { memberId },
-    }) {
-      const tx = yield* TransactionService;
-      const now = yield* Clock.currentTimeMillis;
-
-      yield* tx
-        .run(
-          accessibleAgentConversationById(
-            { memberId },
-            conversationId,
-          )(builder.memberAgentConversation).one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      const existing = yield* tx.run(
-        builder.memberAgentConversationMute
-          .where("conversationId", "=", conversationId)
-          .where("memberId", "=", memberId)
-          .one(),
-      );
-
-      if (existing) return;
-
-      yield* tx.mutate.memberAgentConversationMute.insert({
-        id: muteId,
-        memberId,
-        conversationId,
-        createdAt: now,
-      });
-    }),
-  ),
-  unmuteConversation: defineEffectMutator(
-    Schema.Struct({
-      conversationId: Cuid2Schema,
-    }),
-    Effect.fn("ai.unmuteConversation.client")(function* ({
-      args: { conversationId },
-      ctx: { memberId },
-    }) {
-      const tx = yield* TransactionService;
-
-      yield* tx
-        .run(
-          accessibleAgentConversationById(
-            { memberId },
-            conversationId,
-          )(builder.memberAgentConversation).one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      const existing = yield* tx
-        .run(
-          builder.memberAgentConversationMute
-            .where("conversationId", "=", conversationId)
-            .where("memberId", "=", memberId)
-            .one(),
-        )
-        .pipe(Effect.map(Option.fromNullable));
-
-      yield* Effect.transposeMapOption(existing, ({ id }) =>
-        tx.mutate.memberAgentConversationMute.delete({ id }),
-      );
-    }),
-  ),
-  deleteConversation: defineEffectMutator(
-    Schema.Struct({
-      id: Cuid2Schema,
-    }),
-    Effect.fn("ai.deleteConversation.client")(function* ({ args: { id }, ctx: { memberId } }) {
-      const tx = yield* TransactionService;
-      const now = yield* Clock.currentTimeMillis;
-
-      yield* tx
-        .run(ownedAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      yield* tx.mutate.memberAgentConversation.update({ id, deletedAt: now });
-    }),
-  ),
-  setConversationModel: defineEffectMutator(
-    Schema.Struct({
-      id: Schema.String,
-      modelProvider: ModelProviderSchema,
-      modelId: Schema.String,
-    }),
-    Effect.fn("ai.setConversationModel.client")(function* ({
-      args: { id, modelProvider, modelId },
-      ctx: { memberId },
-    }) {
-      const tx = yield* TransactionService;
-
-      yield* tx
-        .run(writableAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      yield* tx.mutate.memberAgentConversation.update({ id, modelProvider, modelId });
-    }),
-  ),
-  setConversationReasoningEffort: defineEffectMutator(
-    Schema.Struct({
-      id: Schema.String,
-      reasoningEffort: ReasoningEffort,
-    }),
-    Effect.fn("ai.setConversationReasoningEffort.client")(function* ({
-      args: { id, reasoningEffort },
-      ctx: { memberId },
-    }) {
-      const tx = yield* TransactionService;
-
-      yield* tx
-        .run(writableAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      yield* tx.mutate.memberAgentConversation.update({ id, reasoningEffort });
     }),
   ),
 };

@@ -14,7 +14,7 @@ import {
   MockConfigProvider,
   runMutator,
 } from "#__test__/index";
-import { aiReactionServerMutators } from "#mutations/server/ai.reactions";
+import { aiReactionServerMutators } from "#mutations/server/ai/reactions";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,

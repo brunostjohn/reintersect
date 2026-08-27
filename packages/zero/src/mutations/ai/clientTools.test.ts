@@ -12,8 +12,8 @@ import { createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { aiClientToolMutators } from "#mutations/ai/clientTools";
 import { rejectedClientToolMessage } from "#mutations/ai/messageParts";
-import { aiClientToolMutators } from "#mutations/ai.clientTools";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,

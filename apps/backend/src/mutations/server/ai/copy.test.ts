@@ -13,7 +13,7 @@ import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createServerTestLayer, runMutator } from "#__test__/index";
-import { aiCopyServerMutators } from "#mutations/server/ai.copy";
+import { aiCopyServerMutators } from "#mutations/server/ai/copy";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,
