@@ -21,3 +21,10 @@ export const RejectClientToolArgsSchema = Schema.Struct({
   toolCallId: Schema.String,
   toolName: AgentClientToolNameSchema,
 });
+
+export const CopyConversationArgsSchema = Schema.Struct({
+  sourceConversationId: Cuid2Schema,
+  newConversationId: Cuid2Schema,
+  participantId: Cuid2Schema,
+  readStateId: Cuid2Schema,
+});

@@ -11,6 +11,7 @@
   import AgentConversationNotFound from "$lib/components/agents/AgentConversationNotFound.svelte";
   import AgentMessageList from "$lib/components/agents/AgentMessageList.svelte";
   import { chatOverridesByMessageId, toAgentRows } from "$lib/components/agents/agentRow";
+  import CopiedFromChip from "$lib/components/agents/CopiedFromChip.svelte";
   import {
     ConversationSession,
     type ConversationSessionDeps,
@@ -425,6 +426,12 @@
           </div>
         {/if}
       </div>
+
+      {#if convo.current?.copiedFromId != null}
+        <div class="absolute left-4 top-3 z-20">
+          <CopiedFromChip copiedFromId={convo.current.copiedFromId} />
+        </div>
+      {/if}
     </div>
 
     <div

@@ -14,6 +14,7 @@
   import DeleteConversationDialog from "$lib/components/agents/DeleteConversationDialog.svelte";
   import { isConversationGenerating } from "$lib/components/agents/generationStatus.svelte";
   import { useConversationReadState } from "$lib/components/agents/useConversationReadState.svelte";
+  import { useCopyConversation } from "$lib/components/agents/useCopyConversation.svelte";
   import { getActiveConversationId } from "$lib/components/ui/sidebar/agents/activeConversation";
   import { testIdProps } from "$lib/utils";
 
@@ -33,6 +34,7 @@
   let deleteDialogOpen = $state(false);
 
   const readState = useConversationReadState(() => agent);
+  const copyState = useCopyConversation(() => agent.id);
 
   const isActiveConversation = $derived(getActiveConversationId() === agent.id);
   const canRename = $derived(!!agent.title && agent.title !== "New Chat");
@@ -183,6 +185,7 @@
       {readState}
       onRename={requestRename}
       onDelete={requestDelete}
+      onCopy={() => void copyState.copy()}
     />
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

@@ -9,12 +9,15 @@ import {
   isGenerationActive,
   StartGenerationArgsSchema,
 } from "#mutations/ai";
+import { MAX_COPY_EVENTS, settledCopiedAssistantMessage } from "#mutations/ai/messageParts";
 import {
   AddMessageReactionArgsSchema,
+  CopyConversationArgsSchema,
   RejectClientToolArgsSchema,
   RemoveMessageReactionArgsSchema,
 } from "#mutations/ai/schemas";
 import { aiClientToolMutators } from "#mutations/ai.clientTools";
+import { aiCopyClientMutators } from "#mutations/ai.copy";
 import { aiReactionClientMutators } from "#mutations/ai.reactions";
 import { aiShareClientMutators } from "#mutations/ai.share";
 import { commentCoreClientMutators } from "#mutations/comment";
@@ -85,6 +88,7 @@ const __clientMutators = {
   ai: {
     ...aiClientMutators,
     ...aiClientToolMutators,
+    ...aiCopyClientMutators,
     ...aiReactionClientMutators,
     ...aiShareClientMutators,
   },
@@ -115,10 +119,12 @@ export {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
   aiClientToolMutators,
+  aiCopyClientMutators,
   aiReactionClientMutators,
   aiShareClientMutators,
   assistantPlaceholderMessage,
   CircleDescriptionSchema,
+  CopyConversationArgsSchema,
   commentReactionClientMutators,
   DecideArgsSchema,
   DecisionAnchorReplyNotFoundError,
@@ -137,6 +143,7 @@ export {
   integrationsClientMutators,
   isGenerationActive,
   MarkManyAsReadSchema,
+  MAX_COPY_EVENTS,
   memberClientMutators,
   messageClientMutators,
   messageReactionClientMutators,
@@ -156,6 +163,7 @@ export {
   resolveThreadNotificationMute,
   StartGenerationArgsSchema,
   searchesClientMutators,
+  settledCopiedAssistantMessage,
   TEAM_DESCRIPTION_MAX_LENGTH,
   type TeamNotificationMode,
   type TeamNotificationMutePreset,

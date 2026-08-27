@@ -88,3 +88,47 @@ export const rejectedClientToolMessage = (
 
     return { ...envelope, parts: Array.replace(envelope.parts, pendingIndex, settled) };
   });
+
+export const MAX_COPY_EVENTS = 1000;
+
+const STREAMING_PART_STATES = ["streaming", "input-streaming"];
+
+const CopiedPartProbe = Schema.Struct({
+  type: Schema.String,
+  state: Schema.optional(Schema.String),
+});
+
+const settledPart = (part: ReadonlyJSONValue): Option.Option<ReadonlyJSONValue> => {
+  const probe = Schema.decodeUnknownOption(CopiedPartProbe)(part);
+
+  if (Option.isNone(probe)) return Option.some(part);
+  if (probe.value.state !== undefined && STREAMING_PART_STATES.includes(probe.value.state)) {
+    return Option.none();
+  }
+
+  return cancelledClientToolPart(part).pipe(Option.orElseSome(() => part));
+};
+
+const isSubstantivePart = (part: ReadonlyJSONValue) =>
+  Schema.decodeUnknownOption(CopiedPartProbe)(part).pipe(
+    Option.match({ onNone: () => true, onSome: ({ type }) => type !== "step-start" }),
+  );
+
+export const settledCopiedAssistantMessage = (
+  message: ReadonlyJSONValue,
+  newMessageId: string,
+): Option.Option<ReadonlyJSONValue> =>
+  Schema.decodeUnknownOption(AssistantMessageEnvelopeSchema)(message).pipe(
+    Option.map((envelope) => ({
+      envelope,
+      settled: Array.filterMap(envelope.parts, settledPart),
+    })),
+    Option.filter(({ settled }) => settled.some(isSubstantivePart)),
+    Option.map(
+      ({ envelope, settled }): ReadonlyJSONValue => ({
+        ...envelope,
+        id: newMessageId,
+        parts: settled,
+      }),
+    ),
+  );

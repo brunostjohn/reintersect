@@ -23,6 +23,7 @@
   import DeleteConversationDialog from "$lib/components/agents/DeleteConversationDialog.svelte";
   import { isConversationGenerating } from "$lib/components/agents/generationStatus.svelte";
   import { useConversationReadState } from "$lib/components/agents/useConversationReadState.svelte";
+  import { useCopyConversation } from "$lib/components/agents/useCopyConversation.svelte";
   import { getDayGroupLabel, getDayKey } from "$lib/components/dateGrouping";
   import { useRowInteractive } from "$lib/hooks";
   import AgentConversationPrefetches from "$lib/prefetches/AgentConversationPrefetches.svelte";
@@ -49,6 +50,7 @@
 
   const interactive = useRowInteractive(() => rowElement ?? null);
   const readState = useConversationReadState(() => conversation);
+  const copyState = useCopyConversation(() => conversation.id);
 
   const latchPrefetch = () => {
     if (!interactive.ready || prefetchedConversationIds.has(conversation.id)) return;
@@ -282,6 +284,7 @@
         {readState}
         onRename={requestRename}
         onDelete={requestDelete}
+        onCopy={() => void copyState.copy()}
       />
     </DropdownContextMenu.Content>
   </DropdownContextMenu.Root>
