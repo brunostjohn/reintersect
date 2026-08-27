@@ -8,6 +8,19 @@ export interface MessageFeedback {
   reason: string | null;
 }
 
+export interface MessageReaction {
+  id: string;
+  emoji: string;
+  member?: {
+    id: string;
+    user?: {
+      id: string;
+      firstName?: string | null;
+      lastName?: string | null;
+    };
+  };
+}
+
 export interface MessageAuthor {
   memberId: string;
   firstName: string | null;
@@ -30,6 +43,7 @@ export interface ConversationUserMessageRow {
   createdAt: number;
   authorId?: string;
   author?: MessageAuthorRow | null;
+  reactions?: readonly MessageReaction[];
 }
 
 export interface ConversationEventRow {
@@ -41,6 +55,7 @@ export interface ConversationEventRow {
     message: unknown;
     createdAt: number;
     feedback?: readonly MessageFeedback[];
+    reactions?: readonly MessageReaction[];
   } | null;
   systemEvent?: { id: string } | null;
 }
@@ -51,6 +66,7 @@ export interface ConversationMessageMeta {
   feedback?: MessageFeedback;
   sortPath: string;
   author?: MessageAuthor;
+  reactions?: readonly MessageReaction[];
 }
 
 export const authorDisplayName = (author: MessageAuthor) =>
@@ -100,6 +116,7 @@ const toMessageMeta = (event: ConversationEventRow): [string, ConversationMessag
         eventId: event.id,
         feedback: event.assistantMessage?.feedback?.[0],
         sortPath: event.sortPath,
+        reactions: message.reactions,
         ...(event.userMessage && { author: toMessageAuthor(event.userMessage) }),
       },
     ],

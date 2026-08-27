@@ -51,6 +51,7 @@
     feedbackApi: MessageFeedbackApi;
     onRegenerate: (assistantMessageId: string) => void;
     onResendEdit: (options: { content: JSONContent; userMessageId: string }) => Promise<boolean>;
+    reactionsEnabled?: boolean;
     controller?: ZeroVirtualListController<AgentEventRow>;
   }
 
@@ -72,6 +73,7 @@
     feedbackApi,
     onRegenerate,
     onResendEdit,
+    reactionsEnabled = false,
     controller = $bindable(),
   }: Props = $props();
 
@@ -148,6 +150,8 @@
             {feedbackApi}
             {onRegenerate}
             messages={uiMessages}
+            {conversationId}
+            {reactionsEnabled}
           />
         {:else}
           <UserMessage
@@ -159,6 +163,8 @@
             {selfAuthor}
             {myMemberId}
             {onResendEdit}
+            {conversationId}
+            {reactionsEnabled}
           />
         {/if}
       </MessageKit.Root>

@@ -14,6 +14,7 @@
   import { getSendRevealDelayMs } from "$lib/components/agents/sendReveal";
   import { useRowInteractive } from "$lib/hooks";
   import { useWorkingLine } from "$lib/hooks/useWorkingLine.svelte";
+  import AgentMessageReactions from "./AgentMessageReactions.svelte";
   import AssistantMessageActions from "./AssistantMessageActions.svelte";
   import AssistantMessageChain from "./AssistantMessageChain.svelte";
 
@@ -28,6 +29,8 @@
     turnSettled?: boolean;
     feedbackApi: MessageFeedbackApi;
     onRegenerate: (assistantMessageId: string) => void;
+    conversationId?: string;
+    reactionsEnabled?: boolean;
   }
 
   const {
@@ -41,6 +44,8 @@
     turnSettled = false,
     feedbackApi,
     onRegenerate,
+    conversationId,
+    reactionsEnabled = false,
   }: Props = $props();
 
   const workingLine = useWorkingLine(() => ({
@@ -128,6 +133,17 @@
     {/if}
   {/each}
 
+  {#if conversationId !== undefined && meta !== undefined && !turnActive}
+    <AgentMessageReactions
+      reactions={meta.reactions}
+      messageId={message.id}
+      {conversationId}
+      enabled={reactionsEnabled}
+      live={interactive.ready}
+      class="-ml-0.5 mt-2 max-w-[60%]"
+    />
+  {/if}
+
   <AssistantMessageActions
     {message}
     {chat}
@@ -138,5 +154,7 @@
     {feedbackApi}
     {onRegenerate}
     interactive={interactive.ready}
+    {conversationId}
+    {reactionsEnabled}
   />
 </div>

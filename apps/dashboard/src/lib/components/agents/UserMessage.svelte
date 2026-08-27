@@ -9,6 +9,7 @@
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useRowInteractive } from "$lib/hooks";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
+  import AgentMessageReactions from "./AgentMessageReactions.svelte";
   import EditAgentPromptEditor from "./EditAgentPromptEditor.svelte";
   import { authorDisplayName } from "./eventsToChatMessages";
   import UserMessageActions from "./UserMessageActions.svelte";
@@ -22,6 +23,8 @@
     selfAuthor?: MessageAuthor;
     myMemberId?: string;
     onResendEdit: (options: { content: JSONContent; userMessageId: string }) => Promise<boolean>;
+    conversationId?: string;
+    reactionsEnabled?: boolean;
   }
 
   const {
@@ -33,6 +36,8 @@
     selfAuthor,
     myMemberId,
     onResendEdit,
+    conversationId,
+    reactionsEnabled = false,
   }: Props = $props();
 
   const revealDelayMs = untrack(() => getSendRevealDelayMs(message.id));
@@ -58,6 +63,19 @@
     editDrafts.start(editKey, content);
   };
 </script>
+
+{#snippet reactions(rowClass: string)}
+  {#if conversationId !== undefined && meta !== undefined}
+    <AgentMessageReactions
+      reactions={meta.reactions}
+      messageId={message.id}
+      {conversationId}
+      enabled={reactionsEnabled}
+      live={interactive.ready}
+      class={rowClass}
+    />
+  {/if}
+{/snippet}
 
 <div
   class="group flex w-full flex-col items-end gap-1 motion-reduce:animate-none"
@@ -92,6 +110,8 @@
             <RowAvatar memberId={author.memberId} user={author} class="size-6 shrink-0" />
           </div>
         </div>
+
+        {@render reactions("mr-8 max-w-[60%] justify-end")}
       {:else}
         <MaybeStaticContent
           class="bg-muted text-primary max-w-[85%] rounded-3xl px-5 py-2.5 sm:max-w-[75%]"
@@ -100,6 +120,8 @@
           memoKey={message.id}
           config={{ compactProse: true }}
         />
+
+        {@render reactions("max-w-[60%] justify-end")}
       {/if}
     {/if}
 
@@ -109,6 +131,8 @@
       {canEdit}
       interactive={interactive.ready}
       onEdit={handleEdit}
+      {conversationId}
+      {reactionsEnabled}
       class={showAuthor && author !== undefined ? "mr-8" : undefined}
     />
   {/if}

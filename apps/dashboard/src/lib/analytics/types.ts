@@ -87,6 +87,13 @@ export interface FrontendAnalyticsEventProperties {
     action: ReactionAction;
     source: ReactionSource;
   };
+  agent_message_reaction_selected: {
+    conversation_id: string;
+    message_id: string;
+    emoji: string;
+    action: ReactionAction;
+    source: ReactionSource;
+  };
   search_performed: {
     query_length: number;
     filter: SearchFilter;

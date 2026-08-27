@@ -28,6 +28,7 @@
   import PromptInput from "$lib/components/agents/PromptInput.svelte";
   import AgentErrorCard from "$lib/components/agents/parts/AgentErrorCard.svelte";
   import { isRunTriggeredByMe } from "$lib/components/agents/runOwnership";
+  import { conversationHasShares } from "$lib/components/agents/shareEntries";
   import { getTurnPhase } from "$lib/components/agents/turnState";
   import { isPendingClientToolPart } from "$lib/components/agents/useClientTools.svelte";
   import { createComposerSend } from "$lib/components/agents/useComposerSend.svelte";
@@ -158,6 +159,9 @@
   );
   const isGuestConversation = $derived(
     convo.current !== undefined && convo.current.memberId !== auth.memberId,
+  );
+  const reactionsEnabled = $derived(
+    convo.current !== undefined && conversationHasShares(convo.current),
   );
 
   const selfPerson = useZeroQuery(() =>
@@ -422,6 +426,7 @@
           {feedbackApi}
           onRegenerate={turnRewrite.regenerate}
           onResendEdit={turnRewrite.resendEditedMessage}
+          {reactionsEnabled}
         />
         {#if (listController?.total ?? 0) > 0}
           <div class="pointer-events-none sticky bottom-0 z-[9] -mx-4 h-0 shrink-0">

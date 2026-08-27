@@ -4,9 +4,10 @@
   import type { ConversationMessageMeta } from "./eventsToChatMessages";
   import type { MessageFeedbackApi } from "./useMessageFeedback.svelte";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
-  import { Button, cn, MessageKit } from "@reintersect/ui";
+  import { Button, cn, MessageKit, useIsPhone } from "@reintersect/ui";
   import { isPendingClientToolPart } from "$lib/components/agents/useClientTools.svelte";
   import { getMessageText } from "$lib/components/agents/utils";
+  import AddReactionAction from "./AddReactionAction.svelte";
   import MessageCopyButton from "./MessageCopyButton.svelte";
   import MessageFeedbackActions from "./MessageFeedbackActions.svelte";
 
@@ -20,6 +21,8 @@
     feedbackApi: MessageFeedbackApi;
     onRegenerate: (assistantMessageId: string) => void;
     interactive?: boolean;
+    conversationId?: string;
+    reactionsEnabled?: boolean;
   }
 
   const {
@@ -32,7 +35,21 @@
     feedbackApi,
     onRegenerate,
     interactive = false,
+    conversationId,
+    reactionsEnabled = false,
   }: Props = $props();
+
+  let reactionPickerOpen = $state(false);
+
+  const isPhone = useIsPhone();
+
+  const addReactionConversationId = $derived.by(() => {
+    if (!reactionsEnabled || conversationId === undefined) return undefined;
+    if (meta === undefined || (meta.reactions?.length ?? 0) > 0) return undefined;
+    if (isPhone.current) return undefined;
+
+    return conversationId;
+  });
 
   const isPlaceholder = $derived(
     message.parts.length === 1 && message.parts[0]?.type === "step-start",
@@ -47,7 +64,7 @@
 <MessageKit.Actions
   class={cn(
     "-ml-2.5 mt-4 flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100",
-    isLastMessage && turnSettled && "opacity-100",
+    (reactionPickerOpen || (isLastMessage && turnSettled)) && "opacity-100",
     (message.parts.length === 0 ||
       isPlaceholder ||
       isAwaitingUser ||
@@ -63,6 +80,15 @@
     api={feedbackApi}
     {interactive}
   />
+
+  {#if addReactionConversationId !== undefined}
+    <AddReactionAction
+      conversationId={addReactionConversationId}
+      messageId={message.id}
+      {interactive}
+      bind:open={reactionPickerOpen}
+    />
+  {/if}
   {#if canRegenerate}
     <MessageKit.Action delayDuration={700} tooltipEnabled={interactive}>
       {#snippet tooltip()}

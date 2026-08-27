@@ -31,6 +31,11 @@ const posthogMock = vi.hoisted(() => {
 
 vi.mock("$lib/posthog", () => ({ posthog: posthogMock }));
 
+vi.mock("@reintersect/ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@reintersect/ui")>()),
+  useIsPhone: () => ({ current: false }),
+}));
+
 vi.mock("$lib/constants", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$lib/constants")>()),
   dev: false,

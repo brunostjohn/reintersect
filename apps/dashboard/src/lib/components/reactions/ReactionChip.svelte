@@ -47,10 +47,16 @@
   const isLizard = $derived(emoji === "🦎");
   const count = $derived(actors.length);
   const isReacted = $derived(actors.some((actor) => actor.userId === auth.userId));
+  const canToggle = $derived(isReacted ? onUnreact !== undefined : onReact !== undefined);
   const showTooltip = $derived(live && !(hideTooltipOnPhone && isPhone.current));
-  const reactionAriaLabel = $derived(
-    `${isReacted ? "Remove" : "Add"} ${emoji} reaction. ${count} ${count === 1 ? "person has" : "people have"} reacted.`,
+  const reactionCountText = $derived(
+    `${count} ${count === 1 ? "person has" : "people have"} reacted.`,
   );
+  const reactionAriaLabel = $derived.by(() => {
+    if (!canToggle) return `${emoji} reaction. ${reactionCountText}`;
+
+    return `${isReacted ? "Remove" : "Add"} ${emoji} reaction. ${reactionCountText}`;
+  });
 
   let userClicked = $state(false);
   const debouncedClicked = useDebounce(() => {
@@ -58,6 +64,8 @@
   }, 50);
 
   const handleClick = () => {
+    if (!canToggle) return;
+
     userClicked = true;
     if (isReacted) {
       onUnreact?.(emoji);
@@ -68,15 +76,16 @@
   };
 
   const colourStore = useEmojiColour(() => ({ emoji }));
-  const outerClass = "relative m-0.5 flex select-none items-center justify-center rounded-md p-0.5";
+  const outerClass =
+    "group/chip relative m-0.5 flex select-none items-center justify-center rounded-md p-0.5";
   const innerClass =
-    "group relative flex h-full w-full items-center gap-2 rounded-[calc(0.375rem-2px)] px-2 py-1";
+    "relative flex h-full w-full items-center gap-2 rounded-[calc(0.375rem-2px)] px-2 py-1";
   const overlayClass = $derived(
     cn(
       "pointer-events-none absolute inset-0 rounded-[calc(0.375rem-2px)] bg-muted transition-all",
       isReacted
-        ? "bg-opacity-80 md:group-hover:bg-opacity-50"
-        : "bg-opacity-100 md:group-hover:bg-opacity-75",
+        ? "bg-opacity-80 md:group-hover/chip:bg-opacity-50"
+        : "bg-opacity-100 md:group-hover/chip:bg-opacity-75",
     ),
   );
 
@@ -134,6 +143,7 @@
     {...mergeProps(props, { onclick: createNonPropagatingHandler(handleClick) })}
     type="button"
     aria-pressed={isReacted}
+    aria-disabled={canToggle ? undefined : true}
     aria-label={reactionAriaLabel}
     class:bg-muted-foreground={colourStore.isLoading}
     class:bg-opacity-20={colourStore.isLoading && !isReacted}

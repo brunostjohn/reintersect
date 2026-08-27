@@ -4,6 +4,24 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AssistantMessageActions from "$lib/components/agents/AssistantMessageActions.svelte";
 
+vi.mock("$lib/components/zero", () => ({ useZero: () => ({ mutate: vi.fn() }) }));
+
+vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
+
+vi.mock("@reintersect/ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@reintersect/ui")>()),
+  useIsPhone: () => ({ current: false }),
+}));
+
+vi.mock("@reintersect/zero", () => ({
+  mutators: {
+    ai: {
+      addMessageReaction: (args: unknown) => ({ mutator: "ai.addMessageReaction", args }),
+      removeMessageReaction: (args: unknown) => ({ mutator: "ai.removeMessageReaction", args }),
+    },
+  },
+}));
+
 const feedbackApi = {
   clear: vi.fn(() => Promise.resolve()),
   set: vi.fn(() => Promise.resolve()),
@@ -153,5 +171,34 @@ describe("AssistantMessageActions", () => {
     expect(feedbackApi.set).toHaveBeenCalledWith(
       expect.objectContaining({ rating: "Down", reason: null }),
     );
+  });
+});
+
+describe("AssistantMessageActions add-reaction trigger", () => {
+  const reactionProps = {
+    reactionsEnabled: true,
+    conversationId: "convo-1",
+    meta: { createdAt: 0, eventId: "event-1", sortPath: "event-1" },
+  };
+
+  it("offers add-reaction when the conversation is shared and the message has no reactions", () => {
+    renderActions(reactionProps);
+
+    expect(screen.getByRole("button", { name: "Add reaction" })).toBeTruthy();
+  });
+
+  it("yields to the pill row once reactions exist", () => {
+    renderActions({
+      ...reactionProps,
+      meta: { ...reactionProps.meta, reactions: [{ id: "r1", emoji: "🎉" }] },
+    });
+
+    expect(screen.queryByRole("button", { name: "Add reaction" })).toBeNull();
+  });
+
+  it("hides add-reaction when the conversation is not shared", () => {
+    renderActions({ ...reactionProps, reactionsEnabled: false });
+
+    expect(screen.queryByRole("button", { name: "Add reaction" })).toBeNull();
   });
 });
