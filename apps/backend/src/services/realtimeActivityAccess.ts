@@ -1,13 +1,18 @@
-import type { Prisma } from "@reintersect/database";
-import { PrismaService } from "@reintersect/database";
+import type { ActivitySession, Prisma } from "@reintersect/database";
+import {
+  activeSessionMemberWhere,
+  agentConversationAccessibleBy,
+  PrismaService,
+  teamAccessibleBy,
+} from "@reintersect/database";
 import { Effect } from "effect";
 import { DbError } from "#errors/index";
 
-export interface ActivitySession {
-  memberId: string;
-  orgId: string;
-  userId: string;
-}
+export type { ActivitySession } from "@reintersect/database";
+export {
+  agentConversationAccessibleBy,
+  agentConversationWritableBy,
+} from "@reintersect/database";
 
 export interface CommentTypingTarget {
   postId: string;
@@ -16,13 +21,6 @@ export interface CommentTypingTarget {
 
 const toDbError = (message: string) => () => new DbError({ message });
 
-const activeSessionMemberWhere = (session: ActivitySession): Prisma.MemberWhereInput => ({
-  id: session.memberId,
-  organizationId: session.orgId,
-  userId: session.userId,
-  deactivated: false,
-});
-
 const activeOrgMemberWhere = (
   memberIds: readonly string[],
   session: ActivitySession,
@@ -30,17 +28,6 @@ const activeOrgMemberWhere = (
   id: { in: [...memberIds] },
   organizationId: session.orgId,
   deactivated: false,
-});
-
-const activeSessionTeamMemberWhere = (session: ActivitySession): Prisma.TeamMemberWhereInput => ({
-  memberId: session.memberId,
-  disabled: false,
-  member: activeSessionMemberWhere(session),
-});
-
-const teamAccessibleBy = (session: ActivitySession): Prisma.TeamWhereInput => ({
-  orgId: session.orgId,
-  teamMembers: { some: activeSessionTeamMemberWhere(session) },
 });
 
 const postAccessibleBy = (session: ActivitySession): Prisma.TeamMessageBoardPostWhereInput => ({
@@ -52,17 +39,6 @@ const topLevelCommentAccessibleBy = (
 ): Prisma.TeamMessageBoardPostCommentWhereInput => ({
   repliesToId: null,
   post: postAccessibleBy(session),
-});
-
-export const agentConversationAccessibleBy = (
-  session: ActivitySession,
-): Prisma.MemberAgentConversationWhereInput => ({
-  deletedAt: null,
-  OR: [
-    { memberId: session.memberId },
-    { sharedWithMembers: { some: { memberId: session.memberId } } },
-    { sharedWithCircles: { some: { team: teamAccessibleBy(session) } } },
-  ],
 });
 
 export class RealtimeActivityAccessPolicy extends Effect.Service<RealtimeActivityAccessPolicy>()(

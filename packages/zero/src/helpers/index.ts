@@ -2,6 +2,13 @@ export type { SessionCtx, WithMemberId, WithOrgId, WithUserId } from "./types";
 export {
   accessibleAgentConversation,
   accessibleAgentConversationById,
+  ownedAgentConversation,
+  ownedAgentConversationById,
+  reactableAgentConversation,
+  reactableAgentConversationById,
+  sharedAgentConversation,
+  writableAgentConversation,
+  writableAgentConversationById,
 } from "./agentConversation";
 export {
   commentReactions,
@@ -32,6 +39,7 @@ export {
   postReactions,
   topCommenters,
 } from "./post";
+export { hasSharePermission, sharePermissionsAtLeast } from "./sharePermission";
 export {
   bySlug,
   hasAccess,

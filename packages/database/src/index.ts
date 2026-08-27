@@ -9,4 +9,5 @@ export {
 } from "../generatedClient/enums";
 export { PrismaClientService, PrismaConnectionError, PrismaService } from "../generatedEffect";
 export * from "../seed/seed";
+export * from "./accessPolicies";
 export * from "./browser";

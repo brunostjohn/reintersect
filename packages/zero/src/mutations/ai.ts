@@ -10,7 +10,11 @@ import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
-import { accessibleAgentConversation, accessibleAgentConversationById } from "#helpers/index";
+import {
+  accessibleAgentConversation,
+  accessibleAgentConversationById,
+  ownedAgentConversationById,
+} from "#helpers/index";
 
 export const AGENT_MESSAGE_SCHEMA_VERSION = 1;
 export const GENERATION_REQUEST_STALE_MS = 30_000;
@@ -450,9 +454,7 @@ export const aiClientMutators = {
       const tx = yield* TransactionService;
 
       yield* tx
-        .run(
-          accessibleAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one(),
-        )
+        .run(ownedAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* tx.mutate.memberAgentConversation.update({ id, title });
@@ -546,9 +548,7 @@ export const aiClientMutators = {
       const now = yield* Clock.currentTimeMillis;
 
       yield* tx
-        .run(
-          accessibleAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one(),
-        )
+        .run(ownedAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* tx.mutate.memberAgentConversation.update({ id, deletedAt: now });
