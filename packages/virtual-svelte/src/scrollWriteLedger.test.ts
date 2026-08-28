@@ -1,5 +1,53 @@
-import { describe, expect, test } from "vitest";
-import { ScrollWriteLedger } from "./scrollWriteLedger";
+import type { Virtualizer } from "@tanstack/virtual-core";
+import { describe, expect, test, vi } from "vitest";
+import { type ClampedWrite, ledgerScrollIO, ScrollWriteLedger } from "./scrollWriteLedger";
+
+interface ClampingElementOptions {
+  top: number;
+  max: number;
+}
+
+const createClampingScroller = ({ top, max }: ClampingElementOptions) => {
+  const state = { top };
+  const element = {
+    get scrollTop() {
+      return state.top;
+    },
+    scrollHeight: max + 400,
+    clientHeight: 400,
+    scrollTo({ top: target }: { top: number }) {
+      state.top = Math.max(0, Math.min(target, max));
+    },
+  } as unknown as Element;
+  const instance = {
+    scrollElement: element,
+    isScrolling: false,
+    options: { horizontal: false, isRtl: false },
+  } as unknown as Virtualizer<Element, Element>;
+  return { element, instance, state };
+};
+
+const scrollToFn = (
+  offset: number,
+  options: { adjustments?: number; behavior?: ScrollBehavior },
+  instance: Virtualizer<Element, Element>,
+) => {
+  instance.scrollElement?.scrollTo({ top: offset + (options.adjustments ?? 0) });
+};
+
+const createClampingIO = (scroller: ReturnType<typeof createClampingScroller>) => {
+  const ledger = new ScrollWriteLedger();
+  const onClamp = vi.fn<(clamp: ClampedWrite) => void>();
+  const io = ledgerScrollIO<Element, Element>({
+    ledger,
+    observeElementOffset: () => undefined,
+    scrollToFn,
+    onClamp,
+  });
+  const write = (offset: number, options: { adjustments?: number; behavior?: ScrollBehavior }) =>
+    io.scrollToFn(offset, options, scroller.instance);
+  return { ledger, onClamp, write };
+};
 
 describe("ScrollWriteLedger", () => {
   test("classifies read-backs within 1.5px as programmatic and consumes the record", () => {
@@ -113,5 +161,66 @@ describe("ScrollWriteLedger", () => {
     }
 
     expect(retained.classify(20)).toBe("programmatic");
+  });
+});
+
+describe("ledgerScrollIO clamp detection", () => {
+  test("reports an adjustment write the browser clamped at the end", () => {
+    const scroller = createClampingScroller({ top: 600, max: 600 });
+    const { onClamp, write } = createClampingIO(scroller);
+    write(600, { adjustments: 32 });
+
+    expect(scroller.state.top).toBe(600);
+    expect(onClamp).toHaveBeenCalledWith({ intended: 632, applied: 600 });
+  });
+
+  test("stays silent for writes that are not adjustments", () => {
+    const scroller = createClampingScroller({ top: 600, max: 600 });
+    const { onClamp, write } = createClampingIO(scroller);
+    write(632, { adjustments: undefined });
+
+    expect(scroller.state.top).toBe(600);
+    expect(onClamp).not.toHaveBeenCalled();
+  });
+
+  test("stays silent for smooth writes, captured writes, floor clamps, and unclamped writes", () => {
+    const smooth = createClampingScroller({ top: 600, max: 600 });
+    const smoothIO = createClampingIO(smooth);
+    smoothIO.write(600, { adjustments: 32, behavior: "smooth" });
+
+    expect(smoothIO.onClamp).not.toHaveBeenCalled();
+
+    const captured = createClampingScroller({ top: 600, max: 600 });
+    const capturedIO = createClampingIO(captured);
+    capturedIO.ledger.installCapture(() => true);
+    capturedIO.write(600, { adjustments: 32 });
+
+    expect(captured.state.top).toBe(600);
+    expect(capturedIO.onClamp).not.toHaveBeenCalled();
+
+    const floor = createClampingScroller({ top: 20, max: 600 });
+    const floorIO = createClampingIO(floor);
+    floorIO.write(20, { adjustments: -70 });
+
+    expect(floor.state.top).toBe(0);
+    expect(floorIO.onClamp).not.toHaveBeenCalled();
+
+    const roomy = createClampingScroller({ top: 600, max: 1000 });
+    const roomyIO = createClampingIO(roomy);
+    roomyIO.write(600, { adjustments: 32 });
+
+    expect(roomy.state.top).toBe(632);
+    expect(roomyIO.onClamp).not.toHaveBeenCalled();
+  });
+
+  test("a clamped intent and its repayment classify as one programmatic echo", () => {
+    const ledger = new ScrollWriteLedger();
+    ledger.record(632);
+    ledger.reconcile({ intended: 632, applied: 600, previous: 600 });
+    ledger.record(632);
+    ledger.reconcile({ intended: 632, applied: 632, previous: 600 });
+
+    expect(ledger.classify(632)).toBe("programmatic");
+    expect(ledger.classify(632)).toBe("user");
   });
 });

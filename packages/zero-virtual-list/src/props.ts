@@ -104,6 +104,7 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   historyKey?: string;
   initialAnchor?: InitialAnchor;
   followMotion?: FollowMotion;
+  stationaryReader?: boolean;
 
   controller?: ZeroVirtualListController<TRow>;
   class?: string;

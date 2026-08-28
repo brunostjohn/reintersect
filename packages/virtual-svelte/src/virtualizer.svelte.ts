@@ -12,11 +12,17 @@ import {
   Virtualizer,
 } from "@tanstack/virtual-core";
 import { untrack } from "svelte";
+import { ClampDebt } from "./clampDebt";
+import { GestureHold } from "./gestureHold.svelte";
 import { NotifyBridge } from "./notifyBridge.svelte";
-import { ledgerScrollIO, ScrollWriteLedger } from "./scrollWriteLedger";
+import { type ClampedWrite, ledgerScrollIO, ScrollWriteLedger } from "./scrollWriteLedger";
 import { SizeAdjustHookStack } from "./sizeAdjustHooks";
 
 export type VirtualKey = VirtualItem["key"];
+
+export interface AdapterOptions {
+  stationaryReader?: boolean;
+}
 
 export type RunesVirtualizerOptions<
   TScrollElement extends Element,
@@ -24,38 +30,87 @@ export type RunesVirtualizerOptions<
 > = PartialKeys<
   VirtualizerOptions<TScrollElement, TItemElement>,
   "observeElementRect" | "observeElementOffset" | "scrollToFn"
->;
+> &
+  AdapterOptions;
 
 const EMPTY_ITEMS: readonly VirtualItem[] = [];
+
+const currentOffset = <TScrollElement extends Element, TItemElement extends Element>(
+  instance: Virtualizer<TScrollElement, TItemElement>,
+) => {
+  if (instance.scrollOffset !== null) return instance.scrollOffset;
+
+  const { initialOffset } = instance.options;
+  return typeof initialOffset === "function" ? initialOffset() : initialOffset;
+};
+
+interface AboveFoldHookOptions<TScrollElement extends Element, TItemElement extends Element> {
+  instance: Virtualizer<TScrollElement, TItemElement>;
+  hold: GestureHold;
+}
+
+const aboveFoldHook =
+  <TScrollElement extends Element, TItemElement extends Element>({
+    instance,
+    hold,
+  }: AboveFoldHookOptions<TScrollElement, TItemElement>): SizeAdjustHook =>
+  (item, delta) => {
+    const fold = currentOffset(instance) + instance.scrollAdjustments;
+    const above = instance.itemSizeCache.has(item.key) ? item.end <= fold : item.start < fold;
+    if (!above) return false;
+    if (!hold.defers(instance.isScrolling)) return true;
+
+    hold.absorb(delta);
+    return false;
+  };
 
 export class RunesVirtualizer<TScrollElement extends Element, TItemElement extends Element> {
   #bridge = new NotifyBridge();
   #ledger = new ScrollWriteLedger();
+  #clampDebt = new ClampDebt();
+  #hold: GestureHold;
   #sizeAdjustHooks = new SizeAdjustHookStack<TScrollElement, TItemElement>();
   #instance = $state.raw<Virtualizer<TScrollElement, TItemElement> | null>(null);
-  #resolved: VirtualizerOptions<TScrollElement, TItemElement> | null;
+  #resolved: (VirtualizerOptions<TScrollElement, TItemElement> & AdapterOptions) | null;
   #items: readonly VirtualItem[];
   #totalSize: number;
   #range: { startIndex: number; endIndex: number } | null;
 
   constructor(options: () => RunesVirtualizerOptions<TScrollElement, TItemElement> | null) {
+    this.#hold = new GestureHold({
+      element: () => this.scrollElement,
+      ledger: () => this.#ledger,
+      enabled: () => this.#resolved?.stationaryReader === true,
+      onAbsorb: (delta) => {
+        const instance = this.#instance;
+        if (instance !== null) instance.scrollOffset = currentOffset(instance) + delta;
+      },
+    });
     this.#resolved = $derived.by(() => {
       const staged = options();
       if (staged === null) return null;
 
+      const { stationaryReader = false, ...core } = staged;
       const base = {
         observeElementRect,
         observeElementOffset,
         scrollToFn: elementScroll,
-        ...staged,
+        ...core,
       };
 
       return {
         ...base,
+        stationaryReader,
         ...ledgerScrollIO({
           ledger: this.#ledger,
           observeElementOffset: base.observeElementOffset,
           scrollToFn: base.scrollToFn,
+          ...(stationaryReader
+            ? {
+                onClamp: (clamp: ClampedWrite) => this.#clampDebt.record(clamp),
+                shift: () => this.#hold.shift,
+              }
+            : {}),
         }),
         onChange: (instance: Virtualizer<TScrollElement, TItemElement>, sync: boolean) => {
           this.#bridge.notify(sync);
@@ -94,6 +149,18 @@ export class RunesVirtualizer<TScrollElement extends Element, TItemElement exten
     });
 
     $effect(() => {
+      this.#bridge.subscribe();
+      const instance = this.#instance;
+      const element = instance?.scrollElement ?? null;
+      if (instance === null || element === null) return;
+
+      untrack(() => {
+        this.#clampDebt.settle({ ledger: this.#ledger, element });
+        if (!instance.isScrolling) this.#hold.release();
+      });
+    });
+
+    $effect(() => {
       const instance = this.#instance;
       if (instance === null) return;
 
@@ -101,10 +168,20 @@ export class RunesVirtualizer<TScrollElement extends Element, TItemElement exten
     });
   }
 
-  #apply(resolved: VirtualizerOptions<TScrollElement, TItemElement>) {
+  #apply({
+    stationaryReader,
+    ...resolved
+  }: VirtualizerOptions<TScrollElement, TItemElement> & AdapterOptions) {
     const instance = this.#instance;
     if (instance === null) {
-      this.#instance = new Virtualizer(resolved);
+      const created = new Virtualizer(resolved);
+      this.#instance = created;
+      if (stationaryReader === true) {
+        this.#sizeAdjustHooks.install(
+          created,
+          aboveFoldHook({ instance: created, hold: this.#hold }),
+        );
+      }
     } else {
       this.#bridge.guard(() => instance.setOptions(resolved));
     }
@@ -139,11 +216,11 @@ export class RunesVirtualizer<TScrollElement extends Element, TItemElement exten
   get scrollOffset() {
     this.#bridge.subscribe();
     const instance = this.#instance;
-    if (instance === null) return 0;
-    if (instance.scrollOffset !== null) return instance.scrollOffset;
+    return instance === null ? 0 : currentOffset(instance);
+  }
 
-    const { initialOffset } = instance.options;
-    return typeof initialOffset === "function" ? initialOffset() : initialOffset;
+  get pendingShift() {
+    return this.#hold.shift;
   }
 
   get items() {

@@ -79,6 +79,7 @@
   listDir="forward"
   initialAnchor="end"
   followMotion="damped"
+  stationaryReader
   {listContextParams}
   {getPageQuery}
   {getSingleQuery}

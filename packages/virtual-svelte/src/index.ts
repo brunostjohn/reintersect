@@ -10,6 +10,7 @@ export type { WithPrependAnchorOptions } from "./prependAnchor";
 export type { ScrollControlOptions } from "./scrollControl";
 export type { ScrollOwnershipOptions, WritePaths, WritePathsOptions } from "./scrollOwnership";
 export type {
+  ClampedWrite,
   LedgerListener,
   ReconcileWriteOptions,
   RecordedScrollToOptions,
@@ -18,7 +19,7 @@ export type {
 } from "./scrollWriteLedger";
 export type { SizeAdjustHook } from "./sizeAdjustHooks";
 export type { OwnershipState, ProgOwner, SensorEvent, SensorKind, SensorListener } from "./types";
-export type { RunesVirtualizerOptions, VirtualKey } from "./virtualizer.svelte";
+export type { AdapterOptions, RunesVirtualizerOptions, VirtualKey } from "./virtualizer.svelte";
 export { defaultRangeExtractor } from "@tanstack/virtual-core";
 export { CorrectionBudget } from "./correctionBudget";
 export { GestureGate } from "./gestureGate";
@@ -27,5 +28,10 @@ export { measureRow } from "./measureRow.attachment";
 export { withPrependAnchor } from "./prependAnchor";
 export { createScrollControl } from "./scrollControl";
 export { createWritePaths, ScrollOwnership } from "./scrollOwnership";
-export { ledgerScrollIO, recordedScrollTo, ScrollWriteLedger } from "./scrollWriteLedger";
+export {
+  ledgerScrollIO,
+  recordedScrollTo,
+  SCROLL_WRITE_TOLERANCE_PX,
+  ScrollWriteLedger,
+} from "./scrollWriteLedger";
 export { RunesVirtualizer } from "./virtualizer.svelte";

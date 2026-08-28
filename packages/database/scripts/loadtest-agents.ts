@@ -38,6 +38,7 @@ const ID_PREFIX = "ltheavy";
 const LOADTEST_TITLE = "Load-test agent conversation";
 const TURN_COUNT = Number(process.env.LOADTEST_AGENT_TURNS ?? 120);
 const SHAPE = transcriptShape(process.env.LOADTEST_AGENT_SHAPE);
+const FORCED_MONSTER_TURNS = new Set([TURN_COUNT - 5]);
 const BASE_MS = Date.UTC(2026, 0, 1);
 const TURN_STEP_MS = 120_000;
 
@@ -126,7 +127,9 @@ const chainParts = (weight: AssistantWeight, index: number) => {
 };
 
 const heavyAssistantMessage = (index: number) => {
-  const weight = assistantWeightAt({ shape: SHAPE, index });
+  const weight = FORCED_MONSTER_TURNS.has(index)
+    ? "monster"
+    : assistantWeightAt({ shape: SHAPE, index });
 
   return assistantMessage({
     id: assistantMessageId(index),

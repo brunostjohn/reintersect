@@ -100,10 +100,11 @@ export function baseOptions(dom: HarnessDom): TestOptions {
 export function mountAdapter(dom: HarnessDom, options: () => TestOptions | null) {
   const state = { adapter: null as RunesVirtualizer<Element, Element> | null, beats: 0 };
   const dispose = $effect.root(() => {
-    $effect(() => {
-      dom.sizer.style.height = `${state.adapter?.totalSize ?? 0}px`;
+    const adapter = new RunesVirtualizer(options);
+    state.adapter = adapter;
+    $effect.pre(() => {
+      dom.sizer.style.height = `${adapter.totalSize}px`;
     });
-    state.adapter = new RunesVirtualizer(options);
     $effect(() => {
       void state.adapter?.items;
       state.beats += 1;

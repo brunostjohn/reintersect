@@ -1,6 +1,6 @@
-import type { VirtualizerOptions } from "@tanstack/virtual-core";
+import type { Virtualizer, VirtualizerOptions } from "@tanstack/virtual-core";
 
-const TOLERANCE_PX = 1.5;
+export const SCROLL_WRITE_TOLERANCE_PX = 1.5;
 const MAX_RECORDS = 8;
 
 export type ScrollWriteKind = "programmatic" | "user";
@@ -13,6 +13,11 @@ export interface ReconcileWriteOptions {
   intended: number;
   applied: number;
   previous: number;
+}
+
+export interface ClampedWrite {
+  intended: number;
+  applied: number;
 }
 
 export class ScrollWriteLedger {
@@ -53,7 +58,7 @@ export class ScrollWriteLedger {
       return;
     }
 
-    if (Math.abs(applied - intended) >= TOLERANCE_PX) {
+    if (Math.abs(applied - intended) >= SCROLL_WRITE_TOLERANCE_PX) {
       this.#intents[index] = applied;
     }
   }
@@ -72,7 +77,7 @@ export class ScrollWriteLedger {
         const distance = Math.abs(observed - intent);
         return distance < best.distance ? { index, distance } : best;
       },
-      { index: -1, distance: TOLERANCE_PX },
+      { index: -1, distance: SCROLL_WRITE_TOLERANCE_PX },
     );
     if (matched.index === -1) {
       if (moved) this.#intents.length = 0;
@@ -92,6 +97,8 @@ type ScrollIO<TScrollElement extends Element, TItemElement extends Element> = Pi
 export interface LedgerScrollIOOptions<TScrollElement extends Element, TItemElement extends Element>
   extends ScrollIO<TScrollElement, TItemElement> {
   ledger: ScrollWriteLedger;
+  onClamp?: (clamp: ClampedWrite) => void;
+  shift?: () => number;
 }
 
 const readAxisOffset = (
@@ -100,10 +107,52 @@ const readAxisOffset = (
 ): number =>
   options.horizontal ? element.scrollLeft * (options.isRtl ? -1 : 1) : element.scrollTop;
 
+interface EndClampOptions {
+  element: Element;
+  intended: number;
+  applied: number;
+}
+
+const endClampOf = ({ element, intended, applied }: EndClampOptions): ClampedWrite | null => {
+  const reach = element.scrollHeight - element.clientHeight - SCROLL_WRITE_TOLERANCE_PX;
+  if (intended - applied < SCROLL_WRITE_TOLERANCE_PX || applied < reach) return null;
+
+  return { intended, applied };
+};
+
+interface SettleWriteOptions<TScrollElement extends Element, TItemElement extends Element> {
+  ledger: ScrollWriteLedger;
+  element: Element;
+  instance: Virtualizer<TScrollElement, TItemElement>;
+  adjusting: boolean;
+  intended: number;
+  previous: number;
+  onClamp: ((clamp: ClampedWrite) => void) | undefined;
+}
+
+const settleWrite = <TScrollElement extends Element, TItemElement extends Element>({
+  ledger,
+  element,
+  instance,
+  adjusting,
+  intended,
+  previous,
+  onClamp,
+}: SettleWriteOptions<TScrollElement, TItemElement>) => {
+  const applied = readAxisOffset(element, instance.options);
+  ledger.reconcile({ intended, applied, previous });
+  if (onClamp === undefined || !adjusting || instance.options.horizontal) return;
+
+  const clamp = endClampOf({ element, intended, applied });
+  if (clamp !== null) onClamp(clamp);
+};
+
 export const ledgerScrollIO = <TScrollElement extends Element, TItemElement extends Element>({
   ledger,
   observeElementOffset,
   scrollToFn,
+  onClamp,
+  shift = () => 0,
 }: LedgerScrollIOOptions<TScrollElement, TItemElement>): ScrollIO<
   TScrollElement,
   TItemElement
@@ -111,7 +160,7 @@ export const ledgerScrollIO = <TScrollElement extends Element, TItemElement exte
   observeElementOffset: (instance, cb) =>
     observeElementOffset(instance, (offset, isScrolling) => {
       const kind = ledger.classify(offset);
-      cb(offset, isScrolling && (kind === "user" || instance.isScrolling));
+      cb(offset + shift(), isScrolling && (kind === "user" || instance.isScrolling));
     }),
   scrollToFn: (offset, options, instance) => {
     const element = instance.scrollElement;
@@ -120,19 +169,18 @@ export const ledgerScrollIO = <TScrollElement extends Element, TItemElement exte
       return;
     }
 
-    const intended = offset + (options.adjustments ?? 0);
+    const smooth = options.behavior === "smooth";
+    const adjusting = options.adjustments !== undefined && !smooth;
+    const shifted = offset - shift();
+    const intended = shifted + (options.adjustments ?? 0);
     const previous = readAxisOffset(element, instance.options);
-    if (options.behavior !== "smooth" && ledger.capture(intended - previous)) return;
+    if (adjusting && ledger.capture(intended - previous)) return;
 
     ledger.record(intended);
-    scrollToFn(offset, options, instance);
-    if (options.behavior !== "smooth") {
-      ledger.reconcile({
-        intended,
-        applied: readAxisOffset(element, instance.options),
-        previous,
-      });
-    }
+    scrollToFn(shifted, options, instance);
+    if (smooth) return;
+
+    settleWrite({ ledger, element, instance, adjusting, intended, previous, onClamp });
   },
 });
 

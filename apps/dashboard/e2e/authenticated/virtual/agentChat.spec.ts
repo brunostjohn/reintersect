@@ -1,16 +1,23 @@
 import type { Page } from "@playwright/test";
 import { AGENT_KITCHEN_SINK_MANIFEST } from "@reintersect/database/agentFixtures";
+import { PHONE_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import {
   AGENT_KITCHEN_SINK_URL,
   expect,
   expectNoBoundary,
   LOADTEST_AGENT_URL,
+  newVirtualContext,
   settleSurface,
   test,
   waitForPermalinkLanding,
 } from "$e2e/fixtures/virtualLists";
 
 const SCROLLER = '[role="log"]';
+const WHEEL_NOTCH_PX = 600;
+const BACKWARD_STEPS = 20;
+const STATIONARITY_TOLERANCE_PX = 48;
+const SCROLLER_GUTTER_PX = 8;
+const STABLE_FRAMES = 5;
 
 const bottomGap = (page: Page) =>
   page.evaluate((selector) => {
@@ -25,12 +32,45 @@ const bottomGap = (page: Page) =>
  * surface will correctly pin back to the end.
  */
 const wheelUp = async (page: Page, notches: number) => {
-  await page.locator(SCROLLER).hover();
+  const scroller = page.locator(SCROLLER);
+  const box = await scroller.boundingBox();
+  if (box === null) throw new Error("agent scroller has no box");
+
+  await scroller.hover({ position: { x: SCROLLER_GUTTER_PX, y: box.height / 2 } });
   for (const _ of Array.from({ length: notches }).keys()) {
-    await page.mouse.wheel(0, -600);
+    await page.mouse.wheel(0, -WHEEL_NOTCH_PX);
   }
   await page.waitForTimeout(700);
 };
+
+const waitForStableScroll = (page: Page) =>
+  page.waitForFunction(
+    ({ selector, frames }) =>
+      new Promise<boolean>((resolve) => {
+        const scroller = document.querySelector(selector);
+        if (!scroller) throw new Error("agent scroller missing");
+
+        const state = { last: "", stable: 0 };
+        const tick = () => {
+          const current = `${scroller.scrollTop}|${scroller.scrollHeight}`;
+          state.stable = current === state.last ? state.stable + 1 : 0;
+          state.last = current;
+          if (state.stable >= frames) {
+            resolve(true);
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    { selector: SCROLLER, frames: STABLE_FRAMES },
+  );
+
+const scrollTopOf = (page: Page) =>
+  page.evaluate((selector) => document.querySelector(selector)?.scrollTop ?? 0, SCROLLER);
+
+const scrollHeightOf = (page: Page) =>
+  page.evaluate((selector) => document.querySelector(selector)?.scrollHeight ?? 0, SCROLLER);
 
 /** Grows the newest rendered row the way a streamed code block or tool card does. */
 const growTail = (page: Page, step: number, times: number) =>
@@ -70,6 +110,25 @@ const onscreenAnchor = (page: Page) =>
     };
   }, SCROLLER);
 
+const viewportAnchor = (page: Page) =>
+  page.evaluate((selector) => {
+    const scroller = document.querySelector(selector);
+    if (!scroller) throw new Error("agent scroller missing");
+
+    const bounds = scroller.getBoundingClientRect();
+    const middle = bounds.top + bounds.height / 2;
+    const spanning = [...document.querySelectorAll("[data-vrow-key]")].find((wrapper) => {
+      const rect = wrapper.getBoundingClientRect();
+      return rect.top <= middle && rect.bottom > middle;
+    });
+    if (!spanning) throw new Error("no row spans the viewport midpoint");
+
+    return {
+      key: spanning.getAttribute("data-vrow-key") ?? "",
+      top: Math.round(spanning.getBoundingClientRect().top),
+    };
+  }, SCROLLER);
+
 const anchorTop = (page: Page, key: string) =>
   page.evaluate(
     (rowKey) =>
@@ -79,6 +138,22 @@ const anchorTop = (page: Page, key: string) =>
       ),
     key,
   );
+
+const walkBackward = async (page: Page, steps: number) => {
+  for (const step of Array.from({ length: steps }).keys()) {
+    if ((await scrollTopOf(page)) < WHEEL_NOTCH_PX) break;
+
+    const anchor = await viewportAnchor(page);
+    await wheelUp(page, 1);
+    await waitForStableScroll(page);
+    const moved = (await anchorTop(page, anchor.key)) - anchor.top;
+
+    expect(
+      Math.abs(moved - WHEEL_NOTCH_PX),
+      `step ${step}: row ${anchor.key} moved ${moved}px for a ${WHEEL_NOTCH_PX}px notch`,
+    ).toBeLessThanOrEqual(STATIONARITY_TOLERANCE_PX);
+  }
+};
 
 const rowPitchSample = (page: Page) =>
   page.evaluate(() =>
@@ -131,27 +206,36 @@ test("does not drag a reader parked in history when the tail grows", async ({ vi
   await expectNoBoundary(virtualPage);
 });
 
-test("pages backward through the transcript", async ({ virtualPage }) => {
+test("pages backward through the transcript without losing the reader", async ({ virtualPage }) => {
   await virtualPage.goto(LOADTEST_AGENT_URL, { waitUntil: "load" });
   await settleSurface(virtualPage);
+  const before = await scrollHeightOf(virtualPage);
 
-  const before = await virtualPage.evaluate(
-    (selector) => document.querySelector(selector)?.scrollHeight ?? 0,
-    SCROLLER,
-  );
-
-  for (const _ of Array.from({ length: 8 }).keys()) {
-    await wheelUp(virtualPage, 4);
-  }
+  await walkBackward(virtualPage, BACKWARD_STEPS);
   await settleSurface(virtualPage);
 
-  const after = await virtualPage.evaluate(
-    (selector) => document.querySelector(selector)?.scrollHeight ?? 0,
-    SCROLLER,
-  );
-
-  expect(after).toBeGreaterThan(before);
+  expect(await scrollHeightOf(virtualPage)).toBeGreaterThan(before);
   await expectNoBoundary(virtualPage);
+});
+
+test("pages backward on a phone viewport without losing the reader", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await newVirtualContext(browser, PHONE_CONTEXT_OPTIONS);
+  const page = await context.newPage();
+
+  try {
+    await page.goto(LOADTEST_AGENT_URL, { waitUntil: "load" });
+    await settleSurface(page);
+    const before = await scrollHeightOf(page);
+
+    await walkBackward(page, BACKWARD_STEPS);
+    await settleSurface(page);
+
+    expect(await scrollHeightOf(page)).toBeGreaterThan(before);
+    await expectNoBoundary(page);
+  } finally {
+    await context.close();
+  }
 });
 
 test("lands an agent message permalink centred and ringed", async ({ virtualPage }) => {

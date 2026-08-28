@@ -72,6 +72,7 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `pageSize` | no | Defaults to `DEFAULT_PAGE_SIZE` (50). Use the surface's `*_PAGE_SIZE` constant from `@reintersect/zero`. |
 | `listDir` | no | Sort order of the visible list, not a page direction. Default `"backward"` (newest first). |
 | `initialAnchor` | no | `"end"` starts at the bottom (DMs). |
+| `stationaryReader` | no | Keeps the reader's content stationary through size changes above the viewport: repays a compensation write the browser clamped because the sizer had not grown yet, compensates above-fold re-measures even while scrolling backward, and on iOS holds those deltas in content space (rows shift, not `scrollTop`) until the touch settles. Only end-anchored lists that mount never-measured rows above the reader need it; agent chat passes it. See [virtual-svelte](/packages/virtual-svelte#compensation-writes-that-outrun-the-sizer). |
 | `followMotion` | no | `"damped"` glides the end pin across frames instead of landing it in one write. Default `"instant"`. Only meaningful with `initialAnchor="end"`. |
 | `permalinkID` | no | Must equal a **row key**. |
 | `historyKey` | no | Opts into Navigation-API scroll restoration; must be unique per list. |
@@ -176,7 +177,8 @@ sizer and the scroller. Virtual-core's own end anchoring (`anchorTo: "end"`, `fo
   above it.
 - It compensates growth with per-resize deltas applied inside ResizeObserver delivery, each
   followed by a synchronous flush — a second writer fighting `EndFollow`'s absolute target on every
-  streamed chunk. It also compensates only partially once the growing item is taller than the
+  streamed chunk. (Those same deltas, applied for rows *above* the viewport, are what
+  `stationaryReader` repairs when the browser clamps them against the not-yet-grown sizer.) It also compensates only partially once the growing item is taller than the
   viewport and spans the fold — which a streaming agent message almost always is. Measured on the
   load-test transcript, 1000px of growth arriving in 200px steps left the reader 942px adrift.
 - An absolute pin to `scrollHeight - clientHeight` is idempotent and self-grounding; repeated

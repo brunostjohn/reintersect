@@ -20,6 +20,7 @@ export interface ListGeometryInputs<TRow> {
   initialAnchor: InitialAnchor | undefined;
   pinnedIndex: () => number | null;
   edgeInsets: () => EdgeInsets;
+  stationaryReader?: () => boolean;
 }
 
 export const DEFAULT_OVERSCAN = 5;
@@ -64,6 +65,7 @@ export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
     const pinned = inputs.pinnedIndex();
     const { top: paddingStart, bottom: paddingEnd } = inputs.edgeInsets();
     const overscan = inputs.overscan() ?? DEFAULT_OVERSCAN;
+    const stationaryReader = inputs.stationaryReader?.() ?? false;
     return {
       count,
       getScrollElement: inputs.getScrollElement,
@@ -76,6 +78,7 @@ export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
       paddingStart,
       paddingEnd,
       overscan,
+      stationaryReader,
       ...(pinned === null
         ? {}
         : { rangeExtractor: (range: Range) => withPinnedIndex(range, pinned) }),

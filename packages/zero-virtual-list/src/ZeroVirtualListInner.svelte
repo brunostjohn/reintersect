@@ -55,6 +55,7 @@
     historyKey,
     initialAnchor,
     followMotion,
+    stationaryReader,
     tailRows,
     endInset,
     controller = $bindable(),
@@ -125,6 +126,7 @@
         top: geometry.topInset,
         bottom: geometry.bottomInset + (endInset ?? 0),
       }),
+      stationaryReader: () => stationaryReader ?? false,
     }),
   );
   // svelte-ignore state_referenced_locally
@@ -531,7 +533,7 @@
           data-vrow-key={String(item.key)}
           data-permalink-target={isPermalinkTarget(getRowKey(row)) ? "" : undefined}
           style:position="absolute"
-          style:top="{item.start - viewport.scrollMargin}px"
+          style:top="{item.start - viewport.scrollMargin - virtualizer.pendingShift}px"
           style:left="0"
           style:right="0"
           {@attach attachmentFor(getRowKey(row))}

@@ -7,3 +7,11 @@ export const DESKTOP_CONTEXT_OPTIONS = {
   isMobile: false,
   hasTouch: false,
 } satisfies BrowserContextOptions;
+
+export const PHONE_VIEWPORT = { width: 390, height: 844 } as const;
+
+export const PHONE_CONTEXT_OPTIONS = {
+  viewport: PHONE_VIEWPORT,
+  isMobile: true,
+  hasTouch: true,
+} satisfies BrowserContextOptions;

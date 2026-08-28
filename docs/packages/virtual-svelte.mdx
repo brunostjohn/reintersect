@@ -29,6 +29,7 @@ from `@tanstack/virtual-core` unchanged so consumers never import it directly.
 | `InputSensors` | class | Wheel/touch/key/track-drag sensing, the input side of ownership. |
 | `createScrollControl` | factory | Imperative scroll writes that route through the ledger and ownership. |
 | `SizeAdjustHook` | type | Hook signature for intercepting the core's per-item size adjustments. |
+| `AdapterOptions`, `ClampedWrite`, `SCROLL_WRITE_TOLERANCE_PX` | types + constant | The adapter-only `stationaryReader` option, the shape of an end-clamped write, and the ledger's read-back tolerance. |
 
 ## Why an adapter and not a fork
 
@@ -43,6 +44,59 @@ on every notification.
   adapter holds the instance rather than constructing one against an empty row set.
 - `observeElementOffset` and `scrollToFn` are always wrapped by `ledgerScrollIO`, so a consumer
   cannot accidentally bypass write classification by supplying its own.
+
+## Compensation writes that outrun the sizer
+
+When a row above the viewport measures larger than its estimate, the core compensates by writing
+`scrollTop += delta` **synchronously inside `resizeItem`, before it notifies the host**. The sizer's
+`style:height` is a render effect, so at write time the scroller still has the old
+`scrollHeight`, and the browser clamps the write to `scrollHeight - clientHeight`. Only upward
+growth above the viewport can clamp, and only while the reader sits within `delta` of the loaded
+end — the posture of an end-anchored chat whose transcript is priced at a flat estimate. The core
+folds the intended target into its own `scrollOffset` but never revisits the DOM, and the next
+scroll event overwrites that bookkeeping with the clamped value, so the reader silently loses the
+difference (measured at 1.2–1.4k px on the agent conversation).
+
+`stationaryReader` (an `AdapterOptions` key, off by default) turns on three repairs. First, clamp
+debt: `ledgerScrollIO` reports an adjustment write (`adjustments !== undefined`) that applied at
+least `SCROLL_WRITE_TOLERANCE_PX` short of its intent while landing on the end clamp, and
+`RunesVirtualizer` settles that debt once from a user `$effect` subscribed to the notify bridge.
+Svelte runs render effects before user effects in a flush, so by then the sizer has grown and the
+target is reachable. It covers both entry points: a ResizeObserver measurement (the core's sync
+notify flushes, then the effect runs, all inside the observer callback) and an attachment-driven
+measurement inside a Svelte flush (the guarded notify only bumps; the enclosing flush renders the
+sizer, then runs the effect). Either way the write and the grown row positions commit in the same
+paint. The settle goes through `recordedScrollTo`, so the ledger classifies the echo as
+`programmatic` and end-follow, calm detection, and travel never mistake it for a gesture. Only the
+latest clamp is kept — a later clamped intent already includes any earlier debt — it is cleared
+before the write so it can never loop, and it is dropped if the offset moved since the clamp.
+
+Second, a base `SizeAdjustHook` (installed under any consumer hook, so `withPrependAnchor`'s
+suppression still wins) compensates a *re-measure* of a row that sits entirely above the fold
+regardless of `scrollDirection`. The core's default skips those while scrolling backward, and the
+adapter's own shrink corrections fire scroll events that read as backward, so a tall row that
+measures in stages as it upgrades (a 5.7k px message measured 4.7k, then +555, then +458) lost its
+last stage and drifted the reader by that amount. First measures keep the core's rule (compensate
+when the row starts above the fold); rows spanning the fold are still left alone, since they grow
+below the anchor point.
+
+Third, on iOS WebKit, a content-space hold. Measured on the simulator: a `scrollTop` write during a
+finger-down drag is applied for one frame and then overridden by the pan, and a write during
+momentum is overridden by the fling (which keeps going). No scroll-space correction can stick while
+a touch gesture or its momentum is live, which is why the core defers adjustments there and lets
+content drift under the finger until it can replay them. `GestureHold` (`gestureHold.svelte.ts`)
+instead absorbs every delta the hook would have written — and every prepend restore captured through
+the ledger — into a pending shift while an iOS touch is live or while the core is still scrolling;
+the hook bumps the core's `scrollOffset` eagerly so its range stays right, `ledgerScrollIO` reports
+DOM offsets plus the shift to the core and subtracts it from writes, and the consumer renders rows
+`shift` px higher. The reader's content never moves. On settle (`InputSensors`, or the core dropping
+`isScrolling` for an un-held shift) the shift resets and one `recordedScrollTo` moves `scrollTop` by
+the same amount in the same task, so the core observes no change at all.
+
+Pre-flushing the sizer from inside `scrollToFn` is not an option: `flushSync` throws inside an
+effect, which is exactly where the attachment path measures. The option stays opt-in because
+start-anchored surfaces measure rows on the way down and never mount never-measured rows above the
+reader; agent chat passes it, and the DM thread is the only other candidate.
 
 ## Scroll ownership
 

@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, BrowserContextOptions, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { waitForCircleSidebar } from "$e2e/fixtures/circles";
@@ -463,11 +463,15 @@ export const onscreenLinkHref = async (page: Page, selector: string) => {
   return found.jsonValue();
 };
 
-export const newVirtualContext = async (browser: Browser) => {
+export const newVirtualContext = async (
+  browser: Browser,
+  overrides: BrowserContextOptions = {},
+) => {
   const context = await browser.newContext({
     ...DESKTOP_CONTEXT_OPTIONS,
     serviceWorkers: "block",
     storageState: "e2e/.auth/admin.json",
+    ...overrides,
   });
   await interceptPicsum(context);
   return context;
