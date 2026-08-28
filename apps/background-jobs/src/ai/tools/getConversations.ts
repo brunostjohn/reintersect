@@ -28,7 +28,7 @@ export const GetConversations = Tool.make("GetConversations", {
       }),
       Schema.optional,
     ),
-    cursor: Schema.String.pipe(
+    cursor: Schema.NullOr(EntityId).pipe(
       Schema.annotations({
         description:
           "Pagination cursor: pass the nextCursor from the previous call to fetch the next page. Omit for the first page.",

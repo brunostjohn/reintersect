@@ -149,6 +149,24 @@ describe("McpToolRegistration", () => {
         expect(inputSchema.required).toContain("context");
         expect(inputSchema.additionalProperties).toBeUndefined();
       }
+
+      for (const [name, cursor] of [
+        ["GetConversations", "cursor"],
+        ["GetConversation", "replyCursor"],
+      ] as const) {
+        const inputSchema = mustFind(registered, name).tool.inputSchema as {
+          properties: Record<string, unknown>;
+          required: string[];
+        };
+
+        expect(inputSchema.required).not.toContain(cursor);
+        expect(inputSchema.properties[cursor]).toMatchObject({
+          anyOf: expect.arrayContaining([
+            expect.objectContaining({ type: "string" }),
+            expect.objectContaining({ type: "null" }),
+          ]),
+        });
+      }
     }),
   );
 
@@ -289,6 +307,57 @@ describe("McpToolRegistration", () => {
         conversationId: "conversation-missing",
         guidance:
           "Conversation conversation-missing was not found or is not accessible. Use an id returned by SearchReintersect or GetConversations.",
+      });
+    }),
+  );
+
+  it.scoped("opens the first replies page without a reply cursor", () =>
+    Effect.gen(function* () {
+      const { registered, layer } = buildRegistration({
+        prisma: {
+          teamMessageBoardPost: {
+            findUnique: () =>
+              Effect.succeed({
+                id: "conversation-from-search",
+                title: { type: "doc", content: [] },
+                content: { type: "doc", content: [] },
+                createdAt: new Date("2026-08-27T17:00:00.000Z"),
+                commentCount: 1,
+                author: { user: { firstName: "Ada", lastName: "Lovelace", name: null } },
+                team: circles[0],
+                currentDecision: null,
+              }),
+          },
+          teamMessageBoardPostComment: {
+            findMany: () =>
+              Effect.succeed([
+                {
+                  id: "reply-1",
+                  repliesToId: null,
+                  content: { type: "doc", content: [] },
+                  createdAt: new Date("2026-08-27T17:01:00.000Z"),
+                  author: { user: { firstName: "Grace", lastName: "Hopper", name: null } },
+                },
+              ]),
+          },
+        } as unknown as PrismaService,
+      });
+
+      yield* Layer.build(layer);
+
+      const result = yield* mustFind(registered, "GetConversation")
+        .handle({
+          context: "open the conversation returned by search",
+          conversationId: "conversation-from-search",
+          includeReplies: true,
+        })
+        .pipe(withPrincipal(principal));
+
+      expect(result.isError).toBe(false);
+      expect(result.structuredContent).toMatchObject({
+        id: "conversation-from-search",
+        replyCount: 1,
+        replies: [{ id: "reply-1" }],
       });
     }),
   );

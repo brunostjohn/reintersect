@@ -12,6 +12,34 @@ const SUBJECT = {
 };
 
 describe("GetConversations", () => {
+  it.effect("opens the first page with an omitted or null cursor", () => {
+    const findCursor = vi.fn(() => Effect.succeed({ id: "unused" }));
+    const findConversations = vi.fn((_query: { cursor?: { id: string }; skip: number }) =>
+      Effect.succeed([]),
+    );
+    const layer = Layer.mergeAll(
+      Layer.succeed(CurrentUser, SUBJECT),
+      Layer.succeed(PrismaService, {
+        teamMessageBoardPost: {
+          findFirst: findCursor,
+          findMany: findConversations,
+        },
+      } as never),
+    );
+
+    return Effect.gen(function* () {
+      yield* GetConversationsLive({});
+      yield* GetConversationsLive({ cursor: null });
+
+      expect(findCursor).not.toHaveBeenCalled();
+      expect(findConversations).toHaveBeenCalledTimes(2);
+
+      for (const [query] of findConversations.mock.calls) {
+        expect(query).toMatchObject({ cursor: undefined, skip: 0 });
+      }
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("rejects a cursor outside the authorized circle selection", () => {
     const findCursor = vi.fn(() => Effect.succeed(null));
     const findConversations = vi.fn(() => Effect.succeed([]));

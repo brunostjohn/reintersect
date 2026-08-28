@@ -53,7 +53,7 @@ export const GetConversation = Tool.make("GetConversation", {
       }),
       Schema.optional,
     ),
-    replyCursor: EntityId.pipe(
+    replyCursor: Schema.NullOr(EntityId).pipe(
       Schema.annotations({
         description:
           "Inclusive reply cursor: the identified reply is returned first. Pass a reply id from SearchReintersect to open that result, or nextReplyCursor, which identifies the first unseen reply, to continue pagination. Omit for the first replies page.",
