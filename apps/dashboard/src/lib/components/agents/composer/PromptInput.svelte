@@ -27,7 +27,8 @@
   const tiptap = createTiptap({
     type: "agentPrompt",
     placeholder: "Ask anything",
-    editorClass: "min-h-[44px] px-4 pt-3 pb-2",
+    editorClass:
+      "min-h-[44px] max-h-[min(40dvh,20rem)] overflow-y-auto overscroll-contain px-4 pt-3 pb-2",
     onSend: () => void handleSubmit(),
     onContentChangeSync: () => {
       if (tiptap.isFocused) typing.startTyping();

@@ -63,6 +63,7 @@
   const tiptap = createTiptap({
     type: "messages",
     placeholder: "Type a message",
+    editorClass: "max-h-[min(40dvh,20rem)] overflow-y-auto overscroll-contain p-3",
     disableDefaultExtensions: true,
     onSend: () => void handleSendMessage(),
     onContentChangeSync: () => {
@@ -128,7 +129,7 @@
       <div
         class="mx-1 rounded-xl bg-muted/35 backdrop-blur-md backdrop-brightness-105 dark:backdrop-brightness-75 sm:mx-0"
       >
-        <Tiptap controller={tiptap} fuckYourPadding class="p-3" />
+        <Tiptap controller={tiptap} fuckYourPadding />
         <BottomAccessories
           {tiptap}
           readyToSend={readyToSend.current}
