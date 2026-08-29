@@ -95,7 +95,6 @@
               "packages/rivetkit",
               "packages/frecency",
               "packages/facehash",
-              "packages/blobatar-svelte",
               "packages/drizzle-prisma-generator",
               "packages/tailwind-config",
               "packages/ui-react-native"

@@ -15,9 +15,10 @@ minimumReleaseAgeExclude:
   # Released near-daily, so it will regularly be younger than the cutoff.
   - '@rsvelte/*'
   - '@shadcn/helpers'
-  # blobatar 0.2.0 published 2026-08-17, younger than the 7-day cutoff, and
-  # packages/blobatar-svelte patches it to export _parts. Remove after 2026-08-24.
+  # blobatar and its adapters release in lockstep and near-daily, so a bump is
+  # regularly younger than the 7-day cutoff.
   - 'blobatar'
+  - '@blobatar/*'
 
 # Electron Forge 7 resolves @electron/node-gyp from Electron's GitHub tarball.
 # Remove this after upgrading to Forge 8, which uses a registry version instead.
@@ -205,7 +206,8 @@ catalog:
   better-auth: 1.6.11
   better-call: 1.3.5
   bits-ui: 1.8.0
-  blobatar: 0.2.0
+  '@blobatar/svelte': 2.7.0
+  blobatar: 2.7.0
   bullmq: 5.58.5
   bullmq-otel: 1.0.1
   bun-types: 1.3.12
@@ -556,7 +558,6 @@ patchedDependencies:
   ai: patches/ai.patch
   better-auth: patches/better-auth.patch
   bits-ui: patches/bits-ui.patch
-  blobatar@0.2.0: patches/blobatar@0.2.0.patch
   rivetkit: patches/rivetkit.patch
   svelte-sonner@1.1.1: patches/svelte-sonner@1.1.1.patch
   svelte-streamdown@3.1.2: patches/svelte-streamdown@3.1.2.patch

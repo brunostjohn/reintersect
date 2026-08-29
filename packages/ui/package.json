@@ -129,9 +129,9 @@
   },
   "dependencies": {
     "@ai-sdk/svelte": "catalog:ai",
+    "@blobatar/svelte": "catalog:",
     "@humanspeak/svelte-render": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
-    "@reintersect/blobatar-svelte": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/facehash": "workspace:*",
     "@reintersect/frecency": "workspace:*",
@@ -145,6 +145,7 @@
     "@xyflow/svelte": "catalog:",
     "ai": "catalog:ai",
     "arktype": "catalog:",
+    "blobatar": "catalog:",
     "blurhash": "^2.0.5",
     "dompurify": "catalog:",
     "effect": "catalog:effect",

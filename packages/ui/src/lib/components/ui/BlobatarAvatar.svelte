@@ -1,10 +1,11 @@
 <script lang="ts">
-  import type { Animate } from "@reintersect/blobatar-svelte";
+  import type { Animate } from "blobatar";
   import type { HTMLAttributes } from "svelte/elements";
-  import { Blobatar } from "@reintersect/blobatar-svelte";
+  import { Blobatar } from "@blobatar/svelte";
   import { blobatarPalette } from "#lib/components/ui/blobatarPalette.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import { cn } from "#lib/utils.js";
+  import "blobatar/motion.css";
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
     id: string;
