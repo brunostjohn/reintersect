@@ -1,0 +1,32 @@
+version = 1
+
+[toolchain]
+tools = [ "node", "pnpm", "bun" ]
+system_packages = []
+setup = []
+
+[toolchain.versions]
+node = "24.18.0"
+npm = "11.6.2"
+pnpm = "11.15.1"
+yarn = "1.22.22"
+bun = "1.3.12"
+python = "3.14.3"
+uv = "0.10.4"
+
+[docker]
+images = [ "postgres:16", "redis/redis-stack:latest", "getmeili/meilisearch:latest", "ghcr.io/rocicorp/zero:1.8.0", "jaegertracing/jaeger:latest", "ghcr.io/shopify/toxiproxy:latest", "curlimages/curl:latest" ]
+
+[workspace]
+init = [ "pnpm install --frozen-lockfile" ]
+timeout_seconds = 1800
+
+[[cache]]
+name = "pnpm-virtual-store"
+paths = [ "node_modules/.pnpm" ]
+key_files = [ "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json" ]
+
+[[cache]]
+name = "turborepo"
+paths = [ ".turbo" ]
+key_files = [ "pnpm-lock.yaml", "turbo.json" ]
