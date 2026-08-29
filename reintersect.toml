@@ -15,10 +15,10 @@ python = "3.14.3"
 uv = "0.10.4"
 
 [docker]
-images = [ "postgres:16", "redis/redis-stack:latest", "getmeili/meilisearch:latest", "ghcr.io/rocicorp/zero:1.8.0", "jaegertracing/jaeger:latest", "ghcr.io/shopify/toxiproxy:latest", "curlimages/curl:latest" ]
+images = [ "postgres:16", "redis/redis-stack:latest", "getmeili/meilisearch:latest", "ghcr.io/rocicorp/zero:1.8.0", "ghcr.io/shopify/toxiproxy:latest" ]
 
 [workspace]
-init = [ "pnpm install --frozen-lockfile" ]
+init = [ "pnpm install --frozen-lockfile", "pnpm --filter @reintersect/database run db:generate" ]
 timeout_seconds = 1800
 
 [[cache]]
