@@ -18,7 +18,7 @@ import {
 } from "./sections";
 
 const PUBLISHED_REINTERSECT_AGENT_SHA256 =
-  "1ff7d1f454783dcd029f6d3b68dbbb2ece1271e40647ed8c7f5e3a4de6bbb20b";
+  "72345add8caf65c56ece017ba2b67ec9cf2293748eb37377ba41fa84f1901ad0";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
