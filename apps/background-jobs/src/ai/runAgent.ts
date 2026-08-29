@@ -1,4 +1,4 @@
-import type { ReasoningEffort } from "@reintersect/effect/schema";
+import type { AgentConversationPurpose, ReasoningEffort } from "@reintersect/effect/schema";
 import type {
   FreshnessOutcome,
   IntegrationFreshness,
@@ -28,13 +28,18 @@ import {
   UserModelCredentials,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
-import { isLoopFinished } from "ai";
+import { hasToolCall, isLoopFinished } from "ai";
 import { Array, Deferred, Effect, Either, Match, Option, Runtime, Scope, Stream } from "effect";
 import { AgentComposioSessions } from "#ai/agentSession";
 import { clientToolsSink } from "#ai/clientTools/sink";
 import { buildDualComposioTools } from "#ai/dualComposio/wrap";
 import { createFixtureAdapter } from "#ai/fixtureModel";
-import { FullReintersectToolkit, FullReintersectToolkitLive } from "#ai/tools/reintersectToolkit";
+import {
+  ExecuteToolkit,
+  ExecuteToolkitLive,
+  FullReintersectToolkit,
+  FullReintersectToolkitLive,
+} from "#ai/tools/reintersectToolkit";
 import { IS_LOCAL_DEVELOPMENT } from "#instrumentEnvironment";
 import { routeAgentInstructions } from "./agentInstructions";
 import { failOnProviderErrorParts, runAgentStream } from "./agentStream";
@@ -54,6 +59,7 @@ export interface CreateAgentOptions {
   orgId: string;
   userId: string;
   chatId: string;
+  purpose: AgentConversationPurpose;
   uiMessages: UIMessage[];
   modelMessages: ModelMessage[];
   compiledPrompt: string;
@@ -70,6 +76,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   orgId,
   userId,
   chatId,
+  purpose,
   uiMessages,
   modelMessages,
   compiledPrompt,
@@ -161,6 +168,20 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     runtime,
   }).pipe(Effect.provide(FullReintersectToolkitLive));
 
+  const executeTools = yield* Effect.if(purpose === "execute", {
+    onTrue: () =>
+      effectToolkitToAiSdkToolset({
+        toolkit: ExecuteToolkit,
+        transformToolEffect: (effect) =>
+          effect.pipe(
+            Effect.provideService(CurrentUser, { memberId, orgId, userId }),
+            Effect.provideService(AgentComposioSessions, sessions),
+          ),
+        runtime,
+      }).pipe(Effect.provide(ExecuteToolkitLive)),
+    onFalse: () => Effect.succeed({}),
+  });
+
   const timing = yield* makeMessageTiming(uiMessages as AgentUIMessage[], startedAt);
   const scope = yield* Effect.scope;
 
@@ -168,6 +189,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     ...composioTools,
     ...clientTools,
     ...tools,
+    ...executeTools,
   };
 
   const openModelStream = Effect.gen(function* () {
@@ -185,7 +207,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       },
       reasoning: reasoningEffortToUse === "max" ? undefined : reasoningEffortToUse,
       tools: agentTools,
-      stopWhen: isLoopFinished(),
+      stopWhen: [isLoopFinished(), hasToolCall("TaskComplete", "TaskFailed")],
     });
 
     return yield* toUIMessageStream<typeof agentTools, AgentUIMessage>({

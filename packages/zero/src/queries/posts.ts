@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
+  executeConversationsChip,
   hasAccess,
   inAccessibleTeamBySession,
   isActiveTeamMemberBySession,
@@ -48,6 +49,7 @@ export const postQueries = {
         .related("latestDecisionRun", (q) =>
           q.related("requestedByMember", (mq) => mq.related("user").one()).one(),
         )
+        .related("memberAgentConversations", executeConversationsChip(ctx))
         .one(),
   ),
   isSubscribed: defineQuery(

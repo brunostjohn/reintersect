@@ -38,6 +38,7 @@ The root schema is `prisma/schema.prisma`, with domain model files under `prisma
 
 Important domains:
 
+- `agents.prisma`: agent conversations, their event log (user, assistant, and system-event payloads — a system event stores only `kind` plus references such as a post id, never rendered prompt text), shares, participants, and the `purpose` discriminator (`chat` or `execute`).
 - `auth.prisma`: users, sessions, orgs, billing/auth data.
 - `team.prisma`: teams/circles, posts, comments, subscriptions, top commenters.
 - `reaction.prisma`: reactions.

@@ -126,6 +126,11 @@ non-matching identity next to the widened filter.
   lookups with a workspace-account short-circuit; Composio failure over-notifies rather than
   silently dropping. Both share the `agentConversation::{id}` delete key, so run start,
   opening the conversation, rejection, and `watchConnection` resume all clear them.
+- **Execute runs.** `ai.executePost` creates the conversation already shared `readWrite` with
+  the post's circle, so every circle member can follow along and reply on their own credentials.
+  The hidden brief is rendered with the owner's access on every turn; a copy keeps `purpose` and
+  the execute event, so a copier without access to the post fails their next run with
+  `ExecuteBriefUnavailableError` rather than seeing content they cannot read.
 - **Muting.** `MemberAgentConversationMute` is per-(member, conversation), created by
   `ai.muteConversation` for anyone with access. Muting filters recipients in all three agent
   notification definitions (attention, shared attention, share notification) and therefore Web

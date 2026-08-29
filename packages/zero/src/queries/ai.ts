@@ -6,6 +6,9 @@ import {
   AgentConversationFilterSchema,
   accessibleAgentConversation,
   accessibleAgentConversationById,
+  EXECUTE_CONVERSATIONS_FOR_POST_LIMIT,
+  executeConversations,
+  hasAccessToTeam,
   paginateOptional,
   WithPagination,
   withConversationFilter,
@@ -38,6 +41,29 @@ export const aiQueries = {
           id,
         )(builder.memberAgentConversation).where("parentId", "IS", null),
       ).one(),
+  ),
+  conversationsForPost: defineQuery(
+    Schema.Struct({
+      postId: Schema.String,
+      teamId: Schema.String,
+    }),
+    ({ args: { postId, teamId }, ctx }) =>
+      executeConversations(ctx)(
+        builder.memberAgentConversation
+          .where("initiatedFromPostId", "=", postId)
+          .whereExists(
+            "initiatedFromPost",
+            (post) =>
+              post
+                .where("id", "=", postId)
+                .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+            { scalar: true },
+          ),
+      )
+        .related("member", (member) => member.related("user"))
+        .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
+        .related("assistantMessages", (message) => message.orderBy("createdAt", "desc").limit(1))
+        .limit(EXECUTE_CONVERSATIONS_FOR_POST_LIMIT),
   ),
   conversations: defineQuery(
     Schema.Struct({

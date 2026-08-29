@@ -5,7 +5,13 @@ import type {
   ReintersectSearchResult,
   ReintersectSearchSubject,
 } from "#services/reintersectSearch/types";
-import { userDisplayName } from "@reintersect/effect/utils";
+import {
+  getCirclePermalink,
+  getConversationPermalink,
+  getPersonPermalink,
+  getReplyPermalink,
+} from "@reintersect/effect/schema";
+import { appUrl, userDisplayName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Option, pipe, Schema, Tuple } from "effect";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
@@ -160,6 +166,7 @@ export const makeSearchResultHydrator = (db: PrismaService) =>
             },
           },
           post: { select: { id: true, teamId: true, title: true } },
+          repliesToId: true,
         },
       }),
     ]);
@@ -189,6 +196,7 @@ export const makeSearchResultHydrator = (db: PrismaService) =>
               id: circle.id,
               name: circle.name,
               slug: circle.slug,
+              url: getCirclePermalink({ origin: appUrl, teamSlug: circle.slug }),
             })),
           );
 
@@ -200,6 +208,7 @@ export const makeSearchResultHydrator = (db: PrismaService) =>
               id: person.id,
               name: userDisplayName(person.user),
               subtitle: person.subtitle,
+              url: getPersonPermalink({ origin: appUrl, personId: person.id }),
             })),
           );
 
@@ -225,6 +234,11 @@ export const makeSearchResultHydrator = (db: PrismaService) =>
               ),
               id: conversation.id,
               title: excerpt(hit.betterTitle, hit.titleWithoutMarkdown, "Untitled conversation"),
+              url: getConversationPermalink({
+                origin: appUrl,
+                postId: conversation.id,
+                teamSlug: circle.slug,
+              }),
             })),
           );
 
@@ -246,6 +260,13 @@ export const makeSearchResultHydrator = (db: PrismaService) =>
               createdAt: reply.createdAt,
               excerpt: excerpt(hit._formatted?.contentWithoutMarkdown, hit.contentWithoutMarkdown),
               id: reply.id,
+              url: getReplyPermalink({
+                origin: appUrl,
+                parentReplyId: reply.repliesToId,
+                postId: reply.post.id,
+                replyId: reply.id,
+                teamSlug: circle.slug,
+              }),
             })),
           );
 
@@ -272,6 +293,11 @@ export const makeSearchResultHydrator = (db: PrismaService) =>
               ),
               id: decision.id,
               title: decision.titleText,
+              url: getConversationPermalink({
+                origin: appUrl,
+                postId: decision.postId,
+                teamSlug: circle.slug,
+              }),
             })),
           );
 

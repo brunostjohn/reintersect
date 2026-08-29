@@ -29,4 +29,11 @@
         ? undefined
         : getInitialConversationEventPageQuery({ postId, teamId: eventsTeamId }),
   }));
+
+  const _agentRunsPrefetch = usePrefetch(() => ({
+    queries:
+      eventsTeamId === undefined
+        ? undefined
+        : queries.ai.conversationsForPost({ postId, teamId: eventsTeamId }),
+  }));
 </script>

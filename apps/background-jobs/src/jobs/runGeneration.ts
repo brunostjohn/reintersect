@@ -8,7 +8,7 @@ import {
   ValidUIMessage,
 } from "@reintersect/effect/schema";
 import { publishGenerationTrace, RedisClientService } from "@reintersect/effect/services";
-import { Cause, Clock, Config, Duration, Effect, Exit, Fiber, Schema } from "effect";
+import { Cause, Clock, Config, Duration, Effect, Exit, Fiber, Option, Schema } from "effect";
 import { ClientToolResultSchema } from "#ai/clientTools/index";
 import {
   createTitle,
@@ -30,7 +30,7 @@ export const RunGeneration = createJob({
   id: "run-generation",
   payload: Schema.Struct({
     memberId: Schema.String,
-    newUiMessage: ValidUIMessage<AgentUIMessage>(),
+    newUiMessage: Schema.optional(ValidUIMessage<AgentUIMessage>()),
     chatId: Schema.String,
     modelProvider: ModelProviderSchema,
     modelId: Schema.String,
@@ -116,8 +116,17 @@ export const RunGeneration = createJob({
       ),
     );
 
+    const { purpose } = yield* db.memberAgentConversation
+      .findUnique({ where: { id: chatId }, select: { purpose: true } })
+      .pipe(
+        Effect.map(Option.fromNullable),
+        Effect.map(Option.getOrElse(() => ({ purpose: "chat" as const }))),
+      );
+
     const { compiledPrompt, userData } = yield* preparePromptsAndUserData({
+      chatId,
       memberId,
+      purpose,
     });
 
     const { reasoningEffortToUse } = yield* validateOptions({
@@ -176,6 +185,10 @@ export const RunGeneration = createJob({
           idempotencyKey: streamId,
           delay: Duration.toMillis(attentionDelay),
         });
+        yield* notify("agent-task-outcome", {
+          payload: { conversationId: chatId },
+          idempotencyKey: streamId,
+        });
       }).pipe(
         Effect.catchAllCause((cause) =>
           Effect.logError("Error updating member agent conversation in finalizer", cause),
@@ -192,7 +205,8 @@ export const RunGeneration = createJob({
     }).pipe(
       Effect.when(
         () =>
-          uiMessages.length <= 1 || !chat?.title || (!!chat?.title && chat.title === "New Chat"),
+          purpose === "chat" &&
+          (uiMessages.length <= 1 || !chat?.title || (!!chat?.title && chat.title === "New Chat")),
       ),
       Effect.catchAll((error) =>
         Effect.logError("Failed to generate a conversation title", {
@@ -211,6 +225,7 @@ export const RunGeneration = createJob({
       orgId: userData.orgId,
       userId: userData.userId,
       chatId,
+      purpose,
       uiMessages,
       modelMessages,
       compiledPrompt,

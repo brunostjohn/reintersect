@@ -1,13 +1,17 @@
+export type ReintersectAgentPromptArgs = {
+  agentSessionUrl: string;
+  userId: string;
+  workspaceId: string;
+  userFirstName: string;
+  userLastName: string;
+  userEmail: string;
+  circlesAndIds: string;
+  workspaceName: string;
+};
+
 export type PromptsAndArgs = {
-  "reintersect-agent": {
-    userId: string;
-    workspaceId: string;
-    userFirstName: string;
-    userLastName: string;
-    userEmail: string;
-    circlesAndIds: string;
-    workspaceName: string;
-  };
+  "reintersect-agent": ReintersectAgentPromptArgs;
+  "reintersect-agent-execute": ReintersectAgentPromptArgs;
   "title-generator": undefined;
   "sherlock-general": {
     workspaceName: string;

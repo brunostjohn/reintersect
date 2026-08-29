@@ -1,4 +1,4 @@
-export type { ClientToolsState } from "./useClientTools.svelte";
+export type { ClientToolsState, PendingClientToolPart } from "./useClientTools.svelte";
 export type { ComposerSend } from "./useComposerSend.svelte";
 export type { MessageFeedbackApi } from "./useMessageFeedback.svelte";
 export { isPendingClientToolPart, useClientTools } from "./useClientTools.svelte";

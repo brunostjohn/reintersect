@@ -51,3 +51,21 @@ export const StartGenerationArgsSchema = Schema.Struct({
     content: Schema.Any,
   }),
 });
+
+export const ExecutePostArgsSchema = Schema.Struct({
+  postId: Schema.String,
+  conversationId: Cuid2Schema,
+  participantId: Cuid2Schema,
+  shareId: Cuid2Schema,
+  systemEventId: Cuid2Schema,
+  eventId: UlidSchema,
+  assistantMessageId: Cuid2Schema,
+  assistantEventId: UlidSchema,
+  streamId: Cuid2Schema,
+  startedAt: Schema.Int,
+  modelProvider: ModelProviderSchema,
+  modelId: Schema.String,
+  reasoningEffort: Schema.optional(ReasoningEffort),
+  focusReplyId: Schema.optional(Schema.String),
+  note: Schema.optional(Schema.Any),
+});

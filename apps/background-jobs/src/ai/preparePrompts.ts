@@ -1,19 +1,34 @@
+import type { AgentConversationPurpose } from "@reintersect/effect/schema";
 import type { PromptsAndArgs } from "@reintersect/effect/types";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { GenericError } from "@reintersect/effect/errors";
+import { getAgentConversationPermalink } from "@reintersect/effect/schema";
 import { PosthogService } from "@reintersect/effect/services";
-import { SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
-import { Array, Effect, Option } from "effect";
-import { DEV_PROMPT, promptContextValue } from "./devPrompt";
+import { appUrl, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
+import { Array, Effect, Match, Option } from "effect";
 import { AGENT_MARKDOWN_CATALOG_PROMPT } from "./markdown";
+import { DEV_EXECUTE_PROMPT, DEV_PROMPT, promptContextValue } from "./prompts";
 
 export interface PreparePromptsOptions {
+  chatId: string;
   memberId: string;
+  purpose: AgentConversationPurpose;
 }
+
+const promptSelection = (purpose: AgentConversationPurpose) =>
+  Match.value(purpose).pipe(
+    Match.when("chat", () => ({ name: "reintersect-agent" as const, devPrompt: DEV_PROMPT })),
+    Match.when("execute", () => ({
+      name: "reintersect-agent-execute" as const,
+      devPrompt: DEV_EXECUTE_PROMPT,
+    })),
+    Match.exhaustive,
+  );
 
 export interface AgentPromptVariableContext {
   readonly circles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly conversationId: string;
   readonly user: {
     readonly email: string;
     readonly firstName: string | null;
@@ -25,10 +40,12 @@ export interface AgentPromptVariableContext {
 
 export const makeAgentPromptVariables = ({
   circles,
+  conversationId,
   user,
   workspace,
 }: AgentPromptVariableContext) =>
   ({
+    agentSessionUrl: getAgentConversationPermalink({ origin: appUrl, conversationId }),
     userId: user.id,
     userFirstName: promptContextValue(user.firstName ?? ""),
     userLastName: promptContextValue(user.lastName ?? ""),
@@ -42,7 +59,9 @@ export const makeAgentPromptVariables = ({
   }) satisfies PromptsAndArgs["reintersect-agent"];
 
 export const preparePromptsAndUserData = Effect.fn("ai.preparePromptsAndUserData")(function* ({
+  chatId,
   memberId,
+  purpose,
 }: PreparePromptsOptions) {
   const db = yield* PrismaService;
   const posthog = yield* PosthogService;
@@ -86,22 +105,25 @@ export const preparePromptsAndUserData = Effect.fn("ai.preparePromptsAndUserData
 
   const promptVariables = makeAgentPromptVariables({
     circles: teamMember.map(({ team }) => team),
+    conversationId: chatId,
     user,
     workspace: organization,
   });
 
+  const prompt = promptSelection(purpose);
   const compiledPrompt = yield* Effect.if(dev, {
     onTrue: () =>
       Effect.succeed(
-        DEV_PROMPT({
+        prompt.devPrompt({
+          agentSessionUrl: promptVariables.agentSessionUrl,
           userFirstName: user.firstName ?? "",
           workspaceName: organization.name,
         }),
       ),
     onFalse: () =>
       posthog.prompts
-        .get("reintersect-agent", promptVariables)
-        .pipe(Effect.map((prompt) => prompt.compiledPrompt)),
+        .get(prompt.name, promptVariables)
+        .pipe(Effect.map((compiled) => compiled.compiledPrompt)),
   });
 
   yield* Effect.logError("Agent prompt is missing the system metadata tag").pipe(

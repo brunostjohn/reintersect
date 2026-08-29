@@ -3,10 +3,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import AgentConversationRowTestHost from "$lib/components/agents/rows/AgentConversationRowTestHost.svelte";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 
-const mutate = vi.fn(() => ({
+const mutate = vi.fn((_mutation: unknown) => ({
   client: Promise.resolve({ type: "success" as const }),
   server: Promise.resolve({ type: "success" as const }),
 }));
+
+interface StubMutationOptions<TArgs> {
+  mutator: (args: TArgs) => unknown;
+  onSuccess?: (args: TArgs, context: undefined) => unknown;
+}
+
+const stubZeroMutation = <TArgs>(options: () => StubMutationOptions<TArgs>) => ({
+  isPending: false,
+  isPendingFor: () => false,
+  mutate: async (args: TArgs) => {
+    mutate(options().mutator(args));
+    await options().onSuccess?.(args, undefined);
+  },
+});
 const rowInteractive = { ready: true };
 
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
@@ -21,6 +35,7 @@ vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
 
 vi.mock("$lib/components/zero", () => ({
   useZero: () => ({ mutate }),
+  useZeroMutation: <TArgs>(options: () => StubMutationOptions<TArgs>) => stubZeroMutation(options),
   useZeroQuery: () => ({ current: undefined }),
 }));
 

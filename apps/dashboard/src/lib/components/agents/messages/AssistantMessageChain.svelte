@@ -113,7 +113,11 @@
 {/snippet}
 
 {#if hasContent}
-  <Collapsible.Root {open} onOpenChange={handleOpenChange} class="group/chain my-2 w-full">
+  <Collapsible.Root
+    {open}
+    onOpenChange={handleOpenChange}
+    class="group/chain mt-4 mb-2 w-full first:mt-2"
+  >
     <Collapsible.Trigger
       class="text-muted-foreground hover:text-foreground flex max-w-full cursor-pointer items-center gap-1.5 text-left text-sm tabular-nums transition-colors"
     >
@@ -148,7 +152,9 @@
     </Collapsible.Content>
   </Collapsible.Root>
 {:else}
-  <div class="text-muted-foreground my-2 flex max-w-full items-center text-sm tabular-nums">
+  <div
+    class="text-muted-foreground mt-4 mb-2 flex max-w-full items-center text-sm tabular-nums first:mt-2"
+  >
     {@render label()}
   </div>
 {/if}

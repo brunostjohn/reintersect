@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
+  import type { ExecuteSource } from "$lib/analytics/types";
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import {
@@ -23,13 +24,19 @@
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
   import Actions from "$lib/components/teams/postView/Actions.svelte";
   import Author from "$lib/components/teams/postView/Author.svelte";
+  import { AgentRunsBlock } from "$lib/components/teams/postView/agentRuns";
   import ConversationEventRow from "$lib/components/teams/postView/ConversationEventRow.svelte";
   import CreateNewPostReply from "$lib/components/teams/postView/CreateNewPostReply.svelte";
   import { provideCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
   import DecisionBlock from "$lib/components/teams/postView/DecisionBlock.svelte";
   import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
+  import ExecuteConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.svelte";
   import Header from "$lib/components/teams/postView/Header.svelte";
   import { providePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
+  import {
+    type PostExecuteOpenOptions,
+    providePostExecuteState,
+  } from "$lib/components/teams/postView/postExecuteState.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import { provideReadMarkQueue } from "$lib/components/teams/postView/readMarkQueue.svelte";
@@ -105,6 +112,20 @@
   const presence = usePostPresence(() => post.id, { viewing: true });
   let deleteDialogOpen = $state(false);
   let updateDecisionDialogOpen = $state(false);
+  let executeDialogOpen = $state(false);
+  let executeSource = $state<ExecuteSource>("actions_bar");
+  let executeFocusReplyId = $state<string | undefined>();
+  const openExecuteDialog = ({ source, focusReplyId }: PostExecuteOpenOptions) => {
+    executeSource = source;
+    executeFocusReplyId = focusReplyId;
+    executeDialogOpen = true;
+  };
+
+  providePostExecuteState(() => ({
+    postId: post.id,
+    teamId: post.teamId,
+    open: openExecuteDialog,
+  }));
 
   const handleUpdateDecision = (resolutionNote?: JSONContent) =>
     decisions.resolve({ mode: "resolve", resolutionNote });
@@ -150,6 +171,16 @@
 >
   {#if updateDecisionDialogOpen}
     <UpdateDecisionDialog bind:open={updateDecisionDialogOpen} onConfirm={handleUpdateDecision} />
+  {/if}
+  {#if executeDialogOpen}
+    <ExecuteConversationDialog
+      bind:open={executeDialogOpen}
+      postId={post.id}
+      teamId={post.teamId}
+      circle={post.team ? { emoji: post.team.emoji, name: post.team.name } : null}
+      focusReplyId={executeFocusReplyId}
+      source={executeSource}
+    />
   {/if}
   {#if deleteDialogOpen}
     <DeletePostDialog
@@ -200,12 +231,14 @@
             type="posts"
             class="post-body-content text-base"
           />
+
+          <AgentRunsBlock postId={post.id} teamId={post.teamId} />
         {/if}
 
         {#if !isEditing}
           <div class="flex flex-wrap items-center gap-0">
             <PostReactionList {post} hideTooltipOnPhone />
-            <Actions {post} />
+            <Actions {post} onExecute={() => openExecuteDialog({ source: "actions_bar" })} />
           </div>
         {/if}
       </div>
@@ -216,6 +249,7 @@
       {teamSlug}
       onDelete={() => (deleteDialogOpen = true)}
       onUpdateDecision={() => (updateDecisionDialogOpen = true)}
+      onExecute={() => openExecuteDialog({ source: "dropdown" })}
       onEdit={isOwnPost ? handleEdit : undefined}
     />
   </DropdownContextMenu.Root>

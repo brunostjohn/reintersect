@@ -65,4 +65,12 @@ export const FIXTURE_MODEL_DETAILS: readonly ModelDetails[] = [
     description: "Asks one multi-choice question, then pauses until you answer.",
     reasoningEfforts: FIXTURE_EFFORTS,
   },
+  {
+    provider: "AnthropicClaudeCode",
+    id: "fixture:execute-run",
+    displayName: "Fixture: Execute run",
+    description:
+      "Reports progress, then replies. Closes with TaskComplete when the run offers that tool.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
 ];

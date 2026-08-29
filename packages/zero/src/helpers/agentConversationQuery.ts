@@ -1,7 +1,10 @@
 import type { LiveSchema, Query } from "@reintersect/database/zero";
 import type { WithMemberId } from "./types";
 import { Schema } from "effect";
-import { sharedAgentConversation } from "./agentConversation";
+import { accessibleAgentConversation, sharedAgentConversation } from "./agentConversation";
+
+export const EXECUTE_CONVERSATIONS_CHIP_LIMIT = 10;
+export const EXECUTE_CONVERSATIONS_FOR_POST_LIMIT = 20;
 
 export const AgentConversationFilterSchema = Schema.Literal(
   "running",
@@ -62,3 +65,15 @@ export const withEventMessageRelated =
           .related("reactions", agentMessageReactions)
           .related("triggeredBy", (member) => member.related("user")),
       );
+
+export const executeConversations =
+  (ctx: WithMemberId) =>
+  <T extends Query<"memberAgentConversation", LiveSchema>>(q: T) =>
+    accessibleAgentConversation(ctx)(
+      q.where("purpose", "=", "execute").where("parentId", "IS", null),
+    ).orderBy("createdAt", "desc");
+
+export const executeConversationsChip =
+  (ctx: WithMemberId) =>
+  <T extends Query<"memberAgentConversation", LiveSchema>>(q: T) =>
+    executeConversations(ctx)(q).limit(EXECUTE_CONVERSATIONS_CHIP_LIMIT);

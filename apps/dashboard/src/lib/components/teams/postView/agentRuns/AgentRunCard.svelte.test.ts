@@ -1,0 +1,410 @@
+import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { ExecuteRun } from "./types";
+import { blobatarHue } from "@reintersect/ui";
+import { cleanup, render, screen } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AgentRunCardTestHost from "./AgentRunCardTestHost.svelte";
+
+const streamed = vi.hoisted(() => ({ message: undefined as unknown }));
+
+vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+vi.mock("./runStreamWatcher.svelte", () => ({
+  useRunStreamWatch: () => ({
+    get message() {
+      return streamed.message;
+    },
+    attempts: 0,
+  }),
+}));
+vi.mock("$lib/components/agents/parts/useToolProviders.svelte", () => ({
+  useToolProviders: (slugs: () => string[]) => ({
+    get ready() {
+      return slugs().length > 0;
+    },
+    get providers() {
+      return slugs().length > 0 ? [{ toolkitSlug: "linear", name: "Linear" }] : [];
+    },
+  }),
+}));
+vi.mock("$lib/components/agents/parts/useToolkitNames.svelte", () => ({
+  useToolkitNames: (slugs: () => string[]) => ({
+    get names() {
+      return slugs().flatMap((slug) => (slug === "linear" ? ["Linear"] : []));
+    },
+    nameFor: (slug: string) => (slug === "linear" ? "Linear" : undefined),
+  }),
+}));
+vi.mock("$lib/components/agents/hooks/useGenerationControl.svelte", () => ({
+  useGenerationControl: () => ({
+    isGenerating: false,
+    isPending: false,
+    isStopping: false,
+    stop: vi.fn(),
+  }),
+}));
+
+const NOW = 1_700_000_000_000;
+
+const message = (parts: unknown[], timing?: unknown) =>
+  ({
+    id: "assistant-1",
+    role: "assistant",
+    parts,
+    ...(timing === undefined ? {} : { metadata: { timing } }),
+  }) as unknown as AgentUIMessage;
+
+const run = (
+  overrides: Partial<{
+    ongoingStreamId: string | null;
+    generationRequestedAt: number | null;
+    hasError: boolean;
+    modelId: string | null;
+    assistantMessages: { message: AgentUIMessage }[];
+  }> = {},
+) =>
+  ({
+    id: "conversation-1",
+    memberId: "member-1",
+    member: { user: { firstName: "Ada", lastName: "Lovelace", image: null, name: null } },
+    modelProvider: "OpenAICodex",
+    modelId: "gpt-5.1-codex",
+    reasoningEffort: null,
+    mutes: undefined,
+    createdAt: NOW - 5000,
+    ongoingStreamId: null,
+    generationRequestedAt: null,
+    hasError: false,
+    assistantMessages: [],
+    ...overrides,
+  }) as unknown as ExecuteRun;
+
+const shimmering = () => [...document.querySelectorAll(".shimmer")].map((node) => node.textContent);
+
+const blockedOn = (part: unknown) => run({ assistantMessages: [{ message: message([part]) }] });
+
+const statusText = () => screen.getByRole("status").textContent;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  streamed.message = undefined;
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
+
+describe("AgentRunCard", () => {
+  it("links to the conversation and keeps the presser and model on the row", () => {
+    render(AgentRunCardTestHost, { run: run() });
+
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("href")).toBe("/agents/conversation-1");
+    expect(link.getAttribute("title")).toBe("Ada Lovelace · GPT-5.1 Codex");
+    expect(link.textContent).toContain("Ada Lovelace");
+  });
+
+  it("beams while the run is live and stops once it settles", () => {
+    const { rerender } = render(AgentRunCardTestHost, {
+      run: run({ ongoingStreamId: "stream-1" }),
+    });
+
+    expect(document.querySelector("[data-beam][data-active]")).not.toBeNull();
+
+    rerender({ run: run({ ongoingStreamId: null }) });
+    expect(document.querySelector("[data-beam][data-active]")).toBeNull();
+  });
+
+  it("shimmers while queued", () => {
+    render(AgentRunCardTestHost, { run: run({ generationRequestedAt: NOW - 1000 }) });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("queued");
+    expect(shimmering()).toStrictEqual(["Starting…"]);
+  });
+
+  it("shows the newest finished reasoning line from the live stream", () => {
+    streamed.message = message([
+      { type: "step-start", startedAt: NOW - 3000 },
+      { type: "reasoning", text: "**The retry ladder**\nBounded backoff", state: "done" },
+    ]);
+    render(AgentRunCardTestHost, { run: run({ ongoingStreamId: "stream-1" }) });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("running");
+    expect(shimmering()).toStrictEqual(["Thought about the retry ladder."]);
+  });
+
+  it("holds at Starting and ticks the elapsed time beside it", async () => {
+    streamed.message = message(
+      [
+        { type: "step-start", startedAt: NOW - 3000 },
+        { type: "text", text: "Half", state: "streaming" },
+      ],
+      { startedAt: NOW - 3000, steps: [] },
+    );
+    render(AgentRunCardTestHost, { run: run({ ongoingStreamId: "stream-1" }) });
+
+    expect(shimmering()[0]).toBe("Starting\u2026");
+    expect(statusText()).toContain("3s");
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(shimmering()[0]).toBe("Starting\u2026");
+    expect(statusText()).toContain("5s");
+  });
+
+  it("shows the question it is waiting on", () => {
+    render(AgentRunCardTestHost, {
+      run: blockedOn({
+        type: "tool-multiChoice",
+        toolCallId: "ask-1",
+        state: "input-available",
+        input: { questions: [{ title: "Which repo should I open the PR in?", replies: [] }] },
+      }),
+    });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("awaiting");
+    expect(statusText()).toContain("Which repo should I open the PR in?");
+    expect(shimmering()).toStrictEqual([]);
+  });
+
+  it("falls back to a bare question when the tool sent none", () => {
+    render(AgentRunCardTestHost, {
+      run: blockedOn({
+        type: "tool-multiChoice",
+        toolCallId: "ask-1",
+        state: "input-available",
+        input: { questions: [] },
+      }),
+    });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("awaiting");
+    expect(statusText()).toContain("Has a question");
+  });
+
+  it("names the app it needs access to", () => {
+    render(AgentRunCardTestHost, {
+      run: blockedOn({
+        type: "tool-createConnection",
+        toolCallId: "connect-1",
+        state: "input-available",
+        input: { toolkitSlug: "linear", purpose: "file the follow-up" },
+      }),
+    });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("awaiting");
+    expect(statusText()).toContain("Needs access to Linear");
+  });
+
+  it("uses the raw slug until the app name resolves", () => {
+    render(AgentRunCardTestHost, {
+      run: blockedOn({
+        type: "tool-createConnection",
+        toolCallId: "connect-1",
+        state: "input-available",
+        input: { toolkitSlug: "github", purpose: "open a pull request" },
+      }),
+    });
+
+    expect(statusText()).toContain("Needs access to github");
+  });
+
+  it("prefers the agents own words over a generated activity line", () => {
+    streamed.message = message([
+      { type: "step-start", startedAt: NOW - 3000 },
+      { type: "reasoning", text: "**The retry ladder**\nBounded backoff", state: "done" },
+      {
+        type: "tool-ReportProgress",
+        toolCallId: "up-1",
+        state: "output-available",
+        input: { update: "**Linear** has no Platform team. Falling back to Engineering." },
+        output: { acknowledged: true },
+      },
+    ]);
+    render(AgentRunCardTestHost, { run: run({ ongoingStreamId: "stream-1" }) });
+
+    expect(shimmering()).toStrictEqual(["Linear has no Platform team."]);
+  });
+
+  it("closes with the sentence the agent wrote, until the next turn drops it", () => {
+    const settled = (parts: unknown[]) => run({ assistantMessages: [{ message: message(parts) }] });
+
+    const { rerender } = render(AgentRunCardTestHost, {
+      run: settled([
+        { type: "text", text: "Filed them.", state: "done" },
+        {
+          type: "tool-TaskComplete",
+          toolCallId: "done-1",
+          state: "output-available",
+          input: { summary: "Filed three Linear issues for the retry ladder." },
+          output: { acknowledged: true },
+        },
+      ]),
+    });
+
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("data-run-outcome")).toBe("complete");
+    expect(screen.getByRole("status").textContent).toContain(
+      "Filed three Linear issues for the retry ladder.",
+    );
+
+    rerender({ run: settled([{ type: "text", text: "Looking again.", state: "done" }]) });
+
+    expect(screen.getByRole("link").getAttribute("data-run-outcome")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Done.");
+  });
+
+  it("marks a reported failure as an alert without calling the run broken", () => {
+    render(AgentRunCardTestHost, {
+      run: run({
+        assistantMessages: [
+          {
+            message: message([
+              {
+                type: "tool-TaskFailed",
+                toolCallId: "failed-1",
+                state: "output-available",
+                input: { reason: "The Linear workspace has no Platform team." },
+                output: { acknowledged: true },
+              },
+            ]),
+          },
+        ],
+      }),
+    });
+
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("data-run-phase")).toBe("settled");
+    expect(link.getAttribute("data-run-outcome")).toBe("failed");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "The Linear workspace has no Platform team.",
+    );
+  });
+
+  it("reports a failure with its duration", () => {
+    render(AgentRunCardTestHost, {
+      run: run({
+        hasError: true,
+        assistantMessages: [
+          {
+            message: message([{ type: "step-start", startedAt: NOW - 40_000 }], {
+              startedAt: NOW - 40_000,
+              finishedAt: NOW,
+              steps: [{ startedAt: NOW - 40_000, finishedAt: NOW }],
+            }),
+          },
+        ],
+      }),
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain("Failed after 40s.");
+  });
+
+  it("summarises a settled run with its duration and the apps it used", () => {
+    render(AgentRunCardTestHost, {
+      run: run({
+        assistantMessages: [
+          {
+            message: message(
+              [
+                { type: "step-start", startedAt: NOW - 72_000 },
+                {
+                  type: "tool-COMPOSIO_MULTI_EXECUTE_TOOL",
+                  toolCallId: "mx-1",
+                  state: "output-available",
+                  input: {
+                    tools: Array.from({ length: 7 }, () => ({
+                      tool_slug: "LINEAR_CREATE_ISSUE",
+                      arguments: {},
+                    })),
+                  },
+                  output: { results: [] },
+                },
+                { type: "text", text: "Filed them.", state: "done" },
+              ],
+              {
+                startedAt: NOW - 72_000,
+                finishedAt: NOW,
+                steps: [{ startedAt: NOW - 72_000, finishedAt: NOW }],
+              },
+            ),
+          },
+        ],
+      }),
+    });
+
+    expect(screen.getByRole("link").getAttribute("data-run-phase")).toBe("settled");
+    expect(screen.getByRole("status").textContent).toContain(
+      "Done in 1m 12s. Used Linear 7 times.",
+    );
+    expect(shimmering()).toStrictEqual([]);
+  });
+
+  it("keeps the menu button visible without hovering", () => {
+    render(AgentRunCardTestHost, { run: run() });
+
+    const menu = screen.getByRole("button", { name: /run actions/i });
+
+    expect(menu.getAttribute("data-run-menu")).not.toBeNull();
+    expect(menu.className).not.toMatch(/opacity-0/);
+  });
+
+  it("anchors the beam on the agent's own colour", () => {
+    render(AgentRunCardTestHost, { run: run({ ongoingStreamId: "stream-1" }) });
+
+    // Mirrors PALETTE_CENTER_HUE.ocean in BorderBeam, so a drift there fails here first.
+    const rotation = blobatarHue("conversation-1") - 237;
+
+    expect(document.querySelector("[data-beam]")?.getAttribute("style")).toContain(
+      `--beam-hue-base: ${rotation}deg`,
+    );
+  });
+
+  it("pops the line in when the run reaches a new state", async () => {
+    const { rerender } = render(AgentRunCardTestHost, {
+      run: run({ generationRequestedAt: NOW - 1000 }),
+    });
+
+    expect(document.querySelector(".pop-in")).toBeNull();
+
+    await rerender({ run: run() });
+    await tick();
+
+    expect(document.querySelector(".pop-in")).not.toBeNull();
+  });
+
+  it("returns the shimmer to the new line once the cascade lands", async () => {
+    const { rerender } = render(AgentRunCardTestHost, { run: run() });
+
+    expect(shimmering()).toStrictEqual([]);
+
+    await rerender({ run: run({ generationRequestedAt: NOW - 1000 }) });
+    await tick();
+
+    expect(document.querySelector(".pop-in")).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(400);
+
+    expect(document.querySelector(".pop-in")).toBeNull();
+    expect(shimmering()).toStrictEqual(["Starting\u2026"]);
+  });
+
+  it("leaves the line alone while only the elapsed seconds tick", async () => {
+    streamed.message = message(
+      [
+        { type: "step-start", startedAt: NOW - 3000 },
+        { type: "text", text: "Half", state: "streaming" },
+      ],
+      { startedAt: NOW - 3000, steps: [] },
+    );
+    render(AgentRunCardTestHost, { run: run({ ongoingStreamId: "stream-1" }) });
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(shimmering()[0]).toBe("Starting\u2026");
+    expect(statusText()).toContain("5s");
+    expect(document.querySelector(".pop-in")).toBeNull();
+  });
+});

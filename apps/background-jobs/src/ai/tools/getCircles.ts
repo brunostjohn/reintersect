@@ -1,7 +1,9 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { getCirclePermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
+import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Schema } from "effect";
 import { withSafeToolFailure } from "#ai/tools/lib";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
@@ -18,6 +20,7 @@ export const GetCircles = Tool.make("GetCircles", {
         description: Schema.NullOr(Schema.String),
         emoji: Schema.String,
         slug: Schema.String,
+        url: Schema.String,
       }),
     ),
   }),
@@ -55,6 +58,7 @@ export const GetCirclesLive = Effect.fn("ai.GetCirclesLive")(function* (): Effec
       description,
       emoji,
       slug,
+      url: getCirclePermalink({ origin: appUrl, teamSlug: slug }),
     })),
   };
 });

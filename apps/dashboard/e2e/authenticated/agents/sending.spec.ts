@@ -49,6 +49,25 @@ test.describe("agent sends", () => {
     await expect.poll(() => countConversationEvents(conversationId), { timeout: 15_000 }).toBe(4);
   });
 
+  test("reports progress mid-turn in an ordinary chat", async ({ adminPage }) => {
+    await openAgentComposer(adminPage);
+    await pickAgentModel(adminPage, "Fixture: Execute run");
+
+    await sendAgentPrompt(adminPage, `Chase the follow-ups ${shortId()}`);
+    await expect(adminPage).toHaveURL(AGENT_CONVERSATION_URL_PATTERN);
+
+    await expect(adminPage.getByTestId("agentProgressUpdate")).toContainText(
+      /started drafting the follow-ups/,
+      { timeout: 30_000 },
+    );
+    await expect(adminPage.getByText(/I filed the three follow-ups/).first()).toBeVisible({
+      timeout: 30_000,
+    });
+
+    await expect(sendMessageButton(adminPage)).toBeVisible({ timeout: 30_000 });
+    await expect(adminPage.getByTestId("taskOutcome")).toHaveCount(0);
+  });
+
   test("inserts a newline on Mod-Enter instead of sending", async ({ adminPage }) => {
     const input = await openAgentComposer(adminPage);
     await pickAgentModel(adminPage, "Fixture: Echo");

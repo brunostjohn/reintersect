@@ -56,7 +56,7 @@ describe("useWorkingLine", () => {
   it("leaves everyone without the flag on the default line", () => {
     const { cleanup, store } = mount();
 
-    expect(store.line).toEqual(DEFAULT_WORKING_LINE);
+    expect(store.lineFor(0)).toEqual(DEFAULT_WORKING_LINE);
 
     cleanup();
   });
@@ -69,7 +69,9 @@ describe("useWorkingLine", () => {
 
     const { cleanup, store } = mount();
 
-    expect(store.line).toEqual(pickWorkingLine({ lines: WORKING_LINES, messageId: MESSAGE_ID }));
+    expect(store.lineFor(0)).toEqual(
+      pickWorkingLine({ lines: WORKING_LINES, messageId: MESSAGE_ID }),
+    );
 
     cleanup();
   });
@@ -77,13 +79,31 @@ describe("useWorkingLine", () => {
   it("moves off the default when PostHog turns the flag on later", () => {
     const { cleanup, store } = mount("cmf000000000zzzzyyyyxxxx1");
 
-    expect(store.line).toEqual(DEFAULT_WORKING_LINE);
+    expect(store.lineFor(0)).toEqual(DEFAULT_WORKING_LINE);
 
     posthogMock.deliver({ key: "agentsWorkingLineRetarded", enabled: true });
     flushSync();
 
-    expect(store.line).toEqual(
+    expect(store.lineFor(0)).toEqual(
       pickWorkingLine({ lines: WORKING_LINES, messageId: "cmf000000000zzzzyyyyxxxx1" }),
+    );
+
+    cleanup();
+  });
+
+  it("seeds every chain after the first on its own index", () => {
+    posthogMock.results.set("agentsWorkingLineRetarded", {
+      key: "agentsWorkingLineRetarded",
+      enabled: true,
+    });
+
+    const { cleanup, store } = mount();
+
+    expect(store.lineFor(1)).toEqual(
+      pickWorkingLine({ lines: WORKING_LINES, messageId: `${MESSAGE_ID}-1` }),
+    );
+    expect(store.lineFor(2)).toEqual(
+      pickWorkingLine({ lines: WORKING_LINES, messageId: `${MESSAGE_ID}-2` }),
     );
 
     cleanup();

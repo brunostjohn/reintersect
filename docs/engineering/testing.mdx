@@ -119,8 +119,13 @@ and reconnect sequences. The interception path never runs the worker, so nothing
 resume, and persistence, use the `fixture:*` models instead: `AGENT_FIXTURE_MODELS=1` is set for
 the E2E stack, `connectFixtureModelAuth` satisfies the composer's provider gate, and a send runs
 the full BullMQ, resumable-stream, SSE, and Zero pipeline against a deterministic mock model
-(`fixture:echo`, `fixture:slow`, `fixture:flaky`, `fixture:error`). No agent-chat send-path specs
-exist yet by choice — the UI is still moving — so these helpers are the supported entry point when
+(`fixture:echo`, `fixture:slow`, `fixture:flaky`, `fixture:error`, `fixture:question`,
+`fixture:execute-run`). `fixture:execute-run` is the only multi-step one: it reads its own tool
+results out of the prompt, so it calls `ReportProgress`, then writes a reply and calls
+`TaskComplete`, then stops. That step-awareness is what keeps it from looping — a fixture that
+emitted the same server-tool call every time would be re-entered forever, because the agent loop
+runs the tool and calls the model again. It is the only path that renders `ProgressUpdate` and
+`TaskOutcomeCard` in a test. No agent-chat send-path specs exist yet by choice — the UI is still moving — so these helpers are the supported entry point when
 they land.
 
 ## Selector priority

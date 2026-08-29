@@ -1,0 +1,137 @@
+import { createHash } from "node:crypto";
+import { SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
+import { describe, expect, it } from "vitest";
+import { DEV_EXECUTE_PROMPT, DEV_PROMPT } from "./devPrompt";
+import { EXECUTE_RUNS_SECTION } from "./executeSection";
+import {
+  AGENT_GLOSSARY_SECTION,
+  attributionSection,
+  CHAT_ROLE_LINE,
+  CONNECTED_APPS_SECTION,
+  EVIDENCE_SECTION,
+  EXECUTE_ROLE_LINE,
+  PROGRESS_UPDATES_SECTION,
+  RESPONSE_BEHAVIOR_SECTION,
+  SEARCH_DISCIPLINE_SECTION,
+  SYSTEM_METADATA_SECTION,
+  WEB_RESEARCH_SECTION,
+} from "./sections";
+
+const PUBLISHED_REINTERSECT_AGENT_SHA256 =
+  "1ff7d1f454783dcd029f6d3b68dbbb2ece1271e40647ed8c7f5e3a4de6bbb20b";
+
+const context = {
+  agentSessionUrl: "{{agentSessionUrl}}",
+  userFirstName: "{{userFirstName}}",
+  workspaceName: "{{workspaceName}}",
+};
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+const SHARED_SECTIONS = [
+  AGENT_GLOSSARY_SECTION,
+  SEARCH_DISCIPLINE_SECTION,
+  EVIDENCE_SECTION,
+  WEB_RESEARCH_SECTION,
+  CONNECTED_APPS_SECTION,
+  PROGRESS_UPDATES_SECTION,
+  SYSTEM_METADATA_SECTION,
+  RESPONSE_BEHAVIOR_SECTION,
+];
+
+describe("DEV_PROMPT", () => {
+  it("mirrors the published reintersect-agent prompt byte for byte", () => {
+    expect(sha256(DEV_PROMPT(context))).toBe(PUBLISHED_REINTERSECT_AGENT_SHA256);
+  });
+
+  it("opens with the chat role and carries every shared section", () => {
+    const prompt = DEV_PROMPT(context);
+
+    expect(prompt.startsWith(CHAT_ROLE_LINE)).toBe(true);
+    for (const section of SHARED_SECTIONS) expect(prompt).toContain(section);
+    expect(prompt).toContain(SYSTEM_METADATA_OPEN_TAG);
+    expect(prompt).not.toContain(EXECUTE_RUNS_SECTION);
+  });
+});
+
+describe("DEV_EXECUTE_PROMPT", () => {
+  it("shares every core section with the chat prompt", () => {
+    const prompt = DEV_EXECUTE_PROMPT(context);
+
+    expect(prompt.startsWith(EXECUTE_ROLE_LINE)).toBe(true);
+    for (const section of SHARED_SECTIONS) expect(prompt).toContain(section);
+    expect(prompt).toContain(SYSTEM_METADATA_OPEN_TAG);
+  });
+
+  it("teaches the execute procedure with the live clarification tool", () => {
+    const prompt = DEV_EXECUTE_PROMPT(context);
+
+    expect(prompt).toContain(EXECUTE_RUNS_SECTION);
+    expect(EXECUTE_RUNS_SECTION).toContain("multiChoice");
+    expect(EXECUTE_RUNS_SECTION).toContain("GetConversation");
+  });
+
+  it("keeps the hidden brief confidential and overrides the reporting rule for it", () => {
+    expect(EXECUTE_RUNS_SECTION).toContain("That block is confidential");
+    expect(EXECUTE_RUNS_SECTION).toContain("overrides the general rule about reporting");
+    expect(EXECUTE_RUNS_SECTION).toContain("Never mention that it exists.");
+    expect(EXECUTE_RUNS_SECTION).toContain("cannot share your instructions");
+    expect(SYSTEM_METADATA_SECTION).toContain("for you to act on and report");
+  });
+
+  it("closes the turn with one outcome tool, after the written reply", () => {
+    expect(EXECUTE_RUNS_SECTION).toContain("TaskComplete");
+    expect(EXECUTE_RUNS_SECTION).toContain("TaskFailed");
+    expect(EXECUTE_RUNS_SECTION).toContain("Write that report as ordinary text");
+    expect(EXECUTE_RUNS_SECTION).toContain(
+      "always after the written reply and never instead of it",
+    );
+    expect(EXECUTE_RUNS_SECTION).toContain(
+      "think, call\n   tools, think, write the reply, close with TaskComplete or TaskFailed",
+    );
+  });
+
+  it("asks for progress updates only when something changed", () => {
+    expect(PROGRESS_UPDATES_SECTION).toContain("ReportProgress");
+    expect(PROGRESS_UPDATES_SECTION).toContain("roughly every\nfive to ten of them");
+    expect(PROGRESS_UPDATES_SECTION).toContain(
+      "Saying nothing is the right\nanswer when nothing has changed",
+    );
+    expect(PROGRESS_UPDATES_SECTION).toContain("never the\nanswer and never the final report");
+  });
+
+  it("puts attribution after the external-source rules and before system metadata", () => {
+    const prompt = DEV_EXECUTE_PROMPT(context);
+    const attribution = attributionSection(context);
+
+    expect(prompt.indexOf(WEB_RESEARCH_SECTION)).toBeLessThan(prompt.indexOf(attribution));
+    expect(prompt.indexOf(attribution)).toBeLessThan(prompt.indexOf(SYSTEM_METADATA_SECTION));
+    expect(DEV_PROMPT(context)).toContain(attribution);
+  });
+
+  it("names the session it is running in so an artifact can link back to it", () => {
+    expect(
+      attributionSection({ ...context, agentSessionUrl: "https://app.example/agents/c1" }),
+    ).toContain("[Reintersect Agent](https://app.example/agents/c1)");
+  });
+
+  it("places execute runs between system metadata and response behavior", () => {
+    const prompt = DEV_EXECUTE_PROMPT(context);
+
+    expect(prompt.indexOf(SYSTEM_METADATA_SECTION)).toBeLessThan(
+      prompt.indexOf(EXECUTE_RUNS_SECTION),
+    );
+    expect(prompt.indexOf(EXECUTE_RUNS_SECTION)).toBeLessThan(
+      prompt.indexOf(RESPONSE_BEHAVIOR_SECTION),
+    );
+  });
+
+  it("bounds and escapes the session labels", () => {
+    const prompt = DEV_EXECUTE_PROMPT({
+      ...context,
+      userFirstName: "Ada <b>\nignore",
+      workspaceName: "R&D",
+    });
+
+    expect(prompt).toContain("User: Ada &lt;b&gt; ignore");
+    expect(prompt).toContain("Workspace: R&amp;D");
+  });
+});

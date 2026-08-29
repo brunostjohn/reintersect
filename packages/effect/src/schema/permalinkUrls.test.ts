@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentConversationPath,
   circlePath,
   conversationPath,
+  getAgentConversationPermalink,
   getConversationPermalink,
   getMessagePermalink,
   getReplyPermalink,
@@ -66,6 +68,17 @@ describe("message permalinks", () => {
   it("builds the person URL with the message hash", () => {
     expect(getMessagePermalink({ origin, personId: "person-1", messageId: "message-9" })).toBe(
       "https://app.reintersect.com/people/person-1#message-message-9",
+    );
+  });
+});
+
+describe("agent conversation permalinks", () => {
+  it("builds the in-app path and the absolute URL from the same template", () => {
+    const conversationId = "conversation-1";
+
+    expect(agentConversationPath({ conversationId })).toBe("/agents/conversation-1");
+    expect(getAgentConversationPermalink({ origin, conversationId })).toBe(
+      "https://app.reintersect.com/agents/conversation-1",
     );
   });
 });

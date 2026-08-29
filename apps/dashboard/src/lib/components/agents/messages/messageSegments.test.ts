@@ -192,6 +192,59 @@ describe("dropDanglingChainSegment", () => {
     expect(dropDanglingChainSegment(getAssistantMessageSegments(messageParts))).toEqual([]);
   });
 
+  it("breaks the reasoning chain where the agent speaks mid-turn", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      { type: "reasoning", state: "done", text: "**Planning**" },
+      {
+        type: "tool-ReportProgress",
+        state: "output-available",
+        toolCallId: "up-1",
+        input: { update: "Linear has no Platform team." },
+        output: { acknowledged: true },
+      },
+      { type: "reasoning", state: "done", text: "**Regrouping**" },
+    );
+
+    expect(getAssistantMessageSegments(messageParts).map(({ type }) => type)).toEqual([
+      "chain",
+      "update",
+      "chain",
+    ]);
+  });
+
+  it("ignores an update that has no words yet", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      { type: "reasoning", state: "done", text: "**Planning**" },
+      { type: "tool-ReportProgress", state: "input-streaming", toolCallId: "up-1", input: {} },
+      { type: "reasoning", state: "done", text: "**Still planning**" },
+    );
+
+    expect(getAssistantMessageSegments(messageParts).map(({ type }) => type)).toEqual(["chain"]);
+  });
+
+  it("closes the turn with the outcome under the written reply", () => {
+    const messageParts = parts(
+      { type: "step-start", startedAt: 1000 },
+      { type: "reasoning", state: "done", text: "**Planning**" },
+      { type: "text", state: "done", text: "Here is what I did." },
+      {
+        type: "tool-TaskComplete",
+        state: "output-available",
+        toolCallId: "done-1",
+        input: { summary: "Filed three Linear issues." },
+        output: { acknowledged: true },
+      },
+    );
+
+    expect(getAssistantMessageSegments(messageParts).map(({ type }) => type)).toEqual([
+      "chain",
+      "text",
+      "outcome",
+    ]);
+  });
+
   it("keeps an empty chain that precedes an answer", () => {
     const messageParts = parts(
       { type: "step-start", startedAt: 1000 },

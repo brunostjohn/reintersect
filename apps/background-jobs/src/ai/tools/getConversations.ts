@@ -2,7 +2,9 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { JSONContent } from "@tiptap/core";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { getConversationPermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
+import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Option, pipe, Schema } from "effect";
 import { EntityId, formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
@@ -60,6 +62,7 @@ export const GetConversations = Tool.make("GetConversations", {
           slug: Schema.String,
         }),
         createdAt: Schema.Date,
+        url: Schema.String,
       }),
     ),
     hasMore: Schema.Boolean,
@@ -161,6 +164,7 @@ export const GetConversationsLive = Effect.fn("ai.GetConversationsLive")(functio
               authorName: formatDisplayName(author.user),
               circle: team,
               createdAt,
+              url: getConversationPermalink({ origin: appUrl, postId: id, teamSlug: team.slug }),
             })),
           ),
         ),

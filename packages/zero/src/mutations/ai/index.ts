@@ -1,6 +1,7 @@
 import { aiClientToolMutators } from "./clientTools.ts";
 import { aiConversationClientMutators } from "./conversation.ts";
 import { aiCopyClientMutators } from "./copy.ts";
+import { aiExecuteClientMutators } from "./execute.ts";
 import { aiFeedbackClientMutators } from "./feedback.ts";
 import { aiGenerationClientMutators } from "./generation.ts";
 import { aiReactionClientMutators } from "./reactions.ts";
@@ -16,11 +17,18 @@ export const aiClientMutators = {
   ...aiReactionClientMutators,
   ...aiClientToolMutators,
   ...aiCopyClientMutators,
+  ...aiExecuteClientMutators,
 };
 
 export { aiClientToolMutators } from "./clientTools.ts";
 export { aiConversationClientMutators } from "./conversation.ts";
 export { aiCopyClientMutators } from "./copy.ts";
+export { aiExecuteClientMutators, ExecutePostNotFoundError } from "./execute.ts";
+export {
+  EXECUTE_TITLE_MAX_LENGTH,
+  EXECUTE_TITLE_PREFIX,
+  executeConversationTitle,
+} from "./executeTitle.ts";
 export { aiFeedbackClientMutators } from "./feedback.ts";
 export {
   AGENT_MESSAGE_SCHEMA_VERSION,
@@ -36,6 +44,7 @@ export { aiReadStateClientMutators } from "./readState.ts";
 export {
   AddMessageReactionArgsSchema,
   CopyConversationArgsSchema,
+  ExecutePostArgsSchema,
   RejectClientToolArgsSchema,
   RemoveMessageReactionArgsSchema,
   StartGenerationArgsSchema,

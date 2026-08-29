@@ -41,6 +41,16 @@ to `startTime = 0` so separate shimmering elements stay in lockstep, which only 
 durations match — deriving a duration from measured width would desynchronise them and would also
 re-time itself whenever the element's text changes width.
 
+Lockstep is the default because most shimmering elements are already on screen when the page loads.
+One that appears mid-cycle inherits an arbitrary phase, and because the sheen is clipped to text its
+highlight only crosses a label of width `W` for `W / travel` of each cycle — about a ninth of it for
+a short status line, so the first visible sweep can be a second or more after the element appears.
+`<Shimmer phase="mount">` swaps `syncShimmerPhase` for `startShimmerSweep`, which sets `currentTime`
+to half the iteration duration: the highlight sits at 50% of the tile and the position travels one
+tile per cycle, so that is exactly the phase where the band is at the element's left edge. Use it
+where the shimmer appears as a discrete event, and leave the default where several shimmers share a
+screen.
+
 Elements wider than one tile show more than one highlight at a time. That is expected for wide
 skeleton bars; raise `--shimmer-travel` locally if a surface needs a single band.
 

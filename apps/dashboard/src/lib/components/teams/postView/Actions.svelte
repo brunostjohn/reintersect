@@ -7,18 +7,22 @@
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
+  import ExecuteActionButton from "$lib/components/teams/postView/ExecuteActionButton.svelte";
+  import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import MessageBoardPostReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import ResolveConversationDialog from "$lib/components/teams/postView/ResolveConversationDialog.svelte";
   import { useZero } from "$lib/components/zero";
   import { createNonPropagatingHandler } from "$lib/utils";
+  import HoldToSkipHint from "./HoldToSkipHint.svelte";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
     onSubmitReaction?: (e: Emoji) => void;
+    onExecute: () => void;
   }
 
-  const { post, onSubmitReaction }: Props = $props();
+  const { post, onSubmitReaction, onExecute }: Props = $props();
 
   let reactionPickerOpen = $state(false);
   const handlePressAddReaction = () => {
@@ -27,9 +31,20 @@
 
   const z = useZero();
   const decisions = usePostDecisionState();
+  const executeIntent = useExecuteIntent(() => ({
+    postId: post.id,
+    teamId: post.teamId,
+    source: "actions_bar",
+    onOpenDialog: onExecute,
+  }));
 
   let resolveDialogOpen = $state(false);
-  const handleDecide = () => {
+  const handleDecide = (event: MouseEvent) => {
+    if (event.altKey) {
+      void decisions.resolve({ mode: "resolve" });
+      return;
+    }
+
     resolveDialogOpen = true;
   };
 
@@ -106,8 +121,14 @@
       </Tooltip.Trigger>
       <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
         <p>{decisions.pending ? "Working on it…" : "Resolve this conversation"}</p>
+        {#if !decisions.pending}
+          <HoldToSkipHint />
+        {/if}
       </Tooltip.Content>
     </Tooltip.Root>
+  {/if}
+  {#if executeIntent.enabled}
+    <ExecuteActionButton intent={executeIntent} />
   {/if}
 </div>
 

@@ -7,6 +7,7 @@ export type {
 } from "./dropdownContextMenu";
 export type { ResponsiveSurface, SurfaceSnippets } from "./responsiveDialog";
 export * from "./ai-elements";
+export * from "./borderBeam";
 export * as CodePreview from "./code-preview";
 export * from "./prompt-kit";
 export * from "./ui";

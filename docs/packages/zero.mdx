@@ -84,6 +84,18 @@ it.
 literal, which matches one row per circle the caller belongs to, resolves to no id, and returns zero
 rows for every caller — see the `zero-scalar-check` skill.
 
+### Execute conversations
+
+`queries.ai.conversationsForPost({ postId, teamId })` lists a post's execute conversations for the
+viewer (owner or circle grant), newest first, capped at `EXECUTE_CONVERSATIONS_FOR_POST_LIMIT`, with
+the owner's profile and the last assistant message. Both ids are literal-pinned so the post and team
+`whereExists` gates stay scalar; the share `exists` branches inside `accessibleAgentConversation`
+remain non-scalar. `executeConversationsChip` is the lighter `memberAgentConversations` leg on
+`posts.thisPost` and the circle feed queries, capped at `EXECUTE_CONVERSATIONS_CHIP_LIMIT` for the
+count chip; the origin chip in the conversation view resolves `initiatedFromPostId` through `posts.thisPost` via the mention chip. `mutators.ai.executePost` is the single-transaction start described in
+`/architecture/ai`; its optional `focusReplyId` records the reply a run was started from and is
+validated against the post inside the mutator.
+
 ## Build and typecheck
 
 - `build` runs tsdown (browser platform, ESM, dts via tsc). `codegen` is an alias for `build`.

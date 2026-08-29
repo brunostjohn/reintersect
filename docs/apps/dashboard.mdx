@@ -317,6 +317,12 @@ settled sentence (`Cooked for 12s, used Gmail 6 times.`). Users without the flag
 `DEFAULT_WORKING_LINE`. The entries hold bare verbs — punctuation, the clock, and the trailing period
 stay owned by `formatWorkingLabel` and `getChainSummary` in `chainSummary.ts`.
 
+`useWorkingLine` exposes `lineFor(chainIndex)` rather than a single `line`, because one assistant turn
+can hold several chains and repeating the same verb down the turn reads like a stuck loop. Chain 0
+keeps the plain `messageId` seed, so a turn's opening line never moves; every later chain seeds on
+`${messageId}-${chainIndex}`. `AssistantMessage` derives those ordinals from the chain segments
+themselves, not from the segment index, since text and updates sit between them.
+
 The copy lives in one file per comedic register — `workingLinesGenz.ts`, `workingLinesSelfOwn.ts`,
 `workingLinesCorporate.ts`, `workingLinesDev.ts`, `workingLinesSpicy.ts`, `workingLinesTechBro.ts` —
 and `workingLineCatalogue.ts` concatenates them into `WORKING_LINES`, currently 808 entries. Add a
@@ -422,7 +428,8 @@ Use `$set_once` to set first-seen person properties without overwriting them on 
 ## Agent stream recovery
 
 `src/lib/components/agents/conversation/conversationSession.svelte.ts` owns the AI SDK `Chat` for a
-conversation and is the only consumer of the chat SSE stream. It reattaches through
+conversation and is the conversation page's consumer of the chat SSE stream (the post view's run
+cards attach a second, resume-only reader; see "Execute a conversation"). It reattaches through
 `chat.resumeStream()` on mount and again whenever a generation is live but the chat has gone idle.
 
 The reconnect exists because the SDK cannot tell a dropped connection from a finished one:
@@ -445,6 +452,140 @@ When a route-provided conversation id resolves to no row (`convo.notFound` with 
 and not stale), the component renders `AgentConversationNotFound` in place of the list and composer
 instead of a typable empty chat. The state is passive — deletion flows keep owning their own
 navigation, and a conversation deleted from another surface or device lands here on its own.
+
+## Execute a conversation
+
+The post view's `Bot` action (`teams/postView/ExecuteActionButton.svelte`), the post `⋯` menu item,
+and a reply's own `⋯`/right-click menu ("Execute using this reply") all start an agent run from a
+post. Both share `executeIntent.svelte.ts`, which owns the `agents`
+feature flag, the model-provider gate (`aria-disabled` plus a tooltip reason from `executeGate.ts`
+instead of `disabled`, so the explanation still shows), the last-used model
+(`agents/composer/defaultAgentModel.svelte.ts`), and `useExecutePost`. A plain click opens
+`ExecuteConversationDialog.svelte` (optional Tiptap `comments` note, a `ModelSelector`, a
+`NoModelProvider` card while the gate is blocked); holding ⌥/Alt on either Execute or Resolve skips
+the dialog with defaults — the dropdown latches the modifier through `<svelte:window>` capture
+listeners because menu `onSelect` events carry none. `useExecutePost` mints every id client-side
+like `useComposerSend`, calls `mutators.ai.executePost`, then calls `openAgentRunsFor(postId)`; the
+mutation is never wrapped in try/catch.
+
+The reply-level entry passes a `focusReplyId` through `request`, the dialog, and the mutation, which
+reaches the model as a `## Focus` section in the brief (see [`/architecture/ai`](/architecture/ai));
+the dialog retitles itself to "Execute using this reply?" when one is set. `ReplyDropdownContents`
+carries neither `postId` nor `teamId`, and the dialog lives up in `PostView`, so
+`postExecuteState.svelte.ts` provides post identity plus a `open({ source, focusReplyId })` opener
+as context — the same shape as the `postDecisionState` and `threadComposerState` stores beside it,
+and cheaper than threading two props through `ConversationEventRow` and both reply components. The glowing card under the post is the confirmation, so there
+is no toast — and the explicit open is what makes it visible, because a reader who collapsed the box
+by hand has stored `false` and `autoOpen` alone would leave it shut.
+
+Under the post body, `teams/postView/agentRuns/AgentRunsBlock.svelte` reads
+`queries.ai.conversationsForPost` and renders one `AgentRunCard` per run under a bare
+`Bot Agents (n)` label — no panel chrome, because a bordered card there reads as a second Decision
+block. The count appears only from two runs up, open or closed. The `Collapsible` opens on sight
+while any run is queued, running, or waiting for an answer **or** while there are fewer than
+`ALWAYS_OPEN_BELOW` runs; `agentRunsOpenState.svelte.ts` keeps a manual toggle per post for the page
+session. The rows are gated on a `mounted` flag that outlives the close by
+`COLLAPSE_ANIMATION_MS` rather than on `open` directly — unmounting them with the collapsible kills
+the `collapsible-up` animation, and the flag still disposes the stream watchers a beat later.
+
+Both ends of that query are warmed. `PostPrefetches.svelte` warms `ai.conversationsForPost` beside
+the post and its events, with the same `{ postId, teamId }` argument shape the block itself passes —
+a query's identity is `h64(name + ":" + JSON.stringify(args))`, so a different key order would warm a
+parallel query and the Agents box would still land cold and shift the post. Each `AgentRunCard`
+then warms its own destination on `pointerenter`/`focusin` through `claimConversationPrefetch` and
+`AgentConversationPrefetches`, exactly as `AgentConversationRow` does for the agents list, so
+clicking a run does not open a cold conversation. The claim set is shared with that list, so a
+conversation already warmed there is not warmed twice. The card passes its own `postId` as
+`originPostId`, so the destination's `StartedFromChip` is warm on arrival too — until
+`posts.recent` lands, that chip has no `team.slug` and renders as a plain `<span>` rather than a
+link back to the post.
+
+Each row is its own bordered card: the conversation's blobatar (`AgentAvatar`, animating while the
+run is live) at `size-7` and the provider glyph at `size-3.5` on the left, then the state line in its own frosted pill, then
+the initiator's avatar and name, a timestamp, and a `⋯` button. The `⋯` is always visible, and the
+row's hover fill stands down while the pointer is on it (`&:hover:not(:has([data-run-menu]:hover))`,
+which the pill mirrors through `[data-run-row]`) so the two never light up together. Those arbitrary
+variants reach the markup as JavaScript strings, because Svelte parses a brace inside a plain
+attribute value as an expression. The blobatar is deliberately twice the glyph's box: a blobatar's
+silhouette covers only 53–81% of its box against a full-bleed icon's 100% (see
+[`blobatar-svelte`](/packages/blobatar-svelte)), so at matched boxes the agent's own mark renders
+smaller than the model's.
+
+`DropdownContextMenu` wraps the row so right-clicking it opens the same menu as the button, with the
+contents mounted only while one of them is open: Open, Copy link, Share, Stop (while live), Run
+again, Mute, and an owner-only Delete that drives one `DeleteConversationDialog` hosted by the block.
+That dialog settles optimistically: it closes and fires `onDeleted` on client acceptance and reports a
+late server rejection through `errorMessage`'s toast, rather than holding a spinner for the round
+trip. `zero-mutations` lists destructive confirms as a case for `settlement: "authoritative"`, but
+`DeleteCircleModal` already deletes a whole Circle this way — including its `goto` — so the house
+pattern covers it. The same dialog serves the agents list and the sidebar, whose `onDeleted` navigates
+away when the open conversation is the one deleted.
+The card sits inside the post's own context-menu area, so it wraps its `Root` in a `contents` div
+that stops `contextmenu` propagating — see [`@reintersect/ui`](/packages/ui) for why the outer menu
+otherwise wins. Stop reuses `useGenerationControl`, whose `chat` input is optional so a queued run
+with no attached stream can still call the backend endpoint.
+
+A card describes the latest turn: `runPhase.ts` derives `queued | running | awaiting | failed |
+settled` from the row's lifecycle columns and the last assistant message; while a stream id exists
+the card attaches `runStreamWatcher.svelte.ts` — a resume-only AI SDK `Chat` seeded with Zero's
+placeholder, with the conversation page's reconnect constants and silent exhaustion. Every card mounts a `BorderBeam` (see `docs/packages/ui`) and toggles its `active` rather than
+wrapping it in `{#if}`, so a run that settles fades its glow out instead of remounting the row. It
+uses the outward `pulse-outside` bloom, anchored on `blobatarHue(run.id)` so each run glows its own
+colour, and while any run is live the settled cards frost (`bg-card/60 backdrop-blur-md`, keyed off
+`data-runs-active`) and sit above it so the halo diffuses behind them. `Collapsible.Content` drops
+`overflow-hidden` once its animation settles, or it would cut the bloom flat.
+
+A live run shows, in order of preference, the first sentence of the newest `ReportProgress` update
+when it is more recent than the newest settled chain part (`getLatestProgressLine`), that chain
+part's activity label (`runActivity.ts`, the same dispatch as `ChainPartActivity`), or `Starting…`
+until either arrives. The card reads **settled** parts only, so a step contributes one label instead
+of an "…ing" line that rewrites itself into the past tense a moment later; the live tense stays in
+the conversation view, where watching a step run is the point. The elapsed time is not part of the
+line: while a run is live it sits right-aligned inside the pill, muted and unparenthesised, from
+`formatDuration` over the monotonic duration latch. It rides beside the label rather than inside it
+so it survives the first streamed part instead of vanishing with the working line, and so it can
+tick without disturbing the label's animation.
+
+A run blocked on the human names what it is blocked on. `getRunPhase` returns `awaiting` for exactly
+one condition — a **client** tool part in `input-available` — and `clientTools` is a closed two-entry
+registry, so `getBlockedLine` has two cases: `multiChoice` shows `input.questions[0].title` (falling
+back to `Has a question` when the tool sent none) and `createConnection` shows
+`Needs access to {toolkit}`, the same wording `describePendingTool` uses for the attention
+notification. The toolkit name comes from a second `useToolkitNames` instance scoped to the pending
+slug — folding it into the one that feeds `getRunSummary`'s `connectedApps` would claim an app was
+connected when it was not — and falls back to the raw slug until it resolves. The connection line
+keys on that slug rather than its text, so the name arriving late does not read as a new thing to
+say. The awaiting dot is `aria-hidden`: the pill is already `role="status" aria-live="polite"` and
+now announces the specific reason.
+
+Vertical rhythm between an assistant turn's segments is owned by each segment, not by a container
+gap. The markdown root carries `pt-2` and zeroes its last child's bottom margin, so a chain sits 16px
+above the text or progress update that follows it (`mb-2` plus that `pt-2`) but only 8px below one.
+`AssistantMessageChain` closes that with `mt-4 mb-2 first:mt-2`: 16px above a chain that follows
+something, and the original 8px when the chain opens the turn.
+
+`PopInLine` animates the line whenever it changes: the outgoing words rise and blur out while the
+incoming ones spring up in a staggered cascade. It keys on a `changeKey` the card derives separately
+from the text, so a line whose rendering changes without its meaning changing — a toolkit slug
+resolving into a display name — swaps silently instead of stuttering. The shimmer is suppressed for the cascade — one
+gradient clipped to the whole line cannot survive being split per word — and resumes with
+`phase="mount"`, so the sweep enters at the left edge as the last word lands rather than joining the
+page-wide cycle wherever it happens to be. The cascade timer lives in its own effect keyed to the
+line change, so a same-key text update cannot cancel it and leave `animating` stranded, and its
+duration counts staggers from the last word's index rather than the word count. A live line renders
+`text-muted-foreground`, since the shimmer's highlight mixes toward white and
+leaves nothing to see against `text-foreground`. A settled run shows the sentence from its `TaskComplete`/`TaskFailed` part
+when the latest turn has one — with `data-run-outcome` and a check or alert glyph — and otherwise
+`"Done in 1m 12s. Used Linear 7 times."` from `getRunSummary`. A new turn produces a new assistant
+message with no outcome part, so the stamp invalidates itself. The feed card shows a `Bot` count chip
+from the `memberAgentConversations` leg.
+
+The conversation view's "Started from" chip (`agents/conversation/StartedFromChip.svelte`) is a
+plain link, not a mention: it resolves the post through the light `queries.posts.recent` (title plus
+team, behind the same access gate) rather than the heavy `thisPost`, renders the title as plain text
+through `contentToPlainText`, caps its width, and only offers a tooltip with the full title when the
+text actually overflows — `useIsTruncated` re-measures on every text change, because a `truncate` box
+keeps its `clientWidth` when the words inside it change and no resize is observed.
 
 ## Realtime activity
 

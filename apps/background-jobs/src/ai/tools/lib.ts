@@ -3,6 +3,8 @@ import { Effect, Schema } from "effect";
 
 export const EntityId = Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(128));
 
+export const SentenceText = Schema.Trim.pipe(Schema.nonEmptyString());
+
 export class ToolExecutionFailedError extends Schema.TaggedError<ToolExecutionFailedError>()(
   "ToolExecutionFailedError",
   { guidance: Schema.String, message: Schema.String },

@@ -25,6 +25,7 @@
     Timestamp,
     useIsPhone,
   } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { useResizeObserver } from "runed";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
@@ -34,8 +35,11 @@
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
+  import { AgentRunsChip } from "$lib/components/teams/postView/agentRuns";
+  import ExecuteConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
+  import { useZeroQuery } from "$lib/components/zero";
   import { usePostPresence, useRowInteractive, useStartPostDecision } from "$lib/hooks";
   import PostPrefetches from "$lib/prefetches/PostPrefetches.svelte";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
@@ -115,6 +119,16 @@
   let contextMenuOpen = $state(false);
   let deleteDialogOpen = $state(false);
   let updateDecisionDialogOpen = $state(false);
+  let executeDialogOpen = $state(false);
+  const circleQuery = useZeroQuery(() =>
+    executeDialogOpen ? queries.circles.findBySlug({ teamSlug }) : undefined,
+  );
+  const executeCircle = $derived(
+    circleQuery.current
+      ? { emoji: circleQuery.current.emoji, name: circleQuery.current.name }
+      : null,
+  );
+  const executeCount = $derived(post.memberAgentConversations?.length ?? 0);
 
   const startDecision = useStartPostDecision();
 
@@ -247,8 +261,11 @@
             {#if viewerCount > 0}
               <HereIndicator count={viewerCount} class="text-xs" />
             {/if}
+            {#if executeCount > 0}
+              <AgentRunsChip count={executeCount} class="text-xs" />
+            {/if}
           </div>
-          {#if post.reactions.length > 0 && (post.commentCount > 0 || viewerCount > 0)}
+          {#if post.reactions.length > 0 && (post.commentCount > 0 || viewerCount > 0 || executeCount > 0)}
             <Separator orientation="vertical" class="mx-2 h-4" />
           {/if}
 
@@ -268,6 +285,7 @@
         onDelete={() => (deleteDialogOpen = true)}
         onMarkRead={openPost}
         onUpdateDecision={() => (updateDecisionDialogOpen = true)}
+        onExecute={() => (executeDialogOpen = true)}
       />
     {/if}
   </DropdownContextMenu.Root>
@@ -278,5 +296,15 @@
 
   {#if updateDecisionDialogOpen}
     <UpdateDecisionDialog bind:open={updateDecisionDialogOpen} onConfirm={handleUpdateDecision} />
+  {/if}
+
+  {#if executeDialogOpen}
+    <ExecuteConversationDialog
+      bind:open={executeDialogOpen}
+      postId={post.id}
+      teamId={post.teamId}
+      circle={executeCircle}
+      source="dropdown"
+    />
   {/if}
 </a>

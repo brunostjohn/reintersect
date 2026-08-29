@@ -143,3 +143,27 @@ export const getChainSummary = (facts: ChainFacts, line: WorkingLine) => {
 
   return `${sentence.slice(0, 1).toUpperCase()}${sentence.slice(1)}.`;
 };
+
+const capitalize = (sentence: string) =>
+  `${sentence.slice(0, 1).toUpperCase()}${sentence.slice(1)}`;
+
+export const getRunSummary = (facts: ChainFacts) => {
+  const { durationMs, questionCount } = facts;
+  const done =
+    durationMs !== undefined && durationMs > 0 ? `Done in ${formatDuration(durationMs)}.` : "Done.";
+  const clauses = [
+    ...appClauses(facts),
+    ...(questionCount > 0
+      ? [`asked ${questionCount} question${questionCount === 1 ? "" : "s"}`]
+      : []),
+  ];
+
+  if (clauses.length === 0) return done;
+
+  return `${done} ${capitalize(joinClauses(clauses))}.`;
+};
+
+export const getFailedSummary = (durationMs?: number) =>
+  durationMs !== undefined && durationMs > 0
+    ? `Failed after ${formatDuration(durationMs)}.`
+    : "Failed.";

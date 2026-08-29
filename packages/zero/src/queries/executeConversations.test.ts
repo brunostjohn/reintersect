@@ -1,0 +1,244 @@
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  ALL_HANDS_DISCUSSION_POST_ID,
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  DECISION_DEMO_POST_ID,
+  FABIA_MEMBER_ID,
+  FABIA_ONLY_MENTION_VISUAL_POST_ID,
+  FABIA_TEAM_ID,
+  FABIA_USER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { Array, Effect, Option } from "effect";
+import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { builder } from "#builder";
+import { EXECUTE_CONVERSATIONS_CHIP_LIMIT, executeConversationsChip } from "#helpers/index";
+import { aiQueries } from "#queries/ai";
+
+const brunoContext = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+const fabiaContext = {
+  memberId: FABIA_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: FABIA_USER_ID,
+};
+
+interface SeedExecuteConversationOptions {
+  memberId: string;
+  postId: string;
+  createdAt: Date;
+  shareWithTeamId?: string;
+  purpose?: "chat" | "execute";
+  parentId?: string;
+  deletedAt?: Date;
+}
+
+const seedExecuteConversation = Effect.fn("test.seedExecuteConversation")(function* ({
+  memberId,
+  postId,
+  createdAt,
+  shareWithTeamId,
+  purpose = "execute",
+  parentId,
+  deletedAt,
+}: SeedExecuteConversationOptions) {
+  const db = yield* PrismaService;
+  const id = createId();
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id,
+      memberId,
+      organizationId: REINTERSECT_ORG_ID,
+      purpose,
+      initiatedFromPostId: postId,
+      parentId,
+      deletedAt,
+      title: `Execute: ${id}`,
+      createdAt,
+      lastMessageAt: createdAt,
+    },
+  });
+
+  yield* Effect.transposeMapOption(Option.fromNullable(shareWithTeamId), (teamId) =>
+    db.sharedCircleToMemberAgentConversation.create({
+      data: {
+        id: createId(),
+        teamId,
+        conversationId: id,
+        permission: "readWrite",
+        grantedById: memberId,
+      },
+    }),
+  );
+
+  return id;
+});
+
+const at = (minutes: number) => new Date(Date.UTC(2027, 0, 1, 0, minutes));
+const layer = () => createAllDbsLayer({ seed: true });
+
+describe("ai.conversationsForPost", () => {
+  it.effect(
+    "lists one post's execute conversations newest first for the owner and circle members",
+    () =>
+      Effect.gen(function* () {
+        const older = yield* seedExecuteConversation({
+          memberId: BRUNO_MEMBER_ID,
+          postId: DECISION_DEMO_POST_ID,
+          createdAt: at(0),
+          shareWithTeamId: ALL_HANDS_TEAM_ID,
+        });
+        const newer = yield* seedExecuteConversation({
+          memberId: BRUNO_MEMBER_ID,
+          postId: DECISION_DEMO_POST_ID,
+          createdAt: at(10),
+          shareWithTeamId: ALL_HANDS_TEAM_ID,
+        });
+        const otherPost = yield* seedExecuteConversation({
+          memberId: BRUNO_MEMBER_ID,
+          postId: ALL_HANDS_DISCUSSION_POST_ID,
+          createdAt: at(20),
+          shareWithTeamId: ALL_HANDS_TEAM_ID,
+        });
+        const args = { postId: DECISION_DEMO_POST_ID, teamId: ALL_HANDS_TEAM_ID };
+
+        const asOwner = yield* runZQL(
+          aiQueries.conversationsForPost.fn({ args, ctx: brunoContext }),
+        );
+        const asCircleMate = yield* runZQL(
+          aiQueries.conversationsForPost.fn({ args, ctx: fabiaContext }),
+        );
+
+        expect(asOwner.map(({ id }) => id)).toStrictEqual([newer, older]);
+        expect(asCircleMate.map(({ id }) => id)).toStrictEqual([newer, older]);
+        expect(asOwner.map(({ id }) => id)).not.toContain(otherPost);
+        expect(asOwner[0]?.member?.user?.firstName).toBe("Bruno");
+        expect(asOwner[0]?.purpose).toBe("execute");
+      }).pipe(Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "keeps an unshared execute conversation to its owner and hides other circles' posts",
+    () =>
+      Effect.gen(function* () {
+        const unshared = yield* seedExecuteConversation({
+          memberId: FABIA_MEMBER_ID,
+          postId: DECISION_DEMO_POST_ID,
+          createdAt: at(0),
+        });
+        yield* seedExecuteConversation({
+          memberId: FABIA_MEMBER_ID,
+          postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+          createdAt: at(5),
+          shareWithTeamId: FABIA_TEAM_ID,
+        });
+
+        const brunoSeesDemo = yield* runZQL(
+          aiQueries.conversationsForPost.fn({
+            args: { postId: DECISION_DEMO_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: brunoContext,
+          }),
+        );
+        const fabiaSeesDemo = yield* runZQL(
+          aiQueries.conversationsForPost.fn({
+            args: { postId: DECISION_DEMO_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: fabiaContext,
+          }),
+        );
+        const brunoSeesPrivate = yield* runZQL(
+          aiQueries.conversationsForPost.fn({
+            args: { postId: FABIA_ONLY_MENTION_VISUAL_POST_ID, teamId: FABIA_TEAM_ID },
+            ctx: brunoContext,
+          }),
+        );
+
+        expect(brunoSeesDemo.map(({ id }) => id)).not.toContain(unshared);
+        expect(fabiaSeesDemo.map(({ id }) => id)).toContain(unshared);
+        expect(brunoSeesPrivate).toStrictEqual([]);
+      }).pipe(Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "excludes chat conversations, children, and deleted rows",
+    () =>
+      Effect.gen(function* () {
+        const kept = yield* seedExecuteConversation({
+          memberId: BRUNO_MEMBER_ID,
+          postId: DECISION_DEMO_POST_ID,
+          createdAt: at(0),
+        });
+        yield* seedExecuteConversation({
+          memberId: BRUNO_MEMBER_ID,
+          postId: DECISION_DEMO_POST_ID,
+          createdAt: at(1),
+          purpose: "chat",
+        });
+        yield* seedExecuteConversation({
+          memberId: BRUNO_MEMBER_ID,
+          postId: DECISION_DEMO_POST_ID,
+          createdAt: at(2),
+          parentId: kept,
+        });
+        yield* seedExecuteConversation({
+          memberId: BRUNO_MEMBER_ID,
+          postId: DECISION_DEMO_POST_ID,
+          createdAt: at(3),
+          deletedAt: at(4),
+        });
+
+        const rows = yield* runZQL(
+          aiQueries.conversationsForPost.fn({
+            args: { postId: DECISION_DEMO_POST_ID, teamId: ALL_HANDS_TEAM_ID },
+            ctx: brunoContext,
+          }),
+        );
+
+        expect(rows.map(({ id }) => id)).toStrictEqual([kept]);
+      }).pipe(Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+});
+
+describe("executeConversationsChip", () => {
+  it.effect(
+    "caps the count leg at the chip limit while keeping the newest rows",
+    () =>
+      Effect.gen(function* () {
+        const ids = yield* Effect.forEach(
+          Array.makeBy(EXECUTE_CONVERSATIONS_CHIP_LIMIT + 1, (index) => index),
+          (index) =>
+            seedExecuteConversation({
+              memberId: BRUNO_MEMBER_ID,
+              postId: DECISION_DEMO_POST_ID,
+              createdAt: at(index),
+              shareWithTeamId: ALL_HANDS_TEAM_ID,
+            }),
+        );
+
+        const rows = yield* runZQL(
+          executeConversationsChip(fabiaContext)(
+            builder.memberAgentConversation.where(
+              "initiatedFromPostId",
+              "=",
+              DECISION_DEMO_POST_ID,
+            ),
+          ),
+        );
+
+        expect(rows).toHaveLength(EXECUTE_CONVERSATIONS_CHIP_LIMIT);
+        expect(rows.map(({ id }) => id)).not.toContain(ids[0]);
+      }).pipe(Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+});

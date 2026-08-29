@@ -197,6 +197,24 @@ export const getMemberShareGrants = async (conversationId: string) => {
   return grants.map(({ memberId }) => memberId);
 };
 
+export const getExecuteSystemEventData = async (conversationId: string) => {
+  const event = await prisma.memberAgentConversationSystemEvent.findFirstOrThrow({
+    where: { conversationId, kind: "execute" },
+    select: { data: true },
+  });
+
+  return event.data;
+};
+
+export const getConversationDeletedAt = async (conversationId: string) => {
+  const conversation = await prisma.memberAgentConversation.findUniqueOrThrow({
+    where: { id: conversationId },
+    select: { deletedAt: true },
+  });
+
+  return conversation.deletedAt;
+};
+
 export const getCircleShareGrants = async (conversationId: string) => {
   const grants = await prisma.sharedCircleToMemberAgentConversation.findMany({
     where: { conversationId },

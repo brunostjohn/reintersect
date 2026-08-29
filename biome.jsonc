@@ -23,6 +23,7 @@
       "!**/.vercel",
       "!**/.fast-check",
       "!**/.cursor",
+      "!**/borderBeam/vendor",
       "!**/.claude",
       "!pnpm-lock.yaml"
     ]

@@ -1,0 +1,164 @@
+import type { JSONContent } from "@tiptap/core";
+import { EXECUTE_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
+import { clampSortPath } from "@reintersect/database/ulid";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Clock, Effect, Option, Schema } from "effect";
+import { builder } from "#builder";
+import { defineEffectMutator } from "#effect/client";
+import { findLockedAccessiblePost } from "#mutations/lockedEntities";
+import { executeConversationTitle } from "./executeTitle.ts";
+import { AGENT_MESSAGE_SCHEMA_VERSION, assistantPlaceholderMessage } from "./generation.ts";
+import { ExecutePostArgsSchema } from "./schemas.ts";
+
+export class ExecutePostNotFoundError extends Schema.TaggedError<ExecutePostNotFoundError>()(
+  "ExecutePostNotFoundError",
+  { postId: Schema.String },
+) {}
+
+export class ExecuteFocusReplyNotFoundError extends Schema.TaggedError<ExecuteFocusReplyNotFoundError>()(
+  "ExecuteFocusReplyNotFoundError",
+  { postId: Schema.String, focusReplyId: Schema.String },
+) {}
+
+export const aiExecuteClientMutators = {
+  executePost: defineEffectMutator(
+    ExecutePostArgsSchema,
+    Effect.fn("ai.executePost.client")(function* ({
+      args: {
+        postId,
+        conversationId,
+        participantId,
+        shareId,
+        systemEventId,
+        eventId,
+        assistantMessageId,
+        assistantEventId,
+        startedAt,
+        modelProvider,
+        modelId,
+        reasoningEffort,
+        focusReplyId,
+        note,
+      },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
+
+      const existing = yield* tx.run(
+        builder.memberAgentConversation.where("id", "=", conversationId).one(),
+      );
+
+      if (existing) return;
+
+      const post = yield* findLockedAccessiblePost({ postId, ctx }).pipe(
+        Effect.catchTag("NoSuchElementException", () => new ExecutePostNotFoundError({ postId })),
+      );
+
+      yield* Option.fromNullable(focusReplyId).pipe(
+        Option.match({
+          onNone: () => Effect.void,
+          onSome: (replyId) =>
+            tx
+              .run(
+                builder.teamMessageBoardPostComment
+                  .where("id", "=", replyId)
+                  .where("postId", "=", post.id)
+                  .one(),
+              )
+              .pipe(
+                Effect.andThen(Option.fromNullable),
+                Effect.catchTag(
+                  "NoSuchElementException",
+                  () => new ExecuteFocusReplyNotFoundError({ postId, focusReplyId: replyId }),
+                ),
+                Effect.asVoid,
+              ),
+        }),
+      );
+
+      yield* tx.mutate.memberAgentConversation.insert({
+        id: conversationId,
+        memberId: ctx.memberId,
+        organizationId: ctx.orgId,
+        purpose: "execute",
+        initiatedFromPostId: post.id,
+        title: executeConversationTitle(post.title as JSONContent),
+        modelProvider,
+        modelId,
+        reasoningEffort,
+        generationRequestedAt: now,
+        generationRequestedById: ctx.memberId,
+        hasError: false,
+        hasMultipleParticipants: false,
+        eventCount: 2,
+        messageCount: 1,
+        lastMessageAt: now,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      yield* tx.mutate.memberAgentConversationParticipant.insert({
+        id: participantId,
+        memberId: ctx.memberId,
+        conversationId,
+        lastParticipatedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      yield* tx.mutate.sharedCircleToMemberAgentConversation.insert({
+        id: shareId,
+        teamId: post.teamId,
+        conversationId,
+        permission: "readWrite",
+        grantedById: ctx.memberId,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      yield* tx.mutate.memberAgentConversationSystemEvent.insert({
+        id: systemEventId,
+        conversationId,
+        actorId: ctx.memberId,
+        kind: EXECUTE_SYSTEM_EVENT_KIND,
+        data: {
+          kind: EXECUTE_SYSTEM_EVENT_KIND,
+          postId: post.id,
+          ...(focusReplyId !== undefined && { focusReplyId }),
+          ...(note !== undefined && { note }),
+        },
+        schemaVersion: AGENT_MESSAGE_SCHEMA_VERSION,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      yield* tx.mutate.memberAgentConversationEvent.insert({
+        id: eventId,
+        conversationId,
+        sortPath: eventId,
+        systemEventId,
+      });
+
+      yield* tx.mutate.memberAgentConversationAssistantMessage.insert({
+        id: assistantMessageId,
+        conversationId,
+        triggeredById: ctx.memberId,
+        message: assistantPlaceholderMessage(assistantMessageId, startedAt),
+        schemaVersion: AGENT_MESSAGE_SCHEMA_VERSION,
+        modelProvider,
+        modelId,
+        reasoningEffort,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      yield* tx.mutate.memberAgentConversationEvent.insert({
+        id: assistantEventId,
+        conversationId,
+        sortPath: clampSortPath({ candidate: assistantEventId, lastSortPath: eventId, nowMs: now }),
+        assistantMessageId,
+      });
+    }),
+  ),
+};

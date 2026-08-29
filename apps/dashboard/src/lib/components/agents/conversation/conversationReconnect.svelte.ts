@@ -2,9 +2,9 @@ import type { ConversationSession } from "./conversationSession.svelte";
 import { agentDevtoolsSeam } from "$lib/components/agents/devtools";
 import { dev } from "$lib/utils";
 
-const RECONNECT_SETTLE_DELAY_MS = 1500;
-const RECONNECT_BACKOFF_STEP_MS = 1000;
-const RECONNECT_MAX_ATTEMPTS = 5;
+export const RECONNECT_SETTLE_DELAY_MS = 1500;
+export const RECONNECT_BACKOFF_STEP_MS = 1000;
+export const RECONNECT_MAX_ATTEMPTS = 5;
 
 interface ConversationReconnectInputs {
   session: () => ConversationSession;

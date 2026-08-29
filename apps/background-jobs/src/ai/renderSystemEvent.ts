@@ -1,0 +1,76 @@
+import { EXECUTE_SYSTEM_EVENT_KIND } from "@reintersect/database";
+import {
+  ExecuteSystemEventDataSchema,
+  SummarySystemEventDataSchema,
+} from "@reintersect/effect/schema";
+import { Effect, Match, Schema } from "effect";
+import { renderExecuteBrief } from "#ai/execute/index";
+
+export interface RenderSystemEventOptions {
+  readonly chat: {
+    readonly id: string;
+    readonly memberId: string;
+    readonly organizationId: string;
+  };
+  readonly event: {
+    readonly id: string;
+    readonly kind: string;
+    readonly data: unknown;
+    readonly actorId: string | null;
+    readonly createdAt: Date;
+  };
+}
+
+export interface RenderedSystemEvent {
+  readonly id: string;
+  readonly kind: string;
+  readonly body: string;
+}
+
+export class SystemEventDataInvalidError extends Schema.TaggedError<SystemEventDataInvalidError>()(
+  "SystemEventDataInvalidError",
+  {
+    conversationId: Schema.String,
+    systemEventId: Schema.String,
+    kind: Schema.String,
+  },
+) {}
+
+const invalidData = ({ chat, event }: RenderSystemEventOptions) =>
+  new SystemEventDataInvalidError({
+    conversationId: chat.id,
+    systemEventId: event.id,
+    kind: event.kind,
+  });
+
+const summaryBody = (options: RenderSystemEventOptions) =>
+  Schema.decodeUnknown(SummarySystemEventDataSchema)(options.event.data).pipe(
+    Effect.map(({ summary }) => summary),
+    Effect.mapError(() => invalidData(options)),
+  );
+
+const executeBody = (options: RenderSystemEventOptions) =>
+  Schema.decodeUnknown(ExecuteSystemEventDataSchema)(options.event.data).pipe(
+    Effect.mapError(() => invalidData(options)),
+    Effect.flatMap((data) =>
+      renderExecuteBrief({
+        conversationId: options.chat.id,
+        owner: { memberId: options.chat.memberId, orgId: options.chat.organizationId },
+        event: {
+          id: options.event.id,
+          actorId: options.event.actorId,
+          createdAt: options.event.createdAt,
+        },
+        data,
+      }),
+    ),
+  );
+
+export const renderSystemEvent = Effect.fn("ai.renderSystemEvent")(
+  (options: RenderSystemEventOptions) =>
+    Match.value(options.event.kind).pipe(
+      Match.when(EXECUTE_SYSTEM_EVENT_KIND, () => executeBody(options)),
+      Match.orElse(() => summaryBody(options)),
+      Effect.map((body) => ({ id: options.event.id, kind: options.event.kind, body })),
+    ),
+);

@@ -1,0 +1,239 @@
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  DECISION_DEMO_POST_ID,
+  FABIA_ONLY_MENTION_VISUAL_POST_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
+import { Effect, Exit } from "effect";
+import { createAllDbsLayer, runMutator } from "#__test__/index";
+import {
+  aiExecuteClientMutators,
+  ExecuteFocusReplyNotFoundError,
+  ExecutePostNotFoundError,
+} from "#mutations/ai/execute";
+
+const brunoContext = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+const note = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "Start with Linear." }] }],
+};
+
+const executeArgs = (postId: string) => {
+  const now = Date.now();
+
+  return {
+    postId,
+    conversationId: createId(),
+    participantId: createId(),
+    shareId: createId(),
+    systemEventId: createId(),
+    eventId: createUlid(now),
+    assistantMessageId: createId(),
+    assistantEventId: createUlid(now + 1),
+    streamId: createId(),
+    startedAt: now + 2500,
+    modelProvider: "OpenAICodex" as const,
+    modelId: "gpt-5.5",
+    note,
+  };
+};
+
+const layer = () => createAllDbsLayer({ seed: true });
+
+describe("[zero.client] ai.executePost", () => {
+  it.effect(
+    "creates the circle-shared execute conversation with its hidden brief and placeholder",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const args = executeArgs(DECISION_DEMO_POST_ID);
+
+      const result = yield* runMutator(aiExecuteClientMutators.executePost, {
+        args,
+        ctx: brunoContext,
+      }).pipe(Effect.exit);
+
+      expect(result).toStrictEqual(Exit.succeed(undefined));
+
+      const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+        where: { id: args.conversationId },
+        include: { sharedWithCircles: true, participants: true, systemEvents: true },
+      });
+
+      expect(conversation).toMatchObject({
+        memberId: BRUNO_MEMBER_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        purpose: "execute",
+        initiatedFromPostId: DECISION_DEMO_POST_ID,
+        title: "Execute: Patterns from the first ten onboarding calls",
+        generationRequestedById: BRUNO_MEMBER_ID,
+        eventCount: 2,
+        messageCount: 1,
+        hasMultipleParticipants: false,
+      });
+      expect(conversation.generationRequestedAt).not.toBeNull();
+      expect(conversation.participants.map(({ memberId }) => memberId)).toStrictEqual([
+        BRUNO_MEMBER_ID,
+      ]);
+      expect(conversation.sharedWithCircles).toHaveLength(1);
+      expect(conversation.sharedWithCircles[0]).toMatchObject({
+        id: args.shareId,
+        teamId: ALL_HANDS_TEAM_ID,
+        permission: "readWrite",
+        grantedById: BRUNO_MEMBER_ID,
+      });
+      expect(conversation.systemEvents).toHaveLength(1);
+      expect(conversation.systemEvents[0]).toMatchObject({
+        id: args.systemEventId,
+        actorId: BRUNO_MEMBER_ID,
+        kind: "execute",
+        data: { kind: "execute", postId: DECISION_DEMO_POST_ID, note },
+      });
+
+      const events = yield* db.memberAgentConversationEvent.findMany({
+        where: { conversationId: args.conversationId },
+        orderBy: { sortPath: "asc" },
+        include: { assistantMessage: true },
+      });
+
+      expect(events.map(({ id }) => id)).toStrictEqual([args.eventId, args.assistantEventId]);
+      expect(events[0]?.systemEventId).toBe(args.systemEventId);
+      expect(events[1]?.assistantMessage?.message).toStrictEqual({
+        id: args.assistantMessageId,
+        role: "assistant",
+        parts: [{ type: "step-start", startedAt: args.startedAt }],
+        metadata: { timing: { startedAt: args.startedAt, steps: [] } },
+      });
+    }, Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "replays the same request as a no-op",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const args = executeArgs(DECISION_DEMO_POST_ID);
+
+      const first = yield* runMutator(aiExecuteClientMutators.executePost, {
+        args,
+        ctx: brunoContext,
+      }).pipe(Effect.exit);
+      const second = yield* runMutator(aiExecuteClientMutators.executePost, {
+        args,
+        ctx: brunoContext,
+      }).pipe(Effect.exit);
+
+      expect(first).toStrictEqual(Exit.succeed(undefined));
+      expect(second).toStrictEqual(Exit.succeed(undefined));
+
+      const shares = yield* db.sharedCircleToMemberAgentConversation.findMany({
+        where: { conversationId: args.conversationId },
+      });
+      const events = yield* db.memberAgentConversationEvent.findMany({
+        where: { conversationId: args.conversationId },
+      });
+
+      expect(shares).toHaveLength(1);
+      expect(events).toHaveLength(2);
+    }, Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "refuses a post in a circle the caller does not belong to",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const args = executeArgs(FABIA_ONLY_MENTION_VISUAL_POST_ID);
+
+      const result = yield* runMutator(aiExecuteClientMutators.executePost, {
+        args,
+        ctx: brunoContext,
+      }).pipe(Effect.exit);
+
+      expect(result).toStrictEqual(
+        Exit.fail(new ExecutePostNotFoundError({ postId: FABIA_ONLY_MENTION_VISUAL_POST_ID })),
+      );
+
+      const conversation = yield* db.memberAgentConversation.findUnique({
+        where: { id: args.conversationId },
+      });
+
+      expect(conversation).toBeNull();
+    }, Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "records the reply the run was started from",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const reply = yield* db.teamMessageBoardPostComment.findFirstOrThrow({
+        where: { postId: DECISION_DEMO_POST_ID },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      });
+      const args = { ...executeArgs(DECISION_DEMO_POST_ID), focusReplyId: reply.id };
+
+      const result = yield* runMutator(aiExecuteClientMutators.executePost, {
+        args,
+        ctx: brunoContext,
+      }).pipe(Effect.exit);
+
+      expect(result).toStrictEqual(Exit.succeed(undefined));
+
+      const systemEvent = yield* db.memberAgentConversationSystemEvent.findUniqueOrThrow({
+        where: { id: args.systemEventId },
+      });
+
+      expect(systemEvent.data).toMatchObject({
+        kind: "execute",
+        postId: DECISION_DEMO_POST_ID,
+        focusReplyId: reply.id,
+      });
+    }, Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "refuses a reply that belongs to another post",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const stranger = yield* db.teamMessageBoardPostComment.findFirstOrThrow({
+        where: { postId: { not: DECISION_DEMO_POST_ID } },
+        select: { id: true },
+      });
+      const args = { ...executeArgs(DECISION_DEMO_POST_ID), focusReplyId: stranger.id };
+
+      const result = yield* runMutator(aiExecuteClientMutators.executePost, {
+        args,
+        ctx: brunoContext,
+      }).pipe(Effect.exit);
+
+      expect(result).toStrictEqual(
+        Exit.fail(
+          new ExecuteFocusReplyNotFoundError({
+            postId: DECISION_DEMO_POST_ID,
+            focusReplyId: stranger.id,
+          }),
+        ),
+      );
+
+      const conversation = yield* db.memberAgentConversation.findUnique({
+        where: { id: args.conversationId },
+      });
+
+      expect(conversation).toBeNull();
+    }, Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+});

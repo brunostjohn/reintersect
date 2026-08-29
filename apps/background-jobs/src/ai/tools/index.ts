@@ -4,4 +4,7 @@ export * from "./getCircles";
 export * from "./getConversation";
 export * from "./getConversations";
 export * from "./reintersectToolkit";
+export * from "./reportProgress";
 export * from "./searchReintersect";
+export * from "./taskComplete";
+export * from "./taskFailed";

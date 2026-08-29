@@ -2,6 +2,7 @@ export * from "./addedToCircle";
 export * from "./agentConversationShared";
 export * from "./agentNeedsAttention";
 export * from "./agentNeedsAttentionShared";
+export * from "./agentTaskOutcome";
 export * from "./newDirectMessage";
 export * from "./newPost";
 export * from "./personMentionedInComment";

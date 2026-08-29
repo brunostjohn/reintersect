@@ -9,6 +9,7 @@ export * from "./useCircleReadState.svelte";
 export * from "./useCommentReadObserver.svelte";
 export * from "./useEdenWebSocket.svelte";
 export * from "./useEmojiColour.svelte";
+export * from "./useExecutePost.svelte";
 export * from "./useFeatureFlag.svelte";
 export * from "./useHistoryNavigation.svelte";
 export * from "./useIdleArmed.svelte";

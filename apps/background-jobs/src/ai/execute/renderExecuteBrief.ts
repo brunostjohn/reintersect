@@ -1,0 +1,147 @@
+import type { ExecuteSystemEventData } from "@reintersect/effect/schema";
+import type { JSONContent } from "@tiptap/core";
+import { PrismaService, teamAccessibleBy } from "@reintersect/database";
+import { Array, Effect, Option } from "effect";
+import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
+import { promptContextValue } from "#ai/prompts/index";
+import { EXECUTE_BRIEF_MAX_REPLIES } from "./budget";
+import { ExecuteBriefUnavailableError } from "./errors";
+import { briefText, composeBrief, personLabel } from "./text";
+
+export interface RenderExecuteBriefOptions {
+  readonly conversationId: string;
+  readonly owner: { readonly memberId: string; readonly orgId: string };
+  readonly event: {
+    readonly id: string;
+    readonly actorId: string | null;
+    readonly createdAt: Date;
+  };
+  readonly data: ExecuteSystemEventData;
+}
+
+const userName = { select: { user: { select: { firstName: true, lastName: true } } } } as const;
+
+const replySelect = {
+  id: true,
+  repliesToId: true,
+  content: true,
+  createdAt: true,
+  author: userName,
+} as const;
+
+export const renderExecuteBrief = Effect.fn("ai.execute.renderBrief")(function* ({
+  conversationId,
+  owner,
+  event,
+  data,
+}: RenderExecuteBriefOptions) {
+  const db = yield* PrismaService;
+
+  const asOf = event.createdAt;
+  const unavailable = (reason: "post-missing" | "access-revoked") =>
+    new ExecuteBriefUnavailableError({ conversationId, postId: data.postId, reason });
+
+  yield* Effect.annotateCurrentSpan({
+    "gen_ai.conversation.id": conversationId,
+    "reintersect.post.id": data.postId,
+  });
+
+  const ownerUser = yield* db.member
+    .findUnique({ where: { id: owner.memberId, deactivated: false }, select: { userId: true } })
+    .pipe(
+      Effect.map(Option.fromNullable),
+      Effect.flatMap(
+        Option.match({ onNone: () => unavailable("access-revoked"), onSome: Effect.succeed }),
+      ),
+    );
+  const session = { memberId: owner.memberId, orgId: owner.orgId, userId: ownerUser.userId };
+
+  const accessiblePost = yield* db.teamMessageBoardPost
+    .findFirst({
+      where: { id: data.postId, team: teamAccessibleBy(session) },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        createdAt: true,
+        currentDecisionId: true,
+        team: { select: { id: true, name: true, slug: true } },
+        author: userName,
+      },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+  const post = yield* Option.match(accessiblePost, {
+    onSome: Effect.succeed,
+    onNone: () =>
+      db.teamMessageBoardPost.findUnique({ where: { id: data.postId }, select: { id: true } }).pipe(
+        Effect.map(Option.fromNullable),
+        Effect.flatMap(
+          Option.match({
+            onNone: () => unavailable("post-missing"),
+            onSome: () => unavailable("access-revoked"),
+          }),
+        ),
+      ),
+  });
+
+  const asOfReplies = { postId: post.id, createdAt: { lte: asOf } };
+  const [replyRows, focusRow, total, decision, requester] = yield* Effect.all([
+    db.teamMessageBoardPostComment.findMany({
+      where: asOfReplies,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: EXECUTE_BRIEF_MAX_REPLIES + 1,
+      select: replySelect,
+    }),
+    Effect.transposeMapOption(Option.fromNullable(data.focusReplyId), (focusReplyId) =>
+      db.teamMessageBoardPostComment
+        .findFirst({ where: { ...asOfReplies, id: focusReplyId }, select: replySelect })
+        .pipe(Effect.map(Option.fromNullable)),
+    ).pipe(Effect.map(Option.flatten)),
+    db.teamMessageBoardPostComment.count({ where: asOfReplies }),
+    Effect.transposeMapOption(Option.fromNullable(post.currentDecisionId), () =>
+      db.teamMessageBoardPostDecision
+        .findFirst({
+          where: { postId: post.id, createdAt: { lte: asOf } },
+          orderBy: { createdAt: "desc" },
+          select: { titleText: true, summaryText: true, createdAt: true },
+        })
+        .pipe(Effect.map(Option.fromNullable)),
+    ).pipe(Effect.map(Option.flatten)),
+    Effect.transposeMapOption(Option.fromNullable(event.actorId), (actorId) =>
+      db.member
+        .findUnique({ where: { id: actorId }, select: { user: userName.select.user } })
+        .pipe(Effect.map(Option.fromNullable)),
+    ).pipe(Effect.map(Option.flatten)),
+  ]);
+
+  const toBriefReply = (reply: (typeof replyRows)[number]) => ({
+    id: reply.id,
+    parentId: reply.repliesToId,
+    author: personLabel(reply.author.user),
+    createdAt: reply.createdAt,
+    body: briefText(agentDocToMarkdown(reply.content)),
+  });
+
+  return composeBrief({
+    requester: personLabel(Option.getOrUndefined(requester)?.user),
+    asOf,
+    post: {
+      id: post.id,
+      title: briefText(agentDocToMarkdown(post.title)),
+      body: briefText(agentDocToMarkdown(post.content)),
+      author: personLabel(post.author.user),
+      createdAt: post.createdAt,
+      circle: { id: post.team.id, name: promptContextValue(post.team.name), slug: post.team.slug },
+    },
+    replies: { rows: Array.map(replyRows, toBriefReply), total },
+    focus: Option.map(focusRow, toBriefReply),
+    decision: Option.map(decision, (record) => ({
+      title: briefText(record.titleText),
+      summary: briefText(record.summaryText),
+      recordedAt: record.createdAt,
+    })),
+    note: Option.map(Option.fromNullable(data.note), (note) =>
+      briefText(agentDocToMarkdown(note as JSONContent)),
+    ),
+  });
+});

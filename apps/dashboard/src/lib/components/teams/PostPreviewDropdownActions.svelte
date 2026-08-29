@@ -3,6 +3,7 @@
   import type { CirclePost } from "$lib/components/teams/types";
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
+  import Bot from "@lucide/svelte/icons/bot";
   import Check from "@lucide/svelte/icons/check";
   import CircleDot from "@lucide/svelte/icons/circle-dot";
   import Gavel from "@lucide/svelte/icons/gavel";
@@ -15,6 +16,7 @@
   import removeMarkdown from "remove-markdown";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
+  import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
   import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
   import {
@@ -32,6 +34,7 @@
     teamSlug: string;
     onDelete: () => void;
     onUpdateDecision: () => void;
+    onExecute?: () => void;
     onEdit?: () => void;
     onMarkRead?: () => void;
   }
@@ -43,6 +46,7 @@
     teamSlug,
     onDelete,
     onUpdateDecision,
+    onExecute,
     onEdit,
     onMarkRead = () => {},
   }: Props = $props();
@@ -89,7 +93,24 @@
     }
     void startDecision({ postId: post.id, mode: "resolve" });
   };
+
+  const executeIntent = useExecuteIntent(() => ({
+    postId: post.id,
+    teamId: post.teamId,
+    source: "dropdown",
+    onOpenDialog: () => onExecute?.(),
+  }));
+  let altHeld = $state(false);
+  const rememberAlt = (event: PointerEvent | KeyboardEvent) => {
+    altHeld = event.altKey;
+  };
 </script>
+
+<svelte:window
+  onpointerdowncapture={rememberAlt}
+  onkeydowncapture={rememberAlt}
+  onkeyupcapture={rememberAlt}
+/>
 
 <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
   <RichContentContextMenuItems />
@@ -134,6 +155,16 @@
     >
       <Gavel class="mr-2 size-4" />
       {decisionState.decided ? "Update decision" : "Resolve conversation"}
+    </DropdownContextMenu.Item>
+  {/if}
+  {#if executeIntent.enabled && onExecute}
+    <DropdownContextMenu.Item
+      closeOnSelect
+      disabled={executeIntent.blockedReason !== undefined || executeIntent.pending}
+      onSelect={() => void executeIntent.request({ skipDialog: altHeld })}
+    >
+      <Bot class="mr-2 size-4" />
+      {executeIntent.label}
     </DropdownContextMenu.Item>
   {/if}
   <DropdownContextMenu.Item

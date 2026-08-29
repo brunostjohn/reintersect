@@ -56,11 +56,11 @@ const assistantEvent = (id: string, text: string): AgentConversationEventRow => 
   },
 });
 
-const systemEvent = (id: string, summary: string): AgentConversationEventRow => ({
+const systemEvent = (id: string, body: string): AgentConversationEventRow => ({
   ...emptyEvent,
   id,
   sortPath: id,
-  systemEvent: { id: `system-${id}`, kind: "subagentFinished", data: { summary } },
+  systemEvent: { id: `system-${id}`, kind: "subagentFinished", body },
 });
 
 const textOf = (message: AgentUIMessage) =>

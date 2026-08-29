@@ -7,7 +7,11 @@ import type { JSONContent } from "@tiptap/core";
 import type { FlexibleSchema, InferSchema, InferUITools, ToolUIPart, UIMessage } from "ai";
 import type { clientTools } from "#ai/clientTools/index";
 import type { MultiExecuteAuth, ToolkitAuthType } from "#ai/schema";
-import type { ReintersectToolkit } from "#ai/tools/reintersectToolkit";
+import type {
+  AgentOnlyReintersectToolkit,
+  ExecuteToolkit,
+  ReintersectToolkit,
+} from "#ai/tools/reintersectToolkit";
 import { Schema } from "effect";
 
 /** JSON object returned by Composio when a nested payload has no stable schema. */
@@ -337,6 +341,24 @@ export type ReintersectUITools = {
   };
 };
 
+type AgentOnlyReintersectToolkitTools = Toolkit.Tools<typeof AgentOnlyReintersectToolkit>;
+export type AgentOnlyReintersectToolName = keyof AgentOnlyReintersectToolkitTools;
+export type AgentOnlyReintersectUITools = {
+  [K in AgentOnlyReintersectToolName]: {
+    input: Tool.Parameters<AgentOnlyReintersectToolkitTools[K]>;
+    output: Tool.SuccessEncoded<AgentOnlyReintersectToolkitTools[K]>;
+  };
+};
+
+type ExecuteToolkitTools = Toolkit.Tools<typeof ExecuteToolkit>;
+export type ExecuteToolName = keyof ExecuteToolkitTools;
+export type ExecuteUITools = {
+  [K in ExecuteToolName]: {
+    input: Tool.Parameters<ExecuteToolkitTools[K]>;
+    output: Tool.SuccessEncoded<ExecuteToolkitTools[K]>;
+  };
+};
+
 /** Shared harness builtin tools common to every `@ai-sdk/harness` adapter. */
 export type HarnessSharedTools = InferUITools<typeof HARNESS_V1_BUILTIN_TOOLS>;
 
@@ -353,6 +375,8 @@ export type HarnessTools = HarnessSharedTools & ClaudeCodeHarnessTools & CodexHa
 
 export type AllTools = ComposioMetaUITools &
   ReintersectUITools &
+  AgentOnlyReintersectUITools &
+  ExecuteUITools &
   HarnessTools &
   InferUITools<typeof clientTools>;
 

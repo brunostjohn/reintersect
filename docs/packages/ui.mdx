@@ -29,6 +29,8 @@ The `Chart` namespace (`Chart.Container`, `Chart.Tooltip`, `Chart.ChartConfig`) 
 
 `BlobatarAvatar` is its counterpart for AI agents. It renders a deterministic blobatar creature on a transparent ground — no disc and no ring, so an agent stays tellable apart from a person at a glance — and takes `id`, an optional `name` used as the accessible label, and `loading`. Its body colour comes from facehash's `DEFAULT_COLORS` via `stringHash`, so the same id produces the same colour whichever mark renders it, and the eyes use facehash's black ink. Agents have no stored avatar image today, so unlike `FacehashAvatar` it has no `imageUrl` branch. Passing `animate` (`"hover"` or `"always"`) switches it from the default `<img>` to inline SVG with a seeded idle loop; motion cannot reach inside an image document, so the mode is the element rather than a flag. Waking that loop from an ancestor rather than the creature itself needs a specific selector — see [`@reintersect/blobatar-svelte`](/packages/blobatar-svelte).
 
+`blobatarHue(id)` returns the hue of that body colour in degrees, for surfaces that want to tint themselves to match the face beside them — the post view's run card feeds it to `BorderBeam`'s `anchorHue`.
+
 `blobatarPalette(id)` is exported alongside it for call sites that render `Blobatar` directly, such as an animated profile header. Use it rather than deriving the colour by hand: blobatar spreads `palette` over its ramp *after* contrast enforcement and takes eye polarity from the seeded body, so passing a head colour without an explicit `eye` leaves roughly 7% of ids with near-invisible eyes.
 
 ### Context-aware dropdown context menus
@@ -38,6 +40,16 @@ The `Chart` namespace (`Chart.Container`, `Chart.Tooltip`, `Chart.ChartConfig`) 
 text selection contained by that boundary and intersected by a right-click or touch/pen long-press.
 Its selection snapshot retains cloned ranges so semantic clipboard actions can build HTML after
 focus moves into the menu. The snapshot is cleared when the context menu closes.
+
+A `Root` may nest inside another `Root`'s `Area`, which is what a run card under a post body does.
+Each menu-tree wrapper sets its own context key *and clears its sibling's*, so `whichOne()` resolves
+to the nearest `Root` rather than seeing both keys and throwing "DropdownMenu and ContextMenu cannot
+be used together" — without that, opening the inner dropdown blows up every `Area` and `Content`
+beneath it. Right-click needs one thing from the consumer: both triggers fire, the outer one last,
+and the exclusivity contract then closes the inner menu, so wrap the inner `Root` in an element that
+stops `contextmenu` from propagating. Use a Svelte event property rather than `addEventListener` —
+`contextmenu` is delegated, so a native listener runs before the synthetic bubble the triggers use
+and would suppress the inner menu too.
 
 Use `DropdownContextMenu.useContextMenuInvocation()` from a descendant component and read its
 reactive `current` property. Prefer wrapping an entire contextual section in
@@ -297,6 +309,40 @@ API is unavailable, or when an async write is rejected, it falls back to a tempo
 textarea and the browser's selection-based copy command. The function resolves only after a copy
 mechanism reports success and rejects when neither mechanism succeeds. Call it directly from a
 user gesture such as a button click so browsers can authorize the write.
+
+### `BorderBeam`
+
+`BorderBeam` wraps a child in a breathing colored glow, used on a live agent run's row in the post
+view. `size` picks between `pulse-inner`, which keeps the glow inside the child's border, and
+`pulse-outside`, which blooms outward behind it (`z-index: -1`, so the child must stay opaque). It is
+a Svelte port of `BorderBeam.tsx` from the MIT `border-beam` package, whose CSS builders and shared
+animation driver are vendored under `components/borderBeam/vendor/` — the published package has a
+single bundled React entry point, so those framework-free modules cannot be imported from it.
+`vendor/SOURCE.md` records the upstream version and the exact line ranges kept, since the copy is
+trimmed to the two pulse paths; the directory is excluded from Biome in `biome.jsonc` so the files
+stay byte-comparable to upstream and re-vendoring is download plus trim, with no formatting step.
+
+By default the palette rotates a full hue circle. Pass `anchorHue` to pin it to one colour instead:
+the component subtracts that palette's own centre hue, sets `--beam-hue-base` on the host, and
+switches the driver's hue oscillator from a continuous revolution to a ping-pong of `hueRange`
+degrees either side. Both are hooks upstream already ships — the generated CSS reads
+`--beam-hue-base` inside its `hue-rotate`, and `PulseDriverConfig.hue` documents the bounded mode —
+so nothing in `vendor/` is edited to support it. The post view feeds it `blobatarHue(conversationId)`
+so a run's glow is the same colour as its blobatar. Upstream's `--beam-core-blur` and
+`--beam-bloom-blur` custom properties tighten the halo without replacing the whole `filter`, which
+would drop the hue-rotate term and desync the glow from the stroke.
+
+Each instance generates its own stylesheet, because the `@property` registrations and every selector
+are scoped to a per-instance id, and the component injects it into `document.head` through an
+attachment that removes it on teardown — a literal `<style>` tag in the markup would become the
+component's stylesheet instead. Breathing is driven by one shared 30 fps `requestAnimationFrame` loop
+across all instances rather than ~15 CSS `@property` animations each; the component unregisters from
+it while the element is off-screen (an `IntersectionObserver` with a 256px margin sets
+`data-paused`) and never registers under `prefers-reduced-motion: reduce`. Setting `active={false}`
+fades out first and only clears `data-active` when the fade-out animation ends, so
+`onDeactivate` fires after the glow is actually gone. Keep the component mounted and toggle `active`
+rather than wrapping it in `{#if}`: swapping between a wrapped and an unwrapped child remounts that
+whole subtree, which loses the fade and resets any state the child holds.
 
 ## The svelte-sonner patch
 

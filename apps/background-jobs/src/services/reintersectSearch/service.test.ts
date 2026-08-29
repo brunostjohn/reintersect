@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchService } from "@reintersect/effect/services";
+import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { ReintersectSearch } from "#services/reintersectSearch/service";
@@ -22,9 +23,15 @@ interface LayerOptions {
   readonly activeCaller?: boolean;
   readonly conversations?: ReadonlyArray<unknown>;
   readonly federatedSearch: ReturnType<typeof vi.fn>;
+  readonly replies?: ReadonlyArray<unknown>;
 }
 
-const makeLayer = ({ activeCaller = true, conversations = [], federatedSearch }: LayerOptions) =>
+const makeLayer = ({
+  activeCaller = true,
+  conversations = [],
+  federatedSearch,
+  replies = [],
+}: LayerOptions) =>
   ReintersectSearch.DefaultWithoutDependencies.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -32,7 +39,7 @@ const makeLayer = ({ activeCaller = true, conversations = [], federatedSearch }:
         Layer.succeed(PrismaService, {
           team: { findMany: () => Effect.succeed([circle]) },
           teamMessageBoardPost: { findMany: () => Effect.succeed(conversations) },
-          teamMessageBoardPostComment: { findMany: () => Effect.succeed([]) },
+          teamMessageBoardPostComment: { findMany: () => Effect.succeed(replies) },
           teamMessageBoardPostDecision: { findMany: () => Effect.succeed([]) },
           member: {
             findFirst: () => Effect.succeed(activeCaller ? { id: SUBJECT.memberId } : null),
@@ -161,10 +168,60 @@ describe("ReintersectSearch", () => {
             excerpt: "Matched launch excerpt",
             id: "post-1",
             title: "September launch plan",
+            url: `${appUrl}/circles/launch/conversation/post-1`,
           },
         ],
       });
     }).pipe(Effect.provide(makeLayer({ conversations, federatedSearch })));
+  });
+
+  it.effect("links a matched sub-reply at its nested permalink anchor", () => {
+    const federatedSearch = vi.fn(() =>
+      Effect.succeed({
+        hits: [
+          {
+            id: "reply-2",
+            _formatted: { contentWithoutMarkdown: "Matched nested reply" },
+            _federation: {
+              indexUid: "comments",
+              queriesPosition: 0,
+              weightedRankingScore: 0.88,
+            },
+          },
+        ],
+      }),
+    );
+    const replies = [
+      {
+        id: "reply-2",
+        createdAt: new Date("2026-08-20T10:01:00.000Z"),
+        repliesToId: "reply-1",
+        author: { user: { firstName: "Grace", lastName: "Hopper", name: null } },
+        post: {
+          id: "post-1",
+          teamId: "circle-1",
+          title: { type: "doc", content: [{ type: "text", text: "September launch plan" }] },
+        },
+      },
+    ];
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      const page = yield* search.search({
+        input: { kinds: ["reply"], query: "nested" },
+        subject: SUBJECT,
+      });
+
+      expect(page.results).toEqual([
+        expect.objectContaining({
+          kind: "reply",
+          conversationId: "post-1",
+          id: "reply-2",
+          url: `${appUrl}/circles/launch/conversation/post-1#reply-reply-1-subreply-reply-2`,
+        }),
+      ]);
+    }).pipe(Effect.provide(makeLayer({ federatedSearch, replies })));
   });
 
   it.effect("rejects malformed federated hits before hydration", () => {

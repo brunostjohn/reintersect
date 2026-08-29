@@ -1,6 +1,6 @@
 import { DEFAULT_COLORS, getColor, stringHash } from "@reintersect/facehash";
 import { describe, expect, it } from "vitest";
-import { blobatarPalette } from "./blobatarPalette";
+import { blobatarHue, blobatarPalette } from "./blobatarPalette";
 
 const channel = (hex: string, at: number) => {
   const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
@@ -32,5 +32,24 @@ describe("blobatarPalette", () => {
     expect(contrastRatio(head, blobatarPalette("agent-researcher").eye)).toBeGreaterThanOrEqual(
       4.5,
     );
+  });
+});
+
+describe("blobatarHue", () => {
+  it.each([
+    ["#ec4899", 330],
+    ["#f59e0b", 38],
+    ["#3b82f6", 217],
+    ["#f97316", 25],
+    ["#10b981", 160],
+  ])("reads %s as roughly %i degrees", (head, expected) => {
+    const id = ids.find((candidate) => blobatarPalette(candidate).head === head);
+
+    expect(id, `no seeded id produces ${head}`).toBeDefined();
+    expect(blobatarHue(id ?? "")).toBeCloseTo(expected, 0);
+  });
+
+  it("returns the same hue for the same id", () => {
+    expect(blobatarHue("agent-triage")).toBe(blobatarHue("agent-triage"));
   });
 });

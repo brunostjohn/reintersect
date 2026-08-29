@@ -6,6 +6,8 @@ import {
   getChainDurationMs,
   getChainSummary,
   getChainTickDelayMs,
+  getFailedSummary,
+  getRunSummary,
 } from "$lib/components/agents/messages/chainSummary";
 import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
 import { WORKING_LINES } from "$lib/components/agents/workingLines/workingLineCatalogue";
@@ -306,5 +308,57 @@ describe("formatWorkingLabel", () => {
     expect(getChainSummary(facts({ durationMs: 12_000 }), rummaging)).toBe(
       "Rummaged Epstein's island for 12s.",
     );
+  });
+});
+
+describe("getRunSummary", () => {
+  it("reports a plain finish when nothing else happened", () => {
+    expect(
+      getRunSummary({ usedApps: [], totalCalls: 0, connectedApps: [], questionCount: 0 }),
+    ).toBe("Done.");
+    expect(
+      getRunSummary({
+        durationMs: 72_000,
+        usedApps: [],
+        totalCalls: 0,
+        connectedApps: [],
+        questionCount: 0,
+      }),
+    ).toBe("Done in 1m 12s.");
+  });
+
+  it("names the apps it used after the duration", () => {
+    expect(
+      getRunSummary({
+        durationMs: 72_000,
+        usedApps: ["Linear"],
+        totalCalls: 7,
+        connectedApps: [],
+        questionCount: 0,
+      }),
+    ).toBe("Done in 1m 12s. Used Linear 7 times.");
+    expect(
+      getRunSummary({
+        durationMs: 124_000,
+        usedApps: ["Gmail", "Linear"],
+        totalCalls: 12,
+        connectedApps: [],
+        questionCount: 2,
+      }),
+    ).toBe("Done in 2m 4s. Used Gmail and Linear across 12 calls, asked 2 questions.");
+  });
+
+  it("never addresses the reader when counting questions", () => {
+    expect(
+      getRunSummary({ usedApps: [], totalCalls: 0, connectedApps: [], questionCount: 1 }),
+    ).toBe("Done. Asked 1 question.");
+  });
+});
+
+describe("getFailedSummary", () => {
+  it("includes the elapsed time when it is known", () => {
+    expect(getFailedSummary(40_000)).toBe("Failed after 40s.");
+    expect(getFailedSummary(undefined)).toBe("Failed.");
+    expect(getFailedSummary(0)).toBe("Failed.");
   });
 });

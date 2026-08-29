@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from "@effect/vitest";
 import { PostHogMCP } from "@posthog/mcp";
 import { ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
 import { PrismaService } from "@reintersect/database";
+import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer, Option } from "effect";
 import { currentMcpPrincipal } from "#mcp/principal";
 import { McpAnalytics, McpWorkspace } from "#mcp/services/index";
@@ -39,7 +40,14 @@ const principal: McpPrincipal = {
 };
 
 const circles = [
-  { id: "ccirclecirclecircle01", name: "General", description: null, emoji: "🌀", slug: "general" },
+  {
+    id: "ccirclecirclecircle01",
+    name: "General",
+    description: null,
+    emoji: "🌀",
+    slug: "general",
+    url: `${appUrl}/circles/general`,
+  },
 ];
 
 interface BuildRegistrationOptions {

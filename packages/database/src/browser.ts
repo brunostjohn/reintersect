@@ -67,7 +67,11 @@ export type {
   WorkspaceIntegration,
   WorkspaceLinearIntegrationAuth,
 } from "../generatedClient/client";
-export type { AgentSystemEventPayload } from "./agentSystemEvents";
+export type {
+  AgentExecuteSystemEventPayload,
+  AgentSystemEventPayload,
+  AgentSystemSummaryPayload,
+} from "./agentSystemEvents";
 export type {
   GithubInstallationState,
   IntegrationConnectionMetadataPayload,
@@ -75,6 +79,7 @@ export type {
   WorkspaceIntegrationMetadataPayload,
 } from "./integrations";
 export {
+  AgentConversationPurpose,
   ConversationType,
   IntegrationProvider,
   ModelProvider,
@@ -83,3 +88,4 @@ export {
   TeamRole,
   WorkspaceIntegrationStatus,
 } from "../generatedClient/enums";
+export { EXECUTE_SYSTEM_EVENT_KIND } from "./agentSystemEvents";

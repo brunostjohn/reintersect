@@ -4,13 +4,14 @@
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import { untrack } from "svelte";
   import { type ConversationMessageMeta, getSendRevealDelayMs } from "$lib/components/agents/model";
-  import { Text } from "$lib/components/agents/parts";
+  import { ProgressUpdate, TaskOutcomeCard, Text } from "$lib/components/agents/parts";
   import AgentErrorCard from "$lib/components/agents/parts/AgentErrorCard.svelte";
   import { useRowInteractive } from "$lib/hooks";
   import { useWorkingLine } from "$lib/hooks/useWorkingLine.svelte";
   import AgentMessageReactions from "./AgentMessageReactions.svelte";
   import AssistantMessageActions from "./AssistantMessageActions.svelte";
   import AssistantMessageChain from "./AssistantMessageChain.svelte";
+  import { toTaskOutcome } from "./executeParts";
   import { dropDanglingChainSegment, getAssistantMessageSegments } from "./messageSegments";
 
   interface Props {
@@ -64,6 +65,13 @@
   const shouldPinHeight = $derived(live && !hasVisibleText);
 
   const visibleSegments = $derived(turnActive ? segments : dropDanglingChainSegment(segments));
+  const chainOrdinalByKey = $derived(
+    new Map(
+      visibleSegments
+        .filter((segment) => segment.type === "chain")
+        .map((segment, chainIndex) => [segment.key, chainIndex] as const),
+    ),
+  );
 
   const growOnlyHeight: Attachment<HTMLElement> = (node) => {
     const observer = new ResizeObserver(() => {
@@ -97,11 +105,15 @@
         timing={message.metadata?.timing}
         isTrailingSegment={segmentIndex === visibleSegments.length - 1}
         {turnActive}
-        line={workingLine.line}
+        line={workingLine.lineFor(chainOrdinalByKey.get(segment.key) ?? 0)}
         interactive={interactive.ready}
       />
     {:else if segment.type === "error"}
       <AgentErrorCard data={segment.part.data} onRetry={() => chat.regenerate()} />
+    {:else if segment.type === "update"}
+      <ProgressUpdate part={segment.part} {chat} {renderedFrom} />
+    {:else if segment.type === "outcome"}
+      <TaskOutcomeCard outcome={toTaskOutcome(segment.part)} />
     {:else}
       <Text
         part={segment.part}

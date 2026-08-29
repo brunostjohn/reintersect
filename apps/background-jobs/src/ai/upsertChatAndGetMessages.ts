@@ -16,6 +16,7 @@ import {
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { cancelUnansweredClientTools } from "#ai/cancelUnansweredClientTools";
 import { eventsToUiMessages } from "#ai/eventsToUiMessages";
+import { renderSystemEvent } from "#ai/renderSystemEvent";
 import { resolveClientToolCall } from "#ai/resolveClientToolCall";
 import { getUserContent } from "#exports/ai/index";
 
@@ -56,9 +57,19 @@ export interface UpsertChatAndGetMessagesOptions {
   memberId: string;
   organizationId: string;
   userId: string;
-  newUiMessage: AgentUIMessage;
+  newUiMessage?: AgentUIMessage;
   clientToolResult?: ClientToolResult;
 }
+
+const userTurnOf = (message: AgentUIMessage | undefined) =>
+  Option.fromNullable(message).pipe(
+    Option.flatMap((turn) =>
+      Option.map(Option.fromNullable(getUserContent(turn)), (content) => ({
+        id: turn.id,
+        content,
+      })),
+    ),
+  );
 
 export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")(function* ({
   chatId,
@@ -76,9 +87,9 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
 }: UpsertChatAndGetMessagesOptions) {
   const db = yield* PrismaService;
 
-  const userContent = getUserContent(newUiMessage);
+  const userTurn = userTurnOf(newUiMessage);
 
-  if (containsSystemMetadataSentinel(userContent)) {
+  if (Option.exists(userTurn, ({ content }) => containsSystemMetadataSentinel(content))) {
     return yield* new InvalidTiptapContentError({ message: SYSTEM_METADATA_SENTINEL_REJECTION });
   }
 
@@ -135,46 +146,48 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
     onSome: (result) => resolveClientToolCall({ chatId, ...result }),
   });
 
-  if (userContent !== undefined) {
-    const userEventId = yield* Option.fromNullable(eventId);
-    const now = yield* Clock.currentTimeMillis;
+  yield* Effect.transposeMapOption(userTurn, ({ id: userMessageId, content }) =>
+    Effect.gen(function* () {
+      const userEventId = yield* Option.fromNullable(eventId);
+      const now = yield* Clock.currentTimeMillis;
 
-    yield* db.$transaction(
-      Effect.gen(function* () {
-        yield* db.memberAgentConversationUserMessage.upsert({
-          where: { id: newUiMessage.id, conversationId: chat.id },
-          create: {
-            id: newUiMessage.id,
-            conversationId: chat.id,
-            authorId: memberId,
-            content: userContent,
-          },
-          update: { content: userContent },
-        });
+      yield* db.$transaction(
+        Effect.gen(function* () {
+          yield* db.memberAgentConversationUserMessage.upsert({
+            where: { id: userMessageId, conversationId: chat.id },
+            create: {
+              id: userMessageId,
+              conversationId: chat.id,
+              authorId: memberId,
+              content,
+            },
+            update: { content },
+          });
 
-        const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
-          where: { conversationId: chat.id },
-          orderBy: { sortPath: "desc" },
-          select: { sortPath: true },
-        });
+          const lastEvent = yield* db.memberAgentConversationEvent.findFirst({
+            where: { conversationId: chat.id },
+            orderBy: { sortPath: "desc" },
+            select: { sortPath: true },
+          });
 
-        yield* db.memberAgentConversationEvent.upsert({
-          where: { id: userEventId, conversationId: chat.id },
-          create: {
-            id: userEventId,
-            conversationId: chat.id,
-            sortPath: clampSortPath({
-              candidate: userEventId,
-              lastSortPath: lastEvent?.sortPath ?? null,
-              nowMs: now,
-            }),
-            userMessageId: newUiMessage.id,
-          },
-          update: {},
-        });
-      }),
-    );
-  }
+          yield* db.memberAgentConversationEvent.upsert({
+            where: { id: userEventId, conversationId: chat.id },
+            create: {
+              id: userEventId,
+              conversationId: chat.id,
+              sortPath: clampSortPath({
+                candidate: userEventId,
+                lastSortPath: lastEvent?.sortPath ?? null,
+                nowMs: now,
+              }),
+              userMessageId,
+            },
+            update: {},
+          });
+        }),
+      );
+    }),
+  );
 
   const events = yield* db.memberAgentConversationEvent.findMany({
     where: { conversationId: chat.id },
@@ -201,8 +214,14 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
     Option.getOrUndefined,
   );
 
+  const renderedEvents = yield* Effect.forEach(historyEvents, (event) =>
+    Effect.transposeMapOption(Option.fromNullable(event.systemEvent), (systemEvent) =>
+      renderSystemEvent({ chat, event: systemEvent }),
+    ).pipe(Effect.map((systemEvent) => ({ ...event, systemEvent: Option.getOrNull(systemEvent) }))),
+  );
+
   const { messages: dbUiMessages, cancelled } = cancelUnansweredClientTools(
-    eventsToUiMessages(historyEvents, { attributeSenders: chat.hasMultipleParticipants }),
+    eventsToUiMessages(renderedEvents, { attributeSenders: chat.hasMultipleParticipants }),
   );
 
   yield* Effect.annotateCurrentSpan("cancelledClientToolCalls", cancelled.length);

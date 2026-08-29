@@ -1,6 +1,7 @@
 import type { PendingClientToolPart } from "#ai/pendingClientTool";
+import type { TaskOutcome } from "#ai/taskOutcome";
 import type { AgentUIMessage } from "#exports/ai/index";
-import { PrismaService } from "@reintersect/database";
+import { PrismaService, READABLE_SHARE_PERMISSIONS } from "@reintersect/database";
 import {
   agentConversationViewingRedisKey,
   REALTIME_ACTIVITY_VIEWING_TTL,
@@ -9,6 +10,7 @@ import { readToolkitMetadata } from "@reintersect/effect/services";
 import { Array, Effect, Match, Option } from "effect";
 import { connectionPurposeSentence } from "#ai/clientTools/createConnection.client";
 import { pendingClientTools } from "#ai/pendingClientTool";
+import { getTaskOutcome } from "#ai/taskOutcome";
 import { readLivePresenceInstances } from "#lib/notifications/redis";
 import { NotificationKeys } from "#notifications/utils";
 
@@ -91,6 +93,101 @@ export const loadPendingAttention = Effect.fn("agentAttention.loadPendingAttenti
     };
   });
 });
+
+export interface TaskOutcomeAttention {
+  readonly memberId: string;
+  readonly organizationId: string;
+  readonly title: string | null;
+  readonly outcome: TaskOutcome;
+}
+
+export const loadTaskOutcome = Effect.fn("agentAttention.loadTaskOutcome")(function* (
+  conversationId: string,
+) {
+  const db = yield* PrismaService;
+
+  const conversation = yield* db.memberAgentConversation
+    .findFirst({
+      where: { id: conversationId, deletedAt: null, ongoingStreamId: null },
+      select: { memberId: true, organizationId: true, title: true },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
+  if (Option.isNone(conversation)) return Option.none<TaskOutcomeAttention>();
+
+  const latestAssistantEvent = yield* db.memberAgentConversationEvent
+    .findFirst({
+      where: { conversationId, assistantMessageId: { not: null } },
+      orderBy: { sortPath: "desc" },
+      select: { assistantMessage: { select: { message: true, triggeredById: true } } },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
+  return Option.gen(function* () {
+    const { assistantMessage } = yield* latestAssistantEvent;
+    const { message, triggeredById } = yield* Option.fromNullable(assistantMessage);
+    const outcome = yield* getTaskOutcome(message as AgentUIMessage);
+
+    return {
+      memberId: triggeredById ?? conversation.value.memberId,
+      organizationId: conversation.value.organizationId,
+      title: conversation.value.title,
+      outcome,
+    };
+  });
+});
+
+export const loadParticipantCandidates = Effect.fn("agentAttention.loadParticipantCandidates")(
+  function* (conversationId: string, turnStarterId: string) {
+    const db = yield* PrismaService;
+
+    const conversation = yield* db.memberAgentConversation
+      .findFirst({
+        where: { id: conversationId, deletedAt: null },
+        select: {
+          memberId: true,
+          participants: {
+            where: { member: { deactivated: false } },
+            select: { memberId: true },
+          },
+          sharedWithMembers: {
+            where: { permission: { in: READABLE_SHARE_PERMISSIONS } },
+            select: { memberId: true },
+          },
+          sharedWithCircles: {
+            where: { permission: { in: READABLE_SHARE_PERMISSIONS } },
+            select: {
+              team: {
+                select: {
+                  teamMembers: {
+                    where: { disabled: false, member: { deactivated: false } },
+                    select: { memberId: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      })
+      .pipe(Effect.map(Option.fromNullable));
+
+    if (Option.isNone(conversation)) return [];
+
+    const accessibleMemberIds = new Set([
+      conversation.value.memberId,
+      ...Array.map(conversation.value.sharedWithMembers, (share) => share.memberId),
+      ...Array.flatMap(conversation.value.sharedWithCircles, (share) =>
+        Array.map(share.team.teamMembers, (teamMember) => teamMember.memberId),
+      ),
+    ]);
+
+    return Array.filterMap(conversation.value.participants, ({ memberId }) =>
+      memberId !== turnStarterId && accessibleMemberIds.has(memberId)
+        ? Option.some(memberId)
+        : Option.none(),
+    );
+  },
+);
 
 export const readViewingMemberIds = Effect.fn("agentAttention.readViewingMemberIds")(function* (
   conversationId: string,

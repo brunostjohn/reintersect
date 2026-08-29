@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
+import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { GetConversationLive } from "./getConversation";
@@ -17,6 +18,8 @@ const textDocument = (text: string) => ({
 const author = (firstName: string, lastName: string) => ({
   user: { firstName, lastName },
 });
+
+const CONVERSATION_URL = `${appUrl}/circles/launch/conversation/conversation-1`;
 
 describe("GetConversation", () => {
   it.effect("paginates one flat reply stream while preserving reply parents", () => {
@@ -85,19 +88,23 @@ describe("GetConversation", () => {
               id: "reply-1",
               parentReplyId: null,
               content: "Top-level reply",
+              url: `${CONVERSATION_URL}#reply-reply-1`,
             }),
             expect.objectContaining({
               id: "reply-2",
               parentReplyId: "reply-1",
               content: "Nested reply",
+              url: `${CONVERSATION_URL}#reply-reply-1-subreply-reply-2`,
             }),
           ]);
           expect(conversation).toMatchObject({
+            url: CONVERSATION_URL,
             decision: {
               id: "decision-1",
               title: "Launch in September",
               content: "Launch after the readiness review.",
               resolvedByName: "Grace Hopper",
+              url: CONVERSATION_URL,
             },
             hasMoreReplies: true,
             nextReplyCursor: "reply-3",

@@ -44,6 +44,41 @@ const QUESTION_FINISH: LanguageModelV4StreamPart = {
   finishReason: { unified: "tool-calls", raw: "tool_use" },
 };
 
+const PROGRESS_TOOL_CALL: LanguageModelV4StreamPart = {
+  type: "tool-call",
+  toolCallId: "fixtureprogresscall",
+  toolName: "ReportProgress",
+  input: JSON.stringify({
+    update:
+      "Read the conversation and the decision behind it, and started drafting the follow-ups.",
+  }),
+};
+
+const COMPLETE_TOOL_CALL: LanguageModelV4StreamPart = {
+  type: "tool-call",
+  toolCallId: "fixturecompletecall",
+  toolName: "TaskComplete",
+  input: JSON.stringify({
+    summary: "Filed the three follow-ups and linked them back to this conversation.",
+  }),
+};
+
+const TOOL_FINISH: LanguageModelV4StreamPart = {
+  type: "finish",
+  usage: FIXTURE_USAGE,
+  finishReason: { unified: "tool-calls", raw: "tool_use" },
+};
+
+const offersTool = (options: LanguageModelV4CallOptions, toolName: string) =>
+  options.tools?.some((tool) => tool.type === "function" && tool.name === toolName) ?? false;
+
+const hasToolResult = (prompt: LanguageModelV4Prompt, toolName: string) =>
+  prompt.some(
+    (message) =>
+      message.role === "tool" &&
+      message.content.some((part) => part.type === "tool-result" && part.toolName === toolName),
+  );
+
 const textParts = (id: string, text: string): LanguageModelV4StreamPart[] => [
   { type: "text-start", id },
   ...text.split(/(?<= )/).map((delta) => ({ type: "text-delta" as const, id, delta })),
@@ -146,6 +181,41 @@ const fixtureChunks = ({ modelId, options }: FixtureStreamOptions) => {
         QUESTION_FINISH,
       ],
     };
+  }
+
+  if (modelId === "fixture:execute-run") {
+    if (!hasToolResult(options.prompt, "ReportProgress")) {
+      return {
+        chunkDelayInMs: 20,
+        chunks: [
+          STREAM_START,
+          ...reasoningParts(
+            "fixturereasoning",
+            "**Working the brief**\nThis fixture reports progress, replies, then completes the task.",
+          ),
+          PROGRESS_TOOL_CALL,
+          TOOL_FINISH,
+        ],
+      };
+    }
+
+    const reply = textParts(
+      "fixturetext",
+      "I filed the three follow-ups and linked each one back to this conversation.",
+    );
+
+    if (!offersTool(options, "TaskComplete")) {
+      return { chunkDelayInMs: 20, chunks: [STREAM_START, ...reply, FINISH] };
+    }
+
+    if (!hasToolResult(options.prompt, "TaskComplete")) {
+      return {
+        chunkDelayInMs: 20,
+        chunks: [STREAM_START, ...reply, COMPLETE_TOOL_CALL, TOOL_FINISH],
+      };
+    }
+
+    return { chunkDelayInMs: 20, chunks: [STREAM_START, FINISH] };
   }
 
   const recovered = modelId === "fixture:flaky" ? "Recovered after the overload.\n\n" : "";

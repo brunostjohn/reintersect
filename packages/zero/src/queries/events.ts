@@ -3,6 +3,7 @@ import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
   commentReactions,
+  executeConversationsChip,
   hasAccessToTeam,
   myCommentSub,
   myPostSub,
@@ -87,6 +88,7 @@ export const eventQueries = {
               .related("currentDecision")
               .related("latestDecisionRun")
               .related("topCommenters", topCommenters)
+              .related("memberAgentConversations", executeConversationsChip(ctx))
               .related("activity", (q) =>
                 (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
                   .where("actorMemberId", "!=", ctx.memberId)
@@ -116,6 +118,7 @@ export const eventQueries = {
             .related("currentDecision")
             .related("latestDecisionRun")
             .related("topCommenters", topCommenters)
+            .related("memberAgentConversations", executeConversationsChip(ctx))
             .related("activity", (q) =>
               (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
                 .where("actorMemberId", "!=", ctx.memberId)
@@ -144,6 +147,7 @@ export const eventQueries = {
             .related("currentDecision")
             .related("latestDecisionRun")
             .related("topCommenters", topCommenters)
+            .related("memberAgentConversations", executeConversationsChip(ctx))
             .related("activity", (q) =>
               (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
                 .where("actorMemberId", "!=", ctx.memberId)

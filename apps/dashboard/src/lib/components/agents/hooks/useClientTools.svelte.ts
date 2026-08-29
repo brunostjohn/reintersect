@@ -17,7 +17,7 @@ interface UseClientToolsInputs {
 
 type AgentUIMessagePart = AgentUIMessage["parts"][number];
 
-type PendingClientToolPart = Extract<
+export type PendingClientToolPart = Extract<
   AgentUIMessagePart,
   { type: `tool-${ClientToolName}`; state: "input-available" }
 >;

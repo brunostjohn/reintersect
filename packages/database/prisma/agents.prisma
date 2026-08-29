@@ -6,6 +6,7 @@ model MemberAgentConversation {
   organization            Organization                              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   parentId                String?
   parent                  MemberAgentConversation?                  @relation(fields: [parentId], references: [id], name: "parent", onDelete: Cascade)
+  purpose                 AgentConversationPurpose                  @default(chat)
   conversationType        ConversationType?
   title                   String?
   modelProvider           ModelProvider?
@@ -54,6 +55,7 @@ model MemberAgentConversation {
   @@index([generationRequestedById])
   @@index([lastRespondedById])
   @@index([copiedFromId])
+  @@index([initiatedFromPostId, createdAt(sort: Desc)])
 }
 
 model MemberAgentConversationRead {
@@ -304,4 +306,9 @@ enum ArtifactType {
 enum SharePermission {
   read
   readWrite
+}
+
+enum AgentConversationPurpose {
+  chat
+  execute
 }

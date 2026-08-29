@@ -1,6 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
-import { PrismaService } from "@reintersect/database";
 import { clampSortPath } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
@@ -9,12 +8,7 @@ import {
   RedisClientService,
   validateModelSelection,
 } from "@reintersect/effect/services";
-import {
-  containsSystemMetadataSentinel,
-  defer,
-  SYSTEM_METADATA_SENTINEL_REJECTION,
-} from "@reintersect/effect/utils";
-import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
+import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import {
   GenerationInProgressException,
@@ -30,12 +24,8 @@ import {
 } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
-
-const AgentUserContentSchema = TiptapContentSchema.pipe(
-  Schema.filter((content) =>
-    containsSystemMetadataSentinel(content) ? SYSTEM_METADATA_SENTINEL_REJECTION : true,
-  ),
-);
+import { AgentUserContentSchema } from "./contentSchemas.ts";
+import { withScheduleRollback } from "./scheduleGeneration.ts";
 
 export const aiGenerationServerMutators = {
   createConversation: defineServerEffectMutator(
@@ -64,6 +54,7 @@ export const aiGenerationServerMutators = {
               id,
               memberId,
               organizationId: orgId,
+              purpose: "chat",
               title: "New Chat",
               modelProvider,
               modelId,
@@ -186,6 +177,7 @@ export const aiGenerationServerMutators = {
               id: conversationId,
               memberId,
               organizationId: orgId,
+              purpose: "chat",
               title: "New Chat",
               modelProvider,
               modelId,
@@ -382,40 +374,28 @@ export const aiGenerationServerMutators = {
       yield* mutex.passLock(unlockId).pipe(Effect.onError(() => mutex.unlock.pipe(Effect.ignore)));
 
       yield* defer(
-        scheduleJob("run-generation", {
-          idempotencyKey: streamId,
-          payload: {
-            memberId,
-            newUiMessage: {
-              id: userMessage.id,
-              role: "user" as const,
-              parts: [{ type: "data-userContent" as const, data: userMessage.content }],
+        withScheduleRollback(
+          scheduleJob("run-generation", {
+            idempotencyKey: streamId,
+            payload: {
+              memberId,
+              newUiMessage: {
+                id: userMessage.id,
+                role: "user" as const,
+                parts: [{ type: "data-userContent" as const, data: userMessage.content }],
+              },
+              chatId: conversationId,
+              modelProvider,
+              modelId,
+              streamId,
+              eventId,
+              reasoningEffort,
+              unlockId,
+              assistantMessageId,
+              assistantEventId,
             },
-            chatId: conversationId,
-            modelProvider,
-            modelId,
-            streamId,
-            eventId,
-            reasoningEffort,
-            unlockId,
-            assistantMessageId,
-            assistantEventId,
-          },
-        }).pipe(
-          Effect.catchAll((error) =>
-            Effect.gen(function* () {
-              const db = yield* PrismaService;
-
-              yield* Effect.logError("Failed to schedule the run-generation job", error);
-              yield* db.memberAgentConversation.updateMany({
-                where: { id: conversationId, ongoingStreamId: null },
-                data: { generationRequestedAt: null, hasError: true },
-              });
-              yield* redis
-                .synchronizedMutex(conversationId, { unlockId })
-                .unlock.pipe(Effect.ignore);
-            }),
-          ),
+          }),
+          { conversationId, unlockId },
         ),
       );
     }),

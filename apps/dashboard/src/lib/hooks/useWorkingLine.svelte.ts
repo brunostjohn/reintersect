@@ -24,23 +24,25 @@ const memoizedPick = ({ messageId, createdAt }: WorkingLineOptions) => {
 
 class WorkingLineStore {
   #flag;
-  #line;
+  #options;
 
   constructor(options: () => WorkingLineOptions) {
+    this.#options = options;
     this.#flag = useFeatureFlag(
       () => "agentsWorkingLineRetarded",
       () => ({ fallbackValue: false, inDevValue: true }),
     );
-
-    this.#line = $derived.by(() => {
-      if (!this.#flag.flagValue) return DEFAULT_WORKING_LINE;
-
-      return memoizedPick(options());
-    });
   }
 
-  get line() {
-    return this.#line;
+  lineFor(chainIndex: number) {
+    if (!this.#flag.flagValue) return DEFAULT_WORKING_LINE;
+
+    const { messageId, createdAt } = this.#options();
+
+    return memoizedPick({
+      messageId: chainIndex === 0 ? messageId : `${messageId}-${chainIndex}`,
+      createdAt,
+    });
   }
 }
 

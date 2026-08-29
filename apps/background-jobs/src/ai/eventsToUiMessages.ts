@@ -7,7 +7,7 @@ import {
   SYSTEM_METADATA_OPEN_TAG,
 } from "@reintersect/effect/utils";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
-import { promptContextValue } from "#ai/devPrompt";
+import { promptContextValue } from "#ai/prompts/index";
 
 const BLOCK_SEPARATOR = "\n\n";
 const UNNAMED_SENDER = "Teammate";
@@ -18,12 +18,18 @@ export interface AgentConversationUserMessageRow {
   author: { user: { firstName: string | null; lastName: string | null } };
 }
 
+export interface AgentConversationSystemEventRow {
+  id: string;
+  kind: string;
+  body: string;
+}
+
 export interface AgentConversationEventRow {
   id: string;
   sortPath: string;
   userMessage: AgentConversationUserMessageRow | null;
   assistantMessage: { id: string; message: unknown } | null;
-  systemEvent: { id: string; kind: string; data: { summary: string } } | null;
+  systemEvent: AgentConversationSystemEventRow | null;
 }
 
 export interface EventsToUiMessagesOptions {
@@ -34,8 +40,8 @@ type Entry =
   | { readonly role: "user"; readonly id: string; readonly text: string }
   | { readonly role: "assistant"; readonly message: AgentUIMessage };
 
-const systemEventToMarkdown = ({ kind, data }: { kind: string; data: { summary: string } }) =>
-  `<${SYSTEM_MESSAGE_TAG} kind="${kind}">\n${data.summary}\n</${SYSTEM_MESSAGE_TAG}>`;
+const systemEventToMarkdown = ({ kind, body }: AgentConversationSystemEventRow) =>
+  `<${SYSTEM_MESSAGE_TAG} kind="${kind}">\n${body}\n</${SYSTEM_MESSAGE_TAG}>`;
 
 const senderBlock = ({ author }: AgentConversationUserMessageRow) => {
   const sender = promptContextValue(profileName(author.user)) || UNNAMED_SENDER;

@@ -34,6 +34,7 @@ export const aiCopyClientMutators = {
         id: newConversationId,
         memberId,
         organizationId: source.organizationId,
+        purpose: source.purpose,
         conversationType: source.conversationType,
         title: `Copy of ${source.title ?? "New Chat"}`,
         modelProvider: source.modelProvider,

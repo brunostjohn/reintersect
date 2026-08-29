@@ -2,7 +2,9 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { JSONContent } from "@tiptap/core";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
+import { getConversationPermalink, getReplyPermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
+import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Option, pipe, Schema } from "effect";
 import {
@@ -37,6 +39,7 @@ const Reply = Schema.Struct({
   content: Schema.String,
   authorName: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,
+  url: Schema.String,
 });
 
 export const GetConversation = Tool.make("GetConversation", {
@@ -82,6 +85,7 @@ export const GetConversation = Tool.make("GetConversation", {
     }),
     createdAt: Schema.Date,
     replyCount: Schema.Number,
+    url: Schema.String,
     decision: Schema.NullOr(
       Schema.Struct({
         id: Schema.String,
@@ -90,6 +94,7 @@ export const GetConversation = Tool.make("GetConversation", {
         content: Schema.String,
         decidedAt: Schema.Date,
         resolvedByName: Schema.NullOr(Schema.String),
+        url: Schema.String,
       }),
     ),
     hasMoreReplies: Schema.Boolean.pipe(
@@ -135,7 +140,17 @@ interface ReplyRow {
   readonly repliesToId: string | null;
 }
 
-const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(function* (reply: ReplyRow) {
+interface ResolveReplyOptions {
+  readonly postId: string;
+  readonly reply: ReplyRow;
+  readonly teamSlug: string;
+}
+
+const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(function* ({
+  postId,
+  reply,
+  teamSlug,
+}: ResolveReplyOptions) {
   const content = yield* convertToPlainText("comments", reply.content as JSONContent);
 
   return {
@@ -144,6 +159,13 @@ const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(function* (rep
     content,
     authorName: formatDisplayName(reply.author.user),
     createdAt: reply.createdAt,
+    url: getReplyPermalink({
+      origin: appUrl,
+      parentReplyId: reply.repliesToId,
+      postId,
+      replyId: reply.id,
+      teamSlug,
+    }),
   };
 });
 
@@ -220,6 +242,11 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
       convertToPlainText("posts", conversation.content as JSONContent),
     ]),
   );
+  const conversationUrl = getConversationPermalink({
+    origin: appUrl,
+    postId: conversation.id,
+    teamSlug: conversation.team.slug,
+  });
   const decision = yield* pipe(
     conversation.currentDecision,
     Option.fromNullable,
@@ -236,6 +263,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
             resolvedByName: currentDecision.resolvedBy
               ? formatDisplayName(currentDecision.resolvedBy.user)
               : null,
+            url: conversationUrl,
           })),
         ),
     }),
@@ -249,6 +277,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     circle: conversation.team,
     createdAt: conversation.createdAt,
     replyCount: conversation.commentCount,
+    url: conversationUrl,
     decision,
   };
 
@@ -313,7 +342,11 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     }),
   );
   const page = replyRows.slice(0, pageSize);
-  const replies = yield* withSafeToolFailure(Effect.forEach(page, resolveReply));
+  const replies = yield* withSafeToolFailure(
+    Effect.forEach(page, (reply) =>
+      resolveReply({ postId: conversation.id, reply, teamSlug: conversation.team.slug }),
+    ),
+  );
   const hasMoreReplies = replyRows.length > pageSize;
 
   return {

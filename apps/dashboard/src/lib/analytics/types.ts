@@ -28,6 +28,8 @@ export type ComposerEntrypoint =
 
 export type ReactionAction = "add" | "remove";
 
+export type ExecuteSource = "actions_bar" | "dropdown" | "reply_menu" | "run_menu";
+
 export type ReactionSource = "reaction_chip" | "reaction_picker";
 
 export type SearchFilter = "everything" | "conversations" | "people" | "circles";
@@ -78,6 +80,15 @@ export interface FrontendAnalyticsEventProperties {
     emoji: string;
     action: ReactionAction;
     source: ReactionSource;
+  };
+  post_execute_started: {
+    post_id: string;
+    circle_id: string;
+    conversation_id: string;
+    model_id: string;
+    model_provider: string;
+    skipped_dialog: boolean;
+    source: ExecuteSource;
   };
   comment_reaction_selected: {
     comment_id: string;

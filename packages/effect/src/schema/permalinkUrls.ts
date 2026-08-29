@@ -6,6 +6,26 @@ export interface CirclePathOptions {
 
 export const circlePath = ({ teamSlug }: CirclePathOptions) => `/circles/${teamSlug}`;
 
+export interface CirclePermalinkOptions extends CirclePathOptions {
+  origin: string;
+}
+
+export const getCirclePermalink = ({ origin, ...path }: CirclePermalinkOptions) =>
+  new URL(circlePath(path), origin).toString();
+
+export interface PersonPathOptions {
+  personId: string;
+}
+
+export const personPath = ({ personId }: PersonPathOptions) => `/people/${personId}`;
+
+export interface PersonPermalinkOptions extends PersonPathOptions {
+  origin: string;
+}
+
+export const getPersonPermalink = ({ origin, ...path }: PersonPermalinkOptions) =>
+  new URL(personPath(path), origin).toString();
+
 export interface ConversationPathOptions extends CirclePathOptions {
   postId: string;
 }
@@ -42,4 +62,20 @@ export interface MessagePermalinkOptions {
 }
 
 export const getMessagePermalink = ({ origin, personId, messageId }: MessagePermalinkOptions) =>
-  new URL(`/people/${personId}${formatMessagePermalinkHash(messageId)}`, origin).toString();
+  new URL(`${personPath({ personId })}${formatMessagePermalinkHash(messageId)}`, origin).toString();
+
+export interface AgentConversationPathOptions {
+  conversationId: string;
+}
+
+export const agentConversationPath = ({ conversationId }: AgentConversationPathOptions) =>
+  `/agents/${conversationId}`;
+
+export interface AgentConversationPermalinkOptions extends AgentConversationPathOptions {
+  origin: string;
+}
+
+export const getAgentConversationPermalink = ({
+  origin,
+  ...path
+}: AgentConversationPermalinkOptions) => new URL(agentConversationPath(path), origin).toString();

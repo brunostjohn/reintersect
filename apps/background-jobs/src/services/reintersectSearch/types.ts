@@ -45,6 +45,7 @@ export interface ReintersectCircleSearchResult {
   readonly id: string;
   readonly name: string;
   readonly slug: string;
+  readonly url: string;
 }
 
 export interface ReintersectConversationSearchResult {
@@ -55,6 +56,7 @@ export interface ReintersectConversationSearchResult {
   readonly excerpt: string;
   readonly id: string;
   readonly title: string;
+  readonly url: string;
 }
 
 export interface ReintersectDecisionSearchResult {
@@ -65,6 +67,7 @@ export interface ReintersectDecisionSearchResult {
   readonly excerpt: string;
   readonly id: string;
   readonly title: string;
+  readonly url: string;
 }
 
 export interface ReintersectPersonSearchResult {
@@ -72,6 +75,7 @@ export interface ReintersectPersonSearchResult {
   readonly id: string;
   readonly name: string;
   readonly subtitle: string | null;
+  readonly url: string;
 }
 
 export interface ReintersectReplySearchResult {
@@ -83,6 +87,7 @@ export interface ReintersectReplySearchResult {
   readonly createdAt: Date;
   readonly excerpt: string;
   readonly id: string;
+  readonly url: string;
 }
 
 export type ReintersectSearchResult =

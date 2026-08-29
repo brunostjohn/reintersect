@@ -49,6 +49,11 @@ export interface BackendAnalyticsEventProperties {
     conversation_id: string;
     circle_id: string;
   };
+  agent_execute_started: {
+    conversation_id: string;
+    post_id: string;
+    circle_id: string;
+  };
   agent_conversation_unshared: {
     conversation_id: string;
     target_member_id: string;

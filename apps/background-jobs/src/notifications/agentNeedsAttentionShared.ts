@@ -1,4 +1,4 @@
-import { PrismaService, READABLE_SHARE_PERMISSIONS } from "@reintersect/database";
+import { PrismaService } from "@reintersect/database";
 import { integrationProviderFromSlug } from "@reintersect/effect/schema";
 import { Composio, composioWorkspaceUserId } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
@@ -9,6 +9,7 @@ import {
   AGENT_ATTENTION_TAGS,
   describePendingTool,
   filterAlreadyNotified,
+  loadParticipantCandidates,
   loadPendingAttention,
   readMutedMemberIds,
   readViewingMemberIds,
@@ -16,58 +17,6 @@ import {
 import { NotificationKeys } from "#notifications/utils";
 
 const CONNECTION_LOOKUP_CONCURRENCY = 4;
-
-const loadParticipantCandidates = Effect.fn(
-  "AgentNeedsAttentionSharedNotification.loadParticipantCandidates",
-)(function* (conversationId: string, turnStarterId: string) {
-  const db = yield* PrismaService;
-
-  const conversation = yield* db.memberAgentConversation
-    .findFirst({
-      where: { id: conversationId, deletedAt: null },
-      select: {
-        memberId: true,
-        participants: {
-          where: { member: { deactivated: false } },
-          select: { memberId: true },
-        },
-        sharedWithMembers: {
-          where: { permission: { in: READABLE_SHARE_PERMISSIONS } },
-          select: { memberId: true },
-        },
-        sharedWithCircles: {
-          where: { permission: { in: READABLE_SHARE_PERMISSIONS } },
-          select: {
-            team: {
-              select: {
-                teamMembers: {
-                  where: { disabled: false, member: { deactivated: false } },
-                  select: { memberId: true },
-                },
-              },
-            },
-          },
-        },
-      },
-    })
-    .pipe(Effect.map(Option.fromNullable));
-
-  if (Option.isNone(conversation)) return [];
-
-  const accessibleMemberIds = new Set([
-    conversation.value.memberId,
-    ...Array.map(conversation.value.sharedWithMembers, (share) => share.memberId),
-    ...Array.flatMap(conversation.value.sharedWithCircles, (share) =>
-      Array.map(share.team.teamMembers, (teamMember) => teamMember.memberId),
-    ),
-  ]);
-
-  return Array.filterMap(conversation.value.participants, ({ memberId }) =>
-    memberId !== turnStarterId && accessibleMemberIds.has(memberId)
-      ? Option.some(memberId)
-      : Option.none(),
-  );
-});
 
 interface CredentialedCandidatesOptions {
   readonly candidates: ReadonlyArray<string>;

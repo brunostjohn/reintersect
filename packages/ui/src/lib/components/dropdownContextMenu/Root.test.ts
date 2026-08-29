@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import NestedRootTest from "./Root.nested.test.svelte";
+import NestedContextRootTest from "./Root.nestedContext.test.svelte";
 import RootTest from "./Root.test.svelte";
 
 type PointerType = "mouse" | "touch";
@@ -120,5 +122,23 @@ describe("DropdownContextMenu.Root", () => {
 
     expect(event.defaultPrevented).toBe(true);
     expect(onParentClick).not.toHaveBeenCalled();
+  });
+
+  it("opens a nested dropdown declared inside another root's area", async () => {
+    render(NestedRootTest);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Inner menu" }));
+
+    expect(screen.getByText("Inner action")).toBeInstanceOf(HTMLElement);
+    expect(screen.queryByText("Outer action")).toBeNull();
+  });
+
+  it("lets a nested area keep a right click away from the outer menu", async () => {
+    render(NestedContextRootTest);
+
+    await fireEvent.contextMenu(screen.getByRole("button", { name: "Inner row" }));
+
+    expect(screen.getByText("Inner action")).toBeInstanceOf(HTMLElement);
+    expect(screen.queryByText("Outer action")).toBeNull();
   });
 });

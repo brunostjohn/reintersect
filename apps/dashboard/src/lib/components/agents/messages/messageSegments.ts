@@ -4,6 +4,8 @@ import type {
   IndexedChainPart,
   PartByType,
 } from "$lib/components/agents/parts/types";
+import type { ProgressUpdatePart, TaskOutcomePart } from "./executeParts";
+import { isProgressUpdatePart, isTaskOutcomePart } from "./executeParts";
 
 export interface AssistantTextSegment {
   key: string;
@@ -28,10 +30,26 @@ export interface AssistantErrorSegment {
   partIndex: number;
 }
 
+export interface AssistantUpdateSegment {
+  key: string;
+  type: "update";
+  part: ProgressUpdatePart;
+  partIndex: number;
+}
+
+export interface AssistantOutcomeSegment {
+  key: string;
+  type: "outcome";
+  part: TaskOutcomePart;
+  partIndex: number;
+}
+
 export type AssistantMessageSegment =
   | AssistantTextSegment
   | AssistantChainSegment
-  | AssistantErrorSegment;
+  | AssistantErrorSegment
+  | AssistantUpdateSegment
+  | AssistantOutcomeSegment;
 
 export const isVisibleTextPart = (part: AllParts): part is PartByType<"text"> & { text: string } =>
   part.type === "text" && part.text.trim().length > 0;
@@ -103,6 +121,16 @@ export const getAssistantMessageSegments = (parts: AllParts[]) => {
 
     if (isErrorPart(part)) {
       segments.push({ key: `error-${partIndex}`, type: "error", part, partIndex });
+      return;
+    }
+
+    if (isProgressUpdatePart(part)) {
+      segments.push({ key: `update-${partIndex}`, type: "update", part, partIndex });
+      return;
+    }
+
+    if (isTaskOutcomePart(part)) {
+      segments.push({ key: `outcome-${partIndex}`, type: "outcome", part, partIndex });
       return;
     }
 

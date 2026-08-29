@@ -18,17 +18,20 @@ export const useToolkitNames = (toolkitSlugs: () => string[]) => {
       }),
     ),
   }));
-  const names = $derived(
-    slugs.flatMap((_, index) => {
+  const resolved = $derived(
+    slugs.flatMap((slug, index) => {
       const name = toolkitQueries[index]?.data?.name;
 
-      return name ? [name] : [];
+      return name ? [[slug, name] as const] : [];
     }),
   );
+  const names = $derived(resolved.map(([, name]) => name));
+  const nameBySlug = $derived(new Map(resolved));
 
   return {
     get names() {
       return names;
     },
+    nameFor: (slug: string) => nameBySlug.get(slug),
   };
 };

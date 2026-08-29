@@ -63,6 +63,8 @@
     "@reintersect/database": "workspace:*",
     "@reintersect/decisions": "workspace:*",
     "@reintersect/effect": "workspace:*",
+    "@reintersect/tiptap": "workspace:*",
+    "@tiptap/core": "catalog:",
     "effect": "catalog:effect"
   },
   "devDependencies": {

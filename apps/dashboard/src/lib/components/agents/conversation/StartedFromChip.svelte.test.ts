@@ -1,0 +1,61 @@
+import { cleanup, render, screen } from "@testing-library/svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import StartedFromChipTestHost from "./StartedFromChipTestHost.svelte";
+
+const zero = vi.hoisted(() => ({ rows: [] as unknown[] }));
+
+vi.mock("$app/paths", () => ({ base: "" }));
+vi.mock("$lib/components/zero", () => ({
+  useZeroQuery: () => ({
+    get current() {
+      return zero.rows;
+    },
+  }),
+}));
+
+const titleDocument = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+const post = (title: string, teamSlug: string | undefined = "product") => ({
+  id: "post-1",
+  title: titleDocument(title),
+  team: teamSlug === undefined ? undefined : { slug: teamSlug, emoji: "💡", name: "Product" },
+});
+
+afterEach(() => {
+  cleanup();
+  zero.rows = [];
+});
+
+describe("StartedFromChip", () => {
+  it("links to the conversation it was started from and names it", () => {
+    zero.rows = [post("Rename the mobile Boards tab")];
+    render(StartedFromChipTestHost, { postId: "post-1" });
+
+    const chip = screen.getByTestId("startedFromChip");
+    expect(chip.getAttribute("href")).toBe("/circles/product/conversation/post-1");
+    expect(chip.textContent?.replace(/\s+/gu, " ").trim()).toBe(
+      "Started from Rename the mobile Boards tab",
+    );
+  });
+
+  it("stays an inert chip when the conversation is out of reach", () => {
+    zero.rows = [];
+    render(StartedFromChipTestHost, { postId: "post-1" });
+
+    const chip = screen.getByTestId("startedFromChip");
+    expect(chip.tagName).toBe("SPAN");
+    expect(chip.textContent).toContain("Untitled conversation");
+  });
+
+  it("keeps the title on one line so a long one can ellipsise", () => {
+    zero.rows = [post("A title that runs on well past the width this chip is allowed to take")];
+    render(StartedFromChipTestHost, { postId: "post-1" });
+
+    const title = screen.getByTestId("startedFromChip").querySelector("span:last-of-type");
+    expect(title?.className).toContain("truncate");
+    expect(title?.className).toContain("max-w-[220px]");
+  });
+});

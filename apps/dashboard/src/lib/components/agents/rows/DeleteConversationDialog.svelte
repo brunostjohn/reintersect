@@ -2,8 +2,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { buttonVariants, ResponsiveDialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
-  import { useZero } from "$lib/components/zero";
-  import { standardErrorHandler } from "$lib/utils";
+  import { useZeroMutation } from "$lib/components/zero";
 
   interface Props {
     conversationId: string;
@@ -13,40 +12,18 @@
 
   let { conversationId, open = $bindable(), onDeleted }: Props = $props();
 
-  const z = useZero();
-
-  let isPending = $state(false);
-
-  const mutate = async () => {
-    isPending = true;
-
-    const { client, server } = z.mutate(mutators.ai.deleteConversation({ id: conversationId }));
-    const optimistic = await client.catch((error: unknown) => ({ type: "error" as const, error }));
-
-    if (optimistic.type === "error") {
-      isPending = false;
-      standardErrorHandler("Failed to delete conversation", optimistic.error);
-      return;
-    }
-
-    const authoritative = await server.catch((error: unknown) => ({
-      type: "error" as const,
-      error,
-    }));
-
-    if (authoritative.type === "error") {
-      isPending = false;
-      standardErrorHandler("Failed to delete conversation", authoritative.error);
-      return;
-    }
-
-    open = false;
-    onDeleted?.();
-  };
+  const deleteConversation = useZeroMutation(() => ({
+    errorMessage: "Failed to delete conversation",
+    mutator: mutators.ai.deleteConversation,
+    onSuccess: () => {
+      open = false;
+      onDeleted?.();
+    },
+  }));
 </script>
 
 <ResponsiveDialog.Root variant="alert" bind:open>
-  <ResponsiveDialog.Content onClosed={() => (isPending = false)}>
+  <ResponsiveDialog.Content>
     <ResponsiveDialog.Header>
       <ResponsiveDialog.Title>Delete conversation</ResponsiveDialog.Title>
       <ResponsiveDialog.Description>
@@ -54,13 +31,15 @@
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
     <ResponsiveDialog.Footer>
-      <ResponsiveDialog.Cancel disabled={isPending}>Cancel</ResponsiveDialog.Cancel>
+      <ResponsiveDialog.Cancel disabled={deleteConversation.isPending}>
+        Cancel
+      </ResponsiveDialog.Cancel>
       <ResponsiveDialog.Action
         class={buttonVariants({ variant: "destructive" })}
-        disabled={isPending}
-        onclick={mutate}
+        disabled={deleteConversation.isPending}
+        onclick={() => void deleteConversation.mutate({ id: conversationId })}
       >
-        {#if isPending}
+        {#if deleteConversation.isPending}
           <LoaderCircle class="size-4 animate-spin" />
           Deleting...
         {:else}

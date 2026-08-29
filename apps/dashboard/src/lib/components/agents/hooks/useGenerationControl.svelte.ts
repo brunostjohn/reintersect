@@ -13,7 +13,7 @@ const isStopRetryableError = (error: { _tag: string }) =>
   error._tag === "NotFoundError" || error._tag === "GenericError";
 
 interface UseGenerationControlInputs {
-  chat: Chat<AgentUIMessage>;
+  chat: Chat<AgentUIMessage> | undefined;
   conversationId: string | undefined;
   ongoingStreamId: string | null;
   isPendingGeneration: boolean;
@@ -38,8 +38,8 @@ export class GenerationControlState {
     const { chat, ongoingStreamId, isPendingGeneration } = this.#inputs();
 
     return (
-      chat.status === "submitted" ||
-      chat.status === "streaming" ||
+      chat?.status === "submitted" ||
+      chat?.status === "streaming" ||
       ongoingStreamId !== null ||
       isPendingGeneration
     );
@@ -66,7 +66,7 @@ export class GenerationControlState {
 
     if (conversationId === undefined || this.#stopMutation.isPending) return;
 
-    await chat.stop();
+    await chat?.stop();
     await this.#stopMutation.mutateAsync(conversationId).catch(() => undefined);
   }
 }

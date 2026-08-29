@@ -11,6 +11,7 @@
     "agent-conversation-shared": Share2,
     "agent-needs-attention": Bot,
     "agent-needs-attention-shared": Bot,
+    "agent-task-outcome": Bot,
     "new-circle-post": MessageCircle,
     "new-direct-message": MessageSquare,
     "new-post-reply": MessageCircleReply,

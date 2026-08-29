@@ -20,6 +20,7 @@ const SearchResult = Schema.Union(
     id: Schema.String,
     name: Schema.String,
     slug: Schema.String,
+    url: Schema.String,
   }),
   Schema.Struct({
     kind: Schema.Literal("conversation"),
@@ -29,6 +30,7 @@ const SearchResult = Schema.Union(
     excerpt: Schema.String,
     id: Schema.String,
     title: Schema.String,
+    url: Schema.String,
   }),
   Schema.Struct({
     kind: Schema.Literal("decision"),
@@ -38,12 +40,14 @@ const SearchResult = Schema.Union(
     excerpt: Schema.String,
     id: Schema.String,
     title: Schema.String,
+    url: Schema.String,
   }),
   Schema.Struct({
     kind: Schema.Literal("person"),
     id: Schema.String,
     name: Schema.String,
     subtitle: Schema.NullOr(Schema.String),
+    url: Schema.String,
   }),
   Schema.Struct({
     kind: Schema.Literal("reply"),
@@ -54,6 +58,7 @@ const SearchResult = Schema.Union(
     createdAt: Schema.Date,
     excerpt: Schema.String,
     id: Schema.String,
+    url: Schema.String,
   }),
 );
 
