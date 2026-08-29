@@ -60,13 +60,18 @@
   const currentPostId = $derived(getRecentPostId(page.url.pathname));
 
   afterNavigate(({ from, to }) => {
-    if (!to || to.url.pathname === from?.url.pathname) return;
+    const fromPathname = from?.url?.pathname;
+    if (!to || to.url.pathname === fromPathname) return;
+
     const postId = getRecentPostId(to.url.pathname);
     if (postId) history.record(postId);
   });
 
   beforeNavigate(({ from }) => {
-    const postId = from ? getRecentPostId(from.url.pathname) : undefined;
+    const fromPathname = from?.url?.pathname;
+    if (!fromPathname) return;
+
+    const postId = getRecentPostId(fromPathname);
     if (postId) history.record(postId);
   });
 
