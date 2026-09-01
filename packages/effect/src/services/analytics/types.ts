@@ -36,10 +36,12 @@ export interface BackendAnalyticsEventProperties {
     message_id: string;
     rating: "Up" | "Down";
     reason?: string;
+    $ai_trace_id?: string;
   };
   agent_message_feedback_cleared: {
     conversation_id: string;
     message_id: string;
+    $ai_trace_id?: string;
   };
   agent_conversation_shared: {
     conversation_id: string;

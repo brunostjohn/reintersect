@@ -82,6 +82,7 @@ export const PersonMentionedInCommentNotification = createNotification({
       recipient,
       sourceContent: comment.content,
       sourceType: "comment",
+      postId: post.id,
       postTitle,
       team: post.team,
     });

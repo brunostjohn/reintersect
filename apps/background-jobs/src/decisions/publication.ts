@@ -1,5 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { Clock, Effect } from "effect";
+import { captureDecisionRunTrace } from "#decisions/observability";
 import { Notifications } from "#exports/services/notifications";
 import { SearchSyncScheduler } from "#services/searchSync";
 
@@ -45,6 +46,9 @@ export const publishCurrentDecisionRun = Effect.fn("decision.publishCurrentRun")
       data: { failureCode },
     })
     .pipe(Effect.when(() => published.count > 0));
+  yield* captureDecisionRunTrace({ decisionRunId, status: "published", failureCode }).pipe(
+    Effect.when(() => published.count > 0),
+  );
 });
 
 export const deliverPublishedDecision = Effect.fn("decision.deliverPublishedDecision")(function* ({

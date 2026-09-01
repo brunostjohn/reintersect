@@ -1,4 +1,5 @@
 export type * from "./types";
+export * from "./aiObservability";
 export * from "./analytics";
 export * from "./attio";
 export * from "./expo";

@@ -82,7 +82,46 @@ When code must cross a Promise boundary — the AI SDK's tool `execute`, `onEnd`
 
 The server loggers sanitize structured values before they reach Axiom or local console output: credential-like fields, emails, OTPs, URLs, document and prompt payloads, and nested arbitrary data are redacted or bounded. Use stable IDs, counts, lengths, and safe status fields in logs and span annotations.
 
-AI telemetry must keep `recordInputs` and `recordOutputs` set to `false`. Do not put AI prompts, generated text, HTTP request bodies, signed URLs, or complete MCP results in spans or logs.
+AI telemetry must keep `recordInputs` and `recordOutputs` set to `false`. Do not put AI prompts, generated text, HTTP request bodies, signed URLs, or complete MCP results in spans or logs. Prompt and completion bodies reach exactly one destination: the PostHog LLM analytics events described below, which are captured through `PosthogService` rather than through the span exporters, so Axiom and Sentry never see them.
+
+## LLM analytics
+
+Every model call emits PostHog AI observability events through `AiObservability`
+(`packages/effect/src/services/aiObservability`): one `$ai_generation` per model request, one
+`$ai_span` per tool execution or pipeline stage, and one `$ai_trace` per unit of work (an agent
+turn, a decision run, a summary job, an eval case). Events are captured manually with
+`posthog-node` — `$ai_generation` through the dedicated AI lane (`captureAi`), spans and traces
+through regular `capture` — instead of the OpenTelemetry exporter, because the exporter path would
+copy prompt bodies into every span processor. Capture is a synchronous enqueue and is best-effort:
+failures are logged and annotated on the current span as `posthog.ai.capture_failed`, never
+raised.
+
+| Path | `$ai_trace_id` | `$ai_session_id` | Cost |
+| --- | --- | --- | --- |
+| Agent turn (`runGeneration`) | `streamId` | conversation id | Subscription: `$ai_*_token_price: 0`, `$ai_billable: false` |
+| Decision run | run id (spans the extract and compose jobs) | post id | OpenRouter pricing plus the provider-reported `$ai_total_cost_usd` |
+| Post summary, notification copy | fresh id per job | post id | OpenRouter pricing |
+| Eval CLI | eval run id, one child trace per corpus case | eval run id | OpenRouter pricing, `source: eval` |
+
+The cost policy is derived from the model provider, never chosen by the caller: Claude Code and
+Codex calls run on the member's own subscription and are forced to `$0`; OpenRouter calls keep
+PostHog's provider pricing. Generations carry `$ai_input`, `$ai_output_choices`, `$ai_tools`,
+token counts (`$ai_cache_reporting_exclusive: true` when cache tokens are reported separately),
+`$ai_latency` in seconds, `$ai_stop_reason`, `$ai_prompt_name` / `$ai_prompt_version`, and the
+custom `feature`, `source`, `environment`, `attempt`, and `model_provider` properties. Strings are
+truncated at 200 KB, data URLs and binary parts are redacted, and oversized inputs drop their
+oldest non-system messages behind a `[N message(s) removed due to size limit]` note.
+
+Capture runs wherever the PostHog credentials (`POSTHOG_API_TOKEN` and
+`POSTHOG_PERSONAL_API_KEY`) are configured — the same tokens that power product analytics — so the
+token decides the destination project and there is no separate enable flag. `AiObservabilityFromConfig`
+falls back to a no-op layer when those credentials are absent (the eval CLI without Infisical).
+`POSTHOG_AI_PRIVACY_MODE` removes `$ai_input`, `$ai_output_choices`, state and reasoning
+while keeping ids, tokens and cost, and `POSTHOG_AI_SOURCE` overrides the `source` tag. Fixture
+models (`fixture:*`, provider `reintersect.fixture`) are never captured. Interrupted work is
+reported as `cancelled: true` with `$ai_is_error: false`, so PostHog's error rate only counts
+real failures. The dashboard forwards `posthog.get_session_id()` with each agent send, so the
+turn's events carry `$session_id` and link to the session replay.
 
 ## Sentry projects
 
@@ -109,6 +148,9 @@ Backend-style apps initialize Sentry and OTel before other imports. They skip or
 | `AXIOM_TOKEN` | Axiom trace/log ingestion token. |
 | `AXIOM_DATASET` | Dataset selected by the app script or environment. Receives structured logs, and traces when `AXIOM_TRACES_DATASET` is unset. |
 | `AXIOM_TRACES_DATASET` | Optional shared traces dataset so spans from every service land together. |
+| `POSTHOG_API_TOKEN` | PostHog project token used for product analytics and LLM analytics capture. |
+| `POSTHOG_AI_PRIVACY_MODE` | Removes prompt and output bodies from LLM analytics events. |
+| `POSTHOG_AI_SOURCE` | Overrides the `source` tag (`production`, `eval`, `local`) on LLM analytics events. |
 
 See `/reference/env-vars` for the broader variable inventory.
 
@@ -150,14 +192,24 @@ Initial and repair validators have separate `decision.extract.validate.*` and
 canonical field paths with array indexes replaced by `*`, and categories such as
 `quote_mismatch`, `unknown_reference`, `action_ownership`, or `invariant`. The parent generation
 span records whether repair was attempted and whether it completed or remained invalid. A final
-Agent generation spans three traces, joined by `chat.stream_id`. The request that starts a generation reaches the worker as a queue link, and the generation then outlives it: a browser that reconnects to `/chat/stream/:id` minutes later arrives in a completely new trace and carries nothing that could reach the run. The worker therefore publishes its own trace context under `reintersect::generation-trace::{streamId}` once the conversation records the stream, with a day-long expiry matching the resumable stream itself. Every chat handler reads that context and links to it, so posting, reattaching, and stopping all point back at the generation they act on. `chat.stream_state` records which of the four reattach outcomes occurred, and both reads and writes swallow their failures, because losing a trace link must never fail a generation. All three producers of a generation, the Zero mutator, the chat route, and the connection watcher, record the same identifiers.
-
-Realtime notification delivery crosses two process boundaries, and both are links rather than parents. The worker stamps its publishing span's trace context into the Redis pub/sub envelope, which is a schema distinct from the delivery clients receive, so internal trace IDs never reach a browser, a mobile client, or the web-push byte budget. The backend decodes that envelope, strips the trace context, and starts `notifications.listenNotifications.deliver` as its own root trace linked both to the publishing span and to the subscription that delivered it. Rooting matters here: the span would otherwise inherit the socket's trace, and a tab left open for hours would accumulate every notification it ever received into one trace.
-
 invalid repair escapes the job and is captured by the shared BullMQ Sentry failure boundary;
 successful repairs stay visible in Axiom without becoming Sentry errors. Pipeline-version
 mismatches terminate the stored run and create an explicit Sentry issue with the run ID and both
 versions.
+
+PostHog mirrors the same run as one LLM analytics trace: `$ai_trace_id` is the run id,
+`$ai_session_id` the post id, `decision_extraction` and `decision_composition` are spans, and each
+model attempt is its own `$ai_generation` carrying `attempt`, `decision_call`, the prompt version
+and the OpenRouter-reported `$ai_total_cost_usd`. The `decision_run` trace is emitted when the run
+reaches `published`, `insufficient`, or `failed`.
+
+## Agent generation traces
+
+Agent generation spans three traces, joined by `chat.stream_id`. The request that starts a generation reaches the worker as a queue link, and the generation then outlives it: a browser that reconnects to `/chat/stream/:id` minutes later arrives in a completely new trace and carries nothing that could reach the run. The worker therefore publishes its own trace context under `reintersect::generation-trace::{streamId}` once the conversation records the stream, with a day-long expiry matching the resumable stream itself. Every chat handler reads that context and links to it, so posting, reattaching, and stopping all point back at the generation they act on. `chat.stream_state` records which of the four reattach outcomes occurred, and both reads and writes swallow their failures, because losing a trace link must never fail a generation. All three producers of a generation, the Zero mutator, the chat route, and the connection watcher, record the same identifiers.
+
+## Realtime notification traces
+
+Realtime notification delivery crosses two process boundaries, and both are links rather than parents. The worker stamps its publishing span's trace context into the Redis pub/sub envelope, which is a schema distinct from the delivery clients receive, so internal trace IDs never reach a browser, a mobile client, or the web-push byte budget. The backend decodes that envelope, strips the trace context, and starts `notifications.listenNotifications.deliver` as its own root trace linked both to the publishing span and to the subscription that delivered it. Rooting matters here: the span would otherwise inherit the socket's trace, and a tab left open for hours would accumulate every notification it ever received into one trace.
 
 ## MCP instrumentation
 

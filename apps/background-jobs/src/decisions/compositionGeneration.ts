@@ -2,12 +2,13 @@ import {
   type DecidedDecisionExtraction,
   normalizeDecisionComposition,
 } from "@reintersect/decisions";
+import { withAiSpan } from "@reintersect/effect/services";
 import { Effect, Either } from "effect";
 import { composeDecision, repairDecisionComposition } from "#decisions/model";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
 import { compositionValidationAttributes } from "#decisions/validationTelemetry";
 
-export const attemptDecisionComposition = Effect.fn("decision.compose.attempt")(function* (
+const compositionAttempt = Effect.fn("decision.compose.attempt")(function* (
   extraction: DecidedDecisionExtraction,
 ) {
   const initial = yield* composeDecision(extraction);
@@ -81,6 +82,32 @@ export const attemptDecisionComposition = Effect.fn("decision.compose.attempt")(
     composition: repairedNormalized.right,
   };
 });
+
+type DecisionCompositionAttempt = Effect.Effect.Success<ReturnType<typeof compositionAttempt>>;
+
+const compositionSpanOutput = (result: DecisionCompositionAttempt) => ({
+  status: result.status,
+  repair_attempted: result.repair !== null,
+  model_calls: result.usage.calls,
+  cost_usd: result.usage.costUsd,
+});
+
+export const attemptDecisionComposition = (extraction: DecidedDecisionExtraction) =>
+  compositionAttempt(extraction).pipe(
+    withAiSpan({
+      name: "decision_composition",
+      input: {
+        goal_count: extraction.goals.length,
+        entity_count: extraction.entities.length,
+        evidence_count: extraction.evidence.length,
+        option_count: extraction.options.length,
+        action_item_count: extraction.actionItems.length,
+        review_trigger_count: extraction.reviewTriggers.length,
+        unresolved_question_count: extraction.unresolvedQuestions.length,
+      },
+      output: compositionSpanOutput,
+    }),
+  );
 
 export const generateNormalizedComposition = Effect.fn("decision.compose.normalized")(function* (
   extraction: DecidedDecisionExtraction,

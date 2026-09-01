@@ -1,3 +1,6 @@
+export const POST_SUMMARY_PROMPT_VERSION = "2026-08-28.1";
+export const POST_TITLE_PROMPT_VERSION = "2026-08-28.1";
+
 interface CreateAISummaryPromptProps {
   userName: string;
   teamName: string;

@@ -10,6 +10,7 @@ import {
 } from "#evals/corpus";
 import { scoreDecisionComposition } from "#evals/decisions/composition/assertions";
 import { mapCompositionFixtureIdentifiers } from "#evals/decisions/composition/identifierMapping";
+import { withEvalCaseTrace } from "#evals/observability";
 
 type EvaluatedComposition = ReturnType<typeof scoreDecisionComposition>;
 
@@ -44,7 +45,10 @@ const evaluateFixture = Effect.fn("evals.decisions.composition.fixture")(functio
   extraction: DecidedDecisionExtraction,
 ) {
   const startedAt = yield* Clock.currentTimeMillis;
-  const attempted = yield* attemptDecisionComposition(extraction).pipe(Effect.either);
+  const attempted = yield* attemptDecisionComposition(extraction).pipe(
+    withEvalCaseTrace(name),
+    Effect.either,
+  );
   const completedAt = yield* Clock.currentTimeMillis;
   const elapsedMs = completedAt - startedAt;
 

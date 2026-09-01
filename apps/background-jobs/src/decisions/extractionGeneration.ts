@@ -1,10 +1,11 @@
 import { type DecisionConversation, decodeDecisionExtraction } from "@reintersect/decisions";
+import { withAiSpan } from "@reintersect/effect/services";
 import { Array, Effect, Either } from "effect";
 import { extractDecision, repairDecisionExtraction } from "#decisions/model";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
 import { extractionValidationAttributes } from "#decisions/validationTelemetry";
 
-export const attemptDecisionExtraction = Effect.fn("decision.extract.attempt")(function* (
+const extractionAttempt = Effect.fn("decision.extract.attempt")(function* (
   conversation: DecisionConversation,
 ) {
   const initial = yield* extractDecision(conversation);
@@ -89,6 +90,28 @@ export const attemptDecisionExtraction = Effect.fn("decision.extract.attempt")(f
     extraction: repairedDecode.right,
   };
 });
+
+type DecisionExtractionAttempt = Effect.Effect.Success<ReturnType<typeof extractionAttempt>>;
+
+const extractionSpanOutput = (result: DecisionExtractionAttempt) => ({
+  status: result.status,
+  outcome: result.status === "completed" ? result.extraction.outcome : undefined,
+  repair_attempted: result.repair !== null,
+  model_calls: result.usage.calls,
+  cost_usd: result.usage.costUsd,
+});
+
+export const attemptDecisionExtraction = (conversation: DecisionConversation) =>
+  extractionAttempt(conversation).pipe(
+    withAiSpan({
+      name: "decision_extraction",
+      input: {
+        message_count: conversation.messages.length,
+        member_count: conversation.members.length,
+      },
+      output: extractionSpanOutput,
+    }),
+  );
 
 export const generateNormalizedDecision = Effect.fn("decision.extract.normalized")(function* (
   conversation: DecisionConversation,

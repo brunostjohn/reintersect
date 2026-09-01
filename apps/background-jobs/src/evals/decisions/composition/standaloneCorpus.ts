@@ -1,5 +1,6 @@
 import { Path } from "@effect/platform";
 import { Array, Effect, Option, Schema } from "effect";
+import { countGenerationAttempts } from "#ai/generationObservability";
 import { DECISION_MODEL_RETRY } from "#decisions/model";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
 import { EvalCorpusError, readJsonFixture } from "#evals/corpus";
@@ -9,6 +10,7 @@ import {
   evaluateDecisionComposition,
   evaluateDecisionRender,
 } from "#evals/decisions/pipeline/evaluate";
+import { withEvalCaseTrace } from "#evals/observability";
 
 const StandaloneQuestionSchema = Schema.Struct({
   question: Schema.String.pipe(Schema.nonEmptyString()),
@@ -58,6 +60,7 @@ export const evaluateDecisionStandaloneCorpus = Effect.fn("evals.decisions.stand
               forbiddenConcepts: item.forbiddenConcepts,
             }).pipe(
               Effect.retry(DECISION_MODEL_RETRY),
+              countGenerationAttempts,
               Effect.map((judged) => ({
                 question: item.question,
                 passed:
@@ -84,7 +87,7 @@ export const evaluateDecisionStandaloneCorpus = Effect.fn("evals.decisions.stand
           passed: Array.filter(verdicts, (item) => item.passed).length,
           total: verdicts.length,
         };
-      }),
+      }).pipe(withEvalCaseTrace(name)),
     );
 
     const passed = Array.reduce(results, 0, (count, result) => count + result.passed);

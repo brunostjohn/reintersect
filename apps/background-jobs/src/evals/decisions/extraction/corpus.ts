@@ -15,6 +15,7 @@ import {
   type EvalModelCallBudget,
   makeEvalModelCallBudget,
 } from "#evals/decisions/runs/modelCallBudget";
+import { withEvalCaseTrace } from "#evals/observability";
 import { makeEvalProgress } from "#evals/progress";
 
 const failedEvaluation = (expectation: DecisionEvalExpectation) => ({
@@ -38,7 +39,7 @@ export const executeDecisionExtractionFixture = Effect.fn(
   const { name, conversation, expectation } = fixture;
   const startedAt = yield* Clock.currentTimeMillis;
   const attempted = yield* budget
-    .withPermit(attemptDecisionExtraction(conversation))
+    .withPermit(attemptDecisionExtraction(conversation).pipe(withEvalCaseTrace(name)))
     .pipe(Effect.either);
 
   yield* progress.step(name);

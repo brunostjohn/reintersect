@@ -70,4 +70,27 @@ describe("effectToolkitToAiSdkToolset", () => {
       expect(Object.keys(tools)).toStrictEqual(["GetCircles", "GetConversations"]);
     }),
   );
+
+  it.effect("hands the tool call id to transformToolEffect", () =>
+    Effect.gen(function* () {
+      const seen: string[] = [];
+      const tools = yield* effectToolkitToAiSdkToolset({
+        toolkit: TestToolkit,
+        runtime: Runtime.defaultRuntime,
+        transformToolEffect: (effect, { toolCallId }) =>
+          Effect.tap(effect, () =>
+            Effect.sync(() => {
+              seen.push(toolCallId);
+            }),
+          ),
+      }).pipe(Effect.provide(TestToolkitLive));
+
+      const result = yield* Effect.promise(async () =>
+        tools.GetCircles.execute({ limit: 1 }, { toolCallId: "call_1", messages: [], context: {} }),
+      );
+
+      expect(result).toStrictEqual({ ok: true });
+      expect(seen).toStrictEqual(["call_1"]);
+    }),
+  );
 });

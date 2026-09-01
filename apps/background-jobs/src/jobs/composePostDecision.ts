@@ -9,6 +9,7 @@ import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validator
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { loadOrGenerateComposition } from "#decisions/compositionCheckpoint";
 import { decisionSummaryText } from "#decisions/decisionText";
+import { withDecisionRunTraceContext } from "#decisions/observability";
 import { deliverPublishedDecision, publishCurrentDecisionRun } from "#decisions/publication";
 import { failDecisionRun, loadActiveDecisionRun } from "#decisions/runState";
 import { createJob } from "#lib/jobs/index";
@@ -55,7 +56,9 @@ export const ComposePostDecision = createJob({
     const conversation = yield* Schema.decodeUnknown(DecisionConversationSchema)(
       run.privateData?.conversation,
     );
-    const compositionOption = yield* loadOrGenerateComposition(run, extraction);
+    const compositionOption = yield* loadOrGenerateComposition(run, extraction).pipe(
+      withDecisionRunTraceContext(run),
+    );
 
     if (Option.isNone(compositionOption)) return;
 

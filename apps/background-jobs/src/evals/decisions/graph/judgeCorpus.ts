@@ -11,6 +11,7 @@ import {
   type EvalModelCallBudget,
   makeEvalModelCallBudget,
 } from "#evals/decisions/runs/modelCallBudget";
+import { withEvalCaseTrace } from "#evals/observability";
 import { makeEvalProgress } from "#evals/progress";
 
 export interface ExecuteJudgeCandidateOptions {
@@ -26,7 +27,7 @@ export const executeJudgeCandidate = Effect.fn("evals.decisions.judgeCandidate")
 }: ExecuteJudgeCandidateOptions) {
   const { fixture, gold, predicted } = candidate;
   const judged = yield* budget
-    .withPermit(matchDecisionGraph({ gold, predicted }))
+    .withPermit(matchDecisionGraph({ gold, predicted }).pipe(withEvalCaseTrace(fixture)))
     .pipe(Effect.either);
 
   yield* progress.step(fixture);

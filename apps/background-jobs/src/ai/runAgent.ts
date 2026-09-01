@@ -1,5 +1,6 @@
 import type { AgentConversationPurpose, ReasoningEffort } from "@reintersect/effect/schema";
 import type {
+  AiPromptRef,
   FreshnessOutcome,
   IntegrationFreshness,
   WorkspaceIntegrationFreshness,
@@ -7,7 +8,6 @@ import type {
 import type { ModelMessage, UIMessage } from "ai";
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { LayersProvidedByMainLive } from "#layers";
-import { DevToolsTelemetry } from "@ai-sdk/devtools";
 import { createId } from "@paralleldrive/cuid2";
 import { ModelProvider } from "@reintersect/database";
 import {
@@ -20,11 +20,15 @@ import {
 } from "@reintersect/effect/ai";
 import {
   Composio,
+  CurrentAiTrace,
   CurrentUser,
+  childTraceContext,
   composioWorkspaceUserId,
+  currentAiTrace,
   Integrations,
   RedisClientService,
   ResumableStreams,
+  setAiTraceOutput,
   UserModelCredentials,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
@@ -40,9 +44,10 @@ import {
   FullReintersectToolkit,
   FullReintersectToolkitLive,
 } from "#ai/tools/reintersectToolkit";
-import { IS_LOCAL_DEVELOPMENT } from "#instrumentEnvironment";
 import { routeAgentInstructions } from "./agentInstructions";
 import { failOnProviderErrorParts, runAgentStream } from "./agentStream";
+import { agentTelemetryIntegrations } from "./agentTelemetry";
+import { assistantResponseSummary } from "./assistantResponseSummary";
 import { clientTools } from "./clientTools";
 import {
   type PersistAssistantResponseFailure,
@@ -63,6 +68,7 @@ export interface CreateAgentOptions {
   uiMessages: UIMessage[];
   modelMessages: ModelMessage[];
   compiledPrompt: string;
+  promptRef: AiPromptRef;
   reasoningEffortToUse?: ReasoningEffort;
   streamId: string;
   assistantMessageId?: string;
@@ -80,6 +86,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   uiMessages,
   modelMessages,
   compiledPrompt,
+  promptRef,
   reasoningEffortToUse,
   streamId,
   assistantMessageId,
@@ -92,6 +99,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   const redis = yield* RedisClientService;
   const runtime = yield* Effect.runtime<LayersProvidedByMainLive>();
 
+  const trace = yield* currentAiTrace;
   const resumable = rs.forAI<AgentUIMessage>();
   const providerInstructions = routeAgentInstructions(modelProvider, compiledPrompt);
 
@@ -158,12 +166,22 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   const sessions = { personal: personalSession, workspace: workspaceSession };
   const composioTools = yield* buildDualComposioTools({ sessions, runtime });
 
+  const withToolTrace =
+    (toolCallId: string) =>
+    <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      Option.match(trace, {
+        onNone: () => effect,
+        onSome: (current) =>
+          Effect.provideService(effect, CurrentAiTrace, childTraceContext(current, toolCallId)),
+      });
+
   const tools = yield* effectToolkitToAiSdkToolset({
     toolkit: FullReintersectToolkit,
-    transformToolEffect: (effect) =>
+    transformToolEffect: (effect, { toolCallId }) =>
       effect.pipe(
         Effect.provideService(CurrentUser, { memberId, orgId, userId }),
         Effect.provideService(AgentComposioSessions, sessions),
+        withToolTrace(toolCallId),
       ),
     runtime,
   }).pipe(Effect.provide(FullReintersectToolkitLive));
@@ -172,10 +190,11 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     onTrue: () =>
       effectToolkitToAiSdkToolset({
         toolkit: ExecuteToolkit,
-        transformToolEffect: (effect) =>
+        transformToolEffect: (effect, { toolCallId }) =>
           effect.pipe(
             Effect.provideService(CurrentUser, { memberId, orgId, userId }),
             Effect.provideService(AgentComposioSessions, sessions),
+            withToolTrace(toolCallId),
           ),
         runtime,
       }).pipe(Effect.provide(ExecuteToolkitLive)),
@@ -183,7 +202,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   });
 
   const timing = yield* makeMessageTiming(uiMessages as AgentUIMessage[], startedAt);
-  const scope = yield* Effect.scope;
+  const turnScope = yield* Effect.scope;
 
   const agentTools = {
     ...composioTools,
@@ -192,36 +211,46 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     ...executeTools,
   };
 
-  const openModelStream = Effect.gen(function* () {
-    const { fullStream } = yield* streamText({
-      model: adapter(modelId),
-      instructions: providerInstructions.stream,
-      messages: modelMessages,
-      maxRetries: AGENT_STREAM_MAX_REQUEST_RETRIES,
-      telemetry: {
-        isEnabled: true,
-        functionId: "generateAgent",
-        recordInputs: false,
-        recordOutputs: false,
-        ...(IS_LOCAL_DEVELOPMENT && { integrations: [DevToolsTelemetry()] }),
-      },
-      reasoning: reasoningEffortToUse === "max" ? undefined : reasoningEffortToUse,
-      tools: agentTools,
-      stopWhen: [isLoopFinished(), hasToolCall("TaskComplete", "TaskFailed")],
-    });
+  const openModelStream = (attempt: number) =>
+    Effect.gen(function* () {
+      const telemetryIntegrations = yield* agentTelemetryIntegrations({
+        modelProvider,
+        prompt: promptRef,
+        spanName: "agent_step",
+        properties: { attempt },
+        modelParameters: { reasoning_effort: reasoningEffortToUse },
+      });
 
-    return yield* toUIMessageStream<typeof agentTools, AgentUIMessage>({
-      stream: failOnProviderErrorParts(fullStream),
-      sendSources: true,
-      sendReasoning: true,
-      sendStart: true,
-      sendFinish: true,
-      originalMessages: uiMessages as AgentUIMessage[],
-      generateMessageId: () => assistantMessageId ?? createId(),
-      messageMetadata: ({ part }) => Runtime.runSync(runtime)(recordStreamTiming({ part, timing })),
-      runtime,
+      const { fullStream } = yield* streamText({
+        model: adapter(modelId),
+        instructions: providerInstructions.stream,
+        messages: modelMessages,
+        maxRetries: AGENT_STREAM_MAX_REQUEST_RETRIES,
+        telemetry: {
+          isEnabled: true,
+          functionId: "generateAgent",
+          recordInputs: false,
+          recordOutputs: false,
+          integrations: telemetryIntegrations,
+        },
+        reasoning: reasoningEffortToUse === "max" ? undefined : reasoningEffortToUse,
+        tools: agentTools,
+        stopWhen: [isLoopFinished(), hasToolCall("TaskComplete", "TaskFailed")],
+      });
+
+      return yield* toUIMessageStream<typeof agentTools, AgentUIMessage>({
+        stream: failOnProviderErrorParts(fullStream),
+        sendSources: true,
+        sendReasoning: true,
+        sendStart: true,
+        sendFinish: true,
+        originalMessages: uiMessages as AgentUIMessage[],
+        generateMessageId: () => assistantMessageId ?? createId(),
+        messageMetadata: ({ part }) =>
+          Runtime.runSync(runtime)(recordStreamTiming({ part, timing })),
+        runtime,
+      });
     });
-  });
 
   const persisted = yield* Deferred.make<void, PersistAssistantResponseFailure>();
 
@@ -230,23 +259,30 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     generateId: () => assistantMessageId ?? createId(),
     execute: (writer) =>
       runAgentStream({ writer, provider: modelProvider, openStream: openModelStream }).pipe(
-        Effect.provideService(Scope.Scope, scope),
+        Effect.provideService(Scope.Scope, turnScope),
       ),
-    onEnd: ({ responseMessage }) =>
-      persistAssistantResponse({
-        chatId,
-        memberId,
-        modelProvider,
-        modelId,
-        reasoningEffort: reasoningEffortToUse,
-        responseMessage,
-      }).pipe(
+    onEnd: ({ responseMessage }) => {
+      const summary = assistantResponseSummary(responseMessage);
+
+      return setAiTraceOutput(summary.output, { error: summary.error }).pipe(
+        Effect.zipRight(
+          persistAssistantResponse({
+            chatId,
+            memberId,
+            modelProvider,
+            modelId,
+            reasoningEffort: reasoningEffortToUse,
+            streamId,
+            responseMessage,
+          }),
+        ),
         Effect.tapError((error) =>
           Effect.logError("Failed to persist the agent response message", error),
         ),
         Effect.intoDeferred(persisted),
         Effect.asVoid,
-      ),
+      );
+    },
     runtime,
   });
 

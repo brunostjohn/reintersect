@@ -6,6 +6,7 @@ import { Clock, Effect } from "effect";
 import { endedInFailure } from "./agentError";
 import { settleMessageTiming } from "./settleMessageTiming";
 import { settleStreamingParts } from "./settleStreamingParts";
+import { withTraceId } from "./traceMetadata";
 import { refreshConversationCounts } from "./upsertChatAndGetMessages";
 
 export interface PersistAssistantResponseOptions {
@@ -14,6 +15,7 @@ export interface PersistAssistantResponseOptions {
   modelProvider: ModelProvider;
   modelId: string;
   reasoningEffort?: ReasoningEffort;
+  streamId: string;
   responseMessage: AgentUIMessage;
 }
 
@@ -23,12 +25,16 @@ export const persistAssistantResponse = Effect.fn("ai.persistAssistantResponse")
   modelProvider,
   modelId,
   reasoningEffort,
+  streamId,
   responseMessage,
 }: PersistAssistantResponseOptions) {
   const db = yield* PrismaService;
 
   const respondedAt = yield* Clock.currentTimeMillis;
-  const settledMessage = settleMessageTiming(settleStreamingParts(responseMessage), respondedAt);
+  const settledMessage = withTraceId(
+    settleMessageTiming(settleStreamingParts(responseMessage), respondedAt),
+    streamId,
+  );
 
   yield* db.$transaction(
     Effect.gen(function* () {

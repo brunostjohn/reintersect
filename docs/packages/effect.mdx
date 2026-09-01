@@ -261,6 +261,24 @@ The service adds standard backend properties, maps `orgId` to `workspace_id`, ma
 
 Use `PosthogService` as the low-level transport only. `AnalyticsService` owns product event names and subject/session handling.
 
+### AI observability service
+
+`AiObservability` (`src/services/aiObservability`) captures PostHog LLM analytics events
+(`$ai_generation`, `$ai_span`, `$ai_trace`) over `PosthogService`. Callers open a trace with
+`withAiTrace(init)(effect)` — it provides the ambient `CurrentAiTrace`, records latency from
+`Clock`, and emits the `$ai_trace` on success, failure, or interruption — and nest work with
+`withAiSpan(options)(effect)`; `setAiTraceOutput` records the trace's output state from inside.
+`captureGeneration` reads the ambient trace (or creates a standalone one), derives the PostHog
+provider and the cost policy from `modelProvider` (subscription providers are forced to `$0`,
+OpenRouter keeps provider pricing plus a passed `totalCostUsd`), drops fixture models, applies
+the payload budget in `payloadBudget.ts`, and enqueues through `captureAi`. The
+`messages/` mappers turn `@effect/ai` prompts and responses or AI SDK messages and content parts
+into the OpenAI-style message shape PostHog renders, including tool calls as `function` parts and
+tool results as `tool` messages. Capture runs wherever the PostHog credentials are configured;
+`POSTHOG_AI_PRIVACY_MODE` strips prompt and output bodies, and `AiObservabilityDisabled` /
+`AiObservabilityFromConfig` (credential-presence gated) serve CLIs that must not require PostHog
+credentials.
+
 Event names and properties are typed by `BackendAnalyticsEventProperties` in `src/services/analytics/types.ts`. Add a new entry there before capturing a new event so the type checker enforces the payload shape. Current backend events include `workspace_created`, `workspace_image_updated`, `user_onboarded`, `circle_created`, and the post and reaction lifecycle events. The onboarding route emits `user_onboarded` (with `has_profile_image` and a `$set_once.first_onboarded_at` person property) once a user completes onboarding.
 
 ### Model provider credentials
@@ -642,7 +660,7 @@ window before the first byte, but the heartbeat is what keeps a live stream open
 
 `LoopsTestServiceLayer` provides the complete Loops service with no network access and is used by the backend and worker during Playwright runs. `LoopsTestLayer` adds the `LoopsTest` fixture, which records contact updates and events for unit-test assertions.
 
-`PosthogTest` stores transport-level capture, identify, and group identify payloads in memory and can force failures. `AnalyticsTestLayer` is backed by `PosthogTestLayer` so tests can assert emitted PostHog payloads without calling the real service.
+`PosthogTest` stores transport-level capture, identify, and group identify payloads in memory and can force failures; `getCapturedAiEvents` holds the `$ai_generation` lane separately from `getCapturedEvents`. `AnalyticsTestLayer` and `AiObservabilityTestLayer` are backed by `PosthogTestLayer` so tests can assert emitted PostHog payloads without calling the real service; `provideTestAiTrace(overrides)` supplies an ambient AI trace for a test effect.
 
 Note that `RedisTestLayer` installs a `ConfigProvider` holding only `REDIS_URL`, and that provider leaks into sibling layer construction in the same build. Any layer composed alongside it that reads `Config` sees only that map, so tests must pin the values they depend on (for example `APP_STAGE`) explicitly instead of relying on the ambient environment.
 

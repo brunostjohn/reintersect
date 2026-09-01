@@ -10,6 +10,7 @@ import { useZero } from "@reintersect/zero-svelte";
 import { tick } from "svelte";
 import { pushState } from "$app/navigation";
 import { resolve } from "$app/paths";
+import { currentAnalyticsSessionId } from "$lib/analytics/session";
 import { markSendReveal } from "$lib/components/agents/model";
 
 type AgentUserContent = Extract<
@@ -70,6 +71,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
     const eventId = createUlid(now);
     const assistantEventId = createUlid(now + 1);
     const startedAt = markSendReveal({ userMessageId: messageId, assistantMessageId });
+    const posthogSessionId = currentAnalyticsSessionId();
 
     const { server } = z.mutate(
       mutators.ai.startGeneration({
@@ -83,6 +85,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
         modelProvider: modelVendor,
         modelId,
         reasoningEffort: modelReasoningEffort,
+        posthogSessionId,
         userMessage: { id: messageId, content },
       }),
     );

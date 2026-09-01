@@ -4,6 +4,7 @@ export * from "./errorCleanup";
 export * from "./generateText";
 export * from "./harnessAgent";
 export * from "./harnessAgentSession";
+export * from "./posthogTelemetry";
 export * from "./providerFailure";
 export * from "./streamText";
 export * from "./streamTextResultToEffect";

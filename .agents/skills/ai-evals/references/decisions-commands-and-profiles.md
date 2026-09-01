@@ -47,6 +47,13 @@ with `Missing data at AI_KEY`.
 Model-backed runs cost money, take minutes, and disclose fixture content to the configured external
 models. Obtain explicit user approval first.
 
+When the run environment carries the PostHog credentials (`POSTHOG_API_TOKEN` and
+`POSTHOG_PERSONAL_API_KEY`, both present in the Infisical dev env), a model-backed run also sends
+every prompt and output to PostHog LLM analytics, tagged `source: eval` with the eval run id as
+`$ai_session_id` and one trace per corpus case; without them capture is a no-op.
+`POSTHOG_AI_PRIVACY_MODE=true` keeps fixture content out of PostHog while still recording tokens,
+cost, and latency.
+
 Write raw output to an ignored location. Large session JSON belongs under a gitignored experiment
 directory or approved private storage, not committed source.
 

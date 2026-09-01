@@ -75,6 +75,7 @@ export const PersonMentionedInPostNotification = createNotification({
       recipient,
       sourceContent: post.content,
       sourceType: "post",
+      postId: post.id,
       postTitle,
       team: post.team,
     });

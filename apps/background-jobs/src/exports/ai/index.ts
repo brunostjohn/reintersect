@@ -397,6 +397,7 @@ export interface AgentMessageTiming {
 
 export interface Metadata {
   timing?: AgentMessageTiming;
+  traceId?: string;
 }
 
 export type AgentErrorKind =
@@ -451,6 +452,7 @@ export const getUserContent = (message: AgentUIMessage) =>
 
 export { settleMessageTiming } from "#ai/settleMessageTiming";
 export { settleStreamingParts } from "#ai/settleStreamingParts";
+export { traceIdOf, withTraceId } from "#ai/traceMetadata";
 
 export type ComposioMetaToolPart = Extract<
   AgentUIMessage["parts"][number],

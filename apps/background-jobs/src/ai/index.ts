@@ -1,4 +1,5 @@
 export * from "./agentInstructions";
+export * from "./agentTelemetry";
 export * from "./createTitle";
 export * from "./preparePrompts";
 export * from "./runAgent";

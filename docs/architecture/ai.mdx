@@ -462,13 +462,39 @@ scheduled.
 
 | Variable | Use |
 | --- | --- |
-| `AI_PROVIDER` | Selects the provider implementation. |
-| `AI_KEY` | Provider API key. |
+| `AI_PROVIDER` | Must be `openrouter`; the worker only talks to OpenRouter. |
+| `AI_KEY` | OpenRouter API key. |
 | `AI_SUMMARY_MODEL` | Model used for summarization flows. |
+| `POSTHOG_AI_PRIVACY_MODE` | Strips prompt and output bodies from LLM analytics events. |
 
 ## Providers
 
-`apps/background-jobs/src/ai.ts` supports `openai`, `azure`, and `openrouter` providers and wraps model calls with PostHog AI tracing via `withTracing`.
+`apps/background-jobs/src/ai.ts` wraps `@effect/ai` over OpenRouter only. `generateText` and
+`generateObject` take a required `observability` option (`spanName`, prompt reference, custom
+properties) and emit one PostHog `$ai_generation` per attempt through `AiObservability` on every
+exit — success, failure, or interruption — with `$ai_provider: openrouter`, the OpenRouter slug as
+`$ai_model`, and the provider-reported cost as `$ai_total_cost_usd`. Agent turns run on the
+member's own Claude Code or Codex subscription through the Vercel AI SDK instead.
+
+## LLM analytics
+
+Every agent turn is one PostHog trace keyed by the `streamId`, grouped into the conversation by
+`$ai_session_id` and attributed to the member's user id and workspace group. The turn is wrapped
+with `withAiTrace` in `runGeneration`; each `runAgentStream` attempt is an `agent_attempt` span;
+every model call is an `$ai_generation` captured by the AI SDK telemetry integration in
+`packages/effect/src/ai/vercelSdk/posthogTelemetry` (`makePostHogTelemetry`), passed per call
+through `telemetry.integrations` so Sentry and Axiom keep `recordInputs`/`recordOutputs` off;
+every tool execution — Reintersect toolkit, Composio, or any other tool with `execute` — is an
+`$ai_span` named after the tool and parented under the generation that requested it; the title
+generation nests under a `create_title` span. Because these models are the member's own
+subscription, the core forces `$ai_input_token_price`, `$ai_output_token_price`, and the cache
+prices to `0` and marks `$ai_billable: false`. Prompt name and version from the PostHog prompt
+registry travel on every generation as `$ai_prompt_name` / `$ai_prompt_version`, and the trace id
+is stored in the assistant message metadata so feedback events (`agent_message_feedback`, PostHog
+`$ai_metric` / `$ai_feedback`) link back to the trace. The dashboard sends
+`posthog.get_session_id()` as `posthogSessionId` with `ai.startGeneration` and `POST /chat`, which
+becomes `$session_id` on the turn's events. Fixture models are never captured, and a stopped
+generation is reported as `cancelled` rather than as an error.
 
 ## Agent failure handling
 

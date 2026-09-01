@@ -1,12 +1,15 @@
+import type { AiPromptRef } from "@reintersect/effect/services";
 import type { UIMessage } from "ai";
 import type { LayersProvidedByMainLive } from "#layers";
-import { DevToolsTelemetry } from "@ai-sdk/devtools";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import { createClaudeCode, createCodex, streamText } from "@reintersect/effect/ai";
-import { PosthogService } from "@reintersect/effect/services";
+import { PosthogService, withAiSpan } from "@reintersect/effect/services";
 import { stripSystemMetadata } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option, pipe } from "effect";
-import { IS_LOCAL_DEVELOPMENT } from "#instrumentEnvironment";
+import { agentTelemetryIntegrations } from "./agentTelemetry";
+
+const TITLE_PROMPT_NAME = "title-generator";
+const TITLE_PROPERTIES = { purpose: "title" } as const;
 
 export interface CreateTitleOptions {
   modelProvider: ModelProvider;
@@ -40,7 +43,11 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
     Option.getOrElse(() => ""),
   );
 
-  const { compiledPrompt } = yield* posthog.prompts.get("title-generator");
+  const { compiledPrompt, prompt } = yield* posthog.prompts.get(TITLE_PROMPT_NAME);
+  const promptRef: AiPromptRef = {
+    name: prompt.name ?? TITLE_PROMPT_NAME,
+    version: prompt.version,
+  };
 
   const adapter = yield* Match.value(modelProvider).pipe(
     Match.when(Match.is(ModelProvider.OpenAICodex), () =>
@@ -57,30 +64,48 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
     Effect.flatten,
   );
 
-  const { text } = yield* streamText({
-    model: adapter(modelId),
-    telemetry: {
-      isEnabled: true,
-      functionId: "createTitle",
-      recordInputs: false,
-      recordOutputs: false,
-      ...(IS_LOCAL_DEVELOPMENT && { integrations: [DevToolsTelemetry()] }),
-    },
-    instructions: modelProvider === ModelProvider.AnthropicClaudeCode ? compiledPrompt : undefined,
-    messages: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: firstMessage,
-          },
-        ],
-      },
-    ],
-  });
+  const title = yield* Effect.gen(function* () {
+    const integrations = yield* agentTelemetryIntegrations({
+      modelProvider,
+      prompt: promptRef,
+      spanName: "title_generation",
+      properties: TITLE_PROPERTIES,
+    });
 
-  const title = yield* text;
+    const { text } = yield* streamText({
+      model: adapter(modelId),
+      telemetry: {
+        isEnabled: true,
+        functionId: "createTitle",
+        recordInputs: false,
+        recordOutputs: false,
+        integrations,
+      },
+      instructions:
+        modelProvider === ModelProvider.AnthropicClaudeCode ? compiledPrompt : undefined,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: firstMessage,
+            },
+          ],
+        },
+      ],
+    });
+
+    return yield* text;
+  }).pipe(
+    Effect.scoped,
+    withAiSpan({
+      name: "create_title",
+      input: { conversation_id: chatId },
+      output: (title) => ({ title }),
+      properties: TITLE_PROPERTIES,
+    }),
+  );
 
   yield* db.memberAgentConversation.update({
     where: {

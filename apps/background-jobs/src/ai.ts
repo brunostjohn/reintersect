@@ -1,26 +1,18 @@
 import { LanguageModel } from "@effect/ai";
 import { OpenRouterClient, OpenRouterLanguageModel } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
-import { Array, Config, Effect, Layer, Option, pipe, Schema } from "effect";
+import { Clock, Config, Effect, Layer, Schema } from "effect";
+import {
+  captureGenerationExit,
+  type GenerationObservability,
+  nextGenerationAttempt,
+  openRouterCostUsd,
+} from "#ai/generationObservability";
 
-/**
- * Summaries and notification copy run through OpenRouter's Effect client. Only
- * the frontend needs the Vercel AI SDK's streaming wire format; pinning it on
- * the worker as well forced this path onto an `@ai-sdk/provider` generation
- * that `@posthog/ai` cannot wrap, so the worker talks to the model directly.
- *
- * That drops PostHog LLM analytics for these calls. Latency and failures are
- * still covered by the OpenTelemetry spans `Effect.fn` opens below.
- */
 export const OpenRouterLive = OpenRouterClient.layerConfig({
   apiKey: Config.redacted("AI_KEY"),
 }).pipe(Layer.provide(FetchHttpClient.layer));
 
-/**
- * `AiError` is a closed union of transport and decoding failures, and every
- * caller here reacts the same way (log, fall back to un-summarised copy), so
- * the service boundary exposes one operation error carrying the cause.
- */
 export class GenerateTextError extends Schema.TaggedError<GenerateTextError>()(
   "GenerateTextError",
   {
@@ -31,14 +23,30 @@ export class GenerateTextError extends Schema.TaggedError<GenerateTextError>()(
 interface GenerateTextOptions {
   model: string;
   prompt: string;
+  observability: GenerationObservability;
 }
 
 export const generateText = Effect.fn("generateText")(function* ({
   model,
   prompt,
+  observability,
 }: GenerateTextOptions) {
+  const startedAt = yield* Clock.currentTimeMillis;
+  const attempt = yield* nextGenerationAttempt;
+
   return yield* LanguageModel.generateText({ prompt }).pipe(
     Effect.provide(OpenRouterLanguageModel.model(model)),
+    Effect.onExit((exit) =>
+      captureGenerationExit({
+        attempt,
+        exit,
+        model,
+        modelParameters: { stream: false },
+        observability,
+        prompt,
+        startedAt,
+      }),
+    ),
     Effect.mapError((error) => new GenerateTextError({ originalError: error })),
   );
 });
@@ -60,32 +68,53 @@ interface GenerateObjectOptions<A, I extends Record<string, unknown>, R> {
   schema: Schema.Schema<A, I, R>;
   reasoningEffort?: ReasoningEffort;
   maxOutputTokens?: number;
+  observability: GenerationObservability;
 }
 
 export const generateObject = Effect.fn("generateObject")(function* <
   A,
   I extends Record<string, unknown>,
   R,
->({ model, prompt, schema, reasoningEffort, maxOutputTokens }: GenerateObjectOptions<A, I, R>) {
+>({
+  model,
+  prompt,
+  schema,
+  reasoningEffort,
+  maxOutputTokens,
+  observability,
+}: GenerateObjectOptions<A, I, R>) {
+  const startedAt = yield* Clock.currentTimeMillis;
+  const attempt = yield* nextGenerationAttempt;
+
   const config = {
     ...(reasoningEffort === undefined ? {} : { reasoning: { effort: reasoningEffort } }),
     ...(maxOutputTokens === undefined ? {} : { max_tokens: maxOutputTokens }),
   };
+  const modelParameters = {
+    ...(reasoningEffort === undefined ? {} : { reasoning_effort: reasoningEffort }),
+    ...(maxOutputTokens === undefined ? {} : { max_tokens: maxOutputTokens }),
+    response_format: "json_schema",
+    stream: false,
+  };
 
   const response = yield* LanguageModel.generateObject({ prompt, schema }).pipe(
     Effect.provide(OpenRouterLanguageModel.model(model, config)),
-  );
-
-  const costUsd = pipe(
-    response.content,
-    Array.findFirst((part) => part.type === "finish"),
-    Option.flatMap((part) => Option.fromNullable(part.metadata.openrouter?.usage?.cost)),
-    Option.getOrNull,
+    Effect.onExit((exit) =>
+      captureGenerationExit({
+        attempt,
+        exit,
+        model,
+        modelParameters,
+        observability,
+        prompt,
+        startedAt,
+      }),
+    ),
   );
 
   return {
     value: response.value,
     usage: response.usage,
-    costUsd,
+    costUsd: openRouterCostUsd(response.content),
   };
 });

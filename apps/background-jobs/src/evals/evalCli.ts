@@ -1,5 +1,12 @@
 import type { FileSystem, Path } from "@effect/platform";
 import { BunFileSystem, BunPath, BunRuntime } from "@effect/platform-bun";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  type AiObservability,
+  AiObservabilityFromConfig,
+  CurrentAiTrace,
+  makeAiTraceContext,
+} from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option, pipe, Schema } from "effect";
 import { OpenRouterLive } from "#ai";
 import {
@@ -9,7 +16,10 @@ import {
 } from "#evals/decisions/commands/cli";
 
 type WithoutModelRequirements = FileSystem.FileSystem | Path.Path;
-type WithModelRequirements = WithoutModelRequirements | Layer.Layer.Success<typeof OpenRouterLive>;
+type WithModelRequirements =
+  | WithoutModelRequirements
+  | Layer.Layer.Success<typeof OpenRouterLive>
+  | AiObservability;
 
 interface EvalDomain {
   name: string;
@@ -81,6 +91,18 @@ const matchedDomains = [
 ];
 
 const baseLayers = Layer.mergeAll(BunFileSystem.layer, BunPath.layer);
+const evalRunId = createId();
+const EvalTraceContextLive = Layer.effect(
+  CurrentAiTrace,
+  makeAiTraceContext({
+    name: "eval_run",
+    traceId: evalRunId,
+    sessionId: evalRunId,
+    source: "eval",
+    defaultSource: "eval",
+    properties: { eval_run_id: evalRunId, eval_command: command },
+  }),
+);
 
 if (matchedDomains.length > 1) {
   Effect.fail(
@@ -92,7 +114,10 @@ if (matchedDomains.length > 1) {
   withoutModelMatches[0].run.pipe(Effect.provide(baseLayers), BunRuntime.runMain);
 } else if (withModelMatches[0] !== undefined) {
   withModelMatches[0].run.pipe(
-    Effect.provide(Layer.mergeAll(baseLayers, OpenRouterLive)),
+    Effect.provide(
+      Layer.mergeAll(baseLayers, OpenRouterLive, AiObservabilityFromConfig, EvalTraceContextLive),
+    ),
+    Effect.scoped,
     BunRuntime.runMain,
   );
 } else {

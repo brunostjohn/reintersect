@@ -4,6 +4,7 @@ import {
   createCompositionRepairPrompt,
   createExtractionPrompt,
   createExtractionRepairPrompt,
+  DECISION_PIPELINE_VERSION,
   type DecidedDecisionExtraction,
   type DecisionCompositionWire,
   DecisionCompositionWireSchema,
@@ -12,8 +13,9 @@ import {
   type DecisionExtractionWire,
   EXTRACTION_PROMPT_VERSION,
 } from "@reintersect/decisions";
-import { Config, Duration, Effect, Schedule } from "effect";
-import { generateObject, REASONING_EFFORTS } from "#ai";
+import { Config, Duration, Effect, Schedule, type Schema } from "effect";
+import { generateObject, REASONING_EFFORTS, type ReasoningEffort } from "#ai";
+import { countGenerationAttempts, type GenerationObservability } from "#ai/generationObservability";
 import { modelResponseUsage } from "#decisions/modelUsage";
 
 const DECISION_MODEL_TIMEOUT = Duration.minutes(3);
@@ -33,6 +35,13 @@ export const DECISION_MODEL_RETRY = Schedule.exponential(Duration.seconds(2)).pi
   Schedule.whileInput(isTransientDecisionModelFailure),
 );
 
+const withDecisionModelRetry = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(
+    Effect.timeout(DECISION_MODEL_TIMEOUT),
+    Effect.retry(DECISION_MODEL_RETRY),
+    countGenerationAttempts,
+  );
+
 const extractionModel = Config.string("AI_DECISION_EXTRACTION_MODEL").pipe(
   Config.withDefault("openai/gpt-5.6-luna"),
 );
@@ -49,12 +58,53 @@ const compositionReasoning = Config.literal(...REASONING_EFFORTS)(
   "AI_DECISION_COMPOSITION_REASONING",
 ).pipe(Config.withDefault("medium"));
 
+type DecisionStage = "composition" | "extraction";
+type DecisionCall = "initial" | "repair";
+
+const STAGE_MODELS = {
+  extraction: {
+    model: extractionModel,
+    reasoningEffort: extractionReasoning,
+    promptVersion: EXTRACTION_PROMPT_VERSION,
+  },
+  composition: {
+    model: compositionModel,
+    reasoningEffort: compositionReasoning,
+    promptVersion: COMPOSITION_PROMPT_VERSION,
+  },
+};
+
+interface DecisionGenerationObservabilityOptions {
+  readonly stage: DecisionStage;
+  readonly call: DecisionCall;
+  readonly promptVersion: string;
+  readonly reasoningEffort: ReasoningEffort;
+}
+
+export const decisionGenerationObservability = ({
+  stage,
+  call,
+  promptVersion,
+  reasoningEffort,
+}: DecisionGenerationObservabilityOptions): GenerationObservability => ({
+  spanName: `decision_${stage}_${call}`,
+  prompt: { name: `decision-${stage}-${call}`, version: promptVersion },
+  properties: {
+    feature: "decisions",
+    decision_stage: stage,
+    decision_call: call,
+    reasoning_effort: reasoningEffort,
+    pipeline_version: DECISION_PIPELINE_VERSION,
+    retry_policy_version: DECISION_MODEL_RETRY_POLICY_VERSION,
+  },
+});
+
 interface AnnotateModelResponseOptions {
-  readonly attempt: "initial" | "repair";
+  readonly attempt: DecisionCall;
   readonly model: string;
   readonly promptVersion: string;
-  readonly reasoningEffort: (typeof REASONING_EFFORTS)[number];
-  readonly stage: "composition" | "extraction";
+  readonly reasoningEffort: ReasoningEffort;
+  readonly stage: DecisionStage;
   readonly usage: ReturnType<typeof modelResponseUsage>;
 }
 
@@ -91,36 +141,62 @@ export const decisionCompositionModelMetadata = Effect.all({
   reasoningEffort: compositionReasoning,
 });
 
+interface GenerateDecisionStageOptions<A, I extends Record<string, unknown>, R> {
+  readonly stage: DecisionStage;
+  readonly call: DecisionCall;
+  readonly prompt: string;
+  readonly schema: Schema.Schema<A, I, R>;
+}
+
+const generateDecisionStage = <A, I extends Record<string, unknown>, R>({
+  stage,
+  call,
+  prompt,
+  schema,
+}: GenerateDecisionStageOptions<A, I, R>) =>
+  Effect.gen(function* () {
+    const stageModel = STAGE_MODELS[stage];
+    const model = yield* stageModel.model;
+    const reasoningEffort = yield* stageModel.reasoningEffort;
+
+    const { promptVersion } = stageModel;
+    const response = yield* generateObject({
+      model,
+      prompt,
+      schema,
+      reasoningEffort,
+      observability: decisionGenerationObservability({
+        stage,
+        call,
+        promptVersion,
+        reasoningEffort,
+      }),
+    }).pipe(withDecisionModelRetry);
+    const usage = modelResponseUsage(response.usage, response.costUsd);
+
+    yield* annotateModelResponse({
+      attempt: call,
+      model,
+      promptVersion,
+      reasoningEffort,
+      stage,
+      usage,
+    });
+
+    return { model, promptVersion, reasoningEffort, usage, value: response.value };
+  });
+
 export const extractDecision = Effect.fn("decision.extract")(function* (
   conversation: DecisionConversation,
 ) {
-  const model = yield* extractionModel;
-  const reasoningEffort = yield* extractionReasoning;
-
-  const response = yield* generateObject({
-    model,
+  const { value, ...generated } = yield* generateDecisionStage({
+    stage: "extraction",
+    call: "initial",
     prompt: createExtractionPrompt(conversation),
     schema: DecisionExtractionModelResponseSchema,
-    reasoningEffort,
-  }).pipe(Effect.timeout(DECISION_MODEL_TIMEOUT), Effect.retry(DECISION_MODEL_RETRY));
-  const usage = modelResponseUsage(response.usage, response.costUsd);
-
-  yield* annotateModelResponse({
-    attempt: "initial",
-    model,
-    promptVersion: EXTRACTION_PROMPT_VERSION,
-    reasoningEffort,
-    stage: "extraction",
-    usage,
   });
 
-  return {
-    model,
-    promptVersion: EXTRACTION_PROMPT_VERSION,
-    reasoningEffort,
-    usage,
-    extraction: response.value.extraction,
-  };
+  return { ...generated, extraction: value.extraction };
 });
 
 interface RepairDecisionExtractionOptions {
@@ -132,64 +208,27 @@ interface RepairDecisionExtractionOptions {
 export const repairDecisionExtraction = Effect.fn("decision.extract.repair")(function* (
   options: RepairDecisionExtractionOptions,
 ) {
-  const model = yield* extractionModel;
-  const reasoningEffort = yield* extractionReasoning;
-
-  const response = yield* generateObject({
-    model,
+  const { value, ...generated } = yield* generateDecisionStage({
+    stage: "extraction",
+    call: "repair",
     prompt: createExtractionRepairPrompt(options),
     schema: DecisionExtractionModelResponseSchema,
-    reasoningEffort,
-  }).pipe(Effect.timeout(DECISION_MODEL_TIMEOUT), Effect.retry(DECISION_MODEL_RETRY));
-  const usage = modelResponseUsage(response.usage, response.costUsd);
-
-  yield* annotateModelResponse({
-    attempt: "repair",
-    model,
-    promptVersion: EXTRACTION_PROMPT_VERSION,
-    reasoningEffort,
-    stage: "extraction",
-    usage,
   });
 
-  return {
-    model,
-    promptVersion: EXTRACTION_PROMPT_VERSION,
-    reasoningEffort,
-    usage,
-    extraction: response.value.extraction,
-  };
+  return { ...generated, extraction: value.extraction };
 });
 
 export const composeDecision = Effect.fn("decision.compose")(function* (
   extraction: DecidedDecisionExtraction,
 ) {
-  const model = yield* compositionModel;
-  const reasoningEffort = yield* compositionReasoning;
-  const response = yield* generateObject({
-    model,
-    prompt: createCompositionPrompt(extraction),
-    reasoningEffort,
-    schema: DecisionCompositionWireSchema,
-  }).pipe(Effect.timeout(DECISION_MODEL_TIMEOUT), Effect.retry(DECISION_MODEL_RETRY));
-  const usage = modelResponseUsage(response.usage, response.costUsd);
-
-  yield* annotateModelResponse({
-    attempt: "initial",
-    model,
-    promptVersion: COMPOSITION_PROMPT_VERSION,
-    reasoningEffort,
+  const { value, ...generated } = yield* generateDecisionStage({
     stage: "composition",
-    usage,
+    call: "initial",
+    prompt: createCompositionPrompt(extraction),
+    schema: DecisionCompositionWireSchema,
   });
 
-  return {
-    model,
-    promptVersion: COMPOSITION_PROMPT_VERSION,
-    reasoningEffort,
-    usage,
-    composition: response.value,
-  };
+  return { ...generated, composition: value };
 });
 
 interface RepairDecisionCompositionOptions {
@@ -201,30 +240,12 @@ interface RepairDecisionCompositionOptions {
 export const repairDecisionComposition = Effect.fn("decision.compose.repair")(function* (
   options: RepairDecisionCompositionOptions,
 ) {
-  const model = yield* compositionModel;
-  const reasoningEffort = yield* compositionReasoning;
-  const response = yield* generateObject({
-    model,
-    prompt: createCompositionRepairPrompt(options),
-    reasoningEffort,
-    schema: DecisionCompositionWireSchema,
-  }).pipe(Effect.timeout(DECISION_MODEL_TIMEOUT), Effect.retry(DECISION_MODEL_RETRY));
-  const usage = modelResponseUsage(response.usage, response.costUsd);
-
-  yield* annotateModelResponse({
-    attempt: "repair",
-    model,
-    promptVersion: COMPOSITION_PROMPT_VERSION,
-    reasoningEffort,
+  const { value, ...generated } = yield* generateDecisionStage({
     stage: "composition",
-    usage,
+    call: "repair",
+    prompt: createCompositionRepairPrompt(options),
+    schema: DecisionCompositionWireSchema,
   });
 
-  return {
-    model,
-    promptVersion: COMPOSITION_PROMPT_VERSION,
-    reasoningEffort,
-    usage,
-    composition: response.value,
-  };
+  return { ...generated, composition: value };
 });

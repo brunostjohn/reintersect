@@ -2,7 +2,9 @@ import type {
   Context as AiSdkContext,
   Tool as AiSdkTool,
   ExecutableTool,
+  ToolExecutionOptions,
 } from "@ai-sdk/provider-utils";
+import type { ToolEffectContext } from "#ai/tools/types";
 import { Tool, type Toolkit } from "@effect/ai";
 import { Context, Effect, Option, Record, type Runtime, type Schema } from "effect";
 import { tool as toolDefine } from "#ai/vercelSdk/tool";
@@ -19,6 +21,7 @@ export const effectToolkitToAiSdkToolset = Effect.fn("ai.effectToolkitToAiSdkToo
       Tool.Failure<T[keyof T]>,
       Tool.Requirements<T[keyof T]>
     >,
+    context: ToolEffectContext,
   ) => Effect.Effect<Tool.HandlerResult<T[keyof T]>, Tool.Failure<T[keyof T]>, R>;
 }) {
   const { tools, handle } = yield* options.toolkit;
@@ -48,6 +51,7 @@ export const effectToolToAiSdkTool = <T extends Tool.Any, R>(options: {
   runtime: Runtime.Runtime<R>;
   transformToolEffect: (
     effect: Effect.Effect<Tool.HandlerResult<T>, Tool.Failure<T>, Tool.Requirements<T>>,
+    context: ToolEffectContext,
   ) => Effect.Effect<Tool.HandlerResult<T>, Tool.Failure<T>, R>;
 }) => {
   const title = Context.getOption(options.tool.annotations, Tool.Title).pipe(Option.getOrUndefined);
@@ -62,7 +66,10 @@ export const effectToolToAiSdkTool = <T extends Tool.Any, R>(options: {
     R,
     Tool.Failure<T>,
     R,
-    (input: Tool.Parameters<T>) => Effect.Effect<Tool.SuccessEncoded<T>, Tool.Failure<T>, R>,
+    (
+      input: Tool.Parameters<T>,
+      executionOptions: ToolExecutionOptions<AiSdkContext>,
+    ) => Effect.Effect<Tool.SuccessEncoded<T>, Tool.Failure<T>, R>,
     Tool.Parameters<T>,
     AiSdkContext,
     any
@@ -72,9 +79,9 @@ export const effectToolToAiSdkTool = <T extends Tool.Any, R>(options: {
     description: options.tool.description,
     inputSchema: options.tool.parametersSchema as unknown as Schema.Schema<Tool.Parameters<T>>,
     outputSchema: options.tool.successSchema as unknown as Schema.Schema<any>,
-    execute: (input) =>
+    execute: (input, { toolCallId }) =>
       options
-        .transformToolEffect(options.handle(input))
+        .transformToolEffect(options.handle(input), { toolCallId })
         .pipe(Effect.map((result) => result.encodedResult as Tool.SuccessEncoded<T>)),
     runtime: options.runtime,
   });

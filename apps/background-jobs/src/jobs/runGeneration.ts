@@ -7,10 +7,17 @@ import {
   UlidSchema,
   ValidUIMessage,
 } from "@reintersect/effect/schema";
-import { publishGenerationTrace, RedisClientService } from "@reintersect/effect/services";
+import {
+  AiObservability,
+  publishGenerationTrace,
+  RedisClientService,
+  UserModelCredentials,
+} from "@reintersect/effect/services";
 import { Cause, Clock, Config, Duration, Effect, Exit, Fiber, Option, Schema } from "effect";
 import { ClientToolResultSchema } from "#ai/clientTools/index";
 import {
+  agentTurnInput,
+  agentTurnTraceInit,
   createTitle,
   preparePromptsAndUserData,
   runAgent,
@@ -25,6 +32,8 @@ import { NotificationKeys } from "#notifications/utils";
 const AGENT_ATTENTION_NOTIFICATION_DELAY = Config.duration(
   "AGENT_ATTENTION_NOTIFICATION_DELAY",
 ).pipe(Config.withDefault(Duration.seconds(30)));
+
+const POSTHOG_SESSION_ID_MAX_LENGTH = 128;
 
 export const RunGeneration = createJob({
   id: "run-generation",
@@ -41,6 +50,9 @@ export const RunGeneration = createJob({
     assistantMessageId: Schema.optional(Cuid2Schema),
     assistantEventId: Schema.optional(UlidSchema),
     clientToolResult: Schema.optional(ClientToolResultSchema),
+    posthogSessionId: Schema.optional(
+      Schema.String.pipe(Schema.maxLength(POSTHOG_SESSION_ID_MAX_LENGTH)),
+    ),
   }),
   run: Effect.fn("jobs.runGeneration")(function* ({
     memberId,
@@ -54,10 +66,12 @@ export const RunGeneration = createJob({
     unlockId,
     assistantMessageId,
     clientToolResult,
+    posthogSessionId,
   }) {
     const db = yield* PrismaService;
     const redis = yield* RedisClientService;
     const notify = yield* Notifications;
+    const observability = yield* AiObservability;
 
     yield* Effect.annotateCurrentSpan({
       "chat.stream_id": streamId,
@@ -123,7 +137,7 @@ export const RunGeneration = createJob({
         Effect.map(Option.getOrElse(() => ({ purpose: "chat" as const }))),
       );
 
-    const { compiledPrompt, userData } = yield* preparePromptsAndUserData({
+    const { compiledPrompt, promptRef, userData } = yield* preparePromptsAndUserData({
       chatId,
       memberId,
       purpose,
@@ -196,51 +210,78 @@ export const RunGeneration = createJob({
       ),
     );
 
-    const titleFiber = yield* createTitle({
-      modelProvider,
-      modelId,
-      uiMessages,
-      userId: userData.userId,
-      chatId,
-    }).pipe(
-      Effect.when(
-        () =>
-          purpose === "chat" &&
-          (uiMessages.length <= 1 || !chat?.title || (!!chat?.title && chat.title === "New Chat")),
-      ),
-      Effect.catchAll((error) =>
-        Effect.logError("Failed to generate a conversation title", {
-          errorTag: error._tag,
-          causeTag: error._tag === "AiGenerationError" ? error.cause._tag : undefined,
+    const fixtureModels = yield* UserModelCredentials.agentFixtureModelsEnabled;
+
+    const turn = Effect.gen(function* () {
+      const titleFiber = yield* createTitle({
+        modelProvider,
+        modelId,
+        uiMessages,
+        userId: userData.userId,
+        chatId,
+      }).pipe(
+        Effect.when(
+          () =>
+            purpose === "chat" &&
+            (uiMessages.length <= 1 ||
+              !chat?.title ||
+              (!!chat?.title && chat.title === "New Chat")),
+        ),
+        Effect.catchAll((error) =>
+          Effect.logError("Failed to generate a conversation title", {
+            errorTag: error._tag,
+            causeTag: error._tag === "AiGenerationError" ? error.cause._tag : undefined,
+          }),
+        ),
+        Effect.as(undefined),
+        Effect.fork,
+      );
+
+      const agentFiber = yield* runAgent({
+        modelProvider,
+        modelId,
+        memberId,
+        orgId: userData.orgId,
+        userId: userData.userId,
+        chatId,
+        purpose,
+        uiMessages,
+        modelMessages,
+        compiledPrompt,
+        promptRef,
+        reasoningEffortToUse,
+        streamId,
+        assistantMessageId,
+        startedAt,
+      }).pipe(Effect.as(undefined), Effect.fork);
+
+      const interrupt = redis.synchronizedFiberInterrupt(streamId);
+
+      yield* interrupt.attachFiber(agentFiber);
+
+      yield* Effect.all([Fiber.join(agentFiber), Fiber.join(titleFiber)], {
+        concurrency: "unbounded",
+      });
+    });
+
+    yield* turn.pipe(
+      observability.withTrace(
+        agentTurnTraceInit({
+          streamId,
+          chatId,
+          purpose,
+          assistantMessageId,
+          userData,
+          modelProvider,
+          modelId,
+          reasoningEffort: reasoningEffortToUse,
+          promptRef,
+          replaySessionId: posthogSessionId,
+          enabled: !(fixtureModels && UserModelCredentials.isFixtureModelId(modelId)),
+          startedAt,
+          input: agentTurnInput(newUiMessage, clientToolResult),
         }),
       ),
-      Effect.as(undefined),
-      Effect.fork,
     );
-
-    const agentFiber = yield* runAgent({
-      modelProvider,
-      modelId,
-      memberId,
-      orgId: userData.orgId,
-      userId: userData.userId,
-      chatId,
-      purpose,
-      uiMessages,
-      modelMessages,
-      compiledPrompt,
-      reasoningEffortToUse,
-      streamId,
-      assistantMessageId,
-      startedAt,
-    }).pipe(Effect.as(undefined), Effect.fork);
-
-    const interrupt = redis.synchronizedFiberInterrupt(streamId);
-
-    yield* interrupt.attachFiber(agentFiber);
-
-    yield* Effect.all([Fiber.join(agentFiber), Fiber.join(titleFiber)], {
-      concurrency: "unbounded",
-    });
   }, Effect.scoped),
 });

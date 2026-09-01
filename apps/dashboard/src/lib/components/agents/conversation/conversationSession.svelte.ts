@@ -16,6 +16,7 @@ export interface ConversationSessionDeps {
   modelId: () => string | null | undefined;
   modelVendor: () => ModelVendor | null | undefined;
   modelReasoningEffort: () => ReasoningEffort | undefined;
+  analyticsSessionId: () => string | undefined;
   resumeSeed: () => AgentUIMessage[] | undefined;
 }
 
@@ -63,6 +64,7 @@ export class ConversationSession {
           modelId: deps.modelId(),
           modelProvider: deps.modelVendor(),
           reasoningEffort: deps.modelReasoningEffort(),
+          posthogSessionId: deps.analyticsSessionId(),
           ...body,
         },
       }),

@@ -63,6 +63,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           eventId,
           assistantMessageId,
           clientToolResult,
+          posthogSessionId,
         },
       }) {
         const { user, member, org } = yield* CurrentPaid;
@@ -189,6 +190,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
               unlockId,
               assistantMessageId,
               clientToolResult,
+              posthogSessionId,
             },
           }).pipe(
             Effect.tapError((error) => Effect.logError("Failed to schedule job", error)),

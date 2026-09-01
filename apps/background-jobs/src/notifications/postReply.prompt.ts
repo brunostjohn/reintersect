@@ -1,3 +1,5 @@
+export const POST_REPLY_SUMMARY_PROMPT_VERSION = "2026-08-28.1";
+
 interface Reply {
   authorFirstName: string;
   content: string;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { DECISION_PIPELINE_VERSION } from "@reintersect/decisions";
+import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { Cause, Effect, Exit, Layer, Option } from "effect";
 import { beforeEach, vi } from "vitest";
 import { isCurrentDecisionCheckpoint, loadActiveDecisionRun } from "./runState";
@@ -33,9 +34,11 @@ const makeRun = ({
 }: DecisionRunOverrides = {}) => ({
   id: "run-1",
   postId: "post-1",
+  createdAt: new Date(0),
   requestedByMemberId,
+  requestedByMember: { userId: "user-1", organizationId: "org-1" },
   status,
-  post: { latestDecisionRunId: "run-1" },
+  post: { latestDecisionRunId: "run-1", teamId: "team-1" },
   privateData:
     privateData === null
       ? null
@@ -58,16 +61,19 @@ const makePrismaLayer = (run: ReturnType<typeof makeRun>) => {
     pipelineVersion: DECISION_PIPELINE_VERSION,
   };
   const upsertPrivate = vi.fn((_input: unknown) => Effect.succeed(initializedPrivateData));
-  const layer = Layer.succeed(PrismaService, {
-    teamMessageBoardPostDecisionRun: {
-      findUniqueOrThrow: vi.fn(() => Effect.succeed(run)),
-      updateMany,
-    },
-    teamMessageBoardPostDecisionRunPrivate: {
-      update: updatePrivate,
-      upsert: upsertPrivate,
-    },
-  } as never);
+  const layer = Layer.mergeAll(
+    Layer.succeed(PrismaService, {
+      teamMessageBoardPostDecisionRun: {
+        findUniqueOrThrow: vi.fn(() => Effect.succeed(run)),
+        updateMany,
+      },
+      teamMessageBoardPostDecisionRunPrivate: {
+        update: updatePrivate,
+        upsert: upsertPrivate,
+      },
+    } as never),
+    AiObservabilityTestLayer,
+  );
 
   return { layer, updateMany, updatePrivate, upsertPrivate };
 };
@@ -110,10 +116,13 @@ describe("decision run versions", () => {
     const { layer, updateMany, updatePrivate, upsertPrivate } = makePrismaLayer(run);
 
     return Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
       const loaded = yield* loadActiveDecisionRun({
         decisionRunId: run.id,
         initializePrivateData: { anchorReplyId: "reply-1" },
       });
+      const [trace] = yield* posthog.getCapturedEvents;
 
       expect(Option.isNone(loaded)).toBe(true);
       expect(upsertPrivate).not.toHaveBeenCalled();
@@ -145,6 +154,19 @@ describe("decision run versions", () => {
         "Decision pipeline version mismatch",
         "error",
       );
+      expect(trace).toMatchObject({
+        distinctId: "user-1",
+        event: "$ai_trace",
+        groups: { company: "org-1", team: "team-1" },
+        properties: {
+          $ai_trace_id: "run-1",
+          $ai_session_id: "post-1",
+          $ai_span_name: "decision_run",
+          $ai_output_state: { status: "failed", failure_code: "pipeline-version-mismatch" },
+          $ai_error: { tag: "pipeline-version-mismatch" },
+          outcome: "failed",
+        },
+      });
     }).pipe(Effect.provide(layer));
   });
 

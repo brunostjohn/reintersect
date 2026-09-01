@@ -1,6 +1,7 @@
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
+import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { ConfigProvider, Effect, Layer, Redacted } from "effect";
 import {
   buildPersonMentionPrompt,
@@ -18,6 +19,8 @@ import {
 const OpenRouterStub = OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
   Layer.provide(FetchHttpClient.layer),
 );
+
+const TestLayer = Layer.mergeAll(OpenRouterStub, AiObservabilityTestLayer);
 
 const person = (id: string, firstName: string) => ({
   id,
@@ -70,51 +73,69 @@ describe("summarizePersonMention", () => {
     }),
   );
 
-  it.effect("falls back when AI configuration is unavailable", () =>
-    summarizePersonMention({
-      actor: person("actor", "Austin"),
-      recipient: person("recipient", "Bruno"),
-      sourceContent: {
-        type: "doc",
-        content: [
-          {
-            type: "paragraph",
-            content: [{ type: "text", text: "Please review the rollout sequence." }],
-          },
-        ],
-      },
-      sourceType: "post",
-    }).pipe(
-      Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),
-      Effect.tap((summary) =>
-        Effect.sync(() => {
-          expect(summary).toBe("Please review the rollout sequence.");
-        }),
-      ),
-      Effect.provide(OpenRouterStub),
-    ),
+  it.effect("falls back when AI configuration is unavailable and records the failed trace", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      const summary = yield* summarizePersonMention({
+        actor: person("actor", "Austin"),
+        recipient: person("recipient", "Bruno"),
+        sourceContent: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: "Please review the rollout sequence." }],
+            },
+          ],
+        },
+        sourceType: "post",
+        postId: "post-1",
+        team: { id: "team-1", name: "Engineering" },
+      }).pipe(Effect.withConfigProvider(ConfigProvider.fromMap(new Map())));
+
+      const [trace] = yield* posthog.getCapturedEvents;
+
+      expect(summary).toBe("Please review the rollout sequence.");
+      expect(trace).toMatchObject({
+        distinctId: "user-actor",
+        event: "$ai_trace",
+        groups: { company: "org-1", team: "team-1" },
+        properties: {
+          $ai_session_id: "post-1",
+          $ai_span_name: "person_mentioned_notification",
+          $ai_error: { tag: "ConfigError" },
+          outcome: "failed",
+          feature: "notification_copy",
+          notification: "person-mentioned",
+          source_type: "post",
+          post_id: "post-1",
+        },
+      });
+    }).pipe(Effect.provide(TestLayer)),
   );
 
   it.effect("uses deterministic source context in Playwright", () =>
-    summarizePersonMention({
-      actor: person("actor", "Austin"),
-      recipient: person("recipient", "Bruno"),
-      sourceContent: {
-        type: "doc",
-        content: [
-          { type: "paragraph", content: [{ type: "text", text: `  ${"A".repeat(240)}  ` }] },
-        ],
-      },
-      sourceType: "comment",
-    }).pipe(
-      Effect.withConfigProvider(ConfigProvider.fromMap(new Map([["IN_PLAYWRIGHT", "true"]]))),
-      Effect.tap((summary) =>
-        Effect.sync(() => {
-          expect(summary).toHaveLength(220);
-          expect(summary.endsWith("…")).toBe(true);
-        }),
-      ),
-      Effect.provide(OpenRouterStub),
-    ),
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      const summary = yield* summarizePersonMention({
+        actor: person("actor", "Austin"),
+        recipient: person("recipient", "Bruno"),
+        sourceContent: {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: `  ${"A".repeat(240)}  ` }] },
+          ],
+        },
+        sourceType: "comment",
+      }).pipe(
+        Effect.withConfigProvider(ConfigProvider.fromMap(new Map([["IN_PLAYWRIGHT", "true"]]))),
+      );
+
+      expect(summary).toHaveLength(220);
+      expect(summary.endsWith("…")).toBe(true);
+      expect(yield* posthog.getCaptureAttempts).toHaveLength(0);
+    }).pipe(Effect.provide(TestLayer)),
   );
 });

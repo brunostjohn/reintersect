@@ -45,6 +45,7 @@ export {
   AddMessageReactionArgsSchema,
   CopyConversationArgsSchema,
   ExecutePostArgsSchema,
+  PosthogSessionIdSchema,
   RejectClientToolArgsSchema,
   RemoveMessageReactionArgsSchema,
   StartGenerationArgsSchema,

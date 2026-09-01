@@ -5,7 +5,10 @@ import { assistantPlaceholderMessage } from "@reintersect/zero/mutations";
 import { describe, expect, it, vi } from "vitest";
 import { ConversationSession, type ConversationSessionDeps } from "./conversationSession.svelte";
 
-const replay = vi.hoisted(() => ({ chunks: [] as unknown[] }));
+const replay = vi.hoisted(() => ({
+  chunks: [] as unknown[],
+  transportOptions: undefined as unknown,
+}));
 
 vi.mock("@sentry/sveltekit", () => ({ captureException: vi.fn() }));
 
@@ -13,6 +16,10 @@ vi.mock("ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("ai")>();
 
   class ReplayTransport {
+    constructor(options: unknown) {
+      replay.transportOptions = options;
+    }
+
     sendMessages() {
       return Promise.reject(new Error("unexpected send"));
     }
@@ -36,8 +43,17 @@ const deps: ConversationSessionDeps = {
   modelId: () => "model-a",
   modelVendor: () => "AnthropicClaudeCode",
   modelReasoningEffort: () => undefined,
+  analyticsSessionId: () => "session-1",
   resumeSeed: () => undefined,
 };
+
+interface SendRequestOptions {
+  prepareSendMessagesRequest: (input: {
+    id: string;
+    messages: AgentUIMessage[];
+    body?: Record<string, unknown>;
+  }) => { body: Record<string, unknown> };
+}
 
 const userMessage = (id: string) => ({ id, role: "user", parts: [] }) as unknown as AgentUIMessage;
 
@@ -220,6 +236,27 @@ describe("ConversationSession", () => {
     session.chat.messages = [userMessage("m1")];
     session.retryTransport();
     expect(session.chat.resumeStream).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the model selection and analytics session id with every message request", () => {
+    makeSession("convo-a");
+
+    const { prepareSendMessagesRequest } = replay.transportOptions as SendRequestOptions;
+    const request = prepareSendMessagesRequest({
+      id: "convo-a",
+      messages: [userMessage("m1")],
+      body: { streamId: "stream-1" },
+    });
+
+    expect(request.body).toStrictEqual({
+      id: "convo-a",
+      message: userMessage("m1"),
+      modelId: "model-a",
+      modelProvider: "AnthropicClaudeCode",
+      reasoningEffort: undefined,
+      posthogSessionId: "session-1",
+      streamId: "stream-1",
+    });
   });
 
   it("setModelOverrides records the full override set", () => {

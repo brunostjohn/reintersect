@@ -11,6 +11,7 @@ import {
   summarizeJudgeResults,
 } from "#evals/decisions/graph/judgeClassification";
 import { type DecisionGraphScore, scoreDecisionGraph } from "#evals/decisions/graph/score";
+import { withEvalCaseTrace } from "#evals/observability";
 
 type GradedGraph =
   | {
@@ -52,7 +53,10 @@ export const evaluateDecisionExtractionCorpusGraded = Effect.fn(
         }
 
         const predicted = result.extraction;
-        const judged = yield* matchDecisionGraph({ gold, predicted }).pipe(Effect.either);
+        const judged = yield* matchDecisionGraph({ gold, predicted }).pipe(
+          withEvalCaseTrace(result.fixture),
+          Effect.either,
+        );
 
         return Either.match(judged, {
           onLeft: (error) => {

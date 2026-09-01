@@ -3,8 +3,13 @@ import type { AgentErrorData, AgentUIMessage } from "#exports/ai/index";
 import { it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
 import { AiGenerationError, AiMessageStreamOpaqueCause } from "@reintersect/effect/errors";
+import {
+  AiObservabilityTestLayer,
+  PosthogTest,
+  provideTestAiTrace,
+} from "@reintersect/effect/test";
 import { APICallError, RetryError } from "ai";
-import { Duration, Effect, Fiber, Option, Ref, Stream, TestClock } from "effect";
+import { Duration, Effect, Exit, Fiber, Option, Ref, Scope, Stream, TestClock } from "effect";
 import { expect } from "vitest";
 import { AGENT_STREAM_MAX_RETRIES, failOnProviderErrorParts, runAgentStream } from "./agentStream";
 
@@ -56,26 +61,28 @@ const scenario = ({
   succeedAfterFailures = true,
 }: ScenarioOptions) =>
   Effect.gen(function* () {
+    const posthog = yield* PosthogTest;
     const writes: Chunk[] = [];
     const calls = yield* Ref.make(0);
     const writer = collectingWriter(writes);
 
-    const openStream = Effect.gen(function* () {
-      const call = yield* Ref.updateAndGet(calls, (count) => count + 1);
-      const failure = failures[call - 1];
+    const openStream = () =>
+      Effect.gen(function* () {
+        const call = yield* Ref.updateAndGet(calls, (count) => count + 1);
+        const failure = failures[call - 1];
 
-      if (failure === undefined) {
-        return succeedAfterFailures
-          ? Stream.make(textChunk("ok"))
-          : Stream.fail(providerFailure(500));
-      }
+        if (failure === undefined) {
+          return succeedAfterFailures
+            ? Stream.make(textChunk("ok"))
+            : Stream.fail(providerFailure(500));
+        }
 
-      const emitted = Stream.fromIterable(
-        Array.from({ length: chunksBeforeFailure }, (_, index) => textChunk(`partial-${index}`)),
-      );
+        const emitted = Stream.fromIterable(
+          Array.from({ length: chunksBeforeFailure }, (_, index) => textChunk(`partial-${index}`)),
+        );
 
-      return Stream.concat(emitted, Stream.fail(failure));
-    });
+        return Stream.concat(emitted, Stream.fail(failure));
+      });
 
     const fiber = yield* Effect.fork(
       runAgentStream({ writer, provider: ModelProvider.AnthropicClaudeCode, openStream }),
@@ -84,8 +91,12 @@ const scenario = ({
     yield* TestClock.adjust(RETRY_WINDOW);
     yield* Fiber.join(fiber);
 
-    return { writes, errors: errorParts(writes), attempts: yield* Ref.get(calls) };
-  }).pipe(Effect.scoped);
+    const attemptSpans = (yield* posthog.getCapturedEvents).filter(
+      (event) => event.properties?.$ai_span_name === "agent_attempt",
+    );
+
+    return { writes, errors: errorParts(writes), attempts: yield* Ref.get(calls), attemptSpans };
+  }).pipe(Effect.scoped, provideTestAiTrace(), Effect.provide(AiObservabilityTestLayer));
 
 it.effect("writes chunks straight through when nothing goes wrong", () =>
   Effect.gen(function* () {
@@ -108,6 +119,30 @@ it.effect("retries an overloaded provider and says so while it waits", () =>
       attempt: 1,
       maxAttempts: AGENT_STREAM_MAX_RETRIES + 1,
     });
+  }),
+);
+
+it.effect("records one attempt span per try with the failure classification", () =>
+  Effect.gen(function* () {
+    const { attemptSpans } = yield* scenario({ failures: [providerFailure(529)] });
+
+    expect(attemptSpans).toHaveLength(2);
+    expect(attemptSpans[0]?.properties).toMatchObject({
+      $ai_span_name: "agent_attempt",
+      $ai_parent_id: "trace-test",
+      $ai_input_state: { attempt: 1, provider: "AnthropicClaudeCode" },
+      $ai_output_state: {
+        retryable: true,
+        provider_cause: "AIProviderOverloadedCause",
+        already_emitted: false,
+      },
+      $ai_is_error: true,
+      $ai_error: { tag: "AgentStreamAttemptFailure" },
+      attempt: 1,
+      max_attempts: AGENT_STREAM_MAX_RETRIES + 1,
+    });
+    expect(attemptSpans[1]?.properties).toMatchObject({ $ai_is_error: false, attempt: 2 });
+    expect(attemptSpans[1]?.properties).not.toHaveProperty("$ai_output_state");
   }),
 );
 
@@ -196,13 +231,14 @@ const errorPartScenario = (error: unknown) =>
     const calls = yield* Ref.make(0);
     const writer = collectingWriter(writes);
 
-    const openStream = Effect.gen(function* () {
-      const call = yield* Ref.updateAndGet(calls, (count) => count + 1);
+    const openStream = () =>
+      Effect.gen(function* () {
+        const call = yield* Ref.updateAndGet(calls, (count) => count + 1);
 
-      return call === 1
-        ? failOnProviderErrorParts(Stream.make({ type: "error", error } as unknown as Chunk))
-        : Stream.make(textChunk("ok"));
-    });
+        return call === 1
+          ? failOnProviderErrorParts(Stream.make({ type: "error", error } as unknown as Chunk))
+          : Stream.make(textChunk("ok"));
+      });
 
     const fiber = yield* Effect.fork(
       runAgentStream({ writer, provider: ModelProvider.AnthropicClaudeCode, openStream }),
@@ -212,7 +248,7 @@ const errorPartScenario = (error: unknown) =>
     yield* Fiber.join(fiber);
 
     return { errors: errorParts(writes), attempts: yield* Ref.get(calls) };
-  }).pipe(Effect.scoped);
+  }).pipe(Effect.scoped, provideTestAiTrace(), Effect.provide(AiObservabilityTestLayer));
 
 it.effect("turns a provider error part into a classified failure and retries", () =>
   Effect.gen(function* () {
@@ -245,16 +281,17 @@ it.effect("still retries when only protocol chunks preceded the failure", () =>
     const calls = yield* Ref.make(0);
     const writer = collectingWriter(writes);
 
-    const openStream = Effect.gen(function* () {
-      const call = yield* Ref.updateAndGet(calls, (count) => count + 1);
+    const openStream = () =>
+      Effect.gen(function* () {
+        const call = yield* Ref.updateAndGet(calls, (count) => count + 1);
 
-      return call === 1
-        ? Stream.concat(
-            Stream.make({ type: "start" } as Chunk, { type: "start-step" } as Chunk),
-            Stream.fail(providerFailure(529)),
-          )
-        : Stream.make(textChunk("ok"));
-    });
+        return call === 1
+          ? Stream.concat(
+              Stream.make({ type: "start" } as Chunk, { type: "start-step" } as Chunk),
+              Stream.fail(providerFailure(529)),
+            )
+          : Stream.make(textChunk("ok"));
+      });
 
     const fiber = yield* Effect.fork(
       runAgentStream({ writer, provider: ModelProvider.AnthropicClaudeCode, openStream }),
@@ -267,5 +304,36 @@ it.effect("still retries when only protocol chunks preceded the failure", () =>
 
     expect(yield* Ref.get(calls)).toBe(2);
     expect(errors.map((error) => error.phase)).toEqual(["retrying", "recovered"]);
-  }).pipe(Effect.scoped),
+  }).pipe(Effect.scoped, provideTestAiTrace(), Effect.provide(AiObservabilityTestLayer)),
+);
+
+it.effect("releases an in-flight attempt when the turn scope closes", () =>
+  Effect.gen(function* () {
+    const writes: Chunk[] = [];
+    const writer = collectingWriter(writes);
+    const released = yield* Ref.make(false);
+
+    const openStream = () =>
+      Effect.as(
+        Effect.addFinalizer(() => Ref.set(released, true)),
+        Stream.never as Stream.Stream<Chunk, AiGenerationError>,
+      );
+
+    const turnScope = yield* Scope.make();
+
+    const fiber = yield* Effect.fork(
+      runAgentStream({ writer, provider: ModelProvider.AnthropicClaudeCode, openStream }).pipe(
+        Effect.provideService(Scope.Scope, turnScope),
+      ),
+    );
+
+    yield* Effect.yieldNow();
+    expect(yield* Ref.get(released)).toBe(false);
+
+    yield* Scope.close(turnScope, Exit.void);
+
+    expect(yield* Ref.get(released)).toBe(true);
+
+    yield* Fiber.interrupt(fiber);
+  }).pipe(provideTestAiTrace(), Effect.provide(AiObservabilityTestLayer)),
 );

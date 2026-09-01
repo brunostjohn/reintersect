@@ -1,4 +1,5 @@
 import { Layer } from "effect";
+import { AiObservabilityTestLayer } from "#testFixtures/aiObservability";
 import { AnalyticsTestLayer } from "#testFixtures/analytics";
 import { AttioTestLayer } from "#testFixtures/attio";
 import { ExpoTestLayer } from "#testFixtures/expo";
@@ -12,6 +13,7 @@ import { UserModelCredentialsTestLayer } from "#testFixtures/userModelCredential
 import { WebPushTestLayer } from "#testFixtures/webPush";
 
 export const TestLayer = Layer.mergeAll(
+  AiObservabilityTestLayer,
   AnalyticsTestLayer,
   AttioTestLayer,
   ExpoTestLayer,

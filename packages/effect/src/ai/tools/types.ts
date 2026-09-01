@@ -6,3 +6,7 @@ export type EffectToolFn<T extends Tool.Any> = Effect.fn.Return<
   Tool.Failure<T>,
   Tool.Requirements<T>
 >;
+
+export interface ToolEffectContext {
+  readonly toolCallId: string;
+}

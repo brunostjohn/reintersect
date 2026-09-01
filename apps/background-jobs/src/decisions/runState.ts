@@ -9,6 +9,7 @@ import {
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import * as Sentry from "@sentry/node";
 import { Clock, Effect, Option } from "effect";
+import { captureDecisionRunTrace, DECISION_RUN_REQUESTER_SELECT } from "#decisions/observability";
 
 interface CurrentDecisionCheckpointOptions {
   checkpoint: unknown;
@@ -102,7 +103,11 @@ export const loadActiveDecisionRun = Effect.fn("decision.loadActiveRun")(functio
 
   const run = yield* db.teamMessageBoardPostDecisionRun.findUniqueOrThrow({
     where: { id: decisionRunId },
-    include: { post: true, privateData: true },
+    include: {
+      post: true,
+      privateData: true,
+      requestedByMember: DECISION_RUN_REQUESTER_SELECT,
+    },
   });
 
   yield* Effect.annotateCurrentSpan({
@@ -181,6 +186,11 @@ export const loadActiveDecisionRun = Effect.fn("decision.loadActiveRun")(functio
       postId: activeRun.postId,
       storedVersion: privateData.pipelineVersion,
     });
+    yield* captureDecisionRunTrace({
+      decisionRunId: activeRun.id,
+      status: "failed",
+      failureCode: "pipeline-version-mismatch",
+    });
   }
 
   return Option.none<typeof activeRun>();
@@ -222,4 +232,7 @@ export const failDecisionRun = Effect.fn("decision.failRun")(function* ({
       data: { failureCode },
     })
     .pipe(Effect.when(() => current && failed));
+  yield* captureDecisionRunTrace({ decisionRunId, status: "failed", failureCode }).pipe(
+    Effect.when(() => current && failed),
+  );
 });

@@ -2,7 +2,8 @@ import type { DecidedDecisionExtraction } from "@reintersect/decisions";
 import type { DecisionModelUsage } from "#decisions/modelUsage";
 import { AiError } from "@effect/ai";
 import { Array, Config, Duration, Effect, Either, HashSet, Ref, Schedule, Schema } from "effect";
-import { generateObject, REASONING_EFFORTS } from "#ai";
+import { generateObject, REASONING_EFFORTS, type ReasoningEffort } from "#ai";
+import { countGenerationAttempts, type GenerationObservability } from "#ai/generationObservability";
 import { DECISION_MODEL_RETRY } from "#decisions/model";
 import { combineDecisionModelUsage, modelResponseUsage } from "#decisions/modelUsage";
 import {
@@ -61,6 +62,20 @@ const isMalformedJudgeOutput = (error: unknown) =>
 const JUDGE_OUTPUT_RETRY = Schedule.recurs(JUDGE_MALFORMED_OUTPUT_RETRIES).pipe(
   Schedule.whileInput(isMalformedJudgeOutput),
 );
+
+interface JudgeObservabilityOptions {
+  readonly judge: "graph" | "standalone";
+  readonly reasoningEffort: ReasoningEffort;
+}
+
+const judgeObservability = ({
+  judge,
+  reasoningEffort,
+}: JudgeObservabilityOptions): GenerationObservability => ({
+  spanName: `decision_${judge}_judge`,
+  prompt: { name: `decision-${judge}-judge`, version: JUDGE_PROMPT_VERSION },
+  properties: { feature: "decision_eval_judge", reasoning_effort: reasoningEffort },
+});
 
 const matchingInstructions = `You align two extractions of the same team discussion: a gold reference and a predicted extraction.
 
@@ -206,6 +221,7 @@ ${matchingPayload(gold, predicted)}`;
           reasoningEffort,
           maxOutputTokens: JUDGE_MAX_OUTPUT_TOKENS,
           schema: GraphMatchResponseSchema,
+          observability: judgeObservability({ judge: "graph", reasoningEffort }),
         }),
       ),
       Effect.timeout(JUDGE_TIMEOUT),
@@ -217,6 +233,7 @@ ${matchingPayload(gold, predicted)}`;
       ),
       Effect.retry(JUDGE_OUTPUT_RETRY),
       Effect.retry(DECISION_MODEL_RETRY),
+      countGenerationAttempts,
     );
   const attemptMatch = (prompt: string) =>
     generateMatch(prompt).pipe(
@@ -320,6 +337,7 @@ ${JSON.stringify({ record, question, requiredConcepts, forbiddenConcepts })}`,
     reasoningEffort,
     maxOutputTokens: JUDGE_MAX_OUTPUT_TOKENS,
     schema: StandaloneVerdictSchema,
+    observability: judgeObservability({ judge: "standalone", reasoningEffort }),
   }).pipe(Effect.timeout(JUDGE_TIMEOUT));
 
   return {

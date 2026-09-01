@@ -3,6 +3,7 @@ import { getInitialAgentConversationEventPageQuery, queries } from "@reintersect
 import { useZeroQuery } from "@reintersect/zero-svelte";
 import { watch } from "runed";
 import { untrack } from "svelte";
+import { currentAnalyticsSessionId } from "$lib/analytics/session";
 import { agentDevtoolsSeam } from "$lib/components/agents/devtools";
 import {
   createComposerSend,
@@ -44,6 +45,7 @@ export class ConversationCore {
     modelId: () => this.#modelId,
     modelVendor: () => this.#modelVendor,
     modelReasoningEffort: () => this.#modelReasoningEffort,
+    analyticsSessionId: currentAnalyticsSessionId,
     resumeSeed: () => this.#zeroSeed(),
   };
   #session: ConversationSession;

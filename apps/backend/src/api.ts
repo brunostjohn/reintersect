@@ -32,6 +32,7 @@ import {
   UlidSchema,
   ValidUIMessage,
 } from "@reintersect/effect/schema";
+import { PosthogSessionIdSchema } from "@reintersect/zero/mutations";
 import { Schema } from "effect";
 import {
   BetterAuthError,
@@ -457,6 +458,7 @@ export const ChatApi = HttpApiGroup.make("Chat")
           eventId: Schema.optional(UlidSchema),
           assistantMessageId: Schema.optional(Cuid2Schema),
           clientToolResult: Schema.optional(ClientToolResultSchema),
+          posthogSessionId: Schema.optional(PosthogSessionIdSchema),
         }),
       )
       .addSuccess(

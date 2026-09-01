@@ -35,6 +35,9 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `LOOPS_API_KEY` | Loops API key used by the live marketing and lifecycle integration. Playwright removes it from E2E server environments. |
 | `SENTRY_DSN` | Server-side Sentry project DSN. |
 | `POSTHOG_API_TOKEN` | PostHog server token. |
+| `POSTHOG_PERSONAL_API_KEY` | PostHog personal API key used by `PosthogService` to read the prompt registry. |
+| `POSTHOG_AI_PRIVACY_MODE` | Strips prompts, outputs, reasoning and state from LLM analytics events while keeping ids, tokens, cost and latency. Defaults to `false`. |
+| `POSTHOG_AI_SOURCE` | Tags LLM analytics events with `production`, `eval`, or `local`. Defaults to `local` under `APP_STAGE=local-dev`, otherwise `production`. |
 | `R2_ACCESS_KEY_ID` | Object storage access key id. |
 | `R2_SECRET_ACCESS_KEY` | Object storage secret access key. |
 | `R2_ENDPOINT` | S3-compatible object storage endpoint. |

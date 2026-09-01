@@ -118,6 +118,19 @@ export class PosthogService extends Effect.Service<PosthogService>()(
             ),
           );
         }),
+        captureAi: Effect.fn("posthog.captureAi")(function* (props: EventMessage) {
+          return yield* Effect.try(() => posthog.captureAi(props)).pipe(
+            Effect.mapError(
+              (e) =>
+                new PosthogError({
+                  cause: new PosthogCaptureCause({
+                    originalError: Option.fromNullable(e),
+                    message: "Failed to capture AI event",
+                  }),
+                }),
+            ),
+          );
+        }),
         groupIdentify: Effect.fn("posthog.groupIdentify")(function* (props: GroupIdentifyMessage) {
           return yield* Effect.try(() => posthog.groupIdentify(props)).pipe(
             Effect.mapError(

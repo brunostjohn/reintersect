@@ -18,6 +18,7 @@ import { BunFileSystem } from "@effect/platform-bun";
 import * as OtelApi from "@opentelemetry/api";
 import { PrismaService } from "@reintersect/database";
 import {
+  AiObservability,
   AttioService,
   Composio,
   log as createLog,
@@ -73,6 +74,7 @@ export const MainLive: Layer.Layer<
   | ReintersectSearch
   | MeilisearchService
   | PosthogService
+  | AiObservability
   | S3Service
   | Stripe
   | FileSystem.FileSystem
@@ -112,6 +114,7 @@ export const MainLive: Layer.Layer<
   MeilisearchLayer,
   ReintersectSearchLayer,
   PosthogService.Default,
+  AiObservability.Default.pipe(Layer.provide(PosthogService.Default)),
   S3Service.Default,
   Stripe.Default,
   BunFileSystem.layer,

@@ -77,7 +77,11 @@ describe("preparePromptsAndUserData", () => {
       Layer.succeed(PrismaService, { member: { findUnique } } as never),
       Layer.succeed(PosthogService, {
         prompts: {
-          get: () => Effect.succeed({ compiledPrompt: "Production prompt" }),
+          get: () =>
+            Effect.succeed({
+              compiledPrompt: "Production prompt",
+              prompt: { source: "api", name: "reintersect-agent", version: 4 },
+            }),
         },
       } as never),
     );
@@ -87,13 +91,16 @@ describe("preparePromptsAndUserData", () => {
       memberId: "member-1",
       purpose: "chat",
     }).pipe(
-      Effect.tap(({ userData }) =>
+      Effect.tap(({ promptRef, userData }) =>
         Effect.sync(() => {
           expect(userData).toEqual({
             memberId: "member-1",
             orgId: "workspace-1",
             userId: "user-1",
           });
+          expect(promptRef).toEqual(
+            dev ? { name: "dev-prompt" } : { name: "reintersect-agent", version: 4 },
+          );
           expect(findUnique).toHaveBeenCalledWith(
             expect.objectContaining({
               where: { id: "member-1", deactivated: false },
@@ -128,7 +135,11 @@ describe("preparePromptsAndUserData prompt selection", () => {
     } as never),
     Layer.succeed(PosthogService, {
       prompts: {
-        get: (name: string) => Effect.succeed({ compiledPrompt: `Published ${name}` }),
+        get: (name: string) =>
+          Effect.succeed({
+            compiledPrompt: `Published ${name}`,
+            prompt: { source: "api", name, version: 1 },
+          }),
       },
     } as never),
   );

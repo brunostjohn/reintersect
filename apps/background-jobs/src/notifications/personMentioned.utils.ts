@@ -1,9 +1,12 @@
 import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
+import { withAiTrace } from "@reintersect/effect/services";
 import { profileName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Config, Effect, Option } from "effect";
 import { generateText } from "#ai";
+
+export const PERSON_MENTION_PROMPT_VERSION = "2026-08-28.1";
 
 type MentionSourceType = "post" | "comment" | "message";
 
@@ -27,6 +30,7 @@ interface SummarizePersonMentionOptions {
   recipient: MentionPerson;
   sourceContent: JSONContent;
   sourceType: MentionSourceType;
+  postId?: string;
   postTitle?: string;
   team?: MentionTeam;
 }
@@ -116,6 +120,7 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
   recipient,
   sourceContent,
   sourceType,
+  postId,
   postTitle,
   team,
 }: SummarizePersonMentionOptions) {
@@ -141,8 +146,27 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
       location,
     });
 
-    return yield* generateText({ model, prompt });
+    return yield* generateText({
+      model,
+      prompt,
+      observability: {
+        spanName: "person_mentioned_copy",
+        prompt: { name: "person-mentioned-copy", version: PERSON_MENTION_PROMPT_VERSION },
+      },
+    });
   }).pipe(
+    withAiTrace({
+      name: "person_mentioned_notification",
+      sessionId: postId,
+      distinctId: actor.userId,
+      groups: { company: actor.organizationId, ...(team === undefined ? {} : { team: team.id }) },
+      properties: {
+        feature: "notification_copy",
+        notification: "person-mentioned",
+        source_type: sourceType,
+        post_id: postId,
+      },
+    }),
     Effect.timeoutOption("15 seconds"),
     Effect.catchTags({
       ConfigError: (error) =>

@@ -13,6 +13,8 @@ export class PosthogTest extends Context.Tag("@reintersect/effect/testFixtures/p
   {
     getCaptureAttempts: Effect.Effect<EventMessage[]>;
     getCapturedEvents: Effect.Effect<EventMessage[]>;
+    getAiCaptureAttempts: Effect.Effect<EventMessage[]>;
+    getCapturedAiEvents: Effect.Effect<EventMessage[]>;
     getGroupIdentifyAttempts: Effect.Effect<GroupIdentifyMessage[]>;
     getIdentifies: Effect.Effect<IdentifyMessage[]>;
     getGroupIdentifies: Effect.Effect<GroupIdentifyMessage[]>;
@@ -28,6 +30,8 @@ interface PosthogTestStateService {
   fixture: Context.Tag.Service<PosthogTest>;
   pushCapturedEvent: (props: EventMessage) => void;
   pushCaptureAttempt: (props: EventMessage) => void;
+  pushCapturedAiEvent: (props: EventMessage) => void;
+  pushAiCaptureAttempt: (props: EventMessage) => void;
   pushGroupIdentifyAttempt: (props: GroupIdentifyMessage) => void;
   pushGroupIdentify: (props: GroupIdentifyMessage) => void;
   pushIdentifyAttempt: (props: IdentifyMessage) => void;
@@ -45,6 +49,8 @@ class PosthogTestState extends Context.Tag("@reintersect/effect/testFixtures/Pos
 const makePosthogTest = Effect.sync(() => {
   const capturedEvents = [] as EventMessage[];
   const captureAttempts = [] as EventMessage[];
+  const capturedAiEvents = [] as EventMessage[];
+  const aiCaptureAttempts = [] as EventMessage[];
   const identifies = [] as IdentifyMessage[];
   const identifyAttempts = [] as IdentifyMessage[];
   const groupIdentifies = [] as GroupIdentifyMessage[];
@@ -65,6 +71,8 @@ const makePosthogTest = Effect.sync(() => {
     }),
     getCaptureAttempts: Effect.sync(() => [...captureAttempts]),
     getCapturedEvents: Effect.sync(() => [...capturedEvents]),
+    getAiCaptureAttempts: Effect.sync(() => [...aiCaptureAttempts]),
+    getCapturedAiEvents: Effect.sync(() => [...capturedAiEvents]),
     getGroupIdentifyAttempts: Effect.sync(() => [...groupIdentifyAttempts]),
     getGroupIdentifies: Effect.sync(() => [...groupIdentifies]),
     getIdentifyAttempts: Effect.sync(() => [...identifyAttempts]),
@@ -83,6 +91,12 @@ const makePosthogTest = Effect.sync(() => {
     },
     pushCaptureAttempt: (props: EventMessage) => {
       captureAttempts.push(props);
+    },
+    pushCapturedAiEvent: (props: EventMessage) => {
+      capturedAiEvents.push(props);
+    },
+    pushAiCaptureAttempt: (props: EventMessage) => {
+      aiCaptureAttempts.push(props);
     },
     pushGroupIdentifyAttempt: (props: GroupIdentifyMessage) => {
       groupIdentifyAttempts.push(props);
@@ -131,6 +145,22 @@ const PosthogTestService = Layer.effect(
         }
 
         posthog.pushCapturedEvent(props);
+      }),
+      captureAi: Effect.fn("posthog.captureAi.test")(function* (props: EventMessage) {
+        posthog.pushAiCaptureAttempt(props);
+
+        if (posthog.shouldFailCaptures()) {
+          return yield* new PosthogError({
+            cause: new PosthogCaptureCause({
+              message: "Forced PostHog AI capture failure",
+              originalError: Option.none(),
+            }),
+          });
+        }
+
+        posthog.pushCapturedAiEvent(props);
+
+        return props.uuid ?? "ai-event";
       }),
       groupIdentify: Effect.fn("posthog.groupIdentify.test")(function* (
         props: GroupIdentifyMessage,

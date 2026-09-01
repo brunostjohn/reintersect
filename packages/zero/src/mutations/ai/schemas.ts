@@ -35,6 +35,12 @@ export const CopyConversationArgsSchema = Schema.Struct({
   readStateId: Cuid2Schema,
 });
 
+export const POSTHOG_SESSION_ID_MAX_LENGTH = 128;
+
+export const PosthogSessionIdSchema = Schema.String.pipe(
+  Schema.maxLength(POSTHOG_SESSION_ID_MAX_LENGTH),
+);
+
 export const StartGenerationArgsSchema = Schema.Struct({
   conversationId: Cuid2Schema,
   streamId: Cuid2Schema,
@@ -46,6 +52,7 @@ export const StartGenerationArgsSchema = Schema.Struct({
   modelProvider: ModelProviderSchema,
   modelId: Schema.String,
   reasoningEffort: Schema.optional(ReasoningEffort),
+  posthogSessionId: Schema.optional(PosthogSessionIdSchema),
   userMessage: Schema.Struct({
     id: Cuid2Schema,
     content: Schema.Any,

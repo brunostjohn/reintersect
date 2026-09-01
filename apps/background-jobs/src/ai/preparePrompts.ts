@@ -1,4 +1,5 @@
 import type { AgentConversationPurpose } from "@reintersect/effect/schema";
+import type { AiPromptRef } from "@reintersect/effect/services";
 import type { PromptsAndArgs } from "@reintersect/effect/types";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
@@ -9,6 +10,8 @@ import { appUrl, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option } from "effect";
 import { AGENT_MARKDOWN_CATALOG_PROMPT } from "./markdown";
 import { DEV_EXECUTE_PROMPT, DEV_PROMPT, promptContextValue } from "./prompts";
+
+const DEV_PROMPT_REF: AiPromptRef = { name: "dev-prompt" };
 
 export interface PreparePromptsOptions {
   chatId: string;
@@ -111,19 +114,26 @@ export const preparePromptsAndUserData = Effect.fn("ai.preparePromptsAndUserData
   });
 
   const prompt = promptSelection(purpose);
-  const compiledPrompt = yield* Effect.if(dev, {
+  const { compiledPrompt, promptRef } = yield* Effect.if(dev, {
     onTrue: () =>
-      Effect.succeed(
-        prompt.devPrompt({
+      Effect.succeed({
+        compiledPrompt: prompt.devPrompt({
           agentSessionUrl: promptVariables.agentSessionUrl,
           userFirstName: user.firstName ?? "",
           workspaceName: organization.name,
         }),
-      ),
+        promptRef: DEV_PROMPT_REF,
+      }),
     onFalse: () =>
-      posthog.prompts
-        .get(prompt.name, promptVariables)
-        .pipe(Effect.map((compiled) => compiled.compiledPrompt)),
+      posthog.prompts.get(prompt.name, promptVariables).pipe(
+        Effect.map((published) => ({
+          compiledPrompt: published.compiledPrompt,
+          promptRef: {
+            name: published.prompt.name ?? prompt.name,
+            version: published.prompt.version,
+          },
+        })),
+      ),
   });
 
   yield* Effect.logError("Agent prompt is missing the system metadata tag").pipe(
@@ -132,6 +142,7 @@ export const preparePromptsAndUserData = Effect.fn("ai.preparePromptsAndUserData
 
   return {
     compiledPrompt: `${compiledPrompt}\n\n${AGENT_MARKDOWN_CATALOG_PROMPT}`,
+    promptRef,
     userData: {
       memberId,
       orgId: organization.id,

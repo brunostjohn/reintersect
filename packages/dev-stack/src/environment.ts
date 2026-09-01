@@ -52,6 +52,7 @@ export const createStackEnvironment = (
   PORTLESS_LAN: "0",
   PORTLESS_SYNC_HOSTS: "0",
   AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
+  POSTHOG_AI_SOURCE: inherited.POSTHOG_AI_SOURCE ?? "local",
 });
 
 export const createPrismaEnvironment = (

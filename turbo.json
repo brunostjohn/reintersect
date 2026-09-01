@@ -151,6 +151,8 @@
         "IN_PLAYWRIGHT",
         "MEILISEARCH_URL",
         "PORT",
+        "POSTHOG_AI_PRIVACY_MODE",
+        "POSTHOG_AI_SOURCE",
         "PWA_DEV",
         "REDIS_URL",
         "STACK_BACKEND_PORT",

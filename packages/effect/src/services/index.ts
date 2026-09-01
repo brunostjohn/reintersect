@@ -1,4 +1,5 @@
 export * from "../errors";
+export * from "./aiObservability";
 export * from "./analytics";
 export * from "./attio";
 export * from "./composio";
