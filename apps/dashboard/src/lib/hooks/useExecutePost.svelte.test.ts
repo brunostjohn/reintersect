@@ -21,6 +21,9 @@ vi.mock("$lib/components/teams/postView/agentRuns", () => ({
 }));
 vi.mock("$lib/utils", () => ({ standardErrorHandler: mocks.standardErrorHandler }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
+vi.mock("$lib/analytics/session", () => ({
+  currentAnalyticsSessionId: () => "posthog-session-1",
+}));
 vi.mock("$lib/preferences", () => ({
   useAgentNoun: () => ({ lower: "agent", title: "Agent" }),
 }));
@@ -81,6 +84,7 @@ describe("useExecutePost", () => {
       modelProvider: "OpenAICodex",
       modelId: "gpt-5.5",
       reasoningEffort: "medium",
+      posthogSessionId: "posthog-session-1",
       note,
     });
     expect(mocks.capture).toHaveBeenCalledWith("post_execute_started", {

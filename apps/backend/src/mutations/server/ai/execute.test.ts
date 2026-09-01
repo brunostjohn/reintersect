@@ -50,6 +50,7 @@ const executeArgs = (postId: string = DECISION_DEMO_POST_ID) => {
     startedAt: now + 2500,
     modelProvider: "OpenAICodex" as const,
     modelId: "gpt-5.5",
+    posthogSessionId: "posthog-session-1",
   };
 };
 
@@ -105,6 +106,7 @@ describe("[zero.server] ai.executePost", () => {
           assistantMessageId: args.assistantMessageId,
           assistantEventId: args.assistantEventId,
           memberId: BRUNO_MEMBER_ID,
+          posthogSessionId: args.posthogSessionId,
         });
         expect(generationJobs[0]?.payload).not.toHaveProperty("newUiMessage");
         expect(generationJobs[0]?.payload).not.toHaveProperty("eventId");

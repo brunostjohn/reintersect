@@ -73,6 +73,7 @@ export const ExecutePostArgsSchema = Schema.Struct({
   modelProvider: ModelProviderSchema,
   modelId: Schema.String,
   reasoningEffort: Schema.optional(ReasoningEffort),
+  posthogSessionId: Schema.optional(PosthogSessionIdSchema),
   focusReplyId: Schema.optional(Schema.String),
   note: Schema.optional(Schema.Any),
 });

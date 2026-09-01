@@ -5,6 +5,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { createUlid } from "@reintersect/database/ulid";
 import { mutators } from "@reintersect/zero";
 import { analytics } from "$lib/analytics";
+import { currentAnalyticsSessionId } from "$lib/analytics/session";
 import { openAgentRunsFor } from "$lib/components/teams/postView/agentRuns";
 import { useZero } from "$lib/components/zero";
 import { useAgentNoun } from "$lib/preferences";
@@ -36,6 +37,7 @@ export const useExecutePost = () => {
     const now = Date.now();
     const conversationId = createId();
     const failureMessage = `Couldn't start the ${agentNoun.lower}`;
+    const posthogSessionId = currentAnalyticsSessionId();
     const { client, server } = z.mutate(
       mutators.ai.executePost({
         postId,
@@ -51,6 +53,7 @@ export const useExecutePost = () => {
         modelProvider: model.provider,
         modelId: model.modelId,
         reasoningEffort: model.reasoningEffort,
+        posthogSessionId,
         ...(focusReplyId !== undefined && { focusReplyId }),
         ...(note !== undefined && { note }),
       }),

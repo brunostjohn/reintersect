@@ -492,9 +492,9 @@ prices to `0` and marks `$ai_billable: false`. Prompt name and version from the 
 registry travel on every generation as `$ai_prompt_name` / `$ai_prompt_version`, and the trace id
 is stored in the assistant message metadata so feedback events (`agent_message_feedback`, PostHog
 `$ai_metric` / `$ai_feedback`) link back to the trace. The dashboard sends
-`posthog.get_session_id()` as `posthogSessionId` with `ai.startGeneration` and `POST /chat`, which
-becomes `$session_id` on the turn's events. Fixture models are never captured, and a stopped
-generation is reported as `cancelled` rather than as an error.
+`posthog.get_session_id()` as `posthogSessionId` with `ai.startGeneration`, `ai.executePost`, and
+`POST /chat`, which becomes `$session_id` on the turn's events. Fixture models are never captured,
+and a stopped generation is reported as `cancelled` rather than as an error.
 
 ## Agent failure handling
 

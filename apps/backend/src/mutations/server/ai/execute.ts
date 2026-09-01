@@ -124,6 +124,7 @@ export const aiExecuteServerMutators = {
               unlockId,
               assistantMessageId: args.assistantMessageId,
               assistantEventId: args.assistantEventId,
+              posthogSessionId: args.posthogSessionId,
             },
           }),
           { conversationId: args.conversationId, unlockId },
