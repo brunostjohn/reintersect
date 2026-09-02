@@ -66,7 +66,7 @@
         name={displayLabel}
         {imageUrl}
         loading={status === "loading"}
-        class="relative size-full"
+        class="relative size-full animate-in fade-in-0 duration-150 motion-reduce:animate-none"
       />
     </span>
     <span class="truncate no-underline decoration-transparent">{displayLabel}</span>

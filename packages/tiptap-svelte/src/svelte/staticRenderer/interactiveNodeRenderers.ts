@@ -1,30 +1,41 @@
 import type { ComponentRenderConfig } from "@humanspeak/svelte-render";
+import type { Node } from "@tiptap/pm/model";
 import { createRender } from "@humanspeak/svelte-render";
 import InteractiveCodeBlock from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
 import FileNodeChooser from "#svelte/nodes/file/components/FileNodeChooser.svelte";
 import ImageNode from "#svelte/nodes/image/components/ImageNode.svelte";
 import MentionNode from "#svelte/nodes/mention/MentionNode.svelte";
+import { StaticNodeViewWrapper } from "./components";
 
 interface NodeOptions {
-  node: Record<string, any>;
+  node: Node;
 }
+
+const createNodeViewRenderer =
+  (render: (options: NodeOptions) => ComponentRenderConfig) => (options: NodeOptions) =>
+    createRender(StaticNodeViewWrapper, { as: options.node.isInline ? "span" : "div" }).slot(
+      render(options),
+    );
 
 export const interactiveNodeRenderers: Record<
   string,
   (options: NodeOptions) => ComponentRenderConfig
 > = {
-  image: ({ node }: NodeOptions) => createRender(ImageNode, { ...node.attrs }),
-  codeBlock: ({ node }: NodeOptions) =>
+  image: createNodeViewRenderer(({ node }) => createRender(ImageNode, { ...node.attrs })),
+  codeBlock: createNodeViewRenderer(({ node }) =>
     createRender(InteractiveCodeBlock, {
       language: node.attrs?.language || null,
-      content: node.content.content[0]?.text ?? "",
+      content: node.textContent,
     }),
-  file: ({ node }: NodeOptions) =>
+  ),
+  file: createNodeViewRenderer(({ node }) =>
     createRender(FileNodeChooser, {
       ...node.attrs,
     }),
-  mention: ({ node }: NodeOptions) =>
+  ),
+  mention: createNodeViewRenderer(({ node }) =>
     createRender(MentionNode, {
       ...node.attrs,
     }),
+  ),
 };

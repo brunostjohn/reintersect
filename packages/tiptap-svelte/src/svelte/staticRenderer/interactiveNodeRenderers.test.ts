@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Schema } from "@tiptap/pm/model";
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { StaticNodeViewWrapper } from "./components";
+import { interactiveNodeRenderers } from "./interactiveNodeRenderers";
+
+vi.mock("#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/file/components/FileNodeChooser.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/image/components/ImageNode.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/mention/MentionNode.svelte", () => ({ default: vi.fn() }));
+
+const mounted: Array<ReturnType<typeof mount>> = [];
+const tiptapCss = readFileSync(join(process.cwd(), "src/svelte/staticRenderer/tiptap.css"), "utf8");
+
+const schema = new Schema({
+  nodes: {
+    doc: { content: "block+" },
+    paragraph: { content: "inline*", group: "block" },
+    text: { group: "inline" },
+    mention: { atom: true, group: "inline", inline: true },
+    image: { atom: true, group: "block" },
+    file: { atom: true, group: "block" },
+    codeBlock: {
+      attrs: { language: { default: null } },
+      code: true,
+      content: "text*",
+      group: "block",
+    },
+  },
+  marks: {
+    strong: {},
+  },
+});
+
+afterEach(async () => {
+  await Promise.all(mounted.splice(0).map((component) => unmount(component)));
+  document.body.replaceChildren();
+  document.head.querySelector("[data-test-tiptap-css]")?.remove();
+});
+
+describe("interactiveNodeRenderers", () => {
+  it.each([
+    ["mention", "span"],
+    ["image", "div"],
+    ["file", "div"],
+    ["codeBlock", "div"],
+  ] as const)("wraps %s in a non-editable node view", (name, as) => {
+    const config = interactiveNodeRenderers[name]({
+      node: schema.node(name),
+    });
+
+    expect(config.component).toBe(StaticNodeViewWrapper);
+    expect(config.props).toEqual({ as });
+    expect(config.children).toHaveLength(1);
+  });
+
+  it("passes the complete code-block text to the interactive renderer", () => {
+    const config = interactiveNodeRenderers.codeBlock({
+      node: schema.node("codeBlock", { language: "typescript" }, [
+        schema.text("const value = 1;\n", [schema.mark("strong")]),
+        schema.text("return value;"),
+      ]),
+    });
+
+    expect(config.children[0]).toMatchObject({
+      props: {
+        content: "const value = 1;\nreturn value;",
+        language: "typescript",
+      },
+    });
+  });
+
+  it.each(["span", "div"] as const)("renders the %s node-view contract", (as) => {
+    const component = mount(StaticNodeViewWrapper, {
+      props: { as },
+      target: document.body,
+    });
+    mounted.push(component);
+    flushSync();
+
+    const wrapper = document.body.firstElementChild;
+
+    expect(wrapper?.tagName).toBe(as.toUpperCase());
+    expect(wrapper?.getAttribute("contenteditable")).toBe("false");
+    expect(wrapper?.hasAttribute("data-node-view-wrapper")).toBe(true);
+    expect(wrapper?.getAttribute("style")).toContain("white-space: normal");
+  });
+
+  it("renders inline node-view wrappers as atomic inline boxes", () => {
+    const inlineNodeViewRule = tiptapCss.match(
+      /\.tiptapEditor span\[data-node-view-wrapper\]\s*\{\s*display:\s*inline-block;\s*\}/,
+    )?.[0];
+
+    if (!inlineNodeViewRule) throw new Error("Inline node-view CSS rule was not found");
+
+    const style = document.createElement("style");
+    style.dataset.testTiptapCss = "";
+    style.textContent = inlineNodeViewRule;
+    document.head.append(style);
+
+    const target = document.createElement("div");
+    target.className = "tiptapEditor";
+    document.body.append(target);
+
+    const component = mount(StaticNodeViewWrapper, {
+      props: { as: "span" },
+      target,
+    });
+    mounted.push(component);
+    flushSync();
+
+    const wrapper = target.querySelector<HTMLElement>("[data-node-view-wrapper]");
+
+    if (!wrapper) throw new Error("Inline node-view wrapper was not rendered");
+    expect(getComputedStyle(wrapper).display).toBe("inline-block");
+  });
+});

@@ -150,6 +150,10 @@ img.ProseMirror-separator {
   text-wrap: wrap;
 }
 
+.tiptapEditor span[data-node-view-wrapper] {
+  display: inline-block;
+}
+
 .tiptapEditor.compactProse {
   --tiptap-paragraph-leading: 1.5;
   --tiptap-paragraph-gap: 0.375rem;
