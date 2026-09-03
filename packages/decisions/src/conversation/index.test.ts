@@ -1,0 +1,157 @@
+import type { DecisionConversationSchema } from "./schemas";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, Option, type Schema } from "effect";
+import { decodePreparedDecisionConversation, prepareDecisionConversation } from "./index";
+
+const conversation = {
+  schemaVersion: "1",
+  conversationId: "conversation-plain-id",
+  referenceTime: "2026-08-13T18:00:00.000Z",
+  timezone: "UTC",
+  anchorMessageId: null,
+  title: [
+    { type: "text", text: "Replica lag for " },
+    { type: "personMention", memberId: "member-plain-id" },
+  ],
+  members: [
+    { memberId: "member-plain-id", displayName: "Fabia" },
+    { memberId: "another-plain-id", displayName: "Bruno" },
+  ],
+  messages: [
+    {
+      messageId: "post-not-a-cuid",
+      kind: "post",
+      authorMemberId: "member-plain-id",
+      parentMessageId: null,
+      createdAt: "2026-08-13T17:00:00.000Z",
+      content: [{ type: "text", text: "A customer found stale data." }],
+    },
+    {
+      messageId: "reply-not-a-cuid",
+      kind: "reply",
+      authorMemberId: "another-plain-id",
+      parentMessageId: "post-not-a-cuid",
+      createdAt: "2026-08-13T17:15:00.000Z",
+      content: [{ type: "text", text: "I will investigate." }],
+    },
+  ],
+} satisfies Schema.Schema.Type<typeof DecisionConversationSchema>;
+
+describe("prepareDecisionConversation", () => {
+  it.effect("builds deterministic root and reply text with opaque IDs", () =>
+    Effect.gen(function* () {
+      const prepared = yield* prepareDecisionConversation(conversation);
+
+      expect(prepared.index.titleText).toBe("Replica lag for @Fabia");
+      expect(Option.getOrThrow(prepared.index.messages.get("post-not-a-cuid")).text).toBe(
+        "Replica lag for @Fabia\nA customer found stale data.",
+      );
+      expect(Option.getOrThrow(prepared.index.messages.get("reply-not-a-cuid")).text).toBe(
+        "I will investigate.",
+      );
+      expect(prepared.index.messages.values()).toHaveLength(2);
+      expect(prepared.index.messages.has("missing-message")).toBe(false);
+    }),
+  );
+
+  it.effect("accumulates semantic issues before returning the validation error", () =>
+    Effect.gen(function* () {
+      const invalid = {
+        ...conversation,
+        members: [...conversation.members, conversation.members[0]],
+        messages: [
+          ...conversation.messages,
+          {
+            ...conversation.messages[1],
+            messageId: "reply-duplicate",
+            authorMemberId: "missing-member",
+            parentMessageId: "missing-message",
+          },
+        ],
+      };
+      const error = yield* prepareDecisionConversation(invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(error.issues.map((issue) => issue.code)).toEqual([
+        "duplicate_id",
+        "unknown_reference",
+        "unknown_reference",
+      ]);
+      expect(JSON.stringify(error)).not.toContain("missing-member");
+      expect(JSON.stringify(error)).not.toContain("missing-message");
+    }),
+  );
+
+  it.effect("requires reply_and_resolve anchors to reference a reply", () =>
+    Effect.gen(function* () {
+      const error = yield* prepareDecisionConversation({
+        ...conversation,
+        anchorMessageId: conversation.messages[0].messageId,
+        resolution: {
+          resolverMemberId: conversation.members[0].memberId,
+          mode: "reply_and_resolve",
+        },
+      }).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(error.issues).toEqual([
+        {
+          code: "conversation_invariant",
+          path: ["anchorMessageId"],
+          message: "reply_and_resolve requires an anchorMessageId for a reply",
+        },
+      ]);
+      expect(JSON.stringify(error)).not.toContain(conversation.messages[0].messageId);
+    }),
+  );
+
+  it.effect("accepts reply anchors for reply_and_resolve", () =>
+    Effect.gen(function* () {
+      const prepared = yield* prepareDecisionConversation({
+        ...conversation,
+        anchorMessageId: conversation.messages[1].messageId,
+        resolution: {
+          resolverMemberId: conversation.members[0].memberId,
+          mode: "reply_and_resolve",
+        },
+      });
+
+      expect(prepared.conversation.anchorMessageId).toBe(conversation.messages[1].messageId);
+    }),
+  );
+
+  it.effect("reports only an unknown reference for missing reply_and_resolve anchors", () =>
+    Effect.gen(function* () {
+      const missingAnchorMessageId = "missing-anchor-message";
+      const error = yield* prepareDecisionConversation({
+        ...conversation,
+        anchorMessageId: missingAnchorMessageId,
+        resolution: {
+          resolverMemberId: conversation.members[0].memberId,
+          mode: "reply_and_resolve",
+        },
+      }).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(error.issues).toEqual([
+        {
+          code: "unknown_reference",
+          path: ["anchorMessageId"],
+          message: "Unknown message reference",
+        },
+      ]);
+      expect(JSON.stringify(error)).not.toContain(missingAnchorMessageId);
+    }),
+  );
+
+  it.effect("decodes structure and then applies semantic preparation", () =>
+    Effect.gen(function* () {
+      const prepared = yield* decodePreparedDecisionConversation(conversation);
+
+      expect(prepared.conversation).toEqual(conversation);
+      expect(
+        prepared.index.members.get("member-plain-id").pipe(Option.map((member) => member.memberId)),
+      ).toStrictEqual(Option.some("member-plain-id"));
+    }),
+  );
+});

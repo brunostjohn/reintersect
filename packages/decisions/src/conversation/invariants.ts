@@ -1,56 +1,92 @@
+import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
 import type {
   DecisionContentSegment,
   DecisionConversationFields,
   DecisionMessage,
 } from "./schemas";
-import { Array, HashSet, type Schema } from "effect";
+import { Array, HashSet, Option } from "effect";
+import { makeDecisionValidationIssue } from "#shared/validation";
 
-const issue = (path: ReadonlyArray<PropertyKey>, message: string): Schema.FilterIssue => ({
-  path,
-  message,
-});
+const unknownReference = (path: DecisionValidationPath, kind: "member" | "message") =>
+  makeDecisionValidationIssue({
+    code: "unknown_reference",
+    path,
+    message: `Unknown ${kind} reference`,
+  });
 
-const unknownReference = (path: ReadonlyArray<PropertyKey>, value: string) =>
-  issue(path, `Unknown reference "${value}"`);
+const conversationInvariant = (path: DecisionValidationPath, message: string) =>
+  makeDecisionValidationIssue({ code: "conversation_invariant", path, message });
 
-const uniqueIssue = (path: ReadonlyArray<PropertyKey>, field: string, values: readonly string[]) =>
+interface DuplicateIdsOptions {
+  readonly path: DecisionValidationPath;
+  readonly field: "memberId" | "messageId";
+  readonly values: readonly string[];
+}
+
+const duplicateIds = ({ path, field, values }: DuplicateIdsOptions) =>
   HashSet.size(HashSet.fromIterable(values)) === values.length
     ? []
-    : [issue(path, `${field} values must be unique`)];
+    : [
+        makeDecisionValidationIssue({
+          code: "duplicate_id",
+          path,
+          message: `${field} values must be unique`,
+        }),
+      ];
 
-const mentionIssues = (
-  basePath: ReadonlyArray<PropertyKey>,
-  segments: readonly DecisionContentSegment[],
-  memberIds: HashSet.HashSet<string>,
-) =>
+interface MentionIssuesOptions {
+  readonly basePath: DecisionValidationPath;
+  readonly segments: readonly DecisionContentSegment[];
+  readonly memberIds: HashSet.HashSet<string>;
+}
+
+const mentionIssues = ({ basePath, segments, memberIds }: MentionIssuesOptions) =>
   Array.flatMap(segments, (segment, index) =>
     segment.type === "personMention" && !HashSet.has(memberIds, segment.memberId)
-      ? [unknownReference([...basePath, index, "memberId"], segment.memberId)]
+      ? [unknownReference([...basePath, index, "memberId"], "member")]
       : [],
   );
 
-const messageIssues = (
-  message: DecisionMessage,
-  index: number,
-  memberIds: HashSet.HashSet<string>,
-  messageIds: HashSet.HashSet<string>,
-) => [
+interface MessageIssuesOptions {
+  readonly message: DecisionMessage;
+  readonly index: number;
+  readonly memberIds: HashSet.HashSet<string>;
+  readonly messageIds: HashSet.HashSet<string>;
+}
+
+const messageIssues = ({ message, index, memberIds, messageIds }: MessageIssuesOptions) => [
   ...(HashSet.has(memberIds, message.authorMemberId)
     ? []
-    : [unknownReference(["messages", index, "authorMemberId"], message.authorMemberId)]),
+    : [unknownReference(["messages", index, "authorMemberId"], "member")]),
   ...(message.kind === "reply" && message.parentMessageId === null
-    ? [issue(["messages", index, "parentMessageId"], "A reply must reference a parent message")]
+    ? [
+        conversationInvariant(
+          ["messages", index, "parentMessageId"],
+          "A reply must reference a parent message",
+        ),
+      ]
     : []),
   ...(message.parentMessageId !== null && !HashSet.has(messageIds, message.parentMessageId)
-    ? [unknownReference(["messages", index, "parentMessageId"], message.parentMessageId)]
+    ? [unknownReference(["messages", index, "parentMessageId"], "message")]
     : []),
   ...(message.parentMessageId !== null && message.parentMessageId === message.messageId
-    ? [issue(["messages", index, "parentMessageId"], "A message cannot be its own parent")]
+    ? [
+        conversationInvariant(
+          ["messages", index, "parentMessageId"],
+          "A message cannot be its own parent",
+        ),
+      ]
     : []),
-  ...mentionIssues(["messages", index, "content"], message.content, memberIds),
+  ...mentionIssues({
+    basePath: ["messages", index, "content"],
+    segments: message.content,
+    memberIds,
+  }),
 ];
 
-export const conversationInvariants = (conversation: DecisionConversationFields) => {
+export const conversationInvariants = (
+  conversation: DecisionConversationFields,
+): readonly DecisionValidationIssue[] => {
   const memberIdValues = Array.map(conversation.members, (member) => member.memberId);
   const messageIdValues = Array.map(conversation.messages, (message) => message.messageId);
   const memberIds = HashSet.fromIterable(memberIdValues);
@@ -61,21 +97,33 @@ export const conversationInvariants = (conversation: DecisionConversationFields)
     (message) => message.kind === "resolution_note",
   );
   const rootPostId = rootPosts[0]?.messageId;
+  const anchorMessage =
+    conversation.anchorMessageId === null
+      ? Option.none()
+      : Array.findFirst(
+          conversation.messages,
+          (message) => message.messageId === conversation.anchorMessageId,
+        );
 
   return [
-    ...uniqueIssue(["members"], "memberId", memberIdValues),
-    ...uniqueIssue(["messages"], "messageId", messageIdValues),
+    ...duplicateIds({ path: ["members"], field: "memberId", values: memberIdValues }),
+    ...duplicateIds({ path: ["messages"], field: "messageId", values: messageIdValues }),
     ...(rootPosts.length === 1 && rootPosts[0]?.parentMessageId === null
       ? []
-      : [issue(["messages"], "A conversation must contain exactly one root post")]),
+      : [conversationInvariant(["messages"], "A conversation must contain exactly one root post")]),
     ...(resolutionNotes.length <= 1
       ? []
-      : [issue(["messages"], "A conversation can contain at most one resolution note")]),
+      : [
+          conversationInvariant(
+            ["messages"],
+            "A conversation can contain at most one resolution note",
+          ),
+        ]),
     ...(resolutionNotes.length === 0 || conversation.resolution !== undefined
       ? []
-      : [issue(["messages"], "A resolution note requires resolution context")]),
+      : [conversationInvariant(["messages"], "A resolution note requires resolution context")]),
     ...Array.flatMap(conversation.messages, (message, index) =>
-      messageIssues(message, index, memberIds, messageIds),
+      messageIssues({ message, index, memberIds, messageIds }),
     ),
     ...Array.flatMap(conversation.messages, (message, index) =>
       message.kind !== "resolution_note"
@@ -84,7 +132,7 @@ export const conversationInvariants = (conversation: DecisionConversationFields)
             ...(message.authorMemberId === conversation.resolution?.resolverMemberId
               ? []
               : [
-                  issue(
+                  conversationInvariant(
                     ["messages", index, "authorMemberId"],
                     "A resolution note must be authored by the resolver",
                   ),
@@ -92,30 +140,43 @@ export const conversationInvariants = (conversation: DecisionConversationFields)
             ...(message.parentMessageId === rootPostId
               ? []
               : [
-                  issue(
+                  conversationInvariant(
                     ["messages", index, "parentMessageId"],
                     "A resolution note must reference the root post",
                   ),
                 ]),
           ],
     ),
-    ...mentionIssues(["title"], conversation.title, memberIds),
+    ...mentionIssues({ basePath: ["title"], segments: conversation.title, memberIds }),
     ...(conversation.anchorMessageId !== null &&
     !HashSet.has(messageIds, conversation.anchorMessageId)
-      ? [unknownReference(["anchorMessageId"], conversation.anchorMessageId)]
+      ? [unknownReference(["anchorMessageId"], "message")]
       : []),
-    ...(conversation.resolution?.resolverMemberId != null &&
+    ...(conversation.resolution?.resolverMemberId !== undefined &&
     !HashSet.has(memberIds, conversation.resolution.resolverMemberId)
-      ? [
-          unknownReference(
-            ["resolution", "resolverMemberId"],
-            conversation.resolution.resolverMemberId,
-          ),
-        ]
+      ? [unknownReference(["resolution", "resolverMemberId"], "member")]
       : []),
-    ...(conversation.resolution?.mode === "reply_and_resolve" &&
-    conversation.anchorMessageId === null
-      ? [issue(["resolution", "mode"], "reply_and_resolve requires an anchorMessageId")]
-      : []),
+    ...(conversation.resolution?.mode !== "reply_and_resolve"
+      ? []
+      : Option.match(anchorMessage, {
+          onNone: () =>
+            conversation.anchorMessageId === null
+              ? [
+                  conversationInvariant(
+                    ["resolution", "mode"],
+                    "reply_and_resolve requires an anchorMessageId",
+                  ),
+                ]
+              : [],
+          onSome: (message) =>
+            message.kind === "reply"
+              ? []
+              : [
+                  conversationInvariant(
+                    ["anchorMessageId"],
+                    "reply_and_resolve requires an anchorMessageId for a reply",
+                  ),
+                ],
+        })),
   ];
 };

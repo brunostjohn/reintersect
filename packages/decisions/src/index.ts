@@ -1,9 +1,16 @@
+export type { DecisionValidationIssue } from "#shared/types";
 export * from "#composition/projection";
 export * from "#composition/validation";
+export {
+  decodePreparedDecisionConversation,
+  type PreparedDecisionConversation,
+  prepareDecisionConversation,
+} from "#conversation/index";
 export * from "#extraction/decode";
 export * from "#rendering/document";
 export * from "#rendering/layout";
 export * from "#shared/referenceValidation";
+export { describeDecisionValidationIssues } from "#shared/validation";
 export * from "#shared/validationError";
 export * from "./prompts";
 export * from "./runStatus";

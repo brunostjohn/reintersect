@@ -248,7 +248,7 @@ describe("decision pipeline contracts", () => {
       expect(ParseResult.ArrayFormatter.formatErrorSync(error)).toContainEqual(
         expect.objectContaining({
           path: ["messages", 0, "authorMemberId"],
-          message: 'Unknown reference "missing-member"',
+          message: "Unknown member reference",
         }),
       );
     }),
@@ -380,7 +380,7 @@ describe("decision pipeline contracts", () => {
 
       expect(error._tag).toBe("DecisionExtractionValidationError");
       expect(error.issues.join("\n")).toContain(
-        'conversation.messages[0].authorMemberId: Unknown reference "missing-member"',
+        "conversation.messages[0].authorMemberId: Unknown member reference",
       );
     }),
   );

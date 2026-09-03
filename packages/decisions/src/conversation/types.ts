@@ -1,0 +1,43 @@
+import type { Option } from "effect";
+import type { DecisionConversation, DecisionMember, DecisionMessage } from "./schemas";
+import { Schema } from "effect";
+import { IdentifierSchema } from "#shared/schemaPrimitives";
+
+export const MemberIdSchema = IdentifierSchema.pipe(Schema.brand("DecisionMemberId"));
+export const MessageIdSchema = IdentifierSchema.pipe(Schema.brand("DecisionMessageId"));
+
+export type MemberId = typeof MemberIdSchema.Type;
+export type MessageId = typeof MessageIdSchema.Type;
+
+export interface EntityLookup<K, V> {
+  readonly get: (key: K) => Option.Option<V>;
+  readonly has: (key: K) => boolean;
+  readonly values: () => readonly V[];
+}
+
+export type IndexedMember = Omit<DecisionMember, "memberId"> & {
+  readonly memberId: MemberId;
+};
+
+export type IndexedMessage = Omit<
+  DecisionMessage,
+  "messageId" | "authorMemberId" | "parentMessageId"
+> & {
+  readonly messageId: MessageId;
+  readonly authorMemberId: MemberId;
+  readonly parentMessageId: MessageId | null;
+  readonly text: string;
+};
+
+export interface ConversationIndex {
+  readonly members: EntityLookup<string, IndexedMember>;
+  readonly messages: EntityLookup<string, IndexedMessage>;
+  readonly titleText: string;
+  readonly rootMessage: Option.Option<IndexedMessage>;
+  readonly resolutionNote: Option.Option<IndexedMessage>;
+}
+
+export interface PreparedDecisionConversation {
+  readonly conversation: DecisionConversation;
+  readonly index: ConversationIndex;
+}
