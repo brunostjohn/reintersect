@@ -56,9 +56,8 @@ export const renderDecisionDocument = Effect.fn("decision.render")(function* (
 
     yield* Effect.forEach(citedSources, (source) =>
       requireDecisionReference({
-        references: messageIds,
-        field: "render.sources.messageId",
-        value: source.messageId,
+        isKnown: HashSet.has(messageIds, source.messageId),
+        path: ["render", "sources", "messageId"],
       }),
     );
   }

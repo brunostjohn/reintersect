@@ -2,6 +2,7 @@ import type { DecisionComposition, DecisionCompositionWire, DecisionExtraction }
 import type { DecisionCompositionProjection } from "./projection";
 import { Array, Effect, HashSet, pipe } from "effect";
 import { requireDecisionReference } from "#shared/referenceValidation";
+import { makeDecisionValidationIssue } from "#shared/validation";
 import { DecisionExtractionShapeError } from "#shared/validationError";
 import { decisionEvidenceRefKey } from "./evidenceReference";
 import { buildCompositionProjection } from "./projection";
@@ -48,50 +49,61 @@ export const normalizeDecisionComposition = Effect.fn("decision.normalizeComposi
     Array.flatMap((item) => Array.map(item.contributors, (contributor) => contributor.memberId)),
     HashSet.fromIterable,
   );
-  const segments = Array.flatten([
-    wire.summary,
-    ...Array.map(wire.context, (section) => section.content),
-  ]);
-  const memberSegments = Array.filter(segments, (segment) => segment.type === "member");
-
-  yield* Effect.forEach(memberSegments, (segment) =>
-    Effect.all([
-      requireDecisionReference({
-        references: memberIds,
-        field: "composition.memberId",
-        value: segment.memberId,
-      }),
-      requireDecisionReference({
-        references: contributingMemberIds,
-        field: "composition.contributors.memberId",
-        value: segment.memberId,
-      }),
-    ]),
+  const segments = [
+    ...Array.map(wire.summary, (segment, index) => ({
+      segment,
+      path: ["summary", index],
+    })),
+    ...pipe(
+      wire.context,
+      Array.flatMap((section, sectionIndex) =>
+        Array.map(section.content, (segment, contentIndex) => ({
+          segment,
+          path: ["context", sectionIndex, "content", contentIndex],
+        })),
+      ),
+    ),
+  ];
+  yield* Effect.forEach(segments, ({ path, segment }) =>
+    segment.type === "member"
+      ? Effect.all([
+          requireDecisionReference({
+            isKnown: HashSet.has(memberIds, segment.memberId),
+            path: [...path, "memberId"],
+          }),
+          requireDecisionReference({
+            isKnown: HashSet.has(contributingMemberIds, segment.memberId),
+            path: [...path, "memberId"],
+          }),
+        ])
+      : Effect.void,
   );
 
   const projection = buildCompositionProjection(extraction);
   const projected = projectedEvidenceRefs(projection);
-  const textSegments = Array.filter(segments, (segment) => segment.type === "text");
+  yield* Effect.forEach(segments, ({ path, segment }) =>
+    segment.type === "text"
+      ? Effect.gen(function* () {
+          const keys = Array.map(segment.evidence, decisionEvidenceRefKey);
 
-  yield* Effect.forEach(textSegments, (segment, index) =>
-    Effect.gen(function* () {
-      const keys = Array.map(segment.evidence, decisionEvidenceRefKey);
+          if (HashSet.size(HashSet.fromIterable(keys)) !== keys.length) {
+            return yield* new DecisionExtractionShapeError({
+              issue: makeDecisionValidationIssue({
+                code: "composition_invariant",
+                path: [...path, "evidence"],
+                message: "A text segment repeats the same evidence reference",
+              }),
+            });
+          }
 
-      if (HashSet.size(HashSet.fromIterable(keys)) !== keys.length) {
-        return yield* new DecisionExtractionShapeError({
-          field: `composition.segments.${index}.evidence`,
-          reason: "A text segment repeats the same evidence reference",
-        });
-      }
-
-      yield* Effect.forEach(keys, (key) =>
-        requireDecisionReference({
-          references: projected,
-          field: `composition.segments.${index}.evidence`,
-          value: key,
-        }),
-      );
-    }),
+          yield* Effect.forEach(keys, (key) =>
+            requireDecisionReference({
+              isKnown: HashSet.has(projected, key),
+              path: [...path, "evidence"],
+            }),
+          );
+        })
+      : Effect.void,
   );
 
   return {

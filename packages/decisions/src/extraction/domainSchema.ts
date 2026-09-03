@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { invariantFilter } from "#shared/schemaPrimitives";
+import { decisionInvariantFilter } from "#shared/validation";
 import { decidedExtractionInvariants } from "./invariants";
 import {
   DecidedDecisionExtractionFieldsSchema,
@@ -8,7 +8,7 @@ import {
 
 export const DecisionExtractionSchema = Schema.Union(
   DecidedDecisionExtractionFieldsSchema.pipe(
-    Schema.filter(invariantFilter(decidedExtractionInvariants)),
+    Schema.filter(decisionInvariantFilter(decidedExtractionInvariants)),
   ),
   Schema.extend(
     InsufficientDecisionExtractionWireSchema,

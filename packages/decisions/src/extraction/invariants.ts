@@ -1,5 +1,7 @@
+import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
 import type { DecidedDecisionExtractionFields } from "./schemas";
-import { Array, HashSet, Option, type Schema } from "effect";
+import { Array, HashSet, Option } from "effect";
+import { makeDecisionValidationIssue } from "#shared/validation";
 
 type AttributedNode =
   | DecidedDecisionExtractionFields["decision"]
@@ -8,44 +10,51 @@ type AttributedNode =
   | DecidedDecisionExtractionFields["options"][number]
   | DecidedDecisionExtractionFields["unresolvedQuestions"][number];
 
-const issue = (path: ReadonlyArray<PropertyKey>, message: string): Schema.FilterIssue => ({
-  path,
-  message,
-});
+const issue = (
+  code: DecisionValidationIssue["code"],
+  path: DecisionValidationPath,
+  message: string,
+) => makeDecisionValidationIssue({ code, path, message });
 
-const unknownReference = (path: ReadonlyArray<PropertyKey>, value: string) =>
-  issue(path, `Unknown reference "${value}"`);
+const unknownReference = (path: DecisionValidationPath) =>
+  issue("unknown_reference", path, "Unknown reference");
 
 const uniqueIdIssue = (collection: string, items: readonly { readonly id: string }[]) =>
   HashSet.size(HashSet.fromIterable(Array.map(items, (item) => item.id))) === items.length
     ? []
-    : [issue([collection], "Item IDs must be unique")];
+    : [issue("duplicate_id", [collection], "Item IDs must be unique")];
 
 const subsetIssues = (
-  path: ReadonlyArray<PropertyKey>,
+  path: DecisionValidationPath,
   values: readonly string[],
   references: HashSet.HashSet<string>,
 ) =>
-  Array.filterMap(values, (value) =>
-    HashSet.has(references, value) ? Option.none() : Option.some(unknownReference(path, value)),
+  Array.filterMap(values, (value, index) =>
+    HashSet.has(references, value)
+      ? Option.none()
+      : Option.some(unknownReference([...path, index])),
   );
 
 const attributionIssue = (
-  path: ReadonlyArray<PropertyKey>,
+  path: DecisionValidationPath,
   item: AttributedNode,
   memberIds: HashSet.HashSet<string>,
 ) => [
   ...Array.filterMap(item.contributors, (contributor, index) =>
     HashSet.has(memberIds, contributor.memberId)
       ? Option.none()
-      : Option.some(
-          unknownReference([...path, "contributors", index, "memberId"], contributor.memberId),
-        ),
+      : Option.some(unknownReference([...path, "contributors", index, "memberId"])),
   ),
   ...(HashSet.size(HashSet.fromIterable(Array.map(item.contributors, (c) => c.memberId))) ===
   item.contributors.length
     ? []
-    : [issue([...path, "contributors"], "A member may contribute to a node only once")]),
+    : [
+        issue(
+          "contributor",
+          [...path, "contributors"],
+          "A member may contribute to a node only once",
+        ),
+      ]),
 ];
 
 const attributionIssues = (
@@ -64,7 +73,7 @@ export const decidedExtractionInvariants = (extraction: DecidedDecisionExtractio
   return [
     ...(HashSet.size(memberIds) === extraction.members.length
       ? []
-      : [issue(["members"], "Member IDs must be unique")]),
+      : [issue("duplicate_id", ["members"], "Member IDs must be unique")]),
     ...uniqueIdIssue("goals", extraction.goals),
     ...uniqueIdIssue("entities", extraction.entities),
     ...uniqueIdIssue("evidence", extraction.evidence),
@@ -85,6 +94,7 @@ export const decidedExtractionInvariants = (extraction: DecidedDecisionExtractio
       ...(goal.successCriteria !== null && goal.successCriteriaSources === null
         ? [
             issue(
+              "success_criteria",
               ["goals", index, "successCriteriaSources"],
               "Success criteria require the messages that state them",
             ),
@@ -93,6 +103,7 @@ export const decidedExtractionInvariants = (extraction: DecidedDecisionExtractio
       ...(goal.successCriteria === null && goal.successCriteriaSources !== null
         ? [
             issue(
+              "success_criteria",
               ["goals", index, "successCriteriaSources"],
               "Success criteria evidence requires its wording",
             ),
@@ -107,17 +118,15 @@ export const decidedExtractionInvariants = (extraction: DecidedDecisionExtractio
     ...Array.flatMap(extraction.actionItems, (item, index) => [
       ...(HashSet.has(memberIds, item.ownerMemberId)
         ? []
-        : [unknownReference(["actionItems", index, "ownerMemberId"], item.ownerMemberId)]),
+        : [unknownReference(["actionItems", index, "ownerMemberId"])]),
       ...(item.assignedByMemberId === null || HashSet.has(memberIds, item.assignedByMemberId)
         ? []
-        : [
-            unknownReference(["actionItems", index, "assignedByMemberId"], item.assignedByMemberId),
-          ]),
+        : [unknownReference(["actionItems", index, "assignedByMemberId"])]),
     ]),
     ...Array.filterMap(extraction.relatedMembers, (item, index) =>
       HashSet.has(memberIds, item.memberId)
         ? Option.none()
-        : Option.some(unknownReference(["relatedMembers", index, "memberId"], item.memberId)),
+        : Option.some(unknownReference(["relatedMembers", index, "memberId"])),
     ),
   ];
 };

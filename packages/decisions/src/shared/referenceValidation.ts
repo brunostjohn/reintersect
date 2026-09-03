@@ -1,23 +1,28 @@
-import { Effect, HashSet, Schema } from "effect";
+import type { DecisionValidationPath } from "#shared/types";
+import { Effect, Schema } from "effect";
+import { makeDecisionValidationIssue } from "#shared/validation";
+import { DecisionValidationIssueSchema } from "./types";
 
 export class DecisionReferenceError extends Schema.TaggedError<DecisionReferenceError>()(
   "DecisionReferenceError",
-  {
-    field: Schema.String,
-    value: Schema.String,
-  },
+  { issue: DecisionValidationIssueSchema },
 ) {}
 
 interface RequireReferenceOptions {
-  references: HashSet.HashSet<string>;
-  field: string;
-  value: string;
+  readonly isKnown: boolean;
+  readonly path: DecisionValidationPath;
 }
 
 export const requireDecisionReference = Effect.fn("decision.requireReference")(function* (
   options: RequireReferenceOptions,
 ) {
-  if (!HashSet.has(options.references, options.value)) {
-    return yield* new DecisionReferenceError({ field: options.field, value: options.value });
+  if (!options.isKnown) {
+    return yield* new DecisionReferenceError({
+      issue: makeDecisionValidationIssue({
+        code: "unknown_reference",
+        path: options.path,
+        message: "Unknown reference",
+      }),
+    });
   }
 });

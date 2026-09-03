@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import type { DecisionValidationIssue } from "#shared/types";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, JSONSchema, ParseResult, Schema } from "effect";
 import { normalizeDecisionComposition } from "#composition/validation";
@@ -14,6 +15,7 @@ import {
   type DecisionExtractionWire,
   DecisionExtractionWireSchema,
 } from "#schemas";
+import { describeDecisionValidationIssues } from "#shared/validation";
 import { createCompositionPrompt } from "./prompts";
 
 const conversation = {
@@ -95,11 +97,16 @@ const resolutionNoteMessage = {
   content: [{ type: "text", text: "Ship after the status page is live." }],
 } satisfies DecisionConversation["messages"][number];
 
-const conversationIssues = (input: unknown) =>
+const conversationSchemaIssues = (input: unknown) =>
   Schema.decodeUnknown(DecisionConversationSchema, { errors: "all" })(input).pipe(
     Effect.flip,
     Effect.map(ParseResult.ArrayFormatter.formatErrorSync),
   );
+
+const expectIssue = (
+  issues: readonly DecisionValidationIssue[],
+  expected: Pick<DecisionValidationIssue, "code" | "path" | "message">,
+) => expect(issues).toContainEqual(expect.objectContaining(expected));
 
 const extractionWire = {
   outcome: "decided",
@@ -241,11 +248,9 @@ describe("decision pipeline contracts", () => {
         messages: [{ ...conversation.messages[0], authorMemberId: "missing-member" }],
       };
 
-      const error = yield* Schema.decodeUnknown(DecisionConversationSchema, { errors: "all" })(
-        invalidConversation,
-      ).pipe(Effect.flip);
+      const issues = yield* conversationSchemaIssues(invalidConversation);
 
-      expect(ParseResult.ArrayFormatter.formatErrorSync(error)).toContainEqual(
+      expect(issues).toContainEqual(
         expect.objectContaining({
           path: ["messages", 0, "authorMemberId"],
           message: "Unknown member reference",
@@ -285,7 +290,7 @@ describe("decision pipeline contracts", () => {
 
   it.effect("rejects more than one resolution note", () =>
     Effect.gen(function* () {
-      const issues = yield* conversationIssues({
+      const issues = yield* conversationSchemaIssues({
         ...conversation,
         resolution: { resolverMemberId: "member-1", mode: "resolve" },
         messages: [
@@ -306,7 +311,7 @@ describe("decision pipeline contracts", () => {
 
   it.effect("rejects a resolution note without resolution context", () =>
     Effect.gen(function* () {
-      const issues = yield* conversationIssues({
+      const issues = yield* conversationSchemaIssues({
         ...conversation,
         messages: [...conversation.messages, resolutionNoteMessage],
       });
@@ -322,7 +327,7 @@ describe("decision pipeline contracts", () => {
 
   it.effect("rejects a resolution note that does not reference the root post", () =>
     Effect.gen(function* () {
-      const issues = yield* conversationIssues({
+      const issues = yield* conversationSchemaIssues({
         ...conversation,
         resolution: { resolverMemberId: "member-1", mode: "resolve" },
         messages: [
@@ -351,11 +356,9 @@ describe("decision pipeline contracts", () => {
         ],
       };
 
-      const error = yield* Schema.decodeUnknown(DecisionConversationSchema, { errors: "all" })(
-        invalidConversation,
-      ).pipe(Effect.flip);
+      const issues = yield* conversationSchemaIssues(invalidConversation);
 
-      expect(ParseResult.ArrayFormatter.formatErrorSync(error)).toContainEqual(
+      expect(issues).toContainEqual(
         expect.objectContaining({
           path: ["messages", 5, "authorMemberId"],
           message: "A resolution note must be authored by the resolver",
@@ -378,9 +381,9 @@ describe("decision pipeline contracts", () => {
         Effect.flip,
       );
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain(
-        "conversation.messages[0].authorMemberId: Unknown member reference",
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
+        "messages[0].authorMemberId: Unknown member reference",
       );
     }),
   );
@@ -441,10 +444,10 @@ describe("decision pipeline contracts", () => {
     return Effect.gen(function* () {
       const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error._tag).toBe("DecisionValidationError");
       expect(error.issues).toHaveLength(1);
-      expect(error.issues.join("\n")).toContain(
-        'decision.sources: Unknown reference "missing-message"',
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
+        "decision.sources[0].messageId: Unknown message reference",
       );
     });
   });
@@ -471,10 +474,12 @@ describe("decision pipeline contracts", () => {
     return Effect.gen(function* () {
       const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
+      expect(error._tag).toBe("DecisionValidationError");
       expect(error.issues).toHaveLength(2);
-      expect(error.issues.join("\n")).toContain("decision.sources");
-      expect(error.issues.join("\n")).toContain("actionItems[0].ownershipSources");
+      expect(describeDecisionValidationIssues(error.issues)).toContain("decision.sources");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
+        "actionItems[0].ownershipSources",
+      );
     });
   });
 
@@ -487,9 +492,9 @@ describe("decision pipeline contracts", () => {
     return Effect.gen(function* () {
       const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain(
-        'decision.evidenceIds: Unknown reference "missing-evidence"',
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
+        "decision.evidenceIds[0]: Unknown reference",
       );
     });
   });
@@ -606,10 +611,12 @@ describe("decision pipeline contracts", () => {
     return Effect.gen(function* () {
       const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain('decision.goalIds: Unknown reference "goal-404"');
-      expect(error.issues.join("\n")).toContain(
-        'options[0].reasonEvidenceIds: Unknown reference "evidence-404"',
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
+        "decision.goalIds[0]: Unknown reference",
+      );
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
+        "options[0].reasonEvidenceIds[0]: Unknown reference",
       );
     });
   });
@@ -629,8 +636,8 @@ describe("decision pipeline contracts", () => {
     return Effect.gen(function* () {
       const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain(
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
         "evidence[1].sources[0].quote: Quote does not appear verbatim in its cited message",
       );
     });
@@ -673,8 +680,8 @@ describe("decision pipeline contracts", () => {
     return Effect.gen(function* () {
       const error = yield* decodeDecisionExtraction(titledConversation, invalid).pipe(Effect.flip);
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain(
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
         "entities[0].sources[0].quote: Quote does not appear verbatim in its cited message",
       );
     });
@@ -694,8 +701,8 @@ describe("decision pipeline contracts", () => {
     return Effect.gen(function* () {
       const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain(
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
         "entities[0].sources[0].quote: Quote does not appear verbatim in its cited message",
       );
     });
@@ -812,8 +819,8 @@ describe("decision pipeline contracts", () => {
     return Effect.gen(function* () {
       const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain(
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
         "directly_assigned ownership source roles and authors must match the ownership kind",
       );
     });
@@ -840,8 +847,8 @@ describe("decision pipeline contracts", () => {
     return Effect.gen(function* () {
       const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain(
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
         "directly_assigned ownership source roles and authors must match the ownership kind",
       );
     });
@@ -865,8 +872,10 @@ describe("decision pipeline contracts", () => {
     return Effect.gen(function* () {
       const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain("actionItems[0].ownershipKind");
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
+        "actionItems[0].ownershipKind",
+      );
     });
   });
 
@@ -916,8 +925,10 @@ describe("decision pipeline contracts", () => {
         Effect.flip,
       );
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain("actionItems[0].ownershipSources");
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
+        "actionItems[0].ownershipSources",
+      );
     });
   });
 
@@ -944,8 +955,8 @@ describe("decision pipeline contracts", () => {
         Effect.flip,
       );
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain(
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
         "Requested work requires the owner's acceptance after the request",
       );
     });
@@ -986,8 +997,8 @@ describe("decision pipeline contracts", () => {
         Effect.flip,
       );
 
-      expect(error._tag).toBe("DecisionExtractionValidationError");
-      expect(error.issues.join("\n")).toContain(
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(describeDecisionValidationIssues(error.issues)).toContain(
         "Requested work requires the owner's acceptance after the request",
       );
     });
@@ -1112,7 +1123,12 @@ describe("decision pipeline contracts", () => {
         context: [],
       }).pipe(Effect.flip);
 
-      expect(String(error)).toContain("evidence:evidence-404");
+      expect(error.issue).toEqual({
+        code: "unknown_reference",
+        path: ["summary", 0, "evidence"],
+        message: "Unknown reference",
+      });
+      expect(JSON.stringify(error)).not.toContain("evidence-404");
     }),
   );
 
@@ -1133,7 +1149,12 @@ describe("decision pipeline contracts", () => {
         context: [],
       }).pipe(Effect.flip);
 
-      expect(String(error)).toContain(`goal:${extraction.evidence[0]?.id}`);
+      expect(error.issue).toEqual({
+        code: "unknown_reference",
+        path: ["summary", 0, "evidence"],
+        message: "Unknown reference",
+      });
+      expect(JSON.stringify(error)).not.toContain(extraction.evidence[0]?.id);
     }),
   );
 

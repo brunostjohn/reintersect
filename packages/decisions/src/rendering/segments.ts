@@ -1,6 +1,7 @@
 import type { ProvenanceMarks } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import type { DecisionCompositionSegment, DecisionMember } from "#schemas";
+import type { DecisionValidationPath } from "#shared/types";
 import {
   ProvenanceMarksSchema,
   personMentionNode,
@@ -8,12 +9,13 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { DecisionReferenceError } from "#shared/referenceValidation";
+import { makeDecisionValidationIssue } from "#shared/validation";
 import { type MessageKinds, segmentProvenanceMarks } from "./provenance";
 
 interface ResolveMemberOptions {
   memberId: string;
   members: HashMap.HashMap<string, DecisionMember>;
-  field: string;
+  path: DecisionValidationPath;
 }
 
 interface MentionLabelOptions {
@@ -84,11 +86,20 @@ export const normalizeSegmentSpacing = (segments: readonly DecisionCompositionSe
 export const resolveMember = Effect.fn("decision.render.resolveMember")(function* ({
   memberId,
   members,
-  field,
+  path,
 }: ResolveMemberOptions) {
   return yield* HashMap.get(members, memberId).pipe(
     Option.match({
-      onNone: () => Effect.fail(new DecisionReferenceError({ field, value: memberId })),
+      onNone: () =>
+        Effect.fail(
+          new DecisionReferenceError({
+            issue: makeDecisionValidationIssue({
+              code: "unknown_reference",
+              path,
+              message: "Unknown reference",
+            }),
+          }),
+        ),
       onSome: Effect.succeed,
     }),
   );
@@ -156,7 +167,7 @@ export const renderSegments = Effect.fn("decision.render.segments")(function* (
       return resolveMember({
         memberId: segment.memberId,
         members: options.members,
-        field: "composition.memberId",
+        path: ["composition", "memberId"],
       }).pipe(
         Effect.map((member) => ({
           content: [

@@ -25,7 +25,7 @@ export const actionItemContent = Effect.fn("decision.render.actionItem")(functio
   const member = yield* resolveMember({
     memberId: options.item.ownerMemberId,
     members: options.members,
-    field: `${options.item.id}.ownerMemberId`,
+    path: ["actionItems", "ownerMemberId"],
   });
 
   return {

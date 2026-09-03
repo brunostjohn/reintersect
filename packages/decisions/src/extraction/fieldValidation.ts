@@ -1,14 +1,15 @@
+import type { ConversationIndex } from "#conversation/index";
 import type { DecisionExtractionWire } from "#schemas";
+import type { Checked, DecisionValidationPath } from "#shared/types";
 import type { DecisionSource } from "./nodeSchemas";
-import { Array, Effect, HashMap, type HashSet, Option, pipe } from "effect";
-import { requireDecisionReference } from "#shared/referenceValidation";
-import { DecisionExtractionShapeError } from "#shared/validationError";
+import { Array, Option, pipe } from "effect";
+import { checked, makeDecisionValidationIssue } from "#shared/validation";
 
 type DecidedWire = Extract<DecisionExtractionWire, { outcome: "decided" }>;
 
 interface ValidateSourcesOptions {
-  messageIds: HashSet.HashSet<string>;
-  field: string;
+  index: ConversationIndex;
+  path: DecisionValidationPath;
   sourceMessageIds: readonly string[];
 }
 
@@ -17,80 +18,70 @@ interface NormalizeActionItemsOptions {
 }
 
 interface ValidateReviewTriggerOptions {
-  field: string;
-  messageIds: HashSet.HashSet<string>;
-  messageText: HashMap.HashMap<string, string>;
+  index: ConversationIndex;
+  path: DecisionValidationPath;
   reviewTrigger: DecidedWire["reviewTriggers"][number];
 }
 
-export const validateSources = Effect.fn("decision.validateSources")(function* (
-  options: ValidateSourcesOptions,
-) {
-  yield* Effect.forEach(options.sourceMessageIds, (messageId) =>
-    requireDecisionReference({
-      references: options.messageIds,
-      field: options.field,
-      value: messageId,
-    }),
+export const validateSources = (options: ValidateSourcesOptions): Checked<void> =>
+  checked(
+    undefined,
+    Array.filterMap(options.sourceMessageIds, (messageId, index) =>
+      options.index.messages.has(messageId)
+        ? Option.none()
+        : Option.some(
+            makeDecisionValidationIssue({
+              code: "unknown_reference",
+              path: [...options.path, index, "messageId"],
+              message: "Unknown message reference",
+            }),
+          ),
+    ),
   );
-});
 
 interface NormalizeContributorsOptions {
   contributors: readonly {
     readonly memberId: string;
     readonly kind: string;
   }[];
-  field: string;
-  memberIds: HashSet.HashSet<string>;
-  messageAuthors: HashMap.HashMap<string, string>;
+  index: ConversationIndex;
+  path: DecisionValidationPath;
   sources: readonly DecisionSource[];
 }
 
-const normalizeContributors = Effect.fn("decision.normalizeContributors")(function* (
+const normalizeContributors = (
   options: NormalizeContributorsOptions,
-) {
-  yield* Effect.forEach(options.contributors, (contributor) =>
-    requireDecisionReference({
-      references: options.memberIds,
-      field: `${options.field}.contributors.memberId`,
-      value: contributor.memberId,
-    }),
-  );
-
-  return pipe(
-    options.contributors,
-    Array.filter((contributor) =>
-      Array.some(options.sources, (source) =>
-        HashMap.get(options.messageAuthors, source.messageId).pipe(
-          Option.contains(contributor.memberId),
+): Checked<NormalizeContributorsOptions["contributors"]> =>
+  checked(
+    pipe(
+      options.contributors,
+      Array.filter((contributor) =>
+        Array.some(options.sources, (source) =>
+          options.index.messages
+            .get(source.messageId)
+            .pipe(Option.exists((message) => message.authorMemberId === contributor.memberId)),
         ),
       ),
+      Array.dedupeWith((left, right) => left.memberId === right.memberId),
     ),
-    Array.dedupeWith((left, right) => left.memberId === right.memberId),
+    Array.filterMap(options.contributors, (contributor, index) =>
+      options.index.members.has(contributor.memberId)
+        ? Option.none()
+        : Option.some(
+            makeDecisionValidationIssue({
+              code: "unknown_reference",
+              path: [...options.path, "contributors", index, "memberId"],
+              message: "Unknown member reference",
+            }),
+          ),
+    ),
   );
-});
 
 export const normalizeActionItems = (actionItems: NormalizeActionItemsOptions["actionItems"]) =>
   Array.map(actionItems, (item) => ({
     ...item,
     statement: item.statement.replace(/^will\s+/iu, ""),
   }));
-
-export const validateReviewTrigger = Effect.fn("decision.validateReviewTrigger")(function* (
-  options: ValidateReviewTriggerOptions,
-) {
-  yield* validateSources({
-    messageIds: options.messageIds,
-    field: `${options.field}.sources`,
-    sourceMessageIds: Array.map(options.reviewTrigger.sources, (source) => source.messageId),
-  });
-
-  yield* validateSourceQuotes({
-    field: `${options.field}.sources`,
-    messageText: options.messageText,
-    sources: options.reviewTrigger.sources,
-  });
-});
 
 const normalizeQuoteText = (text: string) => text.replace(/\s+/gu, " ").trim().toLocaleLowerCase();
 
@@ -103,66 +94,80 @@ interface QuotedStatementWire {
 }
 
 interface ValidateQuotedStatementOptions {
-  field: string;
-  memberIds: HashSet.HashSet<string>;
-  messageAuthors: HashMap.HashMap<string, string>;
-  messageIds: HashSet.HashSet<string>;
-  messageText: HashMap.HashMap<string, string>;
+  index: ConversationIndex;
+  path: DecisionValidationPath;
   statement: QuotedStatementWire;
 }
 
 interface ValidateSourceQuotesOptions {
-  field: string;
-  messageText: HashMap.HashMap<string, string>;
+  index: ConversationIndex;
+  path: DecisionValidationPath;
   sources: readonly DecisionSource[];
 }
 
-export const validateSourceQuotes = Effect.fn("decision.validateSourceQuotes")(function* (
-  options: ValidateSourceQuotesOptions,
-) {
-  yield* Effect.forEach(options.sources, (source, index) =>
-    Option.match(Option.fromNullable(source.quote), {
-      onNone: () => Effect.void,
-      onSome: (quote) =>
-        HashMap.get(options.messageText, source.messageId).pipe(
-          Option.filter((text) => normalizeQuoteText(text).includes(normalizeQuoteText(quote))),
-          Option.match({
-            onNone: () =>
-              Effect.fail(
-                new DecisionExtractionShapeError({
-                  field: `${options.field}[${index}].quote`,
-                  reason: "Quote does not appear verbatim in its cited message",
-                }),
+type ValidateQuotedSourcesOptions = ValidateSourceQuotesOptions;
+
+export const validateSourceQuotes = (options: ValidateSourceQuotesOptions): Checked<void> =>
+  checked(
+    undefined,
+    Array.filterMap(options.sources, (source, index) =>
+      pipe(
+        Option.fromNullable(source.quote),
+        Option.flatMap((quote) =>
+          options.index.messages
+            .get(source.messageId)
+            .pipe(
+              Option.filter(
+                (message) => !normalizeQuoteText(message.text).includes(normalizeQuoteText(quote)),
               ),
-            onSome: () => Effect.void,
+            ),
+        ),
+        Option.map(() =>
+          makeDecisionValidationIssue({
+            code: "quote_mismatch",
+            path: [...options.path, index, "quote"],
+            message: "Quote does not appear verbatim in its cited message",
           }),
         ),
-    }),
+      ),
+    ),
   );
-});
 
-export const normalizeQuotedStatement = Effect.fn("decision.normalizeQuotedStatement")(function* <
-  A extends QuotedStatementWire,
->(options: Omit<ValidateQuotedStatementOptions, "statement"> & { statement: A }) {
-  const sourceMessageIds = Array.map(options.statement.sources, (source) => source.messageId);
+export const validateQuotedSources = (options: ValidateQuotedSourcesOptions): Checked<void> => {
+  const sources = validateSources({
+    index: options.index,
+    path: options.path,
+    sourceMessageIds: Array.map(options.sources, (source) => source.messageId),
+  });
+  const quotes = validateSourceQuotes(options);
 
-  yield* validateSources({
-    messageIds: options.messageIds,
-    field: `${options.field}.sources`,
-    sourceMessageIds,
+  return checked(undefined, [...sources.issues, ...quotes.issues]);
+};
+
+export const validateReviewTrigger = (options: ValidateReviewTriggerOptions) =>
+  validateQuotedSources({
+    index: options.index,
+    path: [...options.path, "sources"],
+    sources: options.reviewTrigger.sources,
   });
 
-  yield* validateSourceQuotes({
-    field: `${options.field}.sources`,
-    messageText: options.messageText,
+export const normalizeQuotedStatement = <A extends QuotedStatementWire>(
+  options: Omit<ValidateQuotedStatementOptions, "statement"> & { statement: A },
+): Checked<A> => {
+  const sources = validateQuotedSources({
+    index: options.index,
+    path: [...options.path, "sources"],
     sources: options.statement.sources,
   });
-
-  return yield* normalizeContributors({
+  const contributors = normalizeContributors({
     contributors: options.statement.contributors,
-    field: options.field,
-    memberIds: options.memberIds,
-    messageAuthors: options.messageAuthors,
+    index: options.index,
+    path: options.path,
     sources: options.statement.sources,
-  }).pipe(Effect.map((contributors) => ({ ...options.statement, contributors })));
-});
+  });
+
+  return checked({ ...options.statement, contributors: contributors.value }, [
+    ...sources.issues,
+    ...contributors.issues,
+  ]);
+};

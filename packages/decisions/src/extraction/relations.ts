@@ -1,5 +1,6 @@
-import type { DecidedDecisionExtraction, DecisionConversation } from "#schemas";
-import { Array, HashMap, HashSet, Option, pipe } from "effect";
+import type { ConversationIndex } from "#conversation/index";
+import type { DecidedDecisionExtraction } from "#schemas";
+import { Array, HashSet, Option, pipe } from "effect";
 
 type RelatedMember = DecidedDecisionExtraction["relatedMembers"][number];
 
@@ -9,7 +10,7 @@ interface RelationCandidate {
 }
 
 const contributedRelations = (
-  messageAuthors: HashMap.HashMap<string, string>,
+  index: ConversationIndex,
   item: {
     contributors: readonly { readonly memberId: string }[];
     sources: readonly { readonly messageId: string }[];
@@ -22,7 +23,9 @@ const contributedRelations = (
       sourceMessageIds: pipe(
         item.sources,
         Array.filter((source) =>
-          HashMap.get(messageAuthors, source.messageId).pipe(Option.contains(contributor.memberId)),
+          index.messages
+            .get(source.messageId)
+            .pipe(Option.exists((message) => message.authorMemberId === contributor.memberId)),
         ),
         Array.map((source) => source.messageId),
       ),
@@ -30,12 +33,9 @@ const contributedRelations = (
   );
 
 export const deriveRelatedMembers = (
-  conversation: DecisionConversation,
+  index: ConversationIndex,
   extraction: Omit<DecidedDecisionExtraction, "members" | "relatedMembers" | "schemaVersion">,
 ) => {
-  const messageAuthors = HashMap.fromIterable(
-    Array.map(conversation.messages, (message) => [message.messageId, message.authorMemberId]),
-  );
   const contributorRelations = pipe(
     [
       extraction.decision,
@@ -44,7 +44,7 @@ export const deriveRelatedMembers = (
       ...extraction.options,
       ...extraction.unresolvedQuestions,
     ],
-    Array.flatMap((item) => contributedRelations(messageAuthors, item)),
+    Array.flatMap((item) => contributedRelations(index, item)),
     Array.appendAll(
       pipe(
         extraction.actionItems,
@@ -71,7 +71,7 @@ export const deriveRelatedMembers = (
   const ownerIds = HashSet.fromIterable(Array.map(ownerRelations, (item) => item.memberId));
 
   return pipe(
-    conversation.members,
+    index.members.values(),
     Array.filter((member) => HashSet.has(relatedIds, member.memberId)),
     Array.map((member): RelatedMember => {
       const isOwner = HashSet.has(ownerIds, member.memberId);
