@@ -47,6 +47,7 @@ describe("PostDecidedNotification", () => {
             },
             post: {
               currentDecisionId: DECISION_ID,
+              decisions: [],
               team: {
                 id: "team-1",
                 name: "Customer Support",
@@ -70,12 +71,62 @@ describe("PostDecidedNotification", () => {
         data: [
           expect.objectContaining({
             subject: "Austin resolved a conversation in 🤵🏽‍♀️Customer Support.",
+            body: "Weight customer feedback by real-world impact",
             avatar: "https://apollo.cdn.reintersect.com/avatars/austin.png",
             deleteKeys: [
               NotificationKeys.team("team-1"),
               NotificationKeys.post(POST_ID),
               NotificationKeys.decision(DECISION_ID),
             ],
+          }),
+        ],
+      });
+    }).pipe(Effect.provide(notificationTestLayer(prismaLayer)));
+  });
+
+  it.effect("describes a replacement decision as an update", () => {
+    const createManyAndReturn = vi.fn(() => Effect.succeed([]));
+    const prismaLayer = Layer.succeed(PrismaService, {
+      teamMessageBoardPostSubscriber: {
+        findMany: () => Effect.succeed([{ teamMember: { memberId: "recipient-1" } }]),
+      },
+      teamMessageBoardPostDecision: {
+        findFirst: () =>
+          Effect.succeed({
+            titleText: "Prioritize customer impact over request volume",
+            resolvedBy: {
+              user: {
+                firstName: "Austin",
+                image: "avatars/austin.png",
+              },
+            },
+            post: {
+              currentDecisionId: DECISION_ID,
+              decisions: [{ id: "decision-older" }],
+              team: {
+                id: "team-1",
+                name: "Customer Support",
+                emoji: "🤵🏽‍♀️",
+                slug: "customer-support",
+              },
+            },
+          }),
+      },
+      member: { findMany: () => Effect.succeed([]) },
+      notification: { createManyAndReturn },
+    } as never);
+
+    return Effect.gen(function* () {
+      yield* notification.run(
+        { postId: POST_ID, decisionId: DECISION_ID },
+        { actorId: RESOLVER_ID },
+      );
+
+      expect(createManyAndReturn).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            subject: "Austin updated the decision in 🤵🏽‍♀️Customer Support.",
+            body: "Prioritize customer impact over request volume",
           }),
         ],
       });
@@ -122,6 +173,7 @@ describe("PostDecidedNotification", () => {
             resolvedBy: null,
             post: {
               currentDecisionId: null,
+              decisions: [],
               team: {
                 id: "team-1",
                 name: "Customer Support",

@@ -38,7 +38,16 @@ export const PostDecidedNotification = createNotification({
       where: { id: decisionId, postId },
       include: {
         resolvedBy: { include: { user: true } },
-        post: { include: { team: true } },
+        post: {
+          include: {
+            team: true,
+            decisions: {
+              where: { id: { not: decisionId } },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        },
       },
     });
 
@@ -46,6 +55,7 @@ export const PostDecidedNotification = createNotification({
 
     const resolverName = decision.resolvedBy?.user.firstName?.trim() || "A member";
     const { team } = decision.post;
+    const isUpdate = decision.post.decisions.length > 0;
 
     return {
       tags: ["circles", "posts", "decisions"],
@@ -55,7 +65,9 @@ export const PostDecidedNotification = createNotification({
         NotificationKeys.decision(decisionId),
       ],
       readKeys: [NotificationKeys.post(postId)],
-      subject: `${resolverName} resolved a conversation in ${team.emoji}${team.name}.`,
+      subject: isUpdate
+        ? `${resolverName} updated the decision in ${team.emoji}${team.name}.`
+        : `${resolverName} resolved a conversation in ${team.emoji}${team.name}.`,
       body: decision.titleText,
       avatar: yield* getFileIfKey({ key: decision.resolvedBy?.user.image }),
       data: {
