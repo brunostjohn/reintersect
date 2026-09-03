@@ -6,6 +6,7 @@
   import type { JSONContent } from "@tiptap/core";
   import type { CirclePost } from "$lib/components/teams/types";
   import Gavel from "@lucide/svelte/icons/gavel";
+  import { decisionSummaryDocument } from "@reintersect/decisions";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { conversationPath } from "@reintersect/effect/schema";
   import {
@@ -65,6 +66,9 @@
 
   const activityVisit = useCircleActivityVisitContext();
   const decision = $derived(post.currentDecision);
+  const decisionSummary = $derived(
+    decisionSummaryDocument(decision?.document as JSONContent | undefined),
+  );
   const latestAmbientActivityId = $derived(post.activity?.[0]?.id);
   const ambientActivityLabel = $derived.by(() => {
     if (post.subscribers?.hasUnreadActivity) return "New activity";
@@ -230,12 +234,14 @@
                 <p class="text-base leading-[1.5] text-foreground [text-wrap:pretty]">
                   {decision.titleText}
                 </p>
-                {#if decision.summaryText !== ""}
-                  <p
-                    class="mt-1.5 text-base leading-[1.5] text-muted-foreground [text-wrap:pretty]"
-                  >
-                    {decision.summaryText}
-                  </p>
+                {#if decisionSummary}
+                  <MaybeStaticContent
+                    content={decisionSummary}
+                    memoKey={`${decision.id}:${decision.updatedAt}:summary`}
+                    type="decisions"
+                    config={READ_ONLY_RICH_TEXT_CONFIG}
+                    class="mt-1.5 text-base text-muted-foreground [text-wrap:pretty]"
+                  />
                 {/if}
               </div>
             </div>

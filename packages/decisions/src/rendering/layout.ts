@@ -38,3 +38,12 @@ export const decisionDocumentBlocks = (document: JSONContent) => {
 
   return { context, summary };
 };
+
+export const decisionSummaryDocument = (document: JSONContent | null | undefined) => {
+  if (document == null) return document;
+
+  const { summary } = decisionDocumentBlocks(document);
+  if (Array.isEmptyReadonlyArray(summary)) return;
+
+  return documentNode(summary);
+};
