@@ -47,10 +47,14 @@ describe("createCommentNotifications", () => {
           options: {},
         },
         {
-          id: "new-post-reply",
+          id: "new-post-activity",
           payload: {
+            eventId: "activity-1",
             excludedMemberIds: ["member-1", "member-2"],
+            postId: "post-1",
+            repliesToId: null,
             replyId: "comment-1",
+            teamId: "team-1",
           },
           actorId: "actor-1",
           idempotencyKey: "comment-1",
@@ -60,7 +64,7 @@ describe("createCommentNotifications", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
-  it.effect("routes sub-replies through their generic notification", () =>
+  it.effect("routes sub-replies through the post activity notification", () =>
     Effect.gen(function* () {
       const notifications = yield* NotificationsTest;
 
@@ -76,11 +80,14 @@ describe("createCommentNotifications", () => {
 
       expect(yield* notifications.getScheduledNotifications).toEqual([
         {
-          id: "new-post-subreply",
+          id: "new-post-activity",
           payload: {
+            eventId: "activity-1",
             excludedMemberIds: [],
-            replyId: "comment-1",
+            postId: "post-1",
             repliesToId: "comment-parent",
+            replyId: "comment-1",
+            teamId: "team-1",
           },
           actorId: "actor-1",
           idempotencyKey: "comment-1",

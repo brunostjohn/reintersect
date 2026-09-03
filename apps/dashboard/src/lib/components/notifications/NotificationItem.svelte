@@ -14,6 +14,7 @@
     "agent-task-outcome": Bot,
     "new-circle-post": MessageCircle,
     "new-direct-message": MessageSquare,
+    "new-post-activity": MessageCircleReply,
     "new-post-reply": MessageCircleReply,
     "new-post-subreply": MessageCircleReply,
     "post-decided": Gavel,

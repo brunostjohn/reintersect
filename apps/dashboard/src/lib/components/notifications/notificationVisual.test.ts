@@ -2,6 +2,32 @@ import { describe, expect, it } from "vitest";
 import { getNotificationVisual } from "./notificationVisual";
 
 describe("getNotificationVisual", () => {
+  it("normalizes post activity authors", () => {
+    expect(
+      getNotificationVisual({
+        avatar: null,
+        data: {
+          workflow: "new-post-activity",
+          replyAuthors: [
+            { id: "member-1", firstName: "James", avatar: null },
+            {
+              id: "member-2",
+              firstName: "Brendan",
+              avatar: "https://example.com/avatar.png",
+            },
+          ],
+        },
+      }),
+    ).toEqual({
+      notificationAvatar: undefined,
+      replyAuthors: [
+        { id: "member-1", name: "James", avatar: undefined },
+        { id: "member-2", name: "Brendan", avatar: "https://example.com/avatar.png" },
+      ],
+      workflow: "new-post-activity",
+    });
+  });
+
   it("uses a digested sub-reply author's avatar", () => {
     expect(
       getNotificationVisual({

@@ -156,6 +156,26 @@ interface ResolvePostReplyRecipientsOptions extends GenericPostRecipientOptions 
   replyId: string;
 }
 
+interface ResolvePostActivityRecipientsOptions extends ResolvePostReplyRecipientsOptions {
+  repliesToId: string | null;
+}
+
+export const resolvePostActivityRecipients = Effect.fn(
+  "PostActivityNotification.resolveRecipients",
+)(function* ({
+  actorId,
+  excludedMemberIds,
+  repliesToId,
+  replyId,
+}: ResolvePostActivityRecipientsOptions) {
+  return yield* getPostMembersToNotify({
+    actorId,
+    commentId: replyId,
+    excludedMemberIds,
+    threadRootCommentId: repliesToId ?? undefined,
+  });
+});
+
 export const resolvePostReplyRecipients = Effect.fn("PostReplyNotification.resolveRecipients")(
   function* ({ actorId, excludedMemberIds, replyId }: ResolvePostReplyRecipientsOptions) {
     return yield* getPostMembersToNotify({

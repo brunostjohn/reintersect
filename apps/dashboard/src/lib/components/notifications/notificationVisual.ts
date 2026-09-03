@@ -17,10 +17,13 @@ const ReplyAuthorSchema = Schema.Struct({
 const NotificationDataSchema = Schema.Struct({
   workflow: TrimmedNonEmpty,
   replyAuthor: Schema.optional(Schema.Union(ReplyAuthorSchema, Schema.Array(ReplyAuthorSchema))),
+  replyAuthors: Schema.optional(Schema.Array(ReplyAuthorSchema)),
 });
 
 const isReplyWorkflow = (workflow: string | undefined) =>
-  workflow === "new-post-reply" || workflow === "new-post-subreply";
+  workflow === "new-post-activity" ||
+  workflow === "new-post-reply" ||
+  workflow === "new-post-subreply";
 
 const getReplyAuthors = (value: Schema.Schema.Type<typeof NotificationDataSchema>["replyAuthor"]) =>
   pipe(
@@ -39,7 +42,7 @@ export const getNotificationVisual = ({ avatar, data }: NotificationVisualOption
   );
   const workflow = notificationData?.workflow;
   const replyAuthors = isReplyWorkflow(workflow)
-    ? getReplyAuthors(notificationData?.replyAuthor)
+    ? getReplyAuthors(notificationData?.replyAuthors ?? notificationData?.replyAuthor)
     : [];
   const notificationAvatar = pipe(
     Schema.decodeUnknownOption(TrimmedNonEmpty)(avatar),

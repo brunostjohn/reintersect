@@ -7,6 +7,7 @@ export * from "./newDirectMessage";
 export * from "./newPost";
 export * from "./personMentionedInComment";
 export * from "./personMentionedInPost";
+export * from "./postActivity";
 export * from "./postDecided";
 export * from "./postReply";
 export * from "./postSubReply";

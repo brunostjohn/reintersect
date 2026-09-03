@@ -1,4 +1,4 @@
-import { Effect, Match, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { Notifications } from "#exports/services/notifications";
 import { scheduleCommentMentionNotifications } from "#jobs/mentionNotificationScheduling";
 import { createJob } from "#lib/jobs/index";
@@ -20,7 +20,11 @@ export const CreateCommentNotifications = createJob({
   }) {
     const notify = yield* Notifications;
 
-    yield* markPostUnreadActivity({ actorId, commentId, mentionedMemberIds });
+    const { eventId, postId, teamId } = yield* markPostUnreadActivity({
+      actorId,
+      commentId,
+      mentionedMemberIds,
+    });
 
     const excludedMemberIds = yield* scheduleCommentMentionNotifications({
       actorId,
@@ -28,21 +32,17 @@ export const CreateCommentNotifications = createJob({
       mentionedMemberIds,
     });
 
-    yield* Match.value(repliesToId).pipe(
-      Match.when(Match.string, (parentReplyId) =>
-        notify("new-post-subreply", {
-          payload: { excludedMemberIds, replyId: commentId, repliesToId: parentReplyId },
-          actorId,
-          idempotencyKey: commentId,
-        }),
-      ),
-      Match.orElse(() =>
-        notify("new-post-reply", {
-          payload: { excludedMemberIds, replyId: commentId },
-          actorId,
-          idempotencyKey: commentId,
-        }),
-      ),
-    );
+    yield* notify("new-post-activity", {
+      payload: {
+        eventId,
+        excludedMemberIds,
+        postId,
+        repliesToId: repliesToId ?? null,
+        replyId: commentId,
+        teamId,
+      },
+      actorId,
+      idempotencyKey: commentId,
+    });
   }),
 });

@@ -14,6 +14,7 @@ import {
   NewPostNotification,
   PersonMentionedInCommentNotification,
   PersonMentionedInPostNotification,
+  PostActivityNotification,
   PostReplyNotification,
   PostSubReplyNotification,
 } from "#notifications/index";
@@ -226,6 +227,38 @@ describe("registered notification jobs", () => {
     });
   });
 
+  test("parses first and digested post-activity jobs", async () => {
+    const notification = PostActivityNotification as unknown as DigestedNotificationForTest;
+    const payload = {
+      eventId: "activity-1",
+      excludedMemberIds: [],
+      postId: "post-1",
+      repliesToId: null,
+      replyId: "reply-1",
+      teamId: "team-1",
+    };
+
+    expect(notification.first.isJob("new-post-activity-reply-1")).toBe(true);
+    expect(notification.digested.isJob("new-post-activity-digested-member-1")).toBe(true);
+
+    await expect(Effect.runPromise(notification.first.parsePayload(payload))).resolves.toEqual(
+      payload,
+    );
+    await expect(
+      Effect.runPromise(
+        notification.digested.parsePayload({
+          groupId: "post-1",
+          memberId: "member-1",
+          payload,
+        }),
+      ),
+    ).resolves.toEqual({
+      groupId: "post-1",
+      memberId: "member-1",
+      payload,
+    });
+  });
+
   test("parses first and digested post-subreply jobs", async () => {
     const notification = PostSubReplyNotification as unknown as DigestedNotificationForTest;
 
@@ -280,6 +313,7 @@ describe("registered notification jobs", () => {
 
   test("rejects malformed registered notification payloads", async () => {
     const addedToCircle = AddedToCircleNotification as unknown as UndigestedNotificationForTest;
+    const postActivity = PostActivityNotification as unknown as DigestedNotificationForTest;
     const postSubReply = PostSubReplyNotification as unknown as DigestedNotificationForTest;
 
     await expect(
@@ -287,6 +321,9 @@ describe("registered notification jobs", () => {
     ).resolves.satisfies(Exit.isFailure);
     await expect(
       Effect.runPromiseExit(postSubReply.first.parsePayload({ replyId: "reply-1" })),
+    ).resolves.satisfies(Exit.isFailure);
+    await expect(
+      Effect.runPromiseExit(postActivity.first.parsePayload({ replyId: "reply-1" })),
     ).resolves.satisfies(Exit.isFailure);
   });
 });

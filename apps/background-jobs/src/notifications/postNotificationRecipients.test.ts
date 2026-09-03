@@ -13,6 +13,7 @@ import { filterCircleNotificationAlertRecipients } from "#notifications/notifica
 import {
   filterPostDigestAlertRecipients,
   resolveNewPostRecipients,
+  resolvePostActivityRecipients,
   resolvePostReplyRecipients,
   resolvePostSubReplyRecipients,
 } from "#notifications/postNotificationRecipients";
@@ -63,6 +64,7 @@ describe("generic post notification recipients", () => {
       const options = {
         actorId: ACTOR_ID,
         excludedMemberIds: [MENTIONED_MEMBER_ID],
+        repliesToId: null,
         replyId: "reply-1",
       };
 
@@ -73,10 +75,40 @@ describe("generic post notification recipients", () => {
           postId: "post-1",
         }),
       ).toEqual([OTHER_MEMBER_ID]);
+      expect(yield* resolvePostActivityRecipients(options)).toEqual([OTHER_MEMBER_ID]);
       expect(yield* resolvePostReplyRecipients(options)).toEqual([OTHER_MEMBER_ID]);
       expect(
         yield* resolvePostSubReplyRecipients({ ...options, repliesToId: "parent-reply-1" }),
       ).toEqual([OTHER_MEMBER_ID]);
+    }).pipe(Effect.provide(PrismaLayer)),
+  );
+
+  it.effect("applies a subreply thread mute from the activity payload", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* resolvePostActivityRecipients({
+          actorId: ACTOR_ID,
+          excludedMemberIds: [MENTIONED_MEMBER_ID],
+          repliesToId: "parent-reply-1",
+          replyId: "reply-1",
+        }),
+      ).toEqual([OTHER_MEMBER_ID]);
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            team: { posts: { some: { comments: { some: { id: "reply-1" } } } } },
+            AND: expect.arrayContaining([
+              expect.objectContaining({
+                NOT: {
+                  teamMessageBoardPostCommentThreadSubscribers: {
+                    some: expect.objectContaining({ commentId: "parent-reply-1" }),
+                  },
+                },
+              }),
+            ]),
+          }),
+        }),
+      );
     }).pipe(Effect.provide(PrismaLayer)),
   );
 
