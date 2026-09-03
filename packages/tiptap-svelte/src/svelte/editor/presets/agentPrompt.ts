@@ -2,8 +2,12 @@ import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
 import { agentShiftEnter, EditorIdExtension, PasteCleanup } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
-import { collapseSelectionOnEscape, sendBehavior } from "#svelte/editor/editorExtensions/index.ts";
-import { Mention } from "#svelte/nodes/mention/index.ts";
+import {
+  collapseSelectionOnEscape,
+  PasteMentionLinks,
+  sendBehavior,
+} from "#svelte/editor/editorExtensions/index.ts";
+import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
 import { agentPromptStarterKit, sharedEmoji } from "./sharedExtensions";
 
 export interface AgentPromptPresetConfig {
@@ -25,6 +29,7 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
     }),
     agentPromptStarterKit(),
     Mention.configure({ contexts }),
+    PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     sharedEmoji(),
     PasteCleanup,
     collapseSelectionOnEscape,

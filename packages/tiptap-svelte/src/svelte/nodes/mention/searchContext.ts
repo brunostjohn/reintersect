@@ -1,4 +1,8 @@
-import type { Mentionable, MentionSuggestionItem } from "@reintersect/tiptap/isomorphic";
+import type {
+  Mentionable,
+  MentionSuggestionItem,
+  makeMentionNode,
+} from "@reintersect/tiptap/isomorphic";
 import { getContext, setContext } from "svelte";
 
 export interface MentionSearchOptions {
@@ -13,6 +17,10 @@ export type MentionSearchFn = (
 
 export type MentionImageResolver = (image?: string | null) => string | undefined;
 
+export type MentionLinkNode = ReturnType<typeof makeMentionNode>;
+
+export type MentionLinkResolver = (url: URL) => Promise<MentionLinkNode | undefined> | undefined;
+
 export interface MentionDefaultItems {
   items: MentionSuggestionItem[];
   loading: boolean;
@@ -20,6 +28,7 @@ export interface MentionDefaultItems {
 
 export interface MentionAdapter {
   getDefaultItems?: () => MentionDefaultItems;
+  resolveLink?: MentionLinkResolver;
   search: MentionSearchFn;
   imageResolver: MentionImageResolver;
 }
@@ -29,6 +38,9 @@ const MENTION_ADAPTER_KEY: unique symbol = Symbol.for("@reintersect/tiptap/menti
 export const setMentionAdapter = (adapter: MentionAdapter): void => {
   setContext(MENTION_ADAPTER_KEY, adapter);
 };
+
+export const getMentionAdapter = (contexts: ReadonlyMap<unknown, unknown>) =>
+  contexts.get(MENTION_ADAPTER_KEY) as MentionAdapter | undefined;
 
 export const useMentionAdapter = (): MentionAdapter => {
   const adapter = getContext<MentionAdapter | undefined>(MENTION_ADAPTER_KEY);

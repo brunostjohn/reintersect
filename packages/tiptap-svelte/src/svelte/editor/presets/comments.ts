@@ -3,7 +3,11 @@ import type { Contexts } from "#lib/svelte/index.ts";
 import { EditorIdExtension, PasteCleanup } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
 import { toast } from "svelte-sonner";
-import { collapseSelectionOnEscape, sendBehavior } from "#svelte/editor/editorExtensions/index.ts";
+import {
+  collapseSelectionOnEscape,
+  PasteMentionLinks,
+  sendBehavior,
+} from "#svelte/editor/editorExtensions/index.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import {
@@ -14,7 +18,7 @@ import {
   HandleFilePaste,
 } from "#svelte/nodes/file/index.ts";
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
-import { Mention } from "#svelte/nodes/mention/index.ts";
+import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
 
 export interface CommentsPresetConfig {
@@ -68,6 +72,7 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
         ]
       : []),
     Mention.configure({ contexts }),
+    PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     sharedEmoji(),
     PasteCleanup,
     collapseSelectionOnEscape,

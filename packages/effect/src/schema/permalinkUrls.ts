@@ -79,3 +79,46 @@ export const getAgentConversationPermalink = ({
   origin,
   ...path
 }: AgentConversationPermalinkOptions) => new URL(agentConversationPath(path), origin).toString();
+
+export type PermalinkPathTarget =
+  | { kind: "person"; personId: string }
+  | { kind: "circle"; teamSlug: string }
+  | { kind: "conversation"; postId: string; teamSlug: string }
+  | { kind: "agentConversation"; conversationId: string };
+
+const decodePathSegment = (segment: string) => {
+  try {
+    const decoded = decodeURIComponent(segment);
+    if (!decoded || decoded.includes("/")) return;
+    return decoded;
+  } catch {
+    return;
+  }
+};
+
+export const parsePermalinkPath = (pathname: string): PermalinkPathTarget | undefined => {
+  const personMatch = /^\/people\/([^/]+)\/?$/u.exec(pathname);
+  if (personMatch?.[1]) {
+    const personId = decodePathSegment(personMatch[1]);
+    if (personId) return { kind: "person", personId };
+  }
+
+  const conversationMatch = /^\/circles\/([^/]+)\/conversation\/([^/]+)\/?$/u.exec(pathname);
+  if (conversationMatch?.[1] && conversationMatch[2]) {
+    const teamSlug = decodePathSegment(conversationMatch[1]);
+    const postId = decodePathSegment(conversationMatch[2]);
+    if (teamSlug && postId) return { kind: "conversation", postId, teamSlug };
+  }
+
+  const circleMatch = /^\/circles\/([^/]+)\/?$/u.exec(pathname);
+  if (circleMatch?.[1]) {
+    const teamSlug = decodePathSegment(circleMatch[1]);
+    if (teamSlug) return { kind: "circle", teamSlug };
+  }
+
+  const agentConversationMatch = /^\/agents\/([^/]+)\/?$/u.exec(pathname);
+  if (agentConversationMatch?.[1]) {
+    const conversationId = decodePathSegment(agentConversationMatch[1]);
+    if (conversationId) return { kind: "agentConversation", conversationId };
+  }
+};

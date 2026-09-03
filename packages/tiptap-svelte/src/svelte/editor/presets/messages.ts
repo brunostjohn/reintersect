@@ -7,7 +7,11 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
 import { toast } from "svelte-sonner";
-import { collapseSelectionOnEscape, sendBehavior } from "#svelte/editor/editorExtensions/index.ts";
+import {
+  collapseSelectionOnEscape,
+  PasteMentionLinks,
+  sendBehavior,
+} from "#svelte/editor/editorExtensions/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import {
   FileHandler,
@@ -17,7 +21,7 @@ import {
   HandleFilePaste,
 } from "#svelte/nodes/file/index.ts";
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
-import { Mention } from "#svelte/nodes/mention/index.ts";
+import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
 
 export interface MessagesPresetConfig {
@@ -55,6 +59,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     ImagePlaceholder.configure({ contexts }),
     Image.configure({ contexts }),
     Mention.configure({ contexts }),
+    PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     FileHandler.configure({
       allowedMimeTypes: [],
       onDrop: HandleFileInsertion,

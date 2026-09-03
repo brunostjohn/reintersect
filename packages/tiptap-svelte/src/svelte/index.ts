@@ -52,6 +52,7 @@ export {
   InteractiveMention,
   type MentionAdapter,
   type MentionImageResolver,
+  type MentionLinkResolver,
   type MentionSearchFn,
   type MentionSearchOptions,
   setMentionAdapter,

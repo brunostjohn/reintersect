@@ -7,6 +7,8 @@ import {
   getConversationPermalink,
   getMessagePermalink,
   getReplyPermalink,
+  parsePermalinkPath,
+  personPath,
   replyPath,
 } from "./permalinkUrls";
 
@@ -80,5 +82,33 @@ describe("agent conversation permalinks", () => {
     expect(getAgentConversationPermalink({ origin, conversationId })).toBe(
       "https://app.reintersect.com/agents/conversation-1",
     );
+  });
+});
+
+describe("permalink path parsing", () => {
+  it.each([
+    [personPath({ personId: "person-1" }), { kind: "person", personId: "person-1" }],
+    [circlePath({ teamSlug: "product" }), { kind: "circle", teamSlug: "product" }],
+    [
+      conversationPath({ postId: "post-1", teamSlug: "product" }),
+      { kind: "conversation", postId: "post-1", teamSlug: "product" },
+    ],
+    [
+      agentConversationPath({ conversationId: "agent-1" }),
+      { kind: "agentConversation", conversationId: "agent-1" },
+    ],
+  ])("parses %s", (pathname, expected) => {
+    expect(parsePermalinkPath(pathname)).toEqual(expected);
+  });
+
+  it.each([
+    "/",
+    "/people",
+    "/people/person%2Fone",
+    "/circles/product/conversation",
+    "/circles/product/decisions/decision-1",
+    "/agents/agent-1/messages/message-1",
+  ])("rejects unsupported path %s", (pathname) => {
+    expect(parsePermalinkPath(pathname)).toBeUndefined();
   });
 });

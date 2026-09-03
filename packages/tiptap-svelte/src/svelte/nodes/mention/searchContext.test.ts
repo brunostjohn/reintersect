@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { setMentionAdapter, useMentionAdapter } from "./searchContext";
+import { getMentionAdapter, setMentionAdapter, useMentionAdapter } from "./searchContext";
 
 const { contexts, getContext, setContext } = vi.hoisted(() => {
   const contextValues = new Map<symbol, unknown>();
@@ -26,6 +26,7 @@ describe("mention adapter context", () => {
     setMentionAdapter(adapter);
 
     expect(useMentionAdapter()).toBe(adapter);
+    expect(getMentionAdapter(contexts)).toBe(adapter);
   });
 
   it("fails clearly when the host adapter is missing", () => {

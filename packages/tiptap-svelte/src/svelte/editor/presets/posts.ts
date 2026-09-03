@@ -9,7 +9,10 @@ import {
 import Placeholder from "@tiptap/extension-placeholder";
 import { toast } from "svelte-sonner";
 import GlobalDragHandle from "tiptap-extension-global-drag-handle";
-import { collapseSelectionOnEscape } from "#svelte/editor/editorExtensions/index.ts";
+import {
+  collapseSelectionOnEscape,
+  PasteMentionLinks,
+} from "#svelte/editor/editorExtensions/index.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import {
@@ -20,7 +23,7 @@ import {
   HandleFilePaste,
 } from "#svelte/nodes/file/index.ts";
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
-import { Mention } from "#svelte/nodes/mention/index.ts";
+import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
 
 export interface PostsPresetConfig {
@@ -59,6 +62,7 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
     ImagePlaceholder.configure({ contexts }),
     Image.configure({ contexts }),
     Mention.configure({ contexts }),
+    PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     FileHandler.configure({
       allowedMimeTypes: [],
       onDrop: HandleFileInsertion,
