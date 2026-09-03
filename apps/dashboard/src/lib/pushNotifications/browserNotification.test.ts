@@ -70,6 +70,23 @@ describe("toBrowserNotificationArgs", () => {
     expect(isEphemeralNotificationData({ ephemeral: false })).toBe(false);
     expect(isEphemeralNotificationData(null)).toBe(false);
   });
+
+  it("reuses an episode tag and requests attention for digest checkpoints", () => {
+    expect(
+      toBrowserNotificationArgs({
+        ...delivery,
+        data: {
+          browserRenotify: true,
+          browserTag: "new-post-activity:post-1",
+        },
+      })[1],
+    ).toEqual(
+      expect.objectContaining({
+        renotify: true,
+        tag: "new-post-activity:post-1",
+      }),
+    );
+  });
 });
 
 describe("shouldCloseBrowserNotification", () => {

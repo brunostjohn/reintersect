@@ -1,12 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { deterministicUlid } from "@reintersect/database/ulid";
 import { AiObservabilityTestLayer, S3TestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, vi } from "vitest";
 import { PostActivityNotification } from "#notifications/postActivity";
 
 vi.mock("#lib/notifications/index", () => ({
-  createNotification: (options: unknown) => options,
+  createNotificationEpisode: (options: unknown) => options,
 }));
 
 const content = (text: string) => ({
@@ -41,19 +42,35 @@ const replies = [
     author: { id: "member-3", user: { firstName: "Linus", image: null } },
   },
 ];
+const activityIds = [
+  deterministicUlid(1000, "activity-1"),
+  deterministicUlid(2000, "activity-2"),
+  deterministicUlid(3000, "activity-3"),
+] as const;
 const events = [
-  { id: "activity-1", replyId: "reply-1" },
-  { id: "activity-2", replyId: "reply-2" },
-  { id: "activity-3", replyId: "reply-3" },
+  { id: activityIds[0], replyId: "reply-1" },
+  { id: activityIds[1], replyId: "reply-2" },
+  { id: activityIds[2], replyId: "reply-3" },
 ];
 
 const PrismaTestLayer = Layer.succeed(PrismaService, {
   teamMessageBoardPost: { findUniqueOrThrow: () => Effect.succeed(post) },
   teamMessageBoardPostComment: {
     findFirstOrThrow: () => Effect.succeed({ ...replies[0], post }),
-    findMany: () => Effect.succeed([replies[2], replies[0], replies[1]]),
+    findMany: ({ select }: { select?: { event?: unknown } }) =>
+      select?.event
+        ? Effect.succeed(
+            replies.map((reply, index) => ({
+              event: { id: events[index]?.id },
+              repliesToId: reply.repliesToId,
+            })),
+          )
+        : Effect.succeed([replies[2], replies[0], replies[1]]),
   },
   teamMessageBoardPostEvent: { findMany: () => Effect.succeed(events) },
+  teamMember: { findFirst: () => Effect.succeed({ id: "team-member-1" }) },
+  teamMessageBoardPostSubscriber: { findFirst: () => Effect.succeed(null) },
+  teamMessageBoardPostCommentThreadSubscriber: { findMany: () => Effect.succeed([]) },
 } as never);
 const TestLayer = Layer.mergeAll(PrismaTestLayer, S3TestLayer, AiObservabilityTestLayer);
 
@@ -67,7 +84,7 @@ interface PostActivityPayloadForTest {
 }
 
 const basePayload: PostActivityPayloadForTest = {
-  eventId: "activity-1",
+  eventId: activityIds[0],
   excludedMemberIds: [],
   postId: "post-1",
   repliesToId: null,
@@ -76,14 +93,33 @@ const basePayload: PostActivityPayloadForTest = {
 };
 
 interface PostActivityDefinitionForTest {
-  createDigested: (
-    payload: PostActivityPayloadForTest,
-    eventIds: string[],
-  ) => Effect.Effect<unknown, unknown, never>;
+  createDigested: (options: {
+    current: PostActivityEpisodeForTest;
+    payload: PostActivityPayloadForTest;
+    throughActivityId: string;
+  }) => Effect.Effect<unknown, unknown, never>;
   createFirst: (payload: PostActivityPayloadForTest) => Effect.Effect<unknown, unknown, never>;
+  extractActivity: (
+    payload: PostActivityPayloadForTest,
+  ) => Effect.Effect<{ id: string; occurredAt: number }>;
   extractGroupId: (payload: PostActivityPayloadForTest) => Effect.Effect<string>;
-  extractId: (payload: PostActivityPayloadForTest) => Effect.Effect<string>;
 }
+
+interface PostActivityEpisodeForTest {
+  body: string;
+  data: unknown;
+  firstActivityId: string;
+  memberId: string;
+  throughActivityId: string;
+}
+
+const episode: PostActivityEpisodeForTest = {
+  body: "First reply",
+  data: {},
+  firstActivityId: activityIds[0],
+  memberId: "member-recipient",
+  throughActivityId: activityIds[0],
+};
 
 const postActivityDefinition = PostActivityNotification as unknown as PostActivityDefinitionForTest;
 
@@ -100,15 +136,17 @@ describe("PostActivityNotification", () => {
     Effect.gen(function* () {
       const nestedPayload = {
         ...basePayload,
-        eventId: "activity-2",
+        eventId: activityIds[1],
         repliesToId: "reply-1",
         replyId: "reply-2",
       };
 
-      expect(yield* postActivityDefinition.extractId(basePayload)).toBe("activity-1");
-      expect(yield* postActivityDefinition.extractId(nestedPayload)).toBe("activity-2");
       expect(yield* postActivityDefinition.extractGroupId(basePayload)).toBe("post-1");
       expect(yield* postActivityDefinition.extractGroupId(nestedPayload)).toBe("post-1");
+      expect(yield* postActivityDefinition.extractActivity(basePayload)).toEqual({
+        id: activityIds[0],
+        occurredAt: 1000,
+      });
     }),
   );
 
@@ -117,16 +155,21 @@ describe("PostActivityNotification", () => {
       const notification = (yield* postActivityDefinition.createFirst(basePayload)) as {
         body: string;
         data: unknown;
+        deleteKeys: string[];
       };
 
       expect(notification.body).toBe("First reply");
+      expect(notification.deleteKeys).toEqual(["team::team-1", "post::post-1", "reply::reply-1"]);
       expect(notification.data).toEqual({
         workflow: "new-post-activity",
         workflowVariant: "single",
+        browserTag: "new-post-activity:post-1",
         circleId: "team-1",
         postId: "post-1",
         replyCount: 1,
         threadCount: 1,
+        firstActivityId: activityIds[0],
+        throughActivityId: activityIds[0],
         firstReplyId: "reply-1",
         firstParentReplyId: null,
         replyAuthors: [
@@ -142,19 +185,24 @@ describe("PostActivityNotification", () => {
 
   it.effect("orders digest replies by event ULID and counts root threads", () =>
     Effect.gen(function* () {
-      const notification = (yield* postActivityDefinition.createDigested(basePayload, [
-        "activity-3",
-        "activity-1",
-        "activity-2",
-      ])) as { data: unknown };
+      const notification = (yield* postActivityDefinition.createDigested({
+        current: episode,
+        payload: basePayload,
+        throughActivityId: activityIds[2],
+      })) as { data: unknown; deleteKeys: string[] };
 
+      expect(notification.deleteKeys).toEqual(["team::team-1", "post::post-1", "reply::reply-1"]);
       expect(notification.data).toEqual({
         workflow: "new-post-activity",
         workflowVariant: "multiple",
+        browserTag: "new-post-activity:post-1",
+        browserRenotify: true,
         circleId: "team-1",
         postId: "post-1",
         replyCount: 3,
         threadCount: 2,
+        firstActivityId: activityIds[0],
+        throughActivityId: activityIds[2],
         firstReplyId: "reply-1",
         firstParentReplyId: null,
         replyAuthors: [
@@ -167,6 +215,18 @@ describe("PostActivityNotification", () => {
           { firstName: "Linus", avatar: undefined, id: "member-3" },
         ],
       });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("does not rebuild a digest without eligible activity past its checkpoint", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* postActivityDefinition.createDigested({
+          current: { ...episode, throughActivityId: activityIds[2] },
+          payload: basePayload,
+          throughActivityId: activityIds[2],
+        }),
+      ).toBeUndefined();
     }).pipe(Effect.provide(TestLayer)),
   );
 });

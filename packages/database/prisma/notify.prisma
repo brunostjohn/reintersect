@@ -27,10 +27,12 @@ model Notification {
   data                       Json
   redirectUrl                String?
   notificationType           String
+  activeEpisodeGroupId       String?
 
   @@index([memberId, isRead, isArchived, createdAt(sort: Desc)])
   @@index([memberId, isArchived, createdAt(sort: Desc)])
   @@index([createdAt])
   @@index([deleteKeys], type: Gin)
   @@index([readKeys], type: Gin)
+  @@unique([memberId, notificationType, activeEpisodeGroupId])
 }

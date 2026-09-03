@@ -68,7 +68,7 @@ export const filterPostActivityDigestEvents = Effect.fn(
     Option.flatMap(({ lastSeenActivityId }) => Option.fromNullable(lastSeenActivityId)),
   );
   const replies = yield* db.teamMessageBoardPostComment.findMany({
-    where: { postId, event: { id: { in: eventIds } } },
+    where: { authorId: { not: memberId }, postId, event: { id: { in: eventIds } } },
     select: {
       event: { select: { id: true } },
       repliesToId: true,

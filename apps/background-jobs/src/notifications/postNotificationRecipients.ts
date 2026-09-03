@@ -1,5 +1,6 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
+import { Prisma as PrismaQuery } from "@reintersect/database/generatedClient";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
 import {
   activeUnmutedNotificationTeamMemberWhere,
@@ -160,6 +161,19 @@ interface ResolvePostActivityRecipientsOptions extends ResolvePostReplyRecipient
   repliesToId: string | null;
 }
 
+interface ResolvePostActivityEpisodeCreatorsOptions {
+  eventId: string;
+  excludedMemberIds: readonly string[];
+  memberIds: string[];
+  postId: string;
+}
+
+interface LoadPostActivityEpisodeCreatorsOptions {
+  candidates: string[];
+  eventId: string;
+  postId: string;
+}
+
 export const resolvePostActivityRecipients = Effect.fn(
   "PostActivityNotification.resolveRecipients",
 )(function* ({
@@ -174,6 +188,104 @@ export const resolvePostActivityRecipients = Effect.fn(
     excludedMemberIds,
     threadRootCommentId: repliesToId ?? undefined,
   });
+});
+
+const postActivityEpisodeCandidates = ({
+  excludedMemberIds,
+  memberIds,
+}: Pick<ResolvePostActivityEpisodeCreatorsOptions, "excludedMemberIds" | "memberIds">) => {
+  const excludedMemberIdSet = HashSet.fromIterable(excludedMemberIds);
+
+  return pipe(
+    memberIds,
+    Array.filter((memberId) => !HashSet.has(excludedMemberIdSet, memberId)),
+  );
+};
+
+const loadPostActivityEpisodeCreators = Effect.fn("PostActivityNotification.loadEpisodeCreators")(
+  function* ({ candidates, eventId, postId }: LoadPostActivityEpisodeCreatorsOptions) {
+    const db = yield* PrismaService;
+
+    const [existingNotifications, readSubscriptions] = yield* Effect.all([
+      db.notification.findMany({
+        where: {
+          memberId: { in: candidates },
+          notificationType: "new-post-activity",
+          AND: [
+            { data: { path: ["postId"], equals: postId } },
+            { data: { path: ["firstActivityId"], equals: eventId } },
+          ],
+        },
+        select: { memberId: true },
+      }),
+      db.teamMessageBoardPostSubscriber.findMany({
+        where: {
+          lastSeenActivityId: { gte: eventId },
+          postId,
+          teamMember: { memberId: { in: candidates } },
+        },
+        select: { teamMember: { select: { memberId: true } } },
+      }),
+    ]);
+    const blockedMemberIds = pipe(
+      existingNotifications,
+      Array.map(({ memberId }) => memberId),
+      Array.appendAll(
+        pipe(
+          readSubscriptions,
+          Array.map(({ teamMember: { memberId } }) => memberId),
+        ),
+      ),
+      HashSet.fromIterable,
+    );
+
+    return pipe(
+      candidates,
+      Array.filter((memberId) => !HashSet.has(blockedMemberIds, memberId)),
+    );
+  },
+);
+
+export const resolvePostActivityEpisodeCreators = Effect.fn(
+  "PostActivityNotification.resolveEpisodeCreators",
+)(function* ({
+  eventId,
+  excludedMemberIds,
+  memberIds,
+  postId,
+}: ResolvePostActivityEpisodeCreatorsOptions) {
+  const candidates = postActivityEpisodeCandidates({ excludedMemberIds, memberIds });
+  if (candidates.length === 0) return [];
+
+  return yield* loadPostActivityEpisodeCreators({ candidates, eventId, postId });
+});
+
+export const resolvePostActivityEpisodeCreatorsAtInsert = Effect.fn(
+  "PostActivityNotification.resolveEpisodeCreatorsAtInsert",
+)(function* ({
+  eventId,
+  excludedMemberIds,
+  memberIds,
+  postId,
+}: ResolvePostActivityEpisodeCreatorsOptions) {
+  const db = yield* PrismaService;
+
+  const candidates = postActivityEpisodeCandidates({ excludedMemberIds, memberIds });
+  if (candidates.length === 0) return [];
+
+  yield* db.$queryRaw(
+    PrismaQuery.sql`
+      SELECT subscriber."id"
+      FROM "TeamMessageBoardPostSubscriber" AS subscriber
+      INNER JOIN "TeamMember" AS team_member ON team_member."id" = subscriber."teamMemberId"
+      WHERE subscriber."postId" = ${postId}
+        AND team_member."memberId" IN (${PrismaQuery.join(candidates)})
+      ORDER BY subscriber."id"
+      FOR UPDATE OF subscriber
+    `,
+  );
+
+  return yield* loadPostActivityEpisodeCreators({ candidates, eventId, postId });
 });
 
 export const resolvePostReplyRecipients = Effect.fn("PostReplyNotification.resolveRecipients")(

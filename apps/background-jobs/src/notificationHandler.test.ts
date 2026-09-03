@@ -1,5 +1,6 @@
 import type { Scope } from "@sentry/node";
 import type { Job } from "bullmq";
+import { deterministicUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Schema } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createNotification } from "#lib/notifications/index";
@@ -230,7 +231,7 @@ describe("registered notification jobs", () => {
   test("parses first and digested post-activity jobs", async () => {
     const notification = PostActivityNotification as unknown as DigestedNotificationForTest;
     const payload = {
-      eventId: "activity-1",
+      eventId: deterministicUlid(1000, "activity-1"),
       excludedMemberIds: [],
       postId: "post-1",
       repliesToId: null,
@@ -247,14 +248,18 @@ describe("registered notification jobs", () => {
     await expect(
       Effect.runPromise(
         notification.digested.parsePayload({
+          deadlineAt: 91_000,
           groupId: "post-1",
           memberId: "member-1",
+          notificationId: "notification-1",
           payload,
         }),
       ),
     ).resolves.toEqual({
+      deadlineAt: 91_000,
       groupId: "post-1",
       memberId: "member-1",
+      notificationId: "notification-1",
       payload,
     });
   });
@@ -324,6 +329,17 @@ describe("registered notification jobs", () => {
     ).resolves.satisfies(Exit.isFailure);
     await expect(
       Effect.runPromiseExit(postActivity.first.parsePayload({ replyId: "reply-1" })),
+    ).resolves.satisfies(Exit.isFailure);
+    await expect(
+      Effect.runPromiseExit(
+        postActivity.digested.parsePayload({
+          deadlineAt: 91_000,
+          groupId: "post-1",
+          memberId: "member-1",
+          notificationId: "notification-1",
+          payload: {},
+        }),
+      ),
     ).resolves.satisfies(Exit.isFailure);
   });
 });

@@ -2,6 +2,8 @@ import type { NotificationDelivery } from "@reintersect/effect/schema";
 import { Option, Schema } from "effect";
 
 export const BrowserNotificationDataSchema = Schema.Struct({
+  browserRenotify: Schema.optional(Schema.Boolean),
+  browserTag: Schema.optional(Schema.String),
   id: Schema.optional(Schema.String),
   organizationId: Schema.optional(Schema.String),
   redirectUrl: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
@@ -26,17 +28,18 @@ export const isEphemeralNotificationData = (data: unknown) =>
   decodeBrowserNotificationData(data)?.ephemeral === true;
 
 export const toBrowserNotificationArgs = (delivery: NotificationDelivery) => {
-  const isEphemeral = isEphemeralNotificationData(delivery.data);
+  const browserData = decodeBrowserNotificationData(delivery.data);
   const options: NotificationOptions = {
     body: delivery.body,
     data: {
       id: delivery.id,
       organizationId: delivery.organizationId,
       redirectUrl: delivery.redirectUrl,
-      ...(isEphemeral ? { ephemeral: true } : {}),
+      ...(browserData?.ephemeral === true ? { ephemeral: true } : {}),
     },
     icon: delivery.avatar ?? undefined,
-    tag: delivery.id,
+    tag: browserData?.browserTag ?? delivery.id,
+    ...(browserData?.browserRenotify === true ? { renotify: true } : {}),
   };
 
   return [delivery.subject ?? "", options] as const;

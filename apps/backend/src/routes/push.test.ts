@@ -285,6 +285,7 @@ describe("push notification click reads", () => {
       const backgroundJobs = yield* BackgroundJobsTest;
       const notification = yield* db.notification.create({
         data: {
+          activeEpisodeGroupId: "post-1",
           memberId: BRUNO_MEMBER_ID,
           body: "Push notification",
           data: {},
@@ -306,6 +307,7 @@ describe("push notification click reads", () => {
       expect(result).toStrictEqual({ markedRead: true });
       expect(updated.isRead).toBe(true);
       expect(updated.readAt).toBeInstanceOf(Date);
+      expect(updated.activeEpisodeGroupId).toBeNull();
       expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
         expect.objectContaining({
           jobId: "queue-push-notification-dismissals",

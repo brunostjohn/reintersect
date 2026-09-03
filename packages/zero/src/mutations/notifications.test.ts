@@ -22,6 +22,7 @@ describe("[zero.client] notifications.changeReadStatus", () => {
 
         const notification = yield* db.notification.create({
           data: {
+            activeEpisodeGroupId: "post-1",
             memberId: BRUNO_MEMBER_ID,
             body: "Test notification",
             isRead: false,
@@ -50,6 +51,20 @@ describe("[zero.client] notifications.changeReadStatus", () => {
 
         expect(updatedNotification.isRead).toBe(true);
         expect(updatedNotification.readAt).toBeInstanceOf(Date);
+        expect(updatedNotification.activeEpisodeGroupId).toBeNull();
+
+        expect(
+          yield* db.notification.create({
+            data: {
+              activeEpisodeGroupId: "post-1",
+              memberId: BRUNO_MEMBER_ID,
+              body: "Next episode",
+              data: {},
+              notificationType: "test",
+            },
+            select: { activeEpisodeGroupId: true },
+          }),
+        ).toEqual({ activeEpisodeGroupId: "post-1" });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -253,6 +268,7 @@ describe("[zero.client] notifications.markReadByDeleteKey", () => {
         const deleteKey = NotificationKeys.team("team-id");
         const matching = yield* db.notification.create({
           data: {
+            activeEpisodeGroupId: "team-id",
             memberId: BRUNO_MEMBER_ID,
             body: "Matching notification",
             isRead: false,
@@ -290,12 +306,17 @@ describe("[zero.client] notifications.markReadByDeleteKey", () => {
           yield* db.notification.findMany({
             where: { id: { in: [matching.id, nonMatching.id] } },
             orderBy: { id: "asc" },
-            select: { id: true, isRead: true, readAt: true },
+            select: { activeEpisodeGroupId: true, id: true, isRead: true, readAt: true },
           }),
         ).toEqual(
           [
-            { id: matching.id, isRead: true, readAt: expect.any(Date) },
-            { id: nonMatching.id, isRead: false, readAt: null },
+            {
+              activeEpisodeGroupId: null,
+              id: matching.id,
+              isRead: true,
+              readAt: expect.any(Date),
+            },
+            { activeEpisodeGroupId: null, id: nonMatching.id, isRead: false, readAt: null },
           ].sort((left, right) => left.id.localeCompare(right.id)),
         );
       },
@@ -313,6 +334,7 @@ describe("[zero.client] notifications.changeArchivedStatus", () => {
 
         const notification = yield* db.notification.create({
           data: {
+            activeEpisodeGroupId: "post-1",
             memberId: BRUNO_MEMBER_ID,
             body: "Test notification",
             isRead: false,
@@ -340,6 +362,7 @@ describe("[zero.client] notifications.changeArchivedStatus", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(updatedNotification.isArchived).toBe(true);
+        expect(updatedNotification.activeEpisodeGroupId).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

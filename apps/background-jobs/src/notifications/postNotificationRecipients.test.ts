@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ALL_HANDS_DISCUSSION_POST_ID,
   ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
@@ -13,6 +14,8 @@ import { filterCircleNotificationAlertRecipients } from "#notifications/notifica
 import {
   filterPostDigestAlertRecipients,
   resolveNewPostRecipients,
+  resolvePostActivityEpisodeCreators,
+  resolvePostActivityEpisodeCreatorsAtInsert,
   resolvePostActivityRecipients,
   resolvePostReplyRecipients,
   resolvePostSubReplyRecipients,
@@ -44,13 +47,25 @@ const findMany = vi.fn(() =>
   ]),
 );
 const findFirstComment = vi.fn(() => Effect.succeed({ post: { teamId: "team-1" } }));
+const findNotifications = vi.fn(() => Effect.succeed([{ memberId: OTHER_MEMBER_ID }]));
+const findReadPostSubscriptions = vi.fn(() =>
+  Effect.succeed<Array<{ teamMember: { memberId: string } }>>([]),
+);
+const lockPostWatermarks = vi.fn(() => Effect.succeed([]));
 
 const PrismaLayer = Layer.succeed(PrismaService, {
+  $queryRaw: lockPostWatermarks,
   teamMember: {
     findMany,
   },
   teamMessageBoardPostComment: {
     findFirst: findFirstComment,
+  },
+  notification: {
+    findMany: findNotifications,
+  },
+  teamMessageBoardPostSubscriber: {
+    findMany: findReadPostSubscriptions,
   },
 } as never);
 
@@ -247,6 +262,72 @@ describe("generic post notification recipients", () => {
     }).pipe(Effect.provide(PrismaLayer)),
   );
 
+  it.effect("does not recreate an episode for an excluded member or replayed first activity", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* resolvePostActivityEpisodeCreators({
+          eventId: "activity-1",
+          excludedMemberIds: [MENTIONED_MEMBER_ID],
+          memberIds: [MENTIONED_MEMBER_ID, OTHER_MEMBER_ID],
+          postId: "post-1",
+        }),
+      ).toEqual([]);
+      expect(findNotifications).toHaveBeenCalledWith({
+        where: {
+          memberId: { in: [OTHER_MEMBER_ID] },
+          notificationType: "new-post-activity",
+          AND: [
+            { data: { path: ["postId"], equals: "post-1" } },
+            { data: { path: ["firstActivityId"], equals: "activity-1" } },
+          ],
+        },
+        select: { memberId: true },
+      });
+    }).pipe(Effect.provide(PrismaLayer)),
+  );
+
+  it.effect("does not create an episode for activity already covered by the post watermark", () => {
+    findNotifications.mockReturnValueOnce(Effect.succeed([]));
+    findReadPostSubscriptions.mockReturnValueOnce(
+      Effect.succeed([{ teamMember: { memberId: OTHER_MEMBER_ID } }]),
+    );
+
+    return Effect.gen(function* () {
+      expect(
+        yield* resolvePostActivityEpisodeCreators({
+          eventId: "activity-1",
+          excludedMemberIds: [],
+          memberIds: [OTHER_MEMBER_ID],
+          postId: "post-1",
+        }),
+      ).toEqual([]);
+      expect(findReadPostSubscriptions).toHaveBeenCalledWith({
+        where: {
+          lastSeenActivityId: { gte: "activity-1" },
+          postId: "post-1",
+          teamMember: { memberId: { in: [OTHER_MEMBER_ID] } },
+        },
+        select: { teamMember: { select: { memberId: true } } },
+      });
+    }).pipe(Effect.provide(PrismaLayer));
+  });
+
+  it.effect("locks post watermark rows for insertion-time revalidation", () => {
+    findNotifications.mockReturnValueOnce(Effect.succeed([]));
+
+    return Effect.gen(function* () {
+      expect(
+        yield* resolvePostActivityEpisodeCreatorsAtInsert({
+          eventId: "activity-1",
+          excludedMemberIds: [],
+          memberIds: [OTHER_MEMBER_ID],
+          postId: "post-1",
+        }),
+      ).toEqual([OTHER_MEMBER_ID]);
+      expect(lockPostWatermarks).toHaveBeenCalledOnce();
+    }).pipe(Effect.provide(PrismaLayer));
+  });
+
   it.effect("keeps only active unmuted alert recipients in the circle", () => {
     findMany.mockReturnValueOnce(Effect.succeed([{ memberId: OTHER_MEMBER_ID }]));
 
@@ -292,6 +373,105 @@ describe("generic post notification recipients", () => {
       });
     }).pipe(Effect.provide(PrismaLayer));
   });
+});
+
+describe("post activity episode creation", () => {
+  it.effect("rejects a replay of the activity that created a closed episode", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      yield* db.notification.create({
+        data: {
+          body: "First activity",
+          data: {
+            firstActivityId: "activity-1",
+            postId: "post-1",
+            throughActivityId: "activity-1",
+          },
+          isRead: true,
+          memberId: BRUNO_MEMBER_ID,
+          notificationType: "new-post-activity",
+          tags: ["posts"],
+        },
+      });
+
+      expect(
+        yield* resolvePostActivityEpisodeCreators({
+          eventId: "activity-1",
+          excludedMemberIds: [],
+          memberIds: [BRUNO_MEMBER_ID],
+          postId: "post-1",
+        }),
+      ).toEqual([]);
+      expect(
+        yield* resolvePostActivityEpisodeCreators({
+          eventId: "activity-2",
+          excludedMemberIds: [],
+          memberIds: [BRUNO_MEMBER_ID],
+          postId: "post-1",
+        }),
+      ).toEqual([BRUNO_MEMBER_ID]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("revalidates against a locked post watermark row", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const teamMember = yield* db.teamMember.findUniqueOrThrow({
+        where: {
+          teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+        },
+        select: { id: true },
+      });
+      yield* db.teamMessageBoardPostSubscriber.upsert({
+        where: {
+          postId_teamMemberId: {
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamMemberId: teamMember.id,
+          },
+        },
+        create: {
+          id: "notification-watermark-lock-test",
+          hasUnreadActivity: true,
+          lastSeenActivityId: null,
+          postId: ALL_HANDS_DISCUSSION_POST_ID,
+          teamMemberId: teamMember.id,
+        },
+        update: { hasUnreadActivity: true, lastSeenActivityId: null },
+      });
+
+      expect(
+        yield* db.$transaction(
+          resolvePostActivityEpisodeCreatorsAtInsert({
+            eventId: "activity-lock-test",
+            excludedMemberIds: [],
+            memberIds: [BRUNO_MEMBER_ID],
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+          }),
+        ),
+      ).toEqual([BRUNO_MEMBER_ID]);
+
+      yield* db.teamMessageBoardPostSubscriber.update({
+        where: {
+          postId_teamMemberId: {
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+            teamMemberId: teamMember.id,
+          },
+        },
+        data: { lastSeenActivityId: "activity-lock-test" },
+      });
+
+      expect(
+        yield* db.$transaction(
+          resolvePostActivityEpisodeCreatorsAtInsert({
+            eventId: "activity-lock-test",
+            excludedMemberIds: [],
+            memberIds: [BRUNO_MEMBER_ID],
+            postId: ALL_HANDS_DISCUSSION_POST_ID,
+          }),
+        ),
+      ).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
 });
 
 describe("circle notification mute expiry", () => {

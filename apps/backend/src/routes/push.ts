@@ -51,6 +51,7 @@ export const PushRPCLive = PushRPC.toLayer(
               member: { userId: user.id },
             },
             data: {
+              activeEpisodeGroupId: null,
               isRead: true,
               readAt: new Date(now),
             },

@@ -16,13 +16,18 @@ export const notificationsClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      yield* tx
+      const notification = yield* tx
         .run(builder.notification.where("id", "=", id).where("memberId", "=", memberId).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
       const readAt = isRead ? yield* Clock.currentTimeMillis : null;
 
-      yield* tx.mutate.notification.update({ id, isRead, readAt });
+      yield* tx.mutate.notification.update({
+        id,
+        isRead,
+        readAt,
+        activeEpisodeGroupId: isRead ? null : notification.activeEpisodeGroupId,
+      });
     }),
   ),
   markReadByReadKey: defineEffectMutator(
@@ -44,7 +49,7 @@ export const notificationsClientMutators = {
       const matchingNotifications = pipe(
         notifications,
         Array.filter((notification) => notification.readKeys.includes(readKey)),
-        Array.map(({ id }) => ({ id, isRead: true, readAt })),
+        Array.map(({ id }) => ({ id, isRead: true, readAt, activeEpisodeGroupId: null })),
       );
 
       if (matchingNotifications.length > 0) {
@@ -76,7 +81,7 @@ export const notificationsClientMutators = {
       const matchingNotifications = pipe(
         notifications,
         Array.filter((notification) => notification.deleteKeys.includes(deleteKey)),
-        Array.map(({ id }) => ({ id, isRead: true, readAt })),
+        Array.map(({ id }) => ({ id, isRead: true, readAt, activeEpisodeGroupId: null })),
       );
 
       if (matchingNotifications.length > 0) {
@@ -121,11 +126,15 @@ export const notificationsClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      yield* tx
+      const notification = yield* tx
         .run(builder.notification.where("id", "=", id).where("memberId", "=", memberId).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
-      yield* tx.mutate.notification.update({ id, isArchived });
+      yield* tx.mutate.notification.update({
+        id,
+        isArchived,
+        activeEpisodeGroupId: isArchived ? null : notification.activeEpisodeGroupId,
+      });
     }),
   ),
 };

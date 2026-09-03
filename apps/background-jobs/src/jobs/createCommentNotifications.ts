@@ -1,8 +1,10 @@
-import { Effect, Schema } from "effect";
+import { Duration, Effect, Schema } from "effect";
 import { Notifications } from "#exports/services/notifications";
 import { scheduleCommentMentionNotifications } from "#jobs/mentionNotificationScheduling";
 import { createJob } from "#lib/jobs/index";
 import { markPostUnreadActivity } from "#notifications/postUnreadActivity";
+
+const POST_ACTIVITY_NOTIFICATION_DELAY = Duration.seconds(10);
 
 export const CreateCommentNotifications = createJob({
   id: "create-comment-notifications",
@@ -42,6 +44,7 @@ export const CreateCommentNotifications = createJob({
         teamId,
       },
       actorId,
+      delay: Duration.toMillis(POST_ACTIVITY_NOTIFICATION_DELAY),
       idempotencyKey: commentId,
     });
   }),

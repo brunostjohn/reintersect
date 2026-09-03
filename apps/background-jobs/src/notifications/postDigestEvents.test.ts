@@ -51,6 +51,7 @@ describe("post digest events", () => {
       expect(eventIds).toEqual(["activity-2", "activity-4"]);
       expect(findReplies).toHaveBeenCalledWith({
         where: {
+          authorId: { not: "member-1" },
           postId: "post-1",
           event: { id: { in: ["activity-4", "activity-3", "activity-2"] } },
         },

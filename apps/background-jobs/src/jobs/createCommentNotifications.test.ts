@@ -58,7 +58,7 @@ describe("createCommentNotifications", () => {
           },
           actorId: "actor-1",
           idempotencyKey: "comment-1",
-          options: {},
+          options: { delay: 10_000 },
         },
       ]);
     }).pipe(Effect.provide(TestLayer)),
@@ -91,7 +91,7 @@ describe("createCommentNotifications", () => {
           },
           actorId: "actor-1",
           idempotencyKey: "comment-1",
-          options: {},
+          options: { delay: 10_000 },
         },
       ]);
     }).pipe(Effect.provide(TestLayer)),

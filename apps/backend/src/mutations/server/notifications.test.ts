@@ -32,6 +32,7 @@ describe("[zero.server] notifications.markReadByReadKey", () => {
         yield* db.notification.createMany({
           data: [
             {
+              activeEpisodeGroupId: "post-id",
               id: notificationIds.matching,
               memberId: BRUNO_MEMBER_ID,
               body: "Matching notification",
@@ -125,6 +126,7 @@ describe("[zero.server] notifications.markReadByReadKey", () => {
 
         expect(byId.get(notificationIds.matching)?.isRead).toBe(true);
         expect(byId.get(notificationIds.matching)?.readAt).toBeInstanceOf(Date);
+        expect(byId.get(notificationIds.matching)?.activeEpisodeGroupId).toBeNull();
         expect(byId.get(notificationIds.nonMatching)?.isRead).toBe(false);
         expect(byId.get(notificationIds.otherMember)?.isRead).toBe(false);
         expect(byId.get(notificationIds.archived)?.isRead).toBe(false);
@@ -169,6 +171,7 @@ describe("[zero.server] notifications.markReadByDeleteKey", () => {
         const deleteKey = NotificationKeys.team("team-id");
         const matching = yield* db.notification.create({
           data: {
+            activeEpisodeGroupId: "team-id",
             memberId: BRUNO_MEMBER_ID,
             body: "Matching notification",
             isRead: false,
@@ -205,12 +208,12 @@ describe("[zero.server] notifications.markReadByDeleteKey", () => {
           yield* db.notification.findMany({
             where: { id: { in: [matching.id, nonMatching.id] } },
             orderBy: { id: "asc" },
-            select: { id: true, isRead: true },
+            select: { activeEpisodeGroupId: true, id: true, isRead: true },
           }),
         ).toEqual(
           [
-            { id: matching.id, isRead: true },
-            { id: nonMatching.id, isRead: false },
+            { activeEpisodeGroupId: null, id: matching.id, isRead: true },
+            { activeEpisodeGroupId: null, id: nonMatching.id, isRead: false },
           ].sort((left, right) => left.id.localeCompare(right.id)),
         );
         expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(

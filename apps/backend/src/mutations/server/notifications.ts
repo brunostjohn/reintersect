@@ -44,6 +44,7 @@ export const notificationsServerMutators = {
           readKeys: { has: readKey },
         },
         data: {
+          activeEpisodeGroupId: null,
           isRead: true,
           readAt: new Date(now),
         },
@@ -83,6 +84,7 @@ export const notificationsServerMutators = {
           deleteKeys: { has: deleteKey },
         },
         data: {
+          activeEpisodeGroupId: null,
           isRead: true,
           readAt: new Date(now),
         },

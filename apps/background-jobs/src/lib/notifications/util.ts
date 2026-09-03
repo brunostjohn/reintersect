@@ -1,7 +1,11 @@
-import type { NotificationDeliveryEncoded, NotificationEncoded } from "@reintersect/effect/schema";
 import type { ChainableCommander } from "ioredis";
 import type { Notification as NotificationContent } from "./types";
 import { PrismaService } from "@reintersect/database";
+import {
+  type NotificationDeliveryEncoded,
+  type NotificationEncoded,
+  NotificationSchema,
+} from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { currentTraceContext } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
@@ -41,17 +45,22 @@ export const createNotificationDeliveries = Effect.fn("notifications.createNotif
     );
 
     return yield* Effect.forEach(notifications, (notification) =>
-      pipe(
-        organizationsByMemberId,
-        HashMap.get(notification.memberId),
-        Option.match({
-          onNone: () =>
-            Effect.dieMessage(
-              `Notification recipient member ${notification.memberId} does not exist`,
-            ),
-          onSome: (organizationId) => Effect.succeed({ ...notification, organizationId }),
-        }),
-      ),
+      Effect.gen(function* () {
+        const publicNotification = yield* Schema.decodeUnknown(NotificationSchema)(notification);
+        const organizationId = yield* pipe(
+          organizationsByMemberId,
+          HashMap.get(notification.memberId),
+          Option.match({
+            onNone: () =>
+              Effect.dieMessage(
+                `Notification recipient member ${notification.memberId} does not exist`,
+              ),
+            onSome: Effect.succeed,
+          }),
+        );
+
+        return { ...publicNotification, organizationId };
+      }),
     );
   },
 );
