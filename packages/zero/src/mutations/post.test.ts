@@ -14,6 +14,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { createUlid, deterministicUlid } from "@reintersect/database/ulid";
+import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
@@ -98,6 +99,7 @@ describe("[zero.client] post.clearUnreadActivity", () => {
         const subscriberId = createId();
         const currentActivityId = deterministicUlid(Date.UTC(2026, 7, 24), "current");
         const newerActivityId = deterministicUlid(Date.UTC(2026, 7, 25), "newer");
+        const notificationId = "post-read-notification";
 
         yield* db.teamMessageBoardPost.create({
           data: {
@@ -122,10 +124,29 @@ describe("[zero.client] post.clearUnreadActivity", () => {
           orgId: REINTERSECT_ORG_ID,
           userId: BRUNO_USER_ID,
         };
+        yield* db.notification.create({
+          data: {
+            activeEpisodeGroupId: postId,
+            body: "Unread post activity",
+            data: {},
+            id: notificationId,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "new-post-activity",
+            readKeys: [NotificationKeys.post(postId)],
+          },
+        });
+
         yield* runMutator(postClientMutators.clearUnreadActivity, {
           args: { id: subscriberId, postId, throughActivityId: currentActivityId },
           ctx,
         });
+
+        expect(
+          yield* db.notification.findUniqueOrThrow({
+            where: { id: notificationId },
+            select: { activeEpisodeGroupId: true, isRead: true, readAt: true },
+          }),
+        ).toEqual({ activeEpisodeGroupId: null, isRead: true, readAt: expect.any(Date) });
 
         expect(
           yield* db.teamMessageBoardPostSubscriber.findUniqueOrThrow({
@@ -138,12 +159,16 @@ describe("[zero.client] post.clearUnreadActivity", () => {
           where: { id: subscriberId },
           data: { hasUnreadActivity: true },
         });
+        yield* db.notification.update({
+          where: { id: notificationId },
+          data: { activeEpisodeGroupId: postId, isRead: false, readAt: null },
+        });
         yield* db.teamMessageBoardEvent.update({
           where: { id: currentActivityId },
           data: { activitySortPath: newerActivityId },
         });
         yield* runMutator(postClientMutators.clearUnreadActivity, {
-          args: { id: createId(), postId, throughActivityId: currentActivityId },
+          args: { id: subscriberId, postId, throughActivityId: currentActivityId },
           ctx,
         });
 
@@ -153,6 +178,12 @@ describe("[zero.client] post.clearUnreadActivity", () => {
             select: { hasUnreadActivity: true, lastSeenActivityId: true },
           }),
         ).toEqual({ hasUnreadActivity: true, lastSeenActivityId: currentActivityId });
+        expect(
+          yield* db.notification.findUniqueOrThrow({
+            where: { id: notificationId },
+            select: { activeEpisodeGroupId: true, isRead: true, readAt: true },
+          }),
+        ).toEqual({ activeEpisodeGroupId: postId, isRead: false, readAt: null });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

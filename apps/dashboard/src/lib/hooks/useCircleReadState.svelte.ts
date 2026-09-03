@@ -1,4 +1,3 @@
-import { NotificationKeys } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
@@ -22,30 +21,18 @@ class CircleReadState {
 
   markRead = () => {
     const { teamId } = this.#options;
-    const { server: activityServer } = this.#z.mutate(
+    const { server } = this.#z.mutate(
       mutators.teamMember.markAllActivityRead({
         teamId,
       }),
     );
-    void activityServer.then(
+    void server.then(
       (result) => {
         if (result.type === "error") {
-          standardErrorHandler("Failed to mark circle activity as read", result.error);
+          standardErrorHandler("Failed to mark circle as read", result.error);
         }
       },
-      (error) => standardErrorHandler("Failed to mark circle activity as read", error),
-    );
-
-    const { server: notificationServer } = this.#z.mutate(
-      mutators.notifications.markReadByDeleteKey({ deleteKey: NotificationKeys.team(teamId) }),
-    );
-    void notificationServer.then(
-      (result) => {
-        if (result.type === "error") {
-          standardErrorHandler("Failed to mark circle notifications as read", result.error);
-        }
-      },
-      (error) => standardErrorHandler("Failed to mark circle notifications as read", error),
+      (error) => standardErrorHandler("Failed to mark circle as read", error),
     );
   };
 }

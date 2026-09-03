@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
@@ -10,6 +11,8 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
+import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit, Option } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { commentServerMutators } from "#mutations/server/comment";
@@ -18,8 +21,9 @@ const EMPTY_DOC = { type: "doc", content: [] };
 
 const createRootComment = Effect.fn("createRootComment")(function* (postId: string) {
   const db = yield* PrismaService;
+  const eventId = createUlid(1000);
 
-  return yield* db.teamMessageBoardPostComment.create({
+  const comment = yield* db.teamMessageBoardPostComment.create({
     data: {
       authorId: AUSTIN_MEMBER_ID,
       content: EMPTY_DOC,
@@ -27,6 +31,16 @@ const createRootComment = Effect.fn("createRootComment")(function* (postId: stri
       postId,
     },
   });
+
+  yield* db.teamMessageBoardPostEvent.create({
+    data: { id: eventId, replyId: comment.id, rootPostId: postId, sortPath: eventId },
+  });
+  yield* db.teamMessageBoardEvent.update({
+    where: { postId },
+    data: { activitySortPath: eventId },
+  });
+
+  return { ...comment, eventId };
 });
 
 describe("[zero.server] comment.markManyAsRead", () => {
@@ -35,8 +49,23 @@ describe("[zero.server] comment.markManyAsRead", () => {
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
+        const backgroundJobs = yield* BackgroundJobsTest;
+
         const postId = testPostId(0);
         const root = yield* createRootComment(postId);
+        const notificationId = "server-comment-watermark-notification";
+
+        yield* db.notification.create({
+          data: {
+            activeEpisodeGroupId: postId,
+            body: "Unread post activity",
+            data: {},
+            id: notificationId,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "new-post-activity",
+            readKeys: [NotificationKeys.post(postId)],
+          },
+        });
 
         const result = yield* runMutator(commentServerMutators.markManyAsRead, {
           args: {
@@ -59,6 +88,24 @@ describe("[zero.server] comment.markManyAsRead", () => {
           })
           .pipe(Effect.andThen(Option.fromNullable));
         expect(subscriber.lastSeenReplyId).toBe(root.id);
+        expect(subscriber.lastSeenActivityId).toBe(root.eventId);
+        expect(
+          yield* db.notification.findUniqueOrThrow({
+            where: { id: notificationId },
+            select: { activeEpisodeGroupId: true, isRead: true },
+          }),
+        ).toEqual({ activeEpisodeGroupId: null, isRead: true });
+        const dismissal = (yield* backgroundJobs.getScheduledJobs).find(
+          ({ jobId }) => jobId === "queue-push-notification-dismissals",
+        );
+        expect(dismissal).toEqual(
+          expect.objectContaining({
+            payload: {
+              ids: expect.arrayContaining([notificationId]),
+              userId: BRUNO_USER_ID,
+            },
+          }),
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

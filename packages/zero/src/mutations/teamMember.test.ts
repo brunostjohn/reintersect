@@ -15,6 +15,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { deterministicUlid } from "@reintersect/database/ulid";
+import { NotificationKeys } from "@reintersect/effect/schema";
 import { Duration, Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
@@ -109,6 +110,7 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
       function* () {
         const db = yield* PrismaService;
         const postId = createId();
+        const notificationId = "circle-read-notification";
         const subscriberId = createId();
         const membership = yield* db.teamMember.findUniqueOrThrow({
           where: {
@@ -146,6 +148,17 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
             hasUnreadActivity: true,
           },
         });
+        yield* db.notification.create({
+          data: {
+            activeEpisodeGroupId: ALL_HANDS_TEAM_ID,
+            body: "Unread circle activity",
+            data: {},
+            deleteKeys: [NotificationKeys.team(ALL_HANDS_TEAM_ID)],
+            id: notificationId,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "test",
+          },
+        });
 
         yield* runMutator(teamMemberClientMutators.markAllActivityRead, {
           args: { teamId: ALL_HANDS_TEAM_ID },
@@ -169,6 +182,12 @@ describe("[zero.client] teamMember.markAllActivityRead", () => {
             select: { hasUnreadActivity: true, lastSeenActivityId: true },
           }),
         ).toEqual({ hasUnreadActivity: false, lastSeenActivityId: null });
+        expect(
+          yield* db.notification.findUniqueOrThrow({
+            where: { id: notificationId },
+            select: { activeEpisodeGroupId: true, isRead: true, readAt: true },
+          }),
+        ).toEqual({ activeEpisodeGroupId: null, isRead: true, readAt: expect.any(Date) });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

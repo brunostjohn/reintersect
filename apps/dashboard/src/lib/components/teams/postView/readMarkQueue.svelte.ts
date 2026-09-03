@@ -18,6 +18,10 @@ interface PendingWatermark {
   seenTime: number;
 }
 
+interface PendingPostWatermark extends PendingWatermark {
+  subscriberId: string;
+}
+
 interface ReportedComment {
   id: string;
   createdAt: number;
@@ -26,7 +30,7 @@ interface ReportedComment {
 
 interface PendingReadMarks {
   postId: string;
-  post: PendingWatermark | null;
+  post: PendingPostWatermark | null;
   threads: Map<string, PendingWatermark>;
 }
 
@@ -36,7 +40,7 @@ class ReadMarkQueue {
   #debouncedFlush = useDebounce(() => this.flush(), FLUSH_DEBOUNCE_MS);
 
   #pendingPostId: string | null = null;
-  #post: PendingWatermark | null = null;
+  #post: PendingPostWatermark | null = null;
   readonly #threads = new Map<string, PendingWatermark>();
   #firstPendingAt: number | null = null;
   #failedFlushes = 0;
@@ -58,7 +62,10 @@ class ReadMarkQueue {
         this.#threads.set(comment.repliesToId, seen);
       }
     } else if (this.#post === null || this.#post.seenTime < seen.seenTime) {
-      this.#post = seen;
+      this.#post = {
+        ...seen,
+        subscriberId: this.#post?.subscriberId ?? createId(),
+      };
     }
 
     this.#firstPendingAt ??= Date.now();
@@ -104,10 +111,10 @@ class ReadMarkQueue {
       threadEntries.slice(index * THREADS_PER_MUTATION, (index + 1) * THREADS_PER_MUTATION),
     );
 
-    for (const [index, chunk] of chunks.entries()) {
+    for (const chunk of chunks) {
       this.#sendBatch({
         postId,
-        post: index === 0 ? post : null,
+        post,
         threads: new Map(chunk),
       });
     }
@@ -126,7 +133,12 @@ class ReadMarkQueue {
         threads,
         ...(pending.post === null
           ? {}
-          : { post: { seenReplyId: pending.post.seenId, subscriberId: createId() } }),
+          : {
+              post: {
+                seenReplyId: pending.post.seenId,
+                subscriberId: pending.post.subscriberId,
+              },
+            }),
       }),
     );
 

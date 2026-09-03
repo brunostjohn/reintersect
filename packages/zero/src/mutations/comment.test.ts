@@ -12,7 +12,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { createUlid } from "@reintersect/database/ulid";
+import { buildSortPath, createUlid } from "@reintersect/database/ulid";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
@@ -543,6 +543,26 @@ describe("[zero.client] comment.create", () => {
             authorId: BRUNO_MEMBER_ID,
             repliesToId: topLevelComment.id,
             content: { type: "doc", content: [] },
+          },
+        });
+        const topLevelActivityId = createUlid(Date.now());
+        const subreplyActivityId = createUlid(Date.now() + 1);
+
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: topLevelActivityId,
+            replyId: topLevelComment.id,
+            rootPostId: postId,
+            sortPath: topLevelActivityId,
+          },
+        });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: subreplyActivityId,
+            parentId: topLevelActivityId,
+            replyId: existingSubreply.id,
+            rootPostId: postId,
+            sortPath: buildSortPath(topLevelActivityId, subreplyActivityId),
           },
         });
 

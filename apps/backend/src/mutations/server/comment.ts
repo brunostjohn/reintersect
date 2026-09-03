@@ -20,6 +20,7 @@ import { scheduleCommentSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
 import { scheduleTopCommentersRecomputation } from "#mutations/server/comment.utils";
 import { clampEventArgs } from "#mutations/server/createdAt";
+import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
@@ -29,10 +30,12 @@ export const commentServerMutators = {
   markManyAsRead: defineServerEffectMutator(
     MarkManyAsReadSchema,
     Effect.fn("comment.markManyAsRead.server")(function* ({ args, ctx }) {
-      yield* Effect.gen(function* () {
-        yield* findLockedAccessiblePostWithTeam({ postId: args.postId, ctx });
-        yield* commentClientMutators.markManyAsRead.effect({ args, ctx });
-      }).pipe(Effect.catchTag("NoSuchElementException", () => Effect.void));
+      const ids = yield* findLockedAccessiblePostWithTeam({ postId: args.postId, ctx }).pipe(
+        Effect.andThen(() => commentClientMutators.markManyAsRead.effect({ args, ctx })),
+        Effect.catchTag("NoSuchElementException", () => Effect.succeed([])),
+      );
+
+      yield* schedulePushNotificationDismissals({ ids, userId: ctx.userId });
     }),
   ),
   setNotificationMute: defineServerEffectMutator(

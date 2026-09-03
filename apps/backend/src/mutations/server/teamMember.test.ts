@@ -13,6 +13,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { deterministicUlid } from "@reintersect/database/ulid";
+import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit } from "effect";
 import {
   createServerTestLayer,
@@ -51,11 +52,12 @@ describe("[zero.server] teamMember.add", () => {
 
 describe("[zero.server] teamMember.markAllActivityRead", () => {
   it.effect(
-    "marks every unread post subscription in the circle read",
+    "marks circle activity and notifications read and schedules push dismissal",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
         const activityId = deterministicUlid(Date.UTC(2030, 0, 1), "circle-head");
+        const notificationId = "server-circle-read-notification";
         const postIds = [createId(), createId()];
         const teamMember = yield* db.teamMember.findUniqueOrThrow({
           where: {
@@ -87,6 +89,17 @@ describe("[zero.server] teamMember.markAllActivityRead", () => {
             hasUnreadActivity: true,
           })),
         });
+        yield* db.notification.create({
+          data: {
+            activeEpisodeGroupId: ALL_HANDS_TEAM_ID,
+            body: "Unread circle activity",
+            data: {},
+            deleteKeys: [NotificationKeys.team(ALL_HANDS_TEAM_ID)],
+            id: notificationId,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "test",
+          },
+        });
 
         yield* runMutator(teamMemberServerMutators.markAllActivityRead, {
           args: { teamId: ALL_HANDS_TEAM_ID },
@@ -107,6 +120,23 @@ describe("[zero.server] teamMember.markAllActivityRead", () => {
           { hasUnreadActivity: false, lastSeenActivityId: activityId },
           { hasUnreadActivity: false, lastSeenActivityId: activityId },
         ]);
+        expect(
+          yield* db.notification.findUniqueOrThrow({
+            where: { id: notificationId },
+            select: { activeEpisodeGroupId: true, isRead: true },
+          }),
+        ).toEqual({ activeEpisodeGroupId: null, isRead: true });
+
+        const backgroundJobs = yield* BackgroundJobsTest;
+        expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "queue-push-notification-dismissals",
+            payload: expect.objectContaining({
+              ids: expect.arrayContaining([notificationId]),
+              userId: BRUNO_USER_ID,
+            }),
+          }),
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

@@ -1,5 +1,5 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
+import { Cuid2Schema, NotificationKeys, UlidSchema } from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -11,6 +11,7 @@ import {
   findLockedOwnedPostByTeamSlug,
 } from "#mutations/lockedEntities";
 import { canonicalPostNotificationFields } from "#mutations/notificationPreferences";
+import { markNotificationsReadByReadKey } from "#mutations/notifications";
 import { adjustLockedTeamCounters, assertPostOwnership } from "#mutations/post.utils";
 import { postDraftClientMutators } from "#mutations/postDraft";
 import {
@@ -100,20 +101,17 @@ const clearPostUnreadActivity = Effect.fn("post.clearUnreadActivity.client")(fun
   throughActivityId,
 }: ClearPostUnreadActivityOptions) {
   const tx = yield* TransactionService;
-  const subscriberState = yield* findPostSubscriber({ ctx, postId }).pipe(
-    Effect.map(Option.some),
-    Effect.catchTag("NoSuchElementException", () => Effect.succeed(Option.none())),
-  );
-  if (Option.isNone(subscriberState)) return;
+  const subscriberState = yield* Effect.optionFromOptional(findPostSubscriber({ ctx, postId }));
+  if (Option.isNone(subscriberState)) return false;
 
   const feedEvent = yield* tx
     .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
     .pipe(Effect.map(Option.fromNullable));
-  if (Option.isNone(feedEvent)) return;
+  if (Option.isNone(feedEvent)) return false;
 
   const { subscriber, teamMemberId } = subscriberState.value;
   const currentActivityId = feedEvent.value.activitySortPath;
-  if (currentActivityId === null || currentActivityId > throughActivityId) return;
+  if (currentActivityId === null || currentActivityId > throughActivityId) return false;
 
   yield* Option.match(subscriber, {
     onNone: () =>
@@ -137,6 +135,8 @@ const clearPostUnreadActivity = Effect.fn("post.clearUnreadActivity.client")(fun
       });
     },
   });
+
+  return true;
 });
 
 interface MarkPostUnreadActivityOptions {
@@ -177,7 +177,13 @@ export const postClientMutators = {
       throughActivityId: UlidSchema,
     }),
     Effect.fn("post.clearUnreadActivity.clientMutator")(function* ({ args, ctx }) {
-      yield* clearPostUnreadActivity({ ...args, ctx });
+      const cleared = yield* clearPostUnreadActivity({ ...args, ctx });
+      if (!cleared) return [];
+
+      return yield* markNotificationsReadByReadKey({
+        ctx,
+        readKey: NotificationKeys.post(args.postId),
+      });
     }),
   ),
   markUnreadActivity: defineEffectMutator(

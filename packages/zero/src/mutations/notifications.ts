@@ -1,8 +1,77 @@
+import type { SessionCtx } from "#helpers/index";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { NotificationKeySchema } from "@reintersect/effect/schema";
+import { type NotificationKey, NotificationKeySchema } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
+
+interface MarkNotificationsReadByReadKeyOptions {
+  ctx: SessionCtx;
+  readKey: NotificationKey;
+}
+
+export const markNotificationsReadByReadKey = Effect.fn("notifications.markReadByReadKey.client")(
+  function* ({ ctx, readKey }: MarkNotificationsReadByReadKeyOptions) {
+    const tx = yield* TransactionService;
+    const readAt = yield* Clock.currentTimeMillis;
+
+    const notifications = yield* tx.run(
+      builder.notification
+        .where("memberId", "=", ctx.memberId)
+        .where("isRead", "=", false)
+        .where("isArchived", "=", false)
+        .where("isSnoozed", "=", false),
+    );
+    const matchingNotifications = pipe(
+      notifications,
+      Array.filter((notification) => notification.readKeys.includes(readKey)),
+      Array.map(({ id }) => ({ id, isRead: true, readAt, activeEpisodeGroupId: null })),
+    );
+
+    yield* tx.mutate.notification
+      .updateMany(matchingNotifications)
+      .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(matchingNotifications)));
+
+    return pipe(
+      matchingNotifications,
+      Array.map(({ id }) => id),
+    );
+  },
+);
+
+interface MarkNotificationsReadByDeleteKeyOptions {
+  ctx: SessionCtx;
+  deleteKey: NotificationKey;
+}
+
+export const markNotificationsReadByDeleteKey = Effect.fn(
+  "notifications.markReadByDeleteKey.client",
+)(function* ({ ctx, deleteKey }: MarkNotificationsReadByDeleteKeyOptions) {
+  const tx = yield* TransactionService;
+  const readAt = yield* Clock.currentTimeMillis;
+
+  const notifications = yield* tx.run(
+    builder.notification
+      .where("memberId", "=", ctx.memberId)
+      .where("isRead", "=", false)
+      .where("isArchived", "=", false)
+      .where("isSnoozed", "=", false),
+  );
+  const matchingNotifications = pipe(
+    notifications,
+    Array.filter((notification) => notification.deleteKeys.includes(deleteKey)),
+    Array.map(({ id }) => ({ id, isRead: true, readAt, activeEpisodeGroupId: null })),
+  );
+
+  yield* tx.mutate.notification
+    .updateMany(matchingNotifications)
+    .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(matchingNotifications)));
+
+  return pipe(
+    matchingNotifications,
+    Array.map(({ id }) => id),
+  );
+});
 
 export const notificationsClientMutators = {
   changeReadStatus: defineEffectMutator(
@@ -34,65 +103,17 @@ export const notificationsClientMutators = {
     Schema.Struct({
       readKey: NotificationKeySchema,
     }),
-    Effect.fn("notifications.markReadByReadKey.client")(function* ({ args: { readKey }, ctx }) {
-      const tx = yield* TransactionService;
-      const readAt = yield* Clock.currentTimeMillis;
-
-      const notifications = yield* tx.run(
-        builder.notification
-          .where("memberId", "=", ctx.memberId)
-          .where("isRead", "=", false)
-          .where("isArchived", "=", false)
-          .where("isSnoozed", "=", false),
-      );
-
-      const matchingNotifications = pipe(
-        notifications,
-        Array.filter((notification) => notification.readKeys.includes(readKey)),
-        Array.map(({ id }) => ({ id, isRead: true, readAt, activeEpisodeGroupId: null })),
-      );
-
-      if (matchingNotifications.length > 0) {
-        yield* tx.mutate.notification.updateMany(matchingNotifications);
-      }
-
-      return pipe(
-        matchingNotifications,
-        Array.map(({ id }) => id),
-      );
-    }),
+    Effect.fn("notifications.markReadByReadKey.clientMutator")(({ args: { readKey }, ctx }) =>
+      markNotificationsReadByReadKey({ ctx, readKey }),
+    ),
   ),
   markReadByDeleteKey: defineEffectMutator(
     Schema.Struct({
       deleteKey: NotificationKeySchema,
     }),
-    Effect.fn("notifications.markReadByDeleteKey.client")(function* ({ args: { deleteKey }, ctx }) {
-      const tx = yield* TransactionService;
-      const readAt = yield* Clock.currentTimeMillis;
-
-      const notifications = yield* tx.run(
-        builder.notification
-          .where("memberId", "=", ctx.memberId)
-          .where("isRead", "=", false)
-          .where("isArchived", "=", false)
-          .where("isSnoozed", "=", false),
-      );
-
-      const matchingNotifications = pipe(
-        notifications,
-        Array.filter((notification) => notification.deleteKeys.includes(deleteKey)),
-        Array.map(({ id }) => ({ id, isRead: true, readAt, activeEpisodeGroupId: null })),
-      );
-
-      if (matchingNotifications.length > 0) {
-        yield* tx.mutate.notification.updateMany(matchingNotifications);
-      }
-
-      return pipe(
-        matchingNotifications,
-        Array.map(({ id }) => id),
-      );
-    }),
+    Effect.fn("notifications.markReadByDeleteKey.clientMutator")(({ args: { deleteKey }, ctx }) =>
+      markNotificationsReadByDeleteKey({ ctx, deleteKey }),
+    ),
   ),
   deleteByDeleteKey: defineEffectMutator(
     Schema.Struct({

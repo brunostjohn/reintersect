@@ -5,12 +5,14 @@ import {
   AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
   FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
+import { NotificationKeys } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test";
 import { Effect, Exit } from "effect";
 import {
@@ -43,6 +45,75 @@ const ampersandTitleContent = {
   type: "doc" as const,
   content: [{ type: "paragraph", content: [{ type: "text", text: "Test & Post" }] }],
 };
+
+describe("[zero.server] post.clearUnreadActivity", () => {
+  it.effect(
+    "marks post activity and notifications read and schedules push dismissal",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const backgroundJobs = yield* BackgroundJobsTest;
+
+        const activityId = createUlid(EVENT_TEST_TIME);
+        const postId = createId();
+        const notificationId = "server-post-read-notification";
+
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            authorId: FABIA_MEMBER_ID,
+            content: {},
+            id: postId,
+            teamId: FRENS_TEAM_ID,
+            title: {},
+          },
+        });
+        yield* db.teamMessageBoardEvent.create({
+          data: {
+            activitySortPath: activityId,
+            id: activityId,
+            postId,
+            sortPath: activityId,
+            teamId: FRENS_TEAM_ID,
+          },
+        });
+        yield* db.notification.create({
+          data: {
+            activeEpisodeGroupId: postId,
+            body: "Unread post activity",
+            data: {},
+            id: notificationId,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "new-post-activity",
+            readKeys: [NotificationKeys.post(postId)],
+          },
+        });
+
+        yield* runMutator(postServerMutators.clearUnreadActivity, {
+          args: { id: createId(), postId, throughActivityId: activityId },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(
+          yield* db.notification.findUniqueOrThrow({
+            where: { id: notificationId },
+            select: { activeEpisodeGroupId: true, isRead: true },
+          }),
+        ).toEqual({ activeEpisodeGroupId: null, isRead: true });
+        expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "queue-push-notification-dismissals",
+            payload: { ids: [notificationId], userId: BRUNO_USER_ID },
+          }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+});
 
 describe("[zero.server] post.create", () => {
   it.effect(

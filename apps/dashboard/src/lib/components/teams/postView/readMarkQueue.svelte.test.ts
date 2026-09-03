@@ -249,7 +249,7 @@ describe("ReadMarkQueue", () => {
     expect(first.threads).toHaveLength(200);
     expect(first.post?.seenReplyId).toBe("reply-1");
     expect(second.threads).toHaveLength(50);
-    expect(second.post).toBeUndefined();
+    expect(second.post).toEqual(first.post);
     const commentIds = new Set(
       [...first.threads, ...second.threads].map(({ commentId }) => commentId),
     );

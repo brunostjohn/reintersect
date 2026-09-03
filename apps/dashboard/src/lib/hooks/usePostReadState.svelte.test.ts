@@ -7,10 +7,6 @@ const readStateMock = vi.hoisted(() => ({
     mutator: "post.clearUnreadActivity",
     args,
   })),
-  markReadByReadKey: vi.fn((args: Record<string, unknown>) => ({
-    mutator: "notifications.markReadByReadKey",
-    args,
-  })),
   markUnreadActivity: vi.fn((args: Record<string, unknown>) => ({
     mutator: "post.markUnreadActivity",
     args,
@@ -21,7 +17,6 @@ const readStateMock = vi.hoisted(() => ({
 
 vi.mock("@reintersect/zero", () => ({
   mutators: {
-    notifications: { markReadByReadKey: readStateMock.markReadByReadKey },
     post: {
       clearUnreadActivity: readStateMock.clearUnreadActivity,
       markUnreadActivity: readStateMock.markUnreadActivity,
@@ -72,7 +67,7 @@ describe("usePostReadState", () => {
     });
   });
 
-  it("marks ambient activity and every durable post notification read", () => {
+  it("marks ambient activity and durable post notifications read together", () => {
     const { cleanup, onMarkRead, readState } = createReadState({
       currentActivityId: "activity-2",
       isUnread: true,
@@ -80,17 +75,13 @@ describe("usePostReadState", () => {
 
     readState.toggle();
 
-    expect(readStateMock.mutate).toHaveBeenCalledWith({
+    expect(readStateMock.mutate).toHaveBeenCalledExactlyOnceWith({
       mutator: "post.clearUnreadActivity",
       args: {
         id: expect.any(String),
         postId: "post-1",
         throughActivityId: "activity-2",
       },
-    });
-    expect(readStateMock.mutate).toHaveBeenCalledWith({
-      mutator: "notifications.markReadByReadKey",
-      args: { readKey: "post::post-1" },
     });
     expect(onMarkRead).toHaveBeenCalledOnce();
     cleanup();

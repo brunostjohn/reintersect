@@ -6,6 +6,23 @@ import { notificationsClientMutators } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, pipe, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
+interface SchedulePushNotificationDismissalsOptions {
+  ids: string[];
+  userId: string;
+}
+
+export const schedulePushNotificationDismissals = Effect.fn("notifications.schedulePushDismissals")(
+  function* ({ ids, userId }: SchedulePushNotificationDismissalsOptions) {
+    if (ids.length === 0) return;
+
+    const schedule = yield* BackgroundJobs;
+
+    yield* schedule("queue-push-notification-dismissals", {
+      payload: { ids, userId },
+    }).pipe(defer);
+  },
+);
+
 export const notificationsServerMutators = {
   changeReadStatus: defineServerEffectMutator(
     Schema.Struct({

@@ -20,6 +20,7 @@ import { scheduleActivation } from "#marketing/scheduling";
 import { schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
 import { clampEventArgs } from "#mutations/server/createdAt";
+import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import {
   associateUploads,
@@ -36,7 +37,9 @@ export const postServerMutators = {
       throughActivityId: UlidSchema,
     }),
     Effect.fn("post.clearUnreadActivity.server")(function* ({ args, ctx }) {
-      yield* postClientMutators.clearUnreadActivity.effect({ args, ctx });
+      const ids = yield* postClientMutators.clearUnreadActivity.effect({ args, ctx });
+
+      yield* schedulePushNotificationDismissals({ ids, userId: ctx.userId });
     }),
   ),
   markUnreadActivity: defineServerEffectMutator(

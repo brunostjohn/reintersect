@@ -10,6 +10,7 @@ import { Array, Effect, Option, pipe, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 import { clampCreatedAt } from "#mutations/server/createdAt";
+import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
 import { scheduleCircleAccessRevoked, teamDeleteSideEffects } from "#mutations/server/team.utils";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -167,7 +168,9 @@ export const teamMemberServerMutators = {
       teamId: Schema.String,
     }),
     Effect.fn("teamMember.markAllActivityRead.server")(function* ({ args, ctx }) {
-      yield* teamMemberClientMutators.markAllActivityRead.effect({ args, ctx });
+      const ids = yield* teamMemberClientMutators.markAllActivityRead.effect({ args, ctx });
+
+      yield* schedulePushNotificationDismissals({ ids, userId: ctx.userId });
     }),
   ),
   remove: defineServerEffectMutator(

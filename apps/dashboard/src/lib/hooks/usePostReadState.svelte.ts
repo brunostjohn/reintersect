@@ -1,5 +1,4 @@
 import { createId } from "@paralleldrive/cuid2";
-import { NotificationKeys } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
@@ -31,32 +30,20 @@ class PostReadState {
     const { currentActivityId, onMarkRead, postId } = this.#options;
     if (currentActivityId === null) return;
 
-    const { server: activityServer } = this.#z.mutate(
+    const { server } = this.#z.mutate(
       mutators.post.clearUnreadActivity({
         id: createId(),
         postId,
         throughActivityId: currentActivityId,
       }),
     );
-    void activityServer.then(
+    void server.then(
       (result) => {
         if (result.type === "error") {
-          standardErrorHandler("Failed to mark post activity as read", result.error);
+          standardErrorHandler("Failed to mark post as read", result.error);
         }
       },
-      (error) => standardErrorHandler("Failed to mark post activity as read", error),
-    );
-
-    const { server: notificationServer } = this.#z.mutate(
-      mutators.notifications.markReadByReadKey({ readKey: NotificationKeys.post(postId) }),
-    );
-    void notificationServer.then(
-      (result) => {
-        if (result.type === "error") {
-          standardErrorHandler("Failed to mark post notifications as read", result.error);
-        }
-      },
-      (error) => standardErrorHandler("Failed to mark post notifications as read", error),
+      (error) => standardErrorHandler("Failed to mark post as read", error),
     );
 
     onMarkRead();

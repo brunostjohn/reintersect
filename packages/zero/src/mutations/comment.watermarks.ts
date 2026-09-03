@@ -1,13 +1,15 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import { Cuid2Schema, NotificationKeys } from "@reintersect/effect/schema";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { hasActiveTeamMemberBySession, isActiveTeamMemberBySession } from "#helpers/index";
+import { maxActivityId } from "#mutations/activity";
 import {
   canonicalPostNotificationFields,
   canonicalThreadNotificationFields,
 } from "#mutations/notificationPreferences";
+import { markNotificationsReadByReadKey } from "#mutations/notifications";
 
 const PostWatermarkSchema = Schema.Struct({
   seenReplyId: Schema.String,
@@ -43,10 +45,12 @@ export const MarkManyAsReadSchema = Schema.Struct({
 interface SeenComment {
   readonly id: string;
   readonly createdAt: number;
+  readonly event: { readonly id: string } | undefined;
   readonly repliesToId: string | null;
 }
 
 interface ResolvedWatermark {
+  readonly seenActivityId: string;
   readonly seenId: string;
   readonly seenTime: number;
   readonly subscriberId: string;
@@ -77,12 +81,18 @@ const resolveWatermarks = <C extends SeenComment>({
       pipe(
         HashMap.get(commentsById, entry.seenReplyId),
         Option.filter((seen) => seen.repliesToId === null),
-        Option.map(
-          (seen): ResolvedWatermark => ({
-            seenId: seen.id,
-            seenTime: seen.createdAt,
-            subscriberId: entry.subscriberId,
-          }),
+        Option.flatMap((seen) =>
+          pipe(
+            Option.fromNullable(seen.event),
+            Option.map(
+              (event): ResolvedWatermark => ({
+                seenActivityId: event.id,
+                seenId: seen.id,
+                seenTime: seen.createdAt,
+                subscriberId: entry.subscriberId,
+              }),
+            ),
+          ),
         ),
       ),
     ),
@@ -98,13 +108,19 @@ const resolveWatermarks = <C extends SeenComment>({
         Option.filter(
           ({ root, seen }) => root.repliesToId === null && seen.repliesToId === entry.commentId,
         ),
-        Option.map(
-          ({ seen }): ResolvedThreadWatermark => ({
-            commentId: entry.commentId,
-            seenId: seen.id,
-            seenTime: seen.createdAt,
-            subscriberId: entry.subscriberId,
-          }),
+        Option.flatMap(({ seen }) =>
+          pipe(
+            Option.fromNullable(seen.event),
+            Option.map(
+              (event): ResolvedThreadWatermark => ({
+                commentId: entry.commentId,
+                seenActivityId: event.id,
+                seenId: seen.id,
+                seenTime: seen.createdAt,
+                subscriberId: entry.subscriberId,
+              }),
+            ),
+          ),
         ),
       ),
     ),
@@ -112,6 +128,8 @@ const resolveWatermarks = <C extends SeenComment>({
 });
 
 interface AdvancePostWatermarkOptions {
+  currentActivityId: string | null;
+  observedActivityId: string;
   postId: string;
   memberId: string;
   teamMemberId: string;
@@ -119,6 +137,8 @@ interface AdvancePostWatermarkOptions {
 }
 
 const advancePostWatermark = Effect.fn("advancePostWatermark")(function* ({
+  currentActivityId,
+  observedActivityId,
   postId,
   memberId,
   teamMemberId,
@@ -134,26 +154,44 @@ const advancePostWatermark = Effect.fn("advancePostWatermark")(function* ({
         .one(),
     )
     .pipe(Effect.map(Option.fromNullable));
+  const caughtUp = currentActivityId !== null && currentActivityId <= observedActivityId;
 
-  yield* Option.match(subscriber, {
-    onSome: (sub) =>
-      tx.mutate.teamMessageBoardPostSubscriber
+  return yield* Option.match(subscriber, {
+    onSome: (sub) => {
+      const replyAdvanced = (sub.lastSeenReplyTime ?? 0) < watermark.seenTime;
+      const activityAdvanced =
+        caughtUp &&
+        (sub.lastSeenActivityId === null || sub.lastSeenActivityId < observedActivityId);
+      if (!(replyAdvanced || activityAdvanced)) return Effect.succeed(caughtUp);
+
+      return tx.mutate.teamMessageBoardPostSubscriber
         .update({
           id: sub.id,
+          ...(replyAdvanced
+            ? { lastSeenReplyId: watermark.seenId, lastSeenReplyTime: watermark.seenTime }
+            : {}),
+          ...(activityAdvanced
+            ? {
+                hasUnreadActivity: false,
+                lastSeenActivityId: maxActivityId(sub.lastSeenActivityId, observedActivityId),
+              }
+            : {}),
+        })
+        .pipe(Effect.as(caughtUp));
+    },
+    onNone: () =>
+      tx.mutate.teamMessageBoardPostSubscriber
+        .insert({
+          id: watermark.subscriberId,
+          postId,
+          teamMemberId,
+          ...canonicalPostNotificationFields("default"),
+          hasUnreadActivity: !caughtUp,
+          ...(caughtUp ? { lastSeenActivityId: observedActivityId } : {}),
           lastSeenReplyId: watermark.seenId,
           lastSeenReplyTime: watermark.seenTime,
         })
-        .pipe(Effect.when(() => (sub.lastSeenReplyTime ?? 0) < watermark.seenTime)),
-    onNone: () =>
-      tx.mutate.teamMessageBoardPostSubscriber.insert({
-        id: watermark.subscriberId,
-        postId,
-        teamMemberId,
-        ...canonicalPostNotificationFields("default"),
-        hasUnreadActivity: false,
-        lastSeenReplyId: watermark.seenId,
-        lastSeenReplyTime: watermark.seenTime,
-      }),
+        .pipe(Effect.as(caughtUp)),
   });
 });
 
@@ -246,7 +284,7 @@ export const commentWatermarkClientMutators = {
         )
         .pipe(Effect.map(Option.fromNullable));
 
-      if (Option.isNone(postRow)) return;
+      if (Option.isNone(postRow)) return [];
 
       const teamMember = yield* tx
         .run(
@@ -256,7 +294,7 @@ export const commentWatermarkClientMutators = {
         )
         .pipe(Effect.map(Option.fromNullable));
 
-      if (Option.isNone(teamMember)) return;
+      if (Option.isNone(teamMember)) return [];
 
       const referencedIds = pipe(
         threads,
@@ -265,21 +303,27 @@ export const commentWatermarkClientMutators = {
         Array.dedupe,
       );
 
-      const commentsById = yield* tx
-        .run(
-          builder.teamMessageBoardPostComment
-            .where("id", "IN", referencedIds)
-            .where("postId", "=", postId),
-        )
-        .pipe(
-          Effect.map((comments) =>
-            pipe(
-              comments,
-              Array.map((comment) => [comment.id, comment] as const),
-              HashMap.fromIterable,
+      const [commentsById, feedEvent] = yield* Effect.all([
+        tx
+          .run(
+            builder.teamMessageBoardPostComment
+              .where("id", "IN", referencedIds)
+              .where("postId", "=", postId)
+              .related("event"),
+          )
+          .pipe(
+            Effect.map((comments) =>
+              pipe(
+                comments,
+                Array.map((comment) => [comment.id, comment] as const),
+                HashMap.fromIterable,
+              ),
             ),
           ),
-        );
+        tx
+          .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
+          .pipe(Effect.map(Option.fromNullable)),
+      ]);
 
       const { postWatermark, threadWatermarks } = resolveWatermarks({
         post,
@@ -294,10 +338,38 @@ export const commentWatermarkClientMutators = {
         postResolved: Option.isSome(postWatermark),
       });
 
-      yield* Option.match(postWatermark, {
-        onNone: () => Effect.void,
-        onSome: (watermark) =>
-          advancePostWatermark({ postId, memberId, teamMemberId: teamMember.value.id, watermark }),
+      const notificationIds = yield* Option.match(postWatermark, {
+        onNone: () => Effect.succeed([]),
+        onSome: (watermark) => {
+          const observedActivityId =
+            pipe(
+              threadWatermarks,
+              Array.map(({ seenActivityId }) => seenActivityId),
+              Array.reduce(watermark.seenActivityId, maxActivityId),
+            ) ?? watermark.seenActivityId;
+
+          return advancePostWatermark({
+            currentActivityId: pipe(
+              feedEvent,
+              Option.flatMapNullable(({ activitySortPath }) => activitySortPath),
+              Option.getOrNull,
+            ),
+            observedActivityId,
+            postId,
+            memberId,
+            teamMemberId: teamMember.value.id,
+            watermark,
+          }).pipe(
+            Effect.flatMap((advanced) =>
+              advanced
+                ? markNotificationsReadByReadKey({
+                    ctx: { memberId, userId, orgId },
+                    readKey: NotificationKeys.post(postId),
+                  })
+                : Effect.succeed([]),
+            ),
+          );
+        },
       });
 
       yield* advanceThreadWatermarks({
@@ -305,6 +377,8 @@ export const commentWatermarkClientMutators = {
         teamMemberId: teamMember.value.id,
         watermarks: threadWatermarks,
       }).pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(threadWatermarks)));
+
+      return notificationIds;
     }),
   ),
 };

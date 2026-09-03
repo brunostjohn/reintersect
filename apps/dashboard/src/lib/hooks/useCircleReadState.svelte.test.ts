@@ -3,10 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCircleReadState } from "./useCircleReadState.svelte";
 
 const readStateMock = vi.hoisted(() => ({
-  markReadByDeleteKey: vi.fn((args: Record<string, unknown>) => ({
-    mutator: "notifications.markReadByDeleteKey",
-    args,
-  })),
   markAllActivityRead: vi.fn((args: Record<string, unknown>) => ({
     mutator: "teamMember.markAllActivityRead",
     args,
@@ -17,7 +13,6 @@ const readStateMock = vi.hoisted(() => ({
 
 vi.mock("@reintersect/zero", () => ({
   mutators: {
-    notifications: { markReadByDeleteKey: readStateMock.markReadByDeleteKey },
     teamMember: { markAllActivityRead: readStateMock.markAllActivityRead },
   },
 }));
@@ -55,22 +50,18 @@ describe("useCircleReadState", () => {
     });
   });
 
-  it("marks all circle activity and durable notifications read", () => {
+  it("marks all circle activity and durable notifications read together", () => {
     const { cleanup, readState } = createReadState({
       isUnread: true,
     });
 
     readState.markRead();
 
-    expect(readStateMock.mutate).toHaveBeenCalledWith({
+    expect(readStateMock.mutate).toHaveBeenCalledExactlyOnceWith({
       mutator: "teamMember.markAllActivityRead",
       args: {
         teamId: "team-1",
       },
-    });
-    expect(readStateMock.mutate).toHaveBeenCalledWith({
-      mutator: "notifications.markReadByDeleteKey",
-      args: { deleteKey: "team::team-1" },
     });
     cleanup();
   });

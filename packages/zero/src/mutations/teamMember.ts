@@ -1,6 +1,6 @@
 import type { DefaultContext } from "@reintersect/database/zero";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
+import { Cuid2Schema, NotificationKeys, UlidSchema } from "@reintersect/effect/schema";
 import { Array, Clock, Duration, Effect, Match, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -13,6 +13,7 @@ import { isActiveTeamMemberBySession } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
 import { findLockedAccessibleTeamBySlug } from "#mutations/lockedEntities";
 import { lockTeamMemberRow, lockTeamRow } from "#mutations/locking";
+import { markNotificationsReadByDeleteKey } from "#mutations/notifications";
 import { findTeamOwnershipSuccessor } from "#mutations/teamOwnership";
 
 interface AssertActiveOrganizationMemberOptions {
@@ -323,6 +324,7 @@ export const teamMemberClientMutators = {
         .one();
       const candidate = yield* tx.run(teamMemberQuery).pipe(Effect.andThen(Option.fromNullable));
 
+      yield* lockTeamRow(teamId);
       yield* lockTeamMemberRow(candidate.id);
 
       const teamMember = yield* tx.run(teamMemberQuery).pipe(Effect.andThen(Option.fromNullable));
@@ -353,11 +355,16 @@ export const teamMemberClientMutators = {
         yield* tx.mutate.teamMessageBoardPostSubscriber.updateMany(subscriptionUpdates);
       }
 
-      if (team.latestActivityId === null) return;
+      if (team.latestActivityId !== null) {
+        yield* tx.mutate.teamMember.update({
+          id: teamMember.id,
+          lastSeenActivityId: maxActivityId(teamMember.lastSeenActivityId, team.latestActivityId),
+        });
+      }
 
-      yield* tx.mutate.teamMember.update({
-        id: teamMember.id,
-        lastSeenActivityId: maxActivityId(teamMember.lastSeenActivityId, team.latestActivityId),
+      return yield* markNotificationsReadByDeleteKey({
+        ctx,
+        deleteKey: NotificationKeys.team(teamId),
       });
     }),
   ),

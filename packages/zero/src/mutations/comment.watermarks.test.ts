@@ -10,6 +10,8 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { buildSortPath, createUlid } from "@reintersect/database/ulid";
+import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit, Option } from "effect";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { commentClientMutators } from "#mutations/index";
@@ -29,7 +31,7 @@ const createComment = Effect.fn("createComment")(function* (options: {
 }) {
   const db = yield* PrismaService;
 
-  return yield* db.teamMessageBoardPostComment.create({
+  const comment = yield* db.teamMessageBoardPostComment.create({
     data: {
       postId: options.postId,
       authorId: AUSTIN_MEMBER_ID,
@@ -38,6 +40,28 @@ const createComment = Effect.fn("createComment")(function* (options: {
       content: EMPTY_DOC,
     },
   });
+  const eventId = createUlid(options.createdAt);
+  const parentEvent = options.repliesToId
+    ? yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
+        where: { replyId: options.repliesToId },
+      })
+    : undefined;
+
+  yield* db.teamMessageBoardPostEvent.create({
+    data: {
+      id: eventId,
+      parentId: parentEvent?.id,
+      replyId: comment.id,
+      rootPostId: options.postId,
+      sortPath: parentEvent ? buildSortPath(parentEvent.id, eventId) : eventId,
+    },
+  });
+  yield* db.teamMessageBoardEvent.update({
+    where: { postId: options.postId },
+    data: { activitySortPath: eventId },
+  });
+
+  return { ...comment, eventId };
 });
 
 const findBrunoTeamMemberId = Effect.fn("findBrunoTeamMemberId")(function* (postId: string) {
@@ -66,6 +90,7 @@ describe("[zero.client] comment.markManyAsRead", () => {
         const subA = yield* createComment({ postId, repliesToId: rootA.id, createdAt: 2000 });
         const rootB = yield* createComment({ postId, createdAt: 3000 });
         const subB = yield* createComment({ postId, repliesToId: rootB.id, createdAt: 4000 });
+        const notificationId = "comment-watermark-notification";
 
         yield* db.teamMessageBoardPostSubscriber.create({
           data: { postId, teamMemberId, receiveNotifications: true },
@@ -75,6 +100,17 @@ describe("[zero.client] comment.markManyAsRead", () => {
         });
         yield* db.teamMessageBoardPostCommentThreadSubscriber.create({
           data: { commentId: rootB.id, teamMemberId, receiveNotifications: false },
+        });
+        yield* db.notification.create({
+          data: {
+            activeEpisodeGroupId: postId,
+            body: "Unread post activity",
+            data: {},
+            id: notificationId,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "new-post-activity",
+            readKeys: [NotificationKeys.post(postId)],
+          },
         });
 
         const result = yield* runMutator(commentClientMutators.markManyAsRead, {
@@ -96,6 +132,7 @@ describe("[zero.client] comment.markManyAsRead", () => {
           .pipe(Effect.andThen(Option.fromNullable));
         expect(postSub.lastSeenReplyId).toBe(rootB.id);
         expect(postSub.lastSeenReplyTime?.getTime()).toBe(3000);
+        expect(postSub.lastSeenActivityId).toBe(subB.eventId);
         expect(postSub.notificationPreference).toBeNull();
         expect(postSub.receiveNotifications).toBe(true);
 
@@ -113,6 +150,64 @@ describe("[zero.client] comment.markManyAsRead", () => {
         expect(threadSubB.lastSeenSubreplyId).toBe(subB.id);
         expect(threadSubB.notificationsMuted).toBeNull();
         expect(threadSubB.receiveNotifications).toBe(false);
+
+        expect(
+          yield* db.notification.findUniqueOrThrow({
+            where: { id: notificationId },
+            select: { activeEpisodeGroupId: true, isRead: true },
+          }),
+        ).toEqual({ activeEpisodeGroupId: null, isRead: true });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "does not close newer post activity from an older visible watermark",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = testPostId(0);
+        const teamMemberId = yield* findBrunoTeamMemberId(postId);
+        const olderRoot = yield* createComment({ postId, createdAt: 1000 });
+        yield* createComment({ postId, createdAt: 2000 });
+        const notificationId = "newer-comment-watermark-notification";
+
+        yield* db.teamMessageBoardPostSubscriber.create({
+          data: { postId, teamMemberId, receiveNotifications: true },
+        });
+        yield* db.notification.create({
+          data: {
+            activeEpisodeGroupId: postId,
+            body: "Newer unread post activity",
+            data: {},
+            id: notificationId,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "new-post-activity",
+            readKeys: [NotificationKeys.post(postId)],
+          },
+        });
+
+        yield* runMutator(commentClientMutators.markManyAsRead, {
+          args: {
+            postId,
+            post: { seenReplyId: olderRoot.id, subscriberId: createId() },
+            threads: [],
+          },
+          ctx: BRUNO_CTX,
+        });
+
+        const postSub = yield* db.teamMessageBoardPostSubscriber
+          .findFirst({ where: { postId, teamMemberId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        expect(postSub.lastSeenReplyId).toBe(olderRoot.id);
+        expect(postSub.lastSeenActivityId).toBeNull();
+        expect(
+          yield* db.notification.findUniqueOrThrow({
+            where: { id: notificationId },
+            select: { activeEpisodeGroupId: true, isRead: true },
+          }),
+        ).toEqual({ activeEpisodeGroupId: postId, isRead: false });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -153,6 +248,7 @@ describe("[zero.client] comment.markManyAsRead", () => {
         expect(postSub.receiveNotifications).toBe(false);
         expect(postSub.lastSeenReplyId).toBe(root.id);
         expect(postSub.lastSeenReplyTime?.getTime()).toBe(1000);
+        expect(postSub.lastSeenActivityId).toBe(sub.eventId);
 
         const threadSub = yield* db.teamMessageBoardPostCommentThreadSubscriber
           .findFirst({ where: { commentId: root.id, teamMemberId } })
@@ -162,6 +258,54 @@ describe("[zero.client] comment.markManyAsRead", () => {
         expect(threadSub.receiveNotifications).toBe(true);
         expect(threadSub.lastSeenSubreplyId).toBe(sub.id);
         expect(threadSub.lastSeenSubreplyTime?.getTime()).toBe(2000);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "does not sweep post notifications for thread-only watermarks",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = testPostId(0);
+        const teamMemberId = yield* findBrunoTeamMemberId(postId);
+        const root = yield* createComment({ postId, createdAt: 1000 });
+        const sub = yield* createComment({ postId, repliesToId: root.id, createdAt: 2000 });
+        const notificationId = "thread-only-watermark-notification";
+
+        yield* db.notification.create({
+          data: {
+            activeEpisodeGroupId: postId,
+            body: "Unread post activity",
+            data: {},
+            id: notificationId,
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "new-post-activity",
+            readKeys: [NotificationKeys.post(postId)],
+          },
+        });
+
+        const result = yield* runMutator(commentClientMutators.markManyAsRead, {
+          args: {
+            postId,
+            threads: [{ commentId: root.id, seenSubreplyId: sub.id, subscriberId: createId() }],
+          },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.teamMessageBoardPostCommentThreadSubscriber.findFirst({
+            where: { commentId: root.id, teamMemberId },
+          }),
+        ).toEqual(expect.objectContaining({ lastSeenSubreplyId: sub.id }));
+        expect(
+          yield* db.notification.findUniqueOrThrow({
+            where: { id: notificationId },
+            select: { activeEpisodeGroupId: true, isRead: true },
+          }),
+        ).toEqual({ activeEpisodeGroupId: postId, isRead: false });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
