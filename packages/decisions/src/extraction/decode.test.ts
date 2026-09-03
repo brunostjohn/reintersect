@@ -2,7 +2,9 @@ import type { DecisionConversation, DecisionExtractionWire } from "#schemas";
 import type { DecisionValidationIssue } from "#shared/types";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { decodeDecisionExtraction } from "./decode";
+import { prepareDecisionConversation } from "#conversation/index";
+import { DecisionExtractionContext, prepareDecisionExtraction } from "./context";
+import { decodeDecisionExtraction, decodePreparedDecisionExtraction } from "./decode";
 
 const conversation = {
   schemaVersion: "1",
@@ -69,6 +71,28 @@ const expectIssue = (
 ) => expect(issues).toContainEqual(expect.objectContaining(expected));
 
 describe("decision extraction decode", () => {
+  it.effect("restores persistent member identities from the supplied request context", () =>
+    Effect.gen(function* () {
+      const preparedConversation = yield* prepareDecisionConversation(conversation);
+      const preparedExtraction = prepareDecisionExtraction(preparedConversation);
+      const extraction = yield* decodePreparedDecisionExtraction(wire).pipe(
+        Effect.provideService(DecisionExtractionContext, preparedExtraction),
+      );
+
+      expect(extraction.outcome).toBe("decided");
+      if (extraction.outcome !== "decided") throw new Error("Expected a decided extraction");
+
+      expect(extraction.members).toEqual(conversation.members);
+      expect(extraction.decision.contributors).toEqual([
+        { memberId: "member-1", kind: "proposed" },
+      ]);
+      expect(extraction.evidence[0]?.contributors).toEqual([
+        { memberId: "member-1", kind: "reported" },
+      ]);
+      expect(JSON.stringify(extraction)).not.toContain('"memberId":"m1"');
+    }),
+  );
+
   it.effect("reports each missing reference at its value index", () => {
     const invalid = {
       ...wire,

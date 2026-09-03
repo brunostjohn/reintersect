@@ -1,15 +1,17 @@
-import type { DecisionContentSegment, DecisionConversation } from "#conversation/schemas";
+import type { PreparedDecisionConversation } from "#conversation/index";
+import type { DecisionContentSegment } from "#conversation/schemas";
+import type { IndexedMessage } from "#conversation/types";
 import { Array, Option, pipe } from "effect";
 import { createExtractionHandleRegistry } from "./memberHandles";
 
-type ConversationMessage = DecisionConversation["messages"][number];
-type ConversationReply = ConversationMessage & { readonly kind: "reply" };
+type ConversationReply = IndexedMessage & { readonly kind: "reply" };
 
-const isReply = (message: ConversationMessage): message is ConversationReply =>
-  message.kind === "reply";
+const isReply = (message: IndexedMessage): message is ConversationReply => message.kind === "reply";
 
-export const buildExtractionConversationProjection = (conversation: DecisionConversation) => {
-  const handles = createExtractionHandleRegistry(conversation);
+export const buildExtractionConversationProjection = (prepared: PreparedDecisionConversation) => {
+  const { conversation, index } = prepared;
+  const { members, messages, resolutionNote, rootMessage } = index;
+  const handles = createExtractionHandleRegistry(index);
   const memberHandle = (memberId: string) =>
     Option.getOrThrowWith(
       handles.handleFor("member", memberId),
@@ -30,16 +32,13 @@ export const buildExtractionConversationProjection = (conversation: DecisionConv
   });
 
   const root = Option.getOrThrowWith(
-    Array.findFirst(conversation.messages, (message) => message.kind === "post"),
+    rootMessage,
     () => new Error("Decision conversation is missing its root post"),
   );
-  const closingReply = Array.findFirst(
-    conversation.messages,
-    (message) => message.kind === "reply" && message.messageId === conversation.anchorMessageId,
-  );
-  const resolutionNote = Array.findFirst(
-    conversation.messages,
-    (message) => message.kind === "resolution_note",
+  const closingReply = pipe(
+    Option.fromNullable(conversation.anchorMessageId),
+    Option.flatMap(messages.get),
+    Option.filter(isReply),
   );
   const resolution = Option.fromNullable(conversation.resolution).pipe(
     Option.map((context) => ({
@@ -65,7 +64,7 @@ export const buildExtractionConversationProjection = (conversation: DecisionConv
     modelInput: {
       referenceTime: conversation.referenceTime,
       ...resolution,
-      members: Array.map(conversation.members, (member) => ({
+      members: Array.map(members.values(), (member) => ({
         memberId: memberHandle(member.memberId),
         displayName: member.displayName,
       })),
@@ -76,7 +75,9 @@ export const buildExtractionConversationProjection = (conversation: DecisionConv
         title: projectSegments(conversation.title),
         content: projectSegments(root.content),
       },
-      replies: pipe(conversation.messages, Array.filter(isReply), Array.map(projectReply)),
+      replies: Array.filterMap(messages.values(), (message) =>
+        isReply(message) ? Option.some(projectReply(message)) : Option.none(),
+      ),
     },
     handles,
   };

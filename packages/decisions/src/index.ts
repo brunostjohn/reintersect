@@ -1,3 +1,4 @@
+export type { PreparedDecisionExtraction } from "#extraction/types";
 export type { DecisionValidationIssue } from "#shared/types";
 export * from "#composition/projection";
 export * from "#composition/validation";
@@ -6,6 +7,7 @@ export {
   type PreparedDecisionConversation,
   prepareDecisionConversation,
 } from "#conversation/index";
+export { DecisionExtractionContext, prepareDecisionExtraction } from "#extraction/context";
 export * from "#extraction/decode";
 export * from "#rendering/document";
 export * from "#rendering/layout";

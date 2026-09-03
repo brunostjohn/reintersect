@@ -1,6 +1,11 @@
 import type { DecisionEvalFixture } from "#evals/decisions/extraction/types";
 import type { EvalProgress } from "#evals/progress";
-import { EXTRACTION_PROMPT_VERSION, prepareDecisionConversation } from "@reintersect/decisions";
+import {
+  DecisionExtractionContext,
+  EXTRACTION_PROMPT_VERSION,
+  prepareDecisionConversation,
+  prepareDecisionExtraction,
+} from "@reintersect/decisions";
 import { Array, Clock, Effect, Either, Option, pipe } from "effect";
 import { attemptDecisionExtraction } from "#decisions/extractionGeneration";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
@@ -39,8 +44,14 @@ export const executeDecisionExtractionFixture = Effect.fn(
   const { name, conversation, expectation } = fixture;
   const startedAt = yield* Clock.currentTimeMillis;
   const prepared = yield* prepareDecisionConversation(conversation);
+  const extractionContext = prepareDecisionExtraction(prepared);
   const attempted = yield* budget
-    .withPermit(attemptDecisionExtraction(prepared).pipe(withEvalCaseTrace(name)))
+    .withPermit(
+      attemptDecisionExtraction.pipe(
+        Effect.provideService(DecisionExtractionContext, extractionContext),
+        withEvalCaseTrace(name),
+      ),
+    )
     .pipe(Effect.either);
 
   yield* progress.step(name);
@@ -127,18 +138,20 @@ export const summarizeDecisionExtractionResults = (results: DecisionExtractionRe
     0,
     (count, result) => count + result.evaluation.criticalTotal,
   );
+  const firstModelResult = pipe(
+    results,
+    Array.findFirst((result) => result.status !== "failed"),
+  );
 
   return {
     extractionPromptVersion: EXTRACTION_PROMPT_VERSION,
     extractionModel: pipe(
-      results,
-      Array.findFirst((result) => result.status !== "failed"),
+      firstModelResult,
       Option.map((result) => result.model),
       Option.getOrNull,
     ),
     extractionReasoningEffort: pipe(
-      results,
-      Array.findFirst((result) => result.status !== "failed"),
+      firstModelResult,
       Option.map((result) => result.reasoningEffort),
       Option.getOrNull,
     ),

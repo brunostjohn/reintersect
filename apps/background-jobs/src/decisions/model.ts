@@ -8,7 +8,7 @@ import {
   type DecidedDecisionExtraction,
   type DecisionCompositionWire,
   DecisionCompositionWireSchema,
-  type DecisionConversation,
+  DecisionExtractionContext,
   DecisionExtractionModelResponseSchema,
   type DecisionExtractionWire,
   EXTRACTION_PROMPT_VERSION,
@@ -186,13 +186,12 @@ const generateDecisionStage = <A, I extends Record<string, unknown>, R>({
     return { model, promptVersion, reasoningEffort, usage, value: response.value };
   });
 
-export const extractDecision = Effect.fn("decision.extract")(function* (
-  conversation: DecisionConversation,
-) {
+export const extractDecision = Effect.gen(function* () {
+  const prepared = yield* DecisionExtractionContext;
   const { value, ...generated } = yield* generateDecisionStage({
     stage: "extraction",
     call: "initial",
-    prompt: createExtractionPrompt(conversation),
+    prompt: createExtractionPrompt(prepared),
     schema: DecisionExtractionModelResponseSchema,
   });
 
@@ -200,7 +199,6 @@ export const extractDecision = Effect.fn("decision.extract")(function* (
 });
 
 interface RepairDecisionExtractionOptions {
-  conversation: DecisionConversation;
   invalidExtraction: DecisionExtractionWire;
   validationError: string;
 }
@@ -208,10 +206,11 @@ interface RepairDecisionExtractionOptions {
 export const repairDecisionExtraction = Effect.fn("decision.extract.repair")(function* (
   options: RepairDecisionExtractionOptions,
 ) {
+  const prepared = yield* DecisionExtractionContext;
   const { value, ...generated } = yield* generateDecisionStage({
     stage: "extraction",
     call: "repair",
-    prompt: createExtractionRepairPrompt(options),
+    prompt: createExtractionRepairPrompt({ ...options, prepared }),
     schema: DecisionExtractionModelResponseSchema,
   });
 

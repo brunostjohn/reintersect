@@ -330,7 +330,7 @@ describe("decision extraction replay", () => {
 
       expect(result?.status).toBe("invalid");
       expect(result?.wireSource).toBe("initial");
-      expect(result?.error).toContain("Unknown reference");
+      expect(result?.error).toContain("Unknown message reference");
       expect(result?.extraction).toBeUndefined();
       expect(replay.diagnostic.modelCalls).toBe(0);
     }).pipe(Effect.provide(BunContext.layer)),

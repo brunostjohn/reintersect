@@ -38,12 +38,18 @@ authored title followed by the root content.
 
 ```ts
 import {
+  DecisionExtractionContext,
   decodePreparedDecisionConversation,
   decodePreparedDecisionExtraction,
+  prepareDecisionExtraction,
 } from "@reintersect/decisions";
+import { Effect } from "effect";
 
-const prepared = yield* decodePreparedDecisionConversation(storedConversation);
-const extraction = yield* decodePreparedDecisionExtraction(prepared, modelOutput);
+const conversation = yield* decodePreparedDecisionConversation(storedConversation);
+const prepared = prepareDecisionExtraction(conversation);
+const extraction = yield* decodePreparedDecisionExtraction(modelOutput).pipe(
+  Effect.provideService(DecisionExtractionContext, prepared),
+);
 ```
 
 Member and message identifiers are opaque branded strings in the index. They are not assumed to be
@@ -114,10 +120,11 @@ and checked in as ordinary fixtures; evaluation never reads live workspace data 
 
 Conversation members carry a persistent `memberId` and a display name. The extraction transport
 projects those identifiers to short request-local handles such as `m1`; the model emits only those
-handles. Deterministic validation resolves valid handles back to the persistent IDs before storage,
-related-member derivation, composition, and rendering. Unknown handles are repairable typed issues,
-and repair prompts redact member references outside the handle namespace. The renderer resolves the
-restored persistent ID to a Tiptap person mention.
+handles. One prepared extraction context owns the conversation index, model projection, and sealed
+registry for the complete initial and repair attempt. Deterministic validation resolves valid
+handles through that registry before storage, related-member derivation, composition, and rendering.
+Unknown handles are repairable typed issues, and repair prompts use the same model projection as the
+initial attempt. The renderer resolves the restored persistent ID to a Tiptap person mention.
 
 Decisions, goals, evidence, options, and unresolved questions each carry a `contributors` list of up to four members, because decisions and options are inherently multi-party. Each contributor carries the kind describing their own contribution: evidence allows reported, raised, or clarified; decisions and options allow proposed, raised, or clarified; goals and unresolved questions allow all four. **These unions live in the schema, one per collection, and the prompt deliberately does not restate them** — an invalid kind is unemittable, so prose enumerating the values would only spend attention budget. Prose in the prompt explains how to *choose* between values; the schema is what says which values exist. Apply the same rule when adding a kind: change the schema and update this page, and add prompt text only if the model needs help discriminating.
 

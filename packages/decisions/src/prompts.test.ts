@@ -1,7 +1,9 @@
 import type { DecisionConversation, DecisionExtractionWire } from "#schemas";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { decodeDecisionExtraction } from "#extraction/decode";
+import { prepareDecisionConversation } from "#conversation/index";
+import { DecisionExtractionContext, prepareDecisionExtraction } from "#extraction/context";
+import { decodePreparedDecisionExtraction } from "#extraction/decode";
 import { createExtractionPrompt, createExtractionRepairPrompt } from "#prompts";
 import { describeDecisionValidationIssues } from "#shared/validation";
 
@@ -75,27 +77,44 @@ const collidingConversation = {
   ],
 } satisfies DecisionConversation;
 
-describe("extraction prompts", () => {
-  it("keeps the member-handle instruction limited to the transport substitution", () => {
-    const prompt = createExtractionPrompt(conversation);
+const prepareExtraction = Effect.fn("test.preparePromptExtraction")(function* (
+  inputConversation: DecisionConversation,
+) {
+  const prepared = yield* prepareDecisionConversation(inputConversation);
 
-    expect(prompt).toContain(
-      "Member fields copy the exact memberId value from the member directory.",
-    );
-    expect(prompt).not.toContain("message author fields and mentions use the same handles");
-  });
+  return prepareDecisionExtraction(prepared);
+});
+
+describe("extraction prompts", () => {
+  it.effect("keeps the member-handle instruction limited to the transport substitution", () =>
+    Effect.gen(function* () {
+      const prepared = yield* prepareExtraction(conversation);
+      const prompt = createExtractionPrompt(prepared);
+      const payload = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1));
+
+      expect(prompt).toContain(
+        "Member fields copy the exact memberId value from the member directory.",
+      );
+      expect(prompt).not.toContain("message author fields and mentions use the same handles");
+      expect(payload).toEqual({ conversation: prepared.modelInput });
+    }),
+  );
 
   it.effect("preserves model handles and unknown references in repair prompts", () =>
     Effect.gen(function* () {
-      const error = yield* decodeDecisionExtraction(conversation, invalidExtraction).pipe(
+      const prepared = yield* prepareExtraction(conversation);
+      const error = yield* decodePreparedDecisionExtraction(invalidExtraction).pipe(
+        Effect.provideService(DecisionExtractionContext, prepared),
         Effect.flip,
       );
       const prompt = createExtractionRepairPrompt({
-        conversation,
+        prepared,
         invalidExtraction,
         validationError: describeDecisionValidationIssues(error.issues),
       });
+      const payload = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1));
 
+      expect(payload.conversation).toEqual(prepared.modelInput);
       expect(prompt).not.toContain(memberId);
       expect(prompt).toContain(foreignMemberId);
       expect(prompt).toContain(messageId);
@@ -105,43 +124,47 @@ describe("extraction prompts", () => {
     }),
   );
 
-  it("preserves request-local handles when an opaque member id collides with one", () => {
-    const prompt = createExtractionRepairPrompt({
-      conversation: collidingConversation,
-      invalidExtraction: {
-        ...invalidExtraction,
-        actionItems: [
-          {
-            ...invalidExtraction.actionItems[0],
-            ownerMemberId: "m1",
-          },
-        ],
-      },
-      validationError: "Invalid owner.",
-    });
-    const payload = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1)) as {
-      readonly conversation: {
-        readonly members: readonly { readonly memberId: string }[];
-        readonly post: { readonly authorMemberId: string };
-        readonly replies: readonly { readonly authorMemberId: string }[];
+  it.effect("preserves request-local handles when an opaque member id collides with one", () =>
+    Effect.gen(function* () {
+      const prepared = yield* prepareExtraction(collidingConversation);
+      const prompt = createExtractionRepairPrompt({
+        prepared,
+        invalidExtraction: {
+          ...invalidExtraction,
+          actionItems: [
+            {
+              ...invalidExtraction.actionItems[0],
+              ownerMemberId: "m1",
+            },
+          ],
+        },
+        validationError: "Invalid owner.",
+      });
+      const payload = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1)) as {
+        readonly conversation: {
+          readonly members: readonly { readonly memberId: string }[];
+          readonly post: { readonly authorMemberId: string };
+          readonly replies: readonly { readonly authorMemberId: string }[];
+        };
+        readonly previousAttempt: DecisionExtractionWire;
       };
-      readonly previousAttempt: DecisionExtractionWire;
-    };
 
-    expect(payload.conversation.members).toEqual([
-      { memberId: "m1", displayName: "Mara" },
-      { memberId: "m2", displayName: "Devin" },
-    ]);
-    expect(payload.conversation.post.authorMemberId).toBe("m1");
-    expect(payload.conversation.replies[0]?.authorMemberId).toBe("m2");
-    expect(payload.previousAttempt.outcome).toBe("decided");
-    if (payload.previousAttempt.outcome !== "decided")
-      throw new Error("Expected a decided attempt");
+      expect(payload.conversation).toEqual(prepared.modelInput);
+      expect(payload.conversation.members).toEqual([
+        { memberId: "m1", displayName: "Mara" },
+        { memberId: "m2", displayName: "Devin" },
+      ]);
+      expect(payload.conversation.post.authorMemberId).toBe("m1");
+      expect(payload.conversation.replies[0]?.authorMemberId).toBe("m2");
+      expect(payload.previousAttempt.outcome).toBe("decided");
+      if (payload.previousAttempt.outcome !== "decided")
+        throw new Error("Expected a decided attempt");
 
-    expect(payload.previousAttempt.decision.contributors).toEqual([
-      { memberId: "m1", kind: "proposed" },
-    ]);
-    expect(payload.previousAttempt.actionItems[0]?.ownerMemberId).toBe("m1");
-    expect(prompt).not.toContain(memberId);
-  });
+      expect(payload.previousAttempt.decision.contributors).toEqual([
+        { memberId: "m1", kind: "proposed" },
+      ]);
+      expect(payload.previousAttempt.actionItems[0]?.ownerMemberId).toBe("m1");
+      expect(prompt).not.toContain(memberId);
+    }),
+  );
 });

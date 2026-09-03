@@ -1,7 +1,7 @@
-import type { DecisionConversation } from "#conversation/schemas";
+import type { ConversationIndex } from "#conversation/index";
+import type { ExtractionHandleRegistry, ExtractionMemberResolution } from "#extraction/types";
 import type { DecisionExtractionWire } from "#schemas";
 import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
-import type { HandleRegistry } from "#transport/types";
 import { Array, Either, Option, pipe, Schema } from "effect";
 import { makeDecisionValidationIssue } from "#shared/validation";
 import { createHandleRegistry } from "#transport/handleRegistry";
@@ -16,19 +16,12 @@ interface ContributedNode {
   readonly contributors: readonly MemberReference[];
 }
 
-export interface ExtractionMemberResolution {
-  readonly kind: "member";
-  readonly memberId: string;
-}
-
-export type ExtractionHandleRegistry = HandleRegistry<"member", ExtractionMemberResolution>;
-
-export const createExtractionHandleRegistry = (conversation: DecisionConversation) => {
+export const createExtractionHandleRegistry = (index: ConversationIndex) => {
   const registry = createHandleRegistry<"member", ExtractionMemberResolution>({
     member: { prefix: "m" },
   });
 
-  for (const member of conversation.members) {
+  for (const member of index.members.values()) {
     registry.intern({
       kind: "member",
       identity: member.memberId,

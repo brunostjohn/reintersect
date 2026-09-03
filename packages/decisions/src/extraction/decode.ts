@@ -1,14 +1,14 @@
-import type { PreparedDecisionConversation } from "#conversation/index";
 import type { DecisionConversation, DecisionExtraction, DecisionExtractionWire } from "#schemas";
 import { createId } from "@paralleldrive/cuid2";
 import { Array, Effect } from "effect";
 import { prepareDecisionConversation } from "#conversation/index";
 import { dedupeDecisionValidationIssues } from "#shared/validation";
 import { DecisionValidationError } from "#shared/validationError";
+import { DecisionExtractionContext, prepareDecisionExtraction } from "./context";
 import { normalizeActionItems } from "./fieldValidation";
 import { validateExtractionGrounding } from "./grounding";
 import { decidedExtractionInvariants } from "./invariants";
-import { createExtractionHandleRegistry, resolveWireMemberHandles } from "./memberHandles";
+import { resolveWireMemberHandles } from "./memberHandles";
 import { deriveRelatedMembers } from "./relations";
 import { assignStoredIds, checkedValues, storedIdRefs, withStoredIds } from "./storage";
 
@@ -16,7 +16,9 @@ const pathsMatch = (left: readonly (string | number)[], right: readonly (string 
   left.length === right.length && Array.every(left, (segment, index) => segment === right[index]);
 
 export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePreparedExtraction")(
-  function* (prepared: PreparedDecisionConversation, wire: DecisionExtractionWire) {
+  function* (wire: DecisionExtractionWire) {
+    const prepared = yield* DecisionExtractionContext;
+
     if (wire.outcome === "insufficient") {
       return {
         schemaVersion: "1",
@@ -25,10 +27,7 @@ export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePrepar
       } satisfies DecisionExtraction;
     }
 
-    const memberHandles = resolveWireMemberHandles(
-      createExtractionHandleRegistry(prepared.conversation),
-      wire,
-    );
+    const memberHandles = resolveWireMemberHandles(prepared.handles, wire);
     const resolved = memberHandles.wire;
     const grounding = validateExtractionGrounding(prepared.index, resolved);
     const storedGoalIds = assignStoredIds(resolved.goals);
@@ -96,6 +95,9 @@ export const decodeDecisionExtraction = Effect.fn("decision.decodeExtraction")(f
   wire: DecisionExtractionWire,
 ) {
   const prepared = yield* prepareDecisionConversation(conversation);
+  const extractionContext = prepareDecisionExtraction(prepared);
 
-  return yield* decodePreparedDecisionExtraction(prepared, wire);
+  return yield* decodePreparedDecisionExtraction(wire).pipe(
+    Effect.provideService(DecisionExtractionContext, extractionContext),
+  );
 });
