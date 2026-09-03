@@ -48,7 +48,8 @@ export const evaluatePreparedDecisionComposition = Effect.gen(function* () {
     promptVersion: generated.promptVersion,
     reasoningEffort: generated.reasoningEffort,
     usage: generated.usage,
-    repaired: generated.repair !== null,
+    initialWire: generated.initialWire,
+    repair: generated.repair,
     composition: generated.composition,
     evaluation,
   };

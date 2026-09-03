@@ -63,15 +63,19 @@ const composition = {
   schemaVersion: "1",
   title: "Page when replication lag stays above two minutes",
   summary: [
-    { type: "member", memberId: "member-1" },
     {
       type: "text",
-      text: " proposed paging when replication lag stays above two minutes and publishing a reset runbook. This detects stale replicas before customers report incorrect data after a customer reported stale data before the on-call detected the replica failure.",
+      text: "Paging fires when replication lag stays above two minutes, paired with a published reset runbook, detecting stale replicas before customers report incorrect data. ",
       evidence: [
         { type: "decision", id: "decision" },
         { type: "goal", id: "goal-1" },
-        { type: "evidence", id: "evidence-2" },
       ],
+    },
+    { type: "member", memberId: "member-1" },
+    {
+      type: "text",
+      text: " reported that a customer saw stale data before the on-call detected the replica failure, the gap this detection closes.",
+      evidence: [{ type: "evidence", id: "evidence-2" }],
     },
   ],
   context: [
@@ -100,6 +104,15 @@ describe("decision composition eval assertions", () => {
     expect(evaluation.passed).toBe(evaluation.total);
     expect(evaluation.score).toBe(1);
     expect(evaluation.diagnostics.plainMemberNameInText).toBe(0);
+    expect(evaluation.diagnostics.provenance).toEqual({
+      memberSegments: 2,
+      danglingMemberSegments: 0,
+      sentencesWithMultipleMemberSegments: 0,
+      longestCitedTextSegmentCharacters: 162,
+      maxReferencesPerSegment: 2,
+      maxSourceMessagesPerProvenanceMark: 1,
+      multiReferenceSegments: 1,
+    });
     expect(evaluation.diagnostics.quantitative).toEqual({
       claims: 4,
       contradicted: 0,
@@ -540,6 +553,19 @@ describe("decision composition eval assertions", () => {
         severity: "critical",
       }),
     );
+  });
+
+  it("does not require ordinary evidence attribution", () => {
+    const evaluation = scoreDecisionComposition(extraction, {
+      ...composition,
+      summary: composition.summary.filter((segment) => segment.type === "text"),
+      context: composition.context.map((section) => ({
+        ...section,
+        content: section.content.filter((segment) => segment.type === "text"),
+      })),
+    });
+
+    expect(failed(evaluation, "attribution-error")).toHaveLength(0);
   });
 
   it("scores summary density, minutes style, sentence case, alternatives, and section density", () => {

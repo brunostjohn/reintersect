@@ -6,6 +6,7 @@ export type { PreparedDecisionExtraction } from "#extraction/types";
 export type { DecisionValidationIssue } from "#shared/types";
 export { DecisionCompositionContext, prepareDecisionComposition } from "#composition/context";
 export {
+  analyzeDecisionCompositionProvenance,
   countMissingRequiredNodes,
   countPlainMemberNamesInText,
 } from "#composition/diagnostics";

@@ -229,17 +229,29 @@ export const summarizeCompositionCorpusRuns = (
     const scores = Array.map(results, (result) =>
       result.status === "completed" ? result.evaluation.score : 0,
     );
+    const invalid = Array.filter(results, (result) => result.status === "invalid").length;
+    const repairedCompletions = Array.filter(
+      results,
+      (result) => result.status === "completed" && result.repair !== null,
+    ).length;
 
     return {
       fixture,
       runs: results.length,
       meanScore: mean(scores),
       worstScore: lowest(scores),
-      invalid: Array.filter(results, (result) => result.status === "invalid").length,
+      repairAttempts: invalid + repairedCompletions,
+      invalid,
       failed: Array.filter(results, (result) => result.status === "failed").length,
     };
   });
   const runSummaries = Array.map(corpusRuns, (corpus) => ({ run: corpus.run, ...corpus.summary }));
+  const attempts = Array.reduce(runSummaries, 0, (count, summary) => count + summary.fixtures);
+  const repairAttempts = Array.reduce(
+    fixtures,
+    0,
+    (count, fixture) => count + fixture.repairAttempts,
+  );
 
   return {
     summary: {
@@ -267,6 +279,8 @@ export const summarizeCompositionCorpusRuns = (
       ),
       meanScore: mean(Array.map(runSummaries, (summary) => summary.macroScore)),
       worstRunScore: lowest(Array.map(runSummaries, (summary) => summary.macroScore)),
+      repairAttempts,
+      repairRate: attempts === 0 ? 0 : repairAttempts / attempts,
       invalid: Array.reduce(runSummaries, 0, (count, summary) => count + summary.invalid),
       failed: Array.reduce(runSummaries, 0, (count, summary) => count + summary.failed),
       meanElapsedMs: mean(Array.map(runSummaries, (summary) => summary.elapsedMs)),
@@ -274,5 +288,10 @@ export const summarizeCompositionCorpusRuns = (
     },
     runSummaries,
     fixtures,
+    results: pipe(
+      Array.last(corpusRuns),
+      Option.map((corpus) => corpus.results),
+      Option.getOrElse(() => Array.empty<CompositionCorpus["results"][number]>()),
+    ),
   };
 };

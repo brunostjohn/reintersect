@@ -59,7 +59,8 @@ export const compositionCorpusSummary = (directory: string) =>
               fixture: result.fixture,
               elapsedMs: result.elapsedMs,
               status: result.status,
-              repaired: result.repaired,
+              repaired: result.repair !== null,
+              repairValidationError: result.repair?.validationError ?? null,
               usage: result.usage,
               composition: result.composition,
               passed: result.evaluation.passed,
@@ -75,7 +76,13 @@ export const compositionCorpusSummary = (directory: string) =>
               elapsedMs: result.elapsedMs,
               status: result.status,
               usage: result.status === "failed" ? null : result.usage,
-              error: result.error,
+              error:
+                result.status === "failed"
+                  ? result.error
+                  : {
+                      initial: result.initialError,
+                      repair: result.repair.error,
+                    },
             },
       ),
     })),

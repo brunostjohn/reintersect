@@ -80,8 +80,12 @@ const evaluateFixture = Effect.fn("evals.decisions.composition.fixture")(functio
       promptVersion: generated.promptVersion,
       reasoningEffort: generated.reasoningEffort,
       usage: generated.usage,
-      wire: generated.repair.wire,
-      error: String(generated.repair.error),
+      initialWire: generated.initialWire,
+      initialError: String(generated.initialError),
+      repair: {
+        wire: generated.repair.wire,
+        error: String(generated.repair.error),
+      },
     };
   }
 
@@ -93,7 +97,8 @@ const evaluateFixture = Effect.fn("evals.decisions.composition.fixture")(functio
     promptVersion: generated.promptVersion,
     reasoningEffort: generated.reasoningEffort,
     usage: generated.usage,
-    repaired: generated.repair !== null,
+    initialWire: generated.initialWire,
+    repair: generated.repair,
     composition: generated.composition,
     evaluation: scoreDecisionComposition(extraction, generated.composition),
   };
@@ -115,33 +120,56 @@ export const evaluateDecisionCompositionCorpus = Effect.fn("evals.decisions.comp
     const fixtureScores = Array.map(results, (result) =>
       result.status === "completed" ? result.evaluation.score : 0,
     );
-    const severityFailures = (select: (evaluation: EvaluatedComposition) => number) =>
+    const totalFor = (select: (evaluation: EvaluatedComposition) => number) =>
       Array.reduce(completed, 0, (count, result) => count + select(result.evaluation));
+    const maximumFor = (select: (evaluation: EvaluatedComposition) => number) =>
+      Array.reduce(completed, 0, (largest, result) => Math.max(largest, select(result.evaluation)));
 
     return {
       summary: {
         rulerVersion: DECISION_COMPOSITION_RULER_VERSION,
         fixtures: results.length,
         completed: completed.length,
-        repaired: Array.filter(completed, (result) => result.repaired).length,
+        repaired: Array.filter(completed, (result) => result.repair !== null).length,
         invalid: Array.filter(results, (result) => result.status === "invalid").length,
         failed: Array.filter(results, (result) => result.status === "failed").length,
-        criticalFailures: severityFailures((evaluation) => evaluation.critical),
-        minorFailures: severityFailures((evaluation) => evaluation.minor),
-        proseFailures: severityFailures((evaluation) => evaluation.prose),
+        criticalFailures: totalFor((evaluation) => evaluation.critical),
+        minorFailures: totalFor((evaluation) => evaluation.minor),
+        proseFailures: totalFor((evaluation) => evaluation.prose),
         diagnostics: {
-          plainMemberNameInText: severityFailures(
+          plainMemberNameInText: totalFor(
             (evaluation) => evaluation.diagnostics.plainMemberNameInText,
           ),
-          quantitative: {
-            claims: severityFailures((evaluation) => evaluation.diagnostics.quantitative.claims),
-            supported: severityFailures(
-              (evaluation) => evaluation.diagnostics.quantitative.supported,
+          provenance: {
+            memberSegments: totalFor(
+              (evaluation) => evaluation.diagnostics.provenance.memberSegments,
             ),
-            contradicted: severityFailures(
+            danglingMemberSegments: totalFor(
+              (evaluation) => evaluation.diagnostics.provenance.danglingMemberSegments,
+            ),
+            sentencesWithMultipleMemberSegments: totalFor(
+              (evaluation) => evaluation.diagnostics.provenance.sentencesWithMultipleMemberSegments,
+            ),
+            longestCitedTextSegmentCharacters: maximumFor(
+              (evaluation) => evaluation.diagnostics.provenance.longestCitedTextSegmentCharacters,
+            ),
+            maxReferencesPerSegment: maximumFor(
+              (evaluation) => evaluation.diagnostics.provenance.maxReferencesPerSegment,
+            ),
+            maxSourceMessagesPerProvenanceMark: maximumFor(
+              (evaluation) => evaluation.diagnostics.provenance.maxSourceMessagesPerProvenanceMark,
+            ),
+            multiReferenceSegments: totalFor(
+              (evaluation) => evaluation.diagnostics.provenance.multiReferenceSegments,
+            ),
+          },
+          quantitative: {
+            claims: totalFor((evaluation) => evaluation.diagnostics.quantitative.claims),
+            supported: totalFor((evaluation) => evaluation.diagnostics.quantitative.supported),
+            contradicted: totalFor(
               (evaluation) => evaluation.diagnostics.quantitative.contradicted,
             ),
-            inconclusive: severityFailures(
+            inconclusive: totalFor(
               (evaluation) => evaluation.diagnostics.quantitative.inconclusive,
             ),
           },

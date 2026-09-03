@@ -1,6 +1,10 @@
 import type { DecidedDecisionExtraction, DecisionComposition } from "@reintersect/decisions";
 import type { CompositionAssertionSeverity } from "#evals/decisions/composition/types";
-import { countPlainMemberNamesInText } from "@reintersect/decisions";
+import {
+  analyzeDecisionCompositionProvenance,
+  countPlainMemberNamesInText,
+  prepareDecisionComposition,
+} from "@reintersect/decisions";
 import { Array, HashSet, Option, pipe } from "effect";
 import {
   citedSegments,
@@ -64,26 +68,7 @@ const requiredNodeAssertions = (
       `${label} is expressed where it is referenced`,
       Array.isNonEmptyReadonlyArray(expressed),
     );
-    const attribution =
-      reference.type === "evidence" && node.contributors.length > 0
-        ? [
-            compositionAssertion(
-              "attribution-error",
-              "prose",
-              `${label} names a contributor where it is stated`,
-              Array.some(
-                sections,
-                (section) =>
-                  Array.some(expressed, (segment) => segment.section === section.title) &&
-                  Array.some(node.contributors, (contributor) =>
-                    HashSet.has(section.memberIds, contributor.memberId),
-                  ),
-              ),
-            ),
-          ]
-        : [];
-
-    return [structural, semantic, ...attribution];
+    return [structural, semantic];
   });
 };
 
@@ -183,12 +168,26 @@ export const scoreDecisionComposition = (
   extraction: DecidedDecisionExtraction,
   composition: DecisionComposition,
 ) => {
+  const prepared = prepareDecisionComposition(extraction);
   const quantitative = quantitativeAssertions(extraction, composition);
+  const provenance = analyzeDecisionCompositionProvenance({ composition, graph: prepared.graph });
   const assertions = [
     ...requiredNodeAssertions(extraction, composition),
     ...quantitative.assertions,
     ...attributionAssertions(extraction, composition),
     ...proseAssertions(extraction, composition),
+    compositionAssertion(
+      "schema-or-format",
+      "prose",
+      "member segments flow into their sentence",
+      provenance.danglingMemberSegments === 0,
+    ),
+    compositionAssertion(
+      "schema-or-format",
+      "prose",
+      "summary opens with the decision, not a member segment",
+      composition.summary[0]?.type !== "member",
+    ),
   ];
   const passed = Array.filter(assertions, (item) => item.passed).length;
   const failuresBySeverity = (severity: CompositionAssertionSeverity) =>
@@ -207,6 +206,7 @@ export const scoreDecisionComposition = (
         composition,
         members: extraction.members,
       }),
+      provenance,
       quantitative: quantitative.diagnostics,
     },
     assertions,

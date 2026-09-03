@@ -1,6 +1,13 @@
-import type { DecisionCompositionModelOutput, DecisionMember } from "#schemas";
+import type {
+  DecisionCompositionModelOutput,
+  DecisionCompositionSegment,
+  DecisionCompositionWire,
+  DecisionMember,
+} from "#schemas";
 import type { Handle } from "#transport/types";
-import { Array, HashSet } from "effect";
+import type { DecisionGraphIndex } from "./types";
+import { Array, HashSet, Option, pipe } from "effect";
+import { decisionEvidenceRefKey } from "./evidenceReference";
 
 type TextualCompositionSegment =
   | { readonly type: "text"; readonly text: string }
@@ -64,4 +71,100 @@ export const countMissingRequiredNodes = ({
   );
 
   return Array.filter(requiredNodes, (handle) => !HashSet.has(cited, handle)).length;
+};
+
+interface AnalyzeDecisionCompositionProvenanceOptions {
+  readonly composition: DecisionCompositionWire;
+  readonly graph: DecisionGraphIndex;
+}
+
+interface MemberSentenceState {
+  readonly memberSegments: number;
+  readonly sentencesWithMultipleMemberSegments: number;
+}
+
+const containsSentenceEnd = (text: string) => /[.!?](?:["')\]]+)?(?:\s|$)/u.test(text);
+
+const countSentencesWithMultipleMemberSegments = (
+  groups: readonly (readonly DecisionCompositionSegment[])[],
+) =>
+  Array.reduce(groups, 0, (total, segments) => {
+    const state = Array.reduce<DecisionCompositionSegment, MemberSentenceState>(
+      segments,
+      { memberSegments: 0, sentencesWithMultipleMemberSegments: 0 },
+      (current, segment) => {
+        if (segment.type === "member") {
+          return { ...current, memberSegments: current.memberSegments + 1 };
+        }
+        if (!containsSentenceEnd(segment.text)) return current;
+
+        return {
+          memberSegments: 0,
+          sentencesWithMultipleMemberSegments:
+            current.sentencesWithMultipleMemberSegments + (current.memberSegments > 1 ? 1 : 0),
+        };
+      },
+    );
+
+    return total + state.sentencesWithMultipleMemberSegments + (state.memberSegments > 1 ? 1 : 0);
+  });
+
+const flowsFromMemberSegment = /^\s*\p{Ll}/u;
+
+const countDanglingMemberSegments = (groups: readonly (readonly DecisionCompositionSegment[])[]) =>
+  Array.reduce(
+    groups,
+    0,
+    (total, segments) =>
+      total +
+      Array.filter(segments, (segment, index) => {
+        if (segment.type !== "member") return false;
+
+        const next = segments[index + 1];
+
+        return (
+          next === undefined || next.type !== "text" || !flowsFromMemberSegment.test(next.text)
+        );
+      }).length,
+  );
+
+export const analyzeDecisionCompositionProvenance = ({
+  composition,
+  graph,
+}: AnalyzeDecisionCompositionProvenanceOptions) => {
+  const groups = [
+    composition.summary,
+    ...Array.map(composition.context, (section) => section.content),
+  ];
+  const segments = Array.flatten(groups);
+  const cited = Array.filterMap(segments, (segment) =>
+    segment.type === "text" && segment.evidence.length > 0 ? Option.some(segment) : Option.none(),
+  );
+  const maximum = (select: (segment: DecisionCompositionSegment) => number) =>
+    Array.reduce(segments, 0, (largest, segment) => Math.max(largest, select(segment)));
+  const sourceMessageCount = (segment: Extract<DecisionCompositionSegment, { type: "text" }>) =>
+    pipe(
+      segment.evidence,
+      Array.filterMap((reference) => graph.nodes.get(decisionEvidenceRefKey(reference))),
+      Array.flatMap((node) => node.value.sources),
+      Array.map((source) => source.messageId),
+      HashSet.fromIterable,
+      HashSet.size,
+    );
+
+  return {
+    memberSegments: Array.filter(segments, (segment) => segment.type === "member").length,
+    danglingMemberSegments: countDanglingMemberSegments(groups),
+    sentencesWithMultipleMemberSegments: countSentencesWithMultipleMemberSegments(groups),
+    longestCitedTextSegmentCharacters: Array.reduce(cited, 0, (longest, segment) =>
+      Math.max(longest, segment.text.trim().length),
+    ),
+    maxReferencesPerSegment: maximum((segment) =>
+      segment.type === "text" ? segment.evidence.length : 0,
+    ),
+    maxSourceMessagesPerProvenanceMark: Array.reduce(cited, 0, (largest, segment) =>
+      Math.max(largest, sourceMessageCount(segment)),
+    ),
+    multiReferenceSegments: Array.filter(cited, (segment) => segment.evidence.length > 1).length,
+  };
 };
