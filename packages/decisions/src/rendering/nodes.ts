@@ -1,72 +1,84 @@
 import type { JSONContent } from "@tiptap/core";
-import type { DecidedDecisionExtraction, DecisionMember } from "#schemas";
-import type { MessageKinds } from "./provenance";
+import type { DecidedDecisionExtraction } from "#schemas";
+import type { DecisionRenderState, PreparedDecisionRender } from "./types";
 import {
   bulletListNode,
   headingNode,
   personMentionNode,
+  provenanceMark,
   textNode,
 } from "@reintersect/tiptap/isomorphic";
-import { Array, Effect, type HashMap, HashSet, String } from "effect";
+import { Array, Effect, HashSet, Option, String } from "effect";
 import { isAlternativeOption } from "#composition/projection";
-import { sourcesMark } from "./provenance";
 import { resolveMember } from "./segments";
 
 interface ActionItemContentOptions {
-  kinds: MessageKinds;
+  context: PreparedDecisionRender;
+  index: number;
   item: DecidedDecisionExtraction["actionItems"][number];
-  members: HashMap.HashMap<string, DecisionMember>;
-  seen: HashSet.HashSet<string>;
+  state: DecisionRenderState;
 }
 
 export const actionItemContent = Effect.fn("decision.render.actionItem")(function* (
   options: ActionItemContentOptions,
 ) {
   const member = yield* resolveMember({
+    context: options.context,
     memberId: options.item.ownerMemberId,
-    members: options.members,
-    path: ["actionItems", "ownerMemberId"],
+    path: ["actionItems", options.index, "ownerMemberId"],
+  });
+  const marks = yield* options.context.provenance.marksForSources({
+    path: ["actionItems", options.index, "ownershipSources"],
+    sources: options.item.ownershipSources,
   });
 
   return {
     content: [
       personMentionNode(member.memberId, member.displayName),
-      textNode(
-        ` will ${options.item.statement}`,
-        sourcesMark(options.item.ownershipSources, options.kinds),
-      ),
+      textNode(` will ${options.item.statement}`, marks),
     ],
-    seen: HashSet.add(options.seen, member.memberId),
+    state: {
+      seenMembers: HashSet.add(options.state.seenMembers, member.memberId),
+    },
   };
 });
 
-export const alternativeContent = (
-  extraction: DecidedDecisionExtraction,
-  messageKinds: MessageKinds,
-): readonly JSONContent[] => {
-  const alternatives = Array.filter(extraction.options, isAlternativeOption);
+export const alternativeContent = Effect.fn("decision.render.alternatives")(function* (
+  context: PreparedDecisionRender,
+) {
+  const alternatives = Array.filterMap(context.extraction.options, (option, index) =>
+    isAlternativeOption(option) ? Option.some({ index, option }) : Option.none(),
+  );
 
-  return alternatives.length === 0
-    ? []
-    : [
-        headingNode(3, [textNode("Alternatives considered")]),
-        bulletListNode(
-          Array.map(alternatives, (option) => {
-            const cited = sourcesMark(option.sources, messageKinds);
+  if (alternatives.length === 0) return [];
 
-            return [
-              textNode(String.capitalize(option.disposition), [{ type: "bold" }]),
-              textNode(` ${option.statement}`, cited),
-              ...(option.dispositionReason === null
-                ? []
-                : [
-                    textNode(` ${option.dispositionReason}`, [
-                      { type: "italic" },
-                      ...sourcesMark(option.dispositionSources, messageKinds),
-                    ]),
-                  ]),
-            ];
+  const rendered = yield* Effect.forEach(alternatives, ({ index, option }) =>
+    Effect.gen(function* () {
+      const cited = yield* context.provenance.marksForSources({
+        path: ["options", index, "sources"],
+        sources: option.sources,
+      });
+      const dispositionCited = yield* Effect.if(option.dispositionReason === null, {
+        onTrue: () => Effect.succeed(provenanceMark([])),
+        onFalse: () =>
+          context.provenance.marksForSources({
+            path: ["options", index, "dispositionSources"],
+            sources: option.dispositionSources,
           }),
-        ),
+      });
+
+      return [
+        textNode(String.capitalize(option.disposition), [{ type: "bold" }]),
+        textNode(` ${option.statement}`, cited),
+        ...(option.dispositionReason === null
+          ? []
+          : [textNode(` ${option.dispositionReason}`, [{ type: "italic" }, ...dispositionCited])]),
       ];
-};
+    }),
+  );
+
+  return [
+    headingNode(3, [textNode("Alternatives considered")]),
+    bulletListNode(rendered),
+  ] satisfies readonly JSONContent[];
+});

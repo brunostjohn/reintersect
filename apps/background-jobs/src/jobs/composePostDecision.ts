@@ -1,7 +1,9 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import {
+  createProductionDecisionRenderContext,
   DecisionExtractionSchema,
+  DecisionRenderContext,
   decodePreparedDecisionConversation,
   prepareDecisionComposition,
   renderValidatedDecisionDocument,
@@ -57,9 +59,8 @@ export const ComposePostDecision = createJob({
     const preparedConversation = yield* decodePreparedDecisionConversation(
       run.privateData?.conversation,
     );
-    const { conversation } = preparedConversation;
-    const compositionContext = yield* prepareDecisionComposition(extraction);
-    const compositionOption = yield* loadOrGenerateComposition(run, compositionContext).pipe(
+    const preparedComposition = yield* prepareDecisionComposition(extraction);
+    const compositionOption = yield* loadOrGenerateComposition(run, preparedComposition).pipe(
       withDecisionRunTraceContext(run),
     );
 
@@ -67,11 +68,15 @@ export const ComposePostDecision = createJob({
 
     const composition = compositionOption.value;
 
-    const rendered = yield* renderValidatedDecisionDocument({
-      extraction,
-      composition,
-      conversation,
-    });
+    const rendered = yield* renderValidatedDecisionDocument({ composition }).pipe(
+      Effect.provideService(
+        DecisionRenderContext,
+        createProductionDecisionRenderContext({
+          composition: preparedComposition,
+          conversation: preparedConversation,
+        }),
+      ),
+    );
     const document = yield* validateTiptapDocument({
       type: "decisions",
       document: rendered,

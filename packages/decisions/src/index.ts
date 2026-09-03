@@ -17,6 +17,10 @@ export {
 } from "#conversation/index";
 export { DecisionExtractionContext, prepareDecisionExtraction } from "#extraction/context";
 export * from "#extraction/decode";
+export {
+  createProductionDecisionRenderContext,
+  DecisionRenderContext,
+} from "#rendering/context";
 export * from "#rendering/document";
 export * from "#rendering/layout";
 export * from "#shared/referenceValidation";

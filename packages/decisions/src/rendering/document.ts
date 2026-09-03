@@ -5,95 +5,46 @@ import type {
   DecisionComposition,
   DecisionConversation,
 } from "#schemas";
-import type { DecisionReferenceError } from "#shared/referenceValidation";
-import type { DecisionExtractionShapeError } from "#shared/validationError";
 import { headingNode, paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
-import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { Array, Effect, HashSet } from "effect";
 import { DecisionCompositionContext, prepareDecisionComposition } from "#composition/context";
-import { isAlternativeOption } from "#composition/projection";
 import { decodeDecisionComposition } from "#composition/validation";
-import { requireDecisionReference } from "#shared/referenceValidation";
+import { prepareDecisionConversation } from "#conversation/index";
+import { createProductionDecisionRenderContext, DecisionRenderContext } from "./context";
 import { decisionDocumentNode } from "./layout";
 import { actionItemContent, alternativeContent } from "./nodes";
-import { extractionSourceMap, type MessageKinds } from "./provenance";
-import {
-  ambiguousFirstNames,
-  memberMap,
-  normalizeSegmentSpacing,
-  renderSegments,
-} from "./segments";
+import { normalizeSegmentSpacing, renderSegments } from "./segments";
 
 interface RenderValidatedDecisionDocumentOptions {
-  readonly extraction: DecidedDecisionExtraction;
   readonly composition: ValidatedDecisionComposition;
-  readonly conversation?: Pick<DecisionConversation, "messages">;
 }
 
 export const renderValidatedDecisionDocument = Effect.fn("decision.render.validated")(function* ({
-  extraction,
   composition,
-  conversation,
-}: RenderValidatedDecisionDocumentOptions): Effect.fn.Return<
-  JSONContent,
-  DecisionReferenceError | DecisionExtractionShapeError
-> {
-  const members = memberMap(extraction.members);
-  const messageKinds: MessageKinds = HashMap.fromIterable(
-    Array.map(
-      conversation?.messages ?? [],
-      (message) => [message.messageId, message.kind] as const,
-    ),
-  );
-  const sources = extractionSourceMap(extraction);
-
-  if (conversation !== undefined) {
-    const messageIds = HashSet.fromIterable(
-      Array.map(conversation.messages, (message) => message.messageId),
-    );
-    const dispositionSources = pipe(
-      extraction.options,
-      Array.filter(isAlternativeOption),
-      Array.flatMap((option) => option.dispositionSources),
-    );
-    const citedSources: ReadonlyArray<{
-      readonly messageId: string;
-      readonly quote: string | null;
-    }> = [
-      ...Array.flatMap(Array.fromIterable(HashMap.values(sources)), (value) => value),
-      ...dispositionSources,
-      ...Array.flatMap(extraction.actionItems, (item) => item.ownershipSources),
-    ];
-
-    yield* Effect.forEach(citedSources, (source) =>
-      requireDecisionReference({
-        isKnown: HashSet.has(messageIds, source.messageId),
-        path: ["render", "sources", "messageId"],
-      }),
-    );
-  }
+}: RenderValidatedDecisionDocumentOptions) {
+  const render = yield* DecisionRenderContext;
 
   const summarySegments = normalizeSegmentSpacing(composition.summary);
-  const contextSections = Array.map(composition.context, (section) => ({
+  const contextSections = Array.map(composition.context, (section, index) => ({
     ...section,
     content: normalizeSegmentSpacing(section.content),
+    index,
   }));
-  const ambiguous = ambiguousFirstNames(extraction.members);
   const summary = yield* renderSegments({
-    ambiguous,
-    kinds: messageKinds,
-    members,
-    seen: HashSet.empty<string>(),
+    attachProvenance: false,
+    context: render,
+    path: ["summary"],
     segments: summarySegments,
-    sources: Option.none(),
+    state: { seenMembers: HashSet.empty() },
   });
   const actionsRendered = yield* Effect.reduce(
-    extraction.actionItems,
-    { items: Array.empty<readonly JSONContent[]>(), seen: summary.seen },
-    (accumulator, item) =>
-      actionItemContent({ item, kinds: messageKinds, members, seen: accumulator.seen }).pipe(
+    Array.map(render.extraction.actionItems, (item, index) => ({ index, item })),
+    { items: Array.empty<readonly JSONContent[]>(), state: summary.state },
+    (accumulator, { index, item }) =>
+      actionItemContent({ context: render, index, item, state: accumulator.state }).pipe(
         Effect.map((rendered) => ({
           items: [...accumulator.items, rendered.content],
-          seen: rendered.seen,
+          state: rendered.state,
         })),
       ),
   );
@@ -101,23 +52,23 @@ export const renderValidatedDecisionDocument = Effect.fn("decision.render.valida
     contextSections,
     {
       sections: Array.empty<{ title: string; content: readonly JSONContent[] }>(),
-      seen: actionsRendered.seen,
+      state: actionsRendered.state,
     },
     (accumulator, section) =>
       renderSegments({
-        ambiguous,
-        kinds: messageKinds,
-        members,
-        seen: accumulator.seen,
+        attachProvenance: true,
+        context: render,
+        path: ["context", section.index, "content"],
         segments: section.content,
-        sources: Option.some(sources),
+        state: accumulator.state,
       }).pipe(
         Effect.map((rendered) => ({
           sections: [...accumulator.sections, { title: section.title, content: rendered.content }],
-          seen: rendered.seen,
+          state: rendered.state,
         })),
       ),
   );
+  const alternatives = yield* alternativeContent(render);
   const context = Array.flatMap(contextRendered.sections, (section) => [
     headingNode(3, [textNode(section.title)]),
     paragraphNode(section.content),
@@ -129,7 +80,7 @@ export const renderValidatedDecisionDocument = Effect.fn("decision.render.valida
           headingNode(2, [textNode("Action items")]),
           ...Array.map(actionsRendered.items, paragraphNode),
         ];
-  const contextDetails = [...context, ...alternativeContent(extraction, messageKinds)];
+  const contextDetails = [...context, ...alternatives];
 
   return decisionDocumentNode({
     summary: summary.content,
@@ -141,7 +92,7 @@ export const renderValidatedDecisionDocument = Effect.fn("decision.render.valida
 interface RenderDecisionDocumentOptions {
   readonly extraction: DecidedDecisionExtraction;
   readonly composition: DecisionComposition;
-  readonly conversation?: Pick<DecisionConversation, "messages">;
+  readonly conversation: DecisionConversation;
 }
 
 export const renderDecisionDocument = Effect.fn("decision.render")(function* ({
@@ -149,16 +100,19 @@ export const renderDecisionDocument = Effect.fn("decision.render")(function* ({
   composition,
   conversation,
 }: RenderDecisionDocumentOptions) {
-  const prepared = yield* prepareDecisionComposition(extraction);
+  const preparedConversation = yield* prepareDecisionConversation(conversation);
+  const preparedComposition = yield* prepareDecisionComposition(extraction);
   const validated = yield* decodeDecisionComposition({
     title: composition.title,
     summary: composition.summary,
     context: composition.context,
-  }).pipe(Effect.provideService(DecisionCompositionContext, prepared));
-
-  return yield* renderValidatedDecisionDocument({
-    extraction,
-    composition: validated,
-    conversation,
+  }).pipe(Effect.provideService(DecisionCompositionContext, preparedComposition));
+  const render = createProductionDecisionRenderContext({
+    composition: preparedComposition,
+    conversation: preparedConversation,
   });
+
+  return yield* renderValidatedDecisionDocument({ composition: validated }).pipe(
+    Effect.provideService(DecisionRenderContext, render),
+  );
 });

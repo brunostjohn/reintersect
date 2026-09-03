@@ -1461,6 +1461,59 @@ describe("decision pipeline contracts", () => {
     }),
   );
 
+  it.effect("does not resolve sources from graph nodes the document never cites", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const unusedEvidence = {
+        ...extraction.evidence[0],
+        id: "unused-evidence",
+        sources: [{ messageId: "missing-message", quote: null }],
+      };
+      const document = yield* renderDecisionDocument({
+        extraction: { ...extraction, evidence: [...extraction.evidence, unusedEvidence] },
+        composition: {
+          schemaVersion: "1",
+          title: "Catch replica drift before customers do",
+          summary: [
+            { type: "text", text: "Sustained replica lag now triggers an alert.", evidence: [] },
+          ],
+          context: [],
+        },
+        conversation,
+      });
+
+      expect(document).toBeDefined();
+    }),
+  );
+
+  it.effect("reports the cited composition path when provenance cannot resolve a message", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const missingEvidence = {
+        ...extraction.evidence[0],
+        sources: [{ messageId: "missing-message", quote: null }],
+      };
+      const error = yield* renderDecisionDocument({
+        extraction: { ...extraction, evidence: [missingEvidence, ...extraction.evidence.slice(1)] },
+        composition: namedComposition(missingEvidence.id),
+        conversation,
+      }).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "DecisionReferenceError",
+        issue: {
+          code: "unknown_reference",
+          path: ["context", 0, "content", 1, "evidence", 0, "sources", 0, "messageId"],
+          message: "Unknown reference",
+        },
+      });
+    }),
+  );
+
   it.effect("renders a cited resolution note with its dedicated provenance kind", () =>
     Effect.gen(function* () {
       const resolutionNote = {

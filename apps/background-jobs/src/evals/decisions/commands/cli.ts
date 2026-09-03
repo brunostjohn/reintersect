@@ -42,7 +42,7 @@ import {
 import { runDecisionEvalProfile } from "#evals/decisions/runs/profileRun";
 
 export const DECISIONS_EVAL_USAGE =
-  "decisions: validate <conversation.json> | validate-corpus <directory> | validate-compose-corpus <directory> | render <extraction.json> <composition.json> | extract|run <conversation.json> | compose <extraction.json> | extract-corpus|extract-corpus-summary <directory> | compose-corpus|compose-corpus-summary <directory> | extract-corpus-runs|extract-corpus-runs-graded|compose-corpus-runs <directory> <runs> | extract-corpus-graded <directory> | extract-corpus-profile <directory> <profile> | compose-corpus-standalone <directory> | rejudge <run.json> <fixturesDirectory> | replay <saved-run> <directory> | rescore-graph <saved-run> <saved-rejudge> <directory> | record-baseline <saved-run> <fixturesDirectory> <codeRevision>";
+  "decisions: validate <conversation.json> | validate-corpus <directory> | validate-compose-corpus <directory> | render <conversation.json> <extraction.json> <composition.json> | extract|run <conversation.json> | compose <extraction.json> | extract-corpus|extract-corpus-summary <directory> | compose-corpus|compose-corpus-summary <directory> | extract-corpus-runs|extract-corpus-runs-graded|compose-corpus-runs <directory> <runs> | extract-corpus-graded <directory> | extract-corpus-profile <directory> <profile> | compose-corpus-standalone <directory> | rejudge <run.json> <fixturesDirectory> | replay <saved-run> <directory> | rescore-graph <saved-run> <saved-rejudge> <directory> | record-baseline <saved-run> <fixturesDirectory> <codeRevision>";
 
 class DecisionsEvalCliError extends Schema.TaggedError<DecisionsEvalCliError>()(
   "DecisionsEvalCliError",
@@ -80,23 +80,29 @@ export const decisionsCommandWithoutModel = (command: string, paths: readonly st
       ),
     );
   }
-  if (command === "render" && first !== undefined && second !== undefined) {
+  if (command === "render" && first !== undefined && second !== undefined && third !== undefined) {
     return Option.some(
       Effect.gen(function* () {
-        const extraction = yield* readJsonFixture(first, DecisionExtractionSchema);
-        const composition = yield* readJsonFixture(second, DecisionCompositionSchema);
+        const conversation = yield* readJsonFixture(first, DecisionConversationSchema);
+        const extraction = yield* readJsonFixture(second, DecisionExtractionSchema);
+        const composition = yield* readJsonFixture(third, DecisionCompositionSchema);
         if (extraction.outcome === "insufficient") {
           return yield* new DecisionsEvalCliError({ message: extraction.reason });
         }
 
-        const prepared = yield* prepareDecisionComposition(extraction);
+        const preparedConversation = yield* prepareDecisionConversation(conversation);
+        const preparedComposition = yield* prepareDecisionComposition(extraction);
         const validated = yield* decodeDecisionComposition({
           title: composition.title,
           summary: composition.summary,
           context: composition.context,
-        }).pipe(Effect.provideService(DecisionCompositionContext, prepared));
+        }).pipe(Effect.provideService(DecisionCompositionContext, preparedComposition));
 
-        return yield* evaluateDecisionRender(extraction, validated).pipe(Effect.flatMap(printJson));
+        return yield* evaluateDecisionRender({
+          composition: validated,
+          preparedComposition,
+          preparedConversation,
+        }).pipe(Effect.flatMap(printJson));
       }),
     );
   }

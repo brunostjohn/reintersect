@@ -1,12 +1,19 @@
 import {
+  createProductionDecisionRenderContext,
+  DecisionCompositionContext,
   type DecisionConversation,
   type DecisionExtraction,
+  DecisionRenderContext,
+  type PreparedDecisionComposition,
+  type PreparedDecisionConversation,
+  prepareDecisionComposition,
+  prepareDecisionConversation,
   renderValidatedDecisionDocument,
   type ValidatedDecisionComposition,
 } from "@reintersect/decisions";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Schema } from "effect";
-import { generateNormalizedComposition } from "#decisions/compositionGeneration";
+import { generateNormalizedPreparedComposition } from "#decisions/compositionGeneration";
 import { generateNormalizedDecision } from "#decisions/extractionGeneration";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
 import { scoreDecisionComposition } from "#evals/decisions/composition/assertions";
@@ -23,8 +30,18 @@ export const evaluateDecisionComposition = Effect.fn("decision.eval.compose")(fu
     return yield* new InsufficientDecisionEvaluationError({ reason: extraction.reason });
   }
 
-  const generated = yield* generateNormalizedComposition(extraction);
-  const evaluation = scoreDecisionComposition(extraction, generated.composition);
+  const prepared = yield* prepareDecisionComposition(extraction);
+
+  return yield* evaluatePreparedDecisionComposition.pipe(
+    Effect.provideService(DecisionCompositionContext, prepared),
+  );
+});
+
+export const evaluatePreparedDecisionComposition = Effect.gen(function* () {
+  const prepared = yield* DecisionCompositionContext;
+
+  const generated = yield* generateNormalizedPreparedComposition;
+  const evaluation = scoreDecisionComposition(prepared.extraction, generated.composition);
 
   return {
     model: generated.model,
@@ -35,13 +52,28 @@ export const evaluateDecisionComposition = Effect.fn("decision.eval.compose")(fu
     composition: generated.composition,
     evaluation,
   };
-});
+}).pipe(Effect.withSpan("decision.eval.compose.prepared"));
 
-export const evaluateDecisionRender = Effect.fn("decision.eval.render")(function* (
-  extraction: Extract<DecisionExtraction, { outcome: "decided" }>,
-  composition: ValidatedDecisionComposition,
-) {
-  const document = yield* renderValidatedDecisionDocument({ extraction, composition });
+interface EvaluateDecisionRenderOptions {
+  readonly composition: ValidatedDecisionComposition;
+  readonly preparedComposition: PreparedDecisionComposition;
+  readonly preparedConversation: PreparedDecisionConversation;
+}
+
+export const evaluateDecisionRender = Effect.fn("decision.eval.render")(function* ({
+  composition,
+  preparedComposition,
+  preparedConversation,
+}: EvaluateDecisionRenderOptions) {
+  const document = yield* renderValidatedDecisionDocument({ composition }).pipe(
+    Effect.provideService(
+      DecisionRenderContext,
+      createProductionDecisionRenderContext({
+        composition: preparedComposition,
+        conversation: preparedConversation,
+      }),
+    ),
+  );
   const documentText = yield* convertToPlainText("decisions", document);
 
   return { titleText: composition.title, document, documentText };
@@ -58,7 +90,11 @@ export const runDecisionEvaluation = Effect.fn("decision.eval.run")(function* (
     });
   }
 
-  const composed = yield* evaluateDecisionComposition(extracted.extraction);
+  const preparedConversation = yield* prepareDecisionConversation(conversation);
+  const preparedComposition = yield* prepareDecisionComposition(extracted.extraction);
+  const composed = yield* evaluatePreparedDecisionComposition.pipe(
+    Effect.provideService(DecisionCompositionContext, preparedComposition),
+  );
 
   return {
     extractionModel: extracted.model,
@@ -71,6 +107,10 @@ export const runDecisionEvaluation = Effect.fn("decision.eval.run")(function* (
     extraction: extracted.extraction,
     composition: composed.composition,
     compositionEvaluation: composed.evaluation,
-    artifact: yield* evaluateDecisionRender(extracted.extraction, composed.composition),
+    artifact: yield* evaluateDecisionRender({
+      composition: composed.composition,
+      preparedComposition,
+      preparedConversation,
+    }),
   };
 });

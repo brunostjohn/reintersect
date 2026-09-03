@@ -6,6 +6,23 @@ import {
 } from "#evals/decisions/commands/cli";
 
 describe("decisions eval CLI routing", () => {
+  it("requires production provenance inputs when rendering", () => {
+    expect(
+      Option.isSome<unknown>(
+        decisionsCommandWithoutModel("render", ["extraction.json", "composition.json"]),
+      ),
+    ).toBe(false);
+    expect(
+      Option.isSome<unknown>(
+        decisionsCommandWithoutModel("render", [
+          "conversation.json",
+          "extraction.json",
+          "composition.json",
+        ]),
+      ),
+    ).toBe(true);
+  });
+
   it("keeps replay and graph rescoring model-free", () => {
     expect(
       Option.isSome<unknown>(

@@ -22,14 +22,16 @@ interface MapDecisionFixtureIdentifiersOptions {
   readonly goldGraph: GoldDecisionGraph | null;
 }
 
-export const mapDecisionFixtureIdentifiers = ({
+interface MapDecisionConversationIdentifiersOptions {
+  readonly name: string;
+  readonly conversation: DecisionConversation;
+}
+
+export const mapDecisionConversationIdentifiers = ({
   name,
   conversation,
-  expectation,
-  goldGraph,
-}: MapDecisionFixtureIdentifiersOptions) => {
+}: MapDecisionConversationIdentifiersOptions): DecisionConversation => {
   const mapId = (slug: string) => deterministicDecisionEvalId(name, slug);
-  const mapIds = (slugs: readonly string[]) => Array.map(slugs, mapId);
   const mapNullableId = (id: string | null) => (id === null ? null : mapId(id));
   const mapSegments = (segments: readonly DecisionContentSegment[]) =>
     Array.map(segments, (segment) =>
@@ -37,20 +39,8 @@ export const mapDecisionFixtureIdentifiers = ({
         ? { ...segment, memberId: mapId(segment.memberId) }
         : segment,
     );
-  const mapSourceIds = <A extends { sourceMessageIds: readonly string[] }>(node: A) => ({
-    ...node,
-    sourceMessageIds: mapIds(node.sourceMessageIds),
-  });
-  const mapStatementIds = <
-    A extends { sourceMessageIds: readonly string[]; contributorMemberIds: readonly string[] },
-  >(
-    node: A,
-  ) => ({
-    ...mapSourceIds(node),
-    contributorMemberIds: mapIds(node.contributorMemberIds),
-  });
 
-  const mappedConversation: DecisionConversation = {
+  return {
     ...conversation,
     conversationId: mapId(conversation.conversationId),
     anchorMessageId: mapNullableId(conversation.anchorMessageId),
@@ -74,6 +64,29 @@ export const mapDecisionFixtureIdentifiers = ({
       content: mapSegments(message.content),
     })),
   };
+};
+
+export const mapDecisionFixtureIdentifiers = ({
+  name,
+  conversation,
+  expectation,
+  goldGraph,
+}: MapDecisionFixtureIdentifiersOptions) => {
+  const mapId = (slug: string) => deterministicDecisionEvalId(name, slug);
+  const mapIds = (slugs: readonly string[]) => Array.map(slugs, mapId);
+  const mapSourceIds = <A extends { sourceMessageIds: readonly string[] }>(node: A) => ({
+    ...node,
+    sourceMessageIds: mapIds(node.sourceMessageIds),
+  });
+  const mapStatementIds = <
+    A extends { sourceMessageIds: readonly string[]; contributorMemberIds: readonly string[] },
+  >(
+    node: A,
+  ) => ({
+    ...mapSourceIds(node),
+    contributorMemberIds: mapIds(node.contributorMemberIds),
+  });
+
   const mappedExpectation: DecisionEvalExpectation = {
     ...expectation,
     requiredActionItems: Array.map(expectation.requiredActionItems, (item) => ({
@@ -101,7 +114,7 @@ export const mapDecisionFixtureIdentifiers = ({
         };
 
   return {
-    conversation: mappedConversation,
+    conversation: mapDecisionConversationIdentifiers({ name, conversation }),
     expectation: mappedExpectation,
     goldGraph: mappedGoldGraph,
   };

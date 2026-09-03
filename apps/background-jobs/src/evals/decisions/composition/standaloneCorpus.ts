@@ -1,14 +1,21 @@
 import { Path } from "@effect/platform";
+import {
+  DecisionCompositionContext,
+  DecisionConversationSchema,
+  prepareDecisionComposition,
+  prepareDecisionConversation,
+} from "@reintersect/decisions";
 import { Array, Effect, Option, Schema } from "effect";
 import { countGenerationAttempts } from "#ai/generationObservability";
 import { DECISION_MODEL_RETRY } from "#decisions/model";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
 import { EvalCorpusError, readJsonFixture } from "#evals/corpus";
 import { readDecisionCompositionFixtures } from "#evals/decisions/composition/corpus";
+import { mapDecisionConversationIdentifiers } from "#evals/decisions/extraction/identifierMapping";
 import { JUDGE_PROMPT_VERSION, judgeStandaloneQuestion } from "#evals/decisions/graph/judge";
 import {
-  evaluateDecisionComposition,
   evaluateDecisionRender,
+  evaluatePreparedDecisionComposition,
 } from "#evals/decisions/pipeline/evaluate";
 import { withEvalCaseTrace } from "#evals/observability";
 
@@ -48,8 +55,22 @@ export const evaluateDecisionStandaloneCorpus = Effect.fn("evals.decisions.stand
           });
         }
 
-        const composed = yield* evaluateDecisionComposition(extraction);
-        const artifact = yield* evaluateDecisionRender(extraction, composed.composition);
+        const conversation = yield* readJsonFixture(
+          path.join(directory, "../extraction", path.basename(name, ".json"), "conversation.json"),
+          DecisionConversationSchema,
+        );
+        const preparedConversation = yield* prepareDecisionConversation(
+          mapDecisionConversationIdentifiers({ name, conversation }),
+        );
+        const preparedComposition = yield* prepareDecisionComposition(extraction);
+        const composed = yield* evaluatePreparedDecisionComposition.pipe(
+          Effect.provideService(DecisionCompositionContext, preparedComposition),
+        );
+        const artifact = yield* evaluateDecisionRender({
+          composition: composed.composition,
+          preparedComposition,
+          preparedConversation,
+        });
         const verdicts = yield* Effect.forEach(
           questions,
           (item) =>

@@ -7,7 +7,7 @@ import {
   renderDecisionDocument,
 } from "@reintersect/decisions";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
-import { Effect } from "effect";
+import { Array, Effect } from "effect";
 import { renderedDecisionText } from "./decisionText";
 
 const conversation = {
@@ -123,6 +123,51 @@ describe("decision render contract", () => {
       const composition = {
         schemaVersion: "1",
         title: "Alert on replica lag before customers notice",
+        summary: [
+          {
+            type: "text",
+            text: "Alert on replica lag.",
+            evidence: [{ type: "decision", id: extraction.decision.id }],
+          },
+        ],
+        context: [],
+      } satisfies DecisionComposition;
+      const error = yield* renderDecisionDocument({
+        extraction: invalidExtraction,
+        composition,
+        conversation,
+      }).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "DecisionReferenceError",
+        issue: {
+          code: "unknown_reference",
+          path: ["summary", 0, "evidence", 0, "sources", 0, "messageId"],
+          message: "Unknown reference",
+        },
+      });
+    }),
+  );
+
+  it.effect("rejects missing action ownership sources at their render use site", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const invalidExtraction = {
+        ...extraction,
+        actionItems: [
+          {
+            ...extraction.actionItems[0],
+            ownershipSources: [
+              { messageId: "missing-message", quote: null, role: "commitment" as const },
+            ],
+          },
+        ],
+      };
+      const composition = {
+        schemaVersion: "1",
+        title: "Alert on replica lag before customers notice",
         summary: [{ type: "text", text: "Alert on replica lag.", evidence: [] }],
         context: [],
       } satisfies DecisionComposition;
@@ -136,7 +181,46 @@ describe("decision render contract", () => {
         _tag: "DecisionReferenceError",
         issue: {
           code: "unknown_reference",
-          path: ["render", "sources", "messageId"],
+          path: ["actionItems", 0, "ownershipSources", 0, "messageId"],
+          message: "Unknown reference",
+        },
+      });
+    }),
+  );
+
+  it.effect("rejects missing rendered disposition sources at their render use site", () =>
+    Effect.gen(function* () {
+      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (extraction.outcome === "insufficient") return;
+
+      const invalidExtraction = {
+        ...extraction,
+        options: Array.map(extraction.options, (option) =>
+          !("dispositionReason" in option) || option.dispositionReason === null
+            ? option
+            : {
+                ...option,
+                dispositionSources: [{ messageId: "missing-message", quote: null }],
+              },
+        ),
+      };
+      const composition = {
+        schemaVersion: "1",
+        title: "Alert on replica lag before customers notice",
+        summary: [{ type: "text", text: "Alert on replica lag.", evidence: [] }],
+        context: [],
+      } satisfies DecisionComposition;
+      const error = yield* renderDecisionDocument({
+        extraction: invalidExtraction,
+        composition,
+        conversation,
+      }).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "DecisionReferenceError",
+        issue: {
+          code: "unknown_reference",
+          path: ["options", 0, "dispositionSources", 0, "messageId"],
           message: "Unknown reference",
         },
       });

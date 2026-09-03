@@ -21,7 +21,9 @@ Fixture files keep the semantic member and message identifier slugs they were ge
 a deterministic production-shaped cuid2 before the composition model sees the extraction — the
 same `deterministicDecisionEvalId(fixtureName, slug)` mapping the extraction corpus uses. Node
 ids are real cuid2 from decode normalization and pass through unchanged. The standalone-question
-path reads through the same reader, so it sees the mapped extraction too.
+path reads through the same reader, so it sees the mapped extraction too. When it renders the final
+document, it also loads the matching source conversation from `../extraction` and applies the same
+identifier mapping so provenance resolution follows the production render contract.
 
 ## Shipping baseline — superseded by the current baseline below
 

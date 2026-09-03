@@ -2,58 +2,42 @@ import type { ProvenanceMarks } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import type { DecisionCompositionSegment, DecisionMember } from "#schemas";
 import type { DecisionValidationPath } from "#shared/types";
+import type { DecisionRenderState, PreparedDecisionRender } from "./types";
 import {
   ProvenanceMarksSchema,
   personMentionNode,
+  provenanceMark,
   provenanceMarksEquivalence,
 } from "@reintersect/tiptap/isomorphic";
-import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
+import { Array, Effect, HashSet, Option, pipe, Schema } from "effect";
 import { DecisionReferenceError } from "#shared/referenceValidation";
 import { makeDecisionValidationIssue } from "#shared/validation";
-import { type MessageKinds, segmentProvenanceMarks } from "./provenance";
+import { shortMemberName } from "./members";
 
 interface ResolveMemberOptions {
+  context: PreparedDecisionRender;
   memberId: string;
-  members: HashMap.HashMap<string, DecisionMember>;
   path: DecisionValidationPath;
 }
 
 interface MentionLabelOptions {
-  ambiguous: HashSet.HashSet<string>;
+  context: PreparedDecisionRender;
   member: DecisionMember;
-  seen: HashSet.HashSet<string>;
+  state: DecisionRenderState;
 }
 
 interface RenderSegmentsOptions {
-  ambiguous: HashSet.HashSet<string>;
-  kinds: MessageKinds;
-  members: HashMap.HashMap<string, DecisionMember>;
-  seen: HashSet.HashSet<string>;
+  attachProvenance: boolean;
+  context: PreparedDecisionRender;
+  path: DecisionValidationPath;
   segments: readonly DecisionCompositionSegment[];
-  sources: Option.Option<
-    HashMap.HashMap<
-      string,
-      readonly { readonly messageId: string; readonly quote: string | null }[]
-    >
-  >;
+  state: DecisionRenderState;
 }
 
-export const memberMap = (members: readonly DecisionMember[]) =>
-  HashMap.fromIterable(Array.map(members, (member) => [member.memberId, member] as const));
-
-const shortNameOf = (member: DecisionMember) => member.firstName ?? member.displayName;
-
-export const ambiguousFirstNames = (members: readonly DecisionMember[]) => {
-  const names = Array.map(members, shortNameOf);
-
-  return HashSet.fromIterable(
-    Array.filter(names, (name) => Array.filter(names, (other) => other === name).length > 1),
-  );
-};
-
-const memberSegment = ({ ambiguous, member, seen }: MentionLabelOptions): JSONContent =>
-  HashSet.has(seen, member.memberId) && !HashSet.has(ambiguous, shortNameOf(member))
-    ? { type: "text", text: shortNameOf(member) }
+const memberSegment = ({ context, member, state }: MentionLabelOptions): JSONContent =>
+  HashSet.has(state.seenMembers, member.memberId) &&
+  !HashSet.has(context.ambiguousMemberNames, shortMemberName(member))
+    ? { type: "text", text: shortMemberName(member) }
     : personMentionNode(member.memberId, member.displayName);
 
 export const normalizeSegmentSpacing = (segments: readonly DecisionCompositionSegment[]) =>
@@ -84,11 +68,11 @@ export const normalizeSegmentSpacing = (segments: readonly DecisionCompositionSe
   });
 
 export const resolveMember = Effect.fn("decision.render.resolveMember")(function* ({
+  context,
   memberId,
-  members,
   path,
 }: ResolveMemberOptions) {
-  return yield* HashMap.get(members, memberId).pipe(
+  return yield* context.graph.members.get(memberId).pipe(
     Option.match({
       onNone: () =>
         Effect.fail(
@@ -132,28 +116,37 @@ const mergeAdjacentText = (content: readonly JSONContent[]) =>
 export const renderSegments = Effect.fn("decision.render.segments")(function* (
   options: RenderSegmentsOptions,
 ) {
-  const marksOf = (segment: DecisionCompositionSegment): ProvenanceMarks =>
-    segment.type !== "text"
-      ? []
-      : Option.match(options.sources, {
-          onNone: (): ProvenanceMarks => [],
-          onSome: (sources) => segmentProvenanceMarks(segment, sources, options.kinds),
-        });
+  const resolved = yield* Effect.forEach(options.segments, (segment, index) =>
+    segment.type === "text"
+      ? options.context.provenance.marksForReferences({
+          path: [...options.path, index, "evidence"],
+          references: segment.evidence,
+        })
+      : Effect.succeed(provenanceMark([])),
+  ).pipe(
+    Effect.map((marks) =>
+      Array.zipWith(options.segments, marks, (segment, itemMarks) => ({
+        marks: options.attachProvenance ? itemMarks : provenanceMark([]),
+        segment,
+      })),
+    ),
+  );
   const inheritedMarks = (index: number): ProvenanceMarks =>
     pipe(
-      [...options.segments.slice(index + 1), ...Array.reverse(options.segments.slice(0, index))],
-      Array.findFirst((neighbour) => neighbour.type === "text"),
-      Option.map(marksOf),
-      Option.getOrElse((): ProvenanceMarks => []),
+      [...resolved.slice(index + 1), ...Array.reverse(resolved.slice(0, index))],
+      Array.findFirst((neighbour) => neighbour.segment.type === "text"),
+      Option.map((neighbour) => neighbour.marks),
+      Option.getOrElse(() => provenanceMark([])),
     );
-  const planned = Array.map(options.segments, (segment, index) => ({
-    marks: segment.type === "text" ? marksOf(segment) : inheritedMarks(index),
-    segment,
+  const planned = Array.map(resolved, (item, index) => ({
+    ...item,
+    index,
+    marks: item.segment.type === "text" ? item.marks : inheritedMarks(index),
   }));
   const rendered = yield* Effect.reduce(
     planned,
-    { content: Array.empty<JSONContent>(), seen: options.seen },
-    (accumulator, { marks, segment }) => {
+    { content: Array.empty<JSONContent>(), state: options.state },
+    (accumulator, { index, marks, segment }) => {
       const withMarks = (node: JSONContent) =>
         marks.length === 0 || node.type !== "text" ? node : { ...node, marks };
 
@@ -165,18 +158,20 @@ export const renderSegments = Effect.fn("decision.render.segments")(function* (
       }
 
       return resolveMember({
+        context: options.context,
         memberId: segment.memberId,
-        members: options.members,
-        path: ["composition", "memberId"],
+        path: [...options.path, index, "memberId"],
       }).pipe(
         Effect.map((member) => ({
           content: [
             ...accumulator.content,
             withMarks(
-              memberSegment({ ambiguous: options.ambiguous, member, seen: accumulator.seen }),
+              memberSegment({ context: options.context, member, state: accumulator.state }),
             ),
           ],
-          seen: HashSet.add(accumulator.seen, member.memberId),
+          state: {
+            seenMembers: HashSet.add(accumulator.state.seenMembers, member.memberId),
+          },
         })),
       );
     },
