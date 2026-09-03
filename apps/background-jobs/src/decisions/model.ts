@@ -5,7 +5,7 @@ import {
   createExtractionPrompt,
   createExtractionRepairPrompt,
   DECISION_PIPELINE_VERSION,
-  type DecidedDecisionExtraction,
+  DecisionCompositionContext,
   type DecisionCompositionWire,
   DecisionCompositionWireSchema,
   DecisionExtractionContext,
@@ -217,13 +217,12 @@ export const repairDecisionExtraction = Effect.fn("decision.extract.repair")(fun
   return { ...generated, extraction: value.extraction };
 });
 
-export const composeDecision = Effect.fn("decision.compose")(function* (
-  extraction: DecidedDecisionExtraction,
-) {
+export const composeDecision = Effect.gen(function* () {
+  const prepared = yield* DecisionCompositionContext;
   const { value, ...generated } = yield* generateDecisionStage({
     stage: "composition",
     call: "initial",
-    prompt: createCompositionPrompt(extraction),
+    prompt: createCompositionPrompt(prepared),
     schema: DecisionCompositionWireSchema,
   });
 
@@ -231,7 +230,6 @@ export const composeDecision = Effect.fn("decision.compose")(function* (
 });
 
 interface RepairDecisionCompositionOptions {
-  extraction: DecidedDecisionExtraction;
   invalidComposition: DecisionCompositionWire;
   validationError: string;
 }
@@ -239,10 +237,11 @@ interface RepairDecisionCompositionOptions {
 export const repairDecisionComposition = Effect.fn("decision.compose.repair")(function* (
   options: RepairDecisionCompositionOptions,
 ) {
+  const prepared = yield* DecisionCompositionContext;
   const { value, ...generated } = yield* generateDecisionStage({
     stage: "composition",
     call: "repair",
-    prompt: createCompositionRepairPrompt(options),
+    prompt: createCompositionRepairPrompt({ ...options, prepared }),
     schema: DecisionCompositionWireSchema,
   });
 

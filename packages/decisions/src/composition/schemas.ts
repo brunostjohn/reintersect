@@ -1,8 +1,16 @@
 import { Array, Effect, ParseResult, pipe, Schema, String } from "effect";
 import { IdentifierSchema, NarrativeTextSchema } from "#shared/schemaPrimitives";
 
+export const DecisionEvidenceTypeSchema = Schema.Literal(
+  "decision",
+  "goal",
+  "evidence",
+  "option",
+  "unresolved_question",
+);
+
 export const DecisionEvidenceRefSchema = Schema.Struct({
-  type: Schema.Literal("decision", "goal", "evidence", "option", "unresolved_question"),
+  type: DecisionEvidenceTypeSchema,
   id: IdentifierSchema,
 });
 

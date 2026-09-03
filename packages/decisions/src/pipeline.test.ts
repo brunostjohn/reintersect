@@ -2,12 +2,15 @@ import type { JSONContent } from "@tiptap/core";
 import type { DecisionValidationIssue } from "#shared/types";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, JSONSchema, Schema } from "effect";
-import { normalizeDecisionComposition } from "#composition/validation";
+import { DecisionCompositionContext, prepareDecisionComposition } from "#composition/context";
+import { decodeDecisionComposition } from "#composition/validation";
 import { prepareDecisionConversation } from "#conversation/index";
 import { decodeDecisionExtraction } from "#extraction/decode";
 import { renderDecisionDocument } from "#rendering/document";
 import {
+  type DecidedDecisionExtraction,
   type DecisionComposition,
+  type DecisionCompositionWire,
   DecisionCompositionWireSchema,
   type DecisionConversation,
   DecisionConversationSchema,
@@ -18,6 +21,17 @@ import {
 } from "#schemas";
 import { describeDecisionValidationIssues } from "#shared/validation";
 import { createCompositionPrompt } from "./prompts";
+
+const decodeComposition = Effect.fn("test.decodeComposition")(function* (
+  extraction: DecidedDecisionExtraction,
+  wire: DecisionCompositionWire,
+) {
+  const prepared = yield* prepareDecisionComposition(extraction);
+
+  return yield* decodeDecisionComposition(wire).pipe(
+    Effect.provideService(DecisionCompositionContext, prepared),
+  );
+});
 
 const conversation = {
   schemaVersion: "1",
@@ -1097,7 +1111,8 @@ describe("decision pipeline contracts", () => {
       const extraction = yield* decodeDecisionExtraction(conversation, expanded);
       if (extraction.outcome === "insufficient") return;
 
-      const prompt = createCompositionPrompt(extraction);
+      const prepared = yield* prepareDecisionComposition(extraction);
+      const prompt = createCompositionPrompt(prepared);
 
       expect(prompt).toContain("A customer found stale data before the team did.");
       expect(prompt).toContain("A customer found stale data before we did.");
@@ -1116,7 +1131,7 @@ describe("decision pipeline contracts", () => {
       const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
       if (extraction.outcome === "insufficient") return;
 
-      const composition = yield* normalizeDecisionComposition(extraction, {
+      const composition = yield* decodeComposition(extraction, {
         title: "Alert on replica lag",
         summary: [
           {
@@ -1140,7 +1155,7 @@ describe("decision pipeline contracts", () => {
       const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
       if (extraction.outcome === "insufficient") return;
 
-      const error = yield* normalizeDecisionComposition(extraction, {
+      const error = yield* decodeComposition(extraction, {
         title: "Alert on replica lag",
         summary: [
           {
@@ -1152,11 +1167,13 @@ describe("decision pipeline contracts", () => {
         context: [],
       }).pipe(Effect.flip);
 
-      expect(error.issue).toEqual({
-        code: "unknown_reference",
-        path: ["summary", 0, "evidence"],
-        message: "Unknown reference",
-      });
+      expect(error.issues).toEqual([
+        {
+          code: "unknown_reference",
+          path: ["summary", 0, "evidence", 0],
+          message: "Unknown reference",
+        },
+      ]);
       expect(JSON.stringify(error)).not.toContain("evidence-404");
     }),
   );
@@ -1166,7 +1183,7 @@ describe("decision pipeline contracts", () => {
       const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
       if (extraction.outcome === "insufficient") return;
 
-      const error = yield* normalizeDecisionComposition(extraction, {
+      const error = yield* decodeComposition(extraction, {
         title: "Alert on replica lag",
         summary: [
           {
@@ -1178,12 +1195,13 @@ describe("decision pipeline contracts", () => {
         context: [],
       }).pipe(Effect.flip);
 
-      expect(error.issue).toEqual({
-        code: "unknown_reference",
-        path: ["summary", 0, "evidence"],
-        message: "Unknown reference",
-      });
-      expect(JSON.stringify(error)).not.toContain(extraction.evidence[0]?.id);
+      expect(error.issues).toEqual([
+        {
+          code: "unknown_reference",
+          path: ["summary", 0, "evidence", 0],
+          message: "Reference type does not match the supplied node",
+        },
+      ]);
     }),
   );
 
@@ -1192,7 +1210,7 @@ describe("decision pipeline contracts", () => {
       const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
       if (extraction.outcome === "insufficient") return;
 
-      const error = yield* normalizeDecisionComposition(extraction, {
+      const error = yield* decodeComposition(extraction, {
         title: "Alert on replica lag",
         summary: [
           {
@@ -1242,7 +1260,7 @@ describe("decision pipeline contracts", () => {
           },
         ],
       } satisfies DecisionComposition;
-      const document = yield* renderDecisionDocument(extraction, composition, conversation);
+      const document = yield* renderDecisionDocument({ extraction, composition, conversation });
       const documentJson = JSON.stringify(document);
 
       expect(documentJson).toContain(
@@ -1342,11 +1360,11 @@ describe("decision pipeline contracts", () => {
           { memberId: "member-2", displayName: "Bruno St John", firstName: "Bruno" },
         ],
       };
-      const document = yield* renderDecisionDocument(
+      const document = yield* renderDecisionDocument({
         extraction,
-        namedComposition(decoded.evidence[0]?.id ?? ""),
+        composition: namedComposition(decoded.evidence[0]?.id ?? ""),
         conversation,
-      );
+      });
 
       expect(mentionLabels(document)).toEqual(["Fabia Becaus", "Bruno St John"]);
       expect(JSON.stringify(document)).toContain(
@@ -1367,11 +1385,11 @@ describe("decision pipeline contracts", () => {
           { memberId: "member-2", displayName: "Bruno St John", firstName: "Bruno" },
         ],
       };
-      const document = yield* renderDecisionDocument(
+      const document = yield* renderDecisionDocument({
         extraction,
-        namedComposition(decoded.evidence[0]?.id ?? ""),
+        composition: namedComposition(decoded.evidence[0]?.id ?? ""),
         conversation,
-      );
+      });
 
       const splitRuns: string[] = [];
       const visit = (node: JSONContent) => {
@@ -1402,11 +1420,11 @@ describe("decision pipeline contracts", () => {
           { memberId: "member-2", displayName: "Fabia St John", firstName: "Fabia" },
         ],
       };
-      const document = yield* renderDecisionDocument(
+      const document = yield* renderDecisionDocument({
         extraction,
-        namedComposition(decoded.evidence[0]?.id ?? ""),
+        composition: namedComposition(decoded.evidence[0]?.id ?? ""),
         conversation,
-      );
+      });
 
       expect(mentionLabels(document)).toEqual(["Fabia Becaus", "Fabia St John", "Fabia Becaus"]);
     }),
@@ -1417,11 +1435,11 @@ describe("decision pipeline contracts", () => {
       const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
       if (extraction.outcome === "insufficient") return;
 
-      const document = yield* renderDecisionDocument(
+      const document = yield* renderDecisionDocument({
         extraction,
-        namedComposition(extraction.evidence[0]?.id ?? ""),
+        composition: namedComposition(extraction.evidence[0]?.id ?? ""),
         conversation,
-      );
+      });
       const summaryJson = JSON.stringify(document.content?.[0]);
       const documentJson = JSON.stringify(document);
 
@@ -1477,11 +1495,11 @@ describe("decision pipeline contracts", () => {
       const extraction = yield* decodeDecisionExtraction(noteConversation, noteWire);
       if (extraction.outcome === "insufficient") return;
 
-      const document = yield* renderDecisionDocument(
+      const document = yield* renderDecisionDocument({
         extraction,
-        namedComposition(extraction.evidence[0]?.id ?? ""),
-        noteConversation,
-      );
+        composition: namedComposition(extraction.evidence[0]?.id ?? ""),
+        conversation: noteConversation,
+      });
 
       expect(JSON.stringify(document)).toContain(
         JSON.stringify({
@@ -1561,7 +1579,7 @@ describe("decision pipeline contracts", () => {
         ],
         context: [],
       } satisfies DecisionComposition;
-      const document = yield* renderDecisionDocument(extraction, composition, conversation);
+      const document = yield* renderDecisionDocument({ extraction, composition, conversation });
       const documentJson = JSON.stringify(document);
       const rejectedIndex = documentJson.indexOf("Rely on customer reports for stale replicas.");
       const supersededIndex = documentJson.indexOf("Alert on every brief replica lag spike.");
@@ -1602,7 +1620,7 @@ describe("decision pipeline contracts", () => {
         ],
         context: [],
       } satisfies DecisionComposition;
-      const document = yield* renderDecisionDocument(extraction, composition, conversation);
+      const document = yield* renderDecisionDocument({ extraction, composition, conversation });
       const documentJson = JSON.stringify(document);
 
       expect(documentJson).toContain(

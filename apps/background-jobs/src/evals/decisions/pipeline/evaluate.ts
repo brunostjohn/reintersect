@@ -1,9 +1,8 @@
 import {
-  type DecisionComposition,
   type DecisionConversation,
   type DecisionExtraction,
-  normalizeDecisionComposition,
-  renderDecisionDocument,
+  renderValidatedDecisionDocument,
+  type ValidatedDecisionComposition,
 } from "@reintersect/decisions";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Schema } from "effect";
@@ -40,13 +39,12 @@ export const evaluateDecisionComposition = Effect.fn("decision.eval.compose")(fu
 
 export const evaluateDecisionRender = Effect.fn("decision.eval.render")(function* (
   extraction: Extract<DecisionExtraction, { outcome: "decided" }>,
-  composition: DecisionComposition,
+  composition: ValidatedDecisionComposition,
 ) {
-  const normalizedComposition = yield* normalizeDecisionComposition(extraction, composition);
-  const document = yield* renderDecisionDocument(extraction, normalizedComposition);
+  const document = yield* renderValidatedDecisionDocument({ extraction, composition });
   const documentText = yield* convertToPlainText("decisions", document);
 
-  return { titleText: normalizedComposition.title, document, documentText };
+  return { titleText: composition.title, document, documentText };
 });
 
 export const runDecisionEvaluation = Effect.fn("decision.eval.run")(function* (

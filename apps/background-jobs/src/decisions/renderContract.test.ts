@@ -98,7 +98,7 @@ describe("decision render contract", () => {
         ],
         context: [],
       } satisfies DecisionComposition;
-      const rendered = yield* renderDecisionDocument(extraction, composition, conversation);
+      const rendered = yield* renderDecisionDocument({ extraction, composition, conversation });
       const decoded = yield* validateTiptapDocument({
         type: "decisions",
         document: rendered,
@@ -126,11 +126,11 @@ describe("decision render contract", () => {
         summary: [{ type: "text", text: "Alert on replica lag.", evidence: [] }],
         context: [],
       } satisfies DecisionComposition;
-      const error = yield* renderDecisionDocument(
-        invalidExtraction,
+      const error = yield* renderDecisionDocument({
+        extraction: invalidExtraction,
         composition,
         conversation,
-      ).pipe(Effect.flip);
+      }).pipe(Effect.flip);
 
       expect(error).toMatchObject({
         _tag: "DecisionReferenceError",
@@ -169,7 +169,7 @@ describe("decision render contract", () => {
           },
         ],
       } satisfies DecisionComposition;
-      const rendered = yield* renderDecisionDocument(extraction, composition, conversation);
+      const rendered = yield* renderDecisionDocument({ extraction, composition, conversation });
       const { contextText, documentText, summaryText } = yield* renderedDecisionText(rendered);
 
       expect(documentText).toContain("@Fabia proposed alerting on replica lag.");
@@ -205,7 +205,7 @@ describe("decision render contract", () => {
         ],
         context: [],
       } satisfies DecisionComposition;
-      const rendered = yield* renderDecisionDocument(extraction, composition, conversation);
+      const rendered = yield* renderDecisionDocument({ extraction, composition, conversation });
       const { contextText, summaryText } = yield* renderedDecisionText(rendered);
 
       expect(summaryText).toBe("@Fabia proposed alerting on replica lag.");

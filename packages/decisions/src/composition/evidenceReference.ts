@@ -1,4 +1,5 @@
 import type { DecisionEvidenceRef } from "./schemas";
+import { DecisionRefKeySchema } from "./types";
 
 export const decisionEvidenceRefKey = (reference: DecisionEvidenceRef) =>
-  `${reference.type}:${reference.id}` as const;
+  DecisionRefKeySchema.make(`${reference.type}:${reference.id}`);

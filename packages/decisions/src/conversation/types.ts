@@ -1,6 +1,6 @@
 import type { Option } from "effect";
 import type { DecisionConversation, DecisionMember, DecisionMessage } from "./schemas";
-import { Schema } from "effect";
+import { HashMap, Schema } from "effect";
 import { IdentifierSchema } from "#shared/schemaPrimitives";
 
 export const MemberIdSchema = IdentifierSchema.pipe(Schema.brand("DecisionMemberId"));
@@ -14,6 +14,15 @@ export interface EntityLookup<K, V> {
   readonly has: (key: K) => boolean;
   readonly values: () => readonly V[];
 }
+
+export const createEntityLookup = <K, V>(
+  map: HashMap.HashMap<K, V>,
+  orderedValues: readonly V[],
+) => ({
+  get: (key: K) => HashMap.get(map, key),
+  has: (key: K) => HashMap.has(map, key),
+  values: () => orderedValues,
+});
 
 export type IndexedMember = Omit<DecisionMember, "memberId"> & {
   readonly memberId: MemberId;

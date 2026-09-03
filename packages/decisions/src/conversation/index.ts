@@ -15,16 +15,10 @@ import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
 import { checked, finishChecked } from "#shared/validation";
 import { conversationInvariants } from "./invariants";
 import { DecisionConversationSchema } from "./schemas";
-import { MemberIdSchema, MessageIdSchema } from "./types";
+import { createEntityLookup, MemberIdSchema, MessageIdSchema } from "./types";
 
 const decodeMemberId = Schema.decodeSync(MemberIdSchema);
 const decodeMessageId = Schema.decodeSync(MessageIdSchema);
-
-const createLookup = <K, V>(map: HashMap.HashMap<K, V>, orderedValues: readonly V[]) => ({
-  get: (key: K) => HashMap.get(map, key),
-  has: (key: K) => HashMap.has(map, key),
-  values: () => orderedValues,
-});
 
 const memberText = (member: DecisionMember) => `@${member.displayName}`;
 
@@ -89,8 +83,8 @@ const createConversationIndex = (conversation: DecisionConversation): Conversati
   );
 
   return {
-    members: createLookup(memberMap, membersInOrder),
-    messages: createLookup(messageMap, messagesInOrder),
+    members: createEntityLookup(memberMap, membersInOrder),
+    messages: createEntityLookup(messageMap, messagesInOrder),
     titleText,
     rootMessage: Array.findFirst(messagesInOrder, (message) => message.kind === "post"),
     resolutionNote: Array.findFirst(

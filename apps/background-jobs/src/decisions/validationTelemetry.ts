@@ -1,11 +1,5 @@
-import type {
-  DecisionExtractionShapeError,
-  DecisionReferenceError,
-  DecisionValidationIssue,
-} from "@reintersect/decisions";
+import type { DecisionValidationIssue } from "@reintersect/decisions";
 import { Array } from "effect";
-
-type CompositionValidationError = DecisionExtractionShapeError | DecisionReferenceError;
 
 const canonicalField = (path: DecisionValidationIssue["path"]) =>
   path.length === 0
@@ -23,5 +17,4 @@ export const extractionValidationAttributes = (issues: readonly DecisionValidati
   "decision.validation.failure_types": Array.dedupe(Array.map(issues, (issue) => issue.code)),
 });
 
-export const compositionValidationAttributes = (error: CompositionValidationError) =>
-  extractionValidationAttributes([error.issue]);
+export const compositionValidationAttributes = extractionValidationAttributes;

@@ -3,7 +3,8 @@ import { PrismaService } from "@reintersect/database";
 import {
   DecisionExtractionSchema,
   decodePreparedDecisionConversation,
-  renderDecisionDocument,
+  prepareDecisionComposition,
+  renderValidatedDecisionDocument,
 } from "@reintersect/decisions";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Clock, Effect, Option, Schema } from "effect";
@@ -53,9 +54,12 @@ export const ComposePostDecision = createJob({
     );
     if (extraction.outcome === "insufficient") return;
 
-    const prepared = yield* decodePreparedDecisionConversation(run.privateData?.conversation);
-    const { conversation } = prepared;
-    const compositionOption = yield* loadOrGenerateComposition(run, extraction).pipe(
+    const preparedConversation = yield* decodePreparedDecisionConversation(
+      run.privateData?.conversation,
+    );
+    const { conversation } = preparedConversation;
+    const compositionContext = yield* prepareDecisionComposition(extraction);
+    const compositionOption = yield* loadOrGenerateComposition(run, compositionContext).pipe(
       withDecisionRunTraceContext(run),
     );
 
@@ -63,7 +67,11 @@ export const ComposePostDecision = createJob({
 
     const composition = compositionOption.value;
 
-    const rendered = yield* renderDecisionDocument(extraction, composition, conversation);
+    const rendered = yield* renderValidatedDecisionDocument({
+      extraction,
+      composition,
+      conversation,
+    });
     const document = yield* validateTiptapDocument({
       type: "decisions",
       document: rendered,

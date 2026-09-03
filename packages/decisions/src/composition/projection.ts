@@ -1,5 +1,6 @@
 import type { DecidedDecisionExtraction } from "#schemas";
-import { Array, HashMap, HashSet, pipe } from "effect";
+import type { DecisionGraphIndex } from "./types";
+import { Array, HashSet, pipe } from "effect";
 
 export const COMPOSITION_BUDGET = {
   maxGoals: 3,
@@ -28,20 +29,14 @@ interface Alternative {
   reasonEvidence: readonly Evidence[];
 }
 
-const byId = <A extends { id: string }>(items: readonly A[]) =>
-  HashMap.fromIterable(Array.map(items, (item) => [item.id, item] as const));
-
-const resolve = <A extends { id: string }>(
-  ids: readonly string[],
-  index: HashMap.HashMap<string, A>,
-) => Array.filterMap(ids, (id) => HashMap.get(index, id));
-
-const countItems = (projection: {
+interface CountedCompositionProjection {
   coreEvidence: { goals: readonly Goal[]; evidence: readonly Evidence[] };
   alternatives: readonly Alternative[];
   scope: { unresolvedQuestions: readonly Question[] };
   optionalContext: readonly Evidence[];
-}) =>
+}
+
+const countItems = (projection: CountedCompositionProjection) =>
   projection.coreEvidence.goals.length +
   projection.coreEvidence.evidence.length +
   projection.alternatives.length +
@@ -65,16 +60,21 @@ const trimDuplicateAlternativeEvidence = (
     ),
   }));
 
-export const buildCompositionProjection = (extraction: DecidedDecisionExtraction) => {
-  const evidenceById = byId(extraction.evidence);
-  const goalsById = byId(extraction.goals);
+interface BuildCompositionProjectionOptions {
+  readonly extraction: DecidedDecisionExtraction;
+  readonly graph: DecisionGraphIndex;
+}
 
+export const buildCompositionProjection = ({
+  extraction,
+  graph,
+}: BuildCompositionProjectionOptions) => {
   const goals = Array.take(
-    resolve(extraction.decision.goalIds, goalsById),
+    Array.filterMap(extraction.decision.goalIds, graph.goals.get),
     COMPOSITION_BUDGET.maxGoals,
   );
   const coreEvidence = Array.take(
-    resolve(extraction.decision.evidenceIds, evidenceById),
+    Array.filterMap(extraction.decision.evidenceIds, graph.evidence.get),
     COMPOSITION_BUDGET.maxCoreEvidence,
   );
   const coreEvidenceIds = HashSet.fromIterable(Array.map(coreEvidence, (item) => item.id));
@@ -85,7 +85,7 @@ export const buildCompositionProjection = (extraction: DecidedDecisionExtraction
     Array.map((option) => ({
       option,
       reasonEvidence: Array.take(
-        resolve(option.reasonEvidenceIds, evidenceById),
+        Array.filterMap(option.reasonEvidenceIds, graph.evidence.get),
         COMPOSITION_BUDGET.maxEvidencePerAlternative,
       ),
     })),

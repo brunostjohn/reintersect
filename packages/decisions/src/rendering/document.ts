@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import type { ValidatedDecisionComposition } from "#composition/types";
 import type {
   DecidedDecisionExtraction,
   DecisionComposition,
@@ -8,8 +9,9 @@ import type { DecisionReferenceError } from "#shared/referenceValidation";
 import type { DecisionExtractionShapeError } from "#shared/validationError";
 import { headingNode, paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { DecisionCompositionContext, prepareDecisionComposition } from "#composition/context";
 import { isAlternativeOption } from "#composition/projection";
-import { normalizeDecisionComposition } from "#composition/validation";
+import { decodeDecisionComposition } from "#composition/validation";
 import { requireDecisionReference } from "#shared/referenceValidation";
 import { decisionDocumentNode } from "./layout";
 import { actionItemContent, alternativeContent } from "./nodes";
@@ -21,12 +23,20 @@ import {
   renderSegments,
 } from "./segments";
 
-export const renderDecisionDocument = Effect.fn("decision.render")(function* (
-  extraction: DecidedDecisionExtraction,
-  composition: DecisionComposition,
-  conversation?: Pick<DecisionConversation, "messages">,
-): Effect.fn.Return<JSONContent, DecisionReferenceError | DecisionExtractionShapeError> {
-  const validatedComposition = yield* normalizeDecisionComposition(extraction, composition);
+interface RenderValidatedDecisionDocumentOptions {
+  readonly extraction: DecidedDecisionExtraction;
+  readonly composition: ValidatedDecisionComposition;
+  readonly conversation?: Pick<DecisionConversation, "messages">;
+}
+
+export const renderValidatedDecisionDocument = Effect.fn("decision.render.validated")(function* ({
+  extraction,
+  composition,
+  conversation,
+}: RenderValidatedDecisionDocumentOptions): Effect.fn.Return<
+  JSONContent,
+  DecisionReferenceError | DecisionExtractionShapeError
+> {
   const members = memberMap(extraction.members);
   const messageKinds: MessageKinds = HashMap.fromIterable(
     Array.map(
@@ -62,8 +72,8 @@ export const renderDecisionDocument = Effect.fn("decision.render")(function* (
     );
   }
 
-  const summarySegments = normalizeSegmentSpacing(validatedComposition.summary);
-  const contextSections = Array.map(validatedComposition.context, (section) => ({
+  const summarySegments = normalizeSegmentSpacing(composition.summary);
+  const contextSections = Array.map(composition.context, (section) => ({
     ...section,
     content: normalizeSegmentSpacing(section.content),
   }));
@@ -125,5 +135,30 @@ export const renderDecisionDocument = Effect.fn("decision.render")(function* (
     summary: summary.content,
     actionItems: actions,
     context: contextDetails,
+  });
+});
+
+interface RenderDecisionDocumentOptions {
+  readonly extraction: DecidedDecisionExtraction;
+  readonly composition: DecisionComposition;
+  readonly conversation?: Pick<DecisionConversation, "messages">;
+}
+
+export const renderDecisionDocument = Effect.fn("decision.render")(function* ({
+  extraction,
+  composition,
+  conversation,
+}: RenderDecisionDocumentOptions) {
+  const prepared = yield* prepareDecisionComposition(extraction);
+  const validated = yield* decodeDecisionComposition({
+    title: composition.title,
+    summary: composition.summary,
+    context: composition.context,
+  }).pipe(Effect.provideService(DecisionCompositionContext, prepared));
+
+  return yield* renderValidatedDecisionDocument({
+    extraction,
+    composition: validated,
+    conversation,
   });
 });

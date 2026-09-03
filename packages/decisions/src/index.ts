@@ -1,6 +1,14 @@
+export type {
+  DecisionGraphIndex,
+  DecisionRefKey,
+  PreparedDecisionComposition,
+  ValidatedDecisionComposition,
+} from "#composition/types";
 export type { PreparedDecisionExtraction } from "#extraction/types";
 export type { DecisionValidationIssue } from "#shared/types";
+export { DecisionCompositionContext, prepareDecisionComposition } from "#composition/context";
 export * from "#composition/projection";
+export { DecisionRefKeySchema } from "#composition/types";
 export * from "#composition/validation";
 export {
   decodePreparedDecisionConversation,

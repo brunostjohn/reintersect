@@ -1,7 +1,10 @@
 import {
+  DecisionCompositionContext,
   DecisionCompositionSchema,
   DecisionConversationSchema,
   DecisionExtractionSchema,
+  decodeDecisionComposition,
+  prepareDecisionComposition,
   prepareDecisionConversation,
 } from "@reintersect/decisions";
 import { Array, Console, Effect, Option, Schema } from "effect";
@@ -85,9 +88,15 @@ export const decisionsCommandWithoutModel = (command: string, paths: readonly st
         if (extraction.outcome === "insufficient") {
           return yield* new DecisionsEvalCliError({ message: extraction.reason });
         }
-        return yield* evaluateDecisionRender(extraction, composition).pipe(
-          Effect.flatMap(printJson),
-        );
+
+        const prepared = yield* prepareDecisionComposition(extraction);
+        const validated = yield* decodeDecisionComposition({
+          title: composition.title,
+          summary: composition.summary,
+          context: composition.context,
+        }).pipe(Effect.provideService(DecisionCompositionContext, prepared));
+
+        return yield* evaluateDecisionRender(extraction, validated).pipe(Effect.flatMap(printJson));
       }),
     );
   }

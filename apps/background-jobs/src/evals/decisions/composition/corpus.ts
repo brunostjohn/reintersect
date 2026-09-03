@@ -1,4 +1,9 @@
-import { type DecidedDecisionExtraction, DecisionExtractionSchema } from "@reintersect/decisions";
+import {
+  type DecidedDecisionExtraction,
+  DecisionCompositionContext,
+  DecisionExtractionSchema,
+  prepareDecisionComposition,
+} from "@reintersect/decisions";
 import { Array, Clock, Effect, Either, Option, pipe } from "effect";
 import { attemptDecisionComposition } from "#decisions/compositionGeneration";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
@@ -45,7 +50,9 @@ const evaluateFixture = Effect.fn("evals.decisions.composition.fixture")(functio
   extraction: DecidedDecisionExtraction,
 ) {
   const startedAt = yield* Clock.currentTimeMillis;
-  const attempted = yield* attemptDecisionComposition(extraction).pipe(
+  const prepared = yield* prepareDecisionComposition(extraction);
+  const attempted = yield* attemptDecisionComposition.pipe(
+    Effect.provideService(DecisionCompositionContext, prepared),
     withEvalCaseTrace(name),
     Effect.either,
   );

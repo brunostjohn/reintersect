@@ -1,11 +1,13 @@
 import { PrismaService } from "@reintersect/database";
 import {
   COMPOSITION_PROMPT_VERSION,
+  DecisionCompositionContext,
   DecisionCompositionSchema,
-  type DecisionExtraction,
+  decodeDecisionComposition,
+  type PreparedDecisionComposition,
 } from "@reintersect/decisions";
 import { Effect, Option, Schema } from "effect";
-import { generateNormalizedComposition } from "#decisions/compositionGeneration";
+import { generateNormalizedPreparedComposition } from "#decisions/compositionGeneration";
 import { advanceCurrentDecisionRun, isCurrentDecisionCheckpoint } from "#decisions/runState";
 
 interface DecisionCompositionRun {
@@ -20,7 +22,7 @@ interface DecisionCompositionRun {
 
 export const loadOrGenerateComposition = Effect.fn("decision.loadOrGenerateComposition")(function* (
   run: DecisionCompositionRun,
-  extraction: Extract<DecisionExtraction, { outcome: "decided" }>,
+  prepared: PreparedDecisionComposition,
 ) {
   const db = yield* PrismaService;
   const storedComposition = run.privateData?.composition;
@@ -39,12 +41,20 @@ export const loadOrGenerateComposition = Effect.fn("decision.loadOrGenerateCompo
   ) {
     yield* Effect.annotateCurrentSpan({ "decision.checkpoint.reused": true });
 
-    return Option.some(yield* Schema.decodeUnknown(DecisionCompositionSchema)(storedComposition));
+    const stored = yield* Schema.decodeUnknown(DecisionCompositionSchema)(storedComposition);
+    const validated = yield* decodeDecisionComposition({
+      title: stored.title,
+      summary: stored.summary,
+      context: stored.context,
+    }).pipe(Effect.provideService(DecisionCompositionContext, prepared));
+
+    return Option.some(validated);
   }
 
   yield* Effect.annotateCurrentSpan({ "decision.checkpoint.reused": false });
 
-  const generated = yield* generateNormalizedComposition(extraction).pipe(
+  const generated = yield* generateNormalizedPreparedComposition.pipe(
+    Effect.provideService(DecisionCompositionContext, prepared),
     Effect.annotateSpans({
       "decision.post_id": run.postId,
       "decision.run_id": run.id,

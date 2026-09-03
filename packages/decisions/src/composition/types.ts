@@ -1,0 +1,61 @@
+import type { EntityLookup } from "#conversation/types";
+import type { DecidedDecisionExtraction, DecisionComposition, DecisionMember } from "#schemas";
+import type { DecisionCompositionProjection } from "./projection";
+import { Schema } from "effect";
+import { DecisionCompositionSchema, DecisionEvidenceRefSchema } from "#composition/schemas";
+
+export const DecisionRefKeySchema = Schema.String.pipe(
+  Schema.filter((value) => {
+    const separator = value.indexOf(":");
+
+    return (
+      separator > 0 &&
+      Schema.is(DecisionEvidenceRefSchema)({
+        type: value.slice(0, separator),
+        id: value.slice(separator + 1),
+      })
+    );
+  }),
+  Schema.brand("DecisionRefKey"),
+);
+
+const ValidatedDecisionCompositionSchema = DecisionCompositionSchema.pipe(
+  Schema.brand("ValidatedDecisionComposition"),
+);
+
+export type DecisionRefKey = typeof DecisionRefKeySchema.Type;
+export type ValidatedDecisionComposition = typeof ValidatedDecisionCompositionSchema.Type;
+
+interface DecisionGraphNodeValues {
+  readonly decision: DecidedDecisionExtraction["decision"];
+  readonly goal: DecidedDecisionExtraction["goals"][number];
+  readonly evidence: DecidedDecisionExtraction["evidence"][number];
+  readonly option: DecidedDecisionExtraction["options"][number];
+  readonly unresolved_question: DecidedDecisionExtraction["unresolvedQuestions"][number];
+}
+
+export type DecisionGraphNode = {
+  readonly [Type in keyof DecisionGraphNodeValues]: {
+    readonly id: string;
+    readonly type: Type;
+    readonly value: DecisionGraphNodeValues[Type];
+  };
+}[keyof DecisionGraphNodeValues];
+
+export interface DecisionGraphIndex {
+  readonly nodes: EntityLookup<DecisionRefKey, DecisionGraphNode>;
+  readonly members: EntityLookup<string, DecisionMember>;
+  readonly goals: EntityLookup<string, DecidedDecisionExtraction["goals"][number]>;
+  readonly evidence: EntityLookup<string, DecidedDecisionExtraction["evidence"][number]>;
+  readonly hasNodeId: (id: string) => boolean;
+  readonly hasContributor: (memberId: string) => boolean;
+}
+
+export interface PreparedDecisionComposition {
+  readonly extraction: DecidedDecisionExtraction;
+  readonly graph: DecisionGraphIndex;
+  readonly projection: DecisionCompositionProjection;
+}
+
+export const brandValidatedDecisionComposition = (composition: DecisionComposition) =>
+  ValidatedDecisionCompositionSchema.make(composition, { disableValidation: true });
