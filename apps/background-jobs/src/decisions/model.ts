@@ -13,7 +13,7 @@ import {
   type DecisionExtractionWire,
   EXTRACTION_PROMPT_VERSION,
 } from "@reintersect/decisions";
-import { Config, Duration, Effect, Schedule, type Schema } from "effect";
+import { Config, Duration, Effect, Option, Schedule, type Schema } from "effect";
 import { generateObject, REASONING_EFFORTS, type ReasoningEffort } from "#ai";
 import { countGenerationAttempts, type GenerationObservability } from "#ai/generationObservability";
 import { modelResponseUsage } from "#decisions/modelUsage";
@@ -58,6 +58,8 @@ const compositionReasoning = Config.literal(...REASONING_EFFORTS)(
   "AI_DECISION_COMPOSITION_REASONING",
 ).pipe(Config.withDefault("medium"));
 
+const compositionTemperature = Config.option(Config.number("AI_DECISION_COMPOSITION_TEMPERATURE"));
+
 type DecisionStage = "composition" | "extraction";
 type DecisionCall = "initial" | "repair";
 
@@ -65,11 +67,13 @@ const STAGE_MODELS = {
   extraction: {
     model: extractionModel,
     reasoningEffort: extractionReasoning,
+    temperature: Config.succeed(Option.none<number>()),
     promptVersion: EXTRACTION_PROMPT_VERSION,
   },
   composition: {
     model: compositionModel,
     reasoningEffort: compositionReasoning,
+    temperature: compositionTemperature,
     promptVersion: COMPOSITION_PROMPT_VERSION,
   },
 };
@@ -158,6 +162,7 @@ const generateDecisionStage = <A, I extends Record<string, unknown>, R>({
     const stageModel = STAGE_MODELS[stage];
     const model = yield* stageModel.model;
     const reasoningEffort = yield* stageModel.reasoningEffort;
+    const temperature = yield* stageModel.temperature;
 
     const { promptVersion } = stageModel;
     const response = yield* generateObject({
@@ -165,6 +170,7 @@ const generateDecisionStage = <A, I extends Record<string, unknown>, R>({
       prompt,
       schema,
       reasoningEffort,
+      temperature: Option.getOrUndefined(temperature),
       observability: decisionGenerationObservability({
         stage,
         call,

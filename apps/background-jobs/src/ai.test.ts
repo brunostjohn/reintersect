@@ -138,8 +138,27 @@ describe("generateObject", () => {
           reasoning: "thinking it through",
         },
       });
+      expect(event?.properties?.$ai_model_parameters).not.toHaveProperty("temperature");
       expect(event?.properties).not.toHaveProperty("$ai_billable");
       expect(event?.properties).not.toHaveProperty("$ai_input_token_price");
+    }).pipe(Effect.provide(testLayer([{ status: 200, body: chatCompletion('{"answer":"42"}') }]))),
+  );
+
+  it.effect("records an explicitly configured temperature", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      yield* generateObject({
+        model: MODEL,
+        prompt: "Answer with JSON",
+        schema: Schema.Struct({ answer: Schema.String }),
+        temperature: 0.2,
+        observability: { spanName: "decision_composition_initial" },
+      }).pipe(provideTestAiTrace());
+
+      const [event] = yield* posthog.getCapturedAiEvents;
+
+      expect(event?.properties?.$ai_model_parameters).toMatchObject({ temperature: 0.2 });
     }).pipe(Effect.provide(testLayer([{ status: 200, body: chatCompletion('{"answer":"42"}') }]))),
   );
 

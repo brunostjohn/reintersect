@@ -67,6 +67,7 @@ interface GenerateObjectOptions<A, I extends Record<string, unknown>, R> {
   prompt: string;
   schema: Schema.Schema<A, I, R>;
   reasoningEffort?: ReasoningEffort;
+  temperature?: number;
   maxOutputTokens?: number;
   observability: GenerationObservability;
 }
@@ -80,6 +81,7 @@ export const generateObject = Effect.fn("generateObject")(function* <
   prompt,
   schema,
   reasoningEffort,
+  temperature,
   maxOutputTokens,
   observability,
 }: GenerateObjectOptions<A, I, R>) {
@@ -88,10 +90,12 @@ export const generateObject = Effect.fn("generateObject")(function* <
 
   const config = {
     ...(reasoningEffort === undefined ? {} : { reasoning: { effort: reasoningEffort } }),
+    ...(temperature === undefined ? {} : { temperature }),
     ...(maxOutputTokens === undefined ? {} : { max_tokens: maxOutputTokens }),
   };
   const modelParameters = {
     ...(reasoningEffort === undefined ? {} : { reasoning_effort: reasoningEffort }),
+    ...(temperature === undefined ? {} : { temperature }),
     ...(maxOutputTokens === undefined ? {} : { max_tokens: maxOutputTokens }),
     response_format: "json_schema",
     stream: false,

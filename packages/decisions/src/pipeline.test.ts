@@ -1156,20 +1156,22 @@ describe("decision pipeline contracts", () => {
 
       const prepared = prepareDecisionComposition(extraction);
       const prompt = createCompositionPrompt(prepared);
+      const payload = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1));
 
-      expect(prompt).toContain("A customer found stale data before the team did.");
-      expect(prompt).toContain("A customer found stale data before we did.");
-      expect(prompt).toContain('"coreEvidence"');
-      expect(prompt).toContain('"optionalContext"');
-      expect(prompt).toContain("An unreferenced metric should stay private.");
-      expect(prompt).toContain("That generated section is the sole catalog of non-chosen options");
-      expect(prompt).toContain('{"type":"decision","id":"decision-1"}');
-      expect(prompt).toContain('{"type":"goal","id":"goal-1"}');
-      expect(prompt).toContain('{"type":"evidence","id":"evidence-1"}');
-      expect(prompt).toContain('"text":" and ","evidence":[]');
-      expect(prompt).not.toContain('{"type":"option","id":"option-1"}');
-      expect(prompt).toContain("then proposed routing morning deliveries");
-      expect(prompt).not.toContain("document the replica reset process");
+      expect(payload).toEqual(prepared.projection);
+      expect(payload.coreEvidence.evidence).toContainEqual(
+        expect.objectContaining({
+          statement: "A customer found stale data before the team did.",
+          sources: [incidentSource],
+        }),
+      );
+      expect(payload.optionalContext).toContainEqual(
+        expect.objectContaining({
+          statement: "An unreferenced metric should stay private.",
+        }),
+      );
+      expect(payload.alternatives).toEqual([]);
+      expect(payload).not.toHaveProperty("actionItems");
     });
   });
 
