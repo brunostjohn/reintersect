@@ -115,7 +115,11 @@ interface PostActivityEpisodeForTest {
 
 const episode: PostActivityEpisodeForTest = {
   body: "First reply",
-  data: {},
+  data: {
+    firstParentReplyId: null,
+    firstReplyId: "reply-1",
+    postTitle: "Post title",
+  },
   firstActivityId: activityIds[0],
   memberId: "member-recipient",
   throughActivityId: activityIds[0],
@@ -156,9 +160,11 @@ describe("PostActivityNotification", () => {
         body: string;
         data: unknown;
         deleteKeys: string[];
+        subject: string;
       };
 
       expect(notification.body).toBe("First reply");
+      expect(notification.subject).toBe('Ada replied to "Post title".');
       expect(notification.deleteKeys).toEqual(["team::team-1", "post::post-1", "reply::reply-1"]);
       expect(notification.data).toEqual({
         workflow: "new-post-activity",
@@ -166,6 +172,7 @@ describe("PostActivityNotification", () => {
         browserTag: "new-post-activity:post-1",
         circleId: "team-1",
         postId: "post-1",
+        postTitle: "Post title",
         replyCount: 1,
         threadCount: 1,
         firstActivityId: activityIds[0],
@@ -189,8 +196,9 @@ describe("PostActivityNotification", () => {
         current: episode,
         payload: basePayload,
         throughActivityId: activityIds[2],
-      })) as { data: unknown; deleteKeys: string[] };
+      })) as { data: unknown; deleteKeys: string[]; subject: string };
 
+      expect(notification.subject).toBe('3 new replies across 2 threads in "Post title".');
       expect(notification.deleteKeys).toEqual(["team::team-1", "post::post-1", "reply::reply-1"]);
       expect(notification.data).toEqual({
         workflow: "new-post-activity",
@@ -199,6 +207,7 @@ describe("PostActivityNotification", () => {
         browserRenotify: true,
         circleId: "team-1",
         postId: "post-1",
+        postTitle: "Post title",
         replyCount: 3,
         threadCount: 2,
         firstActivityId: activityIds[0],
@@ -215,6 +224,81 @@ describe("PostActivityNotification", () => {
           { firstName: "Linus", avatar: undefined, id: "member-3" },
         ],
       });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("advances count copy when summary generation is unavailable", () =>
+    Effect.gen(function* () {
+      vi.stubEnv("IN_PLAYWRIGHT", undefined);
+      vi.stubEnv("AI_SUMMARY_MODEL", undefined);
+
+      const notification = (yield* postActivityDefinition.createDigested({
+        current: episode,
+        payload: basePayload,
+        throughActivityId: activityIds[2],
+      })) as { body: string; data: { replyCount: number }; subject: string };
+
+      expect(notification.body).toBe("Ada: First reply; Grace: Nested reply; Linus: Other thread");
+      expect(notification.subject).toBe('3 new replies across 2 threads in "Post title".');
+      expect(notification.data.replyCount).toBe(3);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("keeps the episode title and reply destination stable across digests", () =>
+    Effect.gen(function* () {
+      const notification = (yield* postActivityDefinition.createDigested({
+        current: {
+          ...episode,
+          data: {
+            firstParentReplyId: "original-parent",
+            firstReplyId: "original-reply",
+            postTitle: "Original title",
+          },
+        },
+        payload: basePayload,
+        throughActivityId: activityIds[2],
+      })) as {
+        data: Record<string, unknown>;
+        deleteKeys: string[];
+        redirectUrl: string;
+        subject: string;
+      };
+
+      expect(notification.subject).toBe('3 new replies across 2 threads in "Original title".');
+      expect(notification.redirectUrl).toContain("original-parent");
+      expect(notification.redirectUrl).toContain("original-reply");
+      expect(notification.deleteKeys).toEqual([
+        "team::team-1",
+        "post::post-1",
+        "reply::original-parent",
+        "reply::original-reply",
+      ]);
+      expect(notification.data).toEqual(
+        expect.objectContaining({
+          firstParentReplyId: "original-parent",
+          firstReplyId: "original-reply",
+          postTitle: "Original title",
+        }),
+      );
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("continues in-flight episodes that predate stable titles", () =>
+    Effect.gen(function* () {
+      const notification = (yield* postActivityDefinition.createDigested({
+        current: {
+          ...episode,
+          data: {
+            firstParentReplyId: null,
+            firstReplyId: "reply-1",
+          },
+        },
+        payload: basePayload,
+        throughActivityId: activityIds[2],
+      })) as { data: { postTitle: string }; subject: string };
+
+      expect(notification.subject).toBe('3 new replies across 2 threads in "Post title".');
+      expect(notification.data.postTitle).toBe("Post title");
     }).pipe(Effect.provide(TestLayer)),
   );
 

@@ -24,11 +24,15 @@ const NotificationItem = memo(
         <View className="size-10 min-h-10 min-w-10 items-center justify-center rounded-full bg-muted">
           {Icon ? <Icon size={20} color={iconColor} /> : <Bell size={20} color={iconColor} />}
         </View>
-        <View className="flex flex-col">
+        <View className="min-w-0 flex-1 flex-col">
           <View className="flex-row items-center">
-            <Text className="text-md font-semibold flex-1 flex-wrap leading-4">{item.subject}</Text>
+            <Text className="text-md flex-1 flex-wrap font-semibold leading-4" numberOfLines={2}>
+              {item.subject}
+            </Text>
           </View>
-          <Text className="text-xs text-muted-foreground flex-1 flex-wrap">{item.body}</Text>
+          <Text className="flex-1 flex-wrap text-xs text-muted-foreground" numberOfLines={2}>
+            {item.body}
+          </Text>
         </View>
       </View>
     );

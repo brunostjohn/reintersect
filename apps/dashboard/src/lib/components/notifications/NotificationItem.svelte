@@ -29,6 +29,7 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Button, ContextMenu, cn, Dropdown, FacehashAvatar, mergeProps } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
+  import { untrack } from "svelte";
   import { getDayGroupLabel, getDayKey } from "$lib/components/dateGrouping";
   import NotificationAvatarImage from "$lib/components/notifications/NotificationAvatarImage.svelte";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
@@ -77,6 +78,10 @@
   const notificationVisual = $derived(
     getNotificationVisual({ avatar: notification.avatar, data: notification.data }),
   );
+  const initialWorkflowVariant = untrack(() => notificationVisual.workflowVariant);
+  const animateVariantTransition = $derived(
+    initialWorkflowVariant === "single" && notificationVisual.workflowVariant === "multiple",
+  );
   const primaryReplyAuthor = $derived(
     notificationVisual.replyAuthors.length === 1 ? notificationVisual.replyAuthors[0] : undefined,
   );
@@ -114,8 +119,9 @@
     bind:this={rowElement}
     data-permalink-ring=""
     class={cn(
-      "-mx-3 flex items-center gap-3 rounded-xl px-3 py-3 align-middle transition-colors [@media(hover:hover){&:hover}]:bg-muted",
+      "-mx-3 flex items-center gap-3 rounded-xl px-3 py-3 align-middle transition-colors motion-reduce:animate-none [@media(hover:hover){&:hover}]:bg-muted",
       {
+        "animate-in fade-in-0 duration-150": animateVariantTransition,
         "opacity-50": notification.isRead && !notification.isArchived && !notification.isSnoozed,
         "mt-3": isFirstNotificationOfDay,
         "mb-5": isLastNotificationOfDay,
@@ -170,17 +176,17 @@
         </div>
       {/if}
     </div>
-    <div class="min-w-0">
+    <div class="min-w-0 flex-1">
       <div class="flex items-center gap-1 align-middle">
         <p class="truncate text-base font-semibold xl:text-lg">{notification.subject}</p>
       </div>
       <div class="flex items-center gap-2 align-middle">
-        <p class="max-w-screen-md truncate text-xs text-muted-foreground xl:text-sm">
+        <p class="line-clamp-2 max-w-screen-md text-xs text-muted-foreground xl:text-sm">
           {notification.body}
         </p>
       </div>
     </div>
-    <div class="ml-auto">
+    <div class="shrink-0">
       <Dropdown.Root bind:open={dropdownOpen}>
         <Dropdown.Trigger disabled={!interactive.ready}>
           {#snippet child({ props })}

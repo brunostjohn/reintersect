@@ -24,7 +24,10 @@ interface ResolvePostActivityEpisodeOptions {
 interface CreatePostActivityContentOptions {
   eventIds: string[];
   firstActivityId: string;
+  firstParentReplyId: string | null;
+  firstReplyId: string;
   postId: string;
+  postTitle?: string;
   throughActivityId: string;
 }
 
@@ -68,7 +71,7 @@ const loadPostActivityDigest = Effect.fn("PostActivityNotification.loadDigest")(
 
   return pipe(
     Array.head(orderedReplies),
-    Option.map((firstReply) => ({ firstReply, post, replies: orderedReplies })),
+    Option.map(() => ({ post, replies: orderedReplies })),
   );
 });
 
@@ -112,14 +115,23 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
   function* ({
     eventIds,
     firstActivityId,
+    firstParentReplyId,
+    firstReplyId,
     postId,
+    postTitle,
     throughActivityId,
   }: CreatePostActivityContentOptions) {
     const digest = pipe(yield* loadPostActivityDigest({ eventIds, postId }), Option.getOrUndefined);
     if (!digest) return;
 
-    const { firstReply, post, replies: activityReplies } = digest;
-    const postTitle = yield* convertToPlainText("title", post.title as JSONContent);
+    const { post, replies: activityReplies } = digest;
+    const notificationPostTitle = yield* pipe(
+      Option.fromNullable(postTitle),
+      Option.match({
+        onNone: () => convertToPlainText("title", post.title as JSONContent),
+        onSome: (title) => Effect.succeed(title),
+      }),
+    );
     const replies = yield* pipe(
       activityReplies,
       Array.map((reply) =>
@@ -138,12 +150,21 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
     );
     const titleMarkdown = yield* convertToMarkdown("title", post.title as JSONContent);
     const contentMarkdown = yield* convertToMarkdown("posts", post.content as JSONContent);
+    const deterministicBody = replies
+      .map(({ author, content }) => `${author.firstName}: ${content}`)
+      .join("; ");
     const notificationBody = yield* summarizeReplies({
       post,
       replies,
       titleMarkdown,
       contentMarkdown,
-    });
+    }).pipe(
+      Effect.catchAll(() =>
+        Effect.logWarning("Failed to summarize post activity notification", { postId }).pipe(
+          Effect.as(deterministicBody),
+        ),
+      ),
+    );
     const replyAuthors = yield* resolveReplyNotificationAuthors(
       pipe(
         replies,
@@ -151,45 +172,52 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
       ),
     );
     const heading = generateHeading(replyAuthors);
+    const replyCount = activityReplies.length;
     const threadCount = pipe(
       activityReplies,
       Array.map((reply) => reply.repliesToId ?? reply.id),
       HashSet.fromIterable,
       HashSet.size,
     );
+    const threadScope = threadCount === 1 ? "" : ` across ${threadCount} threads`;
+    const subject =
+      replyCount === 1
+        ? `${heading} replied to "${notificationPostTitle}".`
+        : `${replyCount} new replies${threadScope} in "${notificationPostTitle}".`;
 
     return {
-      subject: `${heading} replied to "${postTitle}".`,
+      subject,
       body: notificationBody,
       avatar: replyAuthors[0]?.avatar,
       redirectUrl: getReplyPermalink({
         origin: appUrl,
-        parentReplyId: firstReply.repliesToId,
+        parentReplyId: firstParentReplyId,
         postId,
-        replyId: firstReply.id,
+        replyId: firstReplyId,
         teamSlug: post.team.slug,
       }),
       tags: ["circles", "posts"],
       deleteKeys: [
         NotificationKeys.team(post.team.id),
         NotificationKeys.post(postId),
-        ...(firstReply.repliesToId ? [NotificationKeys.reply(firstReply.repliesToId)] : []),
-        NotificationKeys.reply(firstReply.id),
+        ...(firstParentReplyId ? [NotificationKeys.reply(firstParentReplyId)] : []),
+        NotificationKeys.reply(firstReplyId),
       ],
       readKeys: [NotificationKeys.post(postId)],
       data: {
         workflow: "new-post-activity",
-        workflowVariant: activityReplies.length === 1 ? "single" : "multiple",
+        workflowVariant: replyCount === 1 ? "single" : "multiple",
         browserTag: `new-post-activity:${postId}`,
         browserRenotify: true,
         circleId: post.team.id,
         postId,
-        replyCount: activityReplies.length,
+        postTitle: notificationPostTitle,
+        replyCount,
         threadCount,
         firstActivityId,
         throughActivityId,
-        firstReplyId: firstReply.id,
-        firstParentReplyId: firstReply.repliesToId,
+        firstReplyId,
+        firstParentReplyId,
         replyAuthors,
       },
     };

@@ -71,6 +71,47 @@ describe("toBrowserNotificationArgs", () => {
     expect(isEphemeralNotificationData(null)).toBe(false);
   });
 
+  it("formats the episode-start push from structured post activity data", () => {
+    expect(
+      toBrowserNotificationArgs({
+        ...delivery,
+        body: "The first line",
+        data: {
+          browserTag: "new-post-activity:post-1",
+          postTitle: "Post title",
+          replyAuthors: [{ firstName: "Alice" }],
+          replyCount: 1,
+          threadCount: 1,
+          workflow: "new-post-activity",
+          workflowVariant: "single",
+        },
+      }),
+    ).toEqual([
+      "Post title",
+      expect.objectContaining({
+        body: 'Alice: "The first line"',
+        tag: "new-post-activity:post-1",
+      }),
+    ]);
+  });
+
+  it("keeps the first reply excerpt when its author has no display name", () => {
+    expect(
+      toBrowserNotificationArgs({
+        ...delivery,
+        body: "Visible reply\nSecond line",
+        data: {
+          postTitle: "Post title",
+          replyAuthors: [{ firstName: null }],
+          replyCount: 1,
+          threadCount: 1,
+          workflow: "new-post-activity",
+          workflowVariant: "single",
+        },
+      }),
+    ).toEqual(["Post title", expect.objectContaining({ body: "Visible reply" })]);
+  });
+
   it("reuses an episode tag and requests attention for digest checkpoints", () => {
     expect(
       toBrowserNotificationArgs({
@@ -78,14 +119,27 @@ describe("toBrowserNotificationArgs", () => {
         data: {
           browserRenotify: true,
           browserTag: "new-post-activity:post-1",
+          postTitle: "Post title",
+          replyAuthors: [
+            { firstName: "Alice" },
+            { firstName: "Bob" },
+            { firstName: "Charlie" },
+            { firstName: "Diana" },
+          ],
+          replyCount: 12,
+          threadCount: 3,
+          workflow: "new-post-activity",
+          workflowVariant: "multiple",
         },
-      })[1],
-    ).toEqual(
+      }),
+    ).toEqual([
+      "Post title",
       expect.objectContaining({
+        body: "Alice, Bob and 2 others · 12 replies in 3 threads",
         renotify: true,
         tag: "new-post-activity:post-1",
       }),
-    );
+    ]);
   });
 });
 

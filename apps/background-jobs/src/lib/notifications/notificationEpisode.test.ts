@@ -7,7 +7,7 @@ import {
   WebPushTestLayer,
 } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Array, Duration, Effect, Fiber, Layer, Option, Ref, Schema, TestClock } from "effect";
+import { Array, Duration, Effect, Layer, Option, Ref, Schema, TestClock } from "effect";
 import { parse } from "superjson";
 import { NotificationsOnWorker } from "#services/index";
 import { createNotificationEpisode } from "./createNotificationEpisode";
@@ -318,7 +318,7 @@ describe("notification episodes", () => {
     { timeout: 30_000 },
   );
 
-  it.effect(
+  it.live(
     "reconciles a lower activity that reaches an episode after a higher activity",
     () => {
       const definition = makeDefinition();
@@ -326,7 +326,6 @@ describe("notification episodes", () => {
 
       return Effect.gen(function* () {
         const db = yield* PrismaService;
-        yield* TestClock.setTime(3000);
 
         yield* runFirst(definition, {
           eventAt: 3000,
@@ -334,7 +333,7 @@ describe("notification episodes", () => {
           excludedMemberIds: [],
           groupId: "post-1",
         });
-        const reconciliation = yield* Effect.all(
+        yield* Effect.all(
           [
             runFirst(definition, {
               eventAt: 2000,
@@ -350,9 +349,7 @@ describe("notification episodes", () => {
             }),
           ],
           { concurrency: "unbounded", discard: true },
-        ).pipe(Effect.fork);
-        yield* TestClock.adjust(Duration.seconds(1));
-        yield* Fiber.join(reconciliation);
+        );
 
         const episode = yield* db.notification.findFirstOrThrow({
           where: { memberId: BRUNO_MEMBER_ID, notificationType: "episode-test" },
@@ -372,7 +369,6 @@ describe("notification episodes", () => {
         );
 
         const digestJob = yield* Option.fromNullable(queue.jobs[0]);
-        yield* TestClock.setTime(93_000);
         yield* runDigest(definition, yield* parseDigestJob(definition, digestJob));
         expect(yield* db.notification.findUniqueOrThrow({ where: { id: episode.id } })).toEqual(
           expect.objectContaining({

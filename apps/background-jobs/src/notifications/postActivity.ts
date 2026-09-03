@@ -18,6 +18,12 @@ import {
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
 import { NotificationKeys } from "#notifications/utils";
 
+const PostActivityEpisodeDataSchema = Schema.Struct({
+  firstParentReplyId: Schema.NullOr(Schema.String),
+  firstReplyId: Schema.String,
+  postTitle: Schema.optional(Schema.String),
+});
+
 export const PostActivityNotification = createNotificationEpisode({
   id: "new-post-activity",
   payload: Schema.Struct({
@@ -104,6 +110,7 @@ export const PostActivityNotification = createNotificationEpisode({
         browserTag: `new-post-activity:${postId}`,
         circleId: reply.post.team.id,
         postId,
+        postTitle,
         replyCount: 1,
         threadCount: 1,
         firstActivityId: eventId,
@@ -125,9 +132,11 @@ export const PostActivityNotification = createNotificationEpisode({
       throughActivityId,
     });
     if (!episode) return;
+    const stableContent = yield* Schema.decodeUnknown(PostActivityEpisodeDataSchema)(current.data);
 
     return yield* createPostActivityContent({
       ...episode,
+      ...stableContent,
       postId,
     });
   }),

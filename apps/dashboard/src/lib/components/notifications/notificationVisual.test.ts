@@ -8,6 +8,7 @@ describe("getNotificationVisual", () => {
         avatar: null,
         data: {
           workflow: "new-post-activity",
+          workflowVariant: "multiple",
           replyAuthors: [
             { id: "member-1", firstName: "James", avatar: null },
             {
@@ -25,6 +26,7 @@ describe("getNotificationVisual", () => {
         { id: "member-2", name: "Brendan", avatar: "https://example.com/avatar.png" },
       ],
       workflow: "new-post-activity",
+      workflowVariant: "multiple",
     });
   });
 
@@ -53,6 +55,7 @@ describe("getNotificationVisual", () => {
         },
       ],
       workflow: "new-post-subreply",
+      workflowVariant: undefined,
     });
   });
 
@@ -92,6 +95,7 @@ describe("getNotificationVisual", () => {
       notificationAvatar: undefined,
       replyAuthors: [{ id: "member-1", name: "James", avatar: undefined }],
       workflow: "new-post-reply",
+      workflowVariant: undefined,
     });
   });
 
@@ -118,6 +122,7 @@ describe("getNotificationVisual", () => {
         { id: "member-2", name: "Brendan", avatar: "https://example.com/avatar.png" },
       ],
       workflow: "new-post-reply",
+      workflowVariant: undefined,
     });
   });
 
