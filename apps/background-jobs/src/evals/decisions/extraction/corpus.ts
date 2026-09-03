@@ -1,6 +1,6 @@
 import type { DecisionEvalFixture } from "#evals/decisions/extraction/types";
 import type { EvalProgress } from "#evals/progress";
-import { EXTRACTION_PROMPT_VERSION } from "@reintersect/decisions";
+import { EXTRACTION_PROMPT_VERSION, prepareDecisionConversation } from "@reintersect/decisions";
 import { Array, Clock, Effect, Either, Option, pipe } from "effect";
 import { attemptDecisionExtraction } from "#decisions/extractionGeneration";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
@@ -38,8 +38,9 @@ export const executeDecisionExtractionFixture = Effect.fn(
 )(function* ({ fixture, budget, progress }: ExecuteDecisionExtractionFixtureOptions) {
   const { name, conversation, expectation } = fixture;
   const startedAt = yield* Clock.currentTimeMillis;
+  const prepared = yield* prepareDecisionConversation(conversation);
   const attempted = yield* budget
-    .withPermit(attemptDecisionExtraction(conversation).pipe(withEvalCaseTrace(name)))
+    .withPermit(attemptDecisionExtraction(prepared).pipe(withEvalCaseTrace(name)))
     .pipe(Effect.either);
 
   yield* progress.step(name);

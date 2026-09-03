@@ -2,9 +2,10 @@ import {
   DecisionCompositionSchema,
   DecisionConversationSchema,
   DecisionExtractionSchema,
+  prepareDecisionConversation,
 } from "@reintersect/decisions";
 import { Array, Console, Effect, Option, Schema } from "effect";
-import { generateNormalizedDecision } from "#decisions/extractionGeneration";
+import { generateNormalizedPreparedDecision } from "#decisions/extractionGeneration";
 import { readJsonFixture } from "#evals/corpus";
 import { recordDecisionBaseline } from "#evals/decisions/artifacts/baselineRecord";
 import { rejudgeDecisionExtractionRun } from "#evals/decisions/artifacts/rejudge";
@@ -53,7 +54,11 @@ export const decisionsCommandWithoutModel = (command: string, paths: readonly st
 
   if (command === "validate" && first !== undefined) {
     return Option.some(
-      readJsonFixture(first, DecisionConversationSchema).pipe(Effect.flatMap(printJson)),
+      readJsonFixture(first, DecisionConversationSchema).pipe(
+        Effect.flatMap(prepareDecisionConversation),
+        Effect.map((prepared) => prepared.conversation),
+        Effect.flatMap(printJson),
+      ),
     );
   }
   if (command === "validate-corpus" && first !== undefined) {
@@ -205,7 +210,8 @@ export const decisionsCommandWithModel = (
       return Option.some(
         Effect.gen(function* () {
           const conversation = yield* readJsonFixture(first, DecisionConversationSchema);
-          const result = yield* generateNormalizedDecision(conversation);
+          const prepared = yield* prepareDecisionConversation(conversation);
+          const result = yield* generateNormalizedPreparedDecision(prepared);
 
           yield* printUsage(result.usage);
           return yield* printJson(result.extraction);

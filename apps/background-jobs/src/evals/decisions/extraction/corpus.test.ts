@@ -69,6 +69,7 @@ const goldGraph = (name: string) =>
 interface WriteBundleOptions {
   root: string;
   name: string;
+  fixtureConversation?: DecisionConversation;
   writeConversation?: boolean;
   expectation?: DecisionEvalExpectation;
   goldGraph?: GoldDecisionGraph;
@@ -77,6 +78,7 @@ interface WriteBundleOptions {
 const writeBundle = Effect.fn("evals.decisions.test.writeBundle")(function* ({
   root,
   name,
+  fixtureConversation,
   writeConversation = true,
   expectation: fixtureExpectation,
   goldGraph: fixtureGoldGraph,
@@ -88,7 +90,7 @@ const writeBundle = Effect.fn("evals.decisions.test.writeBundle")(function* ({
   yield* Effect.when(
     fileSystem.writeFileString(
       `${directory}/conversation.json`,
-      JSON.stringify(conversation(name)),
+      JSON.stringify(fixtureConversation ?? conversation(name)),
     ),
     () => writeConversation,
   );
@@ -208,6 +210,32 @@ describe("decision extraction fixture bundles", () => {
       const error = yield* readDecisionEvalFixtures(root).pipe(Effect.flip);
 
       expect(error.message).toContain("expectation.json");
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.scoped("rejects semantically invalid conversation fixtures before evaluation", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const root = yield* fileSystem.makeTempDirectoryScoped();
+      const valid = conversation("01-invalid-reference");
+      const invalid = {
+        ...valid,
+        messages: [{ ...valid.messages[0], authorMemberId: "private-missing-member" }],
+      } satisfies DecisionConversation;
+
+      yield* writeBundle({
+        root,
+        name: "01-invalid-reference",
+        fixtureConversation: invalid,
+        expectation: expectation("insufficient"),
+      });
+
+      const error = yield* readDecisionEvalFixtures(root).pipe(Effect.flip);
+
+      expect(error._tag).toBe("EvalCorpusError");
+      expect(error.message).toContain("DecisionValidationError");
+      expect(error.message).toContain("Unknown member reference");
+      expect(error.message).not.toContain("private-missing-member");
     }).pipe(Effect.provide(BunContext.layer)),
   );
 

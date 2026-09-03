@@ -1,6 +1,10 @@
 import type { JSONContent } from "@tiptap/core";
 import { type Prisma, PrismaService } from "@reintersect/database";
-import { type DecisionContentSegment, DecisionConversationSchema } from "@reintersect/decisions";
+import {
+  type DecisionContentSegment,
+  DecisionConversationSchema,
+  prepareDecisionConversation,
+} from "@reintersect/decisions";
 import { userDisplayName } from "@reintersect/effect/utils";
 import {
   type ProjectedSegment,
@@ -239,5 +243,11 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     });
   }
 
-  return yield* Schema.decodeUnknown(DecisionConversationSchema)(unvalidatedConversation);
+  const conversation = yield* Schema.decodeUnknown(DecisionConversationSchema)(
+    unvalidatedConversation,
+  );
+
+  const prepared = yield* prepareDecisionConversation(conversation);
+
+  return prepared.conversation;
 });

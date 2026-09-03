@@ -1,11 +1,6 @@
 import { Schema } from "effect";
-import {
-  ConversationTextSchema,
-  IdentifierSchema,
-  invariantFilter,
-} from "#shared/schemaPrimitives";
+import { ConversationTextSchema, IdentifierSchema } from "#shared/schemaPrimitives";
 import { TimestampSchema } from "#shared/timestamp";
-import { conversationInvariants } from "./invariants";
 
 export const DecisionMemberSchema = Schema.Struct({
   memberId: IdentifierSchema,
@@ -52,7 +47,7 @@ const DecisionConversationFieldsSchema = Schema.Struct({
 });
 
 export const DecisionConversationSchema = DecisionConversationFieldsSchema.pipe(
-  Schema.filter(invariantFilter(conversationInvariants)),
+  Schema.annotations({ identifier: "DecisionConversation" }),
 );
 
 export type DecisionMember = typeof DecisionMemberSchema.Type;

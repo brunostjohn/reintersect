@@ -1,16 +1,22 @@
-import { type DecisionConversation, decodeDecisionExtraction } from "@reintersect/decisions";
+import {
+  type DecisionConversation,
+  decodePreparedDecisionExtraction,
+  describeDecisionValidationIssues,
+  type PreparedDecisionConversation,
+  prepareDecisionConversation,
+} from "@reintersect/decisions";
 import { withAiSpan } from "@reintersect/effect/services";
-import { Array, Effect, Either } from "effect";
+import { Effect, Either } from "effect";
 import { extractDecision, repairDecisionExtraction } from "#decisions/model";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
 import { extractionValidationAttributes } from "#decisions/validationTelemetry";
 
 const extractionAttempt = Effect.fn("decision.extract.attempt")(function* (
-  conversation: DecisionConversation,
+  prepared: PreparedDecisionConversation,
 ) {
-  const initial = yield* extractDecision(conversation);
+  const initial = yield* extractDecision(prepared.conversation);
   const initialDecode = yield* Effect.either(
-    decodeDecisionExtraction(conversation, initial.extraction).pipe(
+    decodePreparedDecisionExtraction(prepared, initial.extraction).pipe(
       Effect.tapError((error) =>
         Effect.annotateCurrentSpan(extractionValidationAttributes(error.issues)),
       ),
@@ -38,14 +44,14 @@ const extractionAttempt = Effect.fn("decision.extract.attempt")(function* (
 
   yield* Effect.annotateCurrentSpan({ "decision.repair.attempted": true });
 
-  const validationError = Array.join(initialDecode.left.issues, "\n");
+  const validationError = describeDecisionValidationIssues(initialDecode.left.issues);
   const repaired = yield* repairDecisionExtraction({
-    conversation,
+    conversation: prepared.conversation,
     invalidExtraction: initial.extraction,
     validationError,
   });
   const repairedDecode = yield* Effect.either(
-    decodeDecisionExtraction(conversation, repaired.extraction).pipe(
+    decodePreparedDecisionExtraction(prepared, repaired.extraction).pipe(
       Effect.tapError((error) =>
         Effect.annotateCurrentSpan(extractionValidationAttributes(error.issues)),
       ),
@@ -101,13 +107,13 @@ const extractionSpanOutput = (result: DecisionExtractionAttempt) => ({
   cost_usd: result.usage.costUsd,
 });
 
-export const attemptDecisionExtraction = (conversation: DecisionConversation) =>
-  extractionAttempt(conversation).pipe(
+export const attemptDecisionExtraction = (prepared: PreparedDecisionConversation) =>
+  extractionAttempt(prepared).pipe(
     withAiSpan({
       name: "decision_extraction",
       input: {
-        message_count: conversation.messages.length,
-        member_count: conversation.members.length,
+        message_count: prepared.conversation.messages.length,
+        member_count: prepared.conversation.members.length,
       },
       output: extractionSpanOutput,
     }),
@@ -116,11 +122,19 @@ export const attemptDecisionExtraction = (conversation: DecisionConversation) =>
 export const generateNormalizedDecision = Effect.fn("decision.extract.normalized")(function* (
   conversation: DecisionConversation,
 ) {
-  const result = yield* attemptDecisionExtraction(conversation);
+  const prepared = yield* prepareDecisionConversation(conversation);
 
-  if (result.status === "invalid") {
-    return yield* result.repair.error;
-  }
-
-  return result;
+  return yield* generateNormalizedPreparedDecision(prepared);
 });
+
+export const generateNormalizedPreparedDecision = Effect.fn("decision.extract.normalizedPrepared")(
+  function* (prepared: PreparedDecisionConversation) {
+    const result = yield* attemptDecisionExtraction(prepared);
+
+    if (result.status === "invalid") {
+      return yield* result.repair.error;
+    }
+
+    return result;
+  },
+);

@@ -1,8 +1,8 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import {
-  DecisionConversationSchema,
   DecisionExtractionSchema,
+  decodePreparedDecisionConversation,
   renderDecisionDocument,
 } from "@reintersect/decisions";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
@@ -53,9 +53,8 @@ export const ComposePostDecision = createJob({
     );
     if (extraction.outcome === "insufficient") return;
 
-    const conversation = yield* Schema.decodeUnknown(DecisionConversationSchema)(
-      run.privateData?.conversation,
-    );
+    const prepared = yield* decodePreparedDecisionConversation(run.privateData?.conversation);
+    const { conversation } = prepared;
     const compositionOption = yield* loadOrGenerateComposition(run, extraction).pipe(
       withDecisionRunTraceContext(run),
     );

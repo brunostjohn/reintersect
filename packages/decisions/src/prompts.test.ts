@@ -1,0 +1,147 @@
+import type { DecisionConversation, DecisionExtractionWire } from "#schemas";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { decodeDecisionExtraction } from "#extraction/decode";
+import { createExtractionPrompt, createExtractionRepairPrompt } from "#prompts";
+import { describeDecisionValidationIssues } from "#shared/validation";
+
+const memberId = "member-record-a";
+const foreignMemberId = "member-record-outside-directory";
+const messageId = "post-release-plan";
+const conversation = {
+  schemaVersion: "1",
+  conversationId: "conversation-repair-prompt",
+  referenceTime: "2026-08-26T18:00:00.000Z",
+  timezone: "UTC",
+  anchorMessageId: null,
+  title: [{ type: "text", text: "Repair prompt" }],
+  members: [{ memberId, displayName: "Mara" }],
+  messages: [
+    {
+      messageId,
+      kind: "post",
+      authorMemberId: memberId,
+      parentMessageId: null,
+      createdAt: "2026-08-26T17:00:00.000Z",
+      content: [{ type: "text", text: "Ship the repair prompt." }],
+    },
+  ],
+} satisfies DecisionConversation;
+const invalidExtraction = {
+  outcome: "decided",
+  decision: {
+    statement: "Ship the repair prompt.",
+    contributors: [{ memberId: "m1", kind: "proposed" }],
+    sources: [{ messageId, quote: null }],
+    category: "process",
+    impactDomains: ["operations"],
+    evidenceIds: [],
+    goalIds: [],
+  },
+  goals: [],
+  entities: [],
+  evidence: [],
+  options: [],
+  actionItems: [
+    {
+      statement: "ship the repair prompt",
+      ownerMemberId: foreignMemberId,
+      ownershipKind: "self_committed",
+      assignedByMemberId: null,
+      dueText: null,
+      ownershipSources: [{ messageId, quote: null, role: "commitment" }],
+    },
+  ],
+  reviewTriggers: [],
+  unresolvedQuestions: [],
+} satisfies DecisionExtractionWire;
+
+const collidingConversation = {
+  ...conversation,
+  members: [
+    { memberId: memberId, displayName: "Mara" },
+    { memberId: "m1", displayName: "Devin" },
+  ],
+  messages: [
+    conversation.messages[0],
+    {
+      messageId: "reply-collision",
+      kind: "reply",
+      authorMemberId: "m1",
+      parentMessageId: messageId,
+      createdAt: "2026-08-26T17:15:00.000Z",
+      content: [{ type: "text", text: "I will ship it." }],
+    },
+  ],
+} satisfies DecisionConversation;
+
+describe("extraction prompts", () => {
+  it("keeps the member-handle instruction limited to the transport substitution", () => {
+    const prompt = createExtractionPrompt(conversation);
+
+    expect(prompt).toContain(
+      "Member fields copy the exact memberId value from the member directory.",
+    );
+    expect(prompt).not.toContain("message author fields and mentions use the same handles");
+  });
+
+  it.effect("preserves model handles and unknown references in repair prompts", () =>
+    Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalidExtraction).pipe(
+        Effect.flip,
+      );
+      const prompt = createExtractionRepairPrompt({
+        conversation,
+        invalidExtraction,
+        validationError: describeDecisionValidationIssues(error.issues),
+      });
+
+      expect(prompt).not.toContain(memberId);
+      expect(prompt).toContain(foreignMemberId);
+      expect(prompt).toContain(messageId);
+      expect(prompt).toContain('"contributors":[{"memberId":"m1"');
+      expect(prompt).toContain(`"ownerMemberId":"${foreignMemberId}"`);
+      expect(prompt).toContain("Unknown member reference outside the member handle namespace.");
+    }),
+  );
+
+  it("preserves request-local handles when an opaque member id collides with one", () => {
+    const prompt = createExtractionRepairPrompt({
+      conversation: collidingConversation,
+      invalidExtraction: {
+        ...invalidExtraction,
+        actionItems: [
+          {
+            ...invalidExtraction.actionItems[0],
+            ownerMemberId: "m1",
+          },
+        ],
+      },
+      validationError: "Invalid owner.",
+    });
+    const payload = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1)) as {
+      readonly conversation: {
+        readonly members: readonly { readonly memberId: string }[];
+        readonly post: { readonly authorMemberId: string };
+        readonly replies: readonly { readonly authorMemberId: string }[];
+      };
+      readonly previousAttempt: DecisionExtractionWire;
+    };
+
+    expect(payload.conversation.members).toEqual([
+      { memberId: "m1", displayName: "Mara" },
+      { memberId: "m2", displayName: "Devin" },
+    ]);
+    expect(payload.conversation.post.authorMemberId).toBe("m1");
+    expect(payload.conversation.replies[0]?.authorMemberId).toBe("m2");
+    expect(payload.previousAttempt.outcome).toBe("decided");
+    if (payload.previousAttempt.outcome !== "decided")
+      throw new Error("Expected a decided attempt");
+
+    expect(payload.previousAttempt.decision.contributors).toEqual([
+      { memberId: "m1", kind: "proposed" },
+    ]);
+    expect(payload.previousAttempt.actionItems[0]?.ownerMemberId).toBe("m1");
+    expect(prompt).not.toContain(memberId);
+  });
+});

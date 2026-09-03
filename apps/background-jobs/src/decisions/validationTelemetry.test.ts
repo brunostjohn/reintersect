@@ -8,8 +8,16 @@ import {
 describe("decision validation telemetry", () => {
   it("classifies extraction failures without retaining source values", () => {
     const attributes = extractionValidationAttributes([
-      "evidence[3].sources[0].quote: Quote does not appear verbatim in its cited message",
-      'actionItems[2].ownerMemberId: Unknown reference "secret-member-id"',
+      {
+        code: "quote_mismatch",
+        path: ["evidence", 3, "sources", 0, "quote"],
+        message: "Quote does not appear verbatim in its cited message",
+      },
+      {
+        code: "unknown_reference",
+        path: ["actionItems", 2, "ownerMemberId"],
+        message: "Unknown reference",
+      },
     ]);
 
     expect(attributes).toEqual({
@@ -26,7 +34,13 @@ describe("decision validation telemetry", () => {
   it("classifies composition reference and shape failures", () => {
     expect(
       compositionValidationAttributes(
-        new DecisionReferenceError({ field: "composition.memberId", value: "member-private" }),
+        new DecisionReferenceError({
+          issue: {
+            code: "unknown_reference",
+            path: ["composition", "memberId"],
+            message: "Unknown reference",
+          },
+        }),
       ),
     ).toEqual({
       "decision.validation.failure_count": 1,
@@ -36,14 +50,17 @@ describe("decision validation telemetry", () => {
     expect(
       compositionValidationAttributes(
         new DecisionExtractionShapeError({
-          field: "composition.segments.2.evidence",
-          reason: "The title must fit the limit",
+          issue: {
+            code: "composition_invariant",
+            path: ["composition", "segments", 2, "evidence"],
+            message: "The title must fit the limit",
+          },
         }),
       ),
     ).toEqual({
       "decision.validation.failure_count": 1,
       "decision.validation.failure_fields": ["composition.segments.*.evidence"],
-      "decision.validation.failure_types": ["invariant"],
+      "decision.validation.failure_types": ["composition_invariant"],
     });
   });
 });

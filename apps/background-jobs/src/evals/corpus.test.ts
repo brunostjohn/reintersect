@@ -21,7 +21,7 @@ describe("isTransientDecisionModelFailure", () => {
   it("fails fast on errors a retry cannot fix", () => {
     expect(
       isTransientDecisionModelFailure(
-        'DecisionExtractionValidationError: decision.sources: Unknown reference "missing-message"',
+        "DecisionValidationError: decision.sources[0].messageId: Unknown message reference",
       ),
     ).toBe(false);
     expect(isTransientDecisionModelFailure("ParseError: Expected string, actual undefined")).toBe(

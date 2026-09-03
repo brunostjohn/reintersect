@@ -47,7 +47,7 @@ const extractionWire = {
   outcome: "decided",
   decision: {
     statement: "Alert on replica lag before customers notice stale data.",
-    contributors: [{ memberId: "member-1", kind: "proposed" }],
+    contributors: [{ memberId: "m1", kind: "proposed" }],
     sources: [decisionSource],
     category: "architecture",
     impactDomains: ["operations"],
@@ -72,7 +72,7 @@ const extractionWire = {
   actionItems: [
     {
       statement: "document the replica reset process",
-      ownerMemberId: "member-2",
+      ownerMemberId: "m2",
       ownershipKind: "self_committed",
       assignedByMemberId: null,
       dueText: null,
@@ -134,8 +134,11 @@ describe("decision render contract", () => {
 
       expect(error).toMatchObject({
         _tag: "DecisionReferenceError",
-        field: "render.sources.messageId",
-        value: "missing-message",
+        issue: {
+          code: "unknown_reference",
+          path: ["render", "sources", "messageId"],
+          message: "Unknown reference",
+        },
       });
     }),
   );

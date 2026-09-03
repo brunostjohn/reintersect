@@ -1,11 +1,11 @@
 import { PrismaService } from "@reintersect/database";
 import {
-  DecisionConversationSchema,
   DecisionExtractionSchema,
+  decodePreparedDecisionConversation,
   EXTRACTION_PROMPT_VERSION,
 } from "@reintersect/decisions";
 import { Clock, Effect, Option, Schema } from "effect";
-import { generateNormalizedDecision } from "#decisions/extractionGeneration";
+import { generateNormalizedPreparedDecision } from "#decisions/extractionGeneration";
 import { captureDecisionRunTrace, withDecisionRunTraceContext } from "#decisions/observability";
 import {
   advanceCurrentDecisionRun,
@@ -68,10 +68,8 @@ const loadOrGenerateExtraction = Effect.fn("decision.loadOrGenerateExtraction")(
 
   yield* Effect.annotateCurrentSpan({ "decision.checkpoint.reused": false });
 
-  const conversation = yield* Schema.decodeUnknown(DecisionConversationSchema)(
-    run.privateData?.conversation,
-  );
-  const generated = yield* generateNormalizedDecision(conversation).pipe(
+  const prepared = yield* decodePreparedDecisionConversation(run.privateData?.conversation);
+  const generated = yield* generateNormalizedPreparedDecision(prepared).pipe(
     Effect.annotateSpans({
       "decision.post_id": run.postId,
       "decision.run_id": run.id,

@@ -8,8 +8,12 @@ import { DecisionValidationError } from "#shared/validationError";
 import { normalizeActionItems } from "./fieldValidation";
 import { validateExtractionGrounding } from "./grounding";
 import { decidedExtractionInvariants } from "./invariants";
+import { createExtractionHandleRegistry, resolveWireMemberHandles } from "./memberHandles";
 import { deriveRelatedMembers } from "./relations";
 import { assignStoredIds, checkedValues, storedIdRefs, withStoredIds } from "./storage";
+
+const pathsMatch = (left: readonly (string | number)[], right: readonly (string | number)[]) =>
+  left.length === right.length && Array.every(left, (segment, index) => segment === right[index]);
 
 export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePreparedExtraction")(
   function* (prepared: PreparedDecisionConversation, wire: DecisionExtractionWire) {
@@ -21,9 +25,14 @@ export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePrepar
       } satisfies DecisionExtraction;
     }
 
-    const grounding = validateExtractionGrounding(prepared.index, wire);
-    const storedGoalIds = assignStoredIds(wire.goals);
-    const storedEvidenceIds = assignStoredIds(wire.evidence);
+    const memberHandles = resolveWireMemberHandles(
+      createExtractionHandleRegistry(prepared.conversation),
+      wire,
+    );
+    const resolved = memberHandles.wire;
+    const grounding = validateExtractionGrounding(prepared.index, resolved);
+    const storedGoalIds = assignStoredIds(resolved.goals);
+    const storedEvidenceIds = assignStoredIds(resolved.evidence);
     const decision = grounding.decisionResult.value;
     const normalized = {
       outcome: "decided" as const,
@@ -34,10 +43,10 @@ export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePrepar
         goalIds: storedIdRefs(storedGoalIds, decision.goalIds),
       },
       goals: withStoredIds(storedGoalIds, checkedValues(grounding.goalResults)),
-      entities: withStoredIds(assignStoredIds(wire.entities), wire.entities),
+      entities: withStoredIds(assignStoredIds(resolved.entities), resolved.entities),
       evidence: withStoredIds(storedEvidenceIds, checkedValues(grounding.evidenceResults)),
       options: Array.map(
-        withStoredIds(assignStoredIds(wire.options), checkedValues(grounding.optionResults)),
+        withStoredIds(assignStoredIds(resolved.options), checkedValues(grounding.optionResults)),
         (option) =>
           option.disposition === "chosen"
             ? option
@@ -46,13 +55,13 @@ export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePrepar
                 reasonEvidenceIds: storedIdRefs(storedEvidenceIds, option.reasonEvidenceIds),
               },
       ),
-      actionItems: Array.map(normalizeActionItems(wire.actionItems), (item) => ({
+      actionItems: Array.map(normalizeActionItems(resolved.actionItems), (item) => ({
         ...item,
         id: createId(),
       })),
-      reviewTriggers: Array.map(wire.reviewTriggers, (item) => ({ ...item, id: createId() })),
+      reviewTriggers: Array.map(resolved.reviewTriggers, (item) => ({ ...item, id: createId() })),
       unresolvedQuestions: withStoredIds(
-        assignStoredIds(wire.unresolvedQuestions),
+        assignStoredIds(resolved.unresolvedQuestions),
         checkedValues(grounding.questionResults),
       ),
     };
@@ -62,10 +71,17 @@ export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePrepar
       ...normalized,
       relatedMembers: deriveRelatedMembers(prepared.index, normalized),
     } satisfies DecisionExtraction;
-    const issues = dedupeDecisionValidationIssues([
-      ...Array.flatMap(grounding.results, (result) => result.issues),
-      ...decidedExtractionInvariants(extraction),
-    ]);
+    const memberResolutionPaths = Array.map(memberHandles.issues, (issue) => issue.path);
+    const downstreamIssues = Array.filter(
+      [
+        ...Array.flatMap(grounding.results, (result) => result.issues),
+        ...decidedExtractionInvariants(extraction),
+      ],
+      (issue) =>
+        issue.code !== "unknown_reference" ||
+        !Array.some(memberResolutionPaths, (path) => pathsMatch(path, issue.path)),
+    );
+    const issues = dedupeDecisionValidationIssues([...memberHandles.issues, ...downstreamIssues]);
 
     if (Array.isNonEmptyReadonlyArray(issues)) {
       return yield* new DecisionValidationError({ issues });

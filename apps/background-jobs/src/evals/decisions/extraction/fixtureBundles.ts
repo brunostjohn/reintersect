@@ -1,7 +1,11 @@
 import type { DecisionEvalFixture } from "#evals/decisions/extraction/types";
 import { createHash } from "node:crypto";
 import { FileSystem, Path } from "@effect/platform";
-import { type DecisionConversation, DecisionConversationSchema } from "@reintersect/decisions";
+import {
+  type DecisionConversation,
+  DecisionConversationSchema,
+  prepareDecisionConversation,
+} from "@reintersect/decisions";
 import { Array, Effect, Option } from "effect";
 import {
   EvalCorpusError,
@@ -41,10 +45,11 @@ const readDecisionEvalFixture = Effect.fn("evals.decisions.extraction.readFixtur
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  const conversation = yield* readJsonFixture(
+  const decodedConversation = yield* readJsonFixture(
     path.join(fixtureDirectory, "conversation.json"),
     DecisionConversationSchema,
   );
+  const { conversation } = yield* prepareDecisionConversation(decodedConversation);
   const deepMessages = replyDepthViolations(conversation);
 
   if (Array.isNonEmptyReadonlyArray(deepMessages)) {

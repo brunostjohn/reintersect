@@ -1,8 +1,9 @@
 import type { JSONContent } from "@tiptap/core";
 import type { DecisionValidationIssue } from "#shared/types";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, JSONSchema, ParseResult, Schema } from "effect";
+import { Effect, JSONSchema, Schema } from "effect";
 import { normalizeDecisionComposition } from "#composition/validation";
+import { prepareDecisionConversation } from "#conversation/index";
 import { decodeDecisionExtraction } from "#extraction/decode";
 import { renderDecisionDocument } from "#rendering/document";
 import {
@@ -97,11 +98,12 @@ const resolutionNoteMessage = {
   content: [{ type: "text", text: "Ship after the status page is live." }],
 } satisfies DecisionConversation["messages"][number];
 
-const conversationSchemaIssues = (input: unknown) =>
-  Schema.decodeUnknown(DecisionConversationSchema, { errors: "all" })(input).pipe(
-    Effect.flip,
-    Effect.map(ParseResult.ArrayFormatter.formatErrorSync),
-  );
+const preparedConversationIssues = (input: unknown) =>
+  Effect.gen(function* () {
+    const decoded = yield* Schema.decodeUnknown(DecisionConversationSchema)(input);
+    const error = yield* prepareDecisionConversation(decoded).pipe(Effect.flip);
+    return error.issues;
+  });
 
 const expectIssue = (
   issues: readonly DecisionValidationIssue[],
@@ -112,7 +114,7 @@ const extractionWire = {
   outcome: "decided",
   decision: {
     statement: "Monitor replica lag and alert before customers find stale data.",
-    contributors: [{ memberId: "member-1", kind: "proposed" }],
+    contributors: [{ memberId: "m1", kind: "proposed" }],
     sources: [decisionSource],
     category: "architecture",
     impactDomains: ["operations"],
@@ -133,14 +135,14 @@ const extractionWire = {
       id: "evidence-1",
       kind: "incident",
       statement: "A customer found stale data before the team did.",
-      contributors: [{ memberId: "member-1", kind: "reported" }],
+      contributors: [{ memberId: "m1", kind: "reported" }],
       sources: [incidentSource],
     },
     {
       id: "evidence-2",
       kind: "requirement",
       statement: "Replica drift must be detected before customers report it.",
-      contributors: [{ memberId: "member-1", kind: "raised" }],
+      contributors: [{ memberId: "m1", kind: "raised" }],
       sources: [requirementSource],
     },
   ],
@@ -149,14 +151,14 @@ const extractionWire = {
       id: "option-1",
       disposition: "chosen",
       statement: "Alert on sustained replica lag.",
-      contributors: [{ memberId: "member-1", kind: "proposed" }],
+      contributors: [{ memberId: "m1", kind: "proposed" }],
       sources: [decisionSource],
     },
   ],
   actionItems: [
     {
       statement: "document the replica reset process",
-      ownerMemberId: "member-2",
+      ownerMemberId: "m2",
       ownershipKind: "self_committed",
       assignedByMemberId: null,
       dueText: null,
@@ -248,14 +250,16 @@ describe("decision pipeline contracts", () => {
         messages: [{ ...conversation.messages[0], authorMemberId: "missing-member" }],
       };
 
-      const issues = yield* conversationSchemaIssues(invalidConversation);
-
-      expect(issues).toContainEqual(
-        expect.objectContaining({
-          path: ["messages", 0, "authorMemberId"],
-          message: "Unknown member reference",
-        }),
+      expect(Schema.decodeUnknownEither(DecisionConversationSchema)(invalidConversation)._tag).toBe(
+        "Right",
       );
+      const issues = yield* preparedConversationIssues(invalidConversation);
+
+      expectIssue(issues, {
+        code: "unknown_reference",
+        path: ["messages", 0, "authorMemberId"],
+        message: "Unknown member reference",
+      });
     }),
   );
 
@@ -290,7 +294,7 @@ describe("decision pipeline contracts", () => {
 
   it.effect("rejects more than one resolution note", () =>
     Effect.gen(function* () {
-      const issues = yield* conversationSchemaIssues({
+      const issues = yield* preparedConversationIssues({
         ...conversation,
         resolution: { resolverMemberId: "member-1", mode: "resolve" },
         messages: [
@@ -300,34 +304,32 @@ describe("decision pipeline contracts", () => {
         ],
       });
 
-      expect(issues).toContainEqual(
-        expect.objectContaining({
-          path: ["messages"],
-          message: "A conversation can contain at most one resolution note",
-        }),
-      );
+      expectIssue(issues, {
+        code: "conversation_invariant",
+        path: ["messages"],
+        message: "A conversation can contain at most one resolution note",
+      });
     }),
   );
 
   it.effect("rejects a resolution note without resolution context", () =>
     Effect.gen(function* () {
-      const issues = yield* conversationSchemaIssues({
+      const issues = yield* preparedConversationIssues({
         ...conversation,
         messages: [...conversation.messages, resolutionNoteMessage],
       });
 
-      expect(issues).toContainEqual(
-        expect.objectContaining({
-          path: ["messages"],
-          message: "A resolution note requires resolution context",
-        }),
-      );
+      expectIssue(issues, {
+        code: "conversation_invariant",
+        path: ["messages"],
+        message: "A resolution note requires resolution context",
+      });
     }),
   );
 
   it.effect("rejects a resolution note that does not reference the root post", () =>
     Effect.gen(function* () {
-      const issues = yield* conversationSchemaIssues({
+      const issues = yield* preparedConversationIssues({
         ...conversation,
         resolution: { resolverMemberId: "member-1", mode: "resolve" },
         messages: [
@@ -336,12 +338,11 @@ describe("decision pipeline contracts", () => {
         ],
       });
 
-      expect(issues).toContainEqual(
-        expect.objectContaining({
-          path: ["messages", 5, "parentMessageId"],
-          message: "A resolution note must reference the root post",
-        }),
-      );
+      expectIssue(issues, {
+        code: "conversation_invariant",
+        path: ["messages", 5, "parentMessageId"],
+        message: "A resolution note must reference the root post",
+      });
     }),
   );
 
@@ -356,14 +357,13 @@ describe("decision pipeline contracts", () => {
         ],
       };
 
-      const issues = yield* conversationSchemaIssues(invalidConversation);
+      const issues = yield* preparedConversationIssues(invalidConversation);
 
-      expect(issues).toContainEqual(
-        expect.objectContaining({
-          path: ["messages", 5, "authorMemberId"],
-          message: "A resolution note must be authored by the resolver",
-        }),
-      );
+      expectIssue(issues, {
+        code: "conversation_invariant",
+        path: ["messages", 5, "authorMemberId"],
+        message: "A resolution note must be authored by the resolver",
+      });
     }),
   );
 
@@ -462,9 +462,9 @@ describe("decision pipeline contracts", () => {
       actionItems: [
         {
           statement: "add the support response",
-          ownerMemberId: "member-2",
+          ownerMemberId: "m2",
           ownershipKind: "requested_and_accepted",
-          assignedByMemberId: "member-1",
+          assignedByMemberId: "m1",
           dueText: null,
           ownershipSources: [{ messageId: "message-4", quote: null, role: "request" }],
         },
@@ -499,6 +499,35 @@ describe("decision pipeline contracts", () => {
     });
   });
 
+  it.effect("rejects unknown member handles with handle-scoped repair messages", () => {
+    const invalid = {
+      ...extractionWire,
+      decision: {
+        ...extractionWire.decision,
+        contributors: [{ memberId: "m7", kind: "proposed" }],
+      },
+      actionItems: [{ ...extractionWire.actionItems[0], ownerMemberId: "member-2" }],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionValidationError");
+      expectIssue(error.issues, {
+        code: "unknown_reference",
+        path: ["decision", "contributors", 0, "memberId"],
+        message: 'Unknown member handle "m7". Valid member handles are m1 through m2.',
+      });
+      expectIssue(error.issues, {
+        code: "unknown_reference",
+        path: ["actionItems", 0, "ownerMemberId"],
+        message:
+          "Unknown member reference outside the member handle namespace. Valid member handles are m1 through m2.",
+      });
+      expect(describeDecisionValidationIssues(error.issues)).not.toContain("member-2");
+    });
+  });
+
   const goalWire = {
     ...extractionWire,
     decision: { ...extractionWire.decision, goalIds: ["goal-1"] },
@@ -506,7 +535,7 @@ describe("decision pipeline contracts", () => {
       {
         id: "goal-1",
         statement: "Detect replica drift before a customer does.",
-        contributors: [{ memberId: "member-1", kind: "proposed" }],
+        contributors: [{ memberId: "m1", kind: "proposed" }],
         sources: [decisionSource],
         successCriteria: null,
         successCriteriaSources: null,
@@ -555,7 +584,7 @@ describe("decision pipeline contracts", () => {
             id: "option-2",
             disposition: "rejected",
             statement: "Rely on customer reports for stale replicas.",
-            contributors: [{ memberId: "member-1", kind: "proposed" }],
+            contributors: [{ memberId: "m1", kind: "proposed" }],
             dispositionReason: "Customers found the outage before the team did.",
             dispositionSources: [decisionSource],
             sources: [decisionSource],
@@ -599,7 +628,7 @@ describe("decision pipeline contracts", () => {
           id: "option-2",
           disposition: "deferred",
           statement: "Replace the replica reset automation.",
-          contributors: [{ memberId: "member-1", kind: "proposed" }],
+          contributors: [{ memberId: "m1", kind: "proposed" }],
           dispositionReason: null,
           dispositionSources: [],
           sources: [decisionSource],
@@ -713,7 +742,7 @@ describe("decision pipeline contracts", () => {
       ...extractionWire,
       decision: {
         ...extractionWire.decision,
-        contributors: [{ memberId: "member-2", kind: "proposed" }],
+        contributors: [{ memberId: "m2", kind: "proposed" }],
       },
     } satisfies DecisionExtractionWire;
 
@@ -732,9 +761,9 @@ describe("decision pipeline contracts", () => {
       actionItems: [
         {
           statement: "update the incident guide",
-          ownerMemberId: "member-2",
+          ownerMemberId: "m2",
           ownershipKind: "directly_assigned",
-          assignedByMemberId: "member-1",
+          assignedByMemberId: "m1",
           dueText: null,
           ownershipSources: [{ messageId: "message-3", quote: null, role: "assignment" }],
         },
@@ -773,9 +802,9 @@ describe("decision pipeline contracts", () => {
       actionItems: [
         {
           statement: "update the incident guide",
-          ownerMemberId: "member-2",
+          ownerMemberId: "m2",
           ownershipKind: "directly_assigned",
-          assignedByMemberId: "member-1",
+          assignedByMemberId: "m1",
           dueText: null,
           ownershipSources: [
             {
@@ -804,9 +833,9 @@ describe("decision pipeline contracts", () => {
       actionItems: [
         {
           statement: "update the incident guide",
-          ownerMemberId: "member-2",
+          ownerMemberId: "m2",
           ownershipKind: "directly_assigned",
-          assignedByMemberId: "member-1",
+          assignedByMemberId: "m1",
           dueText: null,
           ownershipSources: [
             { messageId: "message-3", quote: null, role: "assignment" },
@@ -832,9 +861,9 @@ describe("decision pipeline contracts", () => {
       actionItems: [
         {
           statement: "update the incident guide",
-          ownerMemberId: "member-2",
+          ownerMemberId: "m2",
           ownershipKind: "directly_assigned",
-          assignedByMemberId: "member-1",
+          assignedByMemberId: "m1",
           dueText: null,
           ownershipSources: [
             { messageId: "message-3", quote: null, role: "assignment" },
@@ -860,7 +889,7 @@ describe("decision pipeline contracts", () => {
       actionItems: [
         {
           statement: "update the incident guide",
-          ownerMemberId: "member-2",
+          ownerMemberId: "m2",
           ownershipKind: "self_committed",
           assignedByMemberId: null,
           dueText: null,
@@ -885,9 +914,9 @@ describe("decision pipeline contracts", () => {
       actionItems: [
         {
           statement: "add the support response",
-          ownerMemberId: "member-2",
+          ownerMemberId: "m2",
           ownershipKind: "requested_and_accepted",
-          assignedByMemberId: "member-1",
+          assignedByMemberId: "m1",
           dueText: null,
           ownershipSources: [
             { messageId: "message-4", quote: null, role: "request" },
@@ -911,9 +940,9 @@ describe("decision pipeline contracts", () => {
       actionItems: [
         {
           statement: "add the support response",
-          ownerMemberId: "member-2",
+          ownerMemberId: "m2",
           ownershipKind: "requested_and_accepted",
-          assignedByMemberId: "member-1",
+          assignedByMemberId: "m1",
           dueText: null,
           ownershipSources: [{ messageId: "message-4", quote: null, role: "request" }],
         },
@@ -938,9 +967,9 @@ describe("decision pipeline contracts", () => {
       actionItems: [
         {
           statement: "add the support response",
-          ownerMemberId: "member-2",
+          ownerMemberId: "m2",
           ownershipKind: "requested_and_accepted",
-          assignedByMemberId: "member-1",
+          assignedByMemberId: "m1",
           dueText: null,
           ownershipSources: [
             { messageId: "message-2", quote: null, role: "acceptance" },
@@ -980,9 +1009,9 @@ describe("decision pipeline contracts", () => {
       actionItems: [
         {
           statement: "add the support response",
-          ownerMemberId: "member-2",
+          ownerMemberId: "m2",
           ownershipKind: "requested_and_accepted",
-          assignedByMemberId: "member-1",
+          assignedByMemberId: "m1",
           dueText: null,
           ownershipSources: [
             { messageId: "message-4", quote: null, role: "request" },
@@ -1493,7 +1522,7 @@ describe("decision pipeline contracts", () => {
             id: "option-2",
             disposition: "rejected",
             statement: "Rely on customer reports for stale replicas.",
-            contributors: [{ memberId: "member-1", kind: "proposed" }],
+            contributors: [{ memberId: "m1", kind: "proposed" }],
             dispositionReason: "Customers found the outage before the team did.",
             dispositionSources: [{ messageId: "message-1", quote: null }],
             sources: [{ messageId: "message-1", quote: null }],
@@ -1503,7 +1532,7 @@ describe("decision pipeline contracts", () => {
             id: "option-3",
             disposition: "superseded",
             statement: "Alert on every brief replica lag spike.",
-            contributors: [{ memberId: "member-1", kind: "proposed" }],
+            contributors: [{ memberId: "m1", kind: "proposed" }],
             dispositionReason: null,
             dispositionSources: [],
             sources: [{ messageId: "message-1", quote: null }],
@@ -1513,7 +1542,7 @@ describe("decision pipeline contracts", () => {
             id: "option-4",
             disposition: "deferred",
             statement: "Replace the replica reset automation.",
-            contributors: [{ memberId: "member-1", kind: "proposed" }],
+            contributors: [{ memberId: "m1", kind: "proposed" }],
             dispositionReason: null,
             dispositionSources: [],
             sources: [{ messageId: "message-1", quote: null }],
