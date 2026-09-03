@@ -260,6 +260,11 @@ export const summarizeCompositionCorpusRuns = (
         Option.map((summary) => summary.promptVersion),
         Option.getOrNull,
       ),
+      rulerVersion: pipe(
+        Array.head(runSummaries),
+        Option.map((summary) => summary.rulerVersion),
+        Option.getOrNull,
+      ),
       meanScore: mean(Array.map(runSummaries, (summary) => summary.macroScore)),
       worstRunScore: lowest(Array.map(runSummaries, (summary) => summary.macroScore)),
       invalid: Array.reduce(runSummaries, 0, (count, summary) => count + summary.invalid),

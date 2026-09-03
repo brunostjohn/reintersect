@@ -14,6 +14,7 @@ import { recordDecisionBaseline } from "#evals/decisions/artifacts/baselineRecor
 import { rejudgeDecisionExtractionRun } from "#evals/decisions/artifacts/rejudge";
 import { replayDecisionExtractionRun } from "#evals/decisions/artifacts/replay";
 import { rescoreDecisionGraph } from "#evals/decisions/artifacts/rescore";
+import { rescoreDecisionComposition } from "#evals/decisions/artifacts/rescoreComposition";
 import {
   compositionCorpusSummary,
   extractionCorpusSummary,
@@ -42,7 +43,7 @@ import {
 import { runDecisionEvalProfile } from "#evals/decisions/runs/profileRun";
 
 export const DECISIONS_EVAL_USAGE =
-  "decisions: validate <conversation.json> | validate-corpus <directory> | validate-compose-corpus <directory> | render <conversation.json> <extraction.json> <composition.json> | extract|run <conversation.json> | compose <extraction.json> | extract-corpus|extract-corpus-summary <directory> | compose-corpus|compose-corpus-summary <directory> | extract-corpus-runs|extract-corpus-runs-graded|compose-corpus-runs <directory> <runs> | extract-corpus-graded <directory> | extract-corpus-profile <directory> <profile> | compose-corpus-standalone <directory> | rejudge <run.json> <fixturesDirectory> | replay <saved-run> <directory> | rescore-graph <saved-run> <saved-rejudge> <directory> | record-baseline <saved-run> <fixturesDirectory> <codeRevision>";
+  "decisions: validate <conversation.json> | validate-corpus <directory> | validate-compose-corpus <directory> | render <conversation.json> <extraction.json> <composition.json> | extract|run <conversation.json> | compose <extraction.json> | extract-corpus|extract-corpus-summary <directory> | compose-corpus|compose-corpus-summary <directory> | extract-corpus-runs|extract-corpus-runs-graded|compose-corpus-runs <directory> <runs> | extract-corpus-graded <directory> | extract-corpus-profile <directory> <profile> | compose-corpus-standalone <directory> | rejudge <run.json> <fixturesDirectory> | replay <saved-run> <directory> | rescore-graph <saved-run> <saved-rejudge> <directory> | rescore-compose <saved-run> <fixturesDirectory> | record-baseline <saved-run> <fixturesDirectory> <codeRevision>";
 
 class DecisionsEvalCliError extends Schema.TaggedError<DecisionsEvalCliError>()(
   "DecisionsEvalCliError",
@@ -51,6 +52,37 @@ class DecisionsEvalCliError extends Schema.TaggedError<DecisionsEvalCliError>()(
 
 const printJson = (value: unknown) => Console.log(JSON.stringify(value, null, 2));
 const printUsage = (value: unknown) => Console.error(JSON.stringify({ usage: value }, null, 2));
+
+interface RescoreCommandOptions {
+  readonly command: string;
+  readonly first: string | undefined;
+  readonly second: string | undefined;
+  readonly third: string | undefined;
+}
+
+const rescoreCommand = ({ command, first, second, third }: RescoreCommandOptions) => {
+  if (
+    command === "rescore-graph" &&
+    first !== undefined &&
+    second !== undefined &&
+    third !== undefined
+  ) {
+    return Option.some(
+      rescoreDecisionGraph({ runPath: first, rejudgePath: second, directory: third }).pipe(
+        Effect.flatMap(printJson),
+      ),
+    );
+  }
+  if (command === "rescore-compose" && first !== undefined && second !== undefined) {
+    return Option.some(
+      rescoreDecisionComposition({ runPath: first, directory: second }).pipe(
+        Effect.flatMap(printJson),
+      ),
+    );
+  }
+
+  return Option.none();
+};
 
 export const decisionsCommandWithoutModel = (command: string, paths: readonly string[]) => {
   const [first, second, third] = paths;
@@ -113,17 +145,9 @@ export const decisionsCommandWithoutModel = (command: string, paths: readonly st
       ),
     );
   }
-  if (
-    command === "rescore-graph" &&
-    first !== undefined &&
-    second !== undefined &&
-    third !== undefined
-  ) {
-    return Option.some(
-      rescoreDecisionGraph({ runPath: first, rejudgePath: second, directory: third }).pipe(
-        Effect.flatMap(printJson),
-      ),
-    );
+  const rescore = rescoreCommand({ command, first, second, third });
+  if (Option.isSome(rescore)) {
+    return rescore;
   }
   if (
     command === "record-baseline" &&

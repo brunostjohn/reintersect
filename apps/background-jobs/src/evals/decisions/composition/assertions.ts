@@ -1,145 +1,187 @@
-import type {
-  DecidedDecisionExtraction,
-  DecisionComposition,
-  DecisionCompositionSegment,
-} from "@reintersect/decisions";
+import type { DecidedDecisionExtraction, DecisionComposition } from "@reintersect/decisions";
+import type { CompositionAssertionSeverity } from "#evals/decisions/composition/types";
 import { Array, HashSet, Option, pipe } from "effect";
-import { numericTokens, sentenceCount, substantiallyMatches, wordCount } from "#evals/text";
+import {
+  citedSegments,
+  compositionAssertion,
+  compositionSections,
+  expressedSegments,
+  isAlternativesSection,
+  isMinutesStyle,
+  summaryHasTargetDensity,
+  titleMatchesDecision,
+  usesSentenceCase,
+} from "#evals/decisions/composition/assertionSupport";
+import { numericAssertions } from "#evals/decisions/composition/numericAssertions";
+import { DECISION_COMPOSITION_RULER_VERSION } from "#evals/decisions/versions";
+import { wordCount } from "#evals/text";
 
-type AssertionSeverity = "critical" | "minor" | "prose";
+const requiredReferences = (extraction: DecidedDecisionExtraction) => {
+  const goals = HashSet.fromIterable(extraction.decision.goalIds);
+  const evidence = HashSet.fromIterable(extraction.decision.evidenceIds);
 
-interface Assertion {
-  label: string;
-  passed: boolean;
-  severity: AssertionSeverity;
-}
+  return [
+    ...Array.filterMap(extraction.goals, (node) =>
+      HashSet.has(goals, node.id)
+        ? Option.some({
+            label: `goal ${node.id}`,
+            reference: { type: "goal" as const, id: node.id },
+            node,
+          })
+        : Option.none(),
+    ),
+    ...Array.filterMap(extraction.evidence, (node) =>
+      HashSet.has(evidence, node.id)
+        ? Option.some({
+            label: `basis evidence ${node.id}`,
+            reference: { type: "evidence" as const, id: node.id },
+            node,
+          })
+        : Option.none(),
+    ),
+  ];
+};
 
-const critical = (label: string, passed: boolean): Assertion => ({
-  label,
-  passed,
-  severity: "critical",
-});
-const minor = (label: string, passed: boolean): Assertion => ({ label, passed, severity: "minor" });
-const prose = (label: string, passed: boolean): Assertion => ({ label, passed, severity: "prose" });
-const segmentText = (segments: readonly DecisionCompositionSegment[]) =>
-  pipe(
-    segments,
-    Array.map((segment) => (segment.type === "text" ? segment.text : "member")),
-    Array.join(" "),
-  );
-
-export const scoreDecisionComposition = (
+const requiredNodeAssertions = (
   extraction: DecidedDecisionExtraction,
   composition: DecisionComposition,
 ) => {
-  const contextText = Array.map(composition.context, (section) => ({
-    title: section.title,
-    text: segmentText(section.content),
-    memberIds: pipe(
-      section.content,
-      Array.filterMap((segment) =>
-        segment.type === "member" ? Option.some(segment.memberId) : Option.none(),
-      ),
-      HashSet.fromIterable,
-    ),
-  }));
-  const summarySection = {
-    title: "summary",
-    text: segmentText(composition.summary),
-    memberIds: pipe(
-      composition.summary,
-      Array.filterMap((segment) =>
-        segment.type === "member" ? Option.some(segment.memberId) : Option.none(),
-      ),
-      HashSet.fromIterable,
-    ),
-  };
-  const attributableSections = [summarySection, ...contextText];
-  const composedText = pipe(
-    [segmentText(composition.summary), ...Array.map(contextText, (section) => section.text)],
-    Array.join(" "),
-  );
-  const composedNumbers = numericTokens(composedText);
-  const basisEvidenceIds = HashSet.fromIterable(extraction.decision.evidenceIds);
-  const basisEvidence = Array.filter(extraction.evidence, (item) =>
-    HashSet.has(basisEvidenceIds, item.id),
-  );
-  const numberAssertions = pipe(
-    basisEvidence,
-    Array.flatMap((item) =>
-      pipe(
-        numericTokens(item.statement),
-        Array.fromIterable,
-        Array.map((number) =>
-          critical(
-            `basis evidence ${item.id} preserves number: ${number}`,
-            HashSet.has(composedNumbers, number),
-          ),
-        ),
-      ),
-    ),
-  );
-  const carriedItems = [
-    ...Array.map(extraction.goals, (goal) => ({ label: `goal ${goal.id}`, ...goal })),
-    ...Array.map(basisEvidence, (item) => ({ label: `basis evidence ${item.id}`, ...item })),
-  ];
-  const carriedAssertions = Array.flatMap(carriedItems, (item) => {
-    const statedIn = Array.filter(attributableSections, (section) =>
-      substantiallyMatches(item.statement, section.text),
-    );
+  const sections = compositionSections(composition);
 
-    return [
-      minor(
-        `${item.label} is carried into the composition`,
-        Array.isNonEmptyReadonlyArray(statedIn),
-      ),
-      ...(item.contributors.length === 0
-        ? Array.empty<Assertion>()
-        : [
-            prose(
-              `${item.label} names a contributor where it is stated`,
-              Array.some(statedIn, (section) =>
-                Array.some(item.contributors, (contributor) =>
-                  HashSet.has(section.memberIds, contributor.memberId),
-                ),
+  return Array.flatMap(requiredReferences(extraction), ({ label, reference, node }) => {
+    const cited = citedSegments(sections, reference);
+    const expressed = expressedSegments(sections, reference, node.statement);
+    const structural = compositionAssertion(
+      "missing-required-node",
+      "minor",
+      `${label} is referenced by the composition`,
+      Array.isNonEmptyReadonlyArray(cited),
+    );
+    const semantic = compositionAssertion(
+      "node-referenced-but-not-expressed",
+      "minor",
+      `${label} is expressed where it is referenced`,
+      Array.isNonEmptyReadonlyArray(expressed),
+    );
+    const attribution =
+      reference.type === "evidence" && node.contributors.length > 0
+        ? [
+            compositionAssertion(
+              "attribution-error",
+              "prose",
+              `${label} names a contributor where it is stated`,
+              Array.some(
+                sections,
+                (section) =>
+                  Array.some(expressed, (segment) => segment.section === section.title) &&
+                  Array.some(node.contributors, (contributor) =>
+                    HashSet.has(section.memberIds, contributor.memberId),
+                  ),
               ),
             ),
-          ]),
-    ];
+          ]
+        : [];
+
+    return [structural, semantic, ...attribution];
   });
+};
+
+const attributionAssertions = (
+  extraction: DecidedDecisionExtraction,
+  composition: DecisionComposition,
+) => {
   const contributingMembers = pipe(
     [extraction.decision, ...extraction.goals, ...extraction.evidence, ...extraction.options],
     Array.flatMap((node) => Array.map(node.contributors, (contributor) => contributor.memberId)),
     Array.appendAll(Array.map(extraction.actionItems, (item) => item.ownerMemberId)),
     HashSet.fromIterable,
   );
-  const attributionAssertions = Array.flatMap(attributableSections, (section) =>
+
+  return Array.flatMap(compositionSections(composition), (section) =>
     pipe(
       section.memberIds,
       Array.fromIterable,
       Array.map((memberId) =>
-        critical(
+        compositionAssertion(
+          "attribution-error",
+          "critical",
           `${section.title} names ${memberId}, who contributed to the decision`,
           HashSet.has(contributingMembers, memberId),
         ),
       ),
     ),
   );
-  const substanceAssertions = Array.flatMap(contextText, (section) => [
-    prose(`${section.title} contains at least two sentences`, sentenceCount(section.text) >= 2),
-    prose(`${section.title} contains at least 15 words`, wordCount(section.text) >= 15),
-  ]);
+};
+
+const contextText = (composition: DecisionComposition, index: number) =>
+  pipe(
+    composition.context[index]?.content ?? [],
+    Array.filterMap((segment) =>
+      segment.type === "text" ? Option.some(segment.text) : Option.none(),
+    ),
+    Array.join(" "),
+  );
+
+const proseAssertions = (
+  extraction: DecidedDecisionExtraction,
+  composition: DecisionComposition,
+) => [
+  compositionAssertion(
+    "node-referenced-but-not-expressed",
+    "minor",
+    "title expresses the governing decision",
+    titleMatchesDecision(extraction.decision.statement, composition.title),
+  ),
+  compositionAssertion(
+    "schema-or-format",
+    "prose",
+    "summary contains 35 to 70 words",
+    summaryHasTargetDensity(composition),
+  ),
+  compositionAssertion(
+    "minutes-style-summary",
+    "prose",
+    "summary avoids meeting-minutes phrasing",
+    !isMinutesStyle(composition),
+  ),
+  ...Array.flatMap(composition.context, (section, index) => [
+    compositionAssertion(
+      "schema-or-format",
+      "prose",
+      `${section.title} uses sentence case`,
+      usesSentenceCase(section.title),
+    ),
+    compositionAssertion(
+      "schema-or-format",
+      "prose",
+      `${section.title} contains at least 15 words`,
+      wordCount(contextText(composition, index)) >= 15,
+    ),
+    compositionAssertion(
+      "alternative-duplication",
+      "prose",
+      `${section.title} does not duplicate the alternatives section`,
+      !isAlternativesSection(section.title),
+    ),
+  ]),
+];
+
+export const scoreDecisionComposition = (
+  extraction: DecidedDecisionExtraction,
+  composition: DecisionComposition,
+) => {
   const assertions = [
-    ...numberAssertions,
-    ...carriedAssertions,
-    ...attributionAssertions,
-    ...substanceAssertions,
+    ...requiredNodeAssertions(extraction, composition),
+    ...numericAssertions(extraction, composition),
+    ...attributionAssertions(extraction, composition),
+    ...proseAssertions(extraction, composition),
   ];
   const passed = Array.filter(assertions, (item) => item.passed).length;
-  const failuresBySeverity = (severity: AssertionSeverity) =>
+  const failuresBySeverity = (severity: CompositionAssertionSeverity) =>
     Array.filter(assertions, (item) => item.severity === severity && !item.passed).length;
 
   return {
+    rulerVersion: DECISION_COMPOSITION_RULER_VERSION,
     passed,
     total: assertions.length,
     score: assertions.length === 0 ? 0 : passed / assertions.length,

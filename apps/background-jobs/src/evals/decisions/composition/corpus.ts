@@ -15,6 +15,7 @@ import {
 } from "#evals/corpus";
 import { scoreDecisionComposition } from "#evals/decisions/composition/assertions";
 import { mapCompositionFixtureIdentifiers } from "#evals/decisions/composition/identifierMapping";
+import { DECISION_COMPOSITION_RULER_VERSION } from "#evals/decisions/versions";
 import { withEvalCaseTrace } from "#evals/observability";
 
 type EvaluatedComposition = ReturnType<typeof scoreDecisionComposition>;
@@ -119,6 +120,7 @@ export const evaluateDecisionCompositionCorpus = Effect.fn("evals.decisions.comp
 
     return {
       summary: {
+        rulerVersion: DECISION_COMPOSITION_RULER_VERSION,
         fixtures: results.length,
         completed: completed.length,
         invalid: Array.filter(results, (result) => result.status === "invalid").length,

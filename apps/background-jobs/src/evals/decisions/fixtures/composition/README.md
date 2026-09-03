@@ -50,6 +50,29 @@ so treat the movement as the corpus becoming honest about production id shapes, 
 regression — semantic slugs such as `member-austin` let the model shortcut attribution that opaque
 ids make it earn through the members table.
 
+## Corrected ruler — 2026-08-26
+
+Composition ruler `2026-08-26.1` scores required-node references separately from semantic carriage,
+binds quantitative claims to each citing text segment and its units, evaluates title support, and
+does not require goal-contributor attribution. It removes the two-sentence context floor and adds
+summary-density, sentence-case, alternatives-duplication, and minutes-style prose checks.
+
+A zero-model rescore of the 2026-08-24 `compose-review-run.json` artifact used the same nine saved
+compositions and current mapped fixtures. The legacy ruler scored 214/225 assertions, 95.11% micro
+and 95.70% macro, with 1 critical, 2 minor, and 8 prose failures. Ruler `2026-08-26.1` scored
+364/387 assertions, 94.06% micro and 93.73% macro, with 12 critical, 3 minor, and 8 prose failures.
+The 1.97-point macro decrease is a ruler change, not model variance; all eleven added critical
+failures are locally unsupported or omitted quantitative claims. The assertion sets and
+denominators differ, so the scores describe the same outputs under different contracts rather than
+a model regression.
+
+Rescore a saved full composition run without model credentials:
+
+```bash
+pnpm --dir apps/background-jobs evals decisions rescore-compose \
+  <saved-run.json> src/evals/decisions/fixtures/composition
+```
+
 Run the corpus with:
 
 ```bash

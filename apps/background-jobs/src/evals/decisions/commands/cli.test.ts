@@ -23,7 +23,7 @@ describe("decisions eval CLI routing", () => {
     ).toBe(true);
   });
 
-  it("keeps replay and graph rescoring model-free", () => {
+  it("keeps replay and rescoring model-free", () => {
     expect(
       Option.isSome<unknown>(
         decisionsCommandWithoutModel("replay", ["saved-run.json", "fixtures"]),
@@ -39,7 +39,17 @@ describe("decisions eval CLI routing", () => {
       ),
     ).toBe(true);
     expect(
+      Option.isSome<unknown>(
+        decisionsCommandWithoutModel("rescore-compose", ["saved-run.json", "fixtures"]),
+      ),
+    ).toBe(true);
+    expect(
       Option.isSome<unknown>(decisionsCommandWithModel("replay", ["saved-run.json", "fixtures"])),
+    ).toBe(false);
+    expect(
+      Option.isSome<unknown>(
+        decisionsCommandWithModel("rescore-compose", ["saved-run.json", "fixtures"]),
+      ),
     ).toBe(false);
     expect(
       Option.isSome<unknown>(
