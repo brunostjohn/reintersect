@@ -2,7 +2,7 @@ import type { ProvenanceMarks } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import type { DecisionCompositionSegment, DecisionMember } from "#schemas";
 import type { DecisionValidationPath } from "#shared/types";
-import type { DecisionRenderState, PreparedDecisionRender } from "./types";
+import type { PreparedDecisionRender } from "./types";
 import {
   ProvenanceMarksSchema,
   personMentionNode,
@@ -23,19 +23,19 @@ interface ResolveMemberOptions {
 interface MentionLabelOptions {
   context: PreparedDecisionRender;
   member: DecisionMember;
-  state: DecisionRenderState;
+  seenMembers: HashSet.HashSet<string>;
 }
 
 interface RenderSegmentsOptions {
   attachProvenance: boolean;
   context: PreparedDecisionRender;
   path: DecisionValidationPath;
+  seenMembers: HashSet.HashSet<string>;
   segments: readonly DecisionCompositionSegment[];
-  state: DecisionRenderState;
 }
 
-const memberSegment = ({ context, member, state }: MentionLabelOptions): JSONContent =>
-  HashSet.has(state.seenMembers, member.memberId) &&
+const memberSegment = ({ context, member, seenMembers }: MentionLabelOptions): JSONContent =>
+  HashSet.has(seenMembers, member.memberId) &&
   !HashSet.has(context.ambiguousMemberNames, shortMemberName(member))
     ? { type: "text", text: shortMemberName(member) }
     : personMentionNode(member.memberId, member.displayName);
@@ -145,7 +145,7 @@ export const renderSegments = Effect.fn("decision.render.segments")(function* (
   }));
   const rendered = yield* Effect.reduce(
     planned,
-    { content: Array.empty<JSONContent>(), state: options.state },
+    { content: Array.empty<JSONContent>(), seenMembers: options.seenMembers },
     (accumulator, { index, marks, segment }) => {
       const withMarks = (node: JSONContent) =>
         marks.length === 0 || node.type !== "text" ? node : { ...node, marks };
@@ -166,12 +166,14 @@ export const renderSegments = Effect.fn("decision.render.segments")(function* (
           content: [
             ...accumulator.content,
             withMarks(
-              memberSegment({ context: options.context, member, state: accumulator.state }),
+              memberSegment({
+                context: options.context,
+                member,
+                seenMembers: accumulator.seenMembers,
+              }),
             ),
           ],
-          state: {
-            seenMembers: HashSet.add(accumulator.state.seenMembers, member.memberId),
-          },
+          seenMembers: HashSet.add(accumulator.seenMembers, member.memberId),
         })),
       );
     },

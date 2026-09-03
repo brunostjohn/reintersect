@@ -47,7 +47,6 @@ export interface DecisionGraphIndex {
   readonly members: EntityLookup<string, DecisionMember>;
   readonly goals: EntityLookup<string, DecidedDecisionExtraction["goals"][number]>;
   readonly evidence: EntityLookup<string, DecidedDecisionExtraction["evidence"][number]>;
-  readonly hasNodeId: (id: string) => boolean;
   readonly hasContributor: (memberId: string) => boolean;
 }
 

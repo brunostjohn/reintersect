@@ -1,11 +1,7 @@
-import type { Checked } from "#shared/types";
 import { createId } from "@paralleldrive/cuid2";
 import { Array, HashMap, Option } from "effect";
 
 type StoredIds = HashMap.HashMap<string, string>;
-
-export const checkedValues = <A>(results: readonly Checked<A>[]) =>
-  Array.map(results, (result) => result.value);
 
 export const assignStoredIds = <A extends { readonly id: string }>(items: readonly A[]) =>
   HashMap.fromIterable(Array.map(items, (item) => [item.id, createId()] as const));

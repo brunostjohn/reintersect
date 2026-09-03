@@ -3,7 +3,6 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
 import { prepareDecisionComposition } from "./context";
 import { decisionEvidenceRefKey } from "./evidenceReference";
-import { createDecisionGraphIndex } from "./graph";
 import { DecisionRefKeySchema } from "./types";
 
 const extraction = (overrides: Partial<DecidedDecisionExtraction> = {}) =>
@@ -65,42 +64,6 @@ describe("prepareDecisionComposition", () => {
       expect(prepared.projection.coreEvidence.evidence.map((evidence) => evidence.id)).toEqual([
         "plain-id",
       ]);
-    }),
-  );
-
-  it.effect("accumulates duplicate graph-node keys with exact paths", () =>
-    Effect.gen(function* () {
-      const duplicated = extraction({
-        evidence: [
-          {
-            id: "plain-id",
-            kind: "observation",
-            statement: "The west bay is available",
-            sources: [{ messageId: "message-1", quote: null }],
-            contributors: [],
-          },
-          {
-            id: "plain-id",
-            kind: "observation",
-            statement: "The east bay is available",
-            sources: [{ messageId: "message-1", quote: null }],
-            contributors: [],
-          },
-        ],
-      });
-      const indexed = createDecisionGraphIndex(duplicated);
-      const error = yield* prepareDecisionComposition(duplicated).pipe(Effect.flip);
-
-      expect(error.issues).toEqual([
-        {
-          code: "duplicate_id",
-          path: ["evidence", 1, "id"],
-          message: "Graph node references must be unique",
-        },
-      ]);
-      expect(Option.getOrThrow(indexed.value.evidence.get("plain-id")).statement).toBe(
-        "The west bay is available",
-      );
     }),
   );
 });

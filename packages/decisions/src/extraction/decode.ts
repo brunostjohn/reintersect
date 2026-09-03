@@ -10,7 +10,7 @@ import { validateExtractionGrounding } from "./grounding";
 import { decidedExtractionInvariants } from "./invariants";
 import { resolveWireMemberHandles } from "./memberHandles";
 import { deriveRelatedMembers } from "./relations";
-import { assignStoredIds, checkedValues, storedIdRefs, withStoredIds } from "./storage";
+import { assignStoredIds, storedIdRefs, withStoredIds } from "./storage";
 
 const pathsMatch = (left: readonly (string | number)[], right: readonly (string | number)[]) =>
   left.length === right.length && Array.every(left, (segment, index) => segment === right[index]);
@@ -30,9 +30,10 @@ export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePrepar
     const memberHandles = resolveWireMemberHandles(prepared.handles, wire);
     const resolved = memberHandles.wire;
     const grounding = validateExtractionGrounding(prepared.index, resolved);
-    const storedGoalIds = assignStoredIds(resolved.goals);
-    const storedEvidenceIds = assignStoredIds(resolved.evidence);
-    const decision = grounding.decisionResult.value;
+    const normalizedWire = grounding.value;
+    const storedGoalIds = assignStoredIds(normalizedWire.goals);
+    const storedEvidenceIds = assignStoredIds(normalizedWire.evidence);
+    const { decision } = normalizedWire;
     const normalized = {
       outcome: "decided" as const,
       decision: {
@@ -41,11 +42,11 @@ export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePrepar
         evidenceIds: storedIdRefs(storedEvidenceIds, decision.evidenceIds),
         goalIds: storedIdRefs(storedGoalIds, decision.goalIds),
       },
-      goals: withStoredIds(storedGoalIds, checkedValues(grounding.goalResults)),
-      entities: withStoredIds(assignStoredIds(resolved.entities), resolved.entities),
-      evidence: withStoredIds(storedEvidenceIds, checkedValues(grounding.evidenceResults)),
+      goals: withStoredIds(storedGoalIds, normalizedWire.goals),
+      entities: withStoredIds(assignStoredIds(normalizedWire.entities), normalizedWire.entities),
+      evidence: withStoredIds(storedEvidenceIds, normalizedWire.evidence),
       options: Array.map(
-        withStoredIds(assignStoredIds(resolved.options), checkedValues(grounding.optionResults)),
+        withStoredIds(assignStoredIds(normalizedWire.options), normalizedWire.options),
         (option) =>
           option.disposition === "chosen"
             ? option
@@ -54,14 +55,17 @@ export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePrepar
                 reasonEvidenceIds: storedIdRefs(storedEvidenceIds, option.reasonEvidenceIds),
               },
       ),
-      actionItems: Array.map(normalizeActionItems(resolved.actionItems), (item) => ({
+      actionItems: Array.map(normalizeActionItems(normalizedWire.actionItems), (item) => ({
         ...item,
         id: createId(),
       })),
-      reviewTriggers: Array.map(resolved.reviewTriggers, (item) => ({ ...item, id: createId() })),
+      reviewTriggers: Array.map(normalizedWire.reviewTriggers, (item) => ({
+        ...item,
+        id: createId(),
+      })),
       unresolvedQuestions: withStoredIds(
-        assignStoredIds(resolved.unresolvedQuestions),
-        checkedValues(grounding.questionResults),
+        assignStoredIds(normalizedWire.unresolvedQuestions),
+        normalizedWire.unresolvedQuestions,
       ),
     };
     const extraction = {
@@ -72,10 +76,7 @@ export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePrepar
     } satisfies DecisionExtraction;
     const memberResolutionPaths = Array.map(memberHandles.issues, (issue) => issue.path);
     const downstreamIssues = Array.filter(
-      [
-        ...Array.flatMap(grounding.results, (result) => result.issues),
-        ...decidedExtractionInvariants(extraction),
-      ],
+      [...grounding.issues, ...decidedExtractionInvariants(extraction)],
       (issue) =>
         issue.code !== "unknown_reference" ||
         !Array.some(memberResolutionPaths, (path) => pathsMatch(path, issue.path)),

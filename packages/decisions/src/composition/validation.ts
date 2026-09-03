@@ -1,7 +1,7 @@
 import type { DecisionCompositionWire, DecisionEvidenceRef } from "#schemas";
 import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
 import type { DecisionCompositionProjection } from "./projection";
-import type { DecisionRefKey, PreparedDecisionComposition } from "./types";
+import type { DecisionRefKey } from "./types";
 import { Array, Effect, HashSet, pipe } from "effect";
 import { DecisionCompositionContext } from "#composition/context";
 import { checked, finishChecked, makeDecisionValidationIssue } from "#shared/validation";
@@ -42,21 +42,14 @@ const issue = (
 
 interface ReferenceIssuesOptions {
   readonly path: DecisionValidationPath;
-  readonly prepared: PreparedDecisionComposition;
   readonly projected: HashSet.HashSet<DecisionRefKey>;
   readonly reference: DecisionEvidenceRef;
 }
 
-const referenceIssues = ({ path, prepared, projected, reference }: ReferenceIssuesOptions) => {
+const referenceIssues = ({ path, projected, reference }: ReferenceIssuesOptions) => {
   const key = decisionEvidenceRefKey(reference);
 
-  if (HashSet.has(projected, key)) return [];
-
-  return [
-    prepared.graph.nodes.has(key) || !prepared.graph.hasNodeId(reference.id)
-      ? issue("unknown_reference", path, "Unknown reference")
-      : issue("unknown_reference", path, "Reference type does not match the supplied node"),
-  ];
+  return HashSet.has(projected, key) ? [] : [issue("unknown_reference", path, "Unknown reference")];
 };
 
 export const decodeDecisionComposition = Effect.fn("decision.decodeComposition")(function* (
@@ -97,27 +90,13 @@ export const decodeDecisionComposition = Effect.fn("decision.decodeComposition")
           ];
     }
 
-    const keys = Array.map(segment.evidence, decisionEvidenceRefKey);
-    const duplicateIssues =
-      HashSet.size(HashSet.fromIterable(keys)) === keys.length
-        ? []
-        : [
-            issue(
-              "composition_invariant",
-              [...path, "evidence"],
-              "A text segment repeats the same evidence reference",
-            ),
-          ];
-    const invalidReferenceIssues = Array.flatMap(segment.evidence, (reference, index) =>
+    return Array.flatMap(segment.evidence, (reference, index) =>
       referenceIssues({
         path: [...path, "evidence", index],
-        prepared,
         projected,
         reference,
       }),
     );
-
-    return [...duplicateIssues, ...invalidReferenceIssues];
   });
   const composition = brandValidatedDecisionComposition({
     schemaVersion: "1",

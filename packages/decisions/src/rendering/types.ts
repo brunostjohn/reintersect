@@ -31,7 +31,3 @@ export interface PreparedDecisionRender {
   readonly graph: DecisionGraphIndex;
   readonly provenance: ProvenanceResolver;
 }
-
-export interface DecisionRenderState {
-  readonly seenMembers: HashSet.HashSet<string>;
-}

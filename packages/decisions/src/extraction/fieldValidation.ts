@@ -1,16 +1,17 @@
 import type { ConversationIndex } from "#conversation/index";
 import type { DecisionExtractionWire } from "#schemas";
-import type { Checked, DecisionValidationPath } from "#shared/types";
+import type { Checked, DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
 import type { DecisionSource } from "./nodeSchemas";
+import type { ResolvedSource, SourceReference } from "./types";
 import { Array, Option, pipe } from "effect";
 import { checked, makeDecisionValidationIssue } from "#shared/validation";
 
 type DecidedWire = Extract<DecisionExtractionWire, { outcome: "decided" }>;
 
-interface ValidateSourcesOptions {
-  index: ConversationIndex;
-  path: DecisionValidationPath;
-  sourceMessageIds: readonly string[];
+interface ResolveSourcesOptions<A extends SourceReference> {
+  readonly index: ConversationIndex;
+  readonly path: DecisionValidationPath;
+  readonly sources: readonly A[];
 }
 
 interface NormalizeActionItemsOptions {
@@ -23,21 +24,34 @@ interface ValidateReviewTriggerOptions {
   reviewTrigger: DecidedWire["reviewTriggers"][number];
 }
 
-export const validateSources = (options: ValidateSourcesOptions): Checked<void> =>
-  checked(
-    undefined,
-    Array.filterMap(options.sourceMessageIds, (messageId, index) =>
-      options.index.messages.has(messageId)
+export const resolveSources = <A extends SourceReference>(options: ResolveSourcesOptions<A>) => {
+  const results = Array.map(options.sources, (source, sourceIndex) => ({
+    source,
+    sourceIndex,
+    message: options.index.messages.get(source.messageId),
+  }));
+
+  return checked(
+    Array.filterMap(results, ({ message, source, sourceIndex }) =>
+      Option.map(message, (resolvedMessage) => ({
+        source,
+        message: resolvedMessage,
+        sourceIndex,
+      })),
+    ),
+    Array.filterMap(results, ({ message, sourceIndex }) =>
+      Option.isSome(message)
         ? Option.none()
         : Option.some(
             makeDecisionValidationIssue({
               code: "unknown_reference",
-              path: [...options.path, index, "messageId"],
+              path: [...options.path, sourceIndex, "messageId"],
               message: "Unknown message reference",
             }),
           ),
     ),
   );
+};
 
 interface NormalizeContributorsOptions {
   contributors: readonly {
@@ -46,7 +60,7 @@ interface NormalizeContributorsOptions {
   }[];
   index: ConversationIndex;
   path: DecisionValidationPath;
-  sources: readonly DecisionSource[];
+  sources: readonly ResolvedSource<DecisionSource>[];
 }
 
 const normalizeContributors = (
@@ -56,10 +70,9 @@ const normalizeContributors = (
     pipe(
       options.contributors,
       Array.filter((contributor) =>
-        Array.some(options.sources, (source) =>
-          options.index.messages
-            .get(source.messageId)
-            .pipe(Option.exists((message) => message.authorMemberId === contributor.memberId)),
+        Array.some(
+          options.sources,
+          ({ message }) => message.authorMemberId === contributor.memberId,
         ),
       ),
       Array.dedupeWith((left, right) => left.memberId === right.memberId),
@@ -99,49 +112,45 @@ interface ValidateQuotedStatementOptions {
   statement: QuotedStatementWire;
 }
 
-interface ValidateSourceQuotesOptions {
+interface ValidateSourceQuotesOptions<A extends SourceReference> {
+  readonly path: DecisionValidationPath;
+  readonly sources: readonly ResolvedSource<A>[];
+}
+
+export const validateSourceQuotes = <A extends SourceReference>(
+  options: ValidateSourceQuotesOptions<A>,
+): readonly DecisionValidationIssue[] =>
+  Array.filterMap(options.sources, ({ message, source, sourceIndex }) =>
+    pipe(
+      Option.fromNullable(source.quote),
+      Option.filter(
+        (quote) => !normalizeQuoteText(message.text).includes(normalizeQuoteText(quote)),
+      ),
+      Option.map(() =>
+        makeDecisionValidationIssue({
+          code: "quote_mismatch",
+          path: [...options.path, sourceIndex, "quote"],
+          message: "Quote does not appear verbatim in its cited message",
+        }),
+      ),
+    ),
+  );
+
+interface ValidateQuotedSourcesOptions {
   index: ConversationIndex;
   path: DecisionValidationPath;
   sources: readonly DecisionSource[];
 }
 
-type ValidateQuotedSourcesOptions = ValidateSourceQuotesOptions;
+export const validateQuotedSources = (
+  options: ValidateQuotedSourcesOptions,
+): readonly DecisionValidationIssue[] => {
+  const resolvedSources = resolveSources(options);
 
-export const validateSourceQuotes = (options: ValidateSourceQuotesOptions): Checked<void> =>
-  checked(
-    undefined,
-    Array.filterMap(options.sources, (source, index) =>
-      pipe(
-        Option.fromNullable(source.quote),
-        Option.flatMap((quote) =>
-          options.index.messages
-            .get(source.messageId)
-            .pipe(
-              Option.filter(
-                (message) => !normalizeQuoteText(message.text).includes(normalizeQuoteText(quote)),
-              ),
-            ),
-        ),
-        Option.map(() =>
-          makeDecisionValidationIssue({
-            code: "quote_mismatch",
-            path: [...options.path, index, "quote"],
-            message: "Quote does not appear verbatim in its cited message",
-          }),
-        ),
-      ),
-    ),
-  );
-
-export const validateQuotedSources = (options: ValidateQuotedSourcesOptions): Checked<void> => {
-  const sources = validateSources({
-    index: options.index,
-    path: options.path,
-    sourceMessageIds: Array.map(options.sources, (source) => source.messageId),
-  });
-  const quotes = validateSourceQuotes(options);
-
-  return checked(undefined, [...sources.issues, ...quotes.issues]);
+  return [
+    ...resolvedSources.issues,
+    ...validateSourceQuotes({ path: options.path, sources: resolvedSources.value }),
+  ];
 };
 
 export const validateReviewTrigger = (options: ValidateReviewTriggerOptions) =>
@@ -154,20 +163,23 @@ export const validateReviewTrigger = (options: ValidateReviewTriggerOptions) =>
 export const normalizeQuotedStatement = <A extends QuotedStatementWire>(
   options: Omit<ValidateQuotedStatementOptions, "statement"> & { statement: A },
 ): Checked<A> => {
-  const sources = validateQuotedSources({
+  const sourcePath = [...options.path, "sources"];
+  const resolvedSources = resolveSources({
     index: options.index,
-    path: [...options.path, "sources"],
+    path: sourcePath,
     sources: options.statement.sources,
   });
+  const quoteIssues = validateSourceQuotes({ path: sourcePath, sources: resolvedSources.value });
   const contributors = normalizeContributors({
     contributors: options.statement.contributors,
     index: options.index,
     path: options.path,
-    sources: options.statement.sources,
+    sources: resolvedSources.value,
   });
 
   return checked({ ...options.statement, contributors: contributors.value }, [
-    ...sources.issues,
+    ...resolvedSources.issues,
+    ...quoteIssues,
     ...contributors.issues,
   ]);
 };

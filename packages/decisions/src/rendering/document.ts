@@ -34,17 +34,22 @@ export const renderValidatedDecisionDocument = Effect.fn("decision.render.valida
     attachProvenance: false,
     context: render,
     path: ["summary"],
+    seenMembers: HashSet.empty(),
     segments: summarySegments,
-    state: { seenMembers: HashSet.empty() },
   });
   const actionsRendered = yield* Effect.reduce(
     Array.map(render.extraction.actionItems, (item, index) => ({ index, item })),
-    { items: Array.empty<readonly JSONContent[]>(), state: summary.state },
+    { items: Array.empty<readonly JSONContent[]>(), seenMembers: summary.seenMembers },
     (accumulator, { index, item }) =>
-      actionItemContent({ context: render, index, item, state: accumulator.state }).pipe(
+      actionItemContent({
+        context: render,
+        index,
+        item,
+        seenMembers: accumulator.seenMembers,
+      }).pipe(
         Effect.map((rendered) => ({
           items: [...accumulator.items, rendered.content],
-          state: rendered.state,
+          seenMembers: rendered.seenMembers,
         })),
       ),
   );
@@ -52,19 +57,19 @@ export const renderValidatedDecisionDocument = Effect.fn("decision.render.valida
     contextSections,
     {
       sections: Array.empty<{ title: string; content: readonly JSONContent[] }>(),
-      state: actionsRendered.state,
+      seenMembers: actionsRendered.seenMembers,
     },
     (accumulator, section) =>
       renderSegments({
         attachProvenance: true,
         context: render,
         path: ["context", section.index, "content"],
+        seenMembers: accumulator.seenMembers,
         segments: section.content,
-        state: accumulator.state,
       }).pipe(
         Effect.map((rendered) => ({
           sections: [...accumulator.sections, { title: section.title, content: rendered.content }],
-          state: rendered.state,
+          seenMembers: rendered.seenMembers,
         })),
       ),
   );

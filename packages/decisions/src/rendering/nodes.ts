@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { DecidedDecisionExtraction } from "#schemas";
-import type { DecisionRenderState, PreparedDecisionRender } from "./types";
+import type { PreparedDecisionRender } from "./types";
 import {
   bulletListNode,
   headingNode,
@@ -16,7 +16,7 @@ interface ActionItemContentOptions {
   context: PreparedDecisionRender;
   index: number;
   item: DecidedDecisionExtraction["actionItems"][number];
-  state: DecisionRenderState;
+  seenMembers: HashSet.HashSet<string>;
 }
 
 export const actionItemContent = Effect.fn("decision.render.actionItem")(function* (
@@ -37,9 +37,7 @@ export const actionItemContent = Effect.fn("decision.render.actionItem")(functio
       personMentionNode(member.memberId, member.displayName),
       textNode(` will ${options.item.statement}`, marks),
     ],
-    state: {
-      seenMembers: HashSet.add(options.state.seenMembers, member.memberId),
-    },
+    seenMembers: HashSet.add(options.seenMembers, member.memberId),
   };
 });
 

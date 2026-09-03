@@ -111,7 +111,7 @@ describe("decodeDecisionComposition", () => {
     }),
   );
 
-  it.effect("accumulates duplicate and invalid references in wire order", () =>
+  it.effect("accumulates invalid references in wire order", () =>
     Effect.gen(function* () {
       const error = yield* decode({
         title: "Route deliveries through the west bay",
@@ -132,11 +132,6 @@ describe("decodeDecisionComposition", () => {
 
       expect(error.issues).toEqual([
         {
-          code: "composition_invariant",
-          path: ["summary", 0, "evidence"],
-          message: "A text segment repeats the same evidence reference",
-        },
-        {
           code: "unknown_reference",
           path: ["summary", 0, "evidence", 0],
           message: "Unknown reference",
@@ -149,7 +144,7 @@ describe("decodeDecisionComposition", () => {
         {
           code: "unknown_reference",
           path: ["summary", 0, "evidence", 2],
-          message: "Reference type does not match the supplied node",
+          message: "Unknown reference",
         },
         {
           code: "unknown_reference",

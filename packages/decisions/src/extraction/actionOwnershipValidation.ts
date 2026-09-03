@@ -1,9 +1,10 @@
 import type { ConversationIndex, IndexedMessage } from "#conversation/index";
 import type { DecisionExtractionWire } from "#schemas";
-import type { Checked, DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
+import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
+import type { ResolvedSource } from "./types";
 import { Array, Option, Order, pipe } from "effect";
-import { checked, makeDecisionValidationIssue } from "#shared/validation";
-import { validateQuotedSources } from "./fieldValidation";
+import { makeDecisionValidationIssue } from "#shared/validation";
+import { resolveSources, validateSourceQuotes } from "./fieldValidation";
 
 type ActionItem = Extract<DecisionExtractionWire, { outcome: "decided" }>["actionItems"][number];
 type OwnershipRole = ActionItem["ownershipSources"][number]["role"];
@@ -54,20 +55,21 @@ const unknownMemberIssue = (path: DecisionValidationPath) =>
 
 const actionOwnershipInvariantIssues = (
   options: ValidateActionOwnershipOptions,
+  ownershipSources: readonly ResolvedSource<ActionItem["ownershipSources"][number]>[],
 ): readonly DecisionValidationIssue[] => {
   const { actionItem, path } = options;
   const requirement = REQUIREMENTS[actionItem.ownershipKind];
   const authoredBy = (memberId: string, roles: readonly OwnershipRole[]) =>
     pipe(
-      actionItem.ownershipSources,
-      Array.filter((source) => Array.contains(roles, source.role)),
-      Array.filterMap((source) => options.index.messages.get(source.messageId)),
-      Array.filter((message) => message.authorMemberId === memberId),
+      ownershipSources,
+      Array.filter(({ source }) => Array.contains(roles, source.role)),
+      Array.filter(({ message }) => message.authorMemberId === memberId),
+      Array.map(({ message }) => message),
     );
-  const sourceIsAuthoredBy = (source: ActionItem["ownershipSources"][number], memberId: string) =>
-    options.index.messages
-      .get(source.messageId)
-      .pipe(Option.exists((message) => message.authorMemberId === memberId));
+  const sourceIsAuthoredBy = (
+    source: ResolvedSource<ActionItem["ownershipSources"][number]>,
+    memberId: string,
+  ) => source.message.authorMemberId === memberId;
 
   const ownerMessages = authoredBy(actionItem.ownerMemberId, requirement.ownerRoles);
 
@@ -75,9 +77,10 @@ const actionOwnershipInvariantIssues = (
     if (!options.index.members.has(actionItem.ownerMemberId)) return [];
 
     const sourcesMatchOwnership = Array.every(
-      actionItem.ownershipSources,
-      (source) =>
-        source.role === "commitment" && sourceIsAuthoredBy(source, actionItem.ownerMemberId),
+      ownershipSources,
+      (resolvedSource) =>
+        resolvedSource.source.role === "commitment" &&
+        sourceIsAuthoredBy(resolvedSource, actionItem.ownerMemberId),
     );
 
     if (
@@ -113,14 +116,14 @@ const actionOwnershipInvariantIssues = (
     return [];
   }
 
-  const sourcesMatchOwnership = Array.every(actionItem.ownershipSources, (source) => {
-    if (Array.contains(requirement.ownerRoles, source.role)) {
-      return sourceIsAuthoredBy(source, actionItem.ownerMemberId);
+  const sourcesMatchOwnership = Array.every(ownershipSources, (resolvedSource) => {
+    if (Array.contains(requirement.ownerRoles, resolvedSource.source.role)) {
+      return sourceIsAuthoredBy(resolvedSource, actionItem.ownerMemberId);
     }
 
     return (
-      Array.contains(requirement.assignerRoles, source.role) &&
-      sourceIsAuthoredBy(source, assignedByMemberId)
+      Array.contains(requirement.assignerRoles, resolvedSource.source.role) &&
+      sourceIsAuthoredBy(resolvedSource, assignedByMemberId)
     );
   });
 
@@ -172,12 +175,16 @@ const actionOwnershipInvariantIssues = (
   return [];
 };
 
-export const validateActionOwnership = (options: ValidateActionOwnershipOptions): Checked<void> => {
-  const quotedSources = validateQuotedSources({
+export const validateActionOwnership = (
+  options: ValidateActionOwnershipOptions,
+): readonly DecisionValidationIssue[] => {
+  const sourcePath = [...options.path, "ownershipSources"];
+  const resolvedSources = resolveSources({
     index: options.index,
-    path: [...options.path, "ownershipSources"],
+    path: sourcePath,
     sources: options.actionItem.ownershipSources,
   });
+  const quoteIssues = validateSourceQuotes({ path: sourcePath, sources: resolvedSources.value });
   const ownerIssues = options.index.members.has(options.actionItem.ownerMemberId)
     ? []
     : [unknownMemberIssue([...options.path, "ownerMemberId"])];
@@ -189,15 +196,16 @@ export const validateActionOwnership = (options: ValidateActionOwnershipOptions)
       onSome: () => [unknownMemberIssue([...options.path, "assignedByMemberId"])],
     }),
   );
-  const sourcesAreKnown = Array.every(options.actionItem.ownershipSources, (source) =>
-    options.index.messages.has(source.messageId),
-  );
-  const invariantIssues = sourcesAreKnown ? actionOwnershipInvariantIssues(options) : [];
+  const invariantIssues =
+    resolvedSources.value.length === options.actionItem.ownershipSources.length
+      ? actionOwnershipInvariantIssues(options, resolvedSources.value)
+      : [];
 
-  return checked(undefined, [
-    ...quotedSources.issues,
+  return [
+    ...resolvedSources.issues,
+    ...quoteIssues,
     ...ownerIssues,
     ...assignerIssues,
     ...invariantIssues,
-  ]);
+  ];
 };

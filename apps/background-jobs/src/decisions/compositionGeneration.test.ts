@@ -145,7 +145,6 @@ describe("decision composition generation", () => {
       expect(modelMocks.contexts[0]).toBe(modelMocks.contexts[1]);
       expect(modelMocks.validationErrors).toEqual([
         [
-          "summary[0].evidence: A text segment repeats the same evidence reference",
           "summary[0].evidence[0]: Unknown reference",
           "summary[0].evidence[1]: Unknown reference",
           "summary[1].memberId: Unknown reference",
@@ -155,11 +154,6 @@ describe("decision composition generation", () => {
 
       expect(result.initialError._tag).toBe("DecisionValidationError");
       expect(result.initialError.issues).toEqual([
-        {
-          code: "composition_invariant",
-          path: ["summary", 0, "evidence"],
-          message: "A text segment repeats the same evidence reference",
-        },
         {
           code: "unknown_reference",
           path: ["summary", 0, "evidence", 0],

@@ -466,6 +466,49 @@ describe("decision pipeline contracts", () => {
     });
   });
 
+  it.effect("preserves source and quote issue ordering across grounded fields", () => {
+    const invalid = {
+      ...extractionWire,
+      decision: {
+        ...extractionWire.decision,
+        sources: [
+          { messageId: "missing-message", quote: "not in any message" },
+          { messageId: "message-1", quote: "not in this message" },
+        ],
+      },
+      evidence: [
+        extractionWire.evidence[0],
+        {
+          ...extractionWire.evidence[1],
+          sources: [{ messageId: "message-1", quote: "also not in this message" }],
+        },
+      ],
+    } satisfies DecisionExtractionWire;
+
+    return Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(conversation, invalid).pipe(Effect.flip);
+
+      expect(error._tag).toBe("DecisionValidationError");
+      expect(error.issues).toEqual([
+        {
+          code: "unknown_reference",
+          path: ["decision", "sources", 0, "messageId"],
+          message: "Unknown message reference",
+        },
+        {
+          code: "quote_mismatch",
+          path: ["decision", "sources", 1, "quote"],
+          message: "Quote does not appear verbatim in its cited message",
+        },
+        {
+          code: "quote_mismatch",
+          path: ["evidence", 1, "sources", 0, "quote"],
+          message: "Quote does not appear verbatim in its cited message",
+        },
+      ]);
+    });
+  });
+
   it.effect("collects every deterministic issue for one semantic repair", () => {
     const invalid = {
       ...extractionWire,
@@ -1199,33 +1242,9 @@ describe("decision pipeline contracts", () => {
         {
           code: "unknown_reference",
           path: ["summary", 0, "evidence", 0],
-          message: "Reference type does not match the supplied node",
+          message: "Unknown reference",
         },
       ]);
-    }),
-  );
-
-  it.effect("rejects a segment that repeats the same evidence reference", () =>
-    Effect.gen(function* () {
-      const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
-      if (extraction.outcome === "insufficient") return;
-
-      const error = yield* decodeComposition(extraction, {
-        title: "Alert on replica lag",
-        summary: [
-          {
-            type: "text",
-            text: "Sustained lag now pages the on-call.",
-            evidence: [
-              { type: "evidence", id: extraction.evidence[0]?.id ?? "" },
-              { type: "evidence", id: extraction.evidence[0]?.id ?? "" },
-            ],
-          },
-        ],
-        context: [],
-      }).pipe(Effect.flip);
-
-      expect(String(error)).toContain("repeats the same evidence reference");
     }),
   );
 
