@@ -94,7 +94,11 @@ describe("decision render contract", () => {
         title: "Alert on replica lag before customers notice",
         summary: [
           { type: "member", memberId: "member-1" },
-          { type: "text", text: " proposed alerting on replica lag.", evidence: [] },
+          {
+            type: "text",
+            text: " proposed alerting on replica lag.",
+            evidence: [{ type: "decision", id: extraction.decision.id }],
+          },
         ],
         context: [],
       } satisfies DecisionComposition;
@@ -237,7 +241,11 @@ describe("decision render contract", () => {
         title: "Alert on replica lag before customers notice",
         summary: [
           { type: "member", memberId: "member-1" },
-          { type: "text", text: " proposed alerting on replica lag.", evidence: [] },
+          {
+            type: "text",
+            text: " proposed alerting on replica lag.",
+            evidence: [{ type: "decision", id: extraction.decision.id }],
+          },
         ],
         context: [
           {
@@ -247,7 +255,7 @@ describe("decision render contract", () => {
               {
                 type: "text",
                 text: " identified replica staleness as the missing signal.",
-                evidence: [],
+                evidence: [{ type: "decision", id: extraction.decision.id }],
               },
             ],
           },
@@ -285,7 +293,11 @@ describe("decision render contract", () => {
         title: "Alert on replica lag before customers notice",
         summary: [
           { type: "member", memberId: "member-1" },
-          { type: "text", text: " proposed alerting on replica lag.", evidence: [] },
+          {
+            type: "text",
+            text: " proposed alerting on replica lag.",
+            evidence: [{ type: "decision", id: extraction.decision.id }],
+          },
         ],
         context: [],
       } satisfies DecisionComposition;

@@ -7,6 +7,7 @@ import {
   prepareDecisionConversation,
   prepareDecisionExtraction,
 } from "@reintersect/decisions";
+import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { Effect, Layer, Redacted } from "effect";
 import { vi } from "vitest";
 import { attemptDecisionExtraction } from "./extractionGeneration";
@@ -110,6 +111,7 @@ describe("decision extraction generation", () => {
       const layer = Layer.mergeAll(
         Layer.succeed(DecisionExtractionContext, context),
         OpenRouterStub,
+        AiObservabilityDisabled,
       );
 
       const result = yield* attemptDecisionExtraction.pipe(Effect.provide(layer));

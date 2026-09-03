@@ -4,6 +4,7 @@ import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { COMPOSITION_PROMPT_VERSION, prepareDecisionComposition } from "@reintersect/decisions";
+import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { vi } from "vitest";
 import { loadOrGenerateComposition } from "./compositionCheckpoint";
@@ -70,6 +71,7 @@ const run = (composition: unknown) => ({
 
 const TestLayer = Layer.mergeAll(
   Layer.succeed(PrismaService, {} as never),
+  AiObservabilityDisabled,
   OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
     Layer.provide(FetchHttpClient.layer),
   ),
@@ -79,7 +81,7 @@ describe("decision composition checkpoint", () => {
   it.effect("reuses a current semantically valid checkpoint without generation", () =>
     Effect.gen(function* () {
       generationMocks.calls = 0;
-      const prepared = yield* prepareDecisionComposition(extraction);
+      const prepared = prepareDecisionComposition(extraction);
       const result = yield* loadOrGenerateComposition(run(validComposition), prepared).pipe(
         Effect.provide(TestLayer),
       );
@@ -94,7 +96,7 @@ describe("decision composition checkpoint", () => {
   it.effect("rejects a current checkpoint with a stale graph reference before generation", () =>
     Effect.gen(function* () {
       generationMocks.calls = 0;
-      const prepared = yield* prepareDecisionComposition(extraction);
+      const prepared = prepareDecisionComposition(extraction);
       const error = yield* loadOrGenerateComposition(
         run({
           ...validComposition,

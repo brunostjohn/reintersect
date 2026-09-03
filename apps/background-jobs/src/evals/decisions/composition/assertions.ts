@@ -1,5 +1,6 @@
 import type { DecidedDecisionExtraction, DecisionComposition } from "@reintersect/decisions";
 import type { CompositionAssertionSeverity } from "#evals/decisions/composition/types";
+import { countPlainMemberNamesInText } from "@reintersect/decisions";
 import { Array, HashSet, Option, pipe } from "effect";
 import {
   citedSegments,
@@ -12,7 +13,7 @@ import {
   titleMatchesDecision,
   usesSentenceCase,
 } from "#evals/decisions/composition/assertionSupport";
-import { numericAssertions } from "#evals/decisions/composition/numericAssertions";
+import { quantitativeAssertions } from "#evals/decisions/composition/quantitativeAssertions";
 import { DECISION_COMPOSITION_RULER_VERSION } from "#evals/decisions/versions";
 import { wordCount } from "#evals/text";
 
@@ -170,9 +171,10 @@ export const scoreDecisionComposition = (
   extraction: DecidedDecisionExtraction,
   composition: DecisionComposition,
 ) => {
+  const quantitative = quantitativeAssertions(extraction, composition);
   const assertions = [
     ...requiredNodeAssertions(extraction, composition),
-    ...numericAssertions(extraction, composition),
+    ...quantitative.assertions,
     ...attributionAssertions(extraction, composition),
     ...proseAssertions(extraction, composition),
   ];
@@ -188,6 +190,13 @@ export const scoreDecisionComposition = (
     critical: failuresBySeverity("critical"),
     minor: failuresBySeverity("minor"),
     prose: failuresBySeverity("prose"),
+    diagnostics: {
+      plainMemberNameInText: countPlainMemberNamesInText({
+        composition,
+        members: extraction.members,
+      }),
+      quantitative: quantitative.diagnostics,
+    },
     assertions,
   };
 };

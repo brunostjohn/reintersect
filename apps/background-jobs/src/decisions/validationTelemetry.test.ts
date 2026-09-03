@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  compositionValidationAttributes,
-  extractionValidationAttributes,
-} from "#decisions/validationTelemetry";
+import { decisionValidationAttributes } from "#decisions/validationTelemetry";
 
 describe("decision validation telemetry", () => {
   it("classifies extraction failures without retaining source values", () => {
-    const attributes = extractionValidationAttributes([
+    const attributes = decisionValidationAttributes([
       {
         code: "quote_mismatch",
         path: ["evidence", 3, "sources", 0, "quote"],
@@ -32,7 +29,7 @@ describe("decision validation telemetry", () => {
 
   it("classifies composition reference and shape failures", () => {
     expect(
-      compositionValidationAttributes([
+      decisionValidationAttributes([
         {
           code: "unknown_reference",
           path: ["composition", "memberId"],
@@ -45,7 +42,7 @@ describe("decision validation telemetry", () => {
       "decision.validation.failure_types": ["unknown_reference"],
     });
     expect(
-      compositionValidationAttributes([
+      decisionValidationAttributes([
         {
           code: "composition_invariant",
           path: ["composition", "segments", 2, "evidence"],

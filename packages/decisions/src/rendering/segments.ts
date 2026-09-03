@@ -10,6 +10,7 @@ import {
   provenanceMarksEquivalence,
 } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, HashSet, Option, pipe, Schema } from "effect";
+import { decisionEvidenceRefKey } from "#composition/evidenceReference";
 import { DecisionReferenceError } from "#shared/referenceValidation";
 import { makeDecisionValidationIssue } from "#shared/validation";
 import { shortMemberName } from "./members";
@@ -39,6 +40,62 @@ const memberSegment = ({ context, member, seenMembers }: MentionLabelOptions): J
   !HashSet.has(context.ambiguousMemberNames, shortMemberName(member))
     ? { type: "text", text: shortMemberName(member) }
     : personMentionNode(member.memberId, member.displayName);
+
+interface AttributedMember {
+  readonly label: string;
+  readonly member: DecisionMember;
+}
+
+const memberLabel = (member: DecisionMember, text: string) => {
+  const boundary = text.slice(member.displayName.length, member.displayName.length + 1);
+
+  return text.startsWith(member.displayName) && (boundary === "" || /^[\s\p{P}]$/u.test(boundary))
+    ? Option.some(member.displayName)
+    : Option.none();
+};
+
+const attributedMember = (
+  context: PreparedDecisionRender,
+  segment: Extract<DecisionCompositionSegment, { type: "text" }>,
+): Option.Option<AttributedMember> => {
+  const contributors = pipe(
+    segment.evidence,
+    Array.flatMap((reference) =>
+      pipe(
+        context.graph.nodes.get(decisionEvidenceRefKey(reference)),
+        Option.map((node) => node.value.contributors),
+        Option.getOrElse(() => []),
+      ),
+    ),
+    Array.dedupeWith((left, right) => left.memberId === right.memberId),
+  );
+
+  return pipe(
+    contributors,
+    Array.filterMap((contributor) =>
+      pipe(
+        context.graph.members.get(contributor.memberId),
+        Option.flatMap((member) =>
+          pipe(
+            memberLabel(member, segment.text),
+            Option.map((label) => ({ label, member })),
+          ),
+        ),
+      ),
+    ),
+    (matches) => (matches.length === 1 ? Option.fromNullable(matches[0]) : Option.none()),
+  );
+};
+
+const isSentenceLeading = (segments: readonly DecisionCompositionSegment[], index: number) =>
+  pipe(
+    Array.last(segments.slice(0, index)),
+    Option.match({
+      onNone: () => true,
+      onSome: (previous) =>
+        previous.type === "text" && /[.!?](?:(?:"|'|\)|\]))*\s*$/u.test(previous.text),
+    }),
+  );
 
 export const normalizeSegmentSpacing = (segments: readonly DecisionCompositionSegment[]) =>
   Array.map(segments, (segment, index) => {
@@ -151,10 +208,37 @@ export const renderSegments = Effect.fn("decision.render.segments")(function* (
         marks.length === 0 || node.type !== "text" ? node : { ...node, marks };
 
       if (segment.type === "text") {
-        return Effect.succeed({
-          ...accumulator,
-          content: [...accumulator.content, withMarks({ type: "text", text: segment.text })],
-        });
+        const promotable = isSentenceLeading(options.segments, index)
+          ? attributedMember(options.context, segment)
+          : Option.none();
+
+        return Effect.succeed(
+          pipe(
+            promotable,
+            Option.match({
+              onNone: () => ({
+                ...accumulator,
+                content: [...accumulator.content, withMarks({ type: "text", text: segment.text })],
+              }),
+              onSome: ({ label, member }) => ({
+                content: [
+                  ...accumulator.content,
+                  withMarks(
+                    memberSegment({
+                      context: options.context,
+                      member,
+                      seenMembers: accumulator.seenMembers,
+                    }),
+                  ),
+                  ...(segment.text.length === label.length
+                    ? []
+                    : [withMarks({ type: "text", text: segment.text.slice(label.length) })]),
+                ],
+                seenMembers: HashSet.add(accumulator.seenMembers, member.memberId),
+              }),
+            }),
+          ),
+        );
       }
 
       return resolveMember({
@@ -165,6 +249,9 @@ export const renderSegments = Effect.fn("decision.render.segments")(function* (
         Effect.map((member) => ({
           content: [
             ...accumulator.content,
+            ...(options.segments[index - 1]?.type === "member"
+              ? [{ type: "text", text: ", " } satisfies JSONContent]
+              : []),
             withMarks(
               memberSegment({
                 context: options.context,

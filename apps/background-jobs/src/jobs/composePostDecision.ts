@@ -59,7 +59,7 @@ export const ComposePostDecision = createJob({
     const preparedConversation = yield* decodePreparedDecisionConversation(
       run.privateData?.conversation,
     );
-    const preparedComposition = yield* prepareDecisionComposition(extraction);
+    const preparedComposition = prepareDecisionComposition(extraction);
     const compositionOption = yield* loadOrGenerateComposition(run, preparedComposition).pipe(
       withDecisionRunTraceContext(run),
     );

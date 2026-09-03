@@ -1,10 +1,5 @@
 import type { DecidedDecisionExtraction, DecisionComposition } from "@reintersect/decisions";
-import { Array as EffectArray } from "effect";
 import { describe, expect, it } from "vitest";
-import {
-  quantitativeClaims,
-  quantitativeFacts,
-} from "#evals/decisions/composition/assertionSupport";
 import { scoreDecisionComposition } from "#evals/decisions/composition/assertions";
 import { DECISION_COMPOSITION_RULER_VERSION } from "#evals/decisions/versions";
 
@@ -104,6 +99,41 @@ describe("decision composition eval assertions", () => {
     expect(evaluation.rulerVersion).toBe(DECISION_COMPOSITION_RULER_VERSION);
     expect(evaluation.passed).toBe(evaluation.total);
     expect(evaluation.score).toBe(1);
+    expect(evaluation.diagnostics.plainMemberNameInText).toBe(0);
+    expect(evaluation.diagnostics.quantitative).toEqual({
+      claims: 4,
+      contradicted: 0,
+      inconclusive: 0,
+      supported: 4,
+    });
+  });
+
+  it("reports plain full member names without changing the score", () => {
+    const namedExtraction = {
+      ...extraction,
+      members: [{ memberId: "member-1", displayName: "Fabia Becaus" }],
+    };
+    const evaluation = scoreDecisionComposition(namedExtraction, {
+      ...composition,
+      context: [
+        {
+          ...composition.context[0],
+          content: [
+            {
+              type: "text",
+              text: "Fabia Becaus's measurement established the threshold.",
+              evidence: [{ type: "evidence", id: "evidence-1" }],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(evaluation.diagnostics.plainMemberNameInText).toBe(1);
+    expect(evaluation.assertions).toHaveLength(evaluation.total);
+    expect(evaluation.assertions.some((item) => item.label.includes("plain member name"))).toBe(
+      false,
+    );
   });
 
   it("rejects values swapped between units in a cited segment", () => {
@@ -124,22 +154,8 @@ describe("decision composition eval assertions", () => {
       ],
     });
 
-    expect(failed(evaluation, "unsupported-number")).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          label: "Operational evidence supports quantitative claim: 30 ms",
-        }),
-        expect.objectContaining({
-          label: "Operational evidence supports quantitative claim: 15 %",
-        }),
-        expect.objectContaining({
-          label: "basis evidence evidence-1 preserves quantitative claim: 15 ms",
-        }),
-        expect.objectContaining({
-          label: "basis evidence evidence-1 preserves quantitative claim: 30 %",
-        }),
-      ]),
-    );
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(1);
+    expect(evaluation.diagnostics.quantitative.contradicted).toBe(2);
   });
 
   it("rejects same-unit values swapped between cited nodes", () => {
@@ -167,18 +183,8 @@ describe("decision composition eval assertions", () => {
       context: [],
     });
 
-    expect(failed(evaluation, "unsupported-number")).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ label: "summary supports quantitative claim: 30 ms" }),
-        expect.objectContaining({ label: "summary supports quantitative claim: 15 ms" }),
-        expect.objectContaining({
-          label: "basis evidence evidence-1 preserves quantitative claim: 15 ms",
-        }),
-        expect.objectContaining({
-          label: "basis evidence evidence-2 preserves quantitative claim: 30 ms",
-        }),
-      ]),
-    );
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(1);
+    expect(evaluation.diagnostics.quantitative.contradicted).toBe(2);
   });
 
   it("rejects decimal values swapped between cited nodes", () => {
@@ -206,21 +212,8 @@ describe("decision composition eval assertions", () => {
       context: [],
     });
 
-    expect(
-      Array.from(quantitativeFacts("Latency reached 2.7 percent."), (fact) => fact.claim),
-    ).toEqual(["2.7 %"]);
-    expect(failed(evaluation, "unsupported-number")).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ label: "summary supports quantitative claim: 2.5 %" }),
-        expect.objectContaining({ label: "summary supports quantitative claim: 1.5 %" }),
-        expect.objectContaining({
-          label: "basis evidence evidence-1 preserves quantitative claim: 1.5 %",
-        }),
-        expect.objectContaining({
-          label: "basis evidence evidence-2 preserves quantitative claim: 2.5 %",
-        }),
-      ]),
-    );
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(1);
+    expect(evaluation.diagnostics.quantitative.contradicted).toBe(2);
   });
 
   it("rejects changed calendar days and count ratios", () => {
@@ -233,7 +226,7 @@ describe("decision composition eval assertions", () => {
           ...extraction.evidence[0],
           statement: "The launch is September 3, 2026 at 9:00 AM PDT.",
         },
-        { ...extraction.evidence[1], statement: "Seven of 42 returns failed validation." },
+        { ...extraction.evidence[1], statement: "Seven out of 42 returns failed validation." },
       ],
     };
     const evaluation = scoreDecisionComposition(datedExtraction, {
@@ -241,7 +234,7 @@ describe("decision composition eval assertions", () => {
       summary: [
         {
           type: "text",
-          text: "The launch is September 4, 2026 at 9:00 AM PDT and eight of 42 returns failed validation. These facts establish the operational conditions behind the response and preserve enough context for readers to understand why the team chose a concrete intervention instead of leaving the issue unresolved.",
+          text: "The launch is September 4, 2026 at 9:00 AM PDT and eight out of 42 returns failed validation. These facts establish the operational conditions behind the response and preserve enough context for readers to understand why the team chose a concrete intervention instead of leaving the issue unresolved.",
           evidence: [
             { type: "evidence", id: "evidence-1" },
             { type: "evidence", id: "evidence-2" },
@@ -251,26 +244,56 @@ describe("decision composition eval assertions", () => {
       context: [],
     });
 
-    expect(EffectArray.fromIterable(quantitativeClaims("2026-08-03"))).toEqual(["20260803 date"]);
-    expect(failed(evaluation, "unsupported-number")).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ label: "summary supports quantitative claim: 4" }),
-        expect.objectContaining({ label: "summary supports quantitative claim: 8" }),
-        expect.objectContaining({
-          label: "basis evidence evidence-1 preserves quantitative claim: 3",
-        }),
-        expect.objectContaining({
-          label: "basis evidence evidence-2 preserves quantitative claim: 7",
-        }),
-      ]),
-    );
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(1);
+    expect(evaluation.diagnostics.quantitative.contradicted).toBe(2);
   });
 
-  it("does not let uncited prose satisfy required-node carriage", () => {
+  it("leaves clock changes to semantic evaluation", () => {
+    const timedExtraction = {
+      ...extraction,
+      decision: {
+        ...extraction.decision,
+        statement: "Ship the launch announcement.",
+        evidenceIds: ["evidence-1"],
+        goalIds: [],
+      },
+      goals: [],
+      evidence: [
+        {
+          ...extraction.evidence[0],
+          statement: "The launch begins at 9:00 AM PDT.",
+        },
+      ],
+    };
+    const evaluation = scoreDecisionComposition(timedExtraction, {
+      ...composition,
+      title: "Ship the launch announcement",
+      summary: [
+        {
+          type: "text",
+          text: "The launch begins at 10:00 AM PDT, preserving enough operational detail for readers to understand the scheduled rollout and why the team chose to publish the announcement at that point.",
+          evidence: [{ type: "evidence", id: "evidence-1" }],
+        },
+      ],
+      context: [],
+    });
+
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(0);
+    expect(evaluation.diagnostics.quantitative).toEqual({
+      claims: 0,
+      contradicted: 0,
+      inconclusive: 0,
+      supported: 0,
+    });
+  });
+
+  it("leaves uncited quantitative prose inconclusive while enforcing required-node carriage", () => {
     const evaluation = scoreDecisionComposition(extraction, {
       ...composition,
       summary: composition.summary.map((segment) =>
-        segment.type === "text" ? { ...segment, evidence: [] } : segment,
+        segment.type === "text"
+          ? { ...segment, text: segment.text.replace("two minutes", "three minutes"), evidence: [] }
+          : segment,
       ),
     });
 
@@ -283,14 +306,11 @@ describe("decision composition eval assertions", () => {
         }),
       ]),
     );
-    expect(failed(evaluation, "unsupported-number")).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ label: "summary supports quantitative claim: 2 minute" }),
-      ]),
-    );
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(0);
+    expect(evaluation.diagnostics.quantitative.inconclusive).toBe(1);
   });
 
-  it("rejects an unrelated title and unsupported title numbers", () => {
+  it("leaves an unrelated title number to semantic evaluation", () => {
     const evaluation = scoreDecisionComposition(extraction, {
       ...composition,
       title: "Delete customer records after 30 days",
@@ -299,9 +319,8 @@ describe("decision composition eval assertions", () => {
     expect(failed(evaluation, "node-referenced-but-not-expressed")).toContainEqual(
       expect.objectContaining({ label: "title expresses the governing decision" }),
     );
-    expect(failed(evaluation, "unsupported-number")).toContainEqual(
-      expect.objectContaining({ label: "title supports quantitative claim: 30 day" }),
-    );
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(0);
+    expect(evaluation.diagnostics.quantitative.inconclusive).toBe(1);
   });
 
   it("does not require contributor attribution for a goal", () => {
@@ -331,23 +350,182 @@ describe("decision composition eval assertions", () => {
     ).toBe(false);
   });
 
-  it("ignores bare small integers but keeps contextual small values", () => {
+  it("supports equivalent single-unit wording", () => {
+    const weeklyExtraction = {
+      ...extraction,
+      decision: {
+        ...extraction.decision,
+        statement: "Hold the public waitlist for one week.",
+        evidenceIds: [],
+        goalIds: [],
+      },
+      goals: [],
+      evidence: [],
+    };
+    const evaluate = (text: string) =>
+      scoreDecisionComposition(weeklyExtraction, {
+        ...composition,
+        title: "Public waitlist remains closed",
+        summary: [
+          {
+            type: "text",
+            text,
+            evidence: [{ type: "decision", id: "decision" }],
+          },
+        ],
+        context: [],
+      });
+
     expect(
-      EffectArray.fromIterable(quantitativeClaims("Option 1 retries 2 times in 3 minutes.")),
-    ).toEqual(expect.arrayContaining(["1", "2 time", "3 minute"]));
+      evaluate("The public waitlist remains closed for 1 week.").diagnostics.quantitative,
+    ).toEqual({ claims: 1, contradicted: 0, inconclusive: 0, supported: 1 });
     expect(
-      EffectArray.fromIterable(quantitativeClaims("There are 4 ordinary observations.")),
-    ).toEqual([]);
-    expect(EffectArray.fromIterable(quantitativeClaims("one full week"))).toEqual(["1 week"]);
-    expect(EffectArray.fromIterable(quantitativeClaims("a single customer"))).toEqual([
-      "1 customer",
-    ]);
-    expect(EffectArray.fromIterable(quantitativeClaims("from 8 to 12 minutes at 06:10"))).toEqual(
-      expect.arrayContaining(["8 minute", "12 minute", "6 clock", "10 clock"]),
-    );
-    expect(EffectArray.fromIterable(quantitativeClaims("between 8 and 12 minutes"))).toEqual(
-      expect.arrayContaining(["8 minute", "12 minute"]),
-    );
+      evaluate("The public waitlist remains closed for a week.").diagnostics.quantitative,
+    ).toEqual({ claims: 1, contradicted: 0, inconclusive: 0, supported: 1 });
+    expect(
+      evaluate("The public waitlist remains closed for a full week.").diagnostics.quantitative,
+    ).toEqual({ claims: 1, contradicted: 0, inconclusive: 0, supported: 1 });
+  });
+
+  it("supports a calendar date without repeating its year", () => {
+    const datedExtraction = {
+      ...extraction,
+      decision: {
+        ...extraction.decision,
+        statement: "Open the desktop beta on September 3, 2026.",
+        evidenceIds: [],
+        goalIds: [],
+      },
+      goals: [],
+      evidence: [],
+    };
+    const evaluation = scoreDecisionComposition(datedExtraction, {
+      ...composition,
+      title: "Open the desktop beta",
+      summary: [
+        {
+          type: "text",
+          text: "The desktop beta opens on September 3.",
+          evidence: [{ type: "decision", id: "decision" }],
+        },
+      ],
+      context: [],
+    });
+
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(0);
+    expect(evaluation.diagnostics.quantitative).toEqual({
+      claims: 1,
+      contradicted: 0,
+      inconclusive: 0,
+      supported: 1,
+    });
+  });
+
+  it("rejects a changed rate denominator", () => {
+    const rateExtraction = {
+      ...extraction,
+      evidence: [
+        {
+          ...extraction.evidence[0],
+          statement: "The median member receives 34 notifications per week.",
+        },
+      ],
+    };
+    const evaluation = scoreDecisionComposition(rateExtraction, {
+      ...composition,
+      title: "Change notification delivery",
+      summary: [
+        {
+          type: "text",
+          text: "The median member receives 34 notifications per month.",
+          evidence: [{ type: "evidence", id: "evidence-1" }],
+        },
+      ],
+      context: [],
+    });
+
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(1);
+    expect(evaluation.diagnostics.quantitative.contradicted).toBe(1);
+  });
+
+  it("does not treat a value grounded under another reference as cited support", () => {
+    const competingExtraction = {
+      ...extraction,
+      evidence: [
+        { ...extraction.evidence[0], statement: "The error rate reached 15%." },
+        { ...extraction.evidence[1], statement: "The error rate reached 20%." },
+      ],
+    };
+    const evaluation = scoreDecisionComposition(competingExtraction, {
+      ...composition,
+      title: "Respond to the error rate",
+      summary: [
+        {
+          type: "text",
+          text: "The error rate reached 20%.",
+          evidence: [{ type: "evidence", id: "evidence-1" }],
+        },
+      ],
+      context: [],
+    });
+
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(0);
+    expect(evaluation.diagnostics.quantitative).toEqual({
+      claims: 1,
+      contradicted: 0,
+      inconclusive: 1,
+      supported: 0,
+    });
+  });
+
+  it("leaves grounded lexical paraphrases to semantic evaluation", () => {
+    const notificationExtraction = {
+      ...extraction,
+      decision: {
+        ...extraction.decision,
+        statement: "Adopt the tested notification defaults.",
+        evidenceIds: ["evidence-1"],
+        goalIds: [],
+      },
+      goals: [],
+      evidence: [
+        {
+          ...extraction.evidence[0],
+          statement:
+            "Activity targeting increased opens 17%, but unique readers fell 37% and post volume fell 11%.",
+        },
+      ],
+    };
+    const evaluation = scoreDecisionComposition(notificationExtraction, {
+      ...composition,
+      title: "Notification defaults follow the tested split",
+      summary: [
+        {
+          type: "text",
+          text: "Activity targeting raised opens 17% at the cost of 37% fewer unique readers and 11% less posting.",
+          evidence: [{ type: "evidence", id: "evidence-1" }],
+        },
+      ],
+      context: [],
+    });
+
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(0);
+    expect(evaluation.diagnostics.quantitative).toEqual({
+      claims: 3,
+      contradicted: 0,
+      inconclusive: 1,
+      supported: 2,
+    });
+  });
+
+  it("does not require every source quantity to be repeated", () => {
+    const evaluation = scoreDecisionComposition(extraction, {
+      ...composition,
+      context: [],
+    });
+
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(0);
+    expect(evaluation.diagnostics.quantitative.contradicted).toBe(0);
   });
 
   it("reports invalid member attribution as critical", () => {
@@ -411,13 +589,7 @@ describe("decision composition eval assertions", () => {
       context: [],
     });
 
-    expect(failed(evaluation, "unsupported-number")).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ label: "summary supports quantitative claim: 5 ms" }),
-        expect.objectContaining({
-          label: "basis evidence evidence-1 preserves quantitative claim: -5 ms",
-        }),
-      ]),
-    );
+    expect(failed(evaluation, "quantitative-contradiction")).toHaveLength(1);
+    expect(evaluation.diagnostics.quantitative.contradicted).toBe(1);
   });
 });

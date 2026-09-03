@@ -1,22 +1,56 @@
 import {
+  analyzeDecisionCompositionQuantities,
+  countPlainMemberNamesInText,
   type DecidedDecisionExtraction,
   DecisionCompositionContext,
+  type DecisionCompositionWire,
   decodeDecisionComposition,
   describeDecisionValidationIssues,
+  type PreparedDecisionComposition,
   prepareDecisionComposition,
 } from "@reintersect/decisions";
 import { withAiSpan } from "@reintersect/effect/services";
 import { Effect, Either } from "effect";
 import { composeDecision, repairDecisionComposition } from "#decisions/model";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
-import { compositionValidationAttributes } from "#decisions/validationTelemetry";
+import { decisionValidationAttributes } from "#decisions/validationTelemetry";
+
+interface CompositionDiagnosticAttributesOptions {
+  readonly composition: DecisionCompositionWire;
+  readonly prepared: PreparedDecisionComposition;
+}
+
+const compositionDiagnosticAttributes = ({
+  composition,
+  prepared,
+}: CompositionDiagnosticAttributesOptions) => {
+  const quantitative = analyzeDecisionCompositionQuantities({
+    composition,
+    extraction: prepared.extraction,
+  });
+
+  return {
+    "decision.composition.plain_member_name_in_text": countPlainMemberNamesInText({
+      composition,
+      members: prepared.extraction.members,
+    }),
+    "decision.composition.quantitative.claim_count": quantitative.claims,
+    "decision.composition.quantitative.contradicted_count": quantitative.contradicted,
+    "decision.composition.quantitative.inconclusive_count": quantitative.inconclusive,
+    "decision.composition.quantitative.supported_count": quantitative.supported,
+  };
+};
 
 const compositionAttempt = Effect.gen(function* () {
+  const prepared = yield* DecisionCompositionContext;
   const initial = yield* composeDecision;
   const initialNormalized = yield* Effect.either(
-    decodeDecisionComposition(initial.composition).pipe(
+    Effect.annotateCurrentSpan(
+      compositionDiagnosticAttributes({ composition: initial.composition, prepared }),
+    ).pipe(
+      Effect.andThen(decodeDecisionComposition(initial.composition)),
       Effect.tapError((error) =>
-        Effect.annotateCurrentSpan(compositionValidationAttributes(error.issues)),
+        Effect.annotateCurrentSpan(decisionValidationAttributes(error.issues)),
       ),
       Effect.withSpan("decision.compose.validate.initial"),
     ),
@@ -45,9 +79,12 @@ const compositionAttempt = Effect.gen(function* () {
     validationError,
   });
   const repairedNormalized = yield* Effect.either(
-    decodeDecisionComposition(repaired.composition).pipe(
+    Effect.annotateCurrentSpan(
+      compositionDiagnosticAttributes({ composition: repaired.composition, prepared }),
+    ).pipe(
+      Effect.andThen(decodeDecisionComposition(repaired.composition)),
       Effect.tapError((error) =>
-        Effect.annotateCurrentSpan(compositionValidationAttributes(error.issues)),
+        Effect.annotateCurrentSpan(decisionValidationAttributes(error.issues)),
       ),
       Effect.withSpan("decision.compose.validate.repair"),
     ),
@@ -130,7 +167,7 @@ export const generateNormalizedPreparedComposition = completeDecisionComposition
 export const generateNormalizedComposition = Effect.fn("decision.compose.normalized")(function* (
   extraction: DecidedDecisionExtraction,
 ) {
-  const prepared = yield* prepareDecisionComposition(extraction);
+  const prepared = prepareDecisionComposition(extraction);
 
   return yield* completeDecisionComposition.pipe(
     Effect.provideService(DecisionCompositionContext, prepared),

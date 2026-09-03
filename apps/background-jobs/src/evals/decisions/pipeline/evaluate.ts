@@ -30,7 +30,7 @@ export const evaluateDecisionComposition = Effect.fn("decision.eval.compose")(fu
     return yield* new InsufficientDecisionEvaluationError({ reason: extraction.reason });
   }
 
-  const prepared = yield* prepareDecisionComposition(extraction);
+  const prepared = prepareDecisionComposition(extraction);
 
   return yield* evaluatePreparedDecisionComposition.pipe(
     Effect.provideService(DecisionCompositionContext, prepared),
@@ -91,7 +91,7 @@ export const runDecisionEvaluation = Effect.fn("decision.eval.run")(function* (
   }
 
   const preparedConversation = yield* prepareDecisionConversation(conversation);
-  const preparedComposition = yield* prepareDecisionComposition(extracted.extraction);
+  const preparedComposition = prepareDecisionComposition(extracted.extraction);
   const composed = yield* evaluatePreparedDecisionComposition.pipe(
     Effect.provideService(DecisionCompositionContext, preparedComposition),
   );

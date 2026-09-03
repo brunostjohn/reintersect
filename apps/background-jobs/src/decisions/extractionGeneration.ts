@@ -11,14 +11,14 @@ import { withAiSpan } from "@reintersect/effect/services";
 import { Effect, Either } from "effect";
 import { extractDecision, repairDecisionExtraction } from "#decisions/model";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
-import { extractionValidationAttributes } from "#decisions/validationTelemetry";
+import { decisionValidationAttributes } from "#decisions/validationTelemetry";
 
 const extractionAttempt = Effect.gen(function* () {
   const initial = yield* extractDecision;
   const initialDecode = yield* Effect.either(
     decodePreparedDecisionExtraction(initial.extraction).pipe(
       Effect.tapError((error) =>
-        Effect.annotateCurrentSpan(extractionValidationAttributes(error.issues)),
+        Effect.annotateCurrentSpan(decisionValidationAttributes(error.issues)),
       ),
       Effect.withSpan("decision.extract.validate.initial"),
     ),
@@ -52,7 +52,7 @@ const extractionAttempt = Effect.gen(function* () {
   const repairedDecode = yield* Effect.either(
     decodePreparedDecisionExtraction(repaired.extraction).pipe(
       Effect.tapError((error) =>
-        Effect.annotateCurrentSpan(extractionValidationAttributes(error.issues)),
+        Effect.annotateCurrentSpan(decisionValidationAttributes(error.issues)),
       ),
       Effect.withSpan("decision.extract.validate.repair"),
     ),

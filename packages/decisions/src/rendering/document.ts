@@ -106,7 +106,7 @@ export const renderDecisionDocument = Effect.fn("decision.render")(function* ({
   conversation,
 }: RenderDecisionDocumentOptions) {
   const preparedConversation = yield* prepareDecisionConversation(conversation);
-  const preparedComposition = yield* prepareDecisionComposition(extraction);
+  const preparedComposition = prepareDecisionComposition(extraction);
   const validated = yield* decodeDecisionComposition({
     title: composition.title,
     summary: composition.summary,

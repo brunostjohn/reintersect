@@ -198,6 +198,10 @@ not invent tool versions or commands when a workspace script owns the workflow.
 - Direct package tests, typechecks, builds, and service-free codegen do not require a dev stack.
 - Any validation that opens a local application, Postgres, Redis, Meilisearch, Zero, backend, or
   worker must use `pnpm stack`; run service-backed commands through `pnpm stack exec --`.
+- On macOS, if Testcontainers reports that it cannot find a container runtime, inspect the active
+  Docker context and retry with its endpoint assigned to `DOCKER_HOST`. OrbStack commonly requires
+  this explicit socket even while it is running; do not stop after the first runtime-detection
+  failure.
 - Use `@effect/vitest` for Effect tests and compare typed failures through `Exit` or Effect equality.
 - Keep tests next to source unless the package has a stronger established convention.
 - A validation failure does not authorize unrelated changes to user-authored configuration,

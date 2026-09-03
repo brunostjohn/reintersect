@@ -1,3 +1,4 @@
+import type { HashSet } from "effect";
 import type { EntityLookup } from "#conversation/types";
 import type { DecidedDecisionExtraction, DecisionComposition, DecisionMember } from "#schemas";
 import type { DecisionCompositionProjection } from "./projection";
@@ -47,7 +48,6 @@ export interface DecisionGraphIndex {
   readonly members: EntityLookup<string, DecisionMember>;
   readonly goals: EntityLookup<string, DecidedDecisionExtraction["goals"][number]>;
   readonly evidence: EntityLookup<string, DecidedDecisionExtraction["evidence"][number]>;
-  readonly hasContributor: (memberId: string) => boolean;
 }
 
 export interface PreparedDecisionComposition {
@@ -55,6 +55,21 @@ export interface PreparedDecisionComposition {
   readonly graph: DecisionGraphIndex;
   readonly projection: DecisionCompositionProjection;
 }
+
+export interface DecisionCompositionQuantitativeDiagnostics {
+  readonly claims: number;
+  readonly contradicted: number;
+  readonly inconclusive: number;
+  readonly supported: number;
+}
+
+export interface QuantitativeFact {
+  readonly context: HashSet.HashSet<string>;
+  readonly unit: string | null;
+  readonly value: string;
+}
+
+export type QuantitativeClaimStatus = "supported" | "contradicted" | "inconclusive";
 
 export const brandValidatedDecisionComposition = (composition: DecisionComposition) =>
   ValidatedDecisionCompositionSchema.make(composition, { disableValidation: true });

@@ -11,12 +11,15 @@ import {
   decodeDecisionExtraction,
   prepareDecisionComposition,
 } from "@reintersect/decisions";
+import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { Effect, Layer, Redacted } from "effect";
 import { vi } from "vitest";
 import { attemptDecisionComposition } from "./compositionGeneration";
 
 const modelMocks = vi.hoisted(() => ({
+  composition: "invalid" as "invalid" | "quantitative",
   contexts: [] as unknown[],
+  repairCalls: 0,
   validationErrors: [] as string[],
 }));
 
@@ -36,7 +39,7 @@ vi.mock("#decisions/model", async () => {
     reasoningTokens: 0,
     cachedInputTokens: 0,
   };
-  const composition = {
+  const invalidComposition = {
     title: "Prepare the composition context",
     summary: [
       {
@@ -51,6 +54,20 @@ vi.mock("#decisions/model", async () => {
     ],
     context: [],
   } satisfies DecisionCompositionWire;
+  const quantitativeComposition = (decisionId: string) =>
+    ({
+      title: "Hold replica lag at 30 ms",
+      summary: [
+        {
+          type: "text" as const,
+          text: "Replica lag will be held at 30 ms.",
+          evidence: [{ type: "decision" as const, id: decisionId }],
+        },
+      ],
+      context: [],
+    }) satisfies DecisionCompositionWire;
+  const selectedComposition = (decisionId: string) =>
+    modelMocks.composition === "invalid" ? invalidComposition : quantitativeComposition(decisionId);
 
   return {
     composeDecision: EffectRuntime.gen(function* () {
@@ -62,13 +79,14 @@ vi.mock("#decisions/model", async () => {
         promptVersion: "test-prompt",
         reasoningEffort: "medium" as const,
         usage,
-        composition,
+        composition: selectedComposition(context.extraction.decision.id),
       };
     }),
     repairDecisionComposition: EffectRuntime.fn("test.repairDecisionComposition")(
       function* (options: { readonly validationError: string }) {
         const context = yield* CompositionContext;
 
+        modelMocks.repairCalls += 1;
         modelMocks.contexts.push(context);
         modelMocks.validationErrors.push(options.validationError);
         return {
@@ -76,7 +94,7 @@ vi.mock("#decisions/model", async () => {
           promptVersion: "test-prompt",
           reasoningEffort: "medium" as const,
           usage,
-          composition,
+          composition: selectedComposition(context.extraction.decision.id),
         };
       },
     ),
@@ -126,14 +144,17 @@ const extractionWire = {
 describe("decision composition generation", () => {
   it.effect("reuses one prepared context and accumulates validation issues across repair", () =>
     Effect.gen(function* () {
+      modelMocks.composition = "invalid";
       modelMocks.contexts.length = 0;
+      modelMocks.repairCalls = 0;
       modelMocks.validationErrors.length = 0;
       const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
       if (extraction.outcome === "insufficient") throw new Error("Expected a decision");
-      const prepared = yield* prepareDecisionComposition(extraction);
+      const prepared = prepareDecisionComposition(extraction);
       const layer = Layer.mergeAll(
         Layer.succeed(DecisionCompositionContext, prepared),
         OpenRouterStub,
+        AiObservabilityDisabled,
       );
 
       const result = yield* attemptDecisionComposition.pipe(Effect.provide(layer));
@@ -171,6 +192,48 @@ describe("decision composition generation", () => {
         },
       ]);
       expect(result.repair.error.issues).toEqual(result.initialError.issues);
+    }),
+  );
+
+  it.effect("keeps quantitative contradictions out of validation and repair", () =>
+    Effect.gen(function* () {
+      modelMocks.composition = "quantitative";
+      modelMocks.contexts.length = 0;
+      modelMocks.repairCalls = 0;
+      modelMocks.validationErrors.length = 0;
+      const quantitativeConversation = {
+        ...conversation,
+        messages: [
+          {
+            ...conversation.messages[0],
+            content: [{ type: "text" as const, text: "Hold replica lag at 15 ms." }],
+          },
+        ],
+      };
+      const quantitativeExtractionWire = {
+        ...extractionWire,
+        decision: {
+          ...extractionWire.decision,
+          statement: "Hold replica lag at 15 ms.",
+        },
+      };
+      const extraction = yield* decodeDecisionExtraction(
+        quantitativeConversation,
+        quantitativeExtractionWire,
+      );
+      if (extraction.outcome === "insufficient") throw new Error("Expected a decision");
+      const prepared = prepareDecisionComposition(extraction);
+      const layer = Layer.mergeAll(
+        Layer.succeed(DecisionCompositionContext, prepared),
+        OpenRouterStub,
+        AiObservabilityDisabled,
+      );
+
+      const result = yield* attemptDecisionComposition.pipe(Effect.provide(layer));
+
+      expect(result.status).toBe("completed");
+      expect(modelMocks.repairCalls).toBe(0);
+      expect(modelMocks.validationErrors).toEqual([]);
     }),
   );
 });

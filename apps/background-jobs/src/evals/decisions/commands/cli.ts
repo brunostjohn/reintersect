@@ -123,7 +123,7 @@ export const decisionsCommandWithoutModel = (command: string, paths: readonly st
         }
 
         const preparedConversation = yield* prepareDecisionConversation(conversation);
-        const preparedComposition = yield* prepareDecisionComposition(extraction);
+        const preparedComposition = prepareDecisionComposition(extraction);
         const validated = yield* decodeDecisionComposition({
           title: composition.title,
           summary: composition.summary,

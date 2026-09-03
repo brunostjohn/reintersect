@@ -9,12 +9,10 @@ const canonicalField = (path: DecisionValidationIssue["path"]) =>
         ".",
       );
 
-export const extractionValidationAttributes = (issues: readonly DecisionValidationIssue[]) => ({
+export const decisionValidationAttributes = (issues: readonly DecisionValidationIssue[]) => ({
   "decision.validation.failure_count": issues.length,
   "decision.validation.failure_fields": Array.dedupe(
     Array.map(issues, (issue) => canonicalField(issue.path)),
   ),
   "decision.validation.failure_types": Array.dedupe(Array.map(issues, (issue) => issue.code)),
 });
-
-export const compositionValidationAttributes = extractionValidationAttributes;

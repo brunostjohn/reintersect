@@ -66,6 +66,23 @@ failures are locally unsupported or omitted quantitative claims. The assertion s
 denominators differ, so the scores describe the same outputs under different contracts rather than
 a model regression.
 
+## Conservative quantitative ruler — 2026-09-02
+
+Composition ruler `2026-09-02.1` replaces per-number assertions with one fixture-stable critical
+assertion for confirmed quantitative contradictions. Exact canonical matches anywhere in the
+extraction are supported. A non-unitless claim is contradicted only when its cited evidence has one
+compatible but different value. Missing citations, unitless values, and lexical ambiguity are
+inconclusive and remain the semantic judge's responsibility. Source quantities do not have to be
+repeated in the composition.
+
+A zero-model rescore of `compose-review-run.json` found 80 quantitative claims across the eight
+currently scorable saved compositions: 64 supported, 16 conservatively inconclusive, and none
+contradicted. One
+additional saved composition is stale under the current member-segment validation and was not
+scored. On that same scorable subset, the stored ruler had 196/205 passing assertions (95.61%
+micro); the current ruler has 249/258 (96.51% micro). The assertion sets and denominators differ, so
+this confirms ruler behavior rather than a model-quality change.
+
 Rescore a saved full composition run without model credentials:
 
 ```bash

@@ -1,6 +1,6 @@
 import type { DecidedDecisionExtraction } from "#schemas";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Option, Schema } from "effect";
+import { Option, Schema } from "effect";
 import { prepareDecisionComposition } from "./context";
 import { decisionEvidenceRefKey } from "./evidenceReference";
 import { DecisionRefKeySchema } from "./types";
@@ -49,21 +49,19 @@ const extraction = (overrides: Partial<DecidedDecisionExtraction> = {}) =>
   }) as DecidedDecisionExtraction;
 
 describe("prepareDecisionComposition", () => {
-  it.effect("indexes plain IDs independently for each evidence type", () =>
-    Effect.gen(function* () {
-      const prepared = yield* prepareDecisionComposition(extraction());
-      const goalKey = decisionEvidenceRefKey({ type: "goal", id: "plain-id" });
-      const evidenceKey = decisionEvidenceRefKey({ type: "evidence", id: "plain-id" });
+  it("indexes plain IDs independently for each evidence type", () => {
+    const prepared = prepareDecisionComposition(extraction());
+    const goalKey = decisionEvidenceRefKey({ type: "goal", id: "plain-id" });
+    const evidenceKey = decisionEvidenceRefKey({ type: "evidence", id: "plain-id" });
 
-      expect(goalKey).not.toBe(evidenceKey);
-      expect(Schema.is(DecisionRefKeySchema)(goalKey)).toBe(true);
-      expect(Schema.is(DecisionRefKeySchema)("plain-id")).toBe(false);
-      expect(Option.isSome(prepared.graph.nodes.get(goalKey))).toBe(true);
-      expect(Option.isSome(prepared.graph.nodes.get(evidenceKey))).toBe(true);
-      expect(prepared.projection.coreEvidence.goals.map((goal) => goal.id)).toEqual(["plain-id"]);
-      expect(prepared.projection.coreEvidence.evidence.map((evidence) => evidence.id)).toEqual([
-        "plain-id",
-      ]);
-    }),
-  );
+    expect(goalKey).not.toBe(evidenceKey);
+    expect(Schema.is(DecisionRefKeySchema)(goalKey)).toBe(true);
+    expect(Schema.is(DecisionRefKeySchema)("plain-id")).toBe(false);
+    expect(Option.isSome(prepared.graph.nodes.get(goalKey))).toBe(true);
+    expect(Option.isSome(prepared.graph.nodes.get(evidenceKey))).toBe(true);
+    expect(prepared.projection.coreEvidence.goals.map((goal) => goal.id)).toEqual(["plain-id"]);
+    expect(prepared.projection.coreEvidence.evidence.map((evidence) => evidence.id)).toEqual([
+      "plain-id",
+    ]);
+  });
 });

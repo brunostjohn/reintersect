@@ -59,9 +59,12 @@ export const compositionCorpusSummary = (directory: string) =>
               fixture: result.fixture,
               elapsedMs: result.elapsedMs,
               status: result.status,
+              repaired: result.repaired,
               usage: result.usage,
+              composition: result.composition,
               passed: result.evaluation.passed,
               total: result.evaluation.total,
+              diagnostics: result.evaluation.diagnostics,
               failedAssertions: Array.filter(
                 result.evaluation.assertions,
                 (assertion) => !assertion.passed,

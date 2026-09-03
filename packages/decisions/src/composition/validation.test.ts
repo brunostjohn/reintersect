@@ -7,7 +7,10 @@ import { decodeDecisionComposition } from "./validation";
 const extraction = {
   schemaVersion: "1",
   outcome: "decided",
-  members: [{ memberId: "member-1", displayName: "Mara" }],
+  members: [
+    { memberId: "member-1", displayName: "Mara" },
+    { memberId: "member-2", displayName: "Devin" },
+  ],
   decision: {
     id: "decision-1",
     statement: "Route deliveries through the west bay",
@@ -15,12 +18,37 @@ const extraction = {
     contributors: [{ memberId: "member-1", kind: "proposed" }],
     category: "process",
     impactDomains: [],
-    evidenceIds: [],
+    evidenceIds: ["evidence-1", "evidence-2", "evidence-3"],
     goalIds: [],
   },
   goals: [],
   entities: [],
-  evidence: [],
+  evidence: [
+    {
+      id: "evidence-1",
+      kind: "observation",
+      statement: "Mara observed that the west bay was clear.",
+      sources: [{ messageId: "message-1", quote: null }],
+      contributors: [{ memberId: "member-1", kind: "reported" }],
+    },
+    {
+      id: "evidence-2",
+      kind: "observation",
+      statement: "Devin observed that the east bay was blocked.",
+      sources: [{ messageId: "message-1", quote: null }],
+      contributors: [{ memberId: "member-2", kind: "reported" }],
+    },
+    {
+      id: "evidence-3",
+      kind: "observation",
+      statement: "Mara and Devin measured the delivery capacity.",
+      sources: [{ messageId: "message-1", quote: null }],
+      contributors: [
+        { memberId: "member-1", kind: "reported" },
+        { memberId: "member-2", kind: "reported" },
+      ],
+    },
+  ],
   options: [],
   actionItems: [],
   reviewTriggers: [],
@@ -30,7 +58,7 @@ const extraction = {
 
 const decode = (wire: Parameters<typeof decodeDecisionComposition>[0]) =>
   Effect.gen(function* () {
-    const prepared = yield* prepareDecisionComposition(extraction);
+    const prepared = prepareDecisionComposition(extraction);
 
     return yield* decodeDecisionComposition(wire).pipe(
       Effect.provideService(DecisionCompositionContext, prepared),
@@ -106,6 +134,97 @@ describe("decodeDecisionComposition", () => {
           code: "unknown_reference",
           path: ["summary", 0, "memberId"],
           message: "Unknown reference",
+        },
+      ]);
+    }),
+  );
+
+  it.effect("accepts a member who contributed to the neighboring claim", () =>
+    Effect.gen(function* () {
+      const result = yield* decode({
+        title: "Route deliveries through the west bay",
+        summary: [
+          { type: "member", memberId: "member-1" },
+          {
+            type: "text",
+            text: " observed that the west bay was clear.",
+            evidence: [{ type: "evidence", id: "evidence-1" }],
+          },
+        ],
+        context: [],
+      });
+
+      expect(result.summary).toHaveLength(2);
+    }),
+  );
+
+  it.effect("rejects a globally known member who did not contribute to the neighboring claim", () =>
+    Effect.gen(function* () {
+      const error = yield* decode({
+        title: "Route deliveries through the west bay",
+        summary: [
+          { type: "member", memberId: "member-2" },
+          {
+            type: "text",
+            text: " observed that the west bay was clear.",
+            evidence: [{ type: "evidence", id: "evidence-1" }],
+          },
+        ],
+        context: [],
+      }).pipe(Effect.flip);
+
+      expect(error.issues).toEqual([
+        {
+          code: "unknown_reference",
+          path: ["summary", 0, "memberId"],
+          message: "Member did not contribute to the attributed claim",
+        },
+      ]);
+    }),
+  );
+
+  it.effect("attributes a connected member group to the same neighboring claim", () =>
+    Effect.gen(function* () {
+      const result = yield* decode({
+        title: "Route deliveries through the west bay",
+        summary: [
+          { type: "member", memberId: "member-1" },
+          { type: "text", text: " and ", evidence: [] },
+          { type: "member", memberId: "member-2" },
+          {
+            type: "text",
+            text: " measured the delivery capacity.",
+            evidence: [{ type: "evidence", id: "evidence-3" }],
+          },
+        ],
+        context: [],
+      });
+
+      expect(result.summary).toHaveLength(4);
+    }),
+  );
+
+  it.effect("does not attribute a member across a sentence boundary", () =>
+    Effect.gen(function* () {
+      const error = yield* decode({
+        title: "Route deliveries through the west bay",
+        summary: [
+          { type: "member", memberId: "member-1" },
+          { type: "text", text: " was present.", evidence: [] },
+          {
+            type: "text",
+            text: "The west bay was clear.",
+            evidence: [{ type: "evidence", id: "evidence-1" }],
+          },
+        ],
+        context: [],
+      }).pipe(Effect.flip);
+
+      expect(error.issues).toEqual([
+        {
+          code: "unknown_reference",
+          path: ["summary", 0, "memberId"],
+          message: "Member is not followed by an attributed claim",
         },
       ]);
     }),

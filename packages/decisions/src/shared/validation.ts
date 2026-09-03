@@ -27,11 +27,6 @@ export const finishChecked = <A>(result: Checked<A>) =>
     ? Effect.fail(new DecisionValidationError({ issues: result.issues }))
     : Effect.succeed(result.value);
 
-export const prefixDecisionValidationIssue = (
-  issue: DecisionValidationIssue,
-  prefix: DecisionValidationPath,
-): DecisionValidationIssue => ({ ...issue, path: [...prefix, ...issue.path] });
-
 export const formatDecisionValidationPath = (path: DecisionValidationPath) =>
   pipe(
     path,

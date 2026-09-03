@@ -51,6 +51,11 @@ Tests that open a local application or stateful service must use the worktree st
 through `pnpm stack exec -- <command>`. Do not start package dev scripts, fixed-port services, or
 an independent Compose project for validation.
 
+On macOS, Testcontainers may fail to discover OrbStack even when both OrbStack and the active Docker
+context are healthy. Inspect `docker context show` and its endpoint with `docker context inspect`.
+Retry the stack-backed command with that endpoint assigned to `DOCKER_HOST`; do not classify the
+first `Could not find a working container runtime strategy` result as a skipped test.
+
 ## Playwright
 
 Use the controller's isolated E2E namespace and the dashboard's exact project names:

@@ -3,7 +3,7 @@ export type CompositionAssertionSeverity = "critical" | "minor" | "prose";
 export type CompositionAssertionCode =
   | "missing-required-node"
   | "node-referenced-but-not-expressed"
-  | "unsupported-number"
+  | "quantitative-contradiction"
   | "attribution-error"
   | "alternative-duplication"
   | "minutes-style-summary"

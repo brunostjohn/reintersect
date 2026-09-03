@@ -57,7 +57,7 @@
 {/snippet}
 
 {#snippet sourceList()}
-  <ScrollArea.Root class="max-h-[320px]" type={sources.length > 2 ? "always" : "hover"}>
+  <ScrollArea.Root class="[&_[data-scroll-area-viewport]]:max-h-[320px]" type="auto">
     <div class="flex flex-col gap-1">
       {#each sources as source, index (`${source.ref}:${index}`)}
         <CitationSource

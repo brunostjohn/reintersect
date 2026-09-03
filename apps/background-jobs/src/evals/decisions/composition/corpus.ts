@@ -51,7 +51,7 @@ const evaluateFixture = Effect.fn("evals.decisions.composition.fixture")(functio
   extraction: DecidedDecisionExtraction,
 ) {
   const startedAt = yield* Clock.currentTimeMillis;
-  const prepared = yield* prepareDecisionComposition(extraction);
+  const prepared = prepareDecisionComposition(extraction);
   const attempted = yield* attemptDecisionComposition.pipe(
     Effect.provideService(DecisionCompositionContext, prepared),
     withEvalCaseTrace(name),
@@ -123,11 +123,29 @@ export const evaluateDecisionCompositionCorpus = Effect.fn("evals.decisions.comp
         rulerVersion: DECISION_COMPOSITION_RULER_VERSION,
         fixtures: results.length,
         completed: completed.length,
+        repaired: Array.filter(completed, (result) => result.repaired).length,
         invalid: Array.filter(results, (result) => result.status === "invalid").length,
         failed: Array.filter(results, (result) => result.status === "failed").length,
         criticalFailures: severityFailures((evaluation) => evaluation.critical),
         minorFailures: severityFailures((evaluation) => evaluation.minor),
         proseFailures: severityFailures((evaluation) => evaluation.prose),
+        diagnostics: {
+          plainMemberNameInText: severityFailures(
+            (evaluation) => evaluation.diagnostics.plainMemberNameInText,
+          ),
+          quantitative: {
+            claims: severityFailures((evaluation) => evaluation.diagnostics.quantitative.claims),
+            supported: severityFailures(
+              (evaluation) => evaluation.diagnostics.quantitative.supported,
+            ),
+            contradicted: severityFailures(
+              (evaluation) => evaluation.diagnostics.quantitative.contradicted,
+            ),
+            inconclusive: severityFailures(
+              (evaluation) => evaluation.diagnostics.quantitative.inconclusive,
+            ),
+          },
+        },
         criticalFreeFixtures: Array.filter(completed, (result) => result.evaluation.critical === 0)
           .length,
         assertionsPassed: passed,

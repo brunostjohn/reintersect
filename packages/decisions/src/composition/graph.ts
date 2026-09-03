@@ -1,6 +1,6 @@
 import type { DecidedDecisionExtraction } from "#schemas";
 import type { DecisionGraphIndex, DecisionGraphNode } from "./types";
-import { Array, HashMap, HashSet, Option } from "effect";
+import { Array, HashMap, Option } from "effect";
 import { createEntityLookup } from "#conversation/types";
 import { decisionEvidenceRefKey } from "./evidenceReference";
 
@@ -43,12 +43,6 @@ export const createDecisionGraphIndex = (
   const evidence = Array.filterMap(nodes, (node) =>
     node.type === "evidence" ? Option.some(node.value) : Option.none(),
   );
-  const contributorIds = HashSet.fromIterable(
-    Array.flatMap(nodes, (node) =>
-      Array.map(node.value.contributors, (contributor) => contributor.memberId),
-    ),
-  );
-
   return {
     nodes: createEntityLookup(byKey, nodes),
     members: createEntityLookup(memberMap, extraction.members),
@@ -60,6 +54,5 @@ export const createDecisionGraphIndex = (
       HashMap.fromIterable(Array.map(evidence, (item) => [item.id, item] as const)),
       evidence,
     ),
-    hasContributor: (memberId) => HashSet.has(contributorIds, memberId),
   };
 };

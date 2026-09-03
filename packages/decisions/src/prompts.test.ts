@@ -1,10 +1,19 @@
-import type { DecisionConversation, DecisionExtractionWire } from "#schemas";
+import type {
+  DecidedDecisionExtraction,
+  DecisionConversation,
+  DecisionExtractionWire,
+} from "#schemas";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { prepareDecisionComposition } from "#composition/context";
 import { prepareDecisionConversation } from "#conversation/index";
 import { DecisionExtractionContext, prepareDecisionExtraction } from "#extraction/context";
 import { decodePreparedDecisionExtraction } from "#extraction/decode";
-import { createExtractionPrompt, createExtractionRepairPrompt } from "#prompts";
+import {
+  createCompositionPrompt,
+  createExtractionPrompt,
+  createExtractionRepairPrompt,
+} from "#prompts";
 import { describeDecisionValidationIssues } from "#shared/validation";
 
 const memberId = "member-record-a";
@@ -76,6 +85,47 @@ const collidingConversation = {
     },
   ],
 } satisfies DecisionConversation;
+
+const compositionExtraction = {
+  schemaVersion: "1",
+  outcome: "decided",
+  members: [{ memberId, displayName: "Mara" }],
+  decision: {
+    id: "decision-1",
+    statement: "Route morning deliveries through the west bay",
+    contributors: [{ memberId, kind: "proposed" }],
+    sources: [{ messageId, quote: null }],
+    category: "process",
+    impactDomains: ["operations"],
+    evidenceIds: ["evidence-1"],
+    goalIds: ["goal-1"],
+  },
+  goals: [
+    {
+      id: "goal-1",
+      statement: "Keep morning deliveries within demonstrated capacity",
+      contributors: [],
+      sources: [{ messageId, quote: null }],
+      successCriteria: null,
+      successCriteriaSources: null,
+    },
+  ],
+  entities: [],
+  evidence: [
+    {
+      id: "evidence-1",
+      kind: "metric",
+      statement: "The west bay handled 18 pallets per hour",
+      contributors: [{ memberId, kind: "reported" }],
+      sources: [{ messageId, quote: null }],
+    },
+  ],
+  options: [],
+  actionItems: [],
+  reviewTriggers: [],
+  unresolvedQuestions: [],
+  relatedMembers: [],
+} satisfies DecidedDecisionExtraction;
 
 const prepareExtraction = Effect.fn("test.preparePromptExtraction")(function* (
   inputConversation: DecisionConversation,
@@ -167,4 +217,43 @@ describe("extraction prompts", () => {
       expect(prompt).not.toContain(memberId);
     }),
   );
+});
+
+describe("composition prompts", () => {
+  it("uses the Wave 1 record hierarchy without contradictory legacy guidance", () => {
+    const prepared = prepareDecisionComposition(compositionExtraction);
+    const prompt = createCompositionPrompt(prepared);
+
+    expect(prompt).toContain("Priority order:");
+    expect(prompt).toContain(
+      "The governing decision, supplied goals, and core evidence are materially expressed.",
+    );
+    expect(prompt).toContain(
+      "The first sentence states the resolved operating state as plain fact",
+    );
+    expect(prompt).toContain("a natural subject and verb");
+    expect(prompt).toContain("Write title and summary for a reader months later");
+    expect(prompt).toContain("omit relative calendar language such as this sprint");
+    expect(prompt).toContain("Each context section contains one to five grounded sentences");
+    expect(prompt).toContain("That generated section is the sole catalog of non-chosen options");
+    expect(prompt).toContain(
+      "Context instead uses reason evidence to explain a constraint or distinction",
+    );
+    expect(prompt).toContain("Write from inside the organization in declarative present tense");
+    expect(prompt).toContain(
+      "When closure came from agreement alone, carry the substance that was agreed to.",
+    );
+    expect(prompt).toContain("Example output:");
+    expect(prompt).toContain('"governingDecision"');
+    expect(prompt).not.toContain("State what happened");
+    expect(prompt).not.toContain("important evidence, alternatives");
+    expect(prompt).not.toContain("Each context section is two to five full sentences");
+    expect(prompt).not.toContain("Rejected, superseded, and deferred options are rendered");
+    expect(prompt).not.toContain("When a member follows text");
+    expect(prompt).toContain('"text":" and ","evidence":[]');
+    expect(prompt).toContain("then proposed routing morning deliveries");
+    expect(prompt).toContain(
+      '"evidence":[{"type":"decision","id":"decision-1"},{"type":"evidence","id":"evidence-1"}]',
+    );
+  });
 });

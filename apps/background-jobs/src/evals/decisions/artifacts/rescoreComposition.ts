@@ -121,7 +121,7 @@ const rescoreFixture = Effect.fn("evals.decisions.rescoreComposition.fixture")(f
     };
   }
 
-  const prepared = yield* prepareDecisionComposition(extraction);
+  const prepared = prepareDecisionComposition(extraction);
   const decoded = yield* decodeDecisionComposition({
     title: result.composition.title,
     summary: result.composition.summary,

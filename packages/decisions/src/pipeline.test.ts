@@ -26,7 +26,7 @@ const decodeComposition = Effect.fn("test.decodeComposition")(function* (
   extraction: DecidedDecisionExtraction,
   wire: DecisionCompositionWire,
 ) {
-  const prepared = yield* prepareDecisionComposition(extraction);
+  const prepared = prepareDecisionComposition(extraction);
 
   return yield* decodeDecisionComposition(wire).pipe(
     Effect.provideService(DecisionCompositionContext, prepared),
@@ -1135,7 +1135,7 @@ describe("decision pipeline contracts", () => {
     }),
   );
 
-  it.effect("labels decision references while keeping actions out of composition", () => {
+  it.effect("labels decision references while keeping actions and rendered options out", () => {
     const expanded = {
       ...extractionWire,
       evidence: [
@@ -1154,7 +1154,7 @@ describe("decision pipeline contracts", () => {
       const extraction = yield* decodeDecisionExtraction(conversation, expanded);
       if (extraction.outcome === "insufficient") return;
 
-      const prepared = yield* prepareDecisionComposition(extraction);
+      const prepared = prepareDecisionComposition(extraction);
       const prompt = createCompositionPrompt(prepared);
 
       expect(prompt).toContain("A customer found stale data before the team did.");
@@ -1162,9 +1162,13 @@ describe("decision pipeline contracts", () => {
       expect(prompt).toContain('"coreEvidence"');
       expect(prompt).toContain('"optionalContext"');
       expect(prompt).toContain("An unreferenced metric should stay private.");
-      expect(prompt).toContain('"text":" and ","evidence":[]');
+      expect(prompt).toContain("That generated section is the sole catalog of non-chosen options");
+      expect(prompt).toContain('{"type":"decision","id":"decision-1"}');
+      expect(prompt).toContain('{"type":"goal","id":"goal-1"}');
       expect(prompt).toContain('{"type":"evidence","id":"evidence-1"}');
-      expect(prompt).toContain('{"type":"option","id":"option-1"}');
+      expect(prompt).toContain('"text":" and ","evidence":[]');
+      expect(prompt).not.toContain('{"type":"option","id":"option-1"}');
+      expect(prompt).toContain("then proposed routing morning deliveries");
       expect(prompt).not.toContain("document the replica reset process");
     });
   });
@@ -1252,6 +1256,7 @@ describe("decision pipeline contracts", () => {
     Effect.gen(function* () {
       const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
       if (extraction.outcome === "insufficient") return;
+      const evidenceId = extraction.evidence[0]?.id ?? "";
 
       const composition = {
         schemaVersion: "1",
@@ -1262,7 +1267,7 @@ describe("decision pipeline contracts", () => {
           {
             type: "text",
             text: " identified replica staleness as the missing signal.",
-            evidence: [],
+            evidence: [{ type: "evidence", id: evidenceId }],
           },
         ],
         context: [
@@ -1273,7 +1278,7 @@ describe("decision pipeline contracts", () => {
               {
                 type: "text",
                 text: " identified replica staleness as the missing signal.",
-                evidence: [],
+                evidence: [{ type: "evidence", id: evidenceId }],
               },
             ],
           },
@@ -1331,7 +1336,11 @@ describe("decision pipeline contracts", () => {
       title: "Catch replica drift before customers do",
       summary: [
         { type: "member", memberId: "member-1" },
-        { type: "text", text: " identified the missing signal.", evidence: [] },
+        {
+          type: "text",
+          text: " identified the missing signal.",
+          evidence: [{ type: "evidence", id: evidenceId }],
+        },
       ],
       context: [
         {
@@ -1389,6 +1398,206 @@ describe("decision pipeline contracts", () => {
       expect(JSON.stringify(document)).toContain(
         '{"type":"text","text":"Fabia identified replica staleness as the missing signal.","marks":[{"type":"provenance"',
       );
+    }),
+  );
+
+  it.effect("promotes grounded contributor names to a first mention", () =>
+    Effect.gen(function* () {
+      const decoded = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (decoded.outcome === "insufficient") return;
+
+      const extraction = {
+        ...decoded,
+        members: [
+          { memberId: "member-1", displayName: "Fabia Becaus", firstName: "Fabia" },
+          { memberId: "member-2", displayName: "Bruno St John", firstName: "Bruno" },
+        ],
+        actionItems: [],
+      };
+      const evidenceId = decoded.evidence[0]?.id ?? "";
+      const composition = {
+        schemaVersion: "1",
+        title: "Catch replica drift before customers do",
+        summary: [{ type: "text", text: "Replica drift gets an alert.", evidence: [] }],
+        context: [
+          {
+            title: "Missing signal",
+            content: [
+              {
+                type: "text",
+                text: "Fabia Becaus reported the missing signal.",
+                evidence: [{ type: "evidence", id: evidenceId }],
+              },
+              {
+                type: "text",
+                text: "Fabia also raised the customer-detection risk.",
+                evidence: [{ type: "evidence", id: evidenceId }],
+              },
+              {
+                type: "text",
+                text: "Bruno St John summarized the result.",
+                evidence: [{ type: "evidence", id: evidenceId }],
+              },
+            ],
+          },
+        ],
+      } satisfies DecisionComposition;
+      const document = yield* renderDecisionDocument({ extraction, composition, conversation });
+      const documentJson = JSON.stringify(document);
+
+      expect(mentionLabels(document)).toEqual(["Fabia Becaus"]);
+      expect(documentJson).toContain(
+        '"text":" reported the missing signal. Fabia also raised the customer-detection risk. Bruno St John summarized the result."',
+      );
+    }),
+  );
+
+  it.effect("only promotes one unambiguous full member name at a sentence boundary", () =>
+    Effect.gen(function* () {
+      const decoded = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (decoded.outcome === "insufficient") return;
+
+      const [evidence] = decoded.evidence;
+      if (evidence === undefined) return;
+
+      const extraction = {
+        ...decoded,
+        members: [
+          { memberId: "member-1", displayName: "Ann", firstName: "Ann" },
+          { memberId: "member-2", displayName: "Ann Lee", firstName: "Ann" },
+        ],
+        evidence: [
+          {
+            ...evidence,
+            contributors: [
+              { memberId: "member-1", kind: "reported" as const },
+              { memberId: "member-2", kind: "reported" as const },
+            ],
+          },
+        ],
+        actionItems: [],
+      };
+      const composition = {
+        schemaVersion: "1",
+        title: "Catch replica drift before customers do",
+        summary: [{ type: "text", text: "Replica drift gets an alert.", evidence: [] }],
+        context: [
+          {
+            title: "Missing signal",
+            content: [
+              {
+                type: "text",
+                text: "Ann Lee reported the missing signal.",
+                evidence: [{ type: "evidence", id: evidence.id }],
+              },
+              {
+                type: "text",
+                text: " Ann reported a second detail.",
+                evidence: [{ type: "evidence", id: evidence.id }],
+              },
+            ],
+          },
+        ],
+      } satisfies DecisionComposition;
+      const document = yield* renderDecisionDocument({ extraction, composition, conversation });
+
+      expect(mentionLabels(document)).toEqual([]);
+      expect(JSON.stringify(document)).toContain(
+        '"text":"Ann Lee reported the missing signal. Ann reported a second detail."',
+      );
+    }),
+  );
+
+  it.effect("promotes possessive full names without inserting a space before the apostrophe", () =>
+    Effect.gen(function* () {
+      const decoded = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (decoded.outcome === "insufficient") return;
+
+      const extraction = {
+        ...decoded,
+        members: [
+          { memberId: "member-1", displayName: "Fabia Becaus", firstName: "Fabia" },
+          { memberId: "member-2", displayName: "Bruno St John", firstName: "Bruno" },
+        ],
+        actionItems: [],
+      };
+      const evidenceId = decoded.evidence[0]?.id ?? "";
+      const composition = {
+        schemaVersion: "1",
+        title: "Catch replica drift before customers do",
+        summary: [{ type: "text", text: "Replica drift gets an alert.", evidence: [] }],
+        context: [
+          {
+            title: "Missing signal",
+            content: [
+              {
+                type: "text",
+                text: "Fabia Becaus’s measurement exposed the missing signal.",
+                evidence: [{ type: "evidence", id: evidenceId }],
+              },
+            ],
+          },
+        ],
+      } satisfies DecisionComposition;
+      const document = yield* renderDecisionDocument({ extraction, composition, conversation });
+
+      expect(mentionLabels(document)).toEqual(["Fabia Becaus"]);
+      expect(JSON.stringify(document)).toContain(
+        '"text":"’s measurement exposed the missing signal."',
+      );
+      expect(JSON.stringify(document)).not.toContain('"text":" ’s measurement');
+    }),
+  );
+
+  it.effect("renders adjacent member segments with a comma and space", () =>
+    Effect.gen(function* () {
+      const decoded = yield* decodeDecisionExtraction(conversation, extractionWire);
+      if (decoded.outcome === "insufficient") return;
+
+      const [evidence] = decoded.evidence;
+      if (evidence === undefined) return;
+
+      const extraction = {
+        ...decoded,
+        members: [
+          { memberId: "member-1", displayName: "Fabia Becaus", firstName: "Fabia" },
+          { memberId: "member-2", displayName: "Bruno St John", firstName: "Bruno" },
+        ],
+        evidence: [
+          {
+            ...evidence,
+            contributors: [
+              { memberId: "member-1", kind: "reported" as const },
+              { memberId: "member-2", kind: "reported" as const },
+            ],
+          },
+        ],
+        actionItems: [],
+      };
+      const composition = {
+        schemaVersion: "1",
+        title: "Catch replica drift before customers do",
+        summary: [{ type: "text", text: "Replica drift gets an alert.", evidence: [] }],
+        context: [
+          {
+            title: "Missing signal",
+            content: [
+              { type: "member", memberId: "member-1" },
+              { type: "member", memberId: "member-2" },
+              {
+                type: "text",
+                text: " reported the missing signal.",
+                evidence: [{ type: "evidence", id: evidence.id }],
+              },
+            ],
+          },
+        ],
+      } satisfies DecisionComposition;
+      const document = yield* renderDecisionDocument({ extraction, composition, conversation });
+      const documentJson = JSON.stringify(document);
+
+      expect(mentionLabels(document)).toEqual(["Fabia Becaus", "Bruno St John"]);
+      expect(documentJson).toContain('"type":"text","text":", "');
     }),
   );
 
@@ -1516,9 +1725,17 @@ describe("decision pipeline contracts", () => {
         ...extraction.evidence[0],
         sources: [{ messageId: "missing-message", quote: null }],
       };
+      const composition = namedComposition(missingEvidence.id);
       const error = yield* renderDecisionDocument({
         extraction: { ...extraction, evidence: [missingEvidence, ...extraction.evidence.slice(1)] },
-        composition: namedComposition(missingEvidence.id),
+        composition: {
+          ...composition,
+          summary: composition.summary.map((segment) =>
+            segment.type === "text"
+              ? { ...segment, evidence: [{ type: "decision", id: extraction.decision.id }] }
+              : segment,
+          ),
+        },
         conversation,
       }).pipe(Effect.flip);
 
@@ -1674,6 +1891,7 @@ describe("decision pipeline contracts", () => {
     Effect.gen(function* () {
       const extraction = yield* decodeDecisionExtraction(conversation, extractionWire);
       if (extraction.outcome === "insufficient") return;
+      const evidenceId = extraction.evidence[0]?.id ?? "";
 
       const composition = {
         schemaVersion: "1",
@@ -1685,10 +1903,14 @@ describe("decision pipeline contracts", () => {
           {
             type: "text",
             text: " , who clarified the missing signal. The reset lived in ",
-            evidence: [],
+            evidence: [{ type: "evidence", id: evidenceId }],
           },
           { type: "member", memberId: "member-1" },
-          { type: "text", text: " 's shell history.", evidence: [] },
+          {
+            type: "text",
+            text: " 's shell history.",
+            evidence: [{ type: "evidence", id: evidenceId }],
+          },
         ],
         context: [],
       } satisfies DecisionComposition;
