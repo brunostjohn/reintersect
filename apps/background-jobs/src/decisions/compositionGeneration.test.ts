@@ -1,5 +1,5 @@
 import type {
-  DecisionCompositionWire,
+  DecisionCompositionModelOutput,
   DecisionConversation,
   DecisionExtractionWire,
 } from "@reintersect/decisions";
@@ -45,15 +45,12 @@ vi.mock("#decisions/model", async () => {
       {
         type: "text" as const,
         text: "The composition cites an unavailable source twice.",
-        evidence: [
-          { type: "evidence" as const, id: "evidence-missing" },
-          { type: "evidence" as const, id: "evidence-missing" },
-        ],
+        refs: ["evidence-missing", "evidence-missing"],
       },
       { type: "member" as const, memberId: "member-missing" },
     ],
     context: [],
-  } satisfies DecisionCompositionWire;
+  } satisfies DecisionCompositionModelOutput;
   const quantitativeComposition = (decisionId: string) =>
     ({
       title: "Hold replica lag at 30 ms",
@@ -61,11 +58,11 @@ vi.mock("#decisions/model", async () => {
         {
           type: "text" as const,
           text: "Replica lag will be held at 30 ms.",
-          evidence: [{ type: "decision" as const, id: decisionId }],
+          refs: [decisionId],
         },
       ],
       context: [],
-    }) satisfies DecisionCompositionWire;
+    }) satisfies DecisionCompositionModelOutput;
   const selectedComposition = (decisionId: string) =>
     modelMocks.composition === "invalid" ? invalidComposition : quantitativeComposition(decisionId);
 
@@ -79,7 +76,7 @@ vi.mock("#decisions/model", async () => {
         promptVersion: "test-prompt",
         reasoningEffort: "medium" as const,
         usage,
-        composition: selectedComposition(context.extraction.decision.id),
+        composition: selectedComposition(context.projection.governingDecision.id),
       };
     }),
     repairDecisionComposition: EffectRuntime.fn("test.repairDecisionComposition")(
@@ -94,7 +91,7 @@ vi.mock("#decisions/model", async () => {
           promptVersion: "test-prompt",
           reasoningEffort: "medium" as const,
           usage,
-          composition: selectedComposition(context.extraction.decision.id),
+          composition: selectedComposition(context.projection.governingDecision.id),
         };
       },
     ),
@@ -166,8 +163,8 @@ describe("decision composition generation", () => {
       expect(modelMocks.contexts[0]).toBe(modelMocks.contexts[1]);
       expect(modelMocks.validationErrors).toEqual([
         [
-          "summary[0].evidence[0]: Unknown reference",
-          "summary[0].evidence[1]: Unknown reference",
+          "summary[0].refs[0]: Unknown reference",
+          "summary[0].refs[1]: Unknown reference",
           "summary[1].memberId: Unknown reference",
         ].join("\n"),
       ]);
@@ -177,12 +174,12 @@ describe("decision composition generation", () => {
       expect(result.initialError.issues).toEqual([
         {
           code: "unknown_reference",
-          path: ["summary", 0, "evidence", 0],
+          path: ["summary", 0, "refs", 0],
           message: "Unknown reference",
         },
         {
           code: "unknown_reference",
-          path: ["summary", 0, "evidence", 1],
+          path: ["summary", 0, "refs", 1],
           message: "Unknown reference",
         },
         {

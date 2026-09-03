@@ -1,6 +1,13 @@
 import type { DecidedDecisionExtraction } from "#schemas";
-import type { DecisionGraphIndex } from "./types";
-import { Array, HashSet, pipe } from "effect";
+import type { Handle } from "#transport/types";
+import { Array, HashSet, Option, pipe } from "effect";
+import { createHandleRegistry } from "#transport/handleRegistry";
+import {
+  type CompositionHandleRegistry,
+  CompositionMemberNotRegisteredError,
+  type DecisionGraphIndex,
+  type DecisionGraphNode,
+} from "./types";
 
 export const COMPOSITION_BUDGET = {
   maxGoals: 3,
@@ -17,26 +24,26 @@ type DecisionOption = DecidedDecisionExtraction["options"][number];
 type Goal = DecidedDecisionExtraction["goals"][number];
 type Question = DecidedDecisionExtraction["unresolvedQuestions"][number];
 
-export type AlternativeOption = DecisionOption & {
-  disposition: Exclude<DecisionOption["disposition"], "chosen">;
-};
+export type AlternativeOption = Exclude<DecisionOption, { readonly disposition: "chosen" }>;
 
 export const isAlternativeOption = (option: DecisionOption): option is AlternativeOption =>
   option.disposition !== "chosen";
 
-interface Alternative {
-  option: DecisionOption;
+interface SelectedAlternative {
+  option: AlternativeOption;
   reasonEvidence: readonly Evidence[];
 }
 
-interface CountedCompositionProjection {
+interface SelectedCompositionProjection {
+  members: DecidedDecisionExtraction["members"];
+  governingDecision: DecidedDecisionExtraction["decision"];
   coreEvidence: { goals: readonly Goal[]; evidence: readonly Evidence[] };
-  alternatives: readonly Alternative[];
+  alternatives: readonly SelectedAlternative[];
   scope: { unresolvedQuestions: readonly Question[] };
   optionalContext: readonly Evidence[];
 }
 
-const countItems = (projection: CountedCompositionProjection) =>
+const countItems = (projection: SelectedCompositionProjection) =>
   projection.coreEvidence.goals.length +
   projection.coreEvidence.evidence.length +
   projection.alternatives.length +
@@ -49,7 +56,7 @@ const countItems = (projection: CountedCompositionProjection) =>
   projection.optionalContext.length;
 
 const trimDuplicateAlternativeEvidence = (
-  alternatives: readonly Alternative[],
+  alternatives: readonly SelectedAlternative[],
   coreEvidenceIds: HashSet.HashSet<string>,
 ) =>
   Array.map(alternatives, (alternative) => ({
@@ -60,15 +67,15 @@ const trimDuplicateAlternativeEvidence = (
     ),
   }));
 
-interface BuildCompositionProjectionOptions {
+interface SelectCompositionProjectionOptions {
   readonly extraction: DecidedDecisionExtraction;
   readonly graph: DecisionGraphIndex;
 }
 
-export const buildCompositionProjection = ({
+const selectCompositionProjection = ({
   extraction,
   graph,
-}: BuildCompositionProjectionOptions) => {
+}: SelectCompositionProjectionOptions): SelectedCompositionProjection => {
   const goals = Array.take(
     Array.filterMap(extraction.decision.goalIds, graph.goals.get),
     COMPOSITION_BUDGET.maxGoals,
@@ -152,4 +159,122 @@ export const buildCompositionProjection = ({
   };
 };
 
-export type DecisionCompositionProjection = ReturnType<typeof buildCompositionProjection>;
+const createCompositionHandleRegistry = (): CompositionHandleRegistry =>
+  createHandleRegistry({
+    decision: { prefix: "d", singleton: true },
+    goal: { prefix: "g" },
+    evidence: { prefix: "e" },
+    option: { prefix: "o" },
+    unresolved_question: { prefix: "q" },
+    member: { prefix: "m" },
+  });
+
+const requiredMemberHandle = (registry: CompositionHandleRegistry, memberId: string) =>
+  Option.getOrThrowWith(
+    registry.handleFor("member", memberId),
+    () => new CompositionMemberNotRegisteredError({ memberId }),
+  );
+
+const compactContributors = <A extends { readonly memberId: string }>(
+  registry: CompositionHandleRegistry,
+  contributors: readonly A[],
+) =>
+  Array.map(contributors, (contributor) => ({
+    ...contributor,
+    memberId: requiredMemberHandle(registry, contributor.memberId),
+  }));
+
+const internNode = (
+  registry: CompositionHandleRegistry,
+  kind: DecisionGraphNode["type"],
+  id: string,
+) => registry.intern({ kind, identity: id, value: { persistentId: id } });
+
+interface CompactProjectionOptions {
+  readonly registry: CompositionHandleRegistry;
+  readonly selected: SelectedCompositionProjection;
+}
+
+const compactProjection = ({ registry, selected }: CompactProjectionOptions) => {
+  for (const member of selected.members) {
+    registry.intern({
+      kind: "member",
+      identity: member.memberId,
+      value: { persistentId: member.memberId },
+    });
+  }
+
+  const compactEvidence = (value: Evidence) => ({
+    id: internNode(registry, "evidence", value.id),
+    kind: value.kind,
+    statement: value.statement,
+    contributors: compactContributors(registry, value.contributors),
+  });
+  const governingDecision = {
+    id: internNode(registry, "decision", selected.governingDecision.id),
+    statement: selected.governingDecision.statement,
+    contributors: compactContributors(registry, selected.governingDecision.contributors),
+  };
+  const goals = Array.map(selected.coreEvidence.goals, (value) => ({
+    id: internNode(registry, "goal", value.id),
+    statement: value.statement,
+    contributors: compactContributors(registry, value.contributors),
+    successCriteria: value.successCriteria,
+  }));
+  const evidence = Array.map(selected.coreEvidence.evidence, compactEvidence);
+  const projection = {
+    requiredNodes: [
+      governingDecision.id,
+      ...Array.map(goals, (value) => value.id),
+      ...Array.map(evidence, (value) => value.id),
+    ] satisfies readonly Handle[],
+    members: Array.map(selected.members, (member) => ({
+      memberId: requiredMemberHandle(registry, member.memberId),
+      displayName: member.displayName,
+    })),
+    governingDecision,
+    coreEvidence: { goals, evidence },
+    alternatives: Array.map(selected.alternatives, ({ option, reasonEvidence }) => ({
+      option: {
+        id: internNode(registry, "option", option.id),
+        statement: option.statement,
+        disposition: option.disposition,
+        dispositionReason: option.dispositionReason,
+        contributors: compactContributors(registry, option.contributors),
+      },
+      reasonEvidence: Array.map(reasonEvidence, compactEvidence),
+    })),
+    scope: {
+      unresolvedQuestions: Array.map(selected.scope.unresolvedQuestions, (value) => ({
+        id: internNode(registry, "unresolved_question", value.id),
+        statement: value.statement,
+        contributors: compactContributors(registry, value.contributors),
+      })),
+    },
+    optionalContext: Array.map(selected.optionalContext, compactEvidence),
+  };
+
+  registry.seal();
+
+  return projection;
+};
+
+interface BuildCompositionProjectionOptions {
+  readonly extraction: DecidedDecisionExtraction;
+  readonly graph: DecisionGraphIndex;
+}
+
+export const buildCompositionProjection = ({
+  extraction,
+  graph,
+}: BuildCompositionProjectionOptions) => {
+  const handles = createCompositionHandleRegistry();
+  const selected = selectCompositionProjection({ extraction, graph });
+  const projection = compactProjection({ registry: handles, selected });
+
+  return { handles, projection };
+};
+
+export type DecisionCompositionProjection = ReturnType<
+  typeof buildCompositionProjection
+>["projection"];

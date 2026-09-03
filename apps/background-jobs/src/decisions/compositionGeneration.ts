@@ -1,13 +1,15 @@
 import {
   analyzeDecisionCompositionQuantities,
+  countMissingRequiredNodes,
   countPlainMemberNamesInText,
   type DecidedDecisionExtraction,
   DecisionCompositionContext,
-  type DecisionCompositionWire,
-  decodeDecisionComposition,
+  type DecisionCompositionModelOutput,
+  decodeGeneratedDecisionComposition,
   describeDecisionValidationIssues,
   type PreparedDecisionComposition,
   prepareDecisionComposition,
+  resolveCompositionHandles,
 } from "@reintersect/decisions";
 import { withAiSpan } from "@reintersect/effect/services";
 import { Effect, Either } from "effect";
@@ -16,7 +18,7 @@ import { combineDecisionModelUsage } from "#decisions/modelUsage";
 import { decisionValidationAttributes } from "#decisions/validationTelemetry";
 
 interface CompositionDiagnosticAttributesOptions {
-  readonly composition: DecisionCompositionWire;
+  readonly composition: DecisionCompositionModelOutput;
   readonly prepared: PreparedDecisionComposition;
 }
 
@@ -24,12 +26,17 @@ const compositionDiagnosticAttributes = ({
   composition,
   prepared,
 }: CompositionDiagnosticAttributesOptions) => {
+  const resolved = resolveCompositionHandles({ registry: prepared.handles, wire: composition });
   const quantitative = analyzeDecisionCompositionQuantities({
-    composition,
+    composition: resolved.value,
     extraction: prepared.extraction,
   });
 
   return {
+    "decision.composition.missing_required_node_count": countMissingRequiredNodes({
+      composition,
+      requiredNodes: prepared.projection.requiredNodes,
+    }),
     "decision.composition.plain_member_name_in_text": countPlainMemberNamesInText({
       composition,
       members: prepared.extraction.members,
@@ -48,7 +55,7 @@ const compositionAttempt = Effect.gen(function* () {
     Effect.annotateCurrentSpan(
       compositionDiagnosticAttributes({ composition: initial.composition, prepared }),
     ).pipe(
-      Effect.andThen(decodeDecisionComposition(initial.composition)),
+      Effect.andThen(decodeGeneratedDecisionComposition(initial.composition)),
       Effect.tapError((error) =>
         Effect.annotateCurrentSpan(decisionValidationAttributes(error.issues)),
       ),
@@ -82,7 +89,7 @@ const compositionAttempt = Effect.gen(function* () {
     Effect.annotateCurrentSpan(
       compositionDiagnosticAttributes({ composition: repaired.composition, prepared }),
     ).pipe(
-      Effect.andThen(decodeDecisionComposition(repaired.composition)),
+      Effect.andThen(decodeGeneratedDecisionComposition(repaired.composition)),
       Effect.tapError((error) =>
         Effect.annotateCurrentSpan(decisionValidationAttributes(error.issues)),
       ),

@@ -126,46 +126,58 @@ const contextText = (composition: DecisionComposition, index: number) =>
 const proseAssertions = (
   extraction: DecidedDecisionExtraction,
   composition: DecisionComposition,
-) => [
-  compositionAssertion(
-    "node-referenced-but-not-expressed",
-    "minor",
-    "title expresses the governing decision",
-    titleMatchesDecision(extraction.decision.statement, composition.title),
-  ),
-  compositionAssertion(
-    "schema-or-format",
-    "prose",
-    "summary contains 35 to 70 words",
-    summaryHasTargetDensity(composition),
-  ),
-  compositionAssertion(
-    "minutes-style-summary",
-    "prose",
-    "summary avoids meeting-minutes phrasing",
-    !isMinutesStyle(composition),
-  ),
-  ...Array.flatMap(composition.context, (section, index) => [
+) => {
+  const sections = compositionSections(composition);
+
+  return [
     compositionAssertion(
-      "schema-or-format",
-      "prose",
-      `${section.title} uses sentence case`,
-      usesSentenceCase(section.title),
+      "node-referenced-but-not-expressed",
+      "minor",
+      "title expresses the governing decision",
+      titleMatchesDecision(extraction.decision.statement, composition.title),
     ),
     compositionAssertion(
       "schema-or-format",
       "prose",
-      `${section.title} contains at least 15 words`,
-      wordCount(contextText(composition, index)) >= 15,
+      "summary contains 35 to 70 words",
+      summaryHasTargetDensity(composition),
     ),
     compositionAssertion(
-      "alternative-duplication",
+      "minutes-style-summary",
       "prose",
-      `${section.title} does not duplicate the alternatives section`,
-      !isAlternativesSection(section.title),
+      "summary avoids meeting-minutes phrasing",
+      !isMinutesStyle(composition),
     ),
-  ]),
-];
+    compositionAssertion(
+      "schema-or-format",
+      "prose",
+      "record avoids em dashes",
+      !Array.some([composition.title, ...Array.map(sections, (section) => section.text)], (text) =>
+        text.includes("—"),
+      ),
+    ),
+    ...Array.flatMap(composition.context, (section, index) => [
+      compositionAssertion(
+        "schema-or-format",
+        "prose",
+        `${section.title} uses sentence case`,
+        usesSentenceCase(section.title),
+      ),
+      compositionAssertion(
+        "schema-or-format",
+        "prose",
+        `${section.title} contains at least 15 words`,
+        wordCount(contextText(composition, index)) >= 15,
+      ),
+      compositionAssertion(
+        "alternative-duplication",
+        "prose",
+        `${section.title} does not duplicate the alternatives section`,
+        !isAlternativesSection(section.title),
+      ),
+    ]),
+  ];
+};
 
 export const scoreDecisionComposition = (
   extraction: DecidedDecisionExtraction,

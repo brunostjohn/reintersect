@@ -129,11 +129,14 @@ initial attempt. The renderer resolves the restored persistent ID to a Tiptap pe
 ## Composition preparation
 
 Composition prepares one request-scoped `DecisionCompositionContext` from the normalized decided
-extraction. The prepared value owns the extraction, an immutable graph index, and the compact model
-projection. Initial generation, deterministic validation, repair generation, and repair validation
-all consume that same value, so a reference cannot be admitted against a graph or projection that
-differs from the one shown to the model. Graph keys are schema-branded `{type}:{id}` values; node
-identifiers remain opaque strings and are not assumed to be CUIDs.
+extraction. The prepared value owns the extraction, an immutable graph index, a sealed handle
+registry, and the compact model projection. Initial generation, deterministic validation, repair
+generation, and repair validation all consume that same value, so a reference cannot be admitted
+against a graph or projection that differs from the one shown to the model. Model text segments cite
+nodes with request-local `refs` such as `["e1"]`; normalization resolves each handle's identity and
+type before restoring the persisted `{type,id}` evidence-reference shape. Graph keys are
+schema-branded `{type}:{id}` values; node identifiers remain opaque strings and are not assumed to
+be CUIDs.
 
 `decodeDecisionComposition` accumulates independent reference and attribution issues before failing
 with `DecisionValidationError`. Successful decoding returns `ValidatedDecisionComposition`, the

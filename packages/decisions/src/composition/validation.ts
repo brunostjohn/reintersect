@@ -1,42 +1,26 @@
 import type {
+  DecisionCompositionModelOutput,
   DecisionCompositionSegment,
   DecisionCompositionWire,
   DecisionEvidenceRef,
 } from "#schemas";
 import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
-import type { DecisionCompositionProjection } from "./projection";
-import type { DecisionGraphIndex, DecisionRefKey } from "./types";
+import type { DecisionGraphIndex, DecisionRefKey, PreparedDecisionComposition } from "./types";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
 import { DecisionCompositionContext } from "#composition/context";
 import { checked, finishChecked, makeDecisionValidationIssue } from "#shared/validation";
 import { decisionEvidenceRefKey } from "./evidenceReference";
+import { resolveCompositionHandles } from "./handles";
 import { brandValidatedDecisionComposition } from "./types";
 
-const projectedEvidenceRefs = (projection: DecisionCompositionProjection) =>
-  HashSet.fromIterable([
-    decisionEvidenceRefKey({ type: "decision", id: projection.governingDecision.id }),
-    ...Array.map(projection.coreEvidence.goals, (item) =>
-      decisionEvidenceRefKey({ type: "goal", id: item.id }),
+const projectedEvidenceRefs = (prepared: PreparedDecisionComposition) =>
+  HashSet.fromIterable(
+    Array.filterMap(prepared.handles.entries(), (entry) =>
+      entry.kind === "member"
+        ? Option.none()
+        : Option.some(decisionEvidenceRefKey({ type: entry.kind, id: entry.value.persistentId })),
     ),
-    ...Array.map(projection.coreEvidence.evidence, (item) =>
-      decisionEvidenceRefKey({ type: "evidence", id: item.id }),
-    ),
-    ...pipe(
-      projection.alternatives,
-      Array.flatMap((alternative) => [
-        decisionEvidenceRefKey({ type: "option", id: alternative.option.id }),
-        ...Array.map(alternative.reasonEvidence, (item) =>
-          decisionEvidenceRefKey({ type: "evidence", id: item.id }),
-        ),
-      ]),
-    ),
-    ...Array.map(projection.scope.unresolvedQuestions, (item) =>
-      decisionEvidenceRefKey({ type: "unresolved_question", id: item.id }),
-    ),
-    ...Array.map(projection.optionalContext, (item) =>
-      decisionEvidenceRefKey({ type: "evidence", id: item.id }),
-    ),
-  ]);
+  );
 
 const issue = (
   code: DecisionValidationIssue["code"],
@@ -171,12 +155,13 @@ const segmentIssues = ({ graph, projected, segments }: SegmentIssuesOptions) =>
     );
   });
 
-export const decodeDecisionComposition = Effect.fn("decision.decodeComposition")(function* (
-  wire: DecisionCompositionWire,
-) {
-  const prepared = yield* DecisionCompositionContext;
+interface ValidateDecisionCompositionOptions {
+  readonly prepared: PreparedDecisionComposition;
+  readonly wire: DecisionCompositionWire;
+}
 
-  const projected = projectedEvidenceRefs(prepared.projection);
+const validateDecisionComposition = ({ prepared, wire }: ValidateDecisionCompositionOptions) => {
+  const projected = projectedEvidenceRefs(prepared);
   const summary = Array.map(wire.summary, (segment, index) => ({
     segment,
     path: ["summary", index] satisfies DecisionValidationPath,
@@ -201,5 +186,38 @@ export const decodeDecisionComposition = Effect.fn("decision.decodeComposition")
     ...wire,
   });
 
-  return yield* finishChecked(checked(composition, issues));
+  return checked(composition, issues);
+};
+
+export const decodeDecisionComposition = Effect.fn("decision.decodeComposition")(function* (
+  wire: DecisionCompositionWire,
+) {
+  const prepared = yield* DecisionCompositionContext;
+
+  return yield* finishChecked(validateDecisionComposition({ prepared, wire }));
 });
+
+export const decodeGeneratedDecisionComposition = Effect.fn("decision.decodeGeneratedComposition")(
+  function* (wire: DecisionCompositionModelOutput) {
+    const prepared = yield* DecisionCompositionContext;
+    const resolved = resolveCompositionHandles({ registry: prepared.handles, wire });
+    const validated = validateDecisionComposition({ prepared, wire: resolved.value });
+    const unshadowedValidationIssues = Array.filter(
+      validated.issues,
+      (candidate) =>
+        !Array.some(
+          resolved.issues,
+          (resolutionIssue) =>
+            candidate.path.length === resolutionIssue.path.length &&
+            Array.every(
+              candidate.path,
+              (segment, index) => segment === resolutionIssue.path[index],
+            ),
+        ),
+    );
+
+    return yield* finishChecked(
+      checked(validated.value, [...resolved.issues, ...unshadowedValidationIssues]),
+    );
+  },
+);

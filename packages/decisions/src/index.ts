@@ -5,7 +5,11 @@ export type {
 export type { PreparedDecisionExtraction } from "#extraction/types";
 export type { DecisionValidationIssue } from "#shared/types";
 export { DecisionCompositionContext, prepareDecisionComposition } from "#composition/context";
-export { countPlainMemberNamesInText } from "#composition/diagnostics";
+export {
+  countMissingRequiredNodes,
+  countPlainMemberNamesInText,
+} from "#composition/diagnostics";
+export { resolveCompositionHandles } from "#composition/handles";
 export * from "#composition/projection";
 export { analyzeDecisionCompositionQuantities } from "#composition/quantitativeDiagnostics";
 export * from "#composition/validation";

@@ -1,6 +1,7 @@
 import type { HashSet } from "effect";
 import type { EntityLookup } from "#conversation/types";
 import type { DecidedDecisionExtraction, DecisionComposition, DecisionMember } from "#schemas";
+import type { HandleRegistry } from "#transport/types";
 import type { DecisionCompositionProjection } from "./projection";
 import { Schema } from "effect";
 import { DecisionCompositionSchema, DecisionEvidenceRefSchema } from "#composition/schemas";
@@ -50,9 +51,26 @@ export interface DecisionGraphIndex {
   readonly evidence: EntityLookup<string, DecidedDecisionExtraction["evidence"][number]>;
 }
 
+export type CompositionHandleKind = keyof DecisionGraphNodeValues | "member";
+
+export interface CompositionHandleResolution {
+  readonly persistentId: string;
+}
+
+export class CompositionMemberNotRegisteredError extends Schema.TaggedError<CompositionMemberNotRegisteredError>()(
+  "CompositionMemberNotRegisteredError",
+  { memberId: Schema.String },
+) {}
+
+export type CompositionHandleRegistry = HandleRegistry<
+  CompositionHandleKind,
+  CompositionHandleResolution
+>;
+
 export interface PreparedDecisionComposition {
   readonly extraction: DecidedDecisionExtraction;
   readonly graph: DecisionGraphIndex;
+  readonly handles: CompositionHandleRegistry;
   readonly projection: DecisionCompositionProjection;
 }
 

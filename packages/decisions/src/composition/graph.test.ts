@@ -59,9 +59,15 @@ describe("prepareDecisionComposition", () => {
     expect(Schema.is(DecisionRefKeySchema)("plain-id")).toBe(false);
     expect(Option.isSome(prepared.graph.nodes.get(goalKey))).toBe(true);
     expect(Option.isSome(prepared.graph.nodes.get(evidenceKey))).toBe(true);
-    expect(prepared.projection.coreEvidence.goals.map((goal) => goal.id)).toEqual(["plain-id"]);
+    expect(prepared.projection.coreEvidence.goals.map((goal) => goal.id)).toEqual(["g1"]);
     expect(prepared.projection.coreEvidence.evidence.map((evidence) => evidence.id)).toEqual([
-      "plain-id",
+      "e1",
     ]);
+    expect(prepared.handles.resolve("goal", "g1")).toEqual(
+      Option.some({ persistentId: "plain-id" }),
+    );
+    expect(prepared.handles.resolve("evidence", "e1")).toEqual(
+      Option.some({ persistentId: "plain-id" }),
+    );
   });
 });

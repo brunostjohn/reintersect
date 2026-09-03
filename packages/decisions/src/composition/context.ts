@@ -10,10 +10,12 @@ export class DecisionCompositionContext extends Context.Tag(
 
 export const prepareDecisionComposition = (extraction: DecidedDecisionExtraction) => {
   const graph = createDecisionGraphIndex(extraction);
+  const { handles, projection } = buildCompositionProjection({ extraction, graph });
 
   return {
     extraction,
     graph,
-    projection: buildCompositionProjection({ extraction, graph }),
+    handles,
+    projection,
   } satisfies PreparedDecisionComposition;
 };

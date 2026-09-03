@@ -6,8 +6,8 @@ import {
   createExtractionRepairPrompt,
   DECISION_PIPELINE_VERSION,
   DecisionCompositionContext,
-  type DecisionCompositionWire,
-  DecisionCompositionWireSchema,
+  type DecisionCompositionModelOutput,
+  DecisionCompositionModelOutputSchema,
   DecisionExtractionContext,
   DecisionExtractionModelResponseSchema,
   type DecisionExtractionWire,
@@ -229,14 +229,14 @@ export const composeDecision = Effect.gen(function* () {
     stage: "composition",
     call: "initial",
     prompt: createCompositionPrompt(prepared),
-    schema: DecisionCompositionWireSchema,
+    schema: DecisionCompositionModelOutputSchema,
   });
 
   return { ...generated, composition: value };
 });
 
 interface RepairDecisionCompositionOptions {
-  invalidComposition: DecisionCompositionWire;
+  invalidComposition: DecisionCompositionModelOutput;
   validationError: string;
 }
 
@@ -248,7 +248,7 @@ export const repairDecisionComposition = Effect.fn("decision.compose.repair")(fu
     stage: "composition",
     call: "repair",
     prompt: createCompositionRepairPrompt({ ...options, prepared }),
-    schema: DecisionCompositionWireSchema,
+    schema: DecisionCompositionModelOutputSchema,
   });
 
   return { ...generated, composition: value };

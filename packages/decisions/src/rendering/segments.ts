@@ -170,6 +170,20 @@ const mergeAdjacentText = (content: readonly JSONContent[]) =>
     ),
   );
 
+const connectsAttributedMembers = (
+  segments: readonly DecisionCompositionSegment[],
+  index: number,
+) => {
+  const segment = segments[index];
+
+  return (
+    segment?.type === "text" &&
+    segment.evidence.length === 0 &&
+    segments[index - 1]?.type === "member" &&
+    segments[index + 1]?.type === "member"
+  );
+};
+
 export const renderSegments = Effect.fn("decision.render.segments")(function* (
   options: RenderSegmentsOptions,
 ) {
@@ -198,7 +212,10 @@ export const renderSegments = Effect.fn("decision.render.segments")(function* (
   const planned = Array.map(resolved, (item, index) => ({
     ...item,
     index,
-    marks: item.segment.type === "text" ? item.marks : inheritedMarks(index),
+    marks:
+      item.segment.type === "member" || connectsAttributedMembers(options.segments, index)
+        ? inheritedMarks(index)
+        : item.marks,
   }));
   const rendered = yield* Effect.reduce(
     planned,

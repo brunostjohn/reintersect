@@ -26,9 +26,29 @@ export const DecisionCompositionSegmentSchema = Schema.Union(
   }),
 );
 
+export const DecisionCompositionModelSegmentSchema = Schema.Union(
+  Schema.Struct({
+    type: Schema.Literal("text"),
+    text: NarrativeTextSchema,
+    refs: Schema.Array(IdentifierSchema).pipe(Schema.maxItems(8)),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("member"),
+    memberId: IdentifierSchema,
+  }),
+);
+
 const DecisionContextSectionSchema = Schema.Struct({
   title: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(80)),
   content: Schema.Array(DecisionCompositionSegmentSchema).pipe(
+    Schema.minItems(1),
+    Schema.maxItems(20),
+  ),
+});
+
+const DecisionCompositionModelContextSectionSchema = Schema.Struct({
+  title: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(80)),
+  content: Schema.Array(DecisionCompositionModelSegmentSchema).pipe(
     Schema.minItems(1),
     Schema.maxItems(20),
   ),
@@ -74,12 +94,23 @@ export const DecisionCompositionWireSchema = Schema.Struct({
   context: Schema.Array(DecisionContextSectionSchema).pipe(Schema.maxItems(5)),
 }).annotations({ identifier: "DecisionComposition" });
 
+export const DecisionCompositionModelOutputSchema = Schema.Struct({
+  title: CompositionTitleSchema,
+  summary: Schema.Array(DecisionCompositionModelSegmentSchema).pipe(
+    Schema.minItems(1),
+    Schema.maxItems(20),
+  ),
+  context: Schema.Array(DecisionCompositionModelContextSectionSchema).pipe(Schema.maxItems(5)),
+}).annotations({ identifier: "DecisionCompositionModelOutput" });
+
 export const DecisionCompositionSchema = Schema.extend(
   DecisionCompositionWireSchema,
   Schema.Struct({ schemaVersion: Schema.Literal("1") }),
 );
 
 export type DecisionCompositionWire = typeof DecisionCompositionWireSchema.Type;
+export type DecisionCompositionModelOutput = typeof DecisionCompositionModelOutputSchema.Type;
 export type DecisionComposition = typeof DecisionCompositionSchema.Type;
 export type DecisionCompositionSegment = typeof DecisionCompositionSegmentSchema.Type;
+export type DecisionCompositionModelSegment = typeof DecisionCompositionModelSegmentSchema.Type;
 export type DecisionEvidenceRef = typeof DecisionEvidenceRefSchema.Type;

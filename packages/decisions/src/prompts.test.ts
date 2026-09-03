@@ -11,6 +11,7 @@ import { DecisionExtractionContext, prepareDecisionExtraction } from "#extractio
 import { decodePreparedDecisionExtraction } from "#extraction/decode";
 import {
   createCompositionPrompt,
+  createCompositionRepairPrompt,
   createExtractionPrompt,
   createExtractionRepairPrompt,
 } from "#prompts";
@@ -220,11 +221,42 @@ describe("extraction prompts", () => {
 });
 
 describe("composition prompts", () => {
-  it("injects the prepared composition projection", () => {
+  it("injects only the prepared composition projection", () => {
     const prepared = prepareDecisionComposition(compositionExtraction);
     const prompt = createCompositionPrompt(prepared);
     const payload = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1));
 
     expect(payload).toEqual(prepared.projection);
+    expect(prompt).not.toContain(memberId);
+    expect(prompt).not.toContain(messageId);
+    expect(payload.requiredNodes).toEqual(["d", "g1", "e1"]);
+  });
+
+  it("reuses the prepared projection and request-local handles during repair", () => {
+    const prepared = prepareDecisionComposition(compositionExtraction);
+    const invalidComposition = {
+      title: "Route morning deliveries through the west bay",
+      summary: [
+        {
+          type: "text" as const,
+          text: "The route has supporting evidence.",
+          refs: ["e404"],
+        },
+      ],
+      context: [],
+    };
+    const prompt = createCompositionRepairPrompt({
+      prepared,
+      invalidComposition,
+      validationError: "summary[0].refs[0]: Unknown reference",
+    });
+    const payload = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1));
+
+    expect(payload).toEqual({
+      projection: prepared.projection,
+      previousAttempt: invalidComposition,
+    });
+    expect(prompt).not.toContain(memberId);
+    expect(prompt).not.toContain(messageId);
   });
 });

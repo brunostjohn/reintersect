@@ -1162,7 +1162,6 @@ describe("decision pipeline contracts", () => {
       expect(payload.coreEvidence.evidence).toContainEqual(
         expect.objectContaining({
           statement: "A customer found stale data before the team did.",
-          sources: [incidentSource],
         }),
       );
       expect(payload.optionalContext).toContainEqual(
@@ -1172,6 +1171,8 @@ describe("decision pipeline contracts", () => {
       );
       expect(payload.alternatives).toEqual([]);
       expect(payload).not.toHaveProperty("actionItems");
+      expect(JSON.stringify(payload)).not.toContain(incidentSource.messageId);
+      expect(JSON.stringify(payload)).not.toContain("sources");
     });
   });
 
@@ -1551,7 +1552,7 @@ describe("decision pipeline contracts", () => {
     }),
   );
 
-  it.effect("renders adjacent member segments with a comma and space", () =>
+  it.effect("renders member connectors with stable spacing and provenance", () =>
     Effect.gen(function* () {
       const decoded = yield* decodeDecisionExtraction(conversation, extractionWire);
       if (decoded.outcome === "insufficient") return;
@@ -1582,6 +1583,19 @@ describe("decision pipeline contracts", () => {
         summary: [{ type: "text", text: "Replica drift gets an alert.", evidence: [] }],
         context: [
           {
+            title: "Shared concern",
+            content: [
+              { type: "member", memberId: "member-1" },
+              { type: "text", text: " raised and ", evidence: [] },
+              { type: "member", memberId: "member-2" },
+              {
+                type: "text",
+                text: " clarified the missing signal.",
+                evidence: [{ type: "evidence", id: evidence.id }],
+              },
+            ],
+          },
+          {
             title: "Missing signal",
             content: [
               { type: "member", memberId: "member-1" },
@@ -1600,6 +1614,9 @@ describe("decision pipeline contracts", () => {
 
       expect(mentionLabels(document)).toEqual(["Fabia Becaus", "Bruno St John"]);
       expect(documentJson).toContain('"type":"text","text":", "');
+      expect(documentJson).toContain(
+        '"type":"text","text":" raised and ","marks":[{"type":"provenance"',
+      );
     }),
   );
 

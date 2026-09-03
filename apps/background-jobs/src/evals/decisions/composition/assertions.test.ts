@@ -565,6 +565,17 @@ describe("decision composition eval assertions", () => {
     expect(failed(evaluation, "schema-or-format")).toHaveLength(3);
   });
 
+  it("scores em dashes as a prose failure", () => {
+    const evaluation = scoreDecisionComposition(extraction, {
+      ...composition,
+      title: "Page on replica lag — publish a reset runbook",
+    });
+
+    expect(failed(evaluation, "schema-or-format")).toContainEqual(
+      expect.objectContaining({ label: "record avoids em dashes" }),
+    );
+  });
+
   it("distinguishes negative evidence values from positive composition values", () => {
     const negativeExtraction = {
       ...extraction,

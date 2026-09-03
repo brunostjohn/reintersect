@@ -1,8 +1,8 @@
-import type { DecidedDecisionExtraction } from "#schemas";
+import type { DecidedDecisionExtraction, DecisionCompositionModelOutput } from "#schemas";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { DecisionCompositionContext, prepareDecisionComposition } from "./context";
-import { decodeDecisionComposition } from "./validation";
+import { decodeDecisionComposition, decodeGeneratedDecisionComposition } from "./validation";
 
 const extraction = {
   schemaVersion: "1",
@@ -64,6 +64,21 @@ const decode = (wire: Parameters<typeof decodeDecisionComposition>[0]) =>
       Effect.provideService(DecisionCompositionContext, prepared),
     );
   });
+
+const decodeGeneratedFrom = (
+  preparedExtraction: DecidedDecisionExtraction,
+  wire: DecisionCompositionModelOutput,
+) =>
+  Effect.gen(function* () {
+    const prepared = prepareDecisionComposition(preparedExtraction);
+
+    return yield* decodeGeneratedDecisionComposition(wire).pipe(
+      Effect.provideService(DecisionCompositionContext, prepared),
+    );
+  });
+
+const decodeGenerated = (wire: DecisionCompositionModelOutput) =>
+  decodeGeneratedFrom(extraction, wire);
 
 describe("decodeDecisionComposition", () => {
   it.effect("keeps a summary text segment's wire path after a member segment", () =>
@@ -269,6 +284,116 @@ describe("decodeDecisionComposition", () => {
           code: "unknown_reference",
           path: ["summary", 1, "memberId"],
           message: "Unknown reference",
+        },
+      ]);
+    }),
+  );
+});
+
+describe("decodeGeneratedDecisionComposition", () => {
+  it.effect("resolves request-local node and member handles to persistent IDs", () =>
+    Effect.gen(function* () {
+      const result = yield* decodeGenerated({
+        title: "Route deliveries through the west bay",
+        summary: [
+          { type: "member", memberId: "m1" },
+          {
+            type: "text",
+            text: " observed that the west bay was clear.",
+            refs: ["e1"],
+          },
+          {
+            type: "text",
+            text: " The team will use the west bay.",
+            refs: ["d"],
+          },
+        ],
+        context: [],
+      });
+
+      expect(result.summary).toEqual([
+        { type: "member", memberId: "member-1" },
+        {
+          type: "text",
+          text: " observed that the west bay was clear.",
+          evidence: [{ type: "evidence", id: "evidence-1" }],
+        },
+        {
+          type: "text",
+          text: " The team will use the west bay.",
+          evidence: [{ type: "decision", id: "decision-1" }],
+        },
+      ]);
+    }),
+  );
+
+  it.effect("rejects persistent IDs, unknown handles, and member handles used as references", () =>
+    Effect.gen(function* () {
+      const error = yield* decodeGenerated({
+        title: "Route deliveries through the west bay",
+        summary: [
+          {
+            type: "text",
+            text: "The plan cites invalid model references.",
+            refs: ["evidence-1", "e404", "m1"],
+          },
+          { type: "member", memberId: "member-1" },
+        ],
+        context: [],
+      }).pipe(Effect.flip);
+
+      expect(error.issues).toEqual([
+        {
+          code: "unknown_reference",
+          path: ["summary", 0, "refs", 0],
+          message: "Unknown reference",
+        },
+        {
+          code: "unknown_reference",
+          path: ["summary", 0, "refs", 1],
+          message: "Unknown reference",
+        },
+        {
+          code: "unknown_reference",
+          path: ["summary", 0, "refs", 2],
+          message: "Unknown reference",
+        },
+        {
+          code: "unknown_reference",
+          path: ["summary", 1, "memberId"],
+          message: "Unknown reference",
+        },
+      ]);
+    }),
+  );
+
+  it.effect("treats a handle-shaped persistent ID as opaque behind its emitted handle", () =>
+    Effect.gen(function* () {
+      const collidingExtraction = {
+        ...extraction,
+        decision: { ...extraction.decision, evidenceIds: ["e2", "e1"] },
+        evidence: [
+          { ...extraction.evidence[0], id: "e1" },
+          { ...extraction.evidence[1], id: "e2" },
+        ],
+      };
+      const result = yield* decodeGeneratedFrom(collidingExtraction, {
+        title: "Route deliveries through the west bay",
+        summary: [
+          {
+            type: "text",
+            text: "The cited observation supports the route.",
+            refs: ["e1"],
+          },
+        ],
+        context: [],
+      });
+
+      expect(result.summary).toEqual([
+        {
+          type: "text",
+          text: "The cited observation supports the route.",
+          evidence: [{ type: "evidence", id: "e2" }],
         },
       ]);
     }),
