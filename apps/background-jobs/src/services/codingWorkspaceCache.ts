@@ -140,11 +140,14 @@ export class CodingWorkspaceCache extends Effect.Service<CodingWorkspaceCache>()
       const networkPolicy: VercelSandboxNetworkPolicy =
         (enabled || attachmentsEnabled) && authMode === "proxy"
           ? {
-              allow: Object.fromEntries(
-                [endpointHost, attachmentEndpointHost]
-                  .filter(Boolean)
-                  .map((host) => [host, [{ forwardURL: codingCacheProxyUrl }]]),
-              ),
+              allow: {
+                ...Object.fromEntries(
+                  [endpointHost, attachmentEndpointHost]
+                    .filter(Boolean)
+                    .map((host) => [host, [{ forwardURL: codingCacheProxyUrl }]]),
+                ),
+                "*": [],
+              },
             }
           : "allow-all";
       const unavailable = (configurations: ReadonlyArray<WorkspaceCacheConfiguration>) =>

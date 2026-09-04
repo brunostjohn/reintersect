@@ -69,6 +69,7 @@ describe("coding workspace cache archives", () => {
       expect(cache.networkPolicy).toEqual({
         allow: {
           "example.r2.cloudflarestorage.com": [{ forwardURL: codingCacheProxyUrl }],
+          "*": [],
         },
       });
     }).pipe(
@@ -94,6 +95,7 @@ describe("coding workspace cache archives", () => {
       expect(cache.networkPolicy).toEqual({
         allow: {
           "attachments.r2.cloudflarestorage.com": [{ forwardURL: codingCacheProxyUrl }],
+          "*": [],
         },
       });
     }).pipe(
