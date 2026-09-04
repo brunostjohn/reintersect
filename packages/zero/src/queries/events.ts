@@ -31,7 +31,9 @@ const withVisibleEventKinds =
         cmp("kind", "=", "reply"),
         and(
           cmp("kind", "=", "postMentioned"),
-          exists("sourcePost", (sourcePost) => inAccessibleTeamBySession(ctx)(sourcePost)),
+          exists("sourcePost", (sourcePost) => inAccessibleTeamBySession(ctx)(sourcePost), {
+            flip: false,
+          }),
         ),
       ),
     );

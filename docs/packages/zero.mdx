@@ -80,6 +80,14 @@ follow-up work, not implemented by these scalar checks. See the
 [production benchmark and scalar proof](/architecture/zero#direct-message-page-benchmark-september-4-2026)
 and [member lifecycle policy](/architecture/zero#member-lifecycle-semantics).
 
+### Conversation mention visibility
+
+Event pages, cursor queries, and event lookups share `withVisibleEventKinds`. Replies remain
+eligible independently of mention-source access; mention events require access to their source
+post's circle. The source-post existence check uses `flip: false` to avoid enumerating accessible
+posts before checking the requested events. It is not scalar because sources are not pinned to
+one literal post. See [join-direction guidance](/architecture/zero#choosing-a-join-direction).
+
 ### Decision citations
 
 `citations.citedSource` accepts a provenance `kind` and `ref`, then returns the accessible owning

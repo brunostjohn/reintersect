@@ -297,6 +297,17 @@ populated cases; a hint that wins with no unread rows may lose when nearly every
 Record workload size, server version, row reads, SQLite scans, and elapsed time with the change.
 Revisit the hint after material data-distribution or Zero-planner changes.
 
+Watch existence branches inside `OR` expressions too. In conversation events, the reply branch
+can return a small page while the mention-source branch independently scans many accessible
+posts. Returning only replies does not prove that the mention branch avoided work. Compare source
+post reads with the requested event count, including empty pages and pages with actual mentions.
+
+`withVisibleEventKinds` keeps the source-post existence check parent-driven with `flip: false`.
+Preserve source-circle authorization: a mention can originate in another accessible circle, so
+do not pin its source to the root post's circle or mark the unpinned source scalar. Verify full
+related results, cursor ordering, and source-access revocation when changing this plan. Keep
+per-run benchmark measurements in the PR rather than extending this guide with timing logs.
+
 Do not replace a join-direction hint with `scalar: true`: scalar pre-resolution has separate
 uniqueness and resolvability requirements. See the
 [Zero join-flipping guide](https://zero.rocicorp.dev/docs/zql#manually-flipping-joins).

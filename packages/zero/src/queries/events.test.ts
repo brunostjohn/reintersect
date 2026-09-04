@@ -360,6 +360,54 @@ describe("events.conversationEvents", () => {
         );
 
         expect(deniedById).toBeUndefined();
+
+        const sourcePost = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: FABIA_ONLY_MENTION_VISUAL_POST_ID },
+          select: { teamId: true },
+        });
+
+        expect(sourcePost.teamId).not.toBe(ALL_HANDS_TEAM_ID);
+
+        yield* db.teamMember.updateMany({
+          where: { teamId: sourcePost.teamId, memberId: FABIA_MEMBER_ID },
+          data: { disabled: true },
+        });
+
+        const afterRevocation = yield* queryConversation(fabiaCtx, 500);
+
+        expect(afterRevocation.find(({ id }) => id === hiddenId)).toBeUndefined();
+        expect(afterRevocation.find(({ id }) => id === visibleId)).toBeDefined();
+        expect(afterRevocation.filter(({ kind }) => kind === "reply")).toEqual(
+          fabiaEvents.filter(({ kind }) => kind === "reply"),
+        );
+
+        const mentionPageArgs = {
+          postId: ALL_HANDS_DISCUSSION_POST_ID,
+          teamId: ALL_HANDS_TEAM_ID,
+          dir: "forward" as const,
+          limit: 1,
+          start: { id: visibleId, sortPath: visibleId },
+        };
+        const afterMention = yield* runZQL(
+          eventQueries.conversationEvents.fn({ args: mentionPageArgs, ctx: fabiaCtx }),
+        );
+        const afterMentionCursors = yield* runZQL(
+          eventQueries.conversationEventCursors.fn({ args: mentionPageArgs, ctx: fabiaCtx }),
+        );
+        const revokedById = yield* runZQL(
+          eventQueries.conversationEventById.fn({
+            args: {
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+              id: hiddenId,
+            },
+            ctx: fabiaCtx,
+          }),
+        );
+
+        expect(afterMention).toEqual([]);
+        expect(afterMentionCursors).toEqual([]);
+        expect(revokedById).toBeUndefined();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
