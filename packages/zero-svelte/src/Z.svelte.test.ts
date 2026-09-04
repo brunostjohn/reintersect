@@ -23,6 +23,7 @@ const { MockZero, zeroMocks } = vi.hoisted(() => {
   class MockZeroClient {
     static instances: MockZeroClient[] = [];
     connectCalls = 0;
+    wakeUpCalls = 0;
     readonly options: CapturedZeroOptions;
     readonly #listeners = new Set<(state: ConnectionState) => void>();
     readonly connection = {
@@ -40,6 +41,9 @@ const { MockZero, zeroMocks } = vi.hoisted(() => {
     mutate = mocks.mutate;
     close = mocks.close;
     materialize = mocks.materialize;
+    wakeUp = () => {
+      this.wakeUpCalls += 1;
+    };
 
     constructor(options: CapturedZeroOptions = {}) {
       this.options = options;
@@ -326,6 +330,120 @@ describe("Z server mutation settlement", () => {
     expect(zeroMocks.mutate).toHaveBeenCalledOnce();
     await expect(mutation?.server).resolves.toEqual(successfulMutation);
     dispose();
+  });
+});
+
+describe("Z imperative command reactivity", () => {
+  beforeEach(() => {
+    MockZero.instances.length = 0;
+    zeroMocks.close.mockClear();
+    zeroMocks.mutate.mockReset();
+    zeroMocks.mutate.mockReturnValue({
+      client: Promise.resolve(successfulMutation),
+      server: Promise.resolve(successfulMutation),
+    });
+  });
+
+  it("does not rerun a mutation effect when the client changes", () => {
+    const { z, cleanup } = createZ(() => testOptions("user-1"));
+    const effectRan = vi.fn();
+    const disposeEffect = $effect.root(() => {
+      $effect(() => {
+        effectRan();
+        z.mutate(request);
+        z.mutateRaw(request);
+        z.tryMutate(request);
+      });
+    });
+
+    flushSync();
+    expect(effectRan).toHaveBeenCalledOnce();
+    expect(zeroMocks.mutate).toHaveBeenCalledTimes(3);
+
+    z.__setConnectionOverride({ name: "disconnected", reason: "test" });
+    flushSync();
+
+    expect(effectRan).toHaveBeenCalledOnce();
+    expect(zeroMocks.mutate).toHaveBeenCalledTimes(3);
+
+    z.build(testOptions("user-2"));
+    flushSync();
+
+    expect(effectRan).toHaveBeenCalledOnce();
+    expect(zeroMocks.mutate).toHaveBeenCalledTimes(3);
+    disposeEffect();
+    cleanup();
+  });
+
+  it("does not rerun connection effects when the client changes", () => {
+    const { z, zero: first, cleanup } = createZ(() => testOptions("user-1"));
+    const effectRan = vi.fn();
+    const disposeEffect = $effect.root(() => {
+      $effect(() => {
+        effectRan();
+        z.connect();
+        z.wakeUp();
+      });
+    });
+
+    flushSync();
+    expect(effectRan).toHaveBeenCalledOnce();
+    expect(first.connectCalls).toBe(1);
+    expect(first.wakeUpCalls).toBe(1);
+
+    z.build(testOptions("user-2"));
+    flushSync();
+
+    const second = MockZero.instances.at(-1);
+    expect(effectRan).toHaveBeenCalledOnce();
+    expect(second?.connectCalls).toBe(0);
+    expect(second?.wakeUpCalls).toBe(0);
+    disposeEffect();
+    cleanup();
+  });
+
+  it("does not rerun an effect that closes the client", () => {
+    const { z, cleanup } = createZ(() => testOptions("user-1"));
+    const effectRan = vi.fn();
+    const disposeEffect = $effect.root(() => {
+      $effect(() => {
+        effectRan();
+        void z.close();
+      });
+    });
+
+    flushSync();
+    flushSync();
+
+    expect(effectRan).toHaveBeenCalledOnce();
+    z.build(testOptions("user-2"));
+    flushSync();
+
+    expect(effectRan).toHaveBeenCalledOnce();
+    expect(z.current).toBe(MockZero.instances.at(-1));
+    disposeEffect();
+    cleanup();
+  });
+
+  it("keeps current reactive for consumers that observe client identity", () => {
+    const { z, cleanup } = createZ(() => testOptions("user-1"));
+    const observeCurrent = vi.fn();
+    const disposeEffect = $effect.root(() => {
+      $effect(() => {
+        observeCurrent(z.current);
+      });
+    });
+
+    flushSync();
+    expect(observeCurrent).toHaveBeenCalledOnce();
+
+    z.build(testOptions("user-2"));
+    flushSync();
+
+    expect(observeCurrent).toHaveBeenCalledTimes(2);
+    expect(observeCurrent).toHaveBeenLastCalledWith(MockZero.instances.at(-1));
+    disposeEffect();
+    cleanup();
   });
 });
 

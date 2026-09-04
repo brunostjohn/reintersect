@@ -52,7 +52,7 @@ class ConversationReadMarker {
     if (conversationId === null) return;
     this.#pendingConversationId = null;
 
-    this.#z.mutate(
+    this.#z.tryMutate(
       mutators.ai.markConversationRead({
         conversationId,
         readStateId: createId(),

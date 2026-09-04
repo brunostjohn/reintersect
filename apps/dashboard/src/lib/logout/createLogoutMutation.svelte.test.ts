@@ -91,7 +91,7 @@ describe("createLogoutMutation", () => {
     mocks.zeroClose.mockResolvedValue(undefined);
   });
 
-  it("cleans up before signing out and navigating", async () => {
+  it("signs out before destructive cleanup and navigation", async () => {
     const order: string[] = [];
     mocks.zeroClose.mockImplementation(() => {
       order.push("zero");
@@ -130,9 +130,9 @@ describe("createLogoutMutation", () => {
 
     expect(order).toEqual([
       "unregister",
+      "sign-out",
       "zero",
       "databases",
-      "sign-out",
       "queries",
       "app-badge",
       "navigate",
@@ -166,10 +166,26 @@ describe("createLogoutMutation", () => {
 
     expect(mocks.captureException).toHaveBeenCalledWith(signOutError);
     expect(mocks.resetQueries).toHaveBeenCalledOnce();
+    expect(mocks.zeroClose).not.toHaveBeenCalled();
+    expect(mocks.dropAllDatabases).not.toHaveBeenCalled();
     expect(mocks.goto).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalledOnce();
     expect(mocks.posthogReset).not.toHaveBeenCalled();
+  });
+
+  it("preserves Zero when the sign-out request rejects", async () => {
+    const signOutError = new Error("sign out transport failed");
+    mocks.signOut.mockRejectedValueOnce(signOutError);
+
+    const mutation = createLogoutMutation();
+    await expect(mutation.mutateAsync()).rejects.toBe(signOutError);
+
+    expect(mocks.captureException).toHaveBeenCalledWith(signOutError);
+    expect(mocks.resetQueries).toHaveBeenCalledOnce();
+    expect(mocks.zeroClose).not.toHaveBeenCalled();
+    expect(mocks.dropAllDatabases).not.toHaveBeenCalled();
+    expect(mocks.goto).not.toHaveBeenCalled();
   });
 
   it("signs out outside the authenticated Zero context", async () => {

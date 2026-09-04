@@ -112,11 +112,13 @@ do not add an `executeLogout` pass-through abstraction.
 - Authenticated app consumers may inject the shared push store's
   `unregisterCurrentDevice`. Routes outside that provider use the context-free unregister
   operation; they never construct a second reactive push store.
-- Attempt cleanup in order: unregister the backend push endpoint before browser unsubscribe, close
-  Zero, drop local Zero databases, sign out, clear query state and desktop badge, then navigate.
-- Cleanup, sign-out, badge, and navigation failures are captured but do not prevent the remaining
-  logout steps. Do not leave the user signed in behind an error/retry branch because ancillary
-  cleanup failed.
+- Attempt authenticated push cleanup first, then sign out while Zero and its local databases remain
+  intact. Push-cleanup failures are captured and do not prevent the sign-out attempt.
+- If sign-out fails, reset the auth-backed query state, report the failure, and stop. Do not close
+  Zero, drop its databases, clear the badge, or navigate while the session remains authenticated.
+- After sign-out succeeds, close Zero, drop local Zero databases, reset query state and the desktop
+  badge, then navigate. Capture failures in these post-auth cleanup steps without preventing the
+  remaining cleanup.
 - While logout is pending, disable the control and the entire surrounding onboarding form. Replace
   its back arrow with a spinning `LoaderCircle`; do not render retry/error copy for logout.
 

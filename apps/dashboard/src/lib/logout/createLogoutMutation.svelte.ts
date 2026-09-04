@@ -30,6 +30,16 @@ export const createLogoutMutation = ({
     mutationKey: ["logout"],
     mutationFn: async () => {
       await unregisterCurrentDevice().catch(captureException);
+      const { error: signOutError } = await auth.signOut().catch((cause) => ({ error: cause }));
+
+      if (signOutError) {
+        await queryClient.resetQueries().catch(captureException);
+        captureException(signOutError);
+        throw signOutError instanceof Error
+          ? signOutError
+          : new Error("Sign out failed", { cause: signOutError });
+      }
+
       await zero?.close().catch(captureException);
 
       const { errors } = await dropAllDatabases().catch((databaseError) => {
@@ -38,22 +48,7 @@ export const createLogoutMutation = ({
       });
       for (const error of errors) captureException(error);
 
-      const { error: signOutError } = await auth.signOut().catch((cause) => ({ error: cause }));
-
-      // clear() drops the cache without refetching active observers, which
-      // strands still-mounted screens (e.g. accept-invite) on the stale
-      // signed-in state; resetQueries() wipes and refetches them.
       await queryClient.resetQueries().catch(captureException);
-
-      // A failed sign-out means the session survived; fail the mutation
-      // instead of claiming success (the reset above already refetched the
-      // still-signed-in state, so the UI stays truthful).
-      if (signOutError) {
-        captureException(signOutError);
-        throw signOutError instanceof Error
-          ? signOutError
-          : new Error("Sign out failed", { cause: signOutError });
-      }
 
       await clearBadge();
       if (isDesktop.current) void app.setBadgeCount(0).catch(captureException);

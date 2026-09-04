@@ -12,6 +12,7 @@ interface InboxRow {
 }
 
 const mocks = vi.hoisted(() => ({
+  beforeNavigate: undefined as (() => void) | undefined,
   clearActiveReadKey: vi.fn(),
   deleteByDeleteKey: vi.fn((args: { deleteKey: string }) => ({ kind: "delete", ...args })),
   getInboxRows: () => [] as InboxRow[],
@@ -19,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   notificationsListQuery: vi.fn((args: unknown) => ({ kind: "notifications", args })),
   setActiveReadKey: vi.fn(),
+  tryMutate: vi.fn(),
+  zeroAvailable: true,
 }));
 
 vi.mock("@reintersect/zero", () => ({
@@ -29,8 +32,13 @@ vi.mock("@reintersect/zero", () => ({
   queries: { notifications: { list: mocks.notificationsListQuery } },
 }));
 
+vi.mock("runed", () => ({ useDebounce: () => vi.fn() }));
+
 vi.mock("$lib/components/zero", () => ({
-  useZero: () => ({ mutate: mocks.mutate }),
+  useZero: () => ({
+    mutate: mocks.mutate,
+    tryMutate: (request: unknown) => mocks.tryMutate(request),
+  }),
   useZeroQuery: (getQuery: () => unknown) => ({
     get current() {
       getQuery();
@@ -58,24 +66,33 @@ vi.mock("$lib/hooks/useWindowFocus.svelte", () => ({ useWindowFocus: () => ({ va
 
 vi.mock("$lib/stores/idle.svelte", () => ({ useIsIdle: () => ({ current: false }) }));
 
-vi.mock("$app/navigation", () => ({ beforeNavigate: vi.fn() }));
+vi.mock("$app/navigation", () => ({
+  beforeNavigate: (callback: () => void) => {
+    mocks.beforeNavigate = callback;
+  },
+}));
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 
-const mountAttention = () =>
+const mountAttention = (lastRespondedAt?: number) =>
   $effect.root(() => {
     useConversationAttention({
       conversation: () => undefined,
       conversationId: () => CONVERSATION_ID,
       conversationReady: () => false,
-      lastRespondedAt: () => undefined,
+      lastRespondedAt: () => lastRespondedAt,
     });
     flushSync();
   });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.beforeNavigate = undefined;
   mocks.getInboxRows = () => [];
+  mocks.zeroAvailable = true;
+  mocks.tryMutate.mockImplementation((request: unknown) =>
+    mocks.zeroAvailable ? mocks.mutate(request) : undefined,
+  );
 });
 
 test("marks the conversation as being read without pushing a delete", () => {
@@ -128,6 +145,21 @@ test("ignores delete keys belonging to another conversation", () => {
 
   const dispose = mountAttention();
 
+  expect(mocks.mutate).not.toHaveBeenCalled();
+
+  dispose();
+});
+
+test("drops a deferred read marker after Zero teardown", () => {
+  const dispose = mountAttention(1);
+  mocks.zeroAvailable = false;
+
+  expect(mocks.beforeNavigate).toBeDefined();
+  expect(() => mocks.beforeNavigate?.()).not.toThrow();
+  expect(mocks.markConversationRead).toHaveBeenCalledWith(
+    expect.objectContaining({ conversationId: CONVERSATION_ID }),
+  );
+  expect(mocks.tryMutate).toHaveBeenCalledOnce();
   expect(mocks.mutate).not.toHaveBeenCalled();
 
   dispose();

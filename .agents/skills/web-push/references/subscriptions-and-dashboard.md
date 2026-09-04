@@ -42,7 +42,10 @@ notifications, or logout cleanup.
 
 ## Logout
 
-Use the established logout mutation and shared push store when available. Cleanup order remains:
-backend unregister, browser unsubscribe, Zero close/local cleanup, sign out, query reset, desktop
-badge cleanup, then navigation. Capture cleanup failures without stranding sign-out. Do not build a
-second push store solely for routes outside the provider.
+Use the established logout mutation and shared push store when available. Unregister the backend
+endpoint and browser subscription before sign-out while the session is still authenticated, but
+keep Zero and its local databases intact until sign-out succeeds. A failed sign-out resets the
+auth-backed query state and stops without destructive cleanup or navigation. After sign-out, close
+Zero, drop its databases, reset query state and the desktop badge, then navigate. Capture ancillary
+cleanup failures without preventing the remaining logout steps. Do not build a second push store
+solely for routes outside the provider.

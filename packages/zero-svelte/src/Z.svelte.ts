@@ -21,6 +21,7 @@ import { DEV as dev } from "esm-env";
 import fjsh from "fast-json-stable-hash";
 import { Hashery } from "hashery";
 import { watch } from "runed";
+import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { createSvelteViewFactory, type SvelteView } from "./viewFactory.svelte";
 
@@ -212,29 +213,31 @@ export class Z<
   }
 
   connect() {
-    this.#zero?.connection.connect();
+    untrack(() => this.#zero?.connection.connect());
   }
 
   wakeUp(options?: { keepAlive?: boolean }) {
-    this.#zero?.wakeUp(options);
+    untrack(() => this.#zero?.wakeUp(options));
   }
 
   /** Synchronous state cleanup — returns the old Zero instance for async closing. */
   #teardown(): Zero<TSchema, MD, C> | null {
-    const zero = this.#zero;
-    if (zero) {
-      this.#cancelReconnect();
-      this.#reconnectAttempt = 0;
-      this.#connectionUnsubscribe?.();
-      for (const timer of this.#detachedViews.values()) clearTimeout(timer);
-      this.#detachedViews.clear();
-      for (const entry of this.#views.values()) {
-        entry.view.destroy();
+    return untrack(() => {
+      const zero = this.#zero;
+      if (zero) {
+        this.#cancelReconnect();
+        this.#reconnectAttempt = 0;
+        this.#connectionUnsubscribe?.();
+        for (const timer of this.#detachedViews.values()) clearTimeout(timer);
+        this.#detachedViews.clear();
+        for (const entry of this.#views.values()) {
+          entry.view.destroy();
+        }
+        this.#views.clear();
+        this.#zero = null;
       }
-      this.#views.clear();
-      this.#zero = null;
-    }
-    return zero;
+      return zero;
+    });
   }
 
   async close() {
@@ -262,15 +265,28 @@ export class Z<
   tryMutate<TInput extends ReadonlyJSONValue | undefined, TWrappedTransaction>(
     mr: MutateRequest<TInput, TSchema, C, TWrappedTransaction>,
   ): MutatorResult | undefined {
-    return this.#zero ? this.mutate(mr) : undefined;
+    return untrack(() => {
+      const zero = this.#zero;
+      return zero ? this.#mutateWithZero(zero, mr) : undefined;
+    });
   }
 
   // biome-ignore lint/suspicious/noExplicitAny: matches Zero's branded raw mutation signature
   mutate(mr: MutateRequest<any, TSchema, C, any>) {
-    if (!this.#zero) {
-      throw new Error("Zero client is not available");
-    }
+    return untrack(() => {
+      const zero = this.#zero;
+      if (!zero) {
+        throw new Error("Zero client is not available");
+      }
 
+      return this.#mutateWithZero(zero, mr);
+    });
+  }
+
+  #mutateWithZero<TInput extends ReadonlyJSONValue | undefined, TWrappedTransaction>(
+    zero: Zero<TSchema, MD, C>,
+    mr: MutateRequest<TInput, TSchema, C, TWrappedTransaction>,
+  ) {
     if (
       dev &&
       this.#connectionOverride &&
@@ -312,7 +328,7 @@ export class Z<
       this.#mutationMap.set(mutateLogEntry.hash, mutateLogEntry);
 
       const timeNow = performance.now();
-      const { client, server } = this.#zero.mutate(mr);
+      const { client, server } = zero.mutate(mr);
 
       const newClient = client.then((data) => {
         mutateLogEntry.clientResult = data;
@@ -332,7 +348,7 @@ export class Z<
       return { server: newServer, client: newClient };
     }
 
-    const result = this.#zero.mutate(mr);
+    const result = zero.mutate(mr);
     this.#pendingServerMutations.track(result.server);
     return result;
   }
