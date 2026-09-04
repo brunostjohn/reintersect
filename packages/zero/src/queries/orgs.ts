@@ -2,7 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { isAdminOrOwner, isMember, isUser } from "#helpers/index";
+import { hasName, isAdminOrOwner, isMember, isUser } from "#helpers/index";
 
 export const orgQueries = {
   current: defineQuery(Schema.Undefined, ({ ctx }) =>
@@ -42,8 +42,7 @@ export const orgQueries = {
             q.where("id", "=", ctx.orgId).whereExists("members", isMember(ctx), { scalar: true }),
           { scalar: true },
         )
-        .related("user", (q) => {
-          const base = q.where("firstName", "!=", "null").where("lastName", "!=", "null");
+        .whereExists("user", (q) => {
           const terms = search?.trim().split(/\s+/).filter(Boolean) ?? [];
           return terms.reduce(
             (acc, term) =>
@@ -54,9 +53,10 @@ export const orgQueries = {
                   cmp("email", "ILIKE", `%${term}%`),
                 ),
               ),
-            base,
+            hasName(q),
           );
         })
+        .related("user")
         .where("deactivated", "=", false)
         .orderBy("createdAt", "desc");
 

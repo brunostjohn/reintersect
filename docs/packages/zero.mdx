@@ -45,6 +45,14 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 - `apps/background-jobs` takes `@reintersect/zero` as a dev dependency only: its agent-tool authorization tests use the seeded PGlite/Prisma harness from `@reintersect/zero/test`, and its vitest config runs `packages/zero/src/__test__/dbSetup.ts` as a global setup alongside the Redis fixture.
 - `@reintersect/tiptap-svelte` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` for editor-owned interactive UI (see the tiptap-svelte package page). `@reintersect/tiptap` itself never imports Zero.
 
+### Workspace member search
+
+`orgs.orgMembers` filters active, completed-profile members with `whereExists("user", ...)`
+before applying the optional limit. Each whitespace-separated search term must match the same
+user's first name, last name, or email, case-insensitively. Keep result shaping in `.related("user")`:
+filtering only that relation leaves non-matching parents in the limited page and can hide older
+matches. Workspace and requester-identity checks remain in the query, not in caller-side filters.
+
 ### API-key settings data
 
 `developer.apiKeys` reads Better Auth's existing `apikey` table through Zero and scopes rows by the
