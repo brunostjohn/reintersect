@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
-import { persistAssistantResponse } from "./persistAssistantResponse";
+import { persistAssistantResponse, persistAssistantSegment } from "./persistAssistantResponse";
 
 const CHAT_ID = "conversation-1";
 const STREAM_ID = "stream-1";
@@ -18,15 +18,17 @@ const responseMessage = {
 describe("persistAssistantResponse", () => {
   it.effect("clears the matching active stream in the response transaction", () => {
     const updateMany = vi.fn(() => Effect.succeed({ count: 1 }));
+    const transaction = vi.fn(<A, E, R>(effect: Effect.Effect<A, E, R>) => effect);
+    const upsert = vi.fn(() => Effect.succeed({ id: responseMessage.id }));
     const layer = Layer.succeed(PrismaService, {
       $executeRaw: () => Effect.succeed(1),
-      $transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => effect,
+      $transaction: transaction,
       memberAgentConversation: {
         update: () => Effect.succeed({ id: CHAT_ID }),
         updateMany,
       },
       memberAgentConversationAssistantMessage: {
-        upsert: () => Effect.succeed({ id: responseMessage.id }),
+        upsert,
       },
       memberAgentConversationEvent: {
         findFirst: () => Effect.succeed(null),
@@ -45,6 +47,8 @@ describe("persistAssistantResponse", () => {
       Effect.provide(layer),
       Effect.tap(() =>
         Effect.sync(() => {
+          expect(transaction).toHaveBeenCalledWith(expect.anything(), { timeout: 15_000 });
+          expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ select: { id: true } }));
           expect(updateMany).toHaveBeenCalledOnce();
           expect(updateMany).toHaveBeenCalledWith({
             where: { id: CHAT_ID, ongoingStreamId: STREAM_ID },
@@ -56,6 +60,48 @@ describe("persistAssistantResponse", () => {
               lastRespondedById: MEMBER_ID,
             },
           });
+        }),
+      ),
+    );
+  });
+
+  it.effect("uses the same bounded transaction and minimal write results for segment saves", () => {
+    const transaction = vi.fn(<A, E, R>(effect: Effect.Effect<A, E, R>) => effect);
+    const upsert = vi.fn(() => Effect.succeed({ id: responseMessage.id }));
+    const layer = Layer.succeed(PrismaService, {
+      $executeRaw: () => Effect.succeed(1),
+      $transaction: transaction,
+      memberAgentConversation: { update: () => Effect.succeed({ id: CHAT_ID }) },
+      memberAgentConversationAssistantMessage: { upsert },
+      memberAgentConversationEvent: {
+        findFirst: () => Effect.succeed(null),
+        upsert: () => Effect.succeed({ id: "event-1" }),
+      },
+    } as never);
+
+    return persistAssistantSegment({
+      chatId: CHAT_ID,
+      segmentMessage: responseMessage,
+      boundaryNow: 1000,
+      nextSegment: { id: "assistant-2", startedAt: 1000, triggeredById: MEMBER_ID },
+      memberId: MEMBER_ID,
+      modelProvider: ModelProvider.AnthropicClaudeCode,
+      modelId: "claude",
+    }).pipe(
+      Effect.provide(layer),
+      Effect.tap(() =>
+        Effect.sync(() => {
+          expect(transaction).toHaveBeenCalledWith(expect.anything(), { timeout: 15_000 });
+          expect(upsert).toHaveBeenCalledTimes(2);
+
+          expect(upsert).toHaveBeenNthCalledWith(
+            1,
+            expect.objectContaining({ select: { id: true } }),
+          );
+          expect(upsert).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({ select: { id: true } }),
+          );
         }),
       ),
     );

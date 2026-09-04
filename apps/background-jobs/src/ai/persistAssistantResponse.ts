@@ -9,6 +9,8 @@ import { settleStreamingParts } from "./settleStreamingParts";
 import { withTraceId } from "./traceMetadata";
 import { refreshConversationCounts } from "./upsertChatAndGetMessages";
 
+const PERSISTENCE_TRANSACTION_TIMEOUT_MS = 15_000;
+
 export interface PersistAssistantResponseOptions {
   chatId: string;
   streamId: string;
@@ -51,6 +53,7 @@ export const insertAssistantPlaceholder = Effect.fn("ai.insertAssistantPlacehold
   const db = yield* PrismaService;
 
   yield* db.memberAgentConversationAssistantMessage.upsert({
+    select: { id: true },
     where: { id: assistantMessageId, conversationId: chatId },
     create: {
       id: assistantMessageId,
@@ -82,6 +85,7 @@ export const insertAssistantPlaceholder = Effect.fn("ai.insertAssistantPlacehold
   });
 
   yield* db.memberAgentConversationEvent.upsert({
+    select: { id: true },
     where: { assistantMessageId, conversationId: chatId },
     create: {
       id: eventId,
@@ -125,6 +129,7 @@ export const persistAssistantSegment = Effect.fn("ai.persistAssistantSegment")(f
   yield* db.$transaction(
     Effect.gen(function* () {
       yield* db.memberAgentConversationAssistantMessage.upsert({
+        select: { id: true },
         where: { id: segmentMessage.id, conversationId: chatId },
         create: {
           id: segmentMessage.id,
@@ -152,6 +157,7 @@ export const persistAssistantSegment = Effect.fn("ai.persistAssistantSegment")(f
       });
 
       yield* db.memberAgentConversationEvent.upsert({
+        select: { id: true },
         where: { assistantMessageId: segmentMessage.id, conversationId: chatId },
         create: {
           id: segmentEventId,
@@ -173,12 +179,14 @@ export const persistAssistantSegment = Effect.fn("ai.persistAssistantSegment")(f
       });
 
       yield* db.memberAgentConversation.update({
+        select: { id: true },
         where: { id: chatId },
         data: { lastMessageAt: new Date(boundaryNow) },
       });
 
       yield* refreshConversationCounts(chatId);
     }),
+    { timeout: PERSISTENCE_TRANSACTION_TIMEOUT_MS },
   );
 
   return settledMessage;
@@ -204,6 +212,7 @@ export const persistAssistantResponse = Effect.fn("ai.persistAssistantResponse")
   yield* db.$transaction(
     Effect.gen(function* () {
       yield* db.memberAgentConversationAssistantMessage.upsert({
+        select: { id: true },
         where: { id: responseMessage.id, conversationId: chatId },
         create: {
           id: responseMessage.id,
@@ -231,6 +240,7 @@ export const persistAssistantResponse = Effect.fn("ai.persistAssistantResponse")
       });
 
       yield* db.memberAgentConversationEvent.upsert({
+        select: { id: true },
         where: { assistantMessageId: responseMessage.id, conversationId: chatId },
         create: {
           id: eventId,
@@ -242,6 +252,7 @@ export const persistAssistantResponse = Effect.fn("ai.persistAssistantResponse")
       });
 
       yield* db.memberAgentConversation.update({
+        select: { id: true },
         where: { id: chatId },
         data: {
           hasError: endedInFailure(settledMessage),
@@ -262,6 +273,7 @@ export const persistAssistantResponse = Effect.fn("ai.persistAssistantResponse")
 
       yield* refreshConversationCounts(chatId);
     }),
+    { timeout: PERSISTENCE_TRANSACTION_TIMEOUT_MS },
   );
 });
 
