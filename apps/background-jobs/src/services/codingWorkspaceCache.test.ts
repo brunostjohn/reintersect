@@ -9,7 +9,7 @@ const cacheConfigurationProvider = ConfigProvider.fromMap(
     ["CODING_CACHE_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
     ["CODING_CACHE_R2_BUCKET_NAME", "cache-bucket"],
     ["APP_ENV", "production"],
-    ["APP_STAGE", "staging"],
+    ["APP_STAGE", "dev"],
   ]),
 );
 
@@ -82,7 +82,7 @@ describe("coding workspace cache archives", () => {
     const provider = ConfigProvider.fromMap(
       new Map([
         ["APP_ENV", "production"],
-        ["APP_STAGE", "staging"],
+        ["APP_STAGE", "dev"],
         ["AGENT_ATTACHMENTS_R2_ENDPOINT", "https://attachments.r2.cloudflarestorage.com"],
         ["AGENT_ATTACHMENTS_R2_BUCKET_NAME", "attachment-bucket"],
       ]),

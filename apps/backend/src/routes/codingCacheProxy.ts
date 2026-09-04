@@ -244,7 +244,10 @@ export const CodingCacheProxy = HttpLayerRouter.route(
       const secretAccessKey = Redacted.value(configuration.secretAccessKey);
       const attachmentSecretAccessKey = Redacted.value(configuration.attachmentSecretAccessKey);
       const enabled =
-        (configuration.appStage === "staging" || configuration.appStage === "production") &&
+        configuration.appEnv === "production" &&
+        (configuration.appStage === "dev" ||
+          configuration.appStage === "staging" ||
+          configuration.appStage === "production") &&
         ((configuration.accessKeyId !== "" &&
           secretAccessKey !== "" &&
           configuration.endpoint !== "" &&

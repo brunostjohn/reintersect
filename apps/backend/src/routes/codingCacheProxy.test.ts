@@ -34,7 +34,7 @@ const configured = ConfigProvider.fromMap(
     ["CODING_CACHE_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
     ["CODING_CACHE_R2_BUCKET_NAME", "cache-bucket"],
     ["APP_ENV", "production"],
-    ["APP_STAGE", "staging"],
+    ["APP_STAGE", "dev"],
   ]),
 );
 
@@ -243,6 +243,27 @@ describe("coding cache proxy route", () => {
       );
 
       expect(response.status).toBe(403);
+    }),
+  );
+
+  it.effect("hides the route for local development", () =>
+    Effect.gen(function* () {
+      const provider = ConfigProvider.fromMap(
+        new Map([
+          ["APP_ENV", "development"],
+          ["APP_STAGE", "dev"],
+          ["CODING_CACHE_R2_ACCESS_KEY_ID", "access-key"],
+          ["CODING_CACHE_R2_SECRET_ACCESS_KEY", "secret-key"],
+          ["CODING_CACHE_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
+          ["CODING_CACHE_R2_BUCKET_NAME", "cache-bucket"],
+        ]),
+      );
+      const response = yield* runRequest(
+        new Request("http://localhost/coding-cache-proxy/cache-bucket/key", { method: "GET" }),
+        provider,
+      );
+
+      expect(response.status).toBe(404);
     }),
   );
 

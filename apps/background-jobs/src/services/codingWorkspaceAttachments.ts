@@ -1,6 +1,6 @@
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
 import { Config, Effect, Schema } from "effect";
-import { shellQuote } from "./codingWorkspaceHelpers";
+import { shellQuote, visibleText } from "./codingWorkspaceHelpers";
 import { SandboxStorageStageError, sandboxStorageAuthMode } from "./sandboxStorageAuth";
 
 export const AGENT_ATTACHMENTS_MOUNT_PATH = "/mnt/reintersect-attachments";
@@ -58,7 +58,10 @@ export class CodingWorkspaceAttachments extends Effect.Service<CodingWorkspaceAt
           `mountpoint -q -- ${shellQuote(AGENT_ATTACHMENTS_MOUNT_PATH)} && break`,
           "sleep 1",
           "done",
-          `mountpoint -q -- ${shellQuote(AGENT_ATTACHMENTS_MOUNT_PATH)}`,
+          `if ! mountpoint -q -- ${shellQuote(AGENT_ATTACHMENTS_MOUNT_PATH)}; then`,
+          "tail --bytes=4000 /tmp/reintersect-attachments-mount.log >&2 || true",
+          "exit 1",
+          "fi",
           "fi",
         ].join("\n");
         const result = yield* options.sandbox
@@ -82,8 +85,16 @@ export class CodingWorkspaceAttachments extends Effect.Service<CodingWorkspaceAt
             ),
           );
         if (result.exitCode !== 0) {
+          const detail = visibleText(result.stderr, [
+            config.accessKeyId,
+            config.secretAccessKey,
+          ]).slice(-4000);
+
           return yield* new CodingWorkspaceAttachmentMountError({
-            message: "Attachment storage could not be mounted.",
+            message:
+              detail === ""
+                ? "Attachment storage could not be mounted."
+                : `Attachment storage could not be mounted: ${detail}`,
           });
         }
       });

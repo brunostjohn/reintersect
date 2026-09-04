@@ -11,8 +11,10 @@ export const sandboxStorageAuthMode = (
   appStage: string,
   appEnv: string,
 ): SandboxStorageAuthMode => {
-  if (appStage === "local-dev" || appStage === "dev") return "direct";
-  if (appStage === "staging" || appStage === "production") return "proxy";
-  if (appEnv === "production") throw new SandboxStorageStageError({ stage: appStage });
-  return "disabled";
+  if (appEnv === "development")
+    return appStage === "local-dev" || appStage === "dev" ? "direct" : "disabled";
+  if (appEnv !== "production") return "disabled";
+  if (appStage === "dev" || appStage === "staging" || appStage === "production") return "proxy";
+
+  throw new SandboxStorageStageError({ stage: appStage });
 };
