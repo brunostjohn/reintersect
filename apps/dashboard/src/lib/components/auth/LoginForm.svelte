@@ -4,7 +4,7 @@
   import { Button, cn, Form, Input, Label } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createQuery } from "@tanstack/svelte-query";
-  import { Effect } from "effect";
+  import { Effect, Schema } from "effect";
   import { toast } from "svelte-sonner";
   import { defaults, superForm } from "sveltekit-superforms";
   import { effect, effectClient } from "sveltekit-superforms/adapters";
@@ -54,25 +54,28 @@
     getInviteQuery.data ? new Date(getInviteQuery.data.expiresAt) < new Date() : false,
   );
 
-  const form = superForm(defaults({ email: initialEmail }, effect(LoginFormSchema)), {
-    SPA: true,
-    validators: effectClient(LoginFormSchema),
-    validationMethod: "onsubmit",
-    onUpdate: async ({ result: { type } }) => {
-      if (type !== "success") return;
+  const form = superForm(
+    defaults({ email: initialEmail }, effect(LoginFormSchema.pipe(Schema.mutable))),
+    {
+      SPA: true,
+      validators: effectClient(LoginFormSchema.pipe(Schema.mutable)),
+      validationMethod: "onsubmit",
+      onUpdate: async ({ result: { type } }) => {
+        if (type !== "success") return;
 
-      try {
-        await requestSignInOtp();
-      } catch (error) {
-        captureException(error);
-        toast.error("Failed to process request.", {
-          description: dev
-            ? `${error instanceof Error ? error.message : "Failed to process request."}`
-            : "Try again.",
-        });
-      }
+        try {
+          await requestSignInOtp();
+        } catch (error) {
+          captureException(error);
+          toast.error("Failed to process request.", {
+            description: dev
+              ? `${error instanceof Error ? error.message : "Failed to process request."}`
+              : "Try again.",
+          });
+        }
+      },
     },
-  });
+  );
 
   const { form: formData, delayed, enhance } = form;
 

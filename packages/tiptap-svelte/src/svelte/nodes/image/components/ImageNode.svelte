@@ -1,9 +1,13 @@
 <script lang="ts">
+  import type { ComponentProps } from "svelte";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import InteractiveImage from "./InteractiveImage.svelte";
   import StaticImage from "./StaticImage.svelte";
 
-  const props = $props();
+  const props: Omit<
+    ComponentProps<typeof InteractiveImage>,
+    "naturalWidth" | "naturalHeight" | "onNaturalSize"
+  > = $props();
 
   const interactive = useRichContentInteractive();
 
