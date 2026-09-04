@@ -31,5 +31,8 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@vercel/analytics": "catalog:"
   }
 }
