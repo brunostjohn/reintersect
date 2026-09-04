@@ -13,30 +13,41 @@ const cacheConfigurationProvider = ConfigProvider.fromMap(
   ]),
 );
 
+const sandboxRecorder = () => {
+  const calls: Array<{
+    readonly args?: ReadonlyArray<string>;
+    readonly command: string;
+    readonly environment?: Readonly<Record<string, string>>;
+    readonly sudo?: boolean;
+  }> = [];
+  const result = (exitCode: number) =>
+    Effect.succeed({
+      commandId: `command-${calls.length}`,
+      exitCode,
+      output: "",
+      stderr: "",
+      stdout: "",
+    });
+  const sandbox = {
+    executeCommand: (options: (typeof calls)[number]) => {
+      calls.push(options);
+      return result(0);
+    },
+    runCommand: (options: (typeof calls)[number]) => {
+      calls.push(options);
+      if (options.command !== "mountpoint") return result(0);
+
+      const mountpointChecks = calls.filter(({ command }) => command === "mountpoint").length;
+      return result(mountpointChecks === 1 ? 1 : 0);
+    },
+  } as unknown as VercelSandboxInstance;
+
+  return { calls, sandbox };
+};
+
 describe("coding workspace cache archives", () => {
   it.effect("mounts the workspace namespace unsigned through the proxied endpoint", () => {
-    const commands: Array<string> = [];
-    const environments: Array<Readonly<Record<string, string>> | undefined> = [];
-    const sandbox = {
-      executeCommand: ({
-        command,
-        environment,
-      }: {
-        readonly command: string;
-        readonly environment?: Readonly<Record<string, string>>;
-      }) => {
-        commands.push(command);
-        environments.push(environment);
-
-        return Effect.succeed({
-          commandId: `command-${commands.length}`,
-          exitCode: commands.length === 1 ? 0 : 3,
-          output: "",
-          stderr: "",
-          stdout: "",
-        });
-      },
-    } as unknown as VercelSandboxInstance;
+    const { calls, sandbox } = sandboxRecorder();
 
     return Effect.gen(function* () {
       const cache = yield* CodingWorkspaceCache;
@@ -50,11 +61,17 @@ describe("coding workspace cache archives", () => {
         [{ name: "pnpm", paths: ["node_modules/.pnpm"] }],
       );
 
-      expect(commands[0]).toMatch(/--prefix 'v1\/[a-f0-9]{32}\/'/);
-      expect(commands[0]).toContain("--no-sign-request");
-      expect(commands[0]).toContain("--force-path-style");
-      expect(commands[0]).toContain("--endpoint-url 'https://example.r2.cloudflarestorage.com'");
-      expect(environments[0]).toBeUndefined();
+      const mount = calls.find(({ command }) => command === "mount-s3");
+
+      expect(mount?.args?.find((argument) => /^v1\/[a-f0-9]{32}\/$/.test(argument))).toBeDefined();
+      expect(mount?.args).toContain("--no-sign-request");
+      expect(mount?.args).toContain("--force-path-style");
+      expect(mount?.args).toContain("https://example.r2.cloudflarestorage.com");
+      expect(mount?.args).toContain("--allow-overwrite");
+      expect(mount?.args).toContain("--allow-delete");
+      expect(mount?.args).toContain("--allow-other");
+      expect(mount?.environment).toBeUndefined();
+      expect(mount?.sudo).toBe(true);
     }).pipe(
       Effect.provide(CodingWorkspaceCache.Default),
       Effect.scoped,
@@ -108,24 +125,7 @@ describe("coding workspace cache archives", () => {
   it.effect(
     "injects direct credentials only through the sandbox environment in development",
     () => {
-      const commands: string[] = [];
-      const environments: Array<Readonly<Record<string, string>> | undefined> = [];
-      const sandbox = {
-        executeCommand: (options: {
-          readonly command: string;
-          readonly environment?: Readonly<Record<string, string>>;
-        }) => {
-          commands.push(options.command);
-          environments.push(options.environment);
-          return Effect.succeed({
-            commandId: "mount",
-            exitCode: commands.length === 1 ? 0 : 3,
-            output: "",
-            stderr: "",
-            stdout: "",
-          });
-        },
-      } as unknown as VercelSandboxInstance;
+      const { calls, sandbox } = sandboxRecorder();
       const provider = ConfigProvider.fromMap(
         new Map([
           ["APP_ENV", "development"],
@@ -149,10 +149,12 @@ describe("coding workspace cache archives", () => {
           [{ name: "pnpm", paths: ["node_modules/.pnpm"] }],
         );
 
-        expect(commands[0]).not.toContain("direct-access");
-        expect(commands[0]).not.toContain("direct-secret");
-        expect(commands[0]).not.toContain("--no-sign-request");
-        expect(environments[0]).toEqual({
+        const mount = calls.find(({ command }) => command === "mount-s3");
+
+        expect(mount?.args).not.toContain("direct-access");
+        expect(mount?.args).not.toContain("direct-secret");
+        expect(mount?.args).not.toContain("--no-sign-request");
+        expect(mount?.environment).toEqual({
           AWS_ACCESS_KEY_ID: "direct-access",
           AWS_REGION: "auto",
           AWS_SECRET_ACCESS_KEY: "direct-secret",

@@ -25,6 +25,7 @@
     "typecheck:ci": "tsgo --noEmit"
   },
   "dependencies": {
+    "@aws-crypto/sha256-js": "5.2.0",
     "@better-auth/core": "catalog:",
     "@better-fetch/fetch": "catalog:",
     "@reintersect/api": "workspace:*",

@@ -6,7 +6,8 @@ import type { WorkspaceCacheConfiguration } from "./codingWorkspaceConfiguration
 import { createHash } from "node:crypto";
 import { codingCacheProxyUrl } from "@reintersect/effect/utils";
 import { Config, Effect, Schema } from "effect";
-import { shellQuote } from "./codingWorkspaceHelpers";
+import { shellQuote, visibleText } from "./codingWorkspaceHelpers";
+import { mountS3 } from "./codingWorkspaceMountS3";
 import { type SandboxStorageStageError, sandboxStorageAuthMode } from "./sandboxStorageAuth";
 
 export const CODING_CACHE_MOUNT_PATH = "/mnt/reintersect-cache";
@@ -53,8 +54,13 @@ const cacheObjectPath = (
     keyFilesHash ?? "current",
   ].join("/")}.tar.gz`;
 
-const commandFailure = (operation: string) =>
-  new CodingWorkspaceCacheError({ message: `Coding cache ${operation} failed.` });
+const commandFailure = (operation: string, output = "") =>
+  new CodingWorkspaceCacheError({
+    message:
+      output === ""
+        ? `Coding cache ${operation} failed.`
+        : `Coding cache ${operation} failed: ${output}`,
+  });
 
 const safeArchiveMember = (member: string) => {
   const normalized = member.replace(/^\.\//, "");
@@ -166,38 +172,30 @@ export class CodingWorkspaceCache extends Effect.Service<CodingWorkspaceCache>()
         if (!enabled) return;
 
         const prefix = `${CODING_CACHE_NAMESPACE_VERSION}/${digest(target.workspaceId)}/`;
-        const authentication = authMode === "proxy" ? "--no-sign-request" : "";
-        const command = [
-          "if ! command -v mount-s3 >/dev/null 2>&1; then",
-          "curl --fail --location --output /tmp/mount-s3.deb https://s3.amazonaws.com/mountpoint-s3-release/latest/x86_64/mount-s3.deb",
-          "sudo apt-get update",
-          "sudo apt-get install -y /tmp/mount-s3.deb",
-          "fi",
-          `mkdir -p -- ${shellQuote(CODING_CACHE_MOUNT_PATH)}`,
-          `if ! mountpoint -q -- ${shellQuote(CODING_CACHE_MOUNT_PATH)}; then`,
-          `nohup mount-s3 ${shellQuote(config.bucket)} ${shellQuote(CODING_CACHE_MOUNT_PATH)} --prefix ${shellQuote(prefix)} --endpoint-url ${shellQuote(config.endpoint)} ${authentication} --force-path-style --allow-overwrite --allow-delete >/tmp/reintersect-cache-mount.log 2>&1 &`,
-          "for attempt in $(seq 1 30); do",
-          `mountpoint -q -- ${shellQuote(CODING_CACHE_MOUNT_PATH)} && break`,
-          "sleep 1",
-          "done",
-          `mountpoint -q -- ${shellQuote(CODING_CACHE_MOUNT_PATH)}`,
-          "fi",
-        ].join("\n");
-        const result = yield* target.sandbox
-          .executeCommand({
-            command,
-            environment:
-              authMode === "direct"
-                ? {
-                    AWS_ACCESS_KEY_ID: config.accessKeyId,
-                    AWS_SECRET_ACCESS_KEY: config.secretAccessKey,
-                    AWS_REGION: "auto",
-                  }
-                : undefined,
-          })
-          .pipe(Effect.mapError(() => commandFailure("mount")));
-
-        if (result.exitCode !== 0) return yield* commandFailure("mount");
+        yield* mountS3({
+          args: ["--allow-overwrite", "--allow-delete"],
+          bucket: config.bucket,
+          endpoint: config.endpoint,
+          environment:
+            authMode === "direct"
+              ? {
+                  AWS_ACCESS_KEY_ID: config.accessKeyId,
+                  AWS_SECRET_ACCESS_KEY: config.secretAccessKey,
+                  AWS_REGION: "auto",
+                }
+              : undefined,
+          mountPath: CODING_CACHE_MOUNT_PATH,
+          prefix,
+          sandbox: target.sandbox,
+          unsigned: authMode === "proxy",
+        }).pipe(
+          Effect.mapError((error) =>
+            commandFailure(
+              "mount",
+              visibleText(error.output, [config.accessKeyId, config.secretAccessKey]).slice(-4000),
+            ),
+          ),
+        );
       });
 
       const keyFilesHash = Effect.fn("codingWorkspaceCache.keyFilesHash")(function* (

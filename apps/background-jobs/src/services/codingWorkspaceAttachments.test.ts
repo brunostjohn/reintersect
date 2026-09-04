@@ -5,19 +5,30 @@ import { CodingWorkspaceAttachments } from "./codingWorkspaceAttachments";
 
 const sandboxRecorder = () => {
   const calls: Array<{
+    readonly args?: ReadonlyArray<string>;
     readonly command: string;
     readonly environment?: Readonly<Record<string, string>>;
+    readonly sudo?: boolean;
   }> = [];
+  const result = (exitCode: number) =>
+    Effect.succeed({
+      commandId: `command-${calls.length}`,
+      exitCode,
+      output: "",
+      stderr: "",
+      stdout: "",
+    });
   const sandbox = {
     executeCommand: (options: (typeof calls)[number]) => {
       calls.push(options);
-      return Effect.succeed({
-        commandId: "mount",
-        exitCode: 0,
-        output: "",
-        stderr: "",
-        stdout: "",
-      });
+      return result(0);
+    },
+    runCommand: (options: (typeof calls)[number]) => {
+      calls.push(options);
+      if (options.command !== "mountpoint") return result(0);
+
+      const mountpointChecks = calls.filter(({ command }) => command === "mountpoint").length;
+      return result(mountpointChecks === 1 ? 1 : 0);
     },
   } as unknown as VercelSandboxInstance;
   return { calls, sandbox };
@@ -45,11 +56,14 @@ describe("coding workspace attachment mount", () => {
         sandbox,
       });
 
-      expect(calls[0]?.command).toContain("--prefix 'org-1/conversation-1/'");
-      expect(calls[0]?.command).toContain("--read-only");
-      expect(calls[0]?.command).not.toContain("read-access");
-      expect(calls[0]?.command).not.toContain("read-secret");
-      expect(calls[0]?.environment).toEqual({
+      const mount = calls.find(({ command }) => command === "mount-s3");
+
+      expect(mount?.args).toContain("org-1/conversation-1/");
+      expect(mount?.args).toContain("--read-only");
+      expect(mount?.args).toContain("--allow-other");
+      expect(mount?.args).not.toContain("--no-sign-request");
+      expect(mount?.sudo).toBe(true);
+      expect(mount?.environment).toEqual({
         AWS_ACCESS_KEY_ID: "read-access",
         AWS_REGION: "auto",
         AWS_SECRET_ACCESS_KEY: "read-secret",
@@ -79,8 +93,12 @@ describe("coding workspace attachment mount", () => {
         sandbox,
       });
 
-      expect(calls[0]?.command).toContain("--no-sign-request");
-      expect(calls[0]?.environment).toBeUndefined();
+      const mount = calls.find(({ command }) => command === "mount-s3");
+
+      expect(mount?.args).toContain("--no-sign-request");
+      expect(mount?.args).toContain("--force-path-style");
+      expect(mount?.environment).toBeUndefined();
+      expect(mount?.sudo).toBe(true);
     }).pipe(
       Effect.provide(CodingWorkspaceAttachments.Default),
       Effect.withConfigProvider(provider),
@@ -90,11 +108,14 @@ describe("coding workspace attachment mount", () => {
   it.effect("returns a bounded redacted mount diagnostic", () => {
     const sandbox = {
       executeCommand: () =>
+        Effect.succeed({ commandId: "installed", exitCode: 0, output: "", stderr: "", stdout: "" }),
+      runCommand: ({ command }: { readonly command: string }) =>
         Effect.succeed({
-          commandId: "mount",
-          exitCode: 1,
+          commandId: command,
+          exitCode: command === "mount-s3" || command === "mountpoint" ? 1 : 0,
           output: "",
-          stderr: `mount failed ${"x".repeat(5000)} secret=read-secret`,
+          stderr:
+            command === "mount-s3" ? `mount failed ${"x".repeat(5000)} secret=read-secret` : "",
           stdout: "",
         }),
     } as unknown as VercelSandboxInstance;

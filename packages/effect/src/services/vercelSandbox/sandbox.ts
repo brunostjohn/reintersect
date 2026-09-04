@@ -215,18 +215,19 @@ export class VercelSandboxInstance {
   );
 
   readonly executeCommand = Effect.fn("vercelSandbox.instance.executeCommand")(
-    ({ command, cwd, environment, timeoutMs }: VercelSandboxShellCommandOptions) =>
+    ({ command, cwd, environment, sudo, timeoutMs }: VercelSandboxShellCommandOptions) =>
       this.runCommand({
         args: ["-lc", command],
         command: "/bin/bash",
         cwd,
         environment,
+        sudo,
         timeoutMs,
       }),
   );
 
   readonly runCommand = Effect.fn("vercelSandbox.instance.runCommand")(
-    ({ args, command, cwd, environment, timeoutMs }: VercelSandboxCommandOptions) =>
+    ({ args, command, cwd, environment, sudo, timeoutMs }: VercelSandboxCommandOptions) =>
       Ref.get(this.sandbox).pipe(
         Effect.flatMap((sandbox) =>
           vercelSandboxSdkEffect({
@@ -239,6 +240,7 @@ export class VercelSandboxInstance {
                 cwd,
                 env: environment === undefined ? undefined : { ...environment },
                 signal,
+                sudo,
                 timeoutMs,
               });
 
@@ -257,6 +259,7 @@ export class VercelSandboxInstance {
       cwd,
       environment,
       ownership = "foreground",
+      sudo,
       timeoutMs,
     }: VercelSandboxCommandOptions,
   ) {
@@ -275,6 +278,7 @@ export class VercelSandboxInstance {
             detached: true,
             env: environment === undefined ? undefined : { ...environment },
             signal,
+            sudo,
             timeoutMs,
           }),
       }).pipe(

@@ -8,6 +8,8 @@ import {
   authorizedCacheRequest,
   CodingCacheProxy,
   proxyRequestHeaders,
+  requestTargetsStorageEndpoint,
+  trustedSandboxProxyIdentity,
 } from "./codingCacheProxy";
 
 const ORGANIZATION_ID = "org-1";
@@ -35,8 +37,63 @@ const configured = ConfigProvider.fromMap(
     ["CODING_CACHE_R2_BUCKET_NAME", "cache-bucket"],
     ["APP_ENV", "production"],
     ["APP_STAGE", "dev"],
+    ["VERCEL_SANDBOX_PROJECT_ID", "project-1"],
+    ["VERCEL_TEAM_ID", "team-1"],
   ]),
 );
+
+describe("sandbox proxy identity", () => {
+  const expected = {
+    expectedProjectId: "project-1",
+    expectedTeamId: "team-1",
+  };
+
+  it("accepts the configured team and project", () => {
+    expect(
+      trustedSandboxProxyIdentity({
+        ...expected,
+        actualProjectId: "project-1",
+        actualTeamId: "team-1",
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects another team or project", () => {
+    expect(
+      trustedSandboxProxyIdentity({
+        ...expected,
+        actualProjectId: "other-project",
+        actualTeamId: "team-1",
+      }),
+    ).toBe(false);
+    expect(
+      trustedSandboxProxyIdentity({
+        ...expected,
+        actualProjectId: "project-1",
+        actualTeamId: "other-team",
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("proxy storage endpoint", () => {
+  it("requires the reconstructed request to target the configured R2 origin", () => {
+    const endpoint = new URL("https://account.r2.cloudflarestorage.com");
+
+    expect(
+      requestTargetsStorageEndpoint(
+        new URL("https://account.r2.cloudflarestorage.com/bucket/key"),
+        endpoint,
+      ),
+    ).toBe(true);
+    expect(
+      requestTargetsStorageEndpoint(
+        new URL("https://other.r2.cloudflarestorage.com/bucket/key"),
+        endpoint,
+      ),
+    ).toBe(false);
+  });
+});
 
 const runRequest = (request: Request, provider: ConfigProvider.ConfigProvider) =>
   Effect.acquireUseRelease(
@@ -184,6 +241,7 @@ describe("proxy request headers", () => {
         method: "PUT",
         body: "payload",
         headers: {
+          "content-length": "7",
           "content-type": "application/octet-stream",
           range: "bytes=0-1",
           "x-amz-copy-source": "other-bucket/secret.tar.gz",
@@ -197,6 +255,7 @@ describe("proxy request headers", () => {
     expect(headers.host).toBe(HOST);
     expect(headers["x-amz-content-sha256"]).toBe("UNSIGNED-PAYLOAD");
     expect(headers["content-type"]).toBe("application/octet-stream");
+    expect(headers["content-length"]).toBeUndefined();
     expect(headers.range).toBe("bytes=0-1");
     expect(headers["x-amz-copy-source"]).toBeUndefined();
     expect(headers["x-amz-acl"]).toBeUndefined();
@@ -229,6 +288,28 @@ describe("coding cache proxy route", () => {
       const response = yield* runRequest(
         new Request("http://localhost/coding-cache-proxy/cache-bucket/key", { method: "GET" }),
         ConfigProvider.fromMap(new Map()),
+      );
+
+      expect(response.status).toBe(404);
+    }),
+  );
+
+  it.effect("hides the route when storage credentials are incomplete", () =>
+    Effect.gen(function* () {
+      const provider = ConfigProvider.fromMap(
+        new Map([
+          ["CODING_CACHE_R2_ACCESS_KEY_ID", "access-key"],
+          ["CODING_CACHE_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
+          ["CODING_CACHE_R2_BUCKET_NAME", "cache-bucket"],
+          ["APP_ENV", "production"],
+          ["APP_STAGE", "dev"],
+          ["VERCEL_SANDBOX_PROJECT_ID", "project-1"],
+          ["VERCEL_TEAM_ID", "team-1"],
+        ]),
+      );
+      const response = yield* runRequest(
+        new Request("http://localhost/coding-cache-proxy/cache-bucket/key", { method: "GET" }),
+        provider,
       );
 
       expect(response.status).toBe(404);

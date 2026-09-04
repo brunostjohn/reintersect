@@ -32,6 +32,7 @@ export interface VercelSandboxCommandOptions {
   readonly cwd?: string;
   readonly environment?: Readonly<Record<string, string>>;
   readonly ownership?: "background" | "foreground";
+  readonly sudo?: boolean;
   readonly timeoutMs?: number;
 }
 
@@ -45,6 +46,7 @@ export interface VercelSandboxShellCommandOptions {
   readonly command: string;
   readonly cwd?: string;
   readonly environment?: Readonly<Record<string, string>>;
+  readonly sudo?: boolean;
   readonly timeoutMs?: number;
 }
 

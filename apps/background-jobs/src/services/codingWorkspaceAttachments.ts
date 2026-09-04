@@ -1,6 +1,7 @@
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
 import { Config, Effect, Schema } from "effect";
-import { shellQuote, visibleText } from "./codingWorkspaceHelpers";
+import { visibleText } from "./codingWorkspaceHelpers";
+import { mountS3 } from "./codingWorkspaceMountS3";
 import { SandboxStorageStageError, sandboxStorageAuthMode } from "./sandboxStorageAuth";
 
 export const AGENT_ATTACHMENTS_MOUNT_PATH = "/mnt/reintersect-attachments";
@@ -44,59 +45,37 @@ export class CodingWorkspaceAttachments extends Effect.Service<CodingWorkspaceAt
         if (!enabled) return;
 
         const prefix = `${options.organizationId}/${options.conversationId}/`;
-        const authentication = authMode === "proxy" ? "--no-sign-request" : "";
-        const command = [
-          "if ! command -v mount-s3 >/dev/null 2>&1; then",
-          "curl --fail --location --output /tmp/mount-s3.deb https://s3.amazonaws.com/mountpoint-s3-release/latest/x86_64/mount-s3.deb",
-          "sudo apt-get update",
-          "sudo apt-get install -y /tmp/mount-s3.deb",
-          "fi",
-          `mkdir -p -- ${shellQuote(AGENT_ATTACHMENTS_MOUNT_PATH)}`,
-          `if ! mountpoint -q -- ${shellQuote(AGENT_ATTACHMENTS_MOUNT_PATH)}; then`,
-          `nohup mount-s3 ${shellQuote(config.bucket)} ${shellQuote(AGENT_ATTACHMENTS_MOUNT_PATH)} --prefix ${shellQuote(prefix)} --endpoint-url ${shellQuote(config.endpoint)} ${authentication} --force-path-style --read-only >/tmp/reintersect-attachments-mount.log 2>&1 &`,
-          "for attempt in $(seq 1 30); do",
-          `mountpoint -q -- ${shellQuote(AGENT_ATTACHMENTS_MOUNT_PATH)} && break`,
-          "sleep 1",
-          "done",
-          `if ! mountpoint -q -- ${shellQuote(AGENT_ATTACHMENTS_MOUNT_PATH)}; then`,
-          "tail --bytes=4000 /tmp/reintersect-attachments-mount.log >&2 || true",
-          "exit 1",
-          "fi",
-          "fi",
-        ].join("\n");
-        const result = yield* options.sandbox
-          .executeCommand({
-            command,
-            environment:
-              authMode === "direct"
-                ? {
-                    AWS_ACCESS_KEY_ID: config.accessKeyId,
-                    AWS_SECRET_ACCESS_KEY: config.secretAccessKey,
-                    AWS_REGION: "auto",
-                  }
-                : undefined,
-          })
-          .pipe(
-            Effect.mapError(
-              () =>
-                new CodingWorkspaceAttachmentMountError({
-                  message: "Attachment storage could not be mounted.",
-                }),
-            ),
-          );
-        if (result.exitCode !== 0) {
-          const detail = visibleText(result.stderr, [
-            config.accessKeyId,
-            config.secretAccessKey,
-          ]).slice(-4000);
+        yield* mountS3({
+          args: ["--read-only"],
+          bucket: config.bucket,
+          endpoint: config.endpoint,
+          environment:
+            authMode === "direct"
+              ? {
+                  AWS_ACCESS_KEY_ID: config.accessKeyId,
+                  AWS_SECRET_ACCESS_KEY: config.secretAccessKey,
+                  AWS_REGION: "auto",
+                }
+              : undefined,
+          mountPath: AGENT_ATTACHMENTS_MOUNT_PATH,
+          prefix,
+          sandbox: options.sandbox,
+          unsigned: authMode === "proxy",
+        }).pipe(
+          Effect.mapError((error) => {
+            const detail = visibleText(error.output, [
+              config.accessKeyId,
+              config.secretAccessKey,
+            ]).slice(-4000);
 
-          return yield* new CodingWorkspaceAttachmentMountError({
-            message:
-              detail === ""
-                ? "Attachment storage could not be mounted."
-                : `Attachment storage could not be mounted: ${detail}`,
-          });
-        }
+            return new CodingWorkspaceAttachmentMountError({
+              message:
+                detail === ""
+                  ? "Attachment storage could not be mounted."
+                  : `Attachment storage could not be mounted: ${detail}`,
+            });
+          }),
+        );
       });
 
       return { mount };

@@ -1,4 +1,5 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash } from "node:crypto";
+import { Sha256 } from "@aws-crypto/sha256-js";
 import { HttpLayerRouter, HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { CODING_CACHE_PROXY_PATH, codingCacheProxyUrl } from "@reintersect/effect/utils";
@@ -9,7 +10,6 @@ import { Config, Effect, Redacted, Runtime } from "effect";
 const CODING_CACHE_NAMESPACE_VERSION = "v1";
 const SIGNED_PASSTHROUGH_HEADERS = new Set([
   "content-type",
-  "content-length",
   "content-md5",
   "range",
   "if-match",
@@ -44,33 +44,6 @@ const OBJECT_METHODS = new Set(["GET", "HEAD", "PUT", "DELETE"]);
 const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
 
-const r2SecretAccessKey = (value: string) =>
-  /^[0-9a-f]{64}$/i.test(value) ? value : createHash("sha256").update(value).digest("hex");
-
-type HashSecret = string | ArrayBuffer | ArrayBufferView;
-
-class ProxySha256 {
-  private readonly hash: ReturnType<typeof createHash> | ReturnType<typeof createHmac>;
-
-  constructor(secret?: HashSecret) {
-    this.hash =
-      secret === undefined
-        ? createHash("sha256")
-        : createHmac(
-            "sha256",
-            typeof secret === "string" ? secret : Buffer.from(secret as ArrayBufferLike),
-          );
-  }
-
-  update(toHash: Uint8Array) {
-    this.hash.update(toHash);
-  }
-
-  digest() {
-    return Promise.resolve(new Uint8Array(this.hash.digest()));
-  }
-}
-
 const proxyConfiguration = Config.all({
   accessKeyId: Config.string("CODING_CACHE_R2_ACCESS_KEY_ID").pipe(Config.withDefault("")),
   secretAccessKey: Config.redacted("CODING_CACHE_R2_SECRET_ACCESS_KEY").pipe(
@@ -88,10 +61,30 @@ const proxyConfiguration = Config.all({
   ),
   attachmentEndpoint: Config.string("AGENT_ATTACHMENTS_R2_ENDPOINT").pipe(Config.withDefault("")),
   attachmentBucket: Config.string("AGENT_ATTACHMENTS_R2_BUCKET_NAME").pipe(Config.withDefault("")),
+  vercelProjectId: Config.string("VERCEL_SANDBOX_PROJECT_ID").pipe(Config.withDefault("")),
+  vercelTeamId: Config.string("VERCEL_TEAM_ID").pipe(Config.withDefault("")),
 });
 
 const workspacePrefix = (organizationId: string) =>
   `${CODING_CACHE_NAMESPACE_VERSION}/${digest(organizationId)}/`;
+
+interface SandboxProxyIdentityOptions {
+  readonly actualProjectId: string;
+  readonly actualTeamId: string;
+  readonly expectedProjectId: string;
+  readonly expectedTeamId: string;
+}
+
+export const trustedSandboxProxyIdentity = ({
+  actualProjectId,
+  actualTeamId,
+  expectedProjectId,
+  expectedTeamId,
+}: SandboxProxyIdentityOptions) =>
+  actualProjectId === expectedProjectId && actualTeamId === expectedTeamId;
+
+export const requestTargetsStorageEndpoint = (requestUrl: URL, endpoint: URL) =>
+  requestUrl.origin === endpoint.origin;
 
 const sandboxStorageScope = Effect.fn("codingCacheProxy.sandboxStorageScope")(function* (
   sandboxName: string,
@@ -207,6 +200,29 @@ interface ForwardRequestOptions {
   readonly signer: SignatureV4;
 }
 
+interface ProxyStorageOptions {
+  readonly accessKeyId: string;
+  readonly bucket: string;
+  readonly endpoint: string;
+  readonly secretAccessKey: string;
+}
+
+const proxyStorage = ({ accessKeyId, bucket, endpoint, secretAccessKey }: ProxyStorageOptions) => {
+  if (accessKeyId === "" || bucket === "" || endpoint === "" || secretAccessKey === "") return;
+
+  return {
+    bucket,
+    endpoint: new URL(endpoint),
+    signer: new SignatureV4({
+      service: "s3",
+      region: "auto",
+      credentials: { accessKeyId, secretAccessKey },
+      sha256: Sha256,
+      uriEscapePath: false,
+    }),
+  };
+};
+
 const forwardSignedRequest = async ({ endpoint, request, signer }: ForwardRequestOptions) => {
   const incoming = new URL(request.url);
   const upstream = new URL(`${incoming.pathname}${incoming.search}`, endpoint);
@@ -243,70 +259,67 @@ export const CodingCacheProxy = HttpLayerRouter.route(
       const configuration = yield* proxyConfiguration;
       const secretAccessKey = Redacted.value(configuration.secretAccessKey);
       const attachmentSecretAccessKey = Redacted.value(configuration.attachmentSecretAccessKey);
-      const enabled =
+      const deployed =
         configuration.appEnv === "production" &&
         (configuration.appStage === "dev" ||
           configuration.appStage === "staging" ||
-          configuration.appStage === "production") &&
-        ((configuration.accessKeyId !== "" &&
-          secretAccessKey !== "" &&
-          configuration.endpoint !== "" &&
-          configuration.bucket !== "") ||
-          (configuration.attachmentAccessKeyId !== "" &&
-            attachmentSecretAccessKey !== "" &&
-            configuration.attachmentEndpoint !== "" &&
-            configuration.attachmentBucket !== ""));
-      if (!enabled) return HttpServerResponse.empty({ status: 404 });
+          configuration.appStage === "production");
+      const cache = proxyStorage({
+        accessKeyId: configuration.accessKeyId,
+        bucket: configuration.bucket,
+        endpoint: configuration.endpoint,
+        secretAccessKey,
+      });
+      const attachments = proxyStorage({
+        accessKeyId: configuration.attachmentAccessKeyId,
+        bucket: configuration.attachmentBucket,
+        endpoint: configuration.attachmentEndpoint,
+        secretAccessKey: attachmentSecretAccessKey,
+      });
+      const identityConfigured =
+        configuration.vercelProjectId !== "" && configuration.vercelTeamId !== "";
+      if (!(deployed && identityConfigured) || (cache === undefined && attachments === undefined))
+        return HttpServerResponse.empty({ status: 404 });
 
       const runtime = yield* Effect.runtime<PrismaService>();
 
       const runPromise = Runtime.runPromise(runtime);
-      const cacheEndpoint =
-        configuration.endpoint === "" ? undefined : new URL(configuration.endpoint);
-      const attachmentEndpoint =
-        configuration.attachmentEndpoint === ""
-          ? undefined
-          : new URL(configuration.attachmentEndpoint);
-      const signer = (accessKeyId: string, secret: string) =>
-        new SignatureV4({
-          service: "s3",
-          region: "auto",
-          credentials: {
-            accessKeyId,
-            secretAccessKey: r2SecretAccessKey(secret),
-          },
-          sha256: ProxySha256,
-          uriEscapePath: false,
-        });
-      const cacheSigner = signer(configuration.accessKeyId, secretAccessKey);
-      const attachmentSigner = signer(
-        configuration.attachmentAccessKeyId,
-        attachmentSecretAccessKey,
-      );
       const proxy = defineSandboxProxy(async (proxied, meta) => {
+        if (
+          !trustedSandboxProxyIdentity({
+            actualProjectId: meta.projectId,
+            actualTeamId: meta.teamId,
+            expectedProjectId: configuration.vercelProjectId,
+            expectedTeamId: configuration.vercelTeamId,
+          })
+        )
+          return new Response("Forbidden", { status: 403 });
+
         const scope = await runPromise(sandboxStorageScope(meta.sandboxName));
         if (scope === undefined) return new Response("Forbidden", { status: 403 });
 
         const url = new URL(proxied.url);
         if (
-          cacheEndpoint !== undefined &&
+          cache !== undefined &&
+          requestTargetsStorageEndpoint(url, cache.endpoint) &&
           authorizedCacheRequest({
-            bucket: configuration.bucket,
+            bucket: cache.bucket,
             method: proxied.method,
             organizationId: scope.organizationId,
             url,
           })
         ) {
           return forwardSignedRequest({
-            endpoint: cacheEndpoint,
+            endpoint: cache.endpoint,
             request: proxied,
-            signer: cacheSigner,
+            signer: cache.signer,
           });
         }
         if (
-          attachmentEndpoint !== undefined &&
+          attachments !== undefined &&
+          requestTargetsStorageEndpoint(url, attachments.endpoint) &&
           authorizedAttachmentRequest({
-            bucket: configuration.attachmentBucket,
+            bucket: attachments.bucket,
             conversationId: scope.conversationId,
             method: proxied.method,
             organizationId: scope.organizationId,
@@ -314,9 +327,9 @@ export const CodingCacheProxy = HttpLayerRouter.route(
           })
         ) {
           return forwardSignedRequest({
-            endpoint: attachmentEndpoint,
+            endpoint: attachments.endpoint,
             request: proxied,
-            signer: attachmentSigner,
+            signer: attachments.signer,
           });
         }
         return new Response("Forbidden", { status: 403 });

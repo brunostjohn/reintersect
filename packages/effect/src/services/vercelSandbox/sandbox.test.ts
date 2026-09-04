@@ -13,7 +13,9 @@ interface CapturedLog {
 interface RunCommandRequest {
   readonly args?: ReadonlyArray<string>;
   readonly cmd: string;
+  readonly detached?: boolean;
   readonly signal?: AbortSignal;
+  readonly sudo?: boolean;
 }
 
 const credentials = { projectId: "project", teamId: "team", token: "token" };
@@ -183,6 +185,53 @@ describe("VercelSandboxInstance", () => {
         .pipe(Effect.flip);
 
       expect(error._tag).toBe("VercelSandboxFileNotFoundError");
+    }),
+  );
+
+  it.effect("forwards privileged structured and shell commands", () =>
+    Effect.gen(function* () {
+      const requests: RunCommandRequest[] = [];
+      const sdkSandbox = {
+        name: "sandbox",
+        runCommand: (request: RunCommandRequest) => {
+          requests.push(request);
+          return Promise.resolve(finishedCommand(0, ""));
+        },
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      yield* sandbox.runCommand({ command: "mkdir", args: ["-p", "/mnt/data"], sudo: true });
+      yield* sandbox.executeCommand({ command: "mountpoint -q /mnt/data", sudo: true });
+
+      expect(requests).toHaveLength(2);
+      expect(requests[0]).toMatchObject({ cmd: "mkdir", sudo: true });
+      expect(requests[1]).toMatchObject({
+        args: ["-lc", "mountpoint -q /mnt/data"],
+        cmd: "/bin/bash",
+        sudo: true,
+      });
+    }),
+  );
+
+  it.scoped("forwards sudo to detached commands", () =>
+    Effect.gen(function* () {
+      const received = { request: undefined as RunCommandRequest | undefined };
+      const sdkSandbox = {
+        name: "sandbox",
+        runCommand: (request: RunCommandRequest) => {
+          received.request = request;
+          return Promise.resolve(finishedCommand(0, "") as unknown as Command);
+        },
+      } as unknown as SdkSandbox;
+      const sandbox = yield* makeInstance(sdkSandbox, false);
+
+      yield* sandbox.startCommand({ command: "mount-s3", ownership: "background", sudo: true });
+
+      expect(received.request).toMatchObject({
+        cmd: "mount-s3",
+        detached: true,
+        sudo: true,
+      });
     }),
   );
 
