@@ -1,5 +1,6 @@
 import {
   createProductionDecisionRenderContext,
+  createTextObjectReferenceResolver,
   DecisionCompositionContext,
   type DecisionConversation,
   type DecisionExtraction,
@@ -14,7 +15,7 @@ import {
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Schema } from "effect";
 import { generateNormalizedPreparedComposition } from "#decisions/compositionGeneration";
-import { generateNormalizedDecision } from "#decisions/extractionGeneration";
+import { generateNormalizedPreparedDecision } from "#decisions/extractionGeneration";
 import { combineDecisionModelUsage } from "#decisions/modelUsage";
 import { scoreDecisionComposition } from "#evals/decisions/composition/assertions";
 
@@ -72,6 +73,7 @@ export const evaluateDecisionRender = Effect.fn("decision.eval.render")(function
       createProductionDecisionRenderContext({
         composition: preparedComposition,
         conversation: preparedConversation,
+        referenceRenderer: createTextObjectReferenceResolver(),
       }),
     ),
   );
@@ -83,7 +85,8 @@ export const evaluateDecisionRender = Effect.fn("decision.eval.render")(function
 export const runDecisionEvaluation = Effect.fn("decision.eval.run")(function* (
   conversation: DecisionConversation,
 ) {
-  const extracted = yield* generateNormalizedDecision(conversation);
+  const preparedConversation = yield* prepareDecisionConversation(conversation);
+  const extracted = yield* generateNormalizedPreparedDecision(preparedConversation);
 
   if (extracted.extraction.outcome === "insufficient") {
     return yield* new InsufficientDecisionEvaluationError({
@@ -91,8 +94,10 @@ export const runDecisionEvaluation = Effect.fn("decision.eval.run")(function* (
     });
   }
 
-  const preparedConversation = yield* prepareDecisionConversation(conversation);
-  const preparedComposition = prepareDecisionComposition(extracted.extraction);
+  const preparedComposition = prepareDecisionComposition(
+    extracted.extraction,
+    preparedConversation,
+  );
   const composed = yield* evaluatePreparedDecisionComposition.pipe(
     Effect.provideService(DecisionCompositionContext, preparedComposition),
   );

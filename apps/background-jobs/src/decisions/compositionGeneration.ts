@@ -1,14 +1,13 @@
 import {
   analyzeDecisionCompositionQuantities,
+  analyzeDecisionCompositionReferences,
   countMissingRequiredNodes,
   countPlainMemberNamesInText,
-  type DecidedDecisionExtraction,
   DecisionCompositionContext,
   type DecisionCompositionModelOutput,
   decodeGeneratedDecisionComposition,
   describeDecisionValidationIssues,
   type PreparedDecisionComposition,
-  prepareDecisionComposition,
   resolveCompositionHandles,
 } from "@reintersect/decisions";
 import { withAiSpan } from "@reintersect/effect/services";
@@ -31,6 +30,10 @@ const compositionDiagnosticAttributes = ({
     composition: resolved.value,
     extraction: prepared.extraction,
   });
+  const references = analyzeDecisionCompositionReferences({
+    composition,
+    references: prepared.projection.references,
+  });
 
   return {
     "decision.composition.missing_required_node_count": countMissingRequiredNodes({
@@ -41,6 +44,13 @@ const compositionDiagnosticAttributes = ({
       composition,
       members: prepared.extraction.members,
     }),
+    "decision.composition.reference.circle_segment_count": references.circleSegments,
+    "decision.composition.reference.invalid_segment_count": references.invalidSegments,
+    "decision.composition.reference.plain_circle_label_count": references.plainCircleLabels,
+    "decision.composition.reference.plain_post_label_count": references.plainPostLabels,
+    "decision.composition.reference.post_segment_count": references.postSegments,
+    "decision.composition.reference.supplied_circle_count": references.suppliedCircleReferences,
+    "decision.composition.reference.supplied_post_count": references.suppliedPostReferences,
     "decision.composition.quantitative.claim_count": quantitative.claims,
     "decision.composition.quantitative.contradicted_count": quantitative.contradicted,
     "decision.composition.quantitative.inconclusive_count": quantitative.inconclusive,
@@ -170,13 +180,3 @@ const completeDecisionComposition = Effect.gen(function* () {
 export const generateNormalizedPreparedComposition = completeDecisionComposition.pipe(
   Effect.withSpan("decision.compose.normalized"),
 );
-
-export const generateNormalizedComposition = Effect.fn("decision.compose.normalized")(function* (
-  extraction: DecidedDecisionExtraction,
-) {
-  const prepared = prepareDecisionComposition(extraction);
-
-  return yield* completeDecisionComposition.pipe(
-    Effect.provideService(DecisionCompositionContext, prepared),
-  );
-});

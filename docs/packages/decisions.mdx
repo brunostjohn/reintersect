@@ -126,6 +126,37 @@ handles through that registry before storage, related-member derivation, composi
 Unknown handles are repairable typed issues, and repair prompts use the same model projection as the
 initial attempt. The renderer resolves the restored persistent ID to a Tiptap person mention.
 
+## Object references
+
+Real circle and post mention nodes remain typed while a Decision conversation is gathered. The
+worker verifies each object against the resolving member's circle access, records one trusted
+request-local directory entry with stable fallback presentation and bounded semantic context, and
+leaves unauthorized mention labels as ordinary text. Circle entries carry the current name and
+description. Post entries carry the current title and circle name, plus the current Decision title
+and summary when one exists, otherwise the post summary. Extraction receives typed `r1`, `r2`
+segments and the deduplicated directory but never a persistent object identifier, so two objects
+with the same visible label remain distinct while the stored extraction graph stays unchanged.
+
+Composition receives the same authorized metadata as compact `r1`, `r2` handles. A model may place
+a generic reference segment at the exact sentence position where the object belongs, but using a
+plain name or title remains valid and never triggers repair. Normalization accepts reference handles
+only from the reference namespace and restores only the object kind and persistent identifier.
+Labels, URLs, emoji, and other renderer metadata cannot be supplied by model output.
+
+Each projected extraction node also lists the reference handles found in its cited source messages
+as optional `referenceCandidates`. This keeps nearby objects discoverable without treating them as
+evidence, requiring them in output, or making them compete with the composition evidence budget.
+Preparation derives the candidates from the same prepared conversation used for provenance and
+deduplicates repeated occurrences in source order.
+
+The render context resolves the stored identity back through the prepared authorized directory.
+Production emits the existing native Tiptap circle or post mention, whose client-side resolver owns
+the current label and destination and whose stored attributes provide a stable unavailable-object
+fallback. Evaluation can supply the text reference renderer to emit deterministic non-interactive
+labels through the same render workflow. Shadow telemetry counts supplied references, structured
+segments, and plain labels by kind for circles and posts; invalid structured reference segments use
+one combined count, and these counts do not affect validation or repair.
+
 ## Composition preparation
 
 Composition prepares one request-scoped `DecisionCompositionContext` from the normalized decided
@@ -148,10 +179,11 @@ compositions are rendered directly without rebuilding the projection or validati
 ## Render preparation
 
 Rendering receives one request-scoped `DecisionRenderContext` built from the prepared composition.
-The context owns the extraction graph, member lookup, ambiguous-name lookup, and a provenance
-resolver. Every caller constructs it with a prepared conversation, including evaluation and CLI
-rendering. There is no optional conversation or empty-map fallback that can silently remove
-production citations or bypass missing-source validation.
+The context owns the extraction graph, member lookup, authorized object-reference lookup,
+ambiguous-name lookup, provenance resolver, and object-reference renderer. Every caller constructs
+it with a prepared conversation, including evaluation and CLI rendering. There is no optional
+conversation or empty-map fallback that can silently remove production citations or bypass
+missing-source validation.
 
 The production resolver converts cited graph references, rendered action ownership sources, and
 rendered alternative sources into Tiptap provenance marks. It resolves message kinds through the

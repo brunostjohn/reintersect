@@ -37,7 +37,7 @@ export const evidenceRefKey = (reference: DecisionEvidenceRef) =>
 const segmentText = (segments: readonly DecisionCompositionSegment[]) =>
   pipe(
     segments,
-    Array.map((segment) => (segment.type === "text" ? segment.text : "member")),
+    Array.map((segment) => (segment.type === "text" ? segment.text : segment.type)),
     Array.join(" "),
   );
 

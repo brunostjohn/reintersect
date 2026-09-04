@@ -2,6 +2,7 @@ import type {
   DecisionCompositionModelOutput,
   DecisionConversation,
   DecisionExtractionWire,
+  DecisionObjectReference,
 } from "@reintersect/decisions";
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
@@ -10,6 +11,7 @@ import {
   DecisionCompositionContext,
   decodeDecisionExtraction,
   prepareDecisionComposition,
+  prepareDecisionConversation,
 } from "@reintersect/decisions";
 import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { Effect, Layer, Redacted } from "effect";
@@ -17,11 +19,17 @@ import { vi } from "vitest";
 import { attemptDecisionComposition } from "./compositionGeneration";
 
 const modelMocks = vi.hoisted(() => ({
-  composition: "invalid" as "invalid" | "quantitative",
+  composition: "invalid" as "invalid" | "quantitative" | "reference-repair",
   contexts: [] as unknown[],
   repairCalls: 0,
   validationErrors: [] as string[],
 }));
+
+interface SelectedCompositionOptions {
+  readonly decisionId: string;
+  readonly referenceId: string;
+  readonly repair: boolean;
+}
 
 const OpenRouterStub = OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
   Layer.provide(FetchHttpClient.layer),
@@ -63,8 +71,24 @@ vi.mock("#decisions/model", async () => {
       ],
       context: [],
     }) satisfies DecisionCompositionModelOutput;
-  const selectedComposition = (decisionId: string) =>
-    modelMocks.composition === "invalid" ? invalidComposition : quantitativeComposition(decisionId);
+  const referenceComposition = (decisionId: string, referenceId: string) =>
+    ({
+      title: "Use the launch plan",
+      summary: [
+        { type: "text" as const, text: "Use ", refs: [decisionId] },
+        { type: "reference" as const, referenceId },
+        { type: "text" as const, text: ".", refs: [decisionId] },
+      ],
+      context: [],
+    }) satisfies DecisionCompositionModelOutput;
+  const selectedComposition = (options: SelectedCompositionOptions) => {
+    if (modelMocks.composition === "invalid") return invalidComposition;
+    if (modelMocks.composition === "quantitative") {
+      return quantitativeComposition(options.decisionId);
+    }
+
+    return referenceComposition(options.decisionId, options.repair ? options.referenceId : "m1");
+  };
 
   return {
     composeDecision: EffectRuntime.gen(function* () {
@@ -76,7 +100,11 @@ vi.mock("#decisions/model", async () => {
         promptVersion: "test-prompt",
         reasoningEffort: "medium" as const,
         usage,
-        composition: selectedComposition(context.projection.governingDecision.id),
+        composition: selectedComposition({
+          decisionId: context.projection.governingDecision.id,
+          referenceId: context.projection.references[0]?.referenceId ?? "missing-reference",
+          repair: false,
+        }),
       };
     }),
     repairDecisionComposition: EffectRuntime.fn("test.repairDecisionComposition")(
@@ -91,7 +119,11 @@ vi.mock("#decisions/model", async () => {
           promptVersion: "test-prompt",
           reasoningEffort: "medium" as const,
           usage,
-          composition: selectedComposition(context.projection.governingDecision.id),
+          composition: selectedComposition({
+            decisionId: context.projection.governingDecision.id,
+            referenceId: context.projection.references[0]?.referenceId ?? "missing-reference",
+            repair: true,
+          }),
         };
       },
     ),
@@ -137,6 +169,31 @@ const extractionWire = {
   reviewTriggers: [],
   unresolvedQuestions: [],
 } satisfies DecisionExtractionWire;
+
+const reference = {
+  referenceId: "circle-record",
+  kind: "circle",
+  label: "Launch",
+  emoji: "🚀",
+  contextLabel: null,
+  description: null,
+} satisfies DecisionObjectReference;
+
+const referenceConversation = {
+  ...conversation,
+  references: [reference],
+  messages: [
+    {
+      ...conversation.messages[0],
+      content: [
+        ...conversation.messages[0].content,
+        { type: "text" as const, text: " Use " },
+        { type: "reference" as const, kind: "circle" as const, referenceId: reference.referenceId },
+        { type: "text" as const, text: "." },
+      ],
+    },
+  ],
+} satisfies DecisionConversation;
 
 describe("decision composition generation", () => {
   it.effect("reuses one prepared context and accumulates validation issues across repair", () =>
@@ -231,6 +288,40 @@ describe("decision composition generation", () => {
       expect(result.status).toBe("completed");
       expect(modelMocks.repairCalls).toBe(0);
       expect(modelMocks.validationErrors).toEqual([]);
+    }),
+  );
+
+  it.effect("reuses the sealed reference registry across initial output and repair", () =>
+    Effect.gen(function* () {
+      modelMocks.composition = "reference-repair";
+      modelMocks.contexts.length = 0;
+      modelMocks.repairCalls = 0;
+      modelMocks.validationErrors.length = 0;
+      const extraction = yield* decodeDecisionExtraction(referenceConversation, extractionWire);
+      if (extraction.outcome === "insufficient") throw new Error("Expected a decision");
+      const preparedConversation = yield* prepareDecisionConversation(referenceConversation);
+      const prepared = prepareDecisionComposition(extraction, preparedConversation);
+      const layer = Layer.mergeAll(
+        Layer.succeed(DecisionCompositionContext, prepared),
+        OpenRouterStub,
+        AiObservabilityDisabled,
+      );
+
+      const result = yield* attemptDecisionComposition.pipe(Effect.provide(layer));
+
+      expect(result.status).toBe("completed");
+      expect(modelMocks.repairCalls).toBe(1);
+      expect(modelMocks.contexts).toEqual([prepared, prepared]);
+      expect(modelMocks.validationErrors).toEqual(["summary[1].referenceId: Unknown reference"]);
+      if (result.status !== "completed") throw new Error("Expected a completed composition");
+      expect(result.composition.summary[1]).toEqual({
+        type: "reference",
+        kind: "circle",
+        referenceId: "circle-record",
+      });
+      expect(prepared.handles.entries().filter((entry) => entry.kind === "reference")).toHaveLength(
+        1,
+      );
     }),
   );
 });

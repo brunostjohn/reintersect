@@ -62,7 +62,7 @@ export const evaluateDecisionStandaloneCorpus = Effect.fn("evals.decisions.stand
         const preparedConversation = yield* prepareDecisionConversation(
           mapDecisionConversationIdentifiers({ name, conversation }),
         );
-        const preparedComposition = prepareDecisionComposition(extraction);
+        const preparedComposition = prepareDecisionComposition(extraction, preparedConversation);
         const composed = yield* evaluatePreparedDecisionComposition.pipe(
           Effect.provideService(DecisionCompositionContext, preparedComposition),
         );

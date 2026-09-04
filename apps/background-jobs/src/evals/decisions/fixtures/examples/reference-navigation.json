@@ -1,0 +1,172 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-reference-navigation",
+  "referenceTime": "2026-09-03T18:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": "message-decision",
+  "resolution": {
+    "resolverMemberId": "member-mara",
+    "mode": "reply_and_resolve"
+  },
+  "title": [
+    {
+      "type": "text",
+      "text": "Choose the launch readiness source of truth"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-mara",
+      "displayName": "Mara"
+    },
+    {
+      "memberId": "member-jules",
+      "displayName": "Jules"
+    },
+    {
+      "memberId": "member-ravi",
+      "displayName": "Ravi"
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "post-platform-launch-checklist",
+      "kind": "post",
+      "label": "Launch checklist",
+      "emoji": "🚀",
+      "contextLabel": "Platform",
+      "context": {
+        "type": "decision",
+        "title": "Use the platform launch checklist",
+        "summary": "The Platform checklist owns migration verification, rollback ownership, and the final release gate."
+      }
+    },
+    {
+      "referenceId": "circle-platform",
+      "kind": "circle",
+      "label": "Platform",
+      "emoji": "🛠️",
+      "contextLabel": null,
+      "description": "Owns production infrastructure, migrations, and release readiness."
+    },
+    {
+      "referenceId": "post-marketing-launch-checklist",
+      "kind": "post",
+      "label": "Launch checklist",
+      "emoji": "📣",
+      "contextLabel": "Marketing",
+      "context": {
+        "type": "post_summary",
+        "summary": "Tracks announcement timing and campaign assets for the launch."
+      }
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "message-post",
+      "kind": "post",
+      "authorMemberId": "member-mara",
+      "parentMessageId": null,
+      "createdAt": "2026-09-03T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We need one source of truth for release readiness. Use the Platform "
+        },
+        {
+          "type": "reference",
+          "kind": "post",
+          "referenceId": "post-platform-launch-checklist"
+        },
+        {
+          "type": "text",
+          "text": " in "
+        },
+        {
+          "type": "reference",
+          "kind": "circle",
+          "referenceId": "circle-platform"
+        },
+        {
+          "type": "text",
+          "text": " for migration verification, rollback ownership, and the final launch gate. The Marketing "
+        },
+        {
+          "type": "reference",
+          "kind": "post",
+          "referenceId": "post-marketing-launch-checklist"
+        },
+        {
+          "type": "text",
+          "text": " should remain the source for announcement timing and campaign assets only."
+        }
+      ]
+    },
+    {
+      "messageId": "message-jules",
+      "kind": "reply",
+      "authorMemberId": "member-jules",
+      "parentMessageId": "message-post",
+      "createdAt": "2026-09-03T16:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The Platform "
+        },
+        {
+          "type": "reference",
+          "kind": "post",
+          "referenceId": "post-platform-launch-checklist"
+        },
+        {
+          "type": "text",
+          "text": " already has the migration check and named rollback owner. I propose making it the required release gate."
+        }
+      ]
+    },
+    {
+      "messageId": "message-ravi",
+      "kind": "reply",
+      "authorMemberId": "member-ravi",
+      "parentMessageId": "message-post",
+      "createdAt": "2026-09-03T16:19:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The Marketing "
+        },
+        {
+          "type": "reference",
+          "kind": "post",
+          "referenceId": "post-marketing-launch-checklist"
+        },
+        {
+          "type": "text",
+          "text": " has no production checks, so it should not block a release. Keep it campaign-only."
+        }
+      ]
+    },
+    {
+      "messageId": "message-decision",
+      "kind": "reply",
+      "authorMemberId": "member-mara",
+      "parentMessageId": "message-jules",
+      "createdAt": "2026-09-03T16:27:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed. Adopt the Platform "
+        },
+        {
+          "type": "reference",
+          "kind": "post",
+          "referenceId": "post-platform-launch-checklist"
+        },
+        {
+          "type": "text",
+          "text": " as the release-readiness source of truth. The Marketing checklist remains campaign-only."
+        }
+      ]
+    }
+  ]
+}
