@@ -13,6 +13,7 @@
   import { cn, Drawer, HoverCard, useIsPhone } from "@reintersect/ui";
   import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
   import { usePrefetch, useZeroQuery } from "@reintersect/zero-svelte";
+  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { wrapApollo } from "$lib/utils";
 
   interface SourceComment {
@@ -35,13 +36,21 @@
   const { postId, fallbackTitle, sourceComment = null, class: className }: Props = $props();
 
   const isPhone = useIsPhone();
+  const prefetchIntent = usePrefetchIntent();
   let open = $state(false);
-  const postQuery = useZeroQuery(() => queries.posts.thisPost({ postId }));
+  const postQuery = useZeroQuery(() => queries.posts.reference({ postId }));
   const post = $derived(postQuery.current);
+  const _postPrefetch = usePrefetch(() => ({
+    queries:
+      (prefetchIntent.active || open) && post ? queries.posts.thisPost({ postId }) : undefined,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
   const _conversationPrefetch = usePrefetch(() => ({
-    queries: post
-      ? getInitialConversationEventPageQuery({ postId, teamId: post.teamId })
-      : undefined,
+    queries:
+      (prefetchIntent.active || open) && post
+        ? getInitialConversationEventPageQuery({ postId, teamId: post.teamId })
+        : undefined,
+    ttl: INTENT_PREFETCH_TTL,
   }));
 
   const title = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
@@ -77,7 +86,7 @@
     </Drawer.Content>
   </Drawer.Root>
 {:else}
-  <HoverCard.Root openDelay={700} closeDelay={120}>
+  <HoverCard.Root bind:open openDelay={700} closeDelay={120}>
     <HoverCard.Trigger>
       {#snippet child(_trigger)}
         {@render referenceTrigger(_trigger.props, false)}
@@ -110,6 +119,7 @@
   {#if mobile}
     <button
       {...triggerProps}
+      {@attach prefetchIntent.attach}
       type="button"
       class={triggerClass}
       aria-label={circleLabel ? `${circleLabel}, ${title}` : title}
@@ -121,6 +131,7 @@
   {:else}
     <a
       {...triggerProps}
+      {@attach prefetchIntent.attach}
       {href}
       draggable="false"
       class={triggerClass}

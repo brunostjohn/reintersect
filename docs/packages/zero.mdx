@@ -103,7 +103,9 @@ relationships. The circle is embedded so the mention can resolve its label and n
 without a dependent query. This is a lean relationship graph, not a column projection: the post
 row still includes its title and content. Circle access remains enforced in the query.
 
-Post mentions preload `posts.thisPost` and the canonical initial conversation event page on
+Both inline post mentions and the dashboard timeline's `PostReference` cards use this query.
+Source-reply references preserve their reply/subreply permalink instead of navigating to the post root.
+These consumers preload `posts.thisPost` and the canonical initial conversation event page on
 hover/focus intent, retaining the handles while the detail card or drawer stays open. Intent ending
 releases the handles; a two-minute Zero TTL keeps the destination warm for a subsequent visit.
 Do not restore eager reply, reaction, subscriber, or decision relationships to the reference query.
