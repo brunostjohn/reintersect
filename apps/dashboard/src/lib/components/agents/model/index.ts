@@ -45,10 +45,7 @@ export {
   messageAttachmentViews,
 } from "./messageAttachmentViews";
 export { isMoreAdvanced, selectStreamTailMessage } from "./messageProgress";
-export {
-  PENDING_PREVIEWS_LIMIT,
-  pendingAttachmentPreviews,
-} from "./pendingAttachmentPreviews.svelte";
+export { pendingAttachmentPreviews } from "./pendingAttachmentPreviews.svelte";
 export { isRunTriggeredByMe } from "./runOwnership";
 export { getSendRevealDelayMs, markSendReveal } from "./sendReveal";
 export { getTurnPhase } from "./turnState";

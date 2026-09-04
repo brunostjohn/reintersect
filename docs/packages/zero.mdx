@@ -113,6 +113,12 @@ completion state in the relational layer, so the dashboard treats every row as o
 
 ### Queued message attachments
 
+`upsertMessageAttachments({ userMessageId, attachmentIds, now })` is exported from
+`@reintersect/zero/mutations`. Agent sends and steering insert optimistic attachment relations
+with stable upload-derived IDs without changing provisional storage paths. The backend validates
+and copies the objects before committing their final paths; see
+[Attachment send handoff](/architecture/agent-collaboration#attachment-send-handoff).
+
 `queries.ai.queuedMessageAttachments({ conversationId })` lists the files a conversation has
 reserved for it: `fileUpload` rows on that conversation whose `status` is `Pending` or
 `Uploaded`, oldest first. Files already committed to a message stay in the result because Zero

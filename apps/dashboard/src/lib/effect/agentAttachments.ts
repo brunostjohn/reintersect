@@ -26,8 +26,8 @@ const DownloadSchema = Schema.Struct({
 export type AgentAttachment = typeof AttachmentSchema.Type;
 export type AgentAttachmentSource = Exclude<AgentAttachment["source"], "agent">;
 
-export const agentAttachmentContentUrl = (id: string) =>
-  `${API_URL}/agent-attachments/${id}/content`;
+export const agentAttachmentContentUrl = (id: string, state?: "final") =>
+  `${API_URL}/agent-attachments/${id}/content${state === "final" ? "?final=true" : ""}`;
 
 interface ReservePayload {
   readonly conversationId: string;

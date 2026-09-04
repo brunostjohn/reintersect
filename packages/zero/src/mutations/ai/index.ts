@@ -30,6 +30,7 @@ export {
   MAX_MESSAGE_ATTACHMENT_BYTES,
   type MessageAttachmentFile,
   messageAttachmentAnalytics,
+  upsertMessageAttachments,
 } from "./attachments.ts";
 export { aiClientToolMutators } from "./clientTools.ts";
 export {

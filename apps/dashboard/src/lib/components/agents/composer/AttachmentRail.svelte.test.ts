@@ -6,6 +6,7 @@ import AttachmentRail from "$lib/components/agents/composer/AttachmentRail.svelt
 const attachment = (overrides: Partial<ComposerAttachment> = {}): ComposerAttachment => ({
   localId: "local-1",
   conversationId: "conversation-1",
+  userMessageId: "message-1",
   fileName: "notes.md",
   mimeType: "text/markdown",
   fileSize: 2048,
@@ -20,7 +21,6 @@ const createAttachments = (items: ComposerAttachment[]) => ({
   remove: vi.fn(() => Promise.resolve()),
   retry: vi.fn(),
   take: vi.fn(),
-  finalize: vi.fn(() => Promise.resolve<string[]>([])),
   putBack: vi.fn(),
   release: vi.fn(),
   userMessageId: "message-1",

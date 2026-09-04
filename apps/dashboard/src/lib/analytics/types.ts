@@ -110,6 +110,13 @@ export interface ConversationNudgeEventProperties {
 }
 
 export interface FrontendAnalyticsEventProperties {
+  agent_message_send_failed: {
+    conversation_id: string;
+    message_id: string;
+    stage: "attachments" | "submission";
+    send_kind: "start" | "queue" | "steer";
+    elapsed_ms: number;
+  };
   agent_attachment_added: {
     conversation_id: string;
     source: AgentAttachmentSource;

@@ -6,7 +6,8 @@ import MessageAttachmentsHost from "$lib/components/agents/messages/MessageAttac
 
 vi.mock("$lib/effect", () => ({
   AgentAttachmentClient: {},
-  agentAttachmentContentUrl: (id: string) => `https://api.test/agent-attachments/${id}/content`,
+  agentAttachmentContentUrl: (id: string, state?: "final") =>
+    `https://api.test/agent-attachments/${id}/content${state === "final" ? "?final=true" : ""}`,
   eq: { mutationOptions: (options: unknown) => options },
 }));
 
@@ -83,7 +84,7 @@ describe("MessageAttachments", () => {
     renderAttachments([imageView()]);
 
     expect(screen.getByAltText("photo.png").getAttribute("src")).toBe(
-      "https://api.test/agent-attachments/file_1/content",
+      "https://api.test/agent-attachments/file_1/content?final=true",
     );
   });
 

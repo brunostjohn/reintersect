@@ -158,6 +158,32 @@ non-matching identity next to the widened filter.
 
 ## Message queue, steering, and todos
 
+### Attachment send handoff
+
+Uploads finish before Send is enabled, but the browser does not wait for a separate finalization
+RPC when sending. The shared Zero mutation inserts the user message and attachment relations
+immediately, retaining the provisional object paths. `upsertMessageAttachments` uses the upload ID
+as the stable relation ID across optimistic execution, server execution, and retries.
+
+The server attachment helper validates the caller, message ownership, bucket, exact source key,
+upload status, and total size. It copies unfinished objects to deterministic final keys, verifies
+their metadata, and writes the final paths inside the same Zero transaction. This is an intentional
+exception to the usual post-commit storage rule: storage latency consumes transaction time. Source
+deletion and generation scheduling remain deferred until commit. A rolled-back transaction keeps
+the source upload available for retry; a copy left at its deterministic destination may be
+overwritten by that retry.
+
+Local image previews remain until the final persisted image loads. Partial synchronization merges
+attachments by upload ID instead of hiding previews not yet synchronized. Pending and failed send
+receipts retain immutable mutation IDs outside the composer, so Retry reuses the original message
+and generation rather than restoring over a newer draft. These receipts are transient browser
+state, not another cache of accepted conversation rows. Changing the authenticated member or
+organization clears receipts and revokes all retained local previews.
+
+Attachment content redirects use `private, no-store` because their storage target changes during
+finalization. Final image requests use a distinct `final=true` URL so an earlier cached draft
+redirect cannot point them back to a removed source object; the same authorization checks apply.
+
 While a generation is active, composer Enter enqueues into
 `MemberAgentConversationQueuedMessage` (`kind: Queued`) instead of sending, and Cmd+Enter steers:
 the message is persisted immediately as a real user event plus a `kind: Steer` row that the running

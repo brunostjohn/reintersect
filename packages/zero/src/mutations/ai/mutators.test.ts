@@ -758,6 +758,60 @@ describe("[zero.client] ai conversation mutators", () => {
   );
 
   it.effect(
+    "stages uncopied attachments on a first send and preserves their ids on replay",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const conversationId = createId();
+        const args = {
+          ...startGenerationArgs(conversationId),
+          attachmentIds: [createId(), createId()],
+        };
+        const files = args.attachmentIds.map((id, position) => ({
+          id,
+          fileName: `attachment-${position}.png`,
+          mimeType: "image/png",
+          fileSize: position + 1,
+          memberId: BRUNO_MEMBER_ID,
+          locationId: args.userMessage.id,
+          bucket: "attachments",
+          objectUrl: `unfinished/${REINTERSECT_ORG_ID}/${conversationId}/${args.userMessage.id}/${id}.png`,
+          status: "Uploaded" as const,
+          agentAttachmentSource: "Drop" as const,
+        }));
+        yield* db.fileUpload.createMany({ data: files });
+
+        yield* runMutator(aiClientMutators.startGeneration, { args, ctx: brunoContext });
+        yield* runMutator(aiClientMutators.startGeneration, { args, ctx: brunoContext });
+
+        const relations = yield* db.memberAgentConversationAttachment.findMany({
+          where: { userMessageId: args.userMessage.id },
+          orderBy: { position: "asc" },
+          include: { fileUpload: true },
+        });
+
+        expect(
+          relations.map(({ id, fileUploadId, position, fileUpload }) => ({
+            id,
+            fileUploadId,
+            position,
+            objectUrl: fileUpload.objectUrl,
+          })),
+        ).toStrictEqual(
+          files.map((file, position) => ({
+            id: file.id,
+            fileUploadId: file.id,
+            position,
+            objectUrl: file.objectUrl,
+          })),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "stages the whole optimistic turn including the assistant placeholder",
     Effect.fn(
       function* () {

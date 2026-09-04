@@ -73,27 +73,26 @@ const writableConversation = Effect.fn("ai.queue.writableConversation.server")(f
     );
 });
 
-const guardUserMessageOwnership = Effect.fn("ai.queue.guardUserMessageOwnership")(function* (
+const guardNewUserMessage = Effect.fn("ai.queue.guardNewUserMessage")(function* (
   userMessageId: string,
   conversationId: string,
 ) {
   const tx = yield* TransactionService;
 
-  yield* tx
+  const existing = yield* tx
     .run(builder.memberAgentConversationUserMessage.where("id", "=", userMessageId).one())
-    .pipe(
-      Effect.map(Option.fromNullable),
-      Effect.filterOrFail(
-        Option.match({
-          onNone: () => true,
-          onSome: (existing) => existing.conversationId === conversationId,
-        }),
-        () =>
-          new NotAllowedException({
-            message: "This message belongs to another conversation.",
-          }),
-      ),
-    );
+    .pipe(Effect.map(Option.fromNullable));
+
+  yield* Option.match(existing, {
+    onNone: () => Effect.void,
+    onSome: (message) =>
+      new NotAllowedException({
+        message:
+          message.conversationId === conversationId
+            ? "This message has already been sent."
+            : "This message belongs to another conversation.",
+      }),
+  });
 });
 
 export const clampedNextSortPath = Effect.fn("ai.queue.clampedNextSortPath")(function* (
@@ -172,6 +171,8 @@ export const aiQueueServerMutators = {
 
       yield* finalizedAttachments({
         attachmentIds: attachmentIds ?? [],
+        conversationId,
+        orgId: ctx.orgId,
         ownerId: ctx.memberId,
         userMessageId: id,
       });
@@ -288,7 +289,7 @@ export const aiQueueServerMutators = {
       yield* Effect.if(isGenerationActive(conversation, now), {
         onTrue: () =>
           Effect.gen(function* () {
-            yield* guardUserMessageOwnership(userMessage.id, conversationId);
+            yield* guardNewUserMessage(userMessage.id, conversationId);
 
             const sortPath = yield* clampedNextSortPath(conversationId, eventId, now);
 
@@ -392,7 +393,7 @@ export const aiQueueServerMutators = {
         Effect.if(isGenerationActive(conversation, now), {
           onTrue: () =>
             Effect.gen(function* () {
-              yield* guardUserMessageOwnership(userMessageId, conversationId);
+              yield* guardNewUserMessage(userMessageId, conversationId);
 
               const sortPath = yield* clampedNextSortPath(conversationId, eventId, now);
 
@@ -467,7 +468,7 @@ export const aiQueueServerMutators = {
                 }),
               );
 
-              yield* guardUserMessageOwnership(userMessageId, conversationId);
+              yield* guardNewUserMessage(userMessageId, conversationId);
 
               const sortPath = yield* clampedNextSortPath(conversationId, eventId, now);
 

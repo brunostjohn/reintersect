@@ -59,6 +59,11 @@ interface AttachmentRow {
   conversationId: string;
 }
 
+interface UserMessageRow {
+  conversationId: string;
+  authorId: string;
+}
+
 interface QueuedMessageRow {
   conversationId: string;
   kind: string;
@@ -70,7 +75,7 @@ interface World {
   conversations: Map<string, ConversationRow>;
   accessibleConversationIds: Set<string>;
   participantMemberIds: Set<string>;
-  userMessageIds: Set<string>;
+  userMessages: Map<string, UserMessageRow>;
   files: FileRow[];
   attachments: AttachmentRow[];
   queuedMessages: QueuedMessageRow[];
@@ -114,7 +119,7 @@ const makeWorld = (overrides: Partial<World> = {}): World => ({
   ]),
   accessibleConversationIds: new Set([CONVERSATION_ID]),
   participantMemberIds: new Set<string>(),
-  userMessageIds: new Set<string>(),
+  userMessages: new Map<string, UserMessageRow>(),
   files: [],
   attachments: [],
   queuedMessages: [],
@@ -166,7 +171,18 @@ const prismaStub = (world: World) =>
     },
     memberAgentConversationUserMessage: {
       findUnique: ({ where }: { where: { id: string } }) =>
-        Effect.succeed(world.userMessageIds.has(where.id) ? { id: where.id } : null),
+        Effect.succeed(
+          world.userMessages.has(where.id)
+            ? {
+                ...world.userMessages.get(where.id),
+                attachments: world.attachments
+                  .filter(({ userMessageId }) => userMessageId === where.id)
+                  .map(({ fileUploadId }) => ({
+                    fileUpload: world.files.find(({ id }) => id === fileUploadId),
+                  })),
+              }
+            : null,
+        ),
     },
     memberAgentConversationQueuedMessage: {
       findMany: ({ where }: { where: QueuedMessageWhere }) =>
@@ -322,10 +338,60 @@ describe("agent attachment finalization", () => {
     );
   });
 
-  it.effect("rejects a user message that is already persisted", () => {
+  it.effect("accepts an exact retry after the message and attachments are persisted", () => {
     const world = makeWorld({
-      files: [imageFile()],
-      userMessageIds: new Set([USER_MESSAGE_ID]),
+      files: [
+        imageFile({
+          objectUrl: `${ORG_ID}/${CONVERSATION_ID}/${USER_MESSAGE_ID}/file_1-photo.png`,
+          attached: true,
+        }),
+      ],
+      userMessages: new Map([
+        [USER_MESSAGE_ID, { conversationId: CONVERSATION_ID, authorId: "member_owner" }],
+      ]),
+      attachments: [
+        {
+          fileUploadId: "file_1",
+          userMessageId: USER_MESSAGE_ID,
+          conversationId: CONVERSATION_ID,
+        },
+      ],
+    });
+
+    return withService(world, (service) =>
+      Effect.gen(function* () {
+        const finalized = yield* service.finalize({
+          actor: actorFor("member_owner"),
+          conversationId: CONVERSATION_ID,
+          userMessageId: USER_MESSAGE_ID,
+          attachmentIds: ["file_1"],
+        });
+
+        expect(finalized.map(({ id }) => id)).toEqual(["file_1"]);
+        expect(world.copies).toEqual([]);
+      }),
+    );
+  });
+
+  it.effect("rejects a persisted message retry with a different attachment set", () => {
+    const world = makeWorld({
+      files: [
+        imageFile({
+          objectUrl: `${ORG_ID}/${CONVERSATION_ID}/${USER_MESSAGE_ID}/file_1-photo.png`,
+          attached: true,
+        }),
+        imageFile({ id: "file_2", memberId: "member_other" }),
+      ],
+      userMessages: new Map([
+        [USER_MESSAGE_ID, { conversationId: CONVERSATION_ID, authorId: "member_owner" }],
+      ]),
+      attachments: [
+        {
+          fileUploadId: "file_1",
+          userMessageId: USER_MESSAGE_ID,
+          conversationId: CONVERSATION_ID,
+        },
+      ],
     });
 
     return withService(world, (service) =>
@@ -333,6 +399,44 @@ describe("agent attachment finalization", () => {
         const error = yield* Effect.flip(
           service.finalize({
             actor: actorFor("member_owner"),
+            conversationId: CONVERSATION_ID,
+            userMessageId: USER_MESSAGE_ID,
+            attachmentIds: ["file_2"],
+          }),
+        );
+
+        expect(error._tag).toBe("NotAllowedError");
+        expect(world.copies).toEqual([]);
+      }),
+    );
+  });
+
+  it.effect("rejects an exact attachment replay from a different conversation participant", () => {
+    const world = makeWorld({
+      participantMemberIds: new Set(["member_other"]),
+      files: [
+        imageFile({
+          objectUrl: `${ORG_ID}/${CONVERSATION_ID}/${USER_MESSAGE_ID}/file_1-photo.png`,
+          attached: true,
+        }),
+      ],
+      userMessages: new Map([
+        [USER_MESSAGE_ID, { conversationId: CONVERSATION_ID, authorId: "member_owner" }],
+      ]),
+      attachments: [
+        {
+          fileUploadId: "file_1",
+          userMessageId: USER_MESSAGE_ID,
+          conversationId: CONVERSATION_ID,
+        },
+      ],
+    });
+
+    return withService(world, (service) =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(
+          service.finalize({
+            actor: actorFor("member_other"),
             conversationId: CONVERSATION_ID,
             userMessageId: USER_MESSAGE_ID,
             attachmentIds: ["file_1"],

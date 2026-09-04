@@ -1,6 +1,13 @@
 import { expect, type Page } from "@playwright/test";
 import { awaitServerMutations, shortId, testFilePath, testImagePath } from "$e2e/fixtures";
-import { countDraftUploads, getConversationAttachments } from "$e2e/fixtures/agentAttachments";
+import {
+  countDraftUploads,
+  getConversationAttachments,
+  getConversationMessageCounts,
+  getDraftAttachments,
+  setDraftAttachmentStatus,
+  withConversationWriteHeld,
+} from "$e2e/fixtures/agentAttachments";
 import { getQueuedMessages } from "$e2e/fixtures/agentQueue";
 import {
   AGENT_CONVERSATION_URL_PATTERN,
@@ -104,6 +111,104 @@ const openConversationFromSidebar = async (page: Page, conversationId: string) =
 };
 
 test.describe("agent composer attachments", () => {
+  test("renders attachment sends before the server commits and preserves a newer draft", async ({
+    adminPage,
+  }) => {
+    const conversationId = await createEchoConversation(
+      adminPage,
+      `Optimistic carrier ${shortId()}`,
+    );
+    await attachFiles(adminPage, [testFilePath, testImagePath]);
+    await expectAttachmentsUploaded(adminPage);
+
+    const prompt = `Immediate attachments ${shortId()}`;
+    const newerDraft = `Keep this newer draft ${shortId()}`;
+    const sentMessage = adminPage.locator("svelte=UserMessage").filter({ hasText: prompt });
+
+    await withConversationWriteHeld(conversationId, async () => {
+      await sendAgentPrompt(adminPage, prompt);
+
+      await expect(sentMessage).toBeVisible();
+      await expect(sentMessage.getByRole("img", { name: IMAGE_NAME, exact: true })).toBeVisible();
+      await expect(sentMessage.getByText(TEXT_NAME, { exact: true })).toBeVisible();
+      await expect(sentMessage.getByText("Sending…", { exact: true })).toBeVisible();
+      await expect(attachmentRail(adminPage)).toHaveCount(0);
+      await expect(agentComposerInput(adminPage)).toBeEmpty();
+      expect(await getConversationAttachments(conversationId)).toEqual([]);
+
+      await agentComposerInput(adminPage).fill(newerDraft);
+    });
+
+    await awaitServerMutations(adminPage);
+    await expect
+      .poll(async () => (await getConversationAttachments(conversationId)).length)
+      .toBe(2);
+    await expect(agentComposerInput(adminPage)).toContainText(newerDraft);
+    await expect(sentMessage.getByText("Sending…", { exact: true })).toHaveCount(0);
+    await expect(sentMessage.getByRole("img", { name: IMAGE_NAME, exact: true })).toBeVisible();
+  });
+
+  test("retains rejected attachments inline and retries the same message without replacing a newer draft", async ({
+    adminPage,
+    workspaceActors,
+  }) => {
+    const conversationId = await createEchoConversation(adminPage, `Retry carrier ${shortId()}`);
+    await attachFiles(adminPage, [testFilePath, testImagePath]);
+    await expectAttachmentsUploaded(adminPage);
+
+    const drafts = await getDraftAttachments(workspaceActors.admin.memberId, conversationId);
+    expect(drafts).toHaveLength(2);
+    const attachmentIds = drafts.map(({ id }) => id);
+    const owner = { memberId: workspaceActors.admin.memberId, attachmentIds };
+    const prompt = `Recover attachments ${shortId()}`;
+    const newerDraft = `Do not replace this ${shortId()}`;
+    const sentMessage = adminPage.locator("svelte=UserMessage").filter({ hasText: prompt });
+
+    await setDraftAttachmentStatus({ ...owner, status: "Pending" });
+
+    try {
+      await sendAgentPrompt(adminPage, prompt);
+      await agentComposerInput(adminPage).fill(newerDraft);
+      await expect(sentMessage.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+      await expect(sentMessage.getByRole("img", { name: IMAGE_NAME, exact: true })).toBeVisible();
+      await expect(sentMessage.getByText(TEXT_NAME, { exact: true })).toBeVisible();
+      await expect(agentComposerInput(adminPage)).toContainText(newerDraft);
+      expect(await getConversationAttachments(conversationId)).toEqual([]);
+      await expect(awaitServerMutations(adminPage)).rejects.toThrow("Server mutation failed");
+    } finally {
+      await setDraftAttachmentStatus({ ...owner, status: "Uploaded" });
+    }
+
+    await adminPage.getByRole("link", { name: "Home", exact: true }).click();
+    await expect(adminPage).toHaveURL(/\/$/);
+    await openConversationFromSidebar(adminPage, conversationId);
+
+    await expect(sentMessage.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+    await expect(sentMessage.getByRole("img", { name: IMAGE_NAME, exact: true })).toBeVisible();
+    await expect(sentMessage.getByText(TEXT_NAME, { exact: true })).toBeVisible();
+    await expect(agentComposerInput(adminPage)).toContainText(newerDraft);
+    await expect(attachmentRail(adminPage)).toHaveCount(0);
+
+    await sentMessage.getByRole("button", { name: "Retry", exact: true }).click();
+    await awaitServerMutations(adminPage);
+    await expect
+      .poll(async () => (await getConversationAttachments(conversationId)).length)
+      .toBe(2);
+
+    const accepted = await getConversationAttachments(conversationId);
+    expect(accepted.map(({ fileUploadId }) => fileUploadId).sort()).toEqual(
+      [...attachmentIds].sort(),
+    );
+    expect(accepted.map(({ userMessageId }) => userMessageId)).toEqual(
+      drafts.map(({ locationId }) => locationId),
+    );
+    expect(await getConversationMessageCounts(conversationId)).toEqual({ user: 2, assistant: 2 });
+    await expect(agentComposerInput(adminPage)).toContainText(newerDraft);
+    await expect(sentMessage).toHaveCount(1);
+    await expect(sentMessage.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+    await expect(sentMessage.getByRole("img", { name: IMAGE_NAME, exact: true })).toBeVisible();
+  });
+
   test("attaching files shows them in the rail and removing one drops it", async ({
     adminPage,
     workspaceActors,

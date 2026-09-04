@@ -69,7 +69,7 @@
     </div>
   {:else}
     <div class="relative flex-1 overflow-hidden">
-      {#if core.conversationId === undefined}
+      {#if core.conversationId === undefined && core.composerSend.pendingMessages.length === 0}
         <div
           bind:this={containerRef}
           onscroll={measureAwayFromBottom}

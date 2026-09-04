@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   apiEffect: vi.fn<(effect: unknown) => Promise<unknown>>(),
   toastError: vi.fn(),
   toastInfo: vi.fn(),
+  pending: new Map<string, unknown>(),
 }));
 
 vi.mock("./composerAttachmentUpload", () => ({
@@ -18,6 +19,9 @@ vi.mock("./composerAttachmentUpload", () => ({
 }));
 
 vi.mock("$lib/effect", () => ({ AgentAttachmentClient: { key: "AgentAttachmentClient" } }));
+vi.mock("$lib/components/agents/hooks/pendingSendContext.svelte", () => ({
+  usePendingSendContext: () => mocks.pending,
+}));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 vi.mock("svelte-sonner", () => ({ toast: { error: mocks.toastError, info: mocks.toastInfo } }));
 
@@ -68,6 +72,7 @@ const settleRestore = async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.pending.clear();
   mocks.apiEffect.mockResolvedValue([]);
 });
 
@@ -83,6 +88,7 @@ test("take clears the rail, rotates the message id, and hands previews to the re
   const draft = attachments.take();
 
   expect(draft.userMessageId).toBe("message-one");
+  expect(draft.conversationId).toBe("conversation-one");
   expect(attachments.items).toStrictEqual([]);
   expect(attachments.userMessageId).not.toBe("message-one");
   expect(
@@ -90,6 +96,16 @@ test("take clears the rail, rotates the message id, and hands previews to the re
   ).toStrictEqual(["file-one"]);
 
   pendingAttachmentPreviews.drop("message-one");
+  dispose();
+});
+
+test("does not restore uploads owned by a send after the conversation remounts", async () => {
+  mocks.pending.set("message-one", {});
+  mocks.apiEffect.mockResolvedValueOnce([restored("file-one", "message-one")]);
+  const { attachments, dispose } = mount();
+  await settleRestore();
+
+  expect(attachments.items).toStrictEqual([]);
   dispose();
 });
 
@@ -152,6 +168,36 @@ test("discards a restore that resolves after the conversation changed", async ()
   expect(attachments.userMessageId).toBe("message-fresh");
 
   dispose();
+});
+
+test("detaches the old conversation's uploaded files before a stalled restore", async () => {
+  mocks.apiEffect.mockResolvedValueOnce([restored("file-one", "message-one")]);
+  const { attachments, setConversationId, dispose } = mount();
+  await settleRestore();
+  const next = Promise.withResolvers<AgentAttachment[]>();
+  mocks.apiEffect.mockReturnValueOnce(next.promise);
+
+  setConversationId("conversation-two");
+
+  expect(attachments.items).toStrictEqual([]);
+  expect(attachments.hasAttachments).toBe(false);
+  expect(attachments.userMessageId).not.toBe("message-one");
+  next.resolve([restored("file-two", "message-two")]);
+  await settleRestore();
+  expect(attachments.items.map(({ id }) => id)).toStrictEqual(["file-two"]);
+  expect(attachments.items[0]?.conversationId).toBe("conversation-two");
+  dispose();
+});
+
+test("ignores a restore that resolves after its composer is disposed", async () => {
+  const restoredFiles = Promise.withResolvers<AgentAttachment[]>();
+  mocks.apiEffect.mockReturnValueOnce(restoredFiles.promise);
+  const { attachments, dispose } = mount();
+
+  dispose();
+  restoredFiles.resolve([restored("file-one", "message-one")]);
+  await settleRestore();
+  expect(attachments.items).toStrictEqual([]);
 });
 
 test("retry removes a restored item that no longer has its file", async () => {

@@ -12,6 +12,7 @@ import {
   resolveAppendPosition,
   resolveBetweenPosition,
 } from "#mutations/position";
+import { upsertMessageAttachments } from "./attachments.ts";
 import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiGenerationClientMutators,
@@ -98,6 +99,7 @@ interface SteerRowsOptions {
   readonly eventId: string;
   readonly sortPath: string;
   readonly userMessage: { readonly id: string; readonly content: ReadonlyJSONValue };
+  readonly attachmentIds?: readonly string[];
   readonly participantId: string | undefined;
   readonly conversation: {
     readonly memberId: string;
@@ -115,6 +117,7 @@ export const insertSteerRows = Effect.fn("ai.queue.insertSteerRows")(function* (
   eventId,
   sortPath,
   userMessage,
+  attachmentIds = [],
   participantId,
   conversation,
   now,
@@ -139,6 +142,8 @@ export const insertSteerRows = Effect.fn("ai.queue.insertSteerRows")(function* (
     sortPath,
     userMessageId: userMessage.id,
   });
+
+  yield* upsertMessageAttachments({ userMessageId: userMessage.id, attachmentIds, now });
 
   const firstPosition = yield* firstPendingQueuedPosition(conversationId);
 
@@ -345,6 +350,7 @@ export const aiQueueClientMutators = {
             eventId,
             sortPath: eventId,
             userMessage,
+            attachmentIds,
             participantId,
             conversation,
             now,
@@ -438,6 +444,12 @@ export const aiQueueClientMutators = {
                 userMessageId,
               });
 
+              yield* upsertMessageAttachments({
+                userMessageId,
+                attachmentIds: queued.attachmentIds,
+                now,
+              });
+
               yield* tx.mutate.memberAgentConversationQueuedMessage.update({
                 id: queuedMessageId,
                 kind: "Steer",
@@ -499,6 +511,12 @@ export const aiQueueClientMutators = {
                 conversationId,
                 sortPath: eventId,
                 userMessageId,
+              });
+
+              yield* upsertMessageAttachments({
+                userMessageId,
+                attachmentIds: queued.attachmentIds,
+                now,
               });
 
               yield* tx.mutate.memberAgentConversationAssistantMessage.upsert({

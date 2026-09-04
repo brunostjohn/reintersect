@@ -447,6 +447,11 @@ describe("MdxSuggestions", () => {
     const composerSend = {
       send: vi.fn(),
       sendText,
+      retry: vi.fn(),
+      hasPendingConversation: vi.fn(),
+      reconcile: vi.fn(),
+      pendingMessage: vi.fn(),
+      pendingMessages: [],
       steer: vi.fn(),
       compact: vi.fn(),
       canSend: true,
@@ -467,6 +472,11 @@ describe("MdxSuggestions", () => {
     const composerSend = {
       send: vi.fn(),
       sendText: vi.fn(),
+      retry: vi.fn(),
+      hasPendingConversation: vi.fn(),
+      reconcile: vi.fn(),
+      pendingMessage: vi.fn(),
+      pendingMessages: [],
       steer: vi.fn(),
       compact: vi.fn(),
       canSend: false,

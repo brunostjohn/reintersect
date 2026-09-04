@@ -150,9 +150,6 @@ export class ConversationCore {
     this.#newestEvents = $derived((this.#messages.current ?? []).toReversed());
     this.#uiMessages = $derived(toAgentRows(this.#newestEvents).map((row) => row.message));
     this.#messageMeta = $derived(conversationMessageMeta(this.#newestEvents));
-    this.#conversationMissing = $derived(
-      this.#inputs.id() !== undefined && this.#convo.notFound && !this.#convo.stale,
-    );
     this.#conversationReady = $derived(
       this.#convo.current !== undefined && this.#convo.current.id === this.#conversationId,
     );
@@ -269,7 +266,7 @@ export class ConversationCore {
       chatId: this.#conversationId,
       generation: this.#generation,
       isCompacting: this.#isCompacting,
-      turnPhase: this.#turnPhase,
+      turnPhase: () => this.#turnPhase,
       hasHistory: hasUncompactedHistory(this.#newestEvents),
       modelId: this.#modelId,
       modelVendor: this.#modelVendor,
@@ -281,6 +278,15 @@ export class ConversationCore {
       onGenerationRejected: this.#session.handleGenerationRejected,
       onScrollToEnd: this.#inputs.onScrollToEnd,
     }));
+
+    this.#conversationMissing = $derived(
+      this.#inputs.id() !== undefined &&
+        this.#convo.notFound &&
+        !this.#convo.stale &&
+        !this.#composerSend.hasPendingConversation(this.#inputs.id() ?? ""),
+    );
+
+    $effect(() => this.#composerSend.reconcile(this.#newestEvents));
 
     this.#feedbackApi = useMessageFeedback(() => this.#conversationId);
 
@@ -316,6 +322,7 @@ export class ConversationCore {
     }));
 
     this.#tail = new ConversationTail({
+      pendingMessages: () => this.#composerSend.pendingMessages,
       session: () => this.#session,
       uiMessages: () => this.#uiMessages,
       conversationId: () => this.#conversationId,

@@ -244,10 +244,38 @@ export class AgentAttachments extends Effect.Service<AgentAttachments>()(
         yield* ownedConversation(options.conversationId, options.actor);
 
         const persisted = yield* db.memberAgentConversationUserMessage
-          .findUnique({ where: { id: options.userMessageId }, select: { id: true } })
+          .findUnique({
+            where: { id: options.userMessageId },
+            select: {
+              conversationId: true,
+              authorId: true,
+              attachments: {
+                orderBy: { position: "asc" },
+                select: { fileUpload: true },
+              },
+            },
+          })
           .pipe(Effect.mapError((error) => new DbError({ message: error.message })));
         if (persisted !== null) {
-          return yield* new NotAllowedError({ message: "This message has already been sent" });
+          const replayFiles = Array.map(persisted.attachments, ({ fileUpload }) => fileUpload);
+          const isExactReplay =
+            persisted.conversationId === options.conversationId &&
+            persisted.authorId === options.actor.member.id &&
+            replayFiles.length === options.attachmentIds.length &&
+            Array.every(
+              replayFiles,
+              (file, position) =>
+                file.id === options.attachmentIds[position] &&
+                file.memberId === options.actor.member.id,
+            );
+
+          if (!isExactReplay) {
+            return yield* new NotAllowedError({
+              message: "This message has already been sent with different attachments",
+            });
+          }
+
+          return Array.map(replayFiles, attachmentResponse);
         }
 
         const finalizedPrefix = messageAttachmentPrefix({

@@ -272,16 +272,12 @@ export const aiGenerationServerMutators = {
             updatedAt: now,
           }),
         onSome: (message) =>
-          Effect.succeed(message).pipe(
-            Effect.filterOrFail(
-              (existing) => existing.conversationId === conversationId,
-              () =>
-                new NotAllowedException({
-                  message: "This message belongs to another conversation.",
-                }),
-            ),
-            Effect.asVoid,
-          ),
+          new NotAllowedException({
+            message:
+              message.conversationId === conversationId
+                ? "This message has already been sent."
+                : "This message belongs to another conversation.",
+          }),
       });
 
       yield* commitMessageAttachments({

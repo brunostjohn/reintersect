@@ -16,6 +16,7 @@ interface ConversationTailInputs {
   uiMessages: () => readonly AgentUIMessage[];
   conversationId: () => string | undefined;
   ongoingStreamId: () => string | null;
+  pendingMessages?: () => readonly AgentUIMessage[];
 }
 
 export class ConversationTail {
@@ -33,7 +34,13 @@ export class ConversationTail {
   readonly #lastRenderedMessage;
   readonly #isAwaitingUser;
 
-  constructor({ session, uiMessages, conversationId, ongoingStreamId }: ConversationTailInputs) {
+  constructor({
+    session,
+    uiMessages,
+    conversationId,
+    ongoingStreamId,
+    pendingMessages = () => [],
+  }: ConversationTailInputs) {
     this.#lastChatMessage = $derived(session().chat.messages[session().chat.messages.length - 1]);
     this.#cachedTailMessage = $derived(streamTailCache.read(conversationId(), ongoingStreamId()));
     this.#displayLastMessage = $derived(
@@ -63,13 +70,24 @@ export class ConversationTail {
     this.#tailRows = $derived.by(() => {
       const displayLast = this.#displayLastMessage;
 
-      return [
+      const streamed = [
         ...(this.#renderPenultimateFromChat
           ? [session().tailEvents.event(this.#penultimateChatMessage)]
           : []),
         ...(this.#renderLastMessageFromChat && displayLast !== undefined
           ? [session().tailEvents.event(displayLast)]
           : []),
+      ];
+
+      const rendered = new Set([
+        ...uiMessages().map(({ id }) => id),
+        ...streamed.map((row) => row.localMessage?.id),
+      ]);
+      return [
+        ...streamed,
+        ...pendingMessages()
+          .filter(({ id }) => !rendered.has(id))
+          .map((message) => session().tailEvents.event(message)),
       ];
     });
 

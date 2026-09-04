@@ -1,13 +1,7 @@
 import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
-import { Duration, Effect, Schema } from "effect";
-import { AGENT_ATTACHMENT_CONTENT_EXPIRY, AgentAttachments } from "#services/agentAttachments";
+import { Effect, Schema } from "effect";
+import { AgentAttachments } from "#services/agentAttachments";
 import { AGENT_ATTACHMENT_SOURCES } from "#services/agentAttachmentTypes";
-
-const CONTENT_CACHE_MAX_AGE = Duration.subtract(
-  AGENT_ATTACHMENT_CONTENT_EXPIRY,
-  Duration.minutes(5),
-);
-const CONTENT_CACHE_CONTROL = `private, max-age=${Duration.toSeconds(CONTENT_CACHE_MAX_AGE)}`;
 
 const AttachmentSourceSchema = Schema.Literal(...AGENT_ATTACHMENT_SOURCES);
 const ReserveSchema = Schema.Struct({
@@ -158,7 +152,7 @@ const content = HttpLayerRouter.route(
 
       return HttpServerResponse.redirect(url, {
         status: 302,
-        headers: { "Cache-Control": CONTENT_CACHE_CONTROL },
+        headers: { "Cache-Control": "private, no-store" },
       });
     }).pipe(
       Effect.catchAll((error) =>

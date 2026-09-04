@@ -16,6 +16,7 @@ const attachment = (overrides: Partial<AgentAttachment> & { id: string }): Agent
 const railItem = (overrides: Partial<ComposerAttachment> = {}): ComposerAttachment => ({
   localId: "local-one",
   conversationId: "conversation-one",
+  userMessageId: "composer-message",
   fileName: "in-flight.png",
   mimeType: "image/png",
   fileSize: 64,
@@ -56,6 +57,7 @@ describe("mergeRestoredAttachments", () => {
       {
         localId: "newer",
         conversationId: "conversation-one",
+        userMessageId: "message-one",
         id: "newer",
         fileName: "newer.png",
         mimeType: "image/png",

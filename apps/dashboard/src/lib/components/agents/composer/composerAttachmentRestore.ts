@@ -22,6 +22,7 @@ const toComposerAttachment = (
 ): ComposerAttachment => ({
   localId: attachment.id,
   conversationId,
+  userMessageId: attachment.userMessageId,
   id: attachment.id,
   fileName: attachment.fileName,
   mimeType: attachment.mimeType,

@@ -14,29 +14,37 @@
 
   const { view, onopen, ondownload, onsettled }: Props = $props();
 
-  let loaded = $state(false);
-  let failed = $state(false);
+  let loadedSource = $state<string>();
+  let failedSource = $state<string>();
 
-  const contentUrl = $derived(agentAttachmentContentUrl(view.fileUploadId));
+  const contentUrl = $derived(agentAttachmentContentUrl(view.fileUploadId, "final"));
   const source = $derived(view.previewUrl ?? (view.downloadable ? contentUrl : undefined));
+  const loaded = $derived(source !== undefined && loadedSource === source);
+  const failed = $derived(source !== undefined && failedSource === source);
 
   $effect(() => {
     if (view.previewUrl === undefined || !view.downloadable) return;
 
     const probe = new Image();
+    const lifetime = new AbortController();
+    const { fileUploadId } = view;
 
     probe.src = contentUrl;
 
     void Promise.resolve()
       .then(() => probe.decode())
       .then(
-        () => onsettled?.(view.fileUploadId),
+        () => {
+          if (!lifetime.signal.aborted) onsettled?.(fileUploadId);
+        },
         () => undefined,
       );
+
+    return () => lifetime.abort();
   });
 
   const trackLoad: Attachment<HTMLImageElement> = (image) => {
-    const settle = () => (loaded = true);
+    const settle = () => (loadedSource = image.getAttribute("src") ?? undefined);
 
     if (image.complete && image.naturalWidth > 0) settle();
 
@@ -75,7 +83,7 @@
           decoding="async"
           draggable="false"
           class="size-full object-cover"
-          onerror={() => (failed = true)}
+          onerror={(event) => (failedSource = event.currentTarget.getAttribute("src") ?? undefined)}
           {@attach trackLoad}
         >
       {/if}

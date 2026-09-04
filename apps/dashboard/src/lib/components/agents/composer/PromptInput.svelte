@@ -78,7 +78,13 @@
   $effect(() => core.registerComposerFiller(fillComposer));
 
   const disablePromptSubmit = $derived(
-    !(conversationReady && core.modelId && core.modelVendor && attachments.isReady),
+    !(
+      conversationReady &&
+      core.modelId &&
+      core.modelVendor &&
+      attachments.isReady &&
+      core.composerSend.canSend
+    ),
   );
 
   let keyboardInset = $state(0);
@@ -132,7 +138,7 @@
       content,
       draft && {
         userMessageId: draft.userMessageId,
-        finalize: () => attachments.finalize(draft),
+        attachmentIds: draft.items.flatMap((item) => (item.id === undefined ? [] : [item.id])),
       },
     );
 

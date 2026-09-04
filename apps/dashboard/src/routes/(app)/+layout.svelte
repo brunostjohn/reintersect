@@ -9,6 +9,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { AuthGuard } from "$lib/components";
+  import PendingSendProvider from "$lib/components/agents/PendingSendProvider.svelte";
   import { Composer, composerState } from "$lib/components/composer";
   import DesktopHistoryNavigation from "$lib/components/DesktopHistoryNavigation.svelte";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
@@ -104,79 +105,81 @@
   <UserPreferencesProvider>
     <PushNotificationsProvider>
       <ZeroInit>
-        <TipTapContextProvider>
-          <DevToolsLoader screen />
-          <TitleGuy />
-          <Intercom />
-          <FeatureBase />
-          <AppPrefetches />
-          <Tracker />
-          <Notifier />
-          <Sidebar.Provider
-            style="--sidebar-width: 18rem; --sidebar-width-mobile: 18rem;"
-            class="h-dvh min-h-0 overflow-hidden bg-background desktop:!bg-transparent"
-          >
-            {#if isDesktop.current}
-              <DesktopHistoryNavigation />
-            {/if}
-            {#if composerMounted}
-              <Composer />
-            {/if}
-            <CircleAddMembersDialog />
-            {#if isSettingsRoute && !isTabletOrBelow.current}
-              <SettingsSidebar />
-            {:else}
-              <AppSidebar />
-            {/if}
-            <Sidebar.Inset
-              class="h-full min-h-0 min-w-0 max-w-full overflow-hidden bg-background desktop:!bg-transparent"
+        <PendingSendProvider>
+          <TipTapContextProvider>
+            <DevToolsLoader screen />
+            <TitleGuy />
+            <Intercom />
+            <FeatureBase />
+            <AppPrefetches />
+            <Tracker />
+            <Notifier />
+            <Sidebar.Provider
+              style="--sidebar-width: 18rem; --sidebar-width-mobile: 18rem;"
+              class="h-dvh min-h-0 overflow-hidden bg-background desktop:!bg-transparent"
             >
-              <div
-                class="relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background"
+              {#if isDesktop.current}
+                <DesktopHistoryNavigation />
+              {/if}
+              {#if composerMounted}
+                <Composer />
+              {/if}
+              <CircleAddMembersDialog />
+              {#if isSettingsRoute && !isTabletOrBelow.current}
+                <SettingsSidebar />
+              {:else}
+                <AppSidebar />
+              {/if}
+              <Sidebar.Inset
+                class="h-full min-h-0 min-w-0 max-w-full overflow-hidden bg-background desktop:!bg-transparent"
               >
                 <div
-                  class="absolute inset-x-0 top-0 z-30 min-h-14 overflow-hidden border-b bg-background lg:hidden desktop:pt-4"
+                  class="relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background"
                 >
-                  <div class="flex h-14 items-center px-3">
-                    {#if isSettingsRoute}
-                      <SettingsMobileHeader />
-                    {:else}
-                      <Sidebar.Trigger
-                        class="size-10 rounded-full [-webkit-tap-highlight-color:transparent] hover:bg-transparent active:bg-muted"
-                      />
-                    {/if}
-                    {#if !isSettingsRoute}
-                      <div class="ml-auto">
-                        <NewPostTopbarButton />
-                      </div>
-                    {/if}
+                  <div
+                    class="absolute inset-x-0 top-0 z-30 min-h-14 overflow-hidden border-b bg-background lg:hidden desktop:pt-4"
+                  >
+                    <div class="flex h-14 items-center px-3">
+                      {#if isSettingsRoute}
+                        <SettingsMobileHeader />
+                      {:else}
+                        <Sidebar.Trigger
+                          class="size-10 rounded-full [-webkit-tap-highlight-color:transparent] hover:bg-transparent active:bg-muted"
+                        />
+                      {/if}
+                      {#if !isSettingsRoute}
+                        <div class="ml-auto">
+                          <NewPostTopbarButton />
+                        </div>
+                      {/if}
+                    </div>
                   </div>
-                </div>
-                <main
-                  bind:this={appShell.mainContent}
-                  style:--mobile-topbar-offset="3.5rem"
-                  class={cn(
+                  <main
+                    bind:this={appShell.mainContent}
+                    style:--mobile-topbar-offset="3.5rem"
+                    class={cn(
                   "relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background lg:pt-0 desktop:max-h-full desktop:border desktop:border-border/70",
                   appShell.shouldPadMainForTopbar ? "pt-14" : "pt-0"
                 )}
-                  id="main-content"
-                >
-                  <svelte:boundary
-                    onerror={(error) => {
+                    id="main-content"
+                  >
+                    <svelte:boundary
+                      onerror={(error) => {
                     console.error(error);
                   }}
-                  >
-                    {@render children()}
+                    >
+                      {@render children()}
 
-                    {#snippet failed(error: unknown, reset: () => void)}
-                      <ErrorBoundary {error} {reset} />
-                    {/snippet}
-                  </svelte:boundary>
-                </main>
-              </div>
-            </Sidebar.Inset>
-          </Sidebar.Provider>
-        </TipTapContextProvider>
+                      {#snippet failed(error: unknown, reset: () => void)}
+                        <ErrorBoundary {error} {reset} />
+                      {/snippet}
+                    </svelte:boundary>
+                  </main>
+                </div>
+              </Sidebar.Inset>
+            </Sidebar.Provider>
+          </TipTapContextProvider>
+        </PendingSendProvider>
       </ZeroInit>
     </PushNotificationsProvider>
   </UserPreferencesProvider>

@@ -1,7 +1,5 @@
 import { SvelteMap } from "svelte/reactivity";
 
-export const PENDING_PREVIEWS_LIMIT = 12;
-
 export interface PendingAttachmentPreview {
   readonly fileUploadId: string;
   readonly fileName: string;
@@ -22,16 +20,13 @@ class PendingAttachmentPreviews {
   readonly #entries = new SvelteMap<string, readonly PendingAttachmentPreview[]>();
 
   hold(userMessageId: string, previews: readonly PendingAttachmentPreview[]) {
-    this.drop(userMessageId);
-    this.#entries.set(userMessageId, previews);
+    const retainedUrls = new Set(previews.map(({ previewUrl }) => previewUrl));
 
-    while (this.#entries.size > PENDING_PREVIEWS_LIMIT) {
-      const oldest = this.#entries.keys().next().value;
-
-      if (oldest === undefined) return;
-
-      this.drop(oldest);
+    for (const previous of this.read(userMessageId)) {
+      if (!retainedUrls.has(previous.previewUrl)) revokePreviewUrl(previous);
     }
+
+    this.#entries.set(userMessageId, previews);
   }
 
   read(userMessageId: string) {
@@ -71,6 +66,10 @@ class PendingAttachmentPreviews {
     for (const preview of previews) revokePreviewUrl(preview);
 
     this.#entries.delete(userMessageId);
+  }
+
+  clear() {
+    for (const id of this.#entries.keys()) this.drop(id);
   }
 }
 

@@ -53,6 +53,7 @@ export interface MessageAttachment {
     fileName: string;
     mimeType: string;
     fileSize: number;
+    objectUrl?: string;
   } | null;
 }
 

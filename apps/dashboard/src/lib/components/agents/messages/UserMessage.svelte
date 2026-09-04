@@ -47,6 +47,7 @@
   setRichContentInteractive(() => interactive.ready);
 
   const content = $derived(getUserContent(message));
+  const pendingSend = $derived(core.composerSend.pendingMessage(message.id));
   const hasBubble = $derived((content?.content?.length ?? 0) > 0);
   const attachmentViews = $derived(
     messageAttachmentViews({
@@ -161,6 +162,23 @@
 
         {@render reactions("max-w-[60%] justify-end")}
       {/if}
+    {/if}
+
+    {#if pendingSend?.status === "sending"}
+      <span role="status" class="text-muted-foreground text-xs">Sending…</span>
+    {:else if pendingSend?.status === "failed"}
+      <div role="status" class="flex items-center gap-2 text-xs">
+        <span class="text-destructive">
+          Couldn't send this message. Your text and attachments are kept here.
+        </span>
+        <button
+          type="button"
+          class="text-primary underline underline-offset-2"
+          onclick={() => core.composerSend.retry(message.id)}
+        >
+          Retry
+        </button>
+      </div>
     {/if}
 
     <UserMessageActions

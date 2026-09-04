@@ -11,6 +11,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
 import { writableAgentConversationById } from "#helpers/index";
+import { upsertMessageAttachments } from "./attachments.ts";
 import { StartGenerationArgsSchema } from "./schemas.ts";
 
 export const AGENT_MESSAGE_SCHEMA_VERSION = 1;
@@ -160,6 +161,7 @@ export const aiGenerationClientMutators = {
         modelId,
         reasoningEffort,
         userMessage,
+        attachmentIds = [],
       },
       ctx: { memberId, orgId },
     }) {
@@ -260,6 +262,8 @@ export const aiGenerationClientMutators = {
         sortPath: eventId,
         userMessageId: userMessage.id,
       });
+
+      yield* upsertMessageAttachments({ userMessageId: userMessage.id, attachmentIds, now });
 
       yield* tx.mutate.memberAgentConversationAssistantMessage.upsert({
         id: assistantMessageId,

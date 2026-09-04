@@ -94,6 +94,34 @@ const pauseQueue = Effect.fn("test.pauseQueue")(function* (conversationId: strin
   });
 });
 
+const seedQueuedAttachment = Effect.fn("test.seedQueuedAttachment")(function* (
+  queuedMessageId: string,
+  userMessageId: string,
+) {
+  const db = yield* PrismaService;
+
+  const file = yield* db.fileUpload.create({
+    data: {
+      id: createId(),
+      fileName: "queued.png",
+      mimeType: "image/png",
+      fileSize: 1,
+      memberId: FABIA_MEMBER_ID,
+      locationId: userMessageId,
+      bucket: "attachments",
+      objectUrl: `unfinished/${userMessageId}/queued.png`,
+      status: "Uploaded",
+      agentAttachmentSource: "Drop",
+    },
+  });
+  yield* db.memberAgentConversationQueuedMessage.update({
+    where: { id: queuedMessageId },
+    data: { attachmentIds: [file.id] },
+  });
+
+  return file.id;
+});
+
 const startGenerationArgs = (conversationId: string) => {
   const now = Date.now();
 
@@ -365,6 +393,7 @@ describe("[zero.client] ai queue", () => {
         const rowId = yield* enqueue(conversationId, "a1", fabiaContext);
         const userMessageId = createId();
         const args = startGenerationArgs(conversationId);
+        const attachmentId = yield* seedQueuedAttachment(rowId, userMessageId);
 
         const result = yield* runMutator(aiQueueClientMutators.sendQueuedMessageNow, {
           args: { ...args, queuedMessageId: rowId, userMessageId },
@@ -383,6 +412,12 @@ describe("[zero.client] ai queue", () => {
         expect(row.kind).toBe("Steer");
         expect(row.status).toBe("Pending");
         expect(message.authorId).toBe(FABIA_MEMBER_ID);
+        expect(
+          yield* db.memberAgentConversationAttachment.findMany({
+            where: { userMessageId },
+            select: { id: true, fileUploadId: true, position: true },
+          }),
+        ).toStrictEqual([{ id: attachmentId, fileUploadId: attachmentId, position: 0 }]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -404,6 +439,7 @@ describe("[zero.client] ai queue", () => {
 
         const userMessageId = createId();
         const args = startGenerationArgs(conversationId);
+        const attachmentId = yield* seedQueuedAttachment(rowId, userMessageId);
 
         const result = yield* runMutator(aiQueueClientMutators.sendQueuedMessageNow, {
           args: { ...args, queuedMessageId: rowId, userMessageId },
@@ -426,6 +462,12 @@ describe("[zero.client] ai queue", () => {
         expect(message.authorId).toBe(FABIA_MEMBER_ID);
         expect(conversation.generationRequestedById).toBe(BRUNO_MEMBER_ID);
         expect(conversation.queuePausedAt).toBe(null);
+        expect(
+          yield* db.memberAgentConversationAttachment.findMany({
+            where: { userMessageId },
+            select: { id: true, fileUploadId: true, position: true },
+          }),
+        ).toStrictEqual([{ id: attachmentId, fileUploadId: attachmentId, position: 0 }]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -462,19 +504,36 @@ describe("[zero.client] ai queue", () => {
   );
 
   it.effect(
-    "keeps attachment rows out of the optimistic steer transaction",
+    "stages uncopied attachment relations in the optimistic steer transaction",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
 
         const { conversationId } = yield* seedQueueConversation({ active: true });
         const messageId = createId();
+        const attachmentId = createId();
+        const objectUrl = `unfinished/${REINTERSECT_ORG_ID}/${conversationId}/${messageId}/${attachmentId}.png`;
+
+        yield* db.fileUpload.create({
+          data: {
+            id: attachmentId,
+            fileName: "attachment.png",
+            mimeType: "image/png",
+            fileSize: 1,
+            memberId: BRUNO_MEMBER_ID,
+            locationId: messageId,
+            bucket: "attachments",
+            objectUrl,
+            status: "Uploaded",
+            agentAttachmentSource: "Drop",
+          },
+        });
 
         yield* runMutator(aiQueueClientMutators.steerGeneration, {
           args: {
             ...startGenerationArgs(conversationId),
             userMessage: { id: messageId, content: doc("steer with an image") },
-            attachmentIds: [createId()],
+            attachmentIds: [attachmentId],
             queueRowId: createId(),
           },
           ctx: brunoContext,
@@ -482,12 +541,19 @@ describe("[zero.client] ai queue", () => {
 
         const relations = yield* db.memberAgentConversationAttachment.findMany({
           where: { userMessageId: messageId },
+          include: { fileUpload: true },
         });
         const steerRow = yield* db.memberAgentConversationQueuedMessage
           .findFirst({ where: { conversationId, kind: "Steer" } })
           .pipe(Effect.andThen(Option.fromNullable));
 
-        expect(relations).toStrictEqual([]);
+        expect(relations).toHaveLength(1);
+        expect(relations[0]).toMatchObject({
+          id: attachmentId,
+          fileUploadId: attachmentId,
+          position: 0,
+          fileUpload: { objectUrl },
+        });
         expect(steerRow.attachmentIds).toStrictEqual([]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),

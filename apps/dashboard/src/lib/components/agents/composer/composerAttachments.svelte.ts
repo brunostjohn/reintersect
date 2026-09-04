@@ -5,6 +5,7 @@ import { Array, Effect, Option } from "effect";
 import { watch } from "runed";
 import { toast } from "svelte-sonner";
 import { analytics } from "$lib/analytics";
+import { usePendingSendContext } from "$lib/components/agents/hooks/pendingSendContext.svelte";
 import { pendingAttachmentPreviews } from "$lib/components/agents/model";
 import { AgentAttachmentClient } from "$lib/effect";
 import { mergeRestoredAttachments } from "./composerAttachmentRestore";
@@ -24,6 +25,7 @@ export type ComposerAttachmentStatus = "queued" | "uploading" | "uploaded" | "fa
 export interface ComposerAttachment {
   readonly localId: string;
   readonly conversationId: string;
+  readonly userMessageId: string;
   readonly id?: string;
   readonly file?: File;
   readonly fileName: string;
@@ -36,6 +38,7 @@ export interface ComposerAttachment {
 }
 
 export interface ComposerDraft {
+  readonly conversationId: string;
   readonly userMessageId: string;
   readonly items: readonly ComposerAttachment[];
 }
@@ -52,6 +55,8 @@ const toPendingPreview = (item: ComposerAttachment): Option.Option<PendingAttach
       });
 
 export const createComposerAttachments = (conversationId: () => string) => {
+  const pendingSends = usePendingSendContext();
+
   let userMessageId = $state(createId());
   let items = $state<ComposerAttachment[]>([]);
   let activeUploads = $state(0);
@@ -59,6 +64,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
   const reservationIds = new Map<string, string>();
   const sentDraftMessageIds = new Set<string>();
   const restoreGeneration = { current: 0 };
+  const lifecycle = new AbortController();
 
   const replace = (localId: string, update: Partial<ComposerAttachment>) => {
     items = items.map((item) => (item.localId === localId ? { ...item, ...update } : item));
@@ -93,12 +99,13 @@ export const createComposerAttachments = (conversationId: () => string) => {
     replace(localId, { status: "uploading", progress: 0 });
 
     const run = async () => {
+      if (controller.signal.aborted) throw new Error("cancelled");
       const reserved = await apiEffect(
         Effect.gen(function* () {
           const client = yield* AgentAttachmentClient;
           return yield* client.reserve({
-            conversationId: conversationId(),
-            userMessageId,
+            conversationId: item.conversationId,
+            userMessageId: item.userMessageId,
             fileName: item.fileName,
             mimeType: item.mimeType,
             fileSize: item.fileSize,
@@ -108,6 +115,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
       );
       reservationIds.set(localId, reserved.attachment.id);
       replace(localId, { id: reserved.attachment.id });
+      if (controller.signal.aborted) throw new Error("cancelled");
       const etag = await putFile({
         url: reserved.uploadUrl,
         file,
@@ -115,6 +123,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
         onProgress: (progress) => replace(localId, { progress }),
       });
       if (etag === "") throw new Error("storage");
+      if (controller.signal.aborted) throw new Error("cancelled");
 
       const completed = await apiEffect(
         Effect.gen(function* () {
@@ -122,6 +131,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
           return yield* client.complete(reserved.attachment.id, etag);
         }),
       );
+      if (controller.signal.aborted) throw new Error("cancelled");
       replace(localId, { id: completed.id, status: "uploaded", progress: 100 });
     };
 
@@ -140,7 +150,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
         }
         replace(localId, { status: "failed" });
         analytics.capture("agent_attachment_upload_failed", {
-          conversation_id: conversationId(),
+          conversation_id: item.conversationId,
           source: item.source,
           media_category: mediaCategory(item.mimeType),
           retryable: category === "network" || category === "storage",
@@ -157,6 +167,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
   };
 
   const drain = async () => {
+    if (lifecycle.signal.aborted) return;
     const slots = MAX_CONCURRENT_UPLOADS - activeUploads;
     if (slots <= 0) return;
     const queued = items.filter((item) => item.status === "queued").slice(0, slots);
@@ -176,6 +187,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
     const added = files.map((file) => ({
       localId: createId(),
       conversationId: conversationId(),
+      userMessageId,
       file,
       fileName: file.name,
       mimeType: file.type || "application/octet-stream",
@@ -229,7 +241,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
   };
 
   const take = (): ComposerDraft => {
-    const draft = { userMessageId, items };
+    const draft = { conversationId: conversationId(), userMessageId, items };
 
     pendingAttachmentPreviews.hold(userMessageId, Array.filterMap(items, toPendingPreview));
     sentDraftMessageIds.add(userMessageId);
@@ -237,23 +249,6 @@ export const createComposerAttachments = (conversationId: () => string) => {
     userMessageId = createId();
 
     return draft;
-  };
-
-  const finalize = async (draft: ComposerDraft) => {
-    const attachmentIds = Array.filterMap(draft.items, (item) => Option.fromNullable(item.id));
-    if (attachmentIds.length === 0) return attachmentIds;
-
-    await apiEffect(
-      Effect.gen(function* () {
-        const client = yield* AgentAttachmentClient;
-        return yield* client.finalize({
-          conversationId: conversationId(),
-          userMessageId: draft.userMessageId,
-          attachmentIds,
-        });
-      }),
-    );
-    return attachmentIds;
   };
 
   const putBack = ({ userMessageId: draftMessageId, items: draftItems }: ComposerDraft) => {
@@ -284,7 +279,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
       }),
     ).catch(() => []);
 
-    if (token !== restoreGeneration.current) return;
+    if (lifecycle.signal.aborted || token !== restoreGeneration.current) return;
 
     const {
       items: restoredItems,
@@ -295,7 +290,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
       restored,
       currentUserMessageId: userMessageId,
       conversationId: targetConversationId,
-      inFlightUserMessageIds: sentDraftMessageIds,
+      inFlightUserMessageIds: new Set([...sentDraftMessageIds, ...pendingSends.keys()]),
     });
 
     items = [...restoredItems];
@@ -308,11 +303,23 @@ export const createComposerAttachments = (conversationId: () => string) => {
   };
 
   watch(conversationId, (targetConversationId) => {
+    const foreign = items.filter((item) => item.conversationId !== targetConversationId);
+    for (const item of foreign) {
+      uploadControllers.get(item.localId)?.abort();
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    }
+    if (foreign.length > 0) {
+      items = items.filter((item) => item.conversationId === targetConversationId);
+      userMessageId = createId();
+      toast.info("Attachments stay with the conversation they were added to");
+    }
     restoreGeneration.current += 1;
     void restore(targetConversationId, restoreGeneration.current);
   });
 
   $effect(() => () => {
+    lifecycle.abort();
+    for (const controller of uploadControllers.values()) controller.abort();
     for (const item of items) if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
   });
 
@@ -321,7 +328,6 @@ export const createComposerAttachments = (conversationId: () => string) => {
     remove,
     retry,
     take,
-    finalize,
     putBack,
     release,
     get userMessageId() {

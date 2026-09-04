@@ -1,8 +1,34 @@
-import { Array } from "effect";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Array, Effect } from "effect";
 
 export const MAX_MESSAGE_ATTACHMENT_BYTES = 250 * 1024 * 1024;
 
 const UNFINISHED_OBJECT_PREFIX = "unfinished/";
+
+interface UpsertMessageAttachmentsOptions {
+  readonly userMessageId: string;
+  readonly attachmentIds: readonly string[];
+  readonly now: number;
+}
+
+export const upsertMessageAttachments = Effect.fn("ai.upsertMessageAttachments")(function* ({
+  userMessageId,
+  attachmentIds,
+  now,
+}: UpsertMessageAttachmentsOptions) {
+  const tx = yield* TransactionService;
+
+  yield* Effect.forEach(attachmentIds, (fileUploadId, position) =>
+    tx.mutate.memberAgentConversationAttachment.upsert({
+      id: fileUploadId,
+      fileUploadId,
+      userMessageId,
+      assistantMessageId: null,
+      position,
+      createdAt: now,
+    }),
+  );
+});
 
 export interface MessageAttachmentFile {
   readonly id: string;

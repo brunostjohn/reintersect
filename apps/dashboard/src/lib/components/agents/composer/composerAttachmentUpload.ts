@@ -36,7 +36,9 @@ export const putFile = ({ url, file, signal, onProgress }: PutFileOptions) =>
     const request = new XMLHttpRequest();
     request.open("PUT", url);
     request.setRequestHeader("Content-Type", file.type || "application/octet-stream");
-    signal.addEventListener("abort", () => request.abort(), { once: true });
+    const abort = () => request.abort();
+    signal.addEventListener("abort", abort, { once: true });
+    request.onloadend = () => signal.removeEventListener("abort", abort);
     request.upload.onprogress = ({ lengthComputable, loaded, total }) => {
       if (lengthComputable) onProgress(Math.round((loaded / total) * 100));
     };
@@ -50,6 +52,7 @@ export const putFile = ({ url, file, signal, onProgress }: PutFileOptions) =>
       resolve(request.getResponseHeader("etag")?.replaceAll('"', "") ?? "");
     };
     if (signal.aborted) {
+      signal.removeEventListener("abort", abort);
       reject(new Error("cancelled"));
       return;
     }

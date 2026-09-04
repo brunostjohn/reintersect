@@ -32,7 +32,9 @@
   const imageViews = $derived(views.filter(isImageAttachmentView));
   const lightboxImages = $derived(
     imageViews.map((view) => ({
-      url: view.previewUrl ?? agentAttachmentContentUrl(view.fileUploadId),
+      url:
+        view.previewUrl ??
+        agentAttachmentContentUrl(view.fileUploadId, view.downloadable ? "final" : undefined),
       alt: view.fileName,
     })),
   );

@@ -36,7 +36,8 @@ const persistedViews = (
             mimeType: fileUpload.mimeType,
             fileSize: fileUpload.fileSize,
             previewUrl: previewUrlById.get(fileUpload.id),
-            downloadable: true,
+            downloadable:
+              fileUpload.objectUrl !== undefined && !fileUpload.objectUrl.startsWith("unfinished/"),
           },
         ],
   );
@@ -60,7 +61,11 @@ export const messageAttachmentViews = ({
     pending.map((preview) => [preview.fileUploadId, preview.previewUrl] as const),
   );
   const persisted = persistedViews(attachments, previewUrlById);
-  const views = persisted.length > 0 ? persisted : pendingViews(pending);
+  const persistedIds = new Set(persisted.map(({ fileUploadId }) => fileUploadId));
+  const views = [
+    ...persisted,
+    ...pendingViews(pending).filter(({ fileUploadId }) => !persistedIds.has(fileUploadId)),
+  ];
 
   return exclude === undefined ? views : views.filter((view) => !exclude.has(view.fileUploadId));
 };

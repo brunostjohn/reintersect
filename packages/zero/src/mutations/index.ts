@@ -45,6 +45,7 @@ import {
   StartGenerationArgsSchema,
   SteerGenerationArgsSchema,
   settledCopiedAssistantMessage,
+  upsertMessageAttachments,
   upsertParticipant,
 } from "#mutations/ai/index";
 import { commentCoreClientMutators } from "#mutations/comment";
@@ -265,6 +266,7 @@ export {
   type TeamNotificationMutePreset,
   teamClientMutators,
   teamMemberClientMutators,
+  upsertMessageAttachments,
   upsertParticipant,
   workspaceIntegrationsClientMutators,
 };

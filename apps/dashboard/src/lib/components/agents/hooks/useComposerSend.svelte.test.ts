@@ -1,5 +1,6 @@
 import type { Chat } from "@ai-sdk/svelte";
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
+import type { PendingSend } from "./pendingSendTypes";
 import type { GenerationControlState } from "./useGenerationControl.svelte";
 import { beforeEach, expect, test, vi } from "vitest";
 import { createComposerSend } from "./useComposerSend.svelte";
@@ -8,17 +9,31 @@ interface MutationArgs {
   readonly [key: string]: unknown;
 }
 
+interface MutationOptions {
+  readonly mutator: (args: MutationArgs) => unknown;
+  readonly onSuccess?: (args: MutationArgs) => void;
+  readonly onError?: (failure: unknown, args: MutationArgs) => void;
+}
+
 const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
-  server: () => Promise.resolve({ type: "success" as const }),
+  server: (): Promise<void> => Promise.resolve(),
   onGenerationRejected: vi.fn(),
   onGenerationQueued: vi.fn(),
   onConversationCreated: vi.fn(),
   onConversationCreateFailed: vi.fn(),
   onScrollToEnd: vi.fn(),
-  toastError: vi.fn(),
+  capture: vi.fn(),
   pushState: vi.fn(),
+  pending: new Map<string, PendingSend>(),
+  destroy: [] as Array<() => void>,
 }));
+
+vi.mock("svelte", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("svelte")>()),
+  onDestroy: (callback: () => void) => mocks.destroy.push(callback),
+}));
+vi.mock("./pendingSendContext.svelte", () => ({ usePendingSendContext: () => mocks.pending }));
 
 vi.mock("@reintersect/zero", () => ({
   mutators: {
@@ -31,247 +46,349 @@ vi.mock("@reintersect/zero", () => ({
     },
   },
 }));
-
 vi.mock("@reintersect/zero/mutations", () => ({
   assistantPlaceholderMessage: (id: string) => ({ id, role: "assistant", parts: [] }),
   nextQueuePosition: () => "a1",
 }));
-
-vi.mock("@reintersect/zero-svelte", () => ({
-  useZero: () => ({
-    mutate: (request: unknown) => {
-      mocks.mutate(request);
-      return { server: mocks.server() };
+vi.mock("$lib/components/zero", () => ({
+  useZeroMutation: (options: () => MutationOptions) => ({
+    mutate: (args: MutationArgs) => {
+      const invocation = options();
+      mocks.mutate(invocation.mutator(args));
+      return mocks.server().then(
+        () => invocation.onSuccess?.(args),
+        (error) => invocation.onError?.(error, args),
+      );
     },
+    isPendingFor: () => false,
   }),
 }));
-
-vi.mock("$lib/components/zero", () => ({
-  useZeroMutation: () => ({ mutate: vi.fn(), isPendingFor: () => false }),
-}));
-
 vi.mock("$app/navigation", () => ({ pushState: mocks.pushState }));
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
 vi.mock("$lib/analytics/session", () => ({ currentAnalyticsSessionId: () => "analytics-session" }));
 vi.mock("$lib/components/agents/model", () => ({ markSendReveal: () => 1000 }));
-vi.mock("svelte-sonner", () => ({ toast: { error: mocks.toastError, info: vi.fn() } }));
+vi.mock("svelte-sonner", () => ({ toast: { error: vi.fn(), info: vi.fn() } }));
 
-const IDLE_GENERATION = {
+const IDLE = {
   isGenerating: false,
   isPending: false,
   isStopping: false,
 } as unknown as GenerationControlState;
-
-const ACTIVE_GENERATION = {
+const ACTIVE = {
   isGenerating: true,
   isPending: false,
   isStopping: false,
 } as unknown as GenerationControlState;
-
 const content = { type: "doc", content: [] };
-
-const createInputs = (generation: GenerationControlState = IDLE_GENERATION) => {
+const createInputs = (generation: GenerationControlState = IDLE) => {
   const chat = { id: "conversation-one", messages: [] } as unknown as Chat<AgentUIMessage>;
-
   return {
     chat,
-    inputs: () => ({
-      chat,
-      chatId: "conversation-one",
-      generation,
-      isCompacting: false,
-      turnPhase: "settled" as const,
-      hasHistory: true,
-      modelId: "gpt-5",
-      modelVendor: "OpenAICodex" as const,
-      modelReasoningEffort: undefined,
-      lastQueuedPosition: null,
-      onConversationCreated: mocks.onConversationCreated,
-      onConversationCreateFailed: mocks.onConversationCreateFailed,
-      onGenerationQueued: mocks.onGenerationQueued,
-      onGenerationRejected: mocks.onGenerationRejected,
-      onScrollToEnd: mocks.onScrollToEnd,
-    }),
+    chatId: "conversation-one" as string | undefined,
+    generation,
+    isCompacting: false,
+    turnPhase: () => "settled" as const,
+    hasHistory: true,
+    modelId: "gpt-5",
+    modelVendor: "OpenAICodex" as const,
+    modelReasoningEffort: undefined,
+    lastQueuedPosition: null,
+    onConversationCreated: mocks.onConversationCreated,
+    onConversationCreateFailed: mocks.onConversationCreateFailed,
+    onGenerationQueued: mocks.onGenerationQueued,
+    onGenerationRejected: mocks.onGenerationRejected,
+    onScrollToEnd: mocks.onScrollToEnd,
   };
 };
-
-const createFirstSendInputs = () => {
-  const { chat, inputs } = createInputs();
-
-  return { chat, inputs: () => ({ ...inputs(), chatId: undefined }) };
-};
-
 const lastMutation = () =>
   mocks.mutate.mock.calls.at(-1)?.[0] as { name: string; args: MutationArgs };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.server = () => Promise.resolve({ type: "success" as const });
+  mocks.pending.clear();
+  mocks.destroy.splice(0);
+  mocks.server = () => Promise.resolve();
 });
 
-test("finalizes attachments before pushing the optimistic turn and sends the finalized ids", async () => {
-  const { chat, inputs } = createInputs();
-  const composerSend = createComposerSend(inputs);
-  const finalized: string[] = [];
-
-  const outcome = await composerSend.send(content, {
+test("immediately mutates all attachments while server copying is stalled", async () => {
+  const server = Promise.withResolvers<void>();
+  mocks.server = () => server.promise;
+  const inputs = createInputs();
+  const send = createComposerSend(() => inputs);
+  const result = send.send(content, {
     userMessageId: "user-one",
-    finalize: () => {
-      expect(chat.messages).toStrictEqual([]);
-      expect(mocks.mutate).not.toHaveBeenCalled();
-      finalized.push("file-one");
-      return Promise.resolve(["file-one"]);
-    },
+    attachmentIds: ["file-one", "file-two"],
   });
 
-  expect(outcome).toBe("queued");
-  expect(finalized).toStrictEqual(["file-one"]);
-  expect(lastMutation().name).toBe("startGeneration");
-  expect(lastMutation().args.attachmentIds).toStrictEqual(["file-one"]);
-  expect(lastMutation().args.userMessage).toStrictEqual({ id: "user-one", content });
+  expect(mocks.mutate).toHaveBeenCalledOnce();
+  expect(lastMutation().args.attachmentIds).toStrictEqual(["file-one", "file-two"]);
+  expect(inputs.chat.messages[0]).toMatchObject({ id: "user-one", role: "user" });
+  expect(send.pendingMessage("user-one")?.status).toBe("sending");
+  expect(mocks.onGenerationQueued).not.toHaveBeenCalled();
+  expect(await result).toBe("pending");
+  expect(mocks.onScrollToEnd).toHaveBeenCalledOnce();
+
+  server.resolve();
+  await server.promise;
+  expect(mocks.onGenerationQueued).toHaveBeenCalledOnce();
+  expect(send.pendingMessage("user-one")).toBeUndefined();
 });
 
-test("removes the optimistic turn and never mutates when finalize rejects", async () => {
-  const { chat, inputs } = createInputs();
-  const composerSend = createComposerSend(inputs);
+test("allows a distinct queued attachment send while the active start awaits acknowledgement", async () => {
+  const server = Promise.withResolvers<void>();
+  mocks.server = () => server.promise;
+  const inputs = createInputs();
+  const send = createComposerSend(() => inputs);
 
-  const outcome = await composerSend.send(content, {
-    userMessageId: "user-one",
-    finalize: () => Promise.reject(new Error("upload gone")),
+  await send.send(content, { userMessageId: "first-message", attachmentIds: [] });
+  expect(send.canSend).toBe(false);
+
+  inputs.generation = ACTIVE;
+  expect(send.canSend).toBe(true);
+  await send.send(content, {
+    userMessageId: "queued-message",
+    attachmentIds: ["queued-file"],
   });
 
-  expect(outcome).toBe("rejected");
-  expect(chat.messages).toStrictEqual([]);
-  expect(mocks.mutate).not.toHaveBeenCalled();
-  expect(mocks.toastError).toHaveBeenCalledOnce();
-});
-
-test("removes the optimistic turn and reports a server rejection", async () => {
-  const { chat, inputs } = createInputs();
-  const composerSend = createComposerSend(inputs);
-
-  mocks.server = () => Promise.reject(new Error("nope"));
-
-  const outcome = await composerSend.send(content);
-
-  expect(outcome).toBe("rejected");
-  expect(chat.messages).toStrictEqual([]);
-  expect(mocks.onGenerationRejected).toHaveBeenCalledOnce();
-});
-
-test("steers with the finalized ids and never touches the chat messages", async () => {
-  const { chat, inputs } = createInputs(ACTIVE_GENERATION);
-  const composerSend = createComposerSend(inputs);
-
-  const outcome = await composerSend.steer(content, {
-    userMessageId: "user-one",
-    finalize: () => Promise.resolve(["file-one"]),
+  expect(lastMutation()).toMatchObject({
+    name: "enqueueMessage",
+    args: { id: "queued-message", attachmentIds: ["queued-file"] },
   });
-
-  expect(outcome).toBe("steered");
-  expect(chat.messages).toStrictEqual([]);
-  expect(lastMutation().name).toBe("steerGeneration");
-  expect(lastMutation().args.attachmentIds).toStrictEqual(["file-one"]);
-  expect(lastMutation().args.userMessage).toStrictEqual({ id: "user-one", content });
+  expect(send.pendingMessage("first-message")?.status).toBe("sending");
+  expect(send.pendingMessage("queued-message")?.status).toBe("sending");
+  expect(mocks.mutate).toHaveBeenCalledTimes(2);
+  expect(send.canSend).toBe(true);
+  server.resolve();
+  await server.promise;
 });
 
-test("enqueues under the draft message id after finalizing", async () => {
-  const { chat, inputs } = createInputs(ACTIVE_GENERATION);
-  const composerSend = createComposerSend(inputs);
-  const order: string[] = [];
+test("retains a rejected send inline without restoring the composer", async () => {
+  mocks.server = () => Promise.reject(new Error("copy failed"));
+  const inputs = createInputs();
+  const send = createComposerSend(() => inputs);
 
-  mocks.mutate.mockImplementation(() => order.push("mutate"));
-
-  const outcome = await composerSend.send(content, {
-    userMessageId: "queued-one",
-    finalize: () => {
-      order.push("finalize");
-      return Promise.resolve(["file-one"]);
-    },
+  expect(
+    await send.send(content, {
+      userMessageId: "user-one",
+      attachmentIds: ["file-one"],
+    }),
+  ).toBe("pending");
+  expect(send.pendingMessage("user-one")?.status).toBe("failed");
+  expect(send.pendingMessages[0]).toMatchObject({
+    id: "user-one",
+    parts: [{ type: "data-userContent", data: content }],
   });
-
-  expect(outcome).toBe("enqueued");
-  expect(order).toStrictEqual(["finalize", "mutate"]);
-  expect(chat.messages).toStrictEqual([]);
-  expect(lastMutation().name).toBe("enqueueMessage");
-  expect(lastMutation().args.id).toBe("queued-one");
-  expect(lastMutation().args.attachmentIds).toStrictEqual(["file-one"]);
+  expect(inputs.chat.messages).toStrictEqual([]);
+  expect(mocks.onGenerationQueued).not.toHaveBeenCalled();
+  expect(mocks.onGenerationRejected).not.toHaveBeenCalled();
+  expect(mocks.capture).toHaveBeenCalledWith(
+    "agent_message_send_failed",
+    expect.objectContaining({
+      conversation_id: "conversation-one",
+      message_id: "user-one",
+      stage: "submission",
+    }),
+  );
 });
 
-test("keeps the queue row out of the database when finalize rejects", async () => {
-  const { inputs } = createInputs(ACTIVE_GENERATION);
-  const composerSend = createComposerSend(inputs);
+test("retries the exact mutation once after a lost acknowledgement", async () => {
+  mocks.server = () => Promise.reject(new Error("acknowledgement lost"));
+  const inputs = createInputs();
+  const send = createComposerSend(() => inputs);
 
-  const outcome = await composerSend.send(content, {
-    userMessageId: "queued-one",
-    finalize: () => Promise.reject(new Error("upload gone")),
-  });
+  await send.send(content, { userMessageId: "user-one", attachmentIds: ["file-one"] });
+  const original = lastMutation();
+  const server = Promise.withResolvers<void>();
+  mocks.server = () => server.promise;
+  send.retry("user-one");
+  send.retry("user-one");
 
-  expect(outcome).toBe("rejected");
-  expect(mocks.mutate).not.toHaveBeenCalled();
+  expect(mocks.mutate).toHaveBeenCalledTimes(2);
+  expect(lastMutation()).toStrictEqual(original);
+  expect(send.pendingMessage("user-one")?.status).toBe("sending");
+  server.resolve();
+  await server.promise;
+  expect(send.pendingMessages).toStrictEqual([]);
+  expect(mocks.onGenerationQueued).toHaveBeenCalledOnce();
 });
 
-test("navigates into the conversation created by a first send", async () => {
-  const { inputs } = createFirstSendInputs();
-  const composerSend = createComposerSend(inputs);
+test.each(["queue", "steer"] as const)(
+  "immediately mutates %s with uploaded attachments",
+  async (kind) => {
+    const server = Promise.withResolvers<void>();
+    mocks.server = () => server.promise;
+    const inputs = createInputs(ACTIVE);
+    const send = createComposerSend(() => inputs);
+    const action = kind === "queue" ? send.send : send.steer;
+    const result = action(content, { userMessageId: "user-one", attachmentIds: ["file-one"] });
 
-  const outcome = await composerSend.send(content);
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+    expect(lastMutation().name).toBe(kind === "queue" ? "enqueueMessage" : "steerGeneration");
+    expect(lastMutation().args.attachmentIds).toStrictEqual(["file-one"]);
+    expect(inputs.chat.messages).toStrictEqual([]);
+    expect(await result).toBe("pending");
+    server.resolve();
+    await server.promise;
+  },
+);
 
-  expect(outcome).toBe("queued");
+test("gives a first send a stable route immediately before acceptance", async () => {
+  const server = Promise.withResolvers<void>();
+  mocks.server = () => server.promise;
+  const inputs = { ...createInputs(), chatId: undefined };
+  const send = createComposerSend(() => inputs);
+
+  await send.send(content, { userMessageId: "user-one", attachmentIds: ["file-one"] });
+  expect(send.pendingMessages).toHaveLength(1);
   expect(mocks.pushState).toHaveBeenCalledWith("/agents/conversation-one", {
     activeAgentConversationId: "conversation-one",
   });
-  expect(mocks.onConversationCreated).toHaveBeenCalledOnce();
-});
-
-test("stays on the agents index when finalize rejects on a first send", async () => {
-  const { chat, inputs } = createFirstSendInputs();
-  const composerSend = createComposerSend(inputs);
-
-  const outcome = await composerSend.send(content, {
-    userMessageId: "user-one",
-    finalize: () => Promise.reject(new Error("upload gone")),
+  server.resolve();
+  await server.promise;
+  expect(mocks.pushState).toHaveBeenCalledWith("/agents/conversation-one", {
+    activeAgentConversationId: "conversation-one",
   });
-
-  expect(outcome).toBe("rejected");
-  expect(mocks.pushState).not.toHaveBeenCalled();
-  expect(mocks.onConversationCreated).not.toHaveBeenCalled();
-  expect(mocks.onConversationCreateFailed).not.toHaveBeenCalled();
-  expect(chat.messages).toStrictEqual([]);
 });
 
-test("unwinds the navigation when the server rejects a first send", async () => {
-  const { chat, inputs } = createFirstSendInputs();
-  const composerSend = createComposerSend(inputs);
+test("a rejected first send remains recoverable without route rollback", async () => {
+  mocks.server = () => Promise.reject(new Error("copy failed"));
+  const inputs = { ...createInputs(), chatId: undefined };
+  const send = createComposerSend(() => inputs);
 
-  mocks.server = () => Promise.reject(new Error("nope"));
-
-  const outcome = await composerSend.send(content);
-
-  expect(outcome).toBe("rejected");
-  expect(mocks.pushState.mock.lastCall).toStrictEqual(["/agents", {}]);
-  expect(mocks.onConversationCreateFailed).toHaveBeenCalledOnce();
-  expect(mocks.onGenerationRejected).toHaveBeenCalledOnce();
-  expect(chat.messages).toStrictEqual([]);
-});
-
-test("leaves the route alone when a send fails inside an existing conversation", async () => {
-  const { inputs } = createInputs();
-  const composerSend = createComposerSend(inputs);
-
-  mocks.server = () => Promise.reject(new Error("nope"));
-
-  const outcome = await composerSend.send(content);
-
-  expect(outcome).toBe("rejected");
-  expect(mocks.pushState).not.toHaveBeenCalled();
+  await send.send(content, { userMessageId: "user-one", attachmentIds: ["file-one"] });
+  expect(send.pendingMessage("user-one")?.status).toBe("failed");
+  expect(mocks.pushState).toHaveBeenCalledOnce();
   expect(mocks.onConversationCreateFailed).not.toHaveBeenCalled();
 });
 
-test("allows compaction only with a model, a conversation, and history", () => {
-  const { inputs } = createInputs();
+test("navigation cannot retarget a retry or redirect another conversation", async () => {
+  const current = { value: { ...createInputs(), chatId: undefined as string | undefined } };
+  const send = createComposerSend(() => current.value);
+  mocks.server = () => Promise.reject(new Error("copy failed"));
 
-  expect(createComposerSend(inputs).canCompact).toBe(true);
-  expect(createComposerSend(() => ({ ...inputs(), chatId: undefined })).canCompact).toBe(false);
-  expect(createComposerSend(() => ({ ...inputs(), hasHistory: false })).canCompact).toBe(false);
+  await send.send(content, { userMessageId: "user-one", attachmentIds: ["file-one"] });
+  const original = lastMutation();
+  mocks.pushState.mockClear();
+  current.value = { ...createInputs(), chatId: "conversation-two" };
+  expect(send.pendingMessages).toStrictEqual([]);
+  mocks.server = () => Promise.resolve();
+  send.retry("user-one");
+  await Promise.resolve();
+
+  expect(lastMutation()).toStrictEqual(original);
+  expect(mocks.pushState).not.toHaveBeenCalled();
+  expect(current.value.chat.messages).toStrictEqual([]);
+});
+
+test("later draft changes cannot alter captured attachment ids", async () => {
+  mocks.server = () => Promise.reject(new Error("copy failed"));
+  const inputs = createInputs();
+  const send = createComposerSend(() => inputs);
+  const ids = ["file-one"];
+
+  await send.send(content, { userMessageId: "user-one", attachmentIds: ids });
+  ids.push("another-draft");
+  mocks.server = () => Promise.resolve();
+  send.retry("user-one");
+  await Promise.resolve();
+  expect(lastMutation().args.attachmentIds).toStrictEqual(["file-one"]);
+});
+
+test("compaction still requires a model, conversation, and history", () => {
+  const inputs = createInputs();
+  expect(createComposerSend(() => inputs).canCompact).toBe(true);
+  expect(createComposerSend(() => ({ ...inputs, chatId: undefined })).canCompact).toBe(false);
+  expect(createComposerSend(() => ({ ...inputs, hasHistory: false })).canCompact).toBe(false);
+});
+
+test("pending identity reads do not evaluate the tail-dependent turn phase", () => {
+  const turnPhase = vi.fn((): never => {
+    throw new Error("turn phase reads the pending tail");
+  });
+  const send = createComposerSend(() => ({ ...createInputs(), turnPhase }));
+
+  expect(send.pendingMessages).toEqual([]);
+  expect(send.canSend).toBe(true);
+  expect(turnPhase).not.toHaveBeenCalled();
+});
+
+test("retains a failed receipt across layout destruction and retries through the new hook", async () => {
+  mocks.server = () => Promise.reject(new Error("copy failed"));
+  const originalInputs = createInputs();
+  const original = createComposerSend(() => originalInputs);
+  await original.send(content, { userMessageId: "user-one", attachmentIds: ["file-one"] });
+  const firstMutation = lastMutation();
+
+  for (const destroy of mocks.destroy) destroy();
+  const restoredInputs = createInputs();
+  const restored = createComposerSend(() => restoredInputs);
+  expect(restored.pendingMessage("user-one")?.status).toBe("failed");
+  mocks.server = () => Promise.resolve();
+  restored.retry("user-one");
+  await Promise.resolve();
+
+  expect(lastMutation()).toStrictEqual(firstMutation);
+  expect(originalInputs.chat.messages).toEqual([]);
+  expect(restoredInputs.chat.messages[0]?.id).toBe("user-one");
+  expect(mocks.onGenerationQueued).toHaveBeenCalledOnce();
+});
+
+test("server acceptance after layout destruction cannot navigate or resume a disposed chat", async () => {
+  const server = Promise.withResolvers<void>();
+  mocks.server = () => server.promise;
+  const originalInputs = { ...createInputs(), chatId: undefined };
+  const original = createComposerSend(() => originalInputs);
+  await original.send(content, { userMessageId: "user-one", attachmentIds: ["file-one"] });
+  mocks.pushState.mockClear();
+  for (const destroy of mocks.destroy) destroy();
+  server.resolve();
+  await server.promise;
+
+  expect(mocks.pending.size).toBe(0);
+  expect(mocks.pushState).not.toHaveBeenCalled();
+  expect(mocks.onGenerationQueued).not.toHaveBeenCalled();
+});
+
+test("reconciles a failed acknowledgement only after every attachment has a final synchronized path", async () => {
+  mocks.server = () => Promise.reject(new Error("lost acknowledgement"));
+  const inputs = createInputs();
+  const send = createComposerSend(() => inputs);
+  await send.send(content, { userMessageId: "user-one", attachmentIds: ["file-one", "file-two"] });
+  const attachment = (id: string, objectUrl: string) => ({
+    id,
+    position: 0,
+    fileUpload: { id, objectUrl, fileName: "photo.png", mimeType: "image/png", fileSize: 128 },
+  });
+  const event = {
+    id: "event",
+    sortPath: "event",
+    userMessage: {
+      id: "user-one",
+      content,
+      createdAt: 1,
+      attachments: [
+        attachment("file-one", "final/file-one"),
+        attachment("file-two", "unfinished/file-two"),
+      ],
+    },
+  };
+
+  send.reconcile([event]);
+  expect(send.pendingMessage("user-one")?.status).toBe("failed");
+  send.reconcile([
+    {
+      ...event,
+      userMessage: {
+        ...event.userMessage,
+        attachments: [
+          attachment("file-one", "final/file-one"),
+          attachment("file-two", "final/file-two"),
+        ],
+      },
+    },
+  ]);
+
+  expect(send.pendingMessage("user-one")).toBeUndefined();
+  expect(mocks.mutate).toHaveBeenCalledOnce();
 });
