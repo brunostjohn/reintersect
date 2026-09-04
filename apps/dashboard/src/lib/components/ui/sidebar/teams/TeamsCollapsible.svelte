@@ -15,6 +15,7 @@
     useCircleReadState,
   } from "$lib/hooks";
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { testIdProps } from "$lib/utils";
 
   type SidebarMembership = NonNullable<QueryResultType<typeof queries.circles.myCircles>>[number];
@@ -63,21 +64,18 @@
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
   };
 
-  let prefetchIntent = $state(false);
-  const latchPrefetch = () => {
-    prefetchIntent = true;
-  };
+  const prefetchIntent = usePrefetchIntent();
 </script>
 
 <LeaveCircleDialog slug={team.slug} bind:open={leaveDialogOpen} />
 
-{#if prefetchIntent}
+{#if prefetchIntent.active}
   <CirclePrefetches slug={team.slug} teamId={team.id} />
 {/if}
 
 <DropdownContextMenu.Root>
   <DropdownContextMenu.Area>
-    <Sidebar.MenuItem {...rest} onpointerenter={latchPrefetch} onfocusin={latchPrefetch}>
+    <Sidebar.MenuItem {...rest} {@attach prefetchIntent.attach}>
       <Sidebar.MenuButton
         class="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
         {isActive}

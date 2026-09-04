@@ -136,9 +136,24 @@ turns one app-shell subscription into a number of independently hydrated queries
 the collection size.
 
 For navigable collections, mount the target's prefetch on user intent (`pointerenter` and
-`focusin`). Latch that intent for the lifetime of the sidebar row so moving the pointer away does
-not immediately discard the handle. The destination route must still mount its own query; a
-prefetch improves latency but never owns correctness.
+`focusin`). Dashboard circle, person, and post targets use `usePrefetchIntent`: keep the prefetch
+mounted while hovered or focused, then release its handle when both end. Moving focus between
+children must not release it. These target prefetches explicitly use `INTENT_PREFETCH_TTL` (`"2m"`);
+notification targets retain their existing `"1m"` TTL and agent conversation preloads are unchanged.
+The destination route must still mount its own query; a prefetch improves latency but never owns
+correctness.
+
+Wire each intent owner to one target with `{@attach prefetchIntent.attach}`. The attachment owns
+its listeners and clears hover/focus on removal, without replacing the target's event props.
+Wrapper components must forward attachment props to their DOM element. Keep reactive route/query
+reads in the event callback, not attachment setup, so they do not recreate listeners mid-intent.
+
+TTL bounds retention after the last active handle is released, not the lifetime of a mounted
+preload. Completing hydration does not release the handle. Avoid permanent intent latches and
+session-wide "already prefetched" sets: they either hold queries active indefinitely or prevent
+re-warming after expiry. Circle-feed post previews retain the virtual list's `interactive.ready`
+gate and fast-scroll upgrade scheduling: mount while ready, release when it becomes false, and
+re-warm on re-entry. Do not replace this viewport-based warmup with hover-only fetching.
 
 Before adding or moving a prefetch, verify all of the following:
 
@@ -147,6 +162,8 @@ Before adding or moving a prefetch, verify all of the following:
 - A global mount is justified by app-wide demand rather than convenience.
 - A collection fan-out is bounded by explicit user intent instead of the number of available rows.
 - The before/after active-query count and hydration cost are measured with the inspector.
+- After sweeping targets and leaving them, active handles return to baseline; inactive retained
+  queries may remain until TTL expiry. Check re-entry and immediate navigation without hover time.
 
 The existing agent conversation warmup still fans out from the app shell. It predates this policy
 and needs a separate demand and navigation benchmark before changing its mounting behavior.

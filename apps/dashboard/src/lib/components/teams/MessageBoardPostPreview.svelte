@@ -1,7 +1,3 @@
-<script module lang="ts">
-  const prefetchedPostIds = new Set<string>();
-</script>
-
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { CirclePost } from "$lib/components/teams/types";
@@ -102,13 +98,6 @@
   });
   const viewerCount = $derived(interactive.ready ? presence.viewerCount : settledViewerCount);
 
-  let prefetchArmed = $state(false);
-  $effect(() => {
-    if (!interactive.ready || prefetchedPostIds.has(post.id)) return;
-    prefetchedPostIds.add(post.id);
-    prefetchArmed = true;
-  });
-
   const PREVIEW_HEIGHT_BUDGET_PX = 150;
   const isPhone = useIsPhone();
   const previewContent = $derived(
@@ -164,7 +153,7 @@
   );
 </script>
 
-{#if prefetchArmed}
+{#if interactive.ready}
   <PostPrefetches postId={post.id} teamId={post.teamId} />
 {/if}
 

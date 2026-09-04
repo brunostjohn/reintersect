@@ -20,6 +20,7 @@
   import { useZero } from "$lib/components/zero";
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
   import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
 
   interface Props {
     hit: Hit<MeiliSearchDocument>;
@@ -75,30 +76,26 @@
     await goto(resolve(`/people/${memberId}`));
   };
 
-  let prefetchIntent = $state(false);
-  const latchPrefetch = () => {
+  const prefetchIntent = usePrefetchIntent(() => {
     const memberId = memberHit?.id;
     if (!memberId) return;
 
-    prefetchIntent = true;
     void preloadCode(resolve(`/people/${memberId}`));
-  };
+  });
 
-  let circlePrefetchIntent = $state(false);
-  const latchCirclePrefetch = () => {
+  const circlePrefetchIntent = usePrefetchIntent(() => {
     const slug = circleHit?.slug;
     if (!slug) return;
 
-    circlePrefetchIntent = true;
     void preloadCode(resolve(`/circles/${slug}`));
-  };
+  });
 </script>
 
-{#if prefetchIntent && memberHit}
+{#if prefetchIntent.active && memberHit}
   <PersonPrefetches id={memberHit.id} />
 {/if}
 
-{#if circlePrefetchIntent && circleHit}
+{#if circlePrefetchIntent.active && circleHit}
   <CirclePrefetches slug={circleHit.slug} teamId={circleHit.id} />
 {/if}
 
@@ -110,8 +107,7 @@
   <Command.Item
     value={circleHit.id}
     onSelect={() => handleCircleSelect(circleHit.slug)}
-    onpointerenter={latchCirclePrefetch}
-    onfocusin={latchCirclePrefetch}
+    {@attach circlePrefetchIntent.attach}
     class="gap-1"
   >
     <div class="flex items-center gap-1 text-muted-foreground">
@@ -130,8 +126,7 @@
   <Command.Item
     value={memberHit.id}
     onSelect={() => handleMemberSelect(memberHit.id)}
-    onpointerenter={latchPrefetch}
-    onfocusin={latchPrefetch}
+    {@attach prefetchIntent.attach}
   >
     <div class="flex items-center gap-1 text-muted-foreground">
       <User class="aspect-square h-full max-h-3 w-full max-w-3" />

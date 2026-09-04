@@ -16,10 +16,13 @@ interface UseCircleFeedPrefetchOptions {
 
 export const useCircleFeedPrefetch = ({ getTarget, ttl }: UseCircleFeedPrefetchOptions) => {
   const visit = useCircleActivityVisitContext();
-  const memberQuery = useZeroQuery(() => {
-    const target = getTarget();
-    return target ? queries.circles.meMember({ teamSlug: target.circleSlug }) : undefined;
-  });
+  const memberQuery = useZeroQuery(
+    () => {
+      const target = getTarget();
+      return target ? queries.circles.meMember({ teamSlug: target.circleSlug }) : undefined;
+    },
+    { ttl },
+  );
 
   const _memberPrefetch = usePrefetch(() => {
     const target = getTarget();

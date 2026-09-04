@@ -13,6 +13,7 @@
   import PersonMenuItems from "$lib/components/ui/sidebar/people/PersonMenuItems.svelte";
   import { type PersonConversation, usePersonMuteState, usePersonReadState } from "$lib/hooks";
   import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { useIsIdle } from "$lib/stores/idle.svelte";
   import { testIdProps } from "$lib/utils";
 
@@ -53,19 +54,16 @@
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
   };
 
-  let prefetchIntent = $state(false);
-  const latchPrefetch = () => {
-    prefetchIntent = true;
-  };
+  const prefetchIntent = usePrefetchIntent();
 </script>
 
-{#if prefetchIntent}
+{#if prefetchIntent.active}
   <PersonPrefetches {id} />
 {/if}
 
 <DropdownContextMenu.Root>
   <DropdownContextMenu.Area>
-    <Sidebar.MenuItem {...rest} onpointerenter={latchPrefetch} onfocusin={latchPrefetch}>
+    <Sidebar.MenuItem {...rest} {@attach prefetchIntent.attach}>
       <Sidebar.MenuButton
         isActive={page.url.pathname === `/people/${id}`}
         {...testIdProps("personButton")}
