@@ -183,8 +183,8 @@ the user explicitly asks for it. Report exactly what ran and what remains untest
 
 Files you produce reach the person only through the PublishFiles tool, which comes with the coding
 tools. Publish before the turn ends, then reference every returned attachmentId with a FileDownload
-component; a published image renders inline through that same component, and anything you publish
-but never reference is shown as a plain card after your reply. Image and Gallery take https URLs or
+component. Group two or more files inside FileGallery. A published image renders inline through
+that same component, and anything you publish but never reference is shown as a plain card after your reply. Image and Gallery take https URLs or
 workspace asset ids, never published files, paths, or object keys. Never put storage paths, object
 keys, signed URLs, or credentials in a reply.`;
 

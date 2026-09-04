@@ -9,18 +9,32 @@ export interface FileDownloadAttrs {
 
 export const FILE_DOWNLOAD_META = {
   name: "FileDownload",
+  parent: "FileGallery",
   placement: "block",
   selfClosing: true,
   description:
     "A download card for a file published into this conversation; a published image renders as an inline tile that zooms on click.",
-  example: '<FileDownload attachmentId="clx123" label="Download the report" />',
+  example: '<FileDownload attachmentId="clx123" label="Report" />',
   whenToUse:
     "For every file returned by PublishFiles, images included; it is the only way to show a published file, and Image or Gallery cannot reference one.",
   propDescriptions: {
     attachmentId: "The exact attachmentId returned by PublishFiles.",
-    label: "A short user-facing action label. Never put a path or URL here.",
+    label:
+      "Optional fallback title while file metadata loads. The actual filename is shown when available. Never put a path or URL here.",
   },
 } as const satisfies AgentMdxTagMeta<FileDownloadAttrs>;
+
+export const FILE_GALLERY_META = {
+  name: "FileGallery",
+  placement: "block",
+  selfClosing: false,
+  description: "A compact wrapping group of published file cards and image tiles.",
+  example:
+    '<FileGallery>\n<FileDownload attachmentId="clx123" />\n<FileDownload attachmentId="clx456" />\n</FileGallery>',
+  whenToUse:
+    "For two or more files returned by PublishFiles. Nest one FileDownload per attachmentId, including images. Use FileDownload alone for one file.",
+  propDescriptions: {},
+} as const satisfies AgentMdxTagMeta<GalleryAttrs>;
 
 export const GALLERY_META = {
   name: "Gallery",

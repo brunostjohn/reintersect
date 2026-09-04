@@ -15,7 +15,7 @@ import {
 import { CHART_META, POINT_META } from "./chartTags";
 import { COMPARISON_META, CTA_META, FAQ_META, WALKTHROUGH_META } from "./compositeTags";
 import { BADGE_META, CITE_META, KBD_META, MENTION_META } from "./inlineTags";
-import { FILE_DOWNLOAD_META, GALLERY_META, IMAGE_META } from "./mediaTags";
+import { FILE_DOWNLOAD_META, FILE_GALLERY_META, GALLERY_META, IMAGE_META } from "./mediaTags";
 
 export const AGENT_MDX_CATALOG = [
   MENTION_META,
@@ -37,6 +37,7 @@ export const AGENT_MDX_CATALOG = [
   GALLERY_META,
   IMAGE_META,
   FILE_DOWNLOAD_META,
+  FILE_GALLERY_META,
   COMPARISON_META,
   FAQ_META,
   CTA_META,

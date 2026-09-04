@@ -241,8 +241,10 @@ side-effect policy remain deterministic application boundaries.
 model that images and PDFs arrive as native parts when the model can read them, that text files
 arrive inline as an `<attachment>` block, that other files are reachable only through the coding
 sandbox mount, and that produced files reach the person only through `PublishFiles` plus a
-`FileDownload` tag (a published image renders inline through that same tag; anything published but
-never referenced is shown as a plain card after the reply). The coding prompt (`codingPrompt.ts`)
+`FileDownload` tag. For multiple files, `FileGallery` groups nested `FileDownload` tags into a
+compact wrapping layout. Document cards fit their content, show the actual filename once with
+size beneath it, and retain individual download controls. Published images render inline through
+`FileDownload`; anything published but never referenced is shown as a plain card after the reply. The coding prompt (`codingPrompt.ts`)
 carries the sandbox-specific mechanics: `ReadFile` opens a mounted attachment by its exact path with
 no `repositoryId`.
 

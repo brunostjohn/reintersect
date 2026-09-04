@@ -9,6 +9,7 @@ export { default as MdxCta } from "./MdxCta.svelte";
 export { default as MdxDetails } from "./MdxDetails.svelte";
 export { default as MdxFaq } from "./MdxFaq.svelte";
 export { default as MdxFileDownload } from "./MdxFileDownload.svelte";
+export { default as MdxFileGallery } from "./MdxFileGallery.svelte";
 export { default as MdxGallery } from "./MdxGallery.svelte";
 export { default as MdxImage } from "./MdxImage.svelte";
 export { default as MdxKbd } from "./MdxKbd.svelte";

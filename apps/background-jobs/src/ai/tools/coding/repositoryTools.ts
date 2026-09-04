@@ -162,7 +162,7 @@ export const PublishFiles = Tool.make("PublishFiles", {
     paths: Schema.Array(RepositoryPath).pipe(Schema.minItems(1), Schema.maxItems(20)),
   },
   description:
-    "Publish completed sandbox files into this conversation so the user can download them. No repository, GitHub connection, or pull request is required. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response.",
+    "Publish completed sandbox files into this conversation so the user can download them. No repository, GitHub connection, or pull request is required. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response. Group two or more files inside FileGallery.",
   success: Schema.Struct({
     files: Schema.Array(
       Schema.Struct({

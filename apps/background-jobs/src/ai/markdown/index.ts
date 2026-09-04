@@ -58,6 +58,7 @@ export {
 } from "./inlineTags";
 export {
   FILE_DOWNLOAD_META,
+  FILE_GALLERY_META,
   type FileDownloadAttrs,
   GALLERY_META,
   type GalleryAttrs,

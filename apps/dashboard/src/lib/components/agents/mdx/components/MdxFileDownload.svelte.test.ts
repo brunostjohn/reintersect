@@ -35,6 +35,7 @@ const attachment = (
   fileUpload: {
     id: "file_1",
     fileName: "chart.png",
+    objectUrl: "conversation/message/chart.png",
     mimeType: "image/png",
     fileSize: 2048,
     ...overrides,
@@ -74,9 +75,11 @@ describe("MdxFileDownload", () => {
       ],
     });
 
-    await screen.findByText("Quarterly report");
+    await screen.findByText("report.pdf");
 
-    expect(screen.getByText("report.pdf · 4 KB")).not.toBeNull();
+    expect(screen.queryByText("Quarterly report")).toBeNull();
+
+    expect(screen.getByText("4 KB")).not.toBeNull();
   });
 
   it("keeps the generic card while the attachment metadata is unknown", async () => {
@@ -87,6 +90,33 @@ describe("MdxFileDownload", () => {
 
     await screen.findByText("Download file");
 
-    expect(screen.getByRole("button", { name: "Download" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Download Download file" })).not.toBeNull();
+  });
+});
+
+describe("MdxFileGallery", () => {
+  it("renders a mixed group of published documents and images", async () => {
+    render(Harness, {
+      content:
+        '<FileGallery>\n<FileDownload attachmentId="file_1" />\n<FileDownload attachmentId="file_2" label="Download report.pdf" />\n</FileGallery>',
+      attachments: [
+        attachment(),
+        {
+          ...attachment({
+            id: "file_2",
+            fileName: "report.pdf",
+            mimeType: "application/pdf",
+            fileSize: 4096,
+          }),
+          id: "attachment_2",
+          position: 1,
+        },
+      ],
+    });
+
+    await screen.findByAltText("chart.png");
+    expect(await screen.findByRole("button", { name: "Download report.pdf" })).not.toBeNull();
+    expect(screen.getAllByText("report.pdf")).toHaveLength(1);
+    expect(screen.getByText("4 KB")).not.toBeNull();
   });
 });

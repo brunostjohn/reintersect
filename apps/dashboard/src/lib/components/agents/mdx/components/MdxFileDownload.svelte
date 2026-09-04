@@ -26,7 +26,7 @@
   const attachments = getAttachmentContext();
 
   const attachmentId = $derived(stringAttr(props.attachmentId));
-  const label = $derived(stringAttr(props.label) ?? "Download file");
+  const fallbackLabel = $derived(stringAttr(props.label) ?? "File");
   const view = $derived(
     messageAttachmentViews({
       attachments: (attachments?.() ?? []).filter(
@@ -35,9 +35,8 @@
       pending: [],
     })[0],
   );
-  const meta = $derived(
-    view === undefined ? undefined : `${view.fileName} · ${formatAttachmentSize(view.fileSize)}`,
-  );
+  const label = $derived(view?.fileName ?? fallbackLabel);
+  const meta = $derived(view === undefined ? undefined : formatAttachmentSize(view.fileSize));
 
   const downloadMutation = createMutation(() =>
     eq.mutationOptions({
@@ -74,20 +73,23 @@
 {#if view !== undefined && isImageAttachmentView(view)}
   <MessageAttachments views={[view]} align="start" class="my-3" />
 {:else if attachmentId !== undefined}
-  <div class="border-border/70 bg-muted/30 my-3 flex items-center gap-3 rounded-2xl border p-3">
+  <div
+    class="not-prose border-border/70 bg-muted/30 my-3 flex w-fit max-w-full items-center gap-3 rounded-xl border p-3"
+  >
     <div class="bg-background/70 grid size-10 shrink-0 place-items-center rounded-xl">
       <FileIcon class="text-muted-foreground size-5" />
     </div>
-    <div class="min-w-0 flex-1">
-      <p class="truncate text-sm font-medium">{label}</p>
+    <div class="flex min-w-0 max-w-64 flex-1 flex-col gap-0.5">
+      <span class="truncate text-sm leading-5 font-medium" title={label}>{label}</span>
       {#if meta !== undefined}
-        <p class="text-muted-foreground truncate text-[11px]">{meta}</p>
+        <span class="text-muted-foreground truncate text-xs leading-4" title={meta}>{meta}</span>
       {/if}
     </div>
     <Button
       size="sm"
       variant="secondary"
-      class="rounded-xl"
+      class="shrink-0 rounded-lg"
+      aria-label={`Download ${view?.fileName ?? label}`}
       onclick={() => void download()}
       disabled={downloadMutation.isPending}
     >
