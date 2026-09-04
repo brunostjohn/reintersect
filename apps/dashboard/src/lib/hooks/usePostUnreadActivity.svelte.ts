@@ -1,7 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { mutators } from "@reintersect/zero";
-import { useZero } from "$lib/components/zero";
-import { standardErrorHandler } from "$lib/utils";
+import { useZero, useZeroMutation } from "$lib/components/zero";
 
 interface PostUnreadActivityPost {
   feedEvent: { activitySortPath: string | null } | null | undefined;
@@ -27,10 +26,22 @@ export const usePostUnreadActivity = (options: () => UsePostUnreadActivityOption
   const z = useZero();
   let requested = $state<PostUnreadActivityBoundary>();
   let retried = $state<PostUnreadActivityBoundary>();
+  const clearUnreadActivity = useZeroMutation(() => ({
+    mutator: mutators.post.clearUnreadActivity,
+    onError: ({ phase }, { postId, throughActivityId }) => {
+      if (phase !== "client") return;
+
+      const current = { activityId: throughActivityId, postId };
+      if (!isSameBoundary(requested, current) || isSameBoundary(retried, current)) return;
+
+      retried = current;
+      requested = undefined;
+    },
+  }));
 
   $effect(() => {
     const { post, postId } = options();
-    if (post?.id !== postId) return;
+    if (!z.connected || post?.id !== postId) return;
 
     const activityId = post.feedEvent?.activitySortPath;
     if (!activityId) return;
@@ -39,31 +50,10 @@ export const usePostUnreadActivity = (options: () => UsePostUnreadActivityOption
     if (isSameBoundary(requested, current)) return;
 
     requested = current;
-    const { client, server } = z.mutate(
-      mutators.post.clearUnreadActivity({
-        id: createId(),
-        postId: current.postId,
-        throughActivityId: current.activityId,
-      }),
-    );
-
-    const retryClientFailure = () => {
-      if (!isSameBoundary(requested, current) || isSameBoundary(retried, current)) return;
-
-      retried = current;
-      requested = undefined;
-    };
-
-    void client.then((result) => {
-      if (result.type === "error") retryClientFailure();
-    }, retryClientFailure);
-    void server.then(
-      (result) => {
-        if (result.type === "error") {
-          standardErrorHandler("Failed to mark post activity as read", result.error);
-        }
-      },
-      (error) => standardErrorHandler("Failed to mark post activity as read", error),
-    );
+    void clearUnreadActivity.mutate({
+      id: createId(),
+      postId: current.postId,
+      throughActivityId: current.activityId,
+    });
   });
 };

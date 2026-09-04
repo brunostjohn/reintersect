@@ -1,11 +1,24 @@
+import type { ZeroMutationFailure } from "@reintersect/zero-svelte";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePostUnreadActivity } from "./usePostUnreadActivity.svelte";
 
+interface ClearUnreadActivityArgs {
+  id: string;
+  postId: string;
+  throughActivityId: string;
+}
+
+interface StubMutationOptions<TArgs> {
+  mutator: (args: TArgs) => unknown;
+  onError?: (failure: ZeroMutationFailure, args: TArgs, context: undefined) => void | Promise<void>;
+}
+
 const zeroMock = vi.hoisted(() => ({
   clearUnreadActivity: vi.fn((args: Record<string, unknown>) => args),
+  definition: vi.fn(),
   mutate: vi.fn(),
-  standardErrorHandler: vi.fn(),
+  zero: undefined as { connected: boolean } | undefined,
 }));
 
 vi.mock("@reintersect/zero", () => ({
@@ -13,33 +26,50 @@ vi.mock("@reintersect/zero", () => ({
 }));
 
 vi.mock("$lib/components/zero", () => ({
-  useZero: () => ({ mutate: zeroMock.mutate }),
+  useZero: () => {
+    if (zeroMock.zero === undefined) throw new Error("Zero mock was not initialized");
+    return zeroMock.zero;
+  },
+  useZeroMutation: <TArgs>(definition: () => StubMutationOptions<TArgs>) => {
+    zeroMock.definition.mockImplementation(definition);
+
+    return {
+      isPending: false,
+      isPendingFor: () => false,
+      mutate: (args: TArgs) => {
+        zeroMock.mutate(args);
+        definition().mutator(args);
+        return Promise.resolve();
+      },
+    };
+  },
 }));
 
-vi.mock("$lib/utils", () => ({ standardErrorHandler: zeroMock.standardErrorHandler }));
+const mount = (options: Parameters<typeof usePostUnreadActivity>[0], connected = true) => {
+  const connection = $state({ connected });
+  zeroMock.zero = connection;
+  const cleanup = $effect.root(() => usePostUnreadActivity(options));
+
+  flushSync();
+  return { cleanup, connection };
+};
 
 describe("usePostUnreadActivity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    zeroMock.mutate.mockReturnValue({
-      client: Promise.resolve({ type: "success" }),
-      server: Promise.resolve({ type: "success" }),
-    });
+    zeroMock.zero = undefined;
   });
 
   it("clears each observed post activity boundary once", () => {
     const state = $state<{ activityId?: string }>({});
-    const cleanup = $effect.root(() => {
-      usePostUnreadActivity(() => ({
-        post:
-          state.activityId === undefined
-            ? undefined
-            : { feedEvent: { activitySortPath: state.activityId }, id: "post-1" },
-        postId: "post-1",
-      }));
-    });
+    const { cleanup } = mount(() => ({
+      post:
+        state.activityId === undefined
+          ? undefined
+          : { feedEvent: { activitySortPath: state.activityId }, id: "post-1" },
+      postId: "post-1",
+    }));
 
-    flushSync();
     expect(zeroMock.mutate).not.toHaveBeenCalled();
 
     flushSync(() => {
@@ -65,67 +95,89 @@ describe("usePostUnreadActivity", () => {
   });
 
   it("retries one client failure without creating a mutation loop", async () => {
-    zeroMock.mutate.mockReturnValue({
-      client: Promise.resolve({ type: "error" }),
-      server: Promise.resolve({ type: "success" }),
-    });
     const state = $state<{ activityId?: string }>({});
-    const cleanup = $effect.root(() => {
-      usePostUnreadActivity(() => ({
-        post:
-          state.activityId === undefined
-            ? undefined
-            : { feedEvent: { activitySortPath: state.activityId }, id: "post-1" },
-        postId: "post-1",
-      }));
-    });
+    const { cleanup } = mount(() => ({
+      post:
+        state.activityId === undefined
+          ? undefined
+          : { feedEvent: { activitySortPath: state.activityId }, id: "post-1" },
+      postId: "post-1",
+    }));
 
     flushSync(() => {
       state.activityId = "activity-1";
     });
-    await vi.waitFor(() => expect(zeroMock.mutate).toHaveBeenCalledTimes(2));
-    await Promise.resolve();
-    flushSync();
+    const definition =
+      zeroMock.definition as unknown as () => StubMutationOptions<ClearUnreadActivityArgs>;
+    const firstArgs = zeroMock.mutate.mock.calls[0]?.[0] as ClearUnreadActivityArgs;
 
+    await definition().onError?.(
+      { error: new Error("offline"), phase: "client" },
+      firstArgs,
+      undefined,
+    );
+    flushSync();
     expect(zeroMock.mutate).toHaveBeenCalledTimes(2);
-    expect(zeroMock.standardErrorHandler).not.toHaveBeenCalled();
+
+    const secondArgs = zeroMock.mutate.mock.calls[1]?.[0] as ClearUnreadActivityArgs;
+    await definition().onError?.(
+      { error: new Error("still offline"), phase: "client" },
+      secondArgs,
+      undefined,
+    );
+    flushSync();
+    expect(zeroMock.mutate).toHaveBeenCalledTimes(2);
     cleanup();
   });
 
-  it("reports only authoritative failures", async () => {
-    const error = new Error("server failed");
-    zeroMock.mutate.mockReturnValue({
-      client: Promise.resolve({ type: "success" }),
-      server: Promise.resolve({ type: "error", error }),
-    });
-    const cleanup = $effect.root(() => {
-      usePostUnreadActivity(() => ({
-        post: { feedEvent: { activitySortPath: "activity-1" }, id: "post-1" },
-        postId: "post-1",
-      }));
-    });
+  it("does not opt into a production toast", () => {
+    const { cleanup } = mount(() => ({
+      post: { feedEvent: { activitySortPath: "activity-1" }, id: "post-1" },
+      postId: "post-1",
+    }));
+    const definition =
+      zeroMock.definition as unknown as () => StubMutationOptions<ClearUnreadActivityArgs>;
+    const args = zeroMock.mutate.mock.calls[0]?.[0] as ClearUnreadActivityArgs;
 
-    flushSync();
-    await vi.waitFor(() =>
-      expect(zeroMock.standardErrorHandler).toHaveBeenCalledWith(
-        "Failed to mark post activity as read",
-        error,
-      ),
-    );
-
+    expect(definition()).not.toHaveProperty("errorMessage");
+    expect(args).toEqual({
+      id: expect.any(String),
+      postId: "post-1",
+      throughActivityId: "activity-1",
+    });
     expect(zeroMock.mutate).toHaveBeenCalledTimes(1);
     cleanup();
   });
 
-  it("ignores a stale post while the route changes", () => {
-    const cleanup = $effect.root(() => {
-      usePostUnreadActivity(() => ({
+  it("waits for a connection before clearing unread activity", () => {
+    const { cleanup, connection } = mount(
+      () => ({
         post: { feedEvent: { activitySortPath: "activity-1" }, id: "post-1" },
-        postId: "post-2",
-      }));
+        postId: "post-1",
+      }),
+      false,
+    );
+
+    expect(zeroMock.mutate).not.toHaveBeenCalled();
+
+    flushSync(() => {
+      connection.connected = true;
     });
 
-    flushSync();
+    expect(zeroMock.mutate).toHaveBeenCalledExactlyOnceWith({
+      id: expect.any(String),
+      postId: "post-1",
+      throughActivityId: "activity-1",
+    });
+    cleanup();
+  });
+
+  it("ignores a stale post while the route changes", () => {
+    const { cleanup } = mount(() => ({
+      post: { feedEvent: { activitySortPath: "activity-1" }, id: "post-1" },
+      postId: "post-2",
+    }));
+
     expect(zeroMock.mutate).not.toHaveBeenCalled();
     cleanup();
   });
