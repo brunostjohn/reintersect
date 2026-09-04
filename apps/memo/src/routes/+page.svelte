@@ -8,6 +8,7 @@
 <svelte:head>
   <title>{title}</title>
   <meta name="description" content={description}>
+  <meta name="robots" content="noindex, nofollow">
   <link rel="canonical" href={url}>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Reintersect">
@@ -138,9 +139,9 @@
     <section>
       <h2>Where this leads</h2>
       <p>
-        Humans supply priorities, constraints, taste, and judgment. AI handles execution,
-        coordination, recall, and follow-through. Next, we keep the source of truth current as work
-        changes and coordinate multiple agents around it.
+        Just by talking, people supply priorities, constraints, taste, and judgment. Promptless
+        agents handle execution, coordination, recall, and follow-through. Next, we keep the source
+        of truth current as work changes and coordinate multiple agents around it.
       </p>
       <p>
         Conversations will never be separated from what the company already knows. Eventually, the
@@ -182,10 +183,10 @@
       <p>But the upside is correspondingly large.</p>
       <blockquote>
         <p>
-          “I mean I do think the models are getting better. So if I come back to a chat room, I see
-          a summary of all the activity that’s happened in the last 12 hours since I last clicked.
-          It generally gives me a pretty good idea of what’s been happening, but I don’t think
-          [just] AI is the end all, be all of this.”
+          “I mean I do think the models are getting better. So if I come back to a [Google] chat
+          room, I see a summary of all the activity that’s happened in the last 12 hours since I
+          last clicked. It generally gives me a pretty good idea of what’s been happening, but I
+          don’t think [just] AI is the end all, be all of this.”
         </p>
         <footer>— Jeff Dean, former Chief Scientist of Google, Reintersect Angel Investor</footer>
       </blockquote>
