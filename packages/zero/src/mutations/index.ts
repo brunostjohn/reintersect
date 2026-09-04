@@ -48,6 +48,7 @@ import {
   findLockedCommentPost,
   findLockedOwnedPostByTeamSlug,
 } from "#mutations/lockedEntities";
+import { lockPostMentionParticipants, lockPostRow } from "#mutations/locking";
 import { memberClientMutators } from "#mutations/member";
 import { messageClientMutators } from "#mutations/message";
 import { messageReactionClientMutators } from "#mutations/messageReaction";
@@ -144,6 +145,8 @@ export {
   type GenerationLifecycleFields,
   integrationsClientMutators,
   isGenerationActive,
+  lockPostMentionParticipants,
+  lockPostRow,
   MAX_COPY_EVENTS,
   MarkManyAsReadSchema,
   memberClientMutators,

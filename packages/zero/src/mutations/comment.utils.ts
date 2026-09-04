@@ -53,6 +53,7 @@ export const computeEventPlacement = Effect.fn("comment.computeEventPlacement.cl
 
       yield* tx.mutate.teamMessageBoardPostEvent.insert({
         id: parentEventId,
+        kind: "reply",
         rootPostId,
         parentId: null,
         sortPath,

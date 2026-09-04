@@ -10,6 +10,7 @@
     "build": "bun run build.ts",
     "deploy:dev": "exit 0",
     "deploy:prod": "exit 0",
+    "db:backfill:post-mentions": "bun run scripts/backfillPostMentionEvents.ts",
     "dev": "APP_ENV=development AXIOM_DATASET=dev-reintersect-backend APP_STAGE=local-dev infisical run --env=dev -- sh -c 'env PORT=\"${STACK_BACKEND_PORT:-3000}\" DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" MEILISEARCH_URL=\"${STACK_MEILISEARCH_URL:-$MEILISEARCH_URL}\" DASHBOARD_URL=\"${STACK_DASHBOARD_URL:-$DASHBOARD_URL}\" BACKEND_URL=\"${STACK_BACKEND_URL:-$BACKEND_URL}\" bun run --watch src/index.ts'",
     "format": "biome format --write .",
     "lint": "biome lint --write .",

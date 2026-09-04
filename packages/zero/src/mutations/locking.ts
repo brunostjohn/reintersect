@@ -1,10 +1,20 @@
+import type { JSONContent } from "@tiptap/core";
 import { conversationPairLockMemberId } from "@reintersect/database/locking";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Effect } from "effect";
+import { getMentionedPostIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
+import { Array, Effect, Order, pipe } from "effect";
+import { builder } from "#builder";
+import { inAccessibleTeamBySession, type SessionCtx } from "#helpers/index";
 
 interface ConversationPairOptions {
   fromMemberId: string;
   toMemberId: string;
+}
+
+interface LockPostMentionParticipantsOptions {
+  sourcePostId: string;
+  content: JSONContent;
+  ctx: SessionCtx;
 }
 
 export const lockTeamRow = Effect.fn("locking.lockTeamRow.client")(function* (teamId: string) {
@@ -34,6 +44,42 @@ export const lockPostRow = Effect.fn("locking.lockPostRow.client")(function* (po
 
   yield* tx.mutate.teamMessageBoardPost.update({ id: postId });
 });
+
+export const lockPostMentionParticipants = Effect.fn("locking.lockPostMentionParticipants.client")(
+  function* ({ sourcePostId, content, ctx }: LockPostMentionParticipantsOptions) {
+    const tx = yield* TransactionService;
+
+    const participantIds = pipe(
+      getMentionedPostIds(content),
+      Array.filter((id) => id !== sourcePostId),
+      Array.prepend(sourcePostId),
+      Array.sort(Order.string),
+    );
+    const accessiblePosts = yield* tx.run(
+      inAccessibleTeamBySession(ctx)(
+        builder.teamMessageBoardPost.where("id", "IN", participantIds),
+      ),
+    );
+    const accessiblePostIds = pipe(
+      accessiblePosts,
+      Array.map(({ id }) => id),
+      Array.sort(Order.string),
+    );
+    const accessibleTeamIds = pipe(
+      accessiblePosts,
+      Array.map(({ teamId }) => teamId),
+      Array.sort(Order.string),
+      Array.dedupe,
+    );
+
+    yield* pipe(
+      accessiblePostIds,
+      Array.findFirst((id) => id === sourcePostId),
+    );
+    yield* Effect.forEach(accessibleTeamIds, lockTeamRow, { discard: true });
+    yield* Effect.forEach(accessiblePostIds, lockPostRow, { discard: true });
+  },
+);
 
 export const lockConversationPair = Effect.fn("locking.lockConversationPair.client")(function* ({
   fromMemberId,

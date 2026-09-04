@@ -59,6 +59,7 @@ export const commentCoreClientMutators = {
 
       yield* tx.mutate.teamMessageBoardPostEvent.insert({
         id: eventId,
+        kind: "reply",
         rootPostId: postId,
         parentId: placement.parentId,
         sortPath: placement.sortPath,

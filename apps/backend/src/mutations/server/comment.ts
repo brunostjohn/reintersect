@@ -12,6 +12,7 @@ import {
   commentClientMutators,
   findLockedAccessiblePostWithTeam,
   findLockedCommentPost,
+  lockPostMentionParticipants,
   MarkManyAsReadSchema,
 } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, pipe, Schema } from "effect";
@@ -21,6 +22,7 @@ import { getMentionNotificationRecipientIds } from "#mentions";
 import { scheduleTopCommentersRecomputation } from "#mutations/server/comment.utils";
 import { clampEventArgs } from "#mutations/server/createdAt";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
+import { recordPostMentionEvents } from "#mutations/server/postMentions";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
@@ -148,6 +150,12 @@ export const commentServerMutators = {
       const analytics = yield* AnalyticsService;
       const schedule = yield* BackgroundJobs;
 
+      yield* lockPostMentionParticipants({
+        sourcePostId: postId,
+        content,
+        ctx: { memberId, userId, orgId },
+      });
+
       const { team } = yield* findLockedAccessiblePostWithTeam({
         postId,
         ctx: { memberId, userId, orgId },
@@ -185,6 +193,13 @@ export const commentServerMutators = {
           threadSubscriberId,
           postSubscriberId,
         },
+        ctx: { memberId, userId, orgId },
+      });
+
+      yield* recordPostMentionEvents({
+        sourcePostId: postId,
+        sourceCommentId: id,
+        content,
         ctx: { memberId, userId, orgId },
       });
 
@@ -249,8 +264,27 @@ export const commentServerMutators = {
       args: { id, content },
       ctx: { memberId, ...restCtx },
     }) {
+      const tx = yield* TransactionService;
+
+      const comment = yield* tx
+        .run(builder.teamMessageBoardPostComment.where("id", "=", id).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* lockPostMentionParticipants({
+        sourcePostId: comment.postId,
+        content,
+        ctx: { memberId, ...restCtx },
+      });
+
       yield* commentClientMutators.edit.effect({
         args: { id, content },
+        ctx: { memberId, ...restCtx },
+      });
+
+      yield* recordPostMentionEvents({
+        sourcePostId: comment.postId,
+        sourceCommentId: id,
+        content,
         ctx: { memberId, ...restCtx },
       });
 

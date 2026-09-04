@@ -216,6 +216,20 @@ export const getMentionedPersonIds = (
   ),
 ];
 
+export const getMentionedPostIds = (...contents: (JSONContent | null | undefined)[]): string[] => [
+  ...new Set(
+    contents.flatMap((content) =>
+      Array.filterMap(getMatchingNodes(content, "mention"), (node) =>
+        pipe(
+          mentionAttrsOption(node.attrs),
+          Option.filter((attrs) => attrs.itemType === "post"),
+          Option.map((attrs) => attrs.id),
+        ),
+      ),
+    ),
+  ),
+];
+
 export const getContentStatus = (content: JSONContent | null | undefined) => {
   const isEmpty = isEmptyContent(content);
   const hasPlaceholder = hasPlaceholderNode(content);

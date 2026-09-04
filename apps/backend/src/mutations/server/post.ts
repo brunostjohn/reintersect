@@ -12,6 +12,7 @@ import { isActiveTeamMemberBySession } from "@reintersect/zero/helpers";
 import {
   findLockedAccessibleTeamBySlug,
   findLockedOwnedPostByTeamSlug,
+  lockPostMentionParticipants,
   PostNotificationPreferenceActionSchema,
   postClientMutators,
 } from "@reintersect/zero/mutations";
@@ -21,6 +22,10 @@ import { schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
 import { clampEventArgs } from "#mutations/server/createdAt";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
+import {
+  recordPostMentionEvents,
+  removePostMentionEventsBySource,
+} from "#mutations/server/postMentions";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import {
   associateUploads,
@@ -123,6 +128,12 @@ export const postServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
+      yield* lockPostMentionParticipants({
+        sourcePostId: id,
+        content,
+        ctx: { memberId, userId, orgId },
+      });
+
       const teamMember = yield* tx
         .run(
           isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
@@ -144,6 +155,12 @@ export const postServerMutators = {
         onNone: () => associateUploads(memberId, "Post", id, content),
         onSome: (draft) =>
           publishDraftUploads({ memberId, draftId: draft.id, postId: id, content }),
+      });
+
+      yield* recordPostMentionEvents({
+        sourcePostId: id,
+        content,
+        ctx: { memberId, userId, orgId },
       });
 
       const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: team.id });
@@ -200,6 +217,8 @@ export const postServerMutators = {
       );
       const commentIds = comments.map((c) => c.id);
 
+      yield* removePostMentionEventsBySource(postId);
+
       yield* postClientMutators.delete.effect({
         args: { postId, teamSlug },
         ctx: { memberId, userId, orgId },
@@ -237,8 +256,20 @@ export const postServerMutators = {
       args: { id, title, content },
       ctx: { memberId, ...restCtx },
     }) {
+      yield* lockPostMentionParticipants({
+        sourcePostId: id,
+        content,
+        ctx: { memberId, ...restCtx },
+      });
+
       yield* postClientMutators.edit.effect({
         args: { id, title, content },
+        ctx: { memberId, ...restCtx },
+      });
+
+      yield* recordPostMentionEvents({
+        sourcePostId: id,
+        content,
         ctx: { memberId, ...restCtx },
       });
 

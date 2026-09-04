@@ -45,6 +45,14 @@ Use these helpers instead of repeating raw Tiptap object literals outside the pa
 nodes are built with `makeMentionNode` (optional labels default to null) or the `personMentionNode`
 shorthand, which the decisions renderer uses for its person mentions.
 
+`getMentionedPostIds(...contents)` extracts and deduplicates referenced post ids from one or more
+documents. Mutation boundaries use it to record historical mention events without treating later
+mention removal as event deletion.
+
+`projectPreviewSegments(document)` produces the compact text, mark, and mention projection used by
+mention and reply preview cards. It preserves lightweight emphasis and structured mention attrs
+without mounting the full document renderer.
+
 ## Code block infrastructure
 
 The shared lowlight instance (`lowlight`), `isLanguageRegistered`, `CODE_BLOCK_COLLAPSE_LINES`, and

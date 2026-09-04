@@ -4,6 +4,7 @@ import { documentNode, textParagraphNode } from "./contentBuilders";
 import {
   getContentStatus,
   getMentionedPersonIds,
+  getMentionedPostIds,
   hasInteractiveNode,
   hasPlaceholderNode,
   trimJsonContent,
@@ -36,6 +37,54 @@ describe("contentHelpers", () => {
 
     expect(getMentionedPersonIds(title, content)).toEqual(["member-2", "member-1"]);
   });
+
+  it("extracts unique post mentions recursively and ignores other mention kinds", () => {
+    const content = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "mention", attrs: { id: "post-1", itemType: "post" } },
+            { type: "mention", attrs: { id: "member-1", itemType: "person" } },
+            { type: "mention", attrs: { id: "circle-1", itemType: "circle" } },
+            { type: "mention", attrs: { id: "post-1", itemType: "post" } },
+          ],
+        },
+        {
+          type: "blockquote",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "mention", attrs: { id: "post-2", itemType: "post" } }],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(getMentionedPostIds(content)).toEqual(["post-1", "post-2"]);
+  });
+
+  it("ignores malformed mention attrs when extracting post mentions", () => {
+    const content = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "mention", attrs: { itemType: "post" } },
+            { type: "mention", attrs: { id: "", itemType: "post" } },
+            { type: "mention" },
+            { type: "mention", attrs: { id: "post-3", itemType: "post" } },
+          ],
+        },
+      ],
+    };
+
+    expect(getMentionedPostIds(undefined, null, content)).toEqual(["post-3"]);
+  });
+
   describe("hasInteractiveNode", () => {
     it("returns false for missing or empty content", () => {
       expect(hasInteractiveNode(undefined)).toBe(false);
