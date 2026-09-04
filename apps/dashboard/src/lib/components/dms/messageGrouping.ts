@@ -1,4 +1,4 @@
-export const MESSAGE_GROUPING_WINDOW_MS = 10_000;
+export const MESSAGE_GROUPING_WINDOW_MS = 300_000;
 
 interface MessageGroupingCandidate {
   createdAt: number;

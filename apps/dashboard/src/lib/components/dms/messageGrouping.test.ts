@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MESSAGE_GROUPING_WINDOW_MS, messagesShareGroup } from "./messageGrouping";
+import { messagesShareGroup } from "./messageGrouping";
 
 const EARLIER_CREATED_AT = new Date("2026-07-17T12:00:00.000Z").getTime();
 
@@ -9,13 +9,22 @@ const message = (createdAt: number, fromMemberId = "member-1") => ({
 });
 
 describe("messagesShareGroup", () => {
-  it("groups consecutive messages from the same sender within the grouping window", () => {
+  it.each([30_000, 120_000, 300_000])("groups same-sender messages %i ms apart", (elapsed) => {
     expect(
       messagesShareGroup({
         earlierMessage: message(EARLIER_CREATED_AT),
-        laterMessage: message(EARLIER_CREATED_AT + MESSAGE_GROUPING_WINDOW_MS),
+        laterMessage: message(EARLIER_CREATED_AT + elapsed),
       }),
     ).toBe(true);
+  });
+
+  it("separates same-sender messages more than five minutes apart", () => {
+    expect(
+      messagesShareGroup({
+        earlierMessage: message(EARLIER_CREATED_AT),
+        laterMessage: message(EARLIER_CREATED_AT + 300_001),
+      }),
+    ).toBe(false);
   });
 
   it("separates messages from the same sender on different days", () => {
