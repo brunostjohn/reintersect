@@ -27,16 +27,16 @@
     <ul>
       <li>A fast and calm communications app for work</li>
       <li>A system of record for decisions that maintains itself</li>
-      <li>A multiplayer environment where teams can direct agents together</li>
+      <li>A multiplayer environment optimized to bring out the best in people and teams</li>
     </ul>
     <p>These are not three unrelated products. They are three stages of the same work.</p>
 
     <section>
       <h2>The problem</h2>
       <p>
-        Teams currently talk about work in one place, record the conclusion somewhere else, explain
-        it all again to an agent, and later realize that work has drifted in different directions
-        because no one could hold the big picture in their heads.
+        Teams talk about work in one place, record the conclusion somewhere else, and explain it all
+        again to an agent. By the time execution begins, the decision has already been separated
+        from the context that shaped it.
       </p>
       <p>Each handoff loses information.</p>
       <ul>
@@ -113,22 +113,25 @@
         more organized but relied on people keeping context organized, up to date, and coordinated.
       </p>
       <p>
-        New async collaboration tools like Buzz or Ando are still betting on an outdated UX, which
-        increases noise, rework, and coordination overhead by involving agents.
+        New async collaboration tools like Buzz or Ando make agent work visible and managed through
+        dashboards, blockers, and escalations. Optimized for orchestrating agents that require
+        babysitting.
       </p>
       <p>
         AI memory products attempt to reconstruct meaning from chat fragments but can’t reliably
         recreate every unstated assumption, preserve how a decision changed over time, or determine
         which context matters to people’s work next.
       </p>
+      <p>
+        Reintersect starts one step earlier: the conversation, decision, rationale, and source
+        material become the record agents act from.
+      </p>
     </section>
 
     <section>
       <h2>Why now</h2>
       <p>
-        The initial reason to use Reintersect is the new capability created by its high-context
-        conversation design, which acts as a system of record and makes decisions traceable for AI
-        to execute from.
+        Agents are spreading across organizations faster than teams can keep their context aligned.
       </p>
       <p>
         More capable models become more valuable when they can act from a current, permissioned, and
@@ -139,15 +142,14 @@
     <section>
       <h2>Where this leads</h2>
       <p>
-        Just by talking, people supply priorities, constraints, taste, and judgment. Promptless
-        agents handle execution, coordination, recall, and follow-through. Next, we keep the source
-        of truth current as work changes and coordinate multiple agents around it.
+        Just by talking, people supply priorities, constraints, taste, and judgment. Agents work
+        quietly in the background, handling execution, coordination, recall, and follow-through.
       </p>
       <p>
-        Conversations will never be separated from what the company already knows. Eventually, the
-        right information is surfaced to the right people at the right time, always personalized and
-        with the full context of their work. No one will hunt for information anymore. Documents
-        won’t have to be maintained. People won’t be out of the loop. Nothing gets lost.
+        Agents automatically draw on knowledge from across the company, not just what the person who
+        launched them can explain. As work changes, Reintersect keeps that shared source of truth
+        current, brings the right context to the right people when it matters, keeps documents
+        current, and ensures decisions remain traceable.
       </p>
       <p>
         That is how a team of fifteen can eventually move like a team of one hundred and fifty,
@@ -180,7 +182,7 @@
         behavioral and network friction. That is the central risk, not whether the team can produce
         an impressive AI demo.
       </p>
-      <p>But the upside is correspondingly large.</p>
+      <p>The upside is becoming the place where a company turns conversation into action.</p>
       <blockquote>
         <p>
           “I mean I do think the models are getting better. So if I come back to a [Google] chat
