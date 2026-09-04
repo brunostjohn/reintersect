@@ -34,11 +34,16 @@ export const mapDecisionConversationIdentifiers = ({
   const mapId = (slug: string) => deterministicDecisionEvalId(name, slug);
   const mapNullableId = (id: string | null) => (id === null ? null : mapId(id));
   const mapSegments = (segments: readonly DecisionContentSegment[]) =>
-    Array.map(segments, (segment) =>
-      segment.type === "personMention"
-        ? { ...segment, memberId: mapId(segment.memberId) }
-        : segment,
-    );
+    Array.map(segments, (segment) => {
+      if (segment.type === "personMention") {
+        return { ...segment, memberId: mapId(segment.memberId) };
+      }
+      if (segment.type === "reference") {
+        return { ...segment, referenceId: mapId(segment.referenceId) };
+      }
+
+      return segment;
+    });
 
   return {
     ...conversation,
@@ -55,6 +60,10 @@ export const mapDecisionConversationIdentifiers = ({
     members: Array.map(conversation.members, (member) => ({
       ...member,
       memberId: mapId(member.memberId),
+    })),
+    references: Array.map(conversation.references ?? [], (reference) => ({
+      ...reference,
+      referenceId: mapId(reference.referenceId),
     })),
     messages: Array.map(conversation.messages, (message) => ({
       ...message,

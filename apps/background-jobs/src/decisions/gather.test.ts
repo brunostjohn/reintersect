@@ -86,6 +86,177 @@ describe("decision conversation gathering", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("preserves only authorized circle and post mentions as typed references", () => {
+    const longCircleName = "L".repeat(501);
+    const longCircleDescription = "D".repeat(1001);
+    const longPostContext = "P".repeat(201);
+    const circles = vi.fn(() =>
+      Effect.succeed([
+        {
+          id: "circle-1",
+          name: longCircleName,
+          emoji: "🚀",
+          description: longCircleDescription,
+        },
+      ]),
+    );
+    const posts = vi.fn(() =>
+      Effect.succeed([
+        {
+          id: "circle-1",
+          title: document([{ type: "text", text: "Canonical rollout plan" }]),
+          aiGeneratedSummary: "Older generated summary",
+          currentDecision: {
+            titleText: "Approve the rollout plan",
+            summaryText: "The rollout now proceeds after the readiness review.",
+          },
+          team: { name: longPostContext, emoji: "🚀" },
+        },
+        {
+          id: "post-invalid-title",
+          title: { type: "unsupported-title-node" },
+          aiGeneratedSummary: null,
+          currentDecision: null,
+          team: { name: "Fallback circle", emoji: null },
+        },
+      ]),
+    );
+    const layer = Layer.succeed(PrismaService, {
+      member: { findMany: vi.fn(() => Effect.succeed([])) },
+      team: { findMany: circles },
+      teamMessageBoardPost: { findMany: posts },
+    } as never);
+    const post = {
+      id: "post-1",
+      team: { orgId: "organization-1" },
+      author: {
+        id: "author-1",
+        user: { name: "Post Author", email: "author@example.com" },
+      },
+      createdAt: new Date("2026-08-14T17:00:00.000Z"),
+      title: document([
+        { type: "text", text: "Plan in " },
+        {
+          type: "mention",
+          attrs: { id: "circle-1", itemType: "circle", text: "Old launch label" },
+        },
+        { type: "text", text: " and " },
+        {
+          type: "mention",
+          attrs: { id: "circle-outside", itemType: "circle", text: "Outside" },
+        },
+      ]),
+      content: document([
+        { type: "text", text: "Read " },
+        {
+          type: "mention",
+          attrs: {
+            id: "circle-1",
+            itemType: "post",
+            text: "Rollout plan",
+            emoji: "old",
+            contextLabel: "Old circle",
+          },
+        },
+        { type: "text", text: ", then revisit " },
+        {
+          type: "mention",
+          attrs: { id: "circle-1", itemType: "post", text: "Rollout plan" },
+        },
+        { type: "text", text: ", plus " },
+        {
+          type: "mention",
+          attrs: {
+            id: "post-invalid-title",
+            itemType: "post",
+            text: "Stored fallback title",
+          },
+        },
+      ]),
+    } as never;
+
+    return Effect.gen(function* () {
+      const conversation = yield* gatherDecisionConversation({
+        post,
+        comments: [],
+        anchorReplyId: Option.none(),
+        resolutionNote: Option.none(),
+        requestedByMemberId: "author-1",
+        referenceTime: "2026-08-14T18:00:00.000Z",
+        timezone: "UTC",
+      });
+
+      expect(conversation.references).toEqual([
+        {
+          referenceId: "circle-1",
+          kind: "circle",
+          label: "L".repeat(500),
+          emoji: "🚀",
+          contextLabel: null,
+          description: "D".repeat(1000),
+        },
+        {
+          referenceId: "circle-1",
+          kind: "post",
+          label: "Canonical rollout plan",
+          emoji: "🚀",
+          contextLabel: "P".repeat(200),
+          context: {
+            type: "decision",
+            title: "Approve the rollout plan",
+            summary: "The rollout now proceeds after the readiness review.",
+          },
+        },
+        {
+          referenceId: "post-invalid-title",
+          kind: "post",
+          label: "Stored fallback title",
+          emoji: null,
+          contextLabel: "Fallback circle",
+          context: null,
+        },
+      ]);
+      expect(conversation.title).toEqual([
+        { type: "text", text: "Plan in " },
+        { type: "reference", kind: "circle", referenceId: "circle-1" },
+        { type: "text", text: " and @Outside\n" },
+      ]);
+      expect(conversation.messages[0]?.content).toEqual([
+        { type: "text", text: "Read " },
+        { type: "reference", kind: "post", referenceId: "circle-1" },
+        { type: "text", text: ", then revisit " },
+        { type: "reference", kind: "post", referenceId: "circle-1" },
+        { type: "text", text: ", plus " },
+        { type: "reference", kind: "post", referenceId: "post-invalid-title" },
+        { type: "text", text: "\n" },
+      ]);
+      expect(circles).toHaveBeenCalledWith({
+        where: {
+          id: { in: ["circle-1", "circle-outside"] },
+          orgId: "organization-1",
+          teamMembers: { some: { memberId: "author-1", disabled: false } },
+        },
+        select: { id: true, name: true, emoji: true, description: true },
+      });
+      expect(posts).toHaveBeenCalledWith({
+        where: {
+          id: { in: ["circle-1", "post-invalid-title"] },
+          team: {
+            orgId: "organization-1",
+            teamMembers: { some: { memberId: "author-1", disabled: false } },
+          },
+        },
+        select: {
+          id: true,
+          title: true,
+          aiGeneratedSummary: true,
+          currentDecision: { select: { titleText: true, summaryText: true } },
+          team: { select: { name: true, emoji: true } },
+        },
+      });
+    }).pipe(Effect.provide(layer));
+  });
+
   const resolutionPost = {
     id: "post-1",
     team: { orgId: "organization-1" },
