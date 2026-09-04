@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { FavouriteTarget } from "@reintersect/zero/mutations";
   import { DropdownContextMenu } from "@reintersect/ui";
+  import { untrack } from "svelte";
   import FavouriteMenuItems from "./FavouriteMenuItems.svelte";
   import { provideFavouritesRowScope } from "./favouritesRowScope";
 
@@ -11,7 +12,7 @@
 
   const { target, inFavourites }: Props = $props();
 
-  if (inFavourites) provideFavouritesRowScope();
+  if (untrack(() => inFavourites)) provideFavouritesRowScope();
 </script>
 
 <DropdownContextMenu.Root dropdownOpen={true}>
