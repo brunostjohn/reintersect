@@ -1,0 +1,20 @@
+---
+title: "Memo app"
+description: "Investor memo site ownership, runtime, and deployment notes."
+---
+
+`apps/memo` is the public investor memo at `memo.reintersect.com`. It is a prerendered SvelteKit
+site with no runtime data or environment variables.
+
+## Responsibilities
+
+- Present the current investor narrative for new investors and internal partner sharing.
+- Preserve the landing site's brand typography and restrained visual language.
+- Keep product and traction claims aligned with current, approved investor materials.
+
+## Deployment
+
+The Vercel project is named `memo`. GitHub Actions prepares and deploys it alongside the dashboard
+and landing projects on `dev` and `main` pushes. Vercel's Git integration may create pull request
+previews, but direct Git deployments for `dev` and `main` are disabled in `vercel.json` so the
+release workflow remains the activation owner.

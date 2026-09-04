@@ -347,7 +347,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [dashboard, landing]
+        app: [dashboard, landing, memo]
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
@@ -468,7 +468,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [dashboard, landing]
+        app: [dashboard, landing, memo]
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍

@@ -53,6 +53,7 @@ export type StackSource = typeof StackSource.Type;
 export const StackProfile = Schema.Literal(
   "connect",
   "landing",
+  "memo",
   "desktop",
   "mobile",
   "observability",

@@ -7,6 +7,7 @@ import { Array, Effect, Option, pipe, Schema } from "effect";
 const APPS = {
   dashboard: true,
   landing: true,
+  memo: true,
 };
 const ENVIRONMENTS = {
   production: { buildFlag: "--prod", deployFlag: "--prod" },
@@ -35,7 +36,7 @@ const releaseOptions = Effect.fn("vercel.releaseOptions")(function* ({
   environment,
   releaseSha,
 }) {
-  if (APPS[app] !== true) return yield* fail("VERCEL_APP must be dashboard or landing.");
+  if (APPS[app] !== true) return yield* fail("VERCEL_APP must be dashboard, landing, or memo.");
   const target = ENVIRONMENTS[environment];
   if (target === undefined) return yield* fail("VERCEL_ENVIRONMENT must be staging or production.");
   if (!/^[0-9a-f]{40}$/u.test(releaseSha))

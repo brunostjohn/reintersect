@@ -76,7 +76,7 @@ lifecycle controls, not alternative ways to begin routine work.
 | Preview or destroy stale stacks, state litter, and orphan projects | `pnpm stack gc --dry-run`, then `pnpm stack gc` |
 | Preview or destroy every registered stack | `pnpm stack destroy --all --dry-run`, then `pnpm stack destroy --all` |
 
-Profiles are `connect`, `landing`, `desktop`, `mobile`, and `observability`. Pass every
+Profiles are `connect`, `landing`, `memo`, `desktop`, `mobile`, and `observability`. Pass every
 required profile to one `start` invocation. Do not launch package dev scripts separately to add a
 service to an active stack.
 

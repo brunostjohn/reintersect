@@ -29,6 +29,11 @@
       "project": ["src/**", "lib/**", "!lib/**/__test__/**"],
       "entry": ["src/routes/**/*.ts", "src/routes/**/*.svelte"]
     },
+    "apps/memo": {
+      "project": ["src/**"],
+      "entry": ["src/routes/**/*.ts", "src/routes/**/*.svelte"],
+      "ignoreDependencies": ["@reintersect/typescript-config", "autoprefixer"]
+    },
     "apps/background-jobs": {
       "project": ["src/**"],
       "entry": ["src/index.ts"]

@@ -12,8 +12,10 @@ const BACKEND_TURBO_PATH = new URL("../../apps/backend/turbo.json", import.meta.
 const WORKER_TURBO_PATH = new URL("../../apps/background-jobs/turbo.json", import.meta.url);
 const DASHBOARD_TURBO_PATH = new URL("../../apps/dashboard/turbo.json", import.meta.url);
 const LANDING_TURBO_PATH = new URL("../../apps/landing/turbo.json", import.meta.url);
+const MEMO_TURBO_PATH = new URL("../../apps/memo/turbo.json", import.meta.url);
 const DASHBOARD_VERCEL_PATH = new URL("../../apps/dashboard/vercel.json", import.meta.url);
 const LANDING_VERCEL_PATH = new URL("../../apps/landing/vercel.json", import.meta.url);
+const MEMO_VERCEL_PATH = new URL("../../apps/memo/vercel.json", import.meta.url);
 const execute = promisify(execFile);
 
 const readWorkflow = () => readFile(WORKFLOW_PATH, "utf8");
@@ -138,7 +140,7 @@ test("web activation uses prepared artifacts after migration", async () => {
   const web = jobSection(workflow, "deploy-web");
   assert.match(web, /name: Deploy \$\{\{ matrix\.app \}\}/u);
   assert.match(web, /needs: \[prepare-web, migrate-monorepo\]/u);
-  assert.match(web, /app: \[dashboard, landing\]/u);
+  assert.match(web, /app: \[dashboard, landing, memo\]/u);
   assert.match(web, /name: vercel-\$\{\{ matrix\.app \}\}-\$\{\{ github\.sha \}\}/u);
   assert.match(web, /VERCEL_APP: \$\{\{ matrix\.app \}\}/u);
   assert.match(web, /VERCEL_PHASE: deploy/u);
@@ -172,19 +174,20 @@ test("release preparation preserves content-addressed cache boundaries", async (
     assert.match(preparation, /RAILWAY_GIT_COMMIT_SHA: \$\{\{ github\.sha \}\}/u);
   }
 
-  const [root, backend, worker, dashboard, landing] = await Promise.all(
+  const [root, backend, worker, dashboard, landing, memo] = await Promise.all(
     [
       ROOT_TURBO_PATH,
       BACKEND_TURBO_PATH,
       WORKER_TURBO_PATH,
       DASHBOARD_TURBO_PATH,
       LANDING_TURBO_PATH,
+      MEMO_TURBO_PATH,
     ].map(readJson),
   );
   for (const config of [backend, worker]) {
     assert.ok(config.tasks.build.env.includes("RAILWAY_GIT_COMMIT_SHA"));
   }
-  for (const config of [root, dashboard, landing]) {
+  for (const config of [root, dashboard, landing, memo]) {
     assert.ok(config.tasks.build.outputs.includes(".vercel/output/**"));
     assert.equal(config.tasks.build.outputs.includes(".vercel/**"), false);
   }
@@ -204,7 +207,9 @@ test("SDK publication waits for all runtime activation", async () => {
 });
 
 test("Vercel disables only dev and main Git deployments", async () => {
-  const configs = await Promise.all([DASHBOARD_VERCEL_PATH, LANDING_VERCEL_PATH].map(readJson));
+  const configs = await Promise.all(
+    [DASHBOARD_VERCEL_PATH, LANDING_VERCEL_PATH, MEMO_VERCEL_PATH].map(readJson),
+  );
   for (const config of configs) {
     assert.deepEqual(config.git.deploymentEnabled, { dev: false, main: false });
   }

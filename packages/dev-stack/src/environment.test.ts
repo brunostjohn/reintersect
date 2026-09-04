@@ -118,6 +118,7 @@ describe("stack environment", () => {
         jaeger: null,
         landing: null,
         meilisearch: "http://127.0.0.1:20212",
+        memo: null,
         mobile: null,
         postgres: "127.0.0.1:20210",
         redis: "redis://127.0.0.1:20211",

@@ -1,0 +1,23 @@
+@import "@reintersect/tailwind-config/styles.css";
+
+:root {
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+  background: #f7f6f2;
+  color: #11110f;
+}
+
+::selection {
+  background: #d9ff68;
+  color: #11110f;
+}

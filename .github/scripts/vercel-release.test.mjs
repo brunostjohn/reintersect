@@ -41,12 +41,13 @@ test("production build preparation stops before deployment", () => {
 test("staging build preparation targets the existing custom environment", () => {
   const plan = Effect.runSync(
     createVercelBuildCommands({
-      app: "landing",
+      app: "memo",
       environment: "staging",
       releaseSha: RELEASE_SHA,
     }),
   );
   assert.equal(plan.cwd, ".");
+  assert.deepEqual(plan.commands[0], ["project", "inspect", "memo", "--non-interactive"]);
   assert.deepEqual(plan.commands[1], ["pull", "--yes", "--environment=staging"]);
   assert.deepEqual(plan.commands[2], ["build", "--target=staging"]);
 });
@@ -123,7 +124,7 @@ test("only known apps, environments, and full SHAs are accepted", () => {
           releaseSha: RELEASE_SHA,
         }),
       ),
-    /dashboard or landing/u,
+    /dashboard, landing, or memo/u,
   );
   assert.throws(
     () =>

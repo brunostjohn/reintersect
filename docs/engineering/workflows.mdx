@@ -50,7 +50,7 @@ workflow does not use them as release entrypoints:
 
 `.github/workflows/push.yml` is the complete deployment entrypoint on pushes to `main` and `dev`.
 It prepares all runtime artifacts, applies Prisma and Meilisearch changes in `migrate-monorepo`,
-then starts dashboard, landing, backend, and worker activation jobs from that shared gate.
+then starts dashboard, landing, memo, backend, and worker activation jobs from that shared gate.
 
 ## Package export changes
 

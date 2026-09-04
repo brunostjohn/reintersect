@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { waitFor } from "#compose";
+import { memoPort } from "#identity";
 import {
   StackConfigurationError,
   type StackLease,
@@ -11,6 +12,7 @@ const SUPPORTED_PROFILES: ReadonlyArray<StackProfile> = [
   "connect",
   "desktop",
   "landing",
+  "memo",
   "mobile",
   "observability",
 ];
@@ -19,6 +21,7 @@ const profileFilters: Record<Exclude<StackProfile, "observability">, string> = {
   connect: "@reintersect/connect",
   desktop: "@reintersect/desktop",
   landing: "@reintersect/landing",
+  memo: "@reintersect/memo",
   mobile: "@reintersect/mobile",
 };
 
@@ -55,6 +58,7 @@ export const waitForHostServices = Effect.fn("devStack.waitForHostServices")(
       `http-get://127.0.0.1:${lease.ports.dev.worker}/healthz`,
       ...(profiles.includes("connect") ? [`tcp:127.0.0.1:${lease.ports.dev.connect}`] : []),
       ...(profiles.includes("landing") ? [`tcp:127.0.0.1:${lease.ports.dev.landing}`] : []),
+      ...(profiles.includes("memo") ? [`tcp:127.0.0.1:${memoPort(lease.ports.dev)}`] : []),
       ...(profiles.includes("mobile") ? [`tcp:127.0.0.1:${lease.ports.dev.mobile}`] : []),
       ...(profiles.includes("observability")
         ? [`http-get://127.0.0.1:${lease.ports.dev.jaeger}`]

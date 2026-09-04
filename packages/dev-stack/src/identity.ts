@@ -45,6 +45,8 @@ const createPortSet = (base: number): PortSet => ({
   otlpHttp: base + 17,
 });
 
+export const memoPort = (ports: PortSet) => ports.mobile + 1;
+
 export const createStackPorts = (slot: number): StackPorts => {
   const base = STACK_PORT_BASE + slot * STACK_PORT_BLOCK_SIZE;
   return {

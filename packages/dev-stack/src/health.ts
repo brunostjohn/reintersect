@@ -6,6 +6,7 @@ import type {
   StackSource,
 } from "#types";
 import { Effect, Either } from "effect";
+import { memoPort } from "#identity";
 import { commandExitCode, processIsAlive } from "#process";
 import { currentStackSource } from "#source";
 import { stackIsPrepared } from "#stack";
@@ -22,6 +23,7 @@ const requiredHostPorts = (lease: StackLease, profiles: ReadonlyArray<StackProfi
     ["dashboard", lease.ports.dev.dashboard],
     ...(profiles.includes("connect") ? [["connect", lease.ports.dev.connect] as const] : []),
     ...(profiles.includes("landing") ? [["landing", lease.ports.dev.landing] as const] : []),
+    ...(profiles.includes("memo") ? [["memo", memoPort(lease.ports.dev)] as const] : []),
     ...(profiles.includes("mobile") ? [["mobile", lease.ports.dev.mobile] as const] : []),
     ...(profiles.includes("observability") ? [["jaeger", lease.ports.dev.jaeger] as const] : []),
   ] as const;

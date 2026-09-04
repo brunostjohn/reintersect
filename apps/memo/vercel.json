@@ -1,0 +1,9 @@
+{
+  "buildCommand": "pnpm -w turbo run build --filter=@reintersect/memo",
+  "git": {
+    "deploymentEnabled": {
+      "dev": false,
+      "main": false
+    }
+  }
+}

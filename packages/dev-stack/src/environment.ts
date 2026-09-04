@@ -1,4 +1,5 @@
 import type { PortSet, StackLease } from "#types";
+import { memoPort } from "#identity";
 
 const PRISMA_DANGEROUS_ACTION_CONSENT =
   "The repository owner authorised destructive Prisma operations against worktree-local dev-stack databases, which are disposable by design.";
@@ -10,6 +11,7 @@ const portEnvironment = (prefix: string, ports: PortSet) => ({
   [`${prefix}_MCP_PORT`]: String(ports.mcp),
   [`${prefix}_CONNECT_PORT`]: String(ports.connect),
   [`${prefix}_LANDING_PORT`]: String(ports.landing),
+  [`${prefix}_MEMO_PORT`]: String(memoPort(ports)),
   [`${prefix}_MOBILE_PORT`]: String(ports.mobile),
   [`${prefix}_POSTGRES_PORT`]: String(ports.postgres),
   [`${prefix}_REDIS_PORT`]: String(ports.redis),

@@ -111,6 +111,7 @@ PR (the historical dev→main "deploy" PRs are legacy; do not revive them).
    | `Migrate monorepo 🗄️` | check-run | success |
    | `Deploy dashboard 🚀` | check-run | success |
    | `Deploy landing 🚀` | check-run | success |
+   | `Deploy memo 🚀` | check-run | success |
    | `Deploy backend 🚀` | check-run | success |
    | `Deploy worker 🚀` | check-run | success |
 
@@ -162,7 +163,7 @@ PR (the historical dev→main "deploy" PRs are legacy; do not revive them).
    just corrected.
 
 4. **Verify.** The deploy is done only when both are clean:
-   - push.yml on `main`: migration plus dashboard, landing, backend, and worker deployment jobs
+   - push.yml on `main`: migration plus dashboard, landing, memo, backend, and worker deployment jobs
      green — `gh run watch` the triggered run. Check the run's `headSha` matches the SHA you
      intended to ship before reading its result.
    - Axiom monitors: run a `checkMonitors` pass via the Axiom MCP and report anything

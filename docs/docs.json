@@ -66,6 +66,7 @@
               "apps/desktop-todesktop",
               "apps/desktop",
               "apps/landing",
+              "apps/memo",
               "apps/connect",
               "apps/motion-videos"
             ]
