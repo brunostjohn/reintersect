@@ -21,3 +21,17 @@ Dashboard E2E tests log in these users during setup and write storage state unde
 ## Safety
 
 These are internal development identifiers, not secret values. Do not document passwords, real tokens, or production session values.
+
+## Shared virtual-list fixtures
+
+The `virtual chromium` Playwright project runs `e2e/authenticated/virtual` with one worker.
+Those tests deliberately use the seeded admin and shared load-test threads, so concurrent tests
+can edit or delete rows while another test is checking a permalink or the end of a list.
+Keep this project in CI shard commands; the ordinary authenticated projects exclude its files.
+Each managed E2E shard has its own database, so sharding remains safe.
+
+Run a focused virtual-list check through the worktree stack:
+
+```sh
+pnpm stack e2e apps/dashboard/e2e/authenticated/virtual/permalink.spec.ts --project='virtual chromium'
+```

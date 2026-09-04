@@ -9,6 +9,7 @@ import {
   smoothScrollMainTo,
   tailEdgeState,
   test,
+  waitForHydratedTarget,
   waitForRealRows,
 } from "$e2e/fixtures/virtualLists";
 
@@ -32,6 +33,36 @@ const targetState = (page: Page, key: string) =>
   }, key);
 
 test.describe("reply permalinks", () => {
+  test("veils thread chrome on the first paint of a cold permalink", async ({ virtualPage }) => {
+    await virtualPage.addInitScript(() => {
+      const windowWithState = window as typeof window & { sawPermalinkCover?: boolean };
+      const recordCover = () => {
+        const title = document.querySelector('[data-testid="postTitle"]');
+        if (title === null || windowWithState.sawPermalinkCover !== undefined) return;
+
+        windowWithState.sawPermalinkCover =
+          title.closest("[inert]") !== null &&
+          document.querySelector('[data-virtual-edge-cover="start"]') !== null;
+        observer.disconnect();
+      };
+      const observer = new MutationObserver(recordCover);
+      observer.observe(document, { childList: true, subtree: true });
+      recordCover();
+    });
+
+    await virtualPage.goto(`${LOADTEST_THREAD_URL}#reply-loadtest-thread-reply-252`, {
+      waitUntil: "load",
+    });
+
+    await expect
+      .poll(() =>
+        virtualPage.evaluate(
+          () => (window as typeof window & { sawPermalinkCover?: boolean }).sawPermalinkCover,
+        ),
+      )
+      .toBe(true);
+  });
+
   test("cold permalink lands centered, highlighted, and ringed", async ({ virtualPage }) => {
     test.setTimeout(120_000);
     await virtualPage.goto(LOADTEST_THREAD_URL, { waitUntil: "load" });
@@ -44,7 +75,7 @@ test.describe("reply permalinks", () => {
 
     await virtualPage.goto("/", { waitUntil: "load" });
     await virtualPage.goto(`${LOADTEST_THREAD_URL}#reply-${replyId}`, { waitUntil: "load" });
-    await waitForRealRows(virtualPage);
+    await waitForHydratedTarget(virtualPage);
     await expect
       .poll(async () => (await targetState(virtualPage, replyId)).found, { timeout: 15_000 })
       .toBe(true);
@@ -103,7 +134,7 @@ test.describe("reply permalinks", () => {
 
     await virtualPage.goto("/", { waitUntil: "load" });
     await virtualPage.goto(`${LOADTEST_THREAD_URL}#reply-${replyId}`, { waitUntil: "load" });
-    await waitForRealRows(virtualPage);
+    await waitForHydratedTarget(virtualPage);
     await virtualPage.waitForTimeout(1500);
 
     const heights: number[] = [];
@@ -154,6 +185,12 @@ test.describe("reply permalinks", () => {
       headConverged.done = head.index === 0 && head.real && head.gap === 0;
     }
     expect(headConverged.done).toBe(true);
+    await expect(virtualPage.locator('[data-virtual-edge-cover="start"]')).toHaveCount(0);
+    await expect
+      .poll(() =>
+        virtualPage.getByTestId("postTitle").evaluate((title) => title.closest("[inert]") !== null),
+      )
+      .toBe(false);
 
     const tailConverged = { done: false };
     for (const _ of Array.from({ length: 24 }).keys()) {

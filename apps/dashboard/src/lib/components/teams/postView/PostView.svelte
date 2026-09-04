@@ -161,7 +161,10 @@
     return () => cancelAnimationFrame(frames.id);
   });
   const replyOverscan = $derived(painted ? 10 : 1);
-  const startCovered = $derived(hasRows && controller?.provenStart === false);
+  const startCovered = $derived(
+    (permalink.id !== null && controller?.provenStart !== true) ||
+      (hasRows && controller?.provenStart === false),
+  );
   const endCovered = $derived(hasRows && controller?.provenEnd === false);
 </script>
 

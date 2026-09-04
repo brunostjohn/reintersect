@@ -69,7 +69,14 @@ export default defineConfig({
     {
       name: "authenticated chromium",
       testDir: "./e2e/authenticated",
-      testIgnore: "**/settings/apiKeys.spec.ts",
+      testIgnore: ["**/settings/apiKeys.spec.ts", "**/virtual/**"],
+      use: { ...devices["Desktop Chrome"], permissions: ["clipboard-read", "clipboard-write"] },
+      dependencies: ["auth setup"],
+    },
+    {
+      name: "virtual chromium",
+      testDir: "./e2e/authenticated/virtual",
+      workers: 1,
       use: { ...devices["Desktop Chrome"], permissions: ["clipboard-read", "clipboard-write"] },
       dependencies: ["auth setup"],
     },
