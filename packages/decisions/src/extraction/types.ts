@@ -1,13 +1,39 @@
 import type { IndexedMessage, PreparedDecisionConversation } from "#conversation/index";
+import type { DecisionObjectReference } from "#conversation/schemas";
 import type { HandleRegistry } from "#transport/types";
 import type { buildExtractionConversationProjection } from "./promptProjection";
+import { Schema } from "effect";
 
 export interface ExtractionMemberResolution {
   readonly kind: "member";
   readonly memberId: string;
 }
 
-export type ExtractionHandleRegistry = HandleRegistry<"member", ExtractionMemberResolution>;
+export interface ExtractionReferenceResolution {
+  readonly kind: "reference";
+  readonly reference: DecisionObjectReference;
+}
+
+export type ExtractionHandleKind = "member" | "reference";
+export type ExtractionHandleResolution = ExtractionMemberResolution | ExtractionReferenceResolution;
+
+export type ExtractionHandleRegistry = HandleRegistry<
+  ExtractionHandleKind,
+  ExtractionHandleResolution
+>;
+
+export class ExtractionMemberNotRegisteredError extends Schema.TaggedError<ExtractionMemberNotRegisteredError>()(
+  "ExtractionMemberNotRegisteredError",
+  { memberId: Schema.String },
+) {}
+
+export class ExtractionReferenceNotRegisteredError extends Schema.TaggedError<ExtractionReferenceNotRegisteredError>()(
+  "ExtractionReferenceNotRegisteredError",
+  {
+    kind: Schema.Literal("circle", "post"),
+    referenceId: Schema.String,
+  },
+) {}
 
 export interface SourceReference {
   readonly messageId: string;

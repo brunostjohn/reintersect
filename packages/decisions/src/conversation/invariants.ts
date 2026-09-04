@@ -6,8 +6,9 @@ import type {
 } from "./schemas";
 import { Array, HashSet, Option } from "effect";
 import { makeDecisionValidationIssue } from "#shared/validation";
+import { decisionObjectReferenceKey } from "./types";
 
-const unknownReference = (path: DecisionValidationPath, kind: "member" | "message") =>
+const unknownReference = (path: DecisionValidationPath, kind: "member" | "message" | "object") =>
   makeDecisionValidationIssue({
     code: "unknown_reference",
     path,
@@ -19,7 +20,7 @@ const conversationInvariant = (path: DecisionValidationPath, message: string) =>
 
 interface DuplicateIdsOptions {
   readonly path: DecisionValidationPath;
-  readonly field: "memberId" | "messageId";
+  readonly field: "memberId" | "messageId" | "reference identity";
   readonly values: readonly string[];
 }
 
@@ -38,23 +39,39 @@ interface MentionIssuesOptions {
   readonly basePath: DecisionValidationPath;
   readonly segments: readonly DecisionContentSegment[];
   readonly memberIds: HashSet.HashSet<string>;
+  readonly referenceIds: HashSet.HashSet<string>;
 }
 
-const mentionIssues = ({ basePath, segments, memberIds }: MentionIssuesOptions) =>
-  Array.flatMap(segments, (segment, index) =>
-    segment.type === "personMention" && !HashSet.has(memberIds, segment.memberId)
-      ? [unknownReference([...basePath, index, "memberId"], "member")]
-      : [],
-  );
+const mentionIssues = ({ basePath, segments, memberIds, referenceIds }: MentionIssuesOptions) =>
+  Array.flatMap(segments, (segment, index) => {
+    if (segment.type === "personMention" && !HashSet.has(memberIds, segment.memberId)) {
+      return [unknownReference([...basePath, index, "memberId"], "member")];
+    }
+    if (
+      segment.type === "reference" &&
+      !HashSet.has(referenceIds, decisionObjectReferenceKey(segment))
+    ) {
+      return [unknownReference([...basePath, index, "referenceId"], "object")];
+    }
+
+    return [];
+  });
 
 interface MessageIssuesOptions {
   readonly message: DecisionMessage;
   readonly index: number;
   readonly memberIds: HashSet.HashSet<string>;
   readonly messageIds: HashSet.HashSet<string>;
+  readonly referenceIds: HashSet.HashSet<string>;
 }
 
-const messageIssues = ({ message, index, memberIds, messageIds }: MessageIssuesOptions) => [
+const messageIssues = ({
+  message,
+  index,
+  memberIds,
+  messageIds,
+  referenceIds,
+}: MessageIssuesOptions) => [
   ...(HashSet.has(memberIds, message.authorMemberId)
     ? []
     : [unknownReference(["messages", index, "authorMemberId"], "member")]),
@@ -81,6 +98,7 @@ const messageIssues = ({ message, index, memberIds, messageIds }: MessageIssuesO
     basePath: ["messages", index, "content"],
     segments: message.content,
     memberIds,
+    referenceIds,
   }),
 ];
 
@@ -89,8 +107,10 @@ export const conversationInvariants = (
 ): readonly DecisionValidationIssue[] => {
   const memberIdValues = Array.map(conversation.members, (member) => member.memberId);
   const messageIdValues = Array.map(conversation.messages, (message) => message.messageId);
+  const referenceIdValues = Array.map(conversation.references ?? [], decisionObjectReferenceKey);
   const memberIds = HashSet.fromIterable(memberIdValues);
   const messageIds = HashSet.fromIterable(messageIdValues);
+  const referenceIds = HashSet.fromIterable(referenceIdValues);
   const rootPosts = Array.filter(conversation.messages, (message) => message.kind === "post");
   const resolutionNotes = Array.filter(
     conversation.messages,
@@ -108,6 +128,11 @@ export const conversationInvariants = (
   return [
     ...duplicateIds({ path: ["members"], field: "memberId", values: memberIdValues }),
     ...duplicateIds({ path: ["messages"], field: "messageId", values: messageIdValues }),
+    ...duplicateIds({
+      path: ["references"],
+      field: "reference identity",
+      values: referenceIdValues,
+    }),
     ...(rootPosts.length === 1 && rootPosts[0]?.parentMessageId === null
       ? []
       : [conversationInvariant(["messages"], "A conversation must contain exactly one root post")]),
@@ -123,7 +148,7 @@ export const conversationInvariants = (
       ? []
       : [conversationInvariant(["messages"], "A resolution note requires resolution context")]),
     ...Array.flatMap(conversation.messages, (message, index) =>
-      messageIssues({ message, index, memberIds, messageIds }),
+      messageIssues({ message, index, memberIds, messageIds, referenceIds }),
     ),
     ...Array.flatMap(conversation.messages, (message, index) =>
       message.kind !== "resolution_note"
@@ -147,7 +172,12 @@ export const conversationInvariants = (
                 ]),
           ],
     ),
-    ...mentionIssues({ basePath: ["title"], segments: conversation.title, memberIds }),
+    ...mentionIssues({
+      basePath: ["title"],
+      segments: conversation.title,
+      memberIds,
+      referenceIds,
+    }),
     ...(conversation.anchorMessageId !== null &&
     !HashSet.has(messageIds, conversation.anchorMessageId)
       ? [unknownReference(["anchorMessageId"], "message")]

@@ -54,6 +54,99 @@ describe("prepareDecisionConversation", () => {
     }),
   );
 
+  it.effect("indexes typed object references and renders their labels into conversation text", () =>
+    Effect.gen(function* () {
+      const prepared = yield* prepareDecisionConversation({
+        ...conversation,
+        references: [
+          {
+            referenceId: "circle-plain-id",
+            kind: "circle",
+            label: "Launch",
+            emoji: "🚀",
+            contextLabel: null,
+            description: null,
+          },
+        ],
+        title: [
+          { type: "text", text: "Plan for " },
+          { type: "reference", kind: "circle", referenceId: "circle-plain-id" },
+        ],
+      });
+
+      expect(prepared.index.titleText).toBe("Plan for @Launch");
+      expect(prepared.index.references.values()).toHaveLength(1);
+      expect(prepared.index.references.has("circle:circle-plain-id")).toBe(true);
+    }),
+  );
+
+  it.effect("keeps circle and post references with the same raw ID distinct", () =>
+    Effect.gen(function* () {
+      const prepared = yield* prepareDecisionConversation({
+        ...conversation,
+        references: [
+          {
+            referenceId: "shared-id",
+            kind: "circle",
+            label: "Launch",
+            emoji: "🚀",
+            contextLabel: null,
+            description: null,
+          },
+          {
+            referenceId: "shared-id",
+            kind: "post",
+            label: "Rollout plan",
+            emoji: "🚀",
+            contextLabel: "Launch",
+            context: null,
+          },
+        ],
+        title: [
+          { type: "reference", kind: "circle", referenceId: "shared-id" },
+          { type: "text", text: " and " },
+          { type: "reference", kind: "post", referenceId: "shared-id" },
+        ],
+      });
+
+      expect(prepared.index.titleText).toBe("@Launch and @Rollout plan");
+      expect(prepared.index.references.values()).toHaveLength(2);
+      expect(prepared.index.references.has("circle:shared-id")).toBe(true);
+      expect(prepared.index.references.has("post:shared-id")).toBe(true);
+    }),
+  );
+
+  it.effect("rejects duplicate and unknown object references", () =>
+    Effect.gen(function* () {
+      const reference = {
+        referenceId: "circle-plain-id",
+        kind: "circle" as const,
+        label: "Launch",
+        emoji: "🚀",
+        contextLabel: null,
+        description: null,
+      };
+      const error = yield* prepareDecisionConversation({
+        ...conversation,
+        references: [reference, reference],
+        title: [{ type: "reference", kind: "circle", referenceId: "unknown-reference" }],
+      }).pipe(Effect.flip);
+
+      expect(error.issues).toEqual([
+        {
+          code: "duplicate_id",
+          path: ["references"],
+          message: "reference identity values must be unique",
+        },
+        {
+          code: "unknown_reference",
+          path: ["title", 0, "referenceId"],
+          message: "Unknown object reference",
+        },
+      ]);
+    }),
+  );
+
   it.effect("accumulates semantic issues before returning the validation error", () =>
     Effect.gen(function* () {
       const invalid = {

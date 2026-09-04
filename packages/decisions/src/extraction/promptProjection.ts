@@ -1,8 +1,11 @@
 import type { PreparedDecisionConversation } from "#conversation/index";
-import type { DecisionContentSegment } from "#conversation/schemas";
+import type { DecisionContentSegment, DecisionObjectReference } from "#conversation/schemas";
 import type { IndexedMessage } from "#conversation/types";
 import { Array, Option, pipe } from "effect";
+import { projectDecisionObjectReference } from "#conversation/referenceProjection";
+import { decisionObjectReferenceKey } from "#conversation/types";
 import { createExtractionHandleRegistry } from "./memberHandles";
+import { ExtractionMemberNotRegisteredError, ExtractionReferenceNotRegisteredError } from "./types";
 
 type ConversationReply = IndexedMessage & { readonly kind: "reply" };
 
@@ -15,14 +18,27 @@ export const buildExtractionConversationProjection = (prepared: PreparedDecision
   const memberHandle = (memberId: string) =>
     Option.getOrThrowWith(
       handles.handleFor("member", memberId),
-      () => new Error(`Decision conversation member "${memberId}" is missing from the directory`),
+      () => new ExtractionMemberNotRegisteredError({ memberId }),
+    );
+  const referenceHandle = (reference: Pick<DecisionObjectReference, "kind" | "referenceId">) =>
+    Option.getOrThrowWith(
+      handles.handleFor("reference", decisionObjectReferenceKey(reference)),
+      () => new ExtractionReferenceNotRegisteredError(reference),
     );
   const projectSegments = (segments: readonly DecisionContentSegment[]) =>
-    Array.map(segments, (segment) =>
-      segment.type === "personMention"
-        ? { ...segment, memberId: memberHandle(segment.memberId) }
-        : segment,
-    );
+    Array.map(segments, (segment) => {
+      if (segment.type === "personMention") {
+        return { ...segment, memberId: memberHandle(segment.memberId) };
+      }
+      if (segment.type === "reference") {
+        return {
+          ...segment,
+          referenceId: referenceHandle(segment),
+        };
+      }
+
+      return segment;
+    });
   const projectReply = (message: ConversationReply) => ({
     messageId: message.messageId,
     authorMemberId: memberHandle(message.authorMemberId),
@@ -68,6 +84,12 @@ export const buildExtractionConversationProjection = (prepared: PreparedDecision
         memberId: memberHandle(member.memberId),
         displayName: member.displayName,
       })),
+      references: Array.map(index.references.values(), (reference) =>
+        projectDecisionObjectReference({
+          reference,
+          referenceId: referenceHandle(reference),
+        }),
+      ),
       post: {
         messageId: root.messageId,
         authorMemberId: memberHandle(root.authorMemberId),

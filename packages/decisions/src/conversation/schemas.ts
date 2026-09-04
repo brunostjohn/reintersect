@@ -8,6 +8,58 @@ export const DecisionMemberSchema = Schema.Struct({
   firstName: Schema.optional(Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(200))),
 });
 
+export const DECISION_OBJECT_REFERENCE_LABEL_MAX_LENGTH = 500;
+export const DECISION_OBJECT_REFERENCE_CONTEXT_LABEL_MAX_LENGTH = 200;
+export const DECISION_OBJECT_REFERENCE_EMOJI_MAX_LENGTH = 100;
+export const DECISION_OBJECT_REFERENCE_DESCRIPTION_MAX_LENGTH = 1000;
+export const DECISION_OBJECT_REFERENCE_SUMMARY_MAX_LENGTH = 2000;
+
+const DecisionObjectReferenceFields = {
+  referenceId: IdentifierSchema,
+  label: Schema.String.pipe(
+    Schema.nonEmptyString(),
+    Schema.maxLength(DECISION_OBJECT_REFERENCE_LABEL_MAX_LENGTH),
+  ),
+  emoji: Schema.NullOr(
+    Schema.String.pipe(Schema.maxLength(DECISION_OBJECT_REFERENCE_EMOJI_MAX_LENGTH)),
+  ),
+};
+
+export const DecisionObjectReferenceSchema = Schema.Union(
+  Schema.Struct({
+    ...DecisionObjectReferenceFields,
+    kind: Schema.Literal("circle"),
+    contextLabel: Schema.Literal(null),
+    description: Schema.NullOr(
+      Schema.String.pipe(Schema.maxLength(DECISION_OBJECT_REFERENCE_DESCRIPTION_MAX_LENGTH)),
+    ),
+  }),
+  Schema.Struct({
+    ...DecisionObjectReferenceFields,
+    kind: Schema.Literal("post"),
+    contextLabel: Schema.NullOr(
+      Schema.String.pipe(Schema.maxLength(DECISION_OBJECT_REFERENCE_CONTEXT_LABEL_MAX_LENGTH)),
+    ),
+    context: Schema.NullOr(
+      Schema.Union(
+        Schema.Struct({
+          type: Schema.Literal("decision"),
+          title: Schema.String.pipe(Schema.maxLength(DECISION_OBJECT_REFERENCE_LABEL_MAX_LENGTH)),
+          summary: Schema.String.pipe(
+            Schema.maxLength(DECISION_OBJECT_REFERENCE_SUMMARY_MAX_LENGTH),
+          ),
+        }),
+        Schema.Struct({
+          type: Schema.Literal("post_summary"),
+          summary: Schema.String.pipe(
+            Schema.maxLength(DECISION_OBJECT_REFERENCE_SUMMARY_MAX_LENGTH),
+          ),
+        }),
+      ),
+    ),
+  }),
+);
+
 export const DecisionContentSegmentSchema = Schema.Union(
   Schema.Struct({
     type: Schema.Literal("text"),
@@ -16,6 +68,11 @@ export const DecisionContentSegmentSchema = Schema.Union(
   Schema.Struct({
     type: Schema.Literal("personMention"),
     memberId: IdentifierSchema,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("reference"),
+    kind: Schema.Literal("circle", "post"),
+    referenceId: IdentifierSchema,
   }),
 );
 
@@ -43,6 +100,7 @@ const DecisionConversationFieldsSchema = Schema.Struct({
   resolution: Schema.optional(DecisionResolutionContextSchema),
   title: Schema.Array(DecisionContentSegmentSchema).pipe(Schema.minItems(1)),
   members: Schema.Array(DecisionMemberSchema).pipe(Schema.minItems(1)),
+  references: Schema.optional(Schema.Array(DecisionObjectReferenceSchema)),
   messages: Schema.Array(DecisionMessageSchema).pipe(Schema.minItems(1)),
 });
 
@@ -51,6 +109,7 @@ export const DecisionConversationSchema = DecisionConversationFieldsSchema.pipe(
 );
 
 export type DecisionMember = typeof DecisionMemberSchema.Type;
+export type DecisionObjectReference = typeof DecisionObjectReferenceSchema.Type;
 export type DecisionContentSegment = typeof DecisionContentSegmentSchema.Type;
 export type DecisionMessage = typeof DecisionMessageSchema.Type;
 export type DecisionConversation = typeof DecisionConversationSchema.Type;

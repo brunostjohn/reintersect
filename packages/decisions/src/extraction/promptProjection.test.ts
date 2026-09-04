@@ -121,6 +121,72 @@ describe("extraction conversation projection", () => {
     }),
   );
 
+  it.effect("projects object references as typed handles with deduplicated metadata", () =>
+    Effect.gen(function* () {
+      const circleId = "circle-persistent-id";
+      const postId = "post-persistent-id";
+      const { modelInput: projected } = yield* prepareExtraction({
+        ...conversation,
+        references: [
+          {
+            referenceId: circleId,
+            kind: "circle",
+            label: "Launch",
+            emoji: "🚀",
+            contextLabel: null,
+            description: "Coordinates the platform launch.",
+          },
+          {
+            referenceId: postId,
+            kind: "post",
+            label: "Launch",
+            emoji: "🚀",
+            contextLabel: "Platform",
+            context: {
+              type: "decision",
+              title: "Approve launch",
+              summary: "The team approved the staged launch.",
+            },
+          },
+        ],
+        title: [
+          { type: "text", text: "Plan in " },
+          { type: "reference", kind: "circle", referenceId: circleId },
+          { type: "text", text: " using " },
+          { type: "reference", kind: "post", referenceId: postId },
+        ],
+      });
+
+      expect(projected.post.title).toEqual([
+        { type: "text", text: "Plan in " },
+        { type: "reference", kind: "circle", referenceId: "r1" },
+        { type: "text", text: " using " },
+        { type: "reference", kind: "post", referenceId: "r2" },
+      ]);
+      expect(projected.references).toEqual([
+        {
+          referenceId: "r1",
+          kind: "circle",
+          name: "Launch",
+          description: "Coordinates the platform launch.",
+        },
+        {
+          referenceId: "r2",
+          kind: "post",
+          title: "Launch",
+          circleName: "Platform",
+          context: {
+            type: "decision",
+            title: "Approve launch",
+            summary: "The team approved the staged launch.",
+          },
+        },
+      ]);
+      expect(JSON.stringify(projected)).not.toContain(circleId);
+      expect(JSON.stringify(projected)).not.toContain(postId);
+    }),
+  );
+
   it.effect("returns a sealed registry mapping each handle back to its stored member", () =>
     Effect.gen(function* () {
       const { handles } = yield* prepareExtraction(conversation);
@@ -132,6 +198,7 @@ describe("extraction conversation projection", () => {
         Option.some({ kind: "member", memberId: "member-2" }),
       );
       expect(handles.resolve("member", "m3")).toEqual(Option.none());
+      expect(handles.resolve("reference", "r1")).toEqual(Option.none());
       expect(() =>
         handles.intern({
           kind: "member",

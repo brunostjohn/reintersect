@@ -1,8 +1,9 @@
 import type { ConversationIndex } from "#conversation/index";
-import type { ExtractionHandleRegistry, ExtractionMemberResolution } from "#extraction/types";
+import type { ExtractionHandleRegistry, ExtractionHandleResolution } from "#extraction/types";
 import type { DecisionExtractionWire } from "#schemas";
 import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
 import { Array, Either, Option, pipe, Schema } from "effect";
+import { decisionObjectReferenceKey } from "#conversation/types";
 import { makeDecisionValidationIssue } from "#shared/validation";
 import { createHandleRegistry } from "#transport/handleRegistry";
 
@@ -17,8 +18,9 @@ interface ContributedNode {
 }
 
 export const createExtractionHandleRegistry = (index: ConversationIndex) => {
-  const registry = createHandleRegistry<"member", ExtractionMemberResolution>({
+  const registry = createHandleRegistry<"member" | "reference", ExtractionHandleResolution>({
     member: { prefix: "m" },
+    reference: { prefix: "r" },
   });
 
   for (const member of index.members.values()) {
@@ -26,6 +28,14 @@ export const createExtractionHandleRegistry = (index: ConversationIndex) => {
       kind: "member",
       identity: member.memberId,
       value: { kind: "member", memberId: member.memberId },
+    });
+  }
+
+  for (const reference of index.references.values()) {
+    registry.intern({
+      kind: "reference",
+      identity: decisionObjectReferenceKey(reference),
+      value: { kind: "reference", reference },
     });
   }
 
@@ -55,6 +65,9 @@ export const resolveWireMemberHandles = (
   ): Either.Either<string, DecisionValidationIssue> =>
     pipe(
       registry.resolve("member", handle),
+      Option.flatMap((resolution) =>
+        resolution.kind === "member" ? Option.some(resolution) : Option.none(),
+      ),
       Option.match({
         onNone: () => {
           const message = Schema.is(registry.schema("member"))(handle)

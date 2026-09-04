@@ -1,5 +1,10 @@
 import type { Option } from "effect";
-import type { DecisionConversation, DecisionMember, DecisionMessage } from "./schemas";
+import type {
+  DecisionConversation,
+  DecisionMember,
+  DecisionMessage,
+  DecisionObjectReference,
+} from "./schemas";
 import { HashMap, Schema } from "effect";
 import { IdentifierSchema } from "#shared/schemaPrimitives";
 
@@ -8,6 +13,10 @@ export const MessageIdSchema = IdentifierSchema.pipe(Schema.brand("DecisionMessa
 
 export type MemberId = typeof MemberIdSchema.Type;
 export type MessageId = typeof MessageIdSchema.Type;
+
+export const decisionObjectReferenceKey = (
+  reference: Pick<DecisionObjectReference, "kind" | "referenceId">,
+) => `${reference.kind}:${reference.referenceId}`;
 
 export interface EntityLookup<K, V> {
   readonly get: (key: K) => Option.Option<V>;
@@ -41,6 +50,7 @@ export type IndexedMessage = Omit<
 export interface ConversationIndex {
   readonly members: EntityLookup<string, IndexedMember>;
   readonly messages: EntityLookup<string, IndexedMessage>;
+  readonly references: EntityLookup<string, DecisionObjectReference>;
   readonly titleText: string;
   readonly rootMessage: Option.Option<IndexedMessage>;
   readonly resolutionNote: Option.Option<IndexedMessage>;
