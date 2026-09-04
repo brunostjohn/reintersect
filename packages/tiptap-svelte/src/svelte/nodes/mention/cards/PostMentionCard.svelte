@@ -1,113 +1,92 @@
 <script lang="ts">
-  import type { JSONContent } from "@tiptap/core";
-  import MessagesSquare from "@lucide/svelte/icons/messages-square";
-  import { FacehashAvatar } from "@reintersect/ui";
-  import removeMarkdown from "remove-markdown";
-  import { contentToPlainText } from "#svelte/contentToPlainText.ts";
-
-  interface Reaction {
-    emoji: string;
-  }
+  import { FacehashAvatar, useIsPhone, useTimestamp } from "@reintersect/ui";
+  import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
 
   interface Props {
-    authorId?: string | null;
-    authorName: string;
-    authorImageUrl?: string;
     circleName?: string | null;
     circleEmoji?: string | null;
     createdAt?: number | string | null;
     postTitle: string;
     content?: unknown;
-    commentCount?: number | null;
-    reactions?: readonly Reaction[];
-    onActivate: () => void;
+    replyCount?: number | null;
+    authorId?: string | null;
+    authorName: string;
+    authorImageUrl?: string;
+    href?: string;
+    circleHref?: string;
+    authorHref?: string;
   }
 
   const {
-    authorId,
-    authorName,
-    authorImageUrl,
     circleName,
     circleEmoji,
     createdAt,
     postTitle,
     content,
-    commentCount = 0,
-    reactions: postReactions = [],
-    onActivate,
+    replyCount = 0,
+    authorId,
+    authorName,
+    authorImageUrl,
+    href,
+    circleHref,
+    authorHref,
   }: Props = $props();
 
-  const excerpt = $derived(
-    content ? removeMarkdown(contentToPlainText(content as JSONContent, "posts")) : "",
-  );
-  const MAX_VISIBLE_REACTIONS = 4;
-  const reactions = $derived.by(() => {
-    const counts = new Map<string, number>();
-    for (const reaction of postReactions) {
-      counts.set(reaction.emoji, (counts.get(reaction.emoji) ?? 0) + 1);
-    }
-    return [...counts.entries()].sort(([, a], [, b]) => b - a);
-  });
-  const visibleReactions = $derived(reactions.slice(0, MAX_VISIBLE_REACTIONS));
-  const hiddenReactionCount = $derived(
-    reactions.slice(MAX_VISIBLE_REACTIONS).reduce((total, [, count]) => total + count, 0),
-  );
-  const postAge = $derived.by(() => {
-    if (!createdAt) return null;
-    const elapsedMs = Math.max(0, Date.now() - new Date(createdAt).getTime());
-    const hours = Math.floor(elapsedMs / 3_600_000);
-    if (hours < 1) return `${Math.max(1, Math.floor(elapsedMs / 60_000))}m`;
-    if (hours < 24) return `${hours}h`;
-    const days = Math.floor(hours / 24);
-    return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
-  });
+  const timestamp = useTimestamp(() => ({ time: new Date(createdAt ?? 0), live: false }));
+  const isPhone = useIsPhone();
+  const replies = $derived(replyCount ?? 0);
+
+  const SEGMENT_CLASS =
+    "-mx-1.5 -my-1 rounded-md px-1.5 py-1 no-underline transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none";
 </script>
 
-<div class="space-y-2.5">
-  <div class="text-muted-foreground flex min-w-0 items-center gap-1 text-xs">
-    {#if authorId}
-      <FacehashAvatar
-        id={authorId}
-        name={authorName}
-        imageUrl={authorImageUrl}
-        class="size-6 shrink-0"
-      />
-    {/if}
-    <span class="min-w-0 truncate">{authorName}</span>
-    {#if circleName}
-      <span class="shrink-0 whitespace-nowrap">· {circleEmoji ?? ""} {circleName}</span>
-    {/if}
-    {#if postAge}
-      <span class="shrink-0 whitespace-nowrap">· {postAge}</span>
+<div class="flex flex-col gap-2.5 px-4 pb-3 pt-3.5">
+  <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <a href={circleHref} class="flex min-w-0 items-center gap-1.5 {SEGMENT_CLASS}">
+      <span class="select-none text-[11px] leading-none">{circleEmoji ?? "#"}</span>
+      <span class="min-w-0 truncate font-medium">{circleName}</span>
+    </a>
+    {#if createdAt != null}
+      <span class="ml-auto shrink-0 select-none whitespace-nowrap text-muted-foreground/70">
+        {timestamp.time}
+      </span>
     {/if}
   </div>
-  <p class="line-clamp-2 text-sm font-semibold leading-snug">{postTitle}</p>
-  {#if excerpt}
-    <p class="text-muted-foreground line-clamp-2 text-xs leading-relaxed">{excerpt}</p>
-  {/if}
-  <div
-    class="text-muted-foreground flex flex-nowrap items-center gap-2.5 text-xs whitespace-nowrap"
-  >
-    <span
-      class="flex shrink-0 items-center gap-1"
-      aria-label={`${commentCount} comments`}
-      title={`${commentCount} comments`}
-    >
-      <MessagesSquare class="size-3.5" />
-      {commentCount}
+
+  <a {href} class="block {SEGMENT_CLASS}">
+    <p class="line-clamp-2 text-[15px] font-medium leading-[1.3] text-foreground">
+      {postTitle}
+    </p>
+    {#if content}
+      <PreviewExcerpt {content} class="mt-1.5 text-[13px] leading-[1.5] text-muted-foreground" />
+    {/if}
+  </a>
+
+  <div class="flex items-center gap-[7px] text-xs text-muted-foreground/80">
+    <a href={authorHref} class="flex min-w-0 items-center gap-[7px] {SEGMENT_CLASS}">
+      {#if authorId}
+        <FacehashAvatar
+          id={authorId}
+          name={authorName}
+          imageUrl={authorImageUrl}
+          class="size-4 shrink-0"
+        />
+      {/if}
+      <span class="min-w-0 truncate">{authorName}</span>
+    </a>
+    <span class="shrink-0 select-none">·</span>
+    <span class="shrink-0 select-none whitespace-nowrap">
+      {replies}
+      {replies === 1 ? "reply" : "replies"}
     </span>
-    {#each visibleReactions as [emoji, count] (emoji)}
-      <span class="shrink-0">{emoji} {count}</span>
-    {/each}
-    {#if hiddenReactionCount > 0}
-      <span class="shrink-0">+{hiddenReactionCount}</span>
-    {/if}
   </div>
-  <button
-    type="button"
-    onclick={onActivate}
-    class="flex h-8 w-full items-center justify-center rounded-md bg-brand-600 text-xs font-medium text-white transition-colors hover:bg-brand-700"
-  >
-    Open post
-  </button>
+
+  {#if isPhone.current && href}
+    <a
+      {href}
+      class="mt-1 flex min-h-11 w-full items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white no-underline transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+    >
+      Open post
+    </a>
+  {/if}
 </div>

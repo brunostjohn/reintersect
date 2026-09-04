@@ -2,9 +2,26 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasName, isActive, isMember, isUser, paginate, WithPagination } from "#helpers/index";
+import {
+  hasAccess,
+  hasName,
+  isActive,
+  isMember,
+  isTeamMember,
+  isUser,
+  paginate,
+  WithPagination,
+} from "#helpers/index";
 
 export const personQueries = {
+  sharedCircles: defineQuery(
+    Schema.Struct({ memberId: Schema.String }),
+    ({ args: { memberId }, ctx }) =>
+      hasAccess(ctx)(builder.team.whereExists("teamMembers", isTeamMember({ memberId }))).orderBy(
+        "name",
+        "asc",
+      ),
+  ),
   person: defineQuery(
     Schema.Struct({
       memberId: Schema.String,
@@ -165,6 +182,7 @@ export const personQueries = {
 };
 
 export type PersonResult = QueryResultType<typeof personQueries.person>;
+export type SharedCirclesResult = QueryResultType<typeof personQueries.sharedCircles>;
 export type MessagesWithPersonResult = QueryResultType<typeof personQueries.messagesWithPerson>;
 export type TypersMembersResult = QueryResultType<typeof personQueries.typersMembers>;
 export type MyPeopleResult = QueryResultType<typeof personQueries.myPeople>;

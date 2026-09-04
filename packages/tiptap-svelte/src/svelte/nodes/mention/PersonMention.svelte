@@ -1,12 +1,17 @@
 <script lang="ts">
   import type { MentionStatus } from "./mentionStatus";
+  import { personPath } from "@reintersect/effect/schema";
   import { FacehashAvatar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
-  import { base } from "$app/paths";
-  import { MentionCardSkeleton, MentionErrorCard, PersonMentionCard } from "./cards";
+  import {
+    MentionCardSkeleton,
+    MentionErrorCard,
+    MentionUnavailableCard,
+    PersonMentionCard,
+  } from "./cards";
   import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
   import { useMentionAdapter } from "./searchContext";
@@ -26,10 +31,22 @@
   const { imageResolver } = useMentionAdapter();
   const personQuery = useZeroQuery(() => queries.people.person({ memberId: id }));
   const person = $derived(personQuery.current);
+  let detailsActive = $state(false);
+  const sharedCirclesQuery = useZeroQuery(
+    () => (detailsActive && person ? queries.people.sharedCircles({ memberId: id }) : undefined),
+    { ttl: "30s" },
+  );
+  const sharedCircles = $derived(
+    (sharedCirclesQuery.current ?? []).map((team) => ({
+      emoji: team.emoji,
+      name: team.name,
+      slug: team.slug,
+    })),
+  );
   const displayLabel = $derived(getMentionDisplayLabel(person?.user?.name, label));
   const imageUrl = $derived(imageResolver(person?.user?.image));
   const isSelf = $derived(id === z.context?.memberId);
-  const href = $derived(person ? `${base}/people/${id}` : undefined);
+  const href = $derived(person ? personPath({ personId: id }) : undefined);
   const status = $derived.by<MentionStatus>(() => {
     if (personQuery.error) return "error";
     if (personQuery.notFound) return "unavailable";
@@ -57,6 +74,7 @@
   class={className}
   {href}
   onActivate={activate}
+  onDetailsActiveChange={(active) => (detailsActive = active)}
 >
   {#snippet chip()}
     <span class="relative flex size-3.5 shrink-0 overflow-hidden rounded-full">
@@ -78,20 +96,17 @@
       <PersonMentionCard
         {id}
         name={displayLabel}
+        role={person.role}
         subtitle={person.subtitle}
         {imageUrl}
         {isSelf}
-        onActivate={activate}
+        {sharedCircles}
+        {href}
       />
     {:else if status === "loading"}
       <MentionCardSkeleton />
     {:else}
-      <div class="space-y-1">
-        <p class="text-sm font-semibold">Person unavailable</p>
-        <p class="text-muted-foreground text-xs leading-relaxed">
-          This person may have left the workspace.
-        </p>
-      </div>
+      <MentionUnavailableCard label="Person unavailable" />
     {/if}
   {/snippet}
 </MentionShell>

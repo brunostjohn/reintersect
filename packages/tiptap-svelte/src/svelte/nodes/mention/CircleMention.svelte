@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { MentionStatus } from "./mentionStatus";
+  import { circlePath } from "@reintersect/effect/schema";
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "@reintersect/zero-svelte";
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
-  import { base } from "$app/paths";
   import { CircleMentionCard, MentionCardSkeleton, MentionErrorCard } from "./cards";
   import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
@@ -24,7 +24,7 @@
   const circle = $derived(circleQuery.current);
   const displayLabel = $derived(getMentionDisplayLabel(circle?.name, label));
   const circleEmoji = $derived(circle?.emoji ?? emoji ?? "#");
-  const href = $derived(circle?.slug ? `${base}/circles/${circle.slug}` : undefined);
+  const href = $derived(circle?.slug ? circlePath({ teamSlug: circle.slug }) : undefined);
   const status = $derived.by<MentionStatus>(() => {
     if (circleQuery.error) return "error";
     if (circleQuery.notFound) return "unavailable";
@@ -66,18 +66,14 @@
       <CircleMentionCard
         name={circle.name ?? label}
         emoji={circle.emoji}
-        visibility={circle.visibility}
-        onActivate={activate}
+        description={circle.description}
+        hasAccess={true}
+        {href}
       />
     {:else if status === "loading"}
       <MentionCardSkeleton />
     {:else}
-      <div class="space-y-1">
-        <p class="text-sm font-semibold">Circle unavailable</p>
-        <p class="text-muted-foreground text-xs leading-relaxed">
-          This circle may have been deleted or isn’t available to you.
-        </p>
-      </div>
+      <CircleMentionCard name={displayLabel} emoji={null} hasAccess={false} />
     {/if}
   {/snippet}
 </MentionShell>

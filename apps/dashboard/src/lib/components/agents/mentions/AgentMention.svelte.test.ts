@@ -30,6 +30,12 @@ vi.mock("@reintersect/zero-svelte", () => ({
   useZeroQuery: (query: () => unknown) => (query() ? fixtures.circleRow : fixtures.emptyRow),
 }));
 
+vi.mock("@reintersect/ui", async (importOriginal) => {
+  const ui = await importOriginal<typeof import("@reintersect/ui")>();
+
+  return { ...ui, useIsPhone: () => ({ current: false }) };
+});
+
 vi.mock("$lib/components/zero", () => ({
   usePrefetch: () => undefined,
   useZero: () => ({ context: { memberId: "01JME" } }),
@@ -37,8 +43,6 @@ vi.mock("$lib/components/zero", () => ({
 }));
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
-
-vi.mock("$app/paths", () => ({ base: "" }));
 
 beforeEach(() => {
   cleanup();

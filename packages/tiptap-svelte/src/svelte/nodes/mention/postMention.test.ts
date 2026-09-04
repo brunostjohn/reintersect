@@ -41,11 +41,14 @@ vi.mock("@reintersect/zero-svelte", () => ({
   useZeroQuery: vi.fn(() => ({ current: post, error: undefined, notFound: false })),
 }));
 vi.mock("@reintersect/ui", () => ({
+  cn: (...values: unknown[]) => values.filter(Boolean).join(" "),
   FacehashAvatar: vi.fn(),
   Skeleton: vi.fn(),
+  Tooltip: {},
+  useIsPhone: () => ({ current: false }),
+  useTimestamp: () => ({ time: "" }),
 }));
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
-vi.mock("$app/paths", () => ({ base: "" }));
 vi.mock("@sentry/svelte", () => ({ captureException: vi.fn() }));
 vi.mock("./MentionShell.svelte", () => import("./MentionShell.test.svelte"));
 vi.mock("./searchContext", () => ({

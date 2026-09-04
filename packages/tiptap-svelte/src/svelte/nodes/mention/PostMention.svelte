@@ -1,14 +1,17 @@
 <script lang="ts">
   import type { MentionStatus } from "./mentionStatus";
-  import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { conversationPath } from "@reintersect/effect/schema";
+  import { circlePath, conversationPath, personPath } from "@reintersect/effect/schema";
   import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
   import { usePrefetch, useZeroQuery } from "@reintersect/zero-svelte";
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
-  import { base } from "$app/paths";
-  import { MentionCardSkeleton, MentionErrorCard, PostMentionCard } from "./cards";
+  import {
+    MentionCardSkeleton,
+    MentionErrorCard,
+    MentionUnavailableCard,
+    PostMentionCard,
+  } from "./cards";
   import { getMentionDisplayLabel, getPostMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
   import PostMentionChip from "./PostMentionChip.svelte";
@@ -46,9 +49,13 @@
   });
   const accessibleLabel = $derived(circleLabel ? `${circleLabel}, ${displayLabel}` : displayLabel);
   const href = $derived(
-    post?.team?.slug
-      ? `${base}${conversationPath({ postId: id, teamSlug: post.team.slug })}`
-      : undefined,
+    post?.team?.slug ? conversationPath({ postId: id, teamSlug: post.team.slug }) : undefined,
+  );
+  const circleHref = $derived(
+    post?.team?.slug ? circlePath({ teamSlug: post.team.slug }) : undefined,
+  );
+  const authorHref = $derived(
+    post?.author?.id ? personPath({ personId: post.author.id }) : undefined,
   );
 
   const activate = () => {
@@ -68,6 +75,7 @@
   {status}
   unavailableTitle="This post isn’t available to you"
   class={className}
+  detailsClass="w-[440px]"
   {href}
   onActivate={activate}
 >
@@ -87,26 +95,15 @@
         createdAt={post.createdAt}
         postTitle={displayLabel}
         content={post.content}
-        commentCount={post.commentCount}
-        reactions={post.reactions}
-        onActivate={activate}
+        replyCount={post.commentCount}
+        {href}
+        {circleHref}
+        {authorHref}
       />
     {:else if status === "loading"}
       <MentionCardSkeleton />
     {:else}
-      <div class="flex min-w-0 items-center gap-2.5">
-        <span
-          class="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-lg"
-        >
-          <LockKeyhole class="size-3.5" aria-hidden="true" />
-        </span>
-        <div class="min-w-0">
-          <p class="truncate text-sm font-medium leading-tight">{fallbackTitle}</p>
-          <p class="text-muted-foreground mt-1 text-xs leading-tight">
-            This post isn’t available to you
-          </p>
-        </div>
-      </div>
+      <MentionUnavailableCard label="Post unavailable" />
     {/if}
   {/snippet}
 </MentionShell>

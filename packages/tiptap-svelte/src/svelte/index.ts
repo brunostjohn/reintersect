@@ -49,12 +49,20 @@ export {
   type UploadVariables,
 } from "./nodes/file/uploadProviderContext";
 export {
+  getMentionDisplayLabel,
+  getPostMentionDisplayLabel,
   InteractiveMention,
   type MentionAdapter,
+  MentionCardSkeleton,
+  MentionErrorCard,
   type MentionImageResolver,
   type MentionLinkResolver,
   type MentionSearchFn,
   type MentionSearchOptions,
+  MentionUnavailableCard,
+  PersonMentionCard,
+  PostMentionCard,
+  ReplyMentionCard,
   setMentionAdapter,
   useMentionAdapter,
 } from "./nodes/mention";

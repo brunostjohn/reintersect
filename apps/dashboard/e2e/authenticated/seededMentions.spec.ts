@@ -118,15 +118,18 @@ test.describe("seeded mentions", () => {
     await expect(postMention.getByLabel("Post mention unavailable")).toBeVisible();
 
     await circleMention.hover();
-    await expect(adminPage.getByText("Circle unavailable", { exact: true })).toBeVisible();
-    await expect(
-      adminPage.getByText("This circle may have been deleted or isn’t available to you.", {
-        exact: true,
-      }),
-    ).toBeVisible();
+    const circleDetails = adminPage.getByRole("dialog", {
+      name: "Fabia Only mention details",
+    });
+    await expect(circleDetails.getByText("Fabia Only", { exact: true })).toBeVisible();
+    await expect(circleDetails.getByText("Deleted, or you don’t have access")).toBeVisible();
     await adminPage.mouse.move(0, 0);
 
     await postMention.hover();
-    await expect(adminPage.getByText("This post isn’t available to you")).toBeVisible();
+    const postDetails = adminPage.getByRole("dialog", {
+      name: "Fabia Only, Private launch brief for the next customer cohort mention details",
+    });
+    await expect(postDetails.getByText("Post unavailable", { exact: true })).toBeVisible();
+    await expect(postDetails.getByText("Deleted, or you don’t have access")).toBeVisible();
   });
 });

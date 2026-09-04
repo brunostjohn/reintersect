@@ -14,12 +14,15 @@ vi.mock("@reintersect/ui", async () => {
       Root: HoverCardPrimitive,
       Trigger: HoverCardPrimitive,
     },
+    mergeProps: (...props: Array<Record<string, unknown>>) => Object.assign({}, ...props),
+    useIsPhone: () => ({ current: false }),
   };
 });
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 
 afterEach(async () => {
+  vi.useRealTimers();
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
   document.body.replaceChildren();
 });
@@ -39,8 +42,8 @@ describe("MentionShell", () => {
     expect(trigger?.classList).toContain("notiptap");
     expect(trigger?.getAttribute("href")).toBeNull();
     expect(trigger?.getAttribute("draggable")).toBe("false");
-    expect(trigger?.getAttribute("aria-haspopup")).toBeNull();
-    expect(trigger?.getAttribute("aria-expanded")).toBeNull();
+    expect(trigger?.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger?.getAttribute("aria-expanded")).toBe("true");
 
     component.makeActionable();
     flushSync();
@@ -68,5 +71,27 @@ describe("MentionShell", () => {
     flushSync();
     expect(actionableTrigger?.getAttribute("aria-expanded")).toBe("false");
     expect(component.getActivationCount()).toBe(1);
+  });
+
+  it("opens details on keyboard focus and releases them after focus leaves", () => {
+    vi.useFakeTimers();
+    const component = mount(MentionShellHarness, {
+      target: document.body,
+    });
+    mounted.push(component);
+    flushSync();
+
+    const trigger = document.querySelector<HTMLElement>(".mention-chip");
+
+    trigger?.dispatchEvent(new FocusEvent("focus"));
+    flushSync();
+    expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+    expect(component.getDetailsActive()).toBe(true);
+
+    trigger?.dispatchEvent(new FocusEvent("blur"));
+    vi.advanceTimersByTime(120);
+    flushSync();
+    expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+    expect(component.getDetailsActive()).toBe(false);
   });
 });

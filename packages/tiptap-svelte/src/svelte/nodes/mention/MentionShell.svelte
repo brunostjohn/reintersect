@@ -3,7 +3,7 @@
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
-  import { cn, HoverCard } from "@reintersect/ui";
+  import { cn, Drawer, HoverCard, mergeProps, useIsPhone } from "@reintersect/ui";
   import { onDestroy, type Snippet } from "svelte";
 
   interface Props {
@@ -18,8 +18,10 @@
     status: MentionStatus;
     unavailableTitle: string;
     class?: string;
+    detailsClass?: string;
     href?: string;
     onActivate?: () => void;
+    onDetailsActiveChange?: (active: boolean) => void;
     chip: Snippet;
     details: Snippet;
   }
@@ -36,11 +38,15 @@
     status,
     unavailableTitle,
     class: className,
+    detailsClass,
     href,
     onActivate,
+    onDetailsActiveChange,
     chip,
     details,
   }: Props = $props();
+
+  const isPhone = useIsPhone();
 
   const clipboardAttrs = $derived({
     "data-type": "mention",
@@ -72,25 +78,50 @@
     closeTimer = undefined;
   };
 
+  const setOpen = (nextOpen: boolean) => {
+    open = nextOpen;
+    onDetailsActiveChange?.(nextOpen);
+  };
+
+  const beginDetails = () => {
+    cancelScheduledClose();
+    onDetailsActiveChange?.(true);
+  };
+
+  const focusDetails = () => {
+    cancelScheduledClose();
+    setOpen(true);
+  };
+
   const scheduleClose = () => {
     cancelScheduledClose();
     closeTimer = window.setTimeout(() => {
-      open = false;
+      setOpen(false);
       closeTimer = undefined;
     }, 120);
   };
 
   const activate = (event: MouseEvent) => {
-    if (!actionable) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 
+    if (isPhone.current) {
+      event.preventDefault();
+      setOpen(true);
+      return;
+    }
+
+    if (!actionable) return;
+
     cancelScheduledClose();
-    open = false;
+    setOpen(false);
     event.preventDefault();
     onActivate?.();
   };
 
-  onDestroy(cancelScheduledClose);
+  onDestroy(() => {
+    cancelScheduledClose();
+    onDetailsActiveChange?.(false);
+  });
 </script>
 
 {#snippet mentionContent()}
@@ -124,38 +155,82 @@
   {/if}
 {/snippet}
 
-<HoverCard.Root bind:open openDelay={700} closeDelay={120}>
-  <HoverCard.Trigger onpointerleave={scheduleClose}>
-    {#snippet child(_trigger)}
-      {@const {
-        role: _role,
-        "aria-haspopup": _ariaHaspopup,
-        "aria-expanded": _ariaExpanded,
-        ...triggerProps
-      } = _trigger.props}
-      <a
-        {...triggerProps}
-        {...clipboardAttrs}
-        href={actionable ? href : undefined}
-        draggable="false"
-        class={chipClass}
-        aria-label={`${typeLabel} mention: ${accessibleLabel}`}
-        aria-haspopup={actionable ? "dialog" : undefined}
-        aria-expanded={actionable ? open : undefined}
-        onclick={actionable ? activate : undefined}
-      >
-        {@render mentionContent()}
-      </a>
-    {/snippet}
-  </HoverCard.Trigger>
-  <HoverCard.Content
-    class="w-fit min-w-[min(16rem,calc(100vw-2rem))] max-w-[min(30rem,calc(100vw-2rem))] rounded-xl border-card-foreground/15 bg-primary-foreground bg-opacity-100 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
-    align="start"
-    sideOffset={6}
-    role="dialog"
-    aria-label={`${accessibleLabel} mention details`}
-    onpointerenter={cancelScheduledClose}
-  >
-    {@render details()}
-  </HoverCard.Content>
-</HoverCard.Root>
+{#if isPhone.current}
+  <Drawer.Root bind:open={() => open, setOpen} fixed repositionInputs={false}>
+    <Drawer.Trigger>
+      {#snippet child(_trigger)}
+        {@render mentionTrigger(_trigger.props)}
+      {/snippet}
+    </Drawer.Trigger>
+
+    <Drawer.Content class="max-h-[85dvh] overflow-hidden">
+      <Drawer.Title class="sr-only">{accessibleLabel} mention details</Drawer.Title>
+      <div class="min-h-0 overflow-y-auto pb-6 pt-2">{@render details()}</div>
+    </Drawer.Content>
+  </Drawer.Root>
+{:else}
+  <HoverCard.Root bind:open={() => open, setOpen} openDelay={700} closeDelay={120}>
+    <HoverCard.Trigger>
+      {#snippet child(_trigger)}
+        {@render mentionTrigger(_trigger.props)}
+      {/snippet}
+    </HoverCard.Trigger>
+    <HoverCard.Content
+      class={cn(
+        "max-w-[calc(100vw-2rem)] rounded-xl border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-0 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75",
+        detailsClass ?? "w-[296px]",
+      )}
+      align="start"
+      sideOffset={6}
+      role="dialog"
+      aria-label={`${accessibleLabel} mention details`}
+      onpointerenter={beginDetails}
+      onfocusin={focusDetails}
+      onfocusout={scheduleClose}
+    >
+      {@render details()}
+    </HoverCard.Content>
+  </HoverCard.Root>
+{/if}
+
+{#snippet mentionTrigger(rawTriggerProps: Record<string, unknown>)}
+  {@const {
+    role: _role,
+    "aria-haspopup": _ariaHaspopup,
+    "aria-expanded": _ariaExpanded,
+    ...triggerProps
+  } = rawTriggerProps}
+  {@const mergedTriggerProps = mergeProps(triggerProps, {
+    onpointerenter: isPhone.current ? undefined : beginDetails,
+    onpointerleave: isPhone.current ? undefined : scheduleClose,
+    onfocus: focusDetails,
+    onblur: scheduleClose,
+    onclick: activate,
+  })}
+  {#if isPhone.current}
+    <button
+      {...mergedTriggerProps}
+      {...clipboardAttrs}
+      type="button"
+      class={chipClass}
+      aria-label={`${typeLabel} mention: ${accessibleLabel}`}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+    >
+      {@render mentionContent()}
+    </button>
+  {:else}
+    <a
+      {...mergedTriggerProps}
+      {...clipboardAttrs}
+      href={actionable ? href : undefined}
+      draggable="false"
+      class={chipClass}
+      aria-label={`${typeLabel} mention: ${accessibleLabel}`}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+    >
+      {@render mentionContent()}
+    </a>
+  {/if}
+{/snippet}

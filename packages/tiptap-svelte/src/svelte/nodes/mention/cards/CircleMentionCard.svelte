@@ -1,44 +1,76 @@
 <script lang="ts">
-  import Globe2 from "@lucide/svelte/icons/globe-2";
-  import Link2 from "@lucide/svelte/icons/link-2";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
+  import { useIsPhone } from "@reintersect/ui";
 
   interface Props {
     name: string;
     emoji?: string | null;
-    visibility: "public" | "private" | "connect";
-    onActivate: () => void;
+    description?: string | null;
+    hasAccess: boolean;
+    href?: string;
   }
 
-  const { name, emoji, visibility, onActivate }: Props = $props();
+  const { name, emoji, description, hasAccess, href }: Props = $props();
+
+  const isPhone = useIsPhone();
 </script>
 
-<div class="space-y-3">
-  <div class="flex items-center gap-3">
-    <div class="bg-muted flex size-9 shrink-0 items-center justify-center rounded-md text-lg">
-      {emoji ?? "#"}
+{#if hasAccess}
+  {#if isPhone.current}
+    <div class="select-none px-3 pb-3">
+      <div class="flex flex-col gap-2.5 px-1 py-3">
+        <div class="flex items-center gap-2.5">
+          <div
+            class="flex size-8 shrink-0 select-none items-center justify-center rounded-lg bg-muted text-base leading-none"
+          >
+            {emoji ?? "#"}
+          </div>
+          <p class="min-w-0 truncate text-sm font-medium text-foreground">{name}</p>
+        </div>
+        {#if description}
+          <p class="text-[13px] leading-[1.5] text-muted-foreground">{description}</p>
+        {/if}
+      </div>
+
+      {#if href}
+        <a
+          {href}
+          class="mt-2 flex min-h-11 w-full items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white no-underline transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+        >
+          Open circle
+        </a>
+      {/if}
+    </div>
+  {:else}
+    <div class="select-none p-1.5">
+      <a
+        {href}
+        class="flex flex-col gap-2.5 rounded-[9px] px-2.5 py-2 no-underline transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
+      >
+        <div class="flex items-center gap-2.5">
+          <div
+            class="flex size-8 shrink-0 select-none items-center justify-center rounded-lg bg-muted text-base leading-none"
+          >
+            {emoji ?? "#"}
+          </div>
+          <p class="min-w-0 truncate text-sm font-medium text-foreground">{name}</p>
+        </div>
+        {#if description}
+          <p class="text-[13px] leading-[1.5] text-muted-foreground">{description}</p>
+        {/if}
+      </a>
+    </div>
+  {/if}
+{:else}
+  <div class="flex min-w-0 select-none items-center gap-2.5 px-4 py-3.5">
+    <div
+      class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground/60"
+    >
+      <LockKeyhole class="size-3.5" aria-hidden="true" />
     </div>
     <div class="min-w-0">
-      <p class="truncate text-sm font-semibold">{name}</p>
-      <p class="text-muted-foreground flex items-center gap-1 text-xs">
-        {#if visibility === "public"}
-          <Globe2 class="size-3" />
-          Public circle
-        {:else if visibility === "connect"}
-          <Link2 class="size-3" />
-          Connect circle
-        {:else if visibility === "private"}
-          <LockKeyhole class="size-3" />
-          Private circle
-        {/if}
-      </p>
+      <p class="truncate text-sm font-medium text-foreground/70">{name}</p>
+      <p class="mt-0.5 text-xs text-muted-foreground/70">Deleted, or you don’t have access</p>
     </div>
   </div>
-  <button
-    type="button"
-    onclick={onActivate}
-    class="flex h-8 w-full items-center justify-center rounded-md bg-brand-600 text-xs font-medium text-white transition-colors hover:bg-brand-700"
-  >
-    Open circle
-  </button>
-</div>
+{/if}
