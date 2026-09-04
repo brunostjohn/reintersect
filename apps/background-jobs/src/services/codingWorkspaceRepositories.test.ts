@@ -79,6 +79,11 @@ const openFixture = (options: FixtureOptions = {}) => {
     },
   } as unknown as VercelSandboxInstance;
   const github = {
+    agentIdentity: () =>
+      Effect.succeed({
+        name: "Reintersect Agent",
+        email: "123+reintersect-dev[bot]@users.noreply.github.com",
+      }),
     accessRepository: ({ repositoryId }: { readonly repositoryId: string }) =>
       Effect.suspend(() => {
         accessed.push(repositoryId);

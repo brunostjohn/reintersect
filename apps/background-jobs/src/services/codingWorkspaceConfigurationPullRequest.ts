@@ -1,5 +1,6 @@
 import type { WorkspaceConfigurationPullRequestResult } from "#ai/tools/coding/schemas";
 import type { AgentUIMessage } from "#exports/ai/index";
+import type { GithubPublishCommit } from "./githubCodingGitData";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { MultiChoiceOutput } from "@reintersect/effect/schema";
@@ -17,9 +18,11 @@ import {
   type WorkspaceConfiguration,
 } from "#services/codingWorkspaceConfiguration";
 import { GithubCoding } from "#services/githubCoding";
+import { commitAttributionProperties } from "./codingCommitAnalytics";
+import { attributedCommitCommand, resolveCommitAttribution } from "./codingCommitAttribution";
 import { withAgentAttribution } from "./codingWorkspaceGit";
 import { fileChangeSet, hash, shellQuote, visibleErrorMessage } from "./codingWorkspaceHelpers";
-import { changedTree } from "./codingWorkspacePublication";
+import { unpublishedCommits } from "./codingWorkspacePublication";
 import { sandbox } from "./codingWorkspaceSandbox";
 import { type RepositoryOptions, SANDBOX_WORKSPACE_DIR } from "./codingWorkspaceTypes";
 
@@ -167,6 +170,7 @@ const prepareConfigurationWorktree = Effect.fn("codingWorkspace.prepareConfigura
 
 const commitWorkspaceConfiguration = Effect.fn("codingWorkspace.commitWorkspaceConfiguration")(
   function* (options: {
+    readonly reusePublished: boolean;
     readonly baseSha: string;
     readonly configuration: string;
     readonly sandbox: VercelSandboxInstance;
@@ -211,9 +215,11 @@ const commitWorkspaceConfiguration = Effect.fn("codingWorkspace.commitWorkspaceC
     }
 
     const changes = fileChangeSet(visibleDiff.stdout);
+    if (options.reusePublished) return changes;
+    const attribution = yield* resolveCommitAttribution;
     const committed = yield* options.sandbox.executeCommand({
       cwd: options.worktreePath,
-      command: `git add -- ${WORKSPACE_CONFIGURATION_FILENAME} && git -c user.name=${shellQuote("Reintersect Agent")} -c user.email=${shellQuote("agent@reintersect.com")} commit -m ${shellQuote(WORKSPACE_CONFIGURATION_COMMIT)}`,
+      command: `git add -- ${WORKSPACE_CONFIGURATION_FILENAME} && ${attributedCommitCommand({ message: WORKSPACE_CONFIGURATION_COMMIT, attribution })}`,
     });
     if (committed.exitCode !== 0) {
       return yield* new CodingActionableError({
@@ -242,6 +248,7 @@ const commitWorkspaceConfiguration = Effect.fn("codingWorkspace.commitWorkspaceC
 );
 
 interface CaptureConfigurationPullRequestOptions {
+  readonly commits: ReadonlyArray<GithubPublishCommit>;
   readonly branchName: string;
   readonly conversationId: string;
   readonly pullRequestNumber: number;
@@ -260,6 +267,7 @@ const captureConfigurationPullRequest = Effect.fn(
     yield* analytics
       .forSubject({ memberId, orgId, userId })
       .capture("agent_coding_configuration_pull_request_opened", {
+        ...commitAttributionProperties(options.commits),
         branch_name: options.branchName,
         conversation_id: options.conversationId,
         pull_request_number: options.pullRequestNumber,
@@ -382,7 +390,10 @@ export const submitWorkspaceConfigurationPullRequest = Effect.fn(
           sourcePath,
           worktreePath,
         });
+        const reusePublished =
+          record.publishedHeadSha !== null && record.configurationHash === hash(configuration);
         const changes = yield* commitWorkspaceConfiguration({
+          reusePublished,
           baseSha: remoteBase.baseSha,
           configuration,
           sandbox: wrapper,
@@ -406,19 +417,21 @@ export const submitWorkspaceConfigurationPullRequest = Effect.fn(
           });
         }
 
-        const entries = yield* changedTree({
-          baseSha: currentBase.baseSha,
-          head: "HEAD",
-          localPath: worktreePath,
-          sandbox: wrapper,
-        });
+        const commits = yield* reusePublished
+          ? Effect.succeed([])
+          : unpublishedCommits({
+              publishedSha: currentBase.baseSha,
+              localPath: worktreePath,
+              sandbox: wrapper,
+            });
         const publication = github.publishBranch({
           orgId: currentUser.orgId,
           repository: currentBase.repository,
           branch: branchName,
           baseSha: currentBase.baseSha,
           publishedHeadSha: record.publishedHeadSha,
-          commits: [{ message: WORKSPACE_CONFIGURATION_COMMIT, entries }],
+          preserveExistingCommitAttribution: true,
+          commits,
         });
         const publishedHeadSha = yield* record.publishedHeadSha === null
           ? publication.pipe(
@@ -454,6 +467,7 @@ export const submitWorkspaceConfigurationPullRequest = Effect.fn(
           },
         });
         yield* captureConfigurationPullRequest({
+          commits,
           branchName,
           conversationId,
           pullRequestNumber: pullRequest.number,

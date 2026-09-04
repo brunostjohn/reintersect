@@ -8,10 +8,22 @@ const GITHUB_API_VERSION = "2022-11-28";
 
 const GitBlobSchema = Schema.Struct({ sha: Schema.String });
 
+const GitCommitIdentitySchema = Schema.Struct({
+  name: Schema.String,
+  email: Schema.String,
+  date: Schema.String,
+});
+
 const GitCommitSchema = Schema.Struct({
   sha: Schema.String,
   tree: Schema.Struct({ sha: Schema.String }),
+  message: Schema.optional(Schema.String),
+  author: Schema.optional(Schema.NullOr(GitCommitIdentitySchema)),
+  committer: Schema.optional(Schema.NullOr(GitCommitIdentitySchema)),
+  parents: Schema.optional(Schema.Array(Schema.Struct({ sha: Schema.String }))),
 });
+
+type GitCommit = Schema.Schema.Type<typeof GitCommitSchema>;
 
 const GitTreeSchema = Schema.Struct({ sha: Schema.String });
 
@@ -41,9 +53,17 @@ export interface GithubTreeEntry {
   readonly contentBase64?: string;
 }
 
+export interface GithubCommitIdentity {
+  readonly name: string;
+  readonly email: string;
+  readonly date: string;
+}
+
 export interface GithubPublishCommit {
   readonly message: string;
   readonly entries: ReadonlyArray<GithubTreeEntry>;
+  readonly author: GithubCommitIdentity;
+  readonly committer: GithubCommitIdentity;
 }
 
 export interface GithubPublishBranchOptions {
@@ -53,6 +73,7 @@ export interface GithubPublishBranchOptions {
   readonly baseSha: string;
   readonly publishedHeadSha: string | null;
   readonly commits: ReadonlyArray<GithubPublishCommit>;
+  readonly preserveExistingCommitAttribution?: boolean;
 }
 
 interface PublishGitDataOptions {
@@ -63,6 +84,7 @@ interface PublishGitDataOptions {
   readonly baseSha: string;
   readonly publishedHeadSha: string | null;
   readonly commits: ReadonlyArray<GithubPublishCommit>;
+  readonly preserveExistingCommitAttribution?: boolean;
 }
 
 interface ReplayCursor {
@@ -88,6 +110,21 @@ const headers = (accessToken: string) => ({
   "X-GitHub-Api-Version": GITHUB_API_VERSION,
 });
 
+const commitIdentityMatches = (
+  actual: Schema.Schema.Type<typeof GitCommitIdentitySchema> | null | undefined,
+  expected: GithubCommitIdentity,
+) => {
+  if (actual === null || actual === undefined) return false;
+  if (actual.name !== expected.name || actual.email !== expected.email) return false;
+
+  const actualDate = Date.parse(actual.date);
+  const expectedDate = Date.parse(expected.date);
+
+  return (
+    Number.isFinite(actualDate) && Number.isFinite(expectedDate) && actualDate === expectedDate
+  );
+};
+
 const executeJson = Effect.fn("githubCodingGitData.executeJson")(function* <A, I, R>(options: {
   readonly client: HttpClient.HttpClient;
   readonly request: HttpClientRequest.HttpClientRequest;
@@ -111,6 +148,44 @@ const executeJson = Effect.fn("githubCodingGitData.executeJson")(function* <A, I
     ),
   );
 });
+
+interface RemoteHistoryOptions {
+  readonly client: HttpClient.HttpClient;
+  readonly accessToken: string;
+  readonly repository: string;
+  readonly commit: GitCommit;
+  readonly commits: ReadonlyArray<GithubPublishCommit>;
+}
+
+const remoteHistoryMatches = (
+  options: RemoteHistoryOptions,
+): Effect.Effect<boolean, CodingGithubUnavailableError> =>
+  Effect.gen(function* () {
+    const [expected, ...remaining] = options.commits;
+    if (expected === undefined) return true;
+    if (
+      options.commit.message !== expected.message ||
+      !commitIdentityMatches(options.commit.author, expected.author) ||
+      !commitIdentityMatches(options.commit.committer, expected.committer)
+    ) {
+      return false;
+    }
+    if (remaining.length === 0) return true;
+
+    const parentSha = options.commit.parents?.[0]?.sha;
+    if (parentSha === undefined) return false;
+
+    const parent = yield* executeJson({
+      client: options.client,
+      request: HttpClientRequest.get(
+        `${GITHUB_API_BASE}/repos/${options.repository}/git/commits/${parentSha}`,
+      ).pipe(HttpClientRequest.setHeaders(headers(options.accessToken))),
+      schema: GitCommitSchema,
+      operation: "read the existing commits on the branch for this task",
+    });
+
+    return yield* remoteHistoryMatches({ ...options, commit: parent, commits: remaining });
+  });
 
 const optionalReference = Effect.fn("githubCodingGitData.optionalReference")(function* (options: {
   readonly client: HttpClient.HttpClient;
@@ -239,6 +314,33 @@ const publicationOrigin = Effect.fn("githubCodingGitData.publicationOrigin")(fun
     });
   }
 
+  const [expected] = options.commits;
+  if (
+    options.preserveExistingCommitAttribution &&
+    options.commits.length === 1 &&
+    expected !== undefined &&
+    commit.parents?.length === 1 &&
+    commit.parents[0]?.sha === options.baseSha &&
+    commit.message?.split("\n", 1)[0] === expected.message.split("\n", 1)[0]
+  ) {
+    return recovered(commit.sha);
+  }
+
+  const historyMatches = yield* remoteHistoryMatches({
+    client: options.client,
+    accessToken: options.accessToken,
+    repository: options.repository,
+    commit,
+    commits: Array.reverse(options.commits),
+  });
+  if (!historyMatches) {
+    return yield* new CodingGithubUnavailableError({
+      operation: "reuse the existing branch for this task",
+      message:
+        "The branch for this task on GitHub has different commit attribution from this coding environment.",
+    });
+  }
+
   return recovered(commit.sha);
 });
 
@@ -304,6 +406,8 @@ const replayCommit = Effect.fn("githubCodingGitData.replayCommit")(function* (op
         message: options.commit.message,
         tree: tree.sha,
         parents: [options.cursor.parentSha],
+        author: options.commit.author,
+        committer: options.commit.committer,
       }),
     ),
     schema: GitCommitSchema,

@@ -301,11 +301,11 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
       message: "The coding environment couldn't clone the repository.",
     });
   }
+  const agentIdentity = yield* github.agentIdentity(currentUser.orgId);
   const identity = yield* wrapper
     .executeCommand({
       cwd: localPath,
-      command:
-        "git config user.name 'Reintersect Agent' && git config user.email 'agent@reintersect.com'",
+      command: `git config user.name ${shellQuote(agentIdentity.name)} && git config user.email ${shellQuote(agentIdentity.email)}`,
     })
     .pipe(environmentFailure("set the Git author for commits"));
   if (identity.exitCode !== 0) {

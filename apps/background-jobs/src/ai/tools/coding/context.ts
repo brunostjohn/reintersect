@@ -1,9 +1,10 @@
-import { Context } from "effect";
+import { Context, type Ref } from "effect";
 
 export interface CodingConversationContextValue {
   readonly conversationId: string;
   readonly triggeringUserMessageId?: string;
   readonly assistantMessageId?: string;
+  readonly attributionMemberId?: Ref.Ref<string | undefined>;
 }
 
 export class CodingConversationContext extends Context.Tag(

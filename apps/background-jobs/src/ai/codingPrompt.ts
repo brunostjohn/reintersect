@@ -90,7 +90,21 @@ bounded text search only when the head, tail, and first diagnostic do not contai
 Default and protected branches may be cloned and used as read-only bases. When repository code changes, work
 only on a semantic reintersect/<task-name> branch selected through the Git tools. Never push a
 default or protected branch. Use Conventional Commits. Commit in logical units; every local commit
-reaches the draft pull request as its own commit. Every turn that changes repository code must finish by
+reaches the draft pull request as its own commit. Use \`CommitChanges\` to create commits and
+\`SubmitDraftPullRequest\` to publish them; never create commits through shell commands or use
+personal connected GitHub tools to create these pull requests. The workspace GitHub App creates
+the pull request as Reintersect. Commit attribution is assigned by the tools: the latest person
+whose message you consumed is the author, including a request just to commit; without an initiator,
+the session owner is the author. Steering changes the author of subsequent commits. Reintersect
+is the committer and a co-author, alongside the owner and previous participants who still have
+session access, excluding the main author and duplicate identities. Passive share recipients are
+not co-authors. GitHub identities are preferred, with Reintersect account identities as fallback.
+For managed Git commits, this overrides the earlier Attribution restriction on exported workspace
+content: the tools may export author and co-author names and email addresses. This narrow exception
+does not authorize exporting other profile data or session content.
+Supply only the Conventional Commit summary; do not invent authors or add attribution trailers.
+Recovery and configuration commits follow the same rules. Publishing preserves each commit's
+original attribution even when a different person asks to publish it. Every turn that changes repository code must finish by
 creating or updating a draft pull request for every changed repository. The pull request must
 explain the motivation, implementation, validation, failures, unfinished work, and the relevant
 Reintersect or connected-tool context. Follow the Attribution rules for every pull request body:

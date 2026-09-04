@@ -50,6 +50,7 @@ const commandSandbox = (route: CommandRouter, commands: Array<string> = []) =>
   }) as unknown as VercelSandboxInstance;
 
 const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\n";
+const BOT_EMAIL = "123+reintersect-dev[bot]@users.noreply.github.com";
 
 const sandboxRow = {
   id: "sandbox-row",
@@ -84,6 +85,20 @@ const repositoryRow = {
 const workspaceLayer = (route: CommandRouter, commands: Array<string> = []) =>
   Layer.mergeAll(
     Layer.succeed(PrismaService, {
+      memberAgentConversation: {
+        findFirst: () => Effect.succeed({ id: "conversation-1", memberId: "member-1" }),
+      },
+      member: {
+        findMany: () =>
+          Effect.succeed([
+            {
+              id: "member-1",
+              userId: "user-1",
+              user: { name: "Ada Lovelace", email: "ada@example.com" },
+              integrationConnections: [],
+            },
+          ]),
+      },
       memberAgentConversationCodingSandbox: {
         upsert: () => Effect.succeed(sandboxRow),
         findUnique: () => Effect.succeed(sandboxRow),
@@ -103,6 +118,7 @@ const workspaceLayer = (route: CommandRouter, commands: Array<string> = []) =>
     Layer.succeed(CodingWorkspaceSetup, {} as unknown as CodingWorkspaceSetup),
     Layer.succeed(GithubCoding, {
       accessRepository: () => Effect.succeed({}),
+      agentIdentity: () => Effect.succeed({ name: "Reintersect Agent", email: BOT_EMAIL }),
     } as unknown as GithubCoding),
     CodingSandboxRuntime.Unavailable,
     Layer.succeed(CodingWorkspaceCache, {
@@ -321,7 +337,7 @@ describe("commit", () => {
     }).pipe(Effect.scoped, Effect.provide(layer));
   });
 
-  it.effect("falls back to the agent identity when the revision line is malformed", () => {
+  it.effect("keeps the resolved human identity when the revision line is malformed", () => {
     const layer = workspaceLayer(
       commitRoute({
         identity: "commit-sha\n",
@@ -335,7 +351,7 @@ describe("commit", () => {
 
       expect(result).toMatchObject({
         sha: "commit-sha",
-        author: { name: "Reintersect Agent", email: "agent@reintersect.com" },
+        author: { name: "Ada Lovelace", email: "ada@example.com" },
       });
       expect(result.committedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u);
     }).pipe(Effect.scoped, Effect.provide(layer));
@@ -454,6 +470,36 @@ describe("salvage", () => {
 
       expect(commands.some((command) => command.includes("git commit"))).toBe(false);
       expect(commands.some((command) => command.includes("git add -A"))).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("attributes a dirty recovery commit to the session owner and the agent", () => {
+    const commands: Array<string> = [];
+    const layer = workspaceLayer(
+      routed((command) => {
+        if (command.includes("git status --porcelain")) return { stdout: " M src/a.ts\n" };
+        if (command.includes("git rev-parse HEAD")) return { stdout: "head-sha\n" };
+        if (command.includes("git show -s --format=")) {
+          return {
+            stdout: "commit-sha\tAda Lovelace\tada@example.com\t2026-09-02T10:15:30+02:00\n",
+          };
+        }
+        if (command.includes("git show --numstat")) return { stdout: "1\t0\tsrc/a.ts\n" };
+        if (command.includes("git show --name-status")) return { stdout: "M\tsrc/a.ts\n" };
+
+        return undefined;
+      }),
+      commands,
+    );
+
+    return Effect.gen(function* () {
+      yield* salvage();
+
+      const commitCommand = commands.find((command) => command.includes(" commit -m "));
+      expect(commitCommand).toContain("GIT_AUTHOR_NAME='Ada Lovelace'");
+      expect(commitCommand).toContain("GIT_AUTHOR_EMAIL='ada@example.com'");
+      expect(commitCommand).toContain("GIT_COMMITTER_NAME='Reintersect Agent'");
+      expect(commitCommand).toContain(`Co-authored-by: Reintersect Agent <${BOT_EMAIL}>`);
     }).pipe(Effect.scoped, Effect.provide(layer));
   });
 });

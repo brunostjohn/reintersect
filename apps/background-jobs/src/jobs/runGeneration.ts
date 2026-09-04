@@ -337,22 +337,28 @@ export const RunGeneration = createJob({
       { concurrency: "unbounded" },
     );
 
-    const { chat, responseAlreadyPersisted, startedAt, uiMessages, modelMessages } =
-      yield* upsertChatAndGetMessages({
-        chatId,
-        streamId,
-        eventId,
-        assistantMessageId,
-        modelProvider,
-        modelId,
-        reasoningEffort,
-        newUiMessage,
-        modelDetails: model,
-        memberId,
-        organizationId: userData.orgId,
-        userId: userData.userId,
-        clientToolResult,
-      });
+    const {
+      chat,
+      responseAlreadyPersisted,
+      startedAt,
+      uiMessages,
+      modelMessages,
+      attributionMemberId,
+    } = yield* upsertChatAndGetMessages({
+      chatId,
+      streamId,
+      eventId,
+      assistantMessageId,
+      modelProvider,
+      modelId,
+      reasoningEffort,
+      newUiMessage,
+      modelDetails: model,
+      memberId,
+      organizationId: userData.orgId,
+      userId: userData.userId,
+      clientToolResult,
+    });
 
     const session = analytics.forSubject({
       memberId,
@@ -512,6 +518,7 @@ export const RunGeneration = createJob({
 
       const agentFiber = yield* runAgent({
         codingEnabled,
+        attributionMemberId,
         modelProvider,
         modelId,
         memberId,

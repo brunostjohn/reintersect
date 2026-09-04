@@ -14,6 +14,7 @@ export interface ClaimSteeredInjectionOptions {
 export interface SteeredInjection {
   readonly rows: ReadonlyArray<ClaimedSteerRow>;
   readonly messages: ReadonlyArray<ModelMessage>;
+  readonly attributionMemberId?: string;
 }
 
 export const claimSteeredInjection = Effect.fn("ai.claimSteeredInjection")(function* ({
@@ -25,16 +26,21 @@ export const claimSteeredInjection = Effect.fn("ai.claimSteeredInjection")(funct
 
   const startedAt = yield* Clock.currentTimeMillis;
   const rows = yield* claimPendingSteers(conversationId, streamId);
-  const messages = pipe(
+  const injected = pipe(
     rows,
     Array.filterMap((row) => {
       const text = userMessageToMarkdown({ row, attributeSenders });
 
       return text.length === 0
-        ? Option.none<ModelMessage>()
-        : Option.some<ModelMessage>({ role: "user", content: text });
+        ? Option.none<{ message: ModelMessage; authorId: string }>()
+        : Option.some<{ message: ModelMessage; authorId: string }>({
+            message: { role: "user", content: text },
+            authorId: row.authorId,
+          });
     }),
   );
+  const messages = injected.map(({ message }) => message);
+  const attributionMemberId = injected.at(-1)?.authorId;
   const endedAt = yield* Clock.currentTimeMillis;
 
   yield* observability
@@ -51,5 +57,5 @@ export const claimSteeredInjection = Effect.fn("ai.claimSteeredInjection")(funct
     })
     .pipe(Effect.when(() => rows.length > 0));
 
-  return { rows, messages } satisfies SteeredInjection;
+  return { rows, messages, attributionMemberId } satisfies SteeredInjection;
 });

@@ -137,8 +137,40 @@ commits, and draft pull requests remain visible in chat.
 and when the repository already stores a pull request the tool streams one preliminary `updated`
 chunk from stored state before the final result. Publication replays every unpublished local commit
 (`publishedSourceHeadSha`, or the clone base, up to `HEAD`) as its own GitHub Git Data commit with
-the local message and the commit-to-commit tree delta, then moves the branch ref once, without
+the local message, author, committer, original timestamps, and the commit-to-commit tree delta,
+then moves the branch ref once, without
 force. A commit whose tree matches the previous one is skipped.
+
+### Commit and pull request attribution
+
+The workspace GitHub App creates draft pull requests. Managed commits use the latest person whose
+message the agent consumed as author, including a message asking only to commit. Without an
+initiator, the session owner is the author. Steering changes subsequent authorship; compaction and
+automatic continuation preserve it. Attribution context is separate from `CurrentUser`, which still
+controls repository access and credentials.
+
+The committer is `Reintersect Agent` with the configured GitHub App bot's ID-based noreply
+address, so GitHub links its avatar and account. Bot identity lookup must succeed; there is no
+unlinked fallback email. Co-authors include Reintersect, the
+owner, and recorded participants who still have access through direct sharing or active circle
+membership. Passive recipients, deactivated members, the main author, and duplicate email identities
+are excluded. A connected personal GitHub account supplies its login and ID-based noreply address;
+otherwise the member's Reintersect name and email are used. Invalid identity data blocks the commit
+with `GIT_IDENTITY_MISSING` rather than inventing credit.
+
+Ordinary commits, recovery checkpoints, and configuration commits share this policy. Metadata is
+frozen in each local commit and preserved on publication; publishing later does not recalculate it.
+Unchanged configuration PR retries reuse the recorded published commit. The coding prompt directs
+the agent through managed commit tools and narrowly permits the resulting names and emails in Git
+metadata, overriding the base prompt's restriction on exported workspace content. No other profile
+or session data is permitted by this exception.
+
+Publication events report `github_author_commit_count`, `account_author_commit_count`,
+`agent_author_commit_count`, and `co_author_count` for the commits in that publication. Co-author
+counts include the agent and sum trailers across commits. These properties contain no names,
+emails, or commit messages.
+
+### Coding tools
 
 The coding toolkit (`apps/background-jobs/src/ai/tools/coding`) exposes one tool per operation and
 mirrors its names in `exports/ai/codingToolNames.ts`, which the dashboard imports so a new tool

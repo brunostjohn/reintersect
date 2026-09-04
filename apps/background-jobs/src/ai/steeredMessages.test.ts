@@ -70,6 +70,25 @@ describe("claimSteeredInjection", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("attributes the last injected sender and ignores an empty final steer", () => {
+    const { layer } = makeLayer([
+      row("steer-1", "alice", "make the change"),
+      row("steer-2", "bob", "commit it"),
+      row("steer-3", "carol", ""),
+    ]);
+
+    return Effect.gen(function* () {
+      const injection = yield* claimSteeredInjection({
+        conversationId: "conversation-1",
+        streamId: "stream-1",
+        attributeSenders: false,
+      });
+
+      expect(injection.messages).toHaveLength(2);
+      expect(injection.attributionMemberId).toBe("bob");
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("stays silent when nothing was steered", () => {
     const { layer } = makeLayer([]);
 
@@ -81,6 +100,7 @@ describe("claimSteeredInjection", () => {
       }).pipe(provideTestAiTrace());
 
       expect(injection.rows).toHaveLength(0);
+      expect(injection.attributionMemberId).toBeUndefined();
       expect(yield* steerSpans).toHaveLength(0);
     }).pipe(Effect.provide(layer));
   });

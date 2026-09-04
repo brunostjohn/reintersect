@@ -25,6 +25,7 @@ import {
   claimSteersIncludedInContext,
   commitQueuedMessageAttachments,
 } from "#exports/services/messageQueue";
+import { resolveCommitInitiator } from "./commitInitiator";
 
 export const refreshConversationCounts = Effect.fn("ai.refreshConversationCounts")(function* (
   chatId: string,
@@ -439,9 +440,18 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
 
   yield* refreshConversationCounts(chat.id);
 
+  const attributionMemberId = yield* resolveCommitInitiator({
+    conversationId: chat.id,
+    history: historyEvents,
+    checkpointSortPath: Option.getOrUndefined(checkpoint)?.sortPath,
+    attributeSenders: chat.hasMultipleParticipants,
+    codingEnabled,
+  });
+
   return {
     chat,
     responseAlreadyPersisted,
+    attributionMemberId,
     startedAt,
     uiMessages,
     modelMessages,

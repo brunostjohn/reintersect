@@ -11,7 +11,11 @@ import {
   CodingRepositoryNotFoundError,
 } from "#ai/tools/coding/errors";
 import { type GithubPublishBranchOptions, publishGitData } from "./githubCodingGitData";
-import { readGithubPullRequest, submitGithubDraft } from "./githubCodingPullRequests";
+import {
+  configuredGithubAppBotIdentity,
+  readGithubPullRequest,
+  submitGithubDraft,
+} from "./githubCodingPullRequests";
 
 const GITHUB_API_BASE = "https://api.github.com";
 const GITHUB_API_VERSION = "2022-11-28";
@@ -344,6 +348,19 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
         });
       });
 
+      const agentIdentity = Effect.fn("githubCoding.agentIdentity")(function* (orgId: string) {
+        const { accessToken } = yield* installation(orgId);
+        const bot = yield* configuredGithubAppBotIdentity({
+          client: services.client,
+          accessToken,
+        });
+
+        return {
+          name: "Reintersect Agent",
+          email: `${bot.id}+${bot.login}@users.noreply.github.com`,
+        };
+      });
+
       const publishBranch = Effect.fn("githubCoding.publishBranch")(function* (
         options: GithubPublishBranchOptions,
       ) {
@@ -370,6 +387,7 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
           baseSha: options.baseSha,
           publishedHeadSha: options.publishedHeadSha,
           commits: options.commits,
+          preserveExistingCommitAttribution: options.preserveExistingCommitAttribution,
         });
       });
 
@@ -382,6 +400,7 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
         publishBranch,
         readPullRequest,
         submitDraftPullRequest,
+        agentIdentity,
       };
     }),
   },

@@ -1,6 +1,6 @@
 import type { PullRequestStatusResult, RepositorySummary } from "#ai/tools/coding/schemas";
 import { type HttpClient, HttpClientRequest, HttpClientResponse } from "@effect/platform";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Config, Effect, Option, Schema } from "effect";
 import { CodingGithubUnavailableError } from "#ai/tools/coding/errors";
 
 const GITHUB_API_BASE = "https://api.github.com";
@@ -12,11 +12,21 @@ const PullRequestSchema = Schema.Struct({
   html_url: Schema.String,
   draft: Schema.Boolean,
   state: Schema.String,
+  user: Schema.optional(Schema.Struct({ id: Schema.Number, login: Schema.String })),
   head: Schema.Struct({ ref: Schema.String, label: Schema.optional(Schema.String) }),
   base: Schema.Struct({ ref: Schema.String }),
 });
 
+const GithubAppSchema = Schema.Struct({ id: Schema.Number, slug: Schema.String });
+
+const GithubBotSchema = Schema.Struct({ id: Schema.Number, login: Schema.String });
+
 const PullRequestsSchema = Schema.Array(PullRequestSchema);
+
+export interface GithubAppBotIdentity {
+  readonly id: number;
+  readonly login: string;
+}
 
 const PullRequestDetailSchema = Schema.Struct({
   number: Schema.Number,
@@ -126,6 +136,52 @@ const executeJson = Effect.fn("githubCodingPullRequests.executeJson")(function* 
         }),
     ),
   );
+});
+
+export const configuredGithubAppBotIdentity = Effect.fn(
+  "githubCodingPullRequests.configuredAppBotIdentity",
+)(function* (options: { readonly client: HttpClient.HttpClient; readonly accessToken: string }) {
+  const configuredSlug = yield* Config.string("GITHUB_APP_SLUG").pipe(
+    Effect.mapError(
+      () =>
+        new CodingGithubUnavailableError({
+          operation: "read the configured GitHub App identity",
+          message: "The configured GitHub App identity is unavailable.",
+        }),
+    ),
+  );
+  const app = yield* executeJson({
+    client: options.client,
+    request: HttpClientRequest.get(
+      `${GITHUB_API_BASE}/apps/${encodeURIComponent(configuredSlug)}`,
+    ).pipe(HttpClientRequest.setHeaders(headers(options.accessToken))),
+    schema: GithubAppSchema,
+    operation: "read the configured GitHub App identity",
+  });
+  if (app.slug !== configuredSlug) {
+    return yield* new CodingGithubUnavailableError({
+      operation: "verify the configured GitHub App identity",
+      message: "GitHub returned a different App from the one configured for Reintersect.",
+    });
+  }
+
+  const botLogin = `${app.slug}[bot]`;
+  const bot = yield* executeJson({
+    client: options.client,
+    request: HttpClientRequest.get(`${GITHUB_API_BASE}/users/${encodeURIComponent(botLogin)}`).pipe(
+      HttpClientRequest.setHeaders(headers(options.accessToken)),
+    ),
+    schema: GithubBotSchema,
+    operation: "read the configured GitHub App bot identity",
+  });
+  if (bot.login !== botLogin) {
+    return yield* new CodingGithubUnavailableError({
+      operation: "verify the configured GitHub App bot identity",
+      message: "GitHub returned a different bot from the one configured for Reintersect.",
+    });
+  }
+
+  return { id: bot.id, login: bot.login } satisfies GithubAppBotIdentity;
 });
 
 const executeOptionalJson = Effect.fn("githubCodingPullRequests.executeOptionalJson")(function* <
@@ -348,6 +404,13 @@ export const submitGithubDraft = Effect.fn("githubCodingPullRequests.submit")(fu
     pullRequestNumber === null
       ? `${GITHUB_API_BASE}/repos/${options.repository.fullName}/pulls`
       : `${GITHUB_API_BASE}/repos/${options.repository.fullName}/pulls/${pullRequestNumber}`;
+  const appBotIdentity =
+    pullRequestNumber === null
+      ? yield* configuredGithubAppBotIdentity({
+          client: options.client,
+          accessToken: options.accessToken,
+        })
+      : undefined;
   const request =
     pullRequestNumber === null
       ? HttpClientRequest.post(endpoint).pipe(
@@ -381,6 +444,12 @@ export const submitGithubDraft = Effect.fn("githubCodingPullRequests.submit")(fu
     return yield* new CodingGithubUnavailableError({
       operation: "submit the draft pull request",
       message: "GitHub didn't keep the pull request as an open draft.",
+    });
+  }
+  if (appBotIdentity !== undefined && pullRequest.user?.id !== appBotIdentity.id) {
+    return yield* new CodingGithubUnavailableError({
+      operation: "verify the draft pull request creator",
+      message: "GitHub didn't create the pull request as the configured Reintersect App.",
     });
   }
 

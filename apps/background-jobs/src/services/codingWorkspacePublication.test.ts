@@ -143,6 +143,30 @@ describe("unpublishedCommits", () => {
     [FIRST_SHA, "feat(agent): add the parser\n\nBody line.\n"],
     [SECOND_SHA, "test(agent): cover the parser\n"],
   ]);
+  const commitMetadata = new Map([
+    [
+      FIRST_SHA,
+      [
+        "Alice Example",
+        "alice@example.com",
+        "2026-09-04T10:00:00+00:00",
+        "Reintersect Agent",
+        "agent@reintersect.com",
+        "2026-09-04T10:00:01+00:00",
+      ],
+    ],
+    [
+      SECOND_SHA,
+      [
+        "Bob Example",
+        "bob@example.com",
+        "2026-09-04T10:01:00+00:00",
+        "Reintersect Agent",
+        "agent@reintersect.com",
+        "2026-09-04T10:01:01+00:00",
+      ],
+    ],
+  ]);
   const deltas = new Map([
     [
       `'published-sha' '${FIRST_SHA}'`,
@@ -154,9 +178,13 @@ describe("unpublishedCommits", () => {
     ],
   ]);
   const messageResponse = (command: string) => {
-    const sha = /git log -1 --format=%B '(\w+)'/.exec(command)?.[1] ?? "";
+    const sha =
+      /git log -1 --format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B '(\w+)'/.exec(
+        command,
+      )?.[1] ?? "";
+    const metadata = commitMetadata.get(sha) ?? [];
 
-    return { stdout: messages.get(sha) ?? "" };
+    return { stdout: `${metadata.join("\0")}\0${messages.get(sha) ?? ""}` };
   };
   const deltaResponse = (command: string) => {
     const range = command.split(" -r ")[1] ?? "";
@@ -189,6 +217,16 @@ describe("unpublishedCommits", () => {
       expect(commits).toStrictEqual([
         {
           message: "feat(agent): add the parser\n\nBody line.",
+          author: {
+            name: "Alice Example",
+            email: "alice@example.com",
+            date: "2026-09-04T10:00:00+00:00",
+          },
+          committer: {
+            name: "Reintersect Agent",
+            email: "agent@reintersect.com",
+            date: "2026-09-04T10:00:01+00:00",
+          },
           entries: [
             {
               path: "src/parser.ts",
@@ -201,6 +239,16 @@ describe("unpublishedCommits", () => {
         },
         {
           message: "test(agent): cover the parser",
+          author: {
+            name: "Bob Example",
+            email: "bob@example.com",
+            date: "2026-09-04T10:01:00+00:00",
+          },
+          committer: {
+            name: "Reintersect Agent",
+            email: "agent@reintersect.com",
+            date: "2026-09-04T10:01:01+00:00",
+          },
           entries: [
             {
               path: "src/parser.ts",
@@ -243,8 +291,13 @@ describe("unpublishedCommits", () => {
   it.effect("rejects a local commit whose message has no type and summary", () => {
     const sandbox = commandSandbox(
       route((command) =>
-        command.includes(`git log -1 --format=%B '${SECOND_SHA}'`)
-          ? { stdout: "wip\n" }
+        command.includes(
+          `git log -1 --format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B '${SECOND_SHA}'`,
+        )
+          ? {
+              stdout:
+                "Bob Example\x00bob@example.com\x002026-09-04T10:01:00+00:00\x00Reintersect Agent\x00agent@reintersect.com\x002026-09-04T10:01:01+00:00\x00wip\n",
+            }
           : undefined,
       ),
     );

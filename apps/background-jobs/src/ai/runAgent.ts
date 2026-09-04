@@ -108,6 +108,7 @@ const AGENT_STREAM_MAX_REQUEST_RETRIES = 2;
 
 export interface CreateAgentOptions {
   codingEnabled: boolean;
+  attributionMemberId?: string;
   modelProvider: ModelProvider;
   modelId: string;
   memberId: string;
@@ -133,6 +134,7 @@ export interface CreateAgentOptions {
 
 export const runAgent = Effect.fn("ai.runAgent")(function* ({
   codingEnabled,
+  attributionMemberId,
   modelProvider,
   modelId,
   memberId,
@@ -164,9 +166,11 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   const codingToolSemaphore = yield* Effect.makeSemaphore(1);
   const todoSemaphore = yield* Effect.makeSemaphore(1);
 
+  const commitInitiator = yield* Ref.make(attributionMemberId);
   const trace = yield* currentAiTrace;
   const codingConversationContext = {
     conversationId: chatId,
+    attributionMemberId: commitInitiator,
     triggeringUserMessageId,
     assistantMessageId,
   };
@@ -471,6 +475,9 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
         tools: agentTools,
         stopWhen: [isLoopFinished(), hasToolCall("TaskComplete", "TaskFailed")],
         prepareStep: async ({ messages, steps }) => {
+          const currentCommitInitiator = await Ref.get(commitInitiator).pipe(
+            Runtime.runPromise(turnRuntime),
+          );
           const compacted = await maybeCompactContext({
             state: compactionState,
             conversationId: chatId,
@@ -486,7 +493,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
                 boundary,
                 segmentReset,
                 reason: "compaction",
-                triggeredById: memberId,
+                triggeredById: currentCommitInitiator ?? memberId,
               }),
               abandonSegment: disarmSegmentBoundary({ boundary, segmentReset }),
             },
@@ -512,15 +519,18 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
             streamId,
             attributeSenders,
           }).pipe(
-            Effect.tap(({ rows }) =>
+            Effect.tap(({ attributionMemberId: sender }) =>
+              Ref.update(commitInitiator, (current) => sender ?? current),
+            ),
+            Effect.tap(({ messages: injectedMessages, attributionMemberId: sender }) =>
               Effect.when(
                 armSegmentBoundary({
                   boundary,
                   segmentReset,
                   reason: "steer",
-                  triggeredById: rows[0]?.authorId ?? memberId,
+                  triggeredById: sender ?? memberId,
                 }),
-                () => rows.length > 0 && steps.length > 0,
+                () => injectedMessages.length > 0 && steps.length > 0,
               ),
             ),
             Effect.catchAllCause((cause) =>

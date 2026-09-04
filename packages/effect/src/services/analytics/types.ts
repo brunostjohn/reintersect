@@ -318,17 +318,20 @@ export interface BackendAnalyticsEventProperties {
   domain_join_offer_dismissal_cleared: {
     workspace_id: string;
   };
-  agent_coding_pull_request_opened: CodingPullRequestProperties & {
-    commits_published: number;
-    workspace_configuration_offered: boolean;
-    salvage: boolean;
-  };
-  agent_coding_pull_request_updated: CodingPullRequestProperties & {
-    commits_published: number;
-    salvage: boolean;
-  };
+  agent_coding_pull_request_opened: CodingPullRequestProperties &
+    CodingCommitAttributionProperties & {
+      commits_published: number;
+      workspace_configuration_offered: boolean;
+      salvage: boolean;
+    };
+  agent_coding_pull_request_updated: CodingPullRequestProperties &
+    CodingCommitAttributionProperties & {
+      commits_published: number;
+      salvage: boolean;
+    };
   agent_coding_pull_request_merged: CodingPullRequestProperties;
-  agent_coding_configuration_pull_request_opened: CodingPullRequestProperties;
+  agent_coding_configuration_pull_request_opened: CodingPullRequestProperties &
+    CodingCommitAttributionProperties;
   agent_coding_command_completed: {
     conversation_id: string;
     command_id: string;
@@ -642,3 +645,10 @@ export type NormalizedAnalyticsValue =
   | null
   | NormalizedAnalyticsValue[]
   | { [key: string]: NormalizedAnalyticsValue };
+
+interface CodingCommitAttributionProperties {
+  github_author_commit_count: number;
+  account_author_commit_count: number;
+  agent_author_commit_count: number;
+  co_author_count: number;
+}

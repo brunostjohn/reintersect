@@ -59,7 +59,7 @@ export const CommitChanges = Tool.make("CommitChanges", {
     message: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(200)),
   },
   description:
-    "Commit the current repository changes using a message shaped type(scope): summary. This does not permit direct pushes to arbitrary branches.",
+    "Commit the current repository changes using only a summary shaped type(scope): summary. The tool assigns the latest consumed sender as author and adds Reintersect plus eligible session participants as co-authors. Do not supply attribution trailers or create commits through shell commands. This does not permit direct pushes to arbitrary branches.",
   success: CommitResult,
   failure: CodingToolFailure,
 })

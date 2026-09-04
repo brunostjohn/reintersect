@@ -373,6 +373,117 @@ describe("upsertChatAndGetMessages", () => {
     }).pipe(Effect.provide(makePrismaLayer(stored, { writable: false })));
   });
 
+  it.effect.each([false, true])(
+    "retains the consumed collaborator across compaction (stale assistant: %s)",
+    (staleAssistant) => {
+      const chat = { id: CHAT_ID, title: "Coding", hasMultipleParticipants: true };
+      const readAttribution = vi.fn();
+      const layer = Layer.succeed(PrismaService, {
+        $executeRaw: () => Effect.succeed(1),
+        memberAgentConversationQueuedMessage: { updateMany: () => Effect.succeed({ count: 0 }) },
+        memberAgentConversation: {
+          findUnique: () => Effect.succeed(chat),
+          findFirst: () => Effect.succeed({ id: CHAT_ID }),
+          update: () => Effect.succeed(chat),
+        },
+        memberAgentConversationSystemEvent: { findMany: () => Effect.succeed([]) },
+        memberAgentConversationEvent: {
+          findFirst: () => Effect.succeed({ sortPath: "checkpoint" }),
+          findMany: (args: { where: { userMessageId?: unknown } }) => {
+            if (args.where.userMessageId !== undefined) {
+              readAttribution(args);
+              return Effect.succeed([
+                {
+                  userMessage: {
+                    id: "consumed",
+                    authorId: "collaborator",
+                    author: { user: { firstName: "Bob", lastName: null } },
+                    content: {
+                      type: "doc",
+                      content: [
+                        { type: "paragraph", content: [{ type: "text", text: "Commit it" }] },
+                      ],
+                    },
+                  },
+                },
+                {
+                  userMessage: {
+                    id: "empty",
+                    authorId: "empty-sender",
+                    author: { user: { firstName: "Carol", lastName: null } },
+                    content: { type: "doc", content: [] },
+                  },
+                },
+              ]);
+            }
+            return Effect.succeed([
+              {
+                id: "checkpoint-event",
+                sortPath: "checkpoint",
+                userMessageId: null,
+                userMessage: null,
+                assistantMessageId: null,
+                assistantMessage: null,
+                systemEvent: {
+                  id: "summary",
+                  kind: "compaction",
+                  data: {
+                    status: "done",
+                    summary: "Previous coding work summarized.",
+                    durationMs: 1,
+                  },
+                },
+              },
+              ...(staleAssistant
+                ? [
+                    {
+                      id: "assistant-event",
+                      sortPath: "later",
+                      userMessageId: null,
+                      userMessage: null,
+                      systemEvent: null,
+                      assistantMessageId: "continued",
+                      assistantMessage: {
+                        id: "continued",
+                        triggeredById: MEMBER_ID,
+                        message: {
+                          id: "continued",
+                          role: "assistant",
+                          parts: [{ type: "text", text: "Continuing." }],
+                        },
+                      },
+                    },
+                  ]
+                : []),
+            ]);
+          },
+        },
+      } as never);
+
+      return Effect.gen(function* () {
+        const result = yield* upsertChatAndGetMessages({
+          chatId: CHAT_ID,
+          streamId: STREAM_ID,
+          memberId: MEMBER_ID,
+          organizationId: ORGANIZATION_ID,
+          userId: USER_ID,
+          modelProvider: ModelProvider.AnthropicClaudeCode,
+          modelId: "claude-opus-4-5",
+        });
+
+        expect(result.attributionMemberId).toBe("collaborator");
+        expect(readAttribution).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              sortPath: { lt: "checkpoint" },
+              OR: [{ queuedMessage: null }, { queuedMessage: { status: "Consumed" } }],
+            }),
+          }),
+        );
+      }).pipe(Effect.provide(Layer.merge(layer, makeS3Layer().layer)));
+    },
+  );
+
   it.effect("windows history from the newest compaction checkpoint", () => {
     const chat = { id: CHAT_ID, title: "Inbox triage", hasMultipleParticipants: false };
     const findManyWhere = vi.fn();

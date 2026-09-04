@@ -22,6 +22,14 @@ Browser-facing code imports `userDisplayName`, `profileName`, and `UNKNOWN_MEMBE
 `@reintersect/effect/utils/userDisplayName`. The broader `utils` barrel also exports server
 utilities and should stay out of browser module graphs.
 
+## Coding publication analytics
+
+The typed `agent_coding_pull_request_opened`, `agent_coding_pull_request_updated`, and
+`agent_coding_configuration_pull_request_opened` events include author-source commit counts and a
+co-author trailer count. The worker captures these after publication and durable bookkeeping;
+identities and commit messages stay out of analytics. See the
+[worker attribution rules](/apps/background-jobs#commit-and-pull-request-attribution).
+
 ## Schemas
 
 `@reintersect/effect/schema` exports shared schemas and pure helpers used across apps. Notification code should use `NotificationKeys` and `NotificationKeySchema` from this package instead of defining app-local key strings.

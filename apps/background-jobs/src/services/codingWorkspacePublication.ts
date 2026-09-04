@@ -106,14 +106,23 @@ const publishableCommit = Effect.fn("codingWorkspace.publishableCommit")(functio
 ) {
   const logged = yield* options.sandbox.executeCommand({
     cwd: options.localPath,
-    command: `git log -1 --format=%B ${shellQuote(options.sha)}`,
+    command: `git log -1 --format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B ${shellQuote(options.sha)}`,
   });
   if (logged.exitCode !== 0) {
     return yield* new CodingCommitRejectedError({
       message: "The coding environment couldn't read one of the commits.",
     });
   }
-  const message = logged.stdout.trim();
+  const metadata = logged.stdout.split("\0");
+  if (metadata.length < 7 || metadata.slice(0, 6).some((value) => value === "")) {
+    return yield* new CodingCommitRejectedError({
+      message: "The coding environment couldn't read one of the commits.",
+    });
+  }
+  const messageOutput = metadata.slice(6).join("\0");
+  const message = messageOutput.endsWith("\n")
+    ? messageOutput.slice(0, messageOutput.length - 1)
+    : messageOutput;
   if (!CONVENTIONAL_COMMIT_PATTERN.test(message)) {
     return yield* new CodingCommitRejectedError({
       code: "INVALID_COMMIT_MESSAGE",
@@ -128,7 +137,20 @@ const publishableCommit = Effect.fn("codingWorkspace.publishableCommit")(functio
     sandbox: options.sandbox,
   });
 
-  return { message, entries } satisfies GithubPublishCommit;
+  return {
+    message,
+    author: {
+      name: metadata[0] ?? "",
+      email: metadata[1] ?? "",
+      date: metadata[2] ?? "",
+    },
+    committer: {
+      name: metadata[3] ?? "",
+      email: metadata[4] ?? "",
+      date: metadata[5] ?? "",
+    },
+    entries,
+  } satisfies GithubPublishCommit;
 });
 
 interface UnpublishedCommitsOptions {

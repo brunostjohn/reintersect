@@ -1,8 +1,9 @@
+import type { GithubTreeEntry } from "./githubCodingGitData";
 import { HttpBody, HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { WorkspaceIntegrations } from "@reintersect/effect/services";
-import { type Context, Effect, Layer } from "effect";
+import { ConfigProvider, type Context, Effect, Layer } from "effect";
 import { GithubCoding } from "./githubCoding";
 
 const repository = {
@@ -20,6 +21,7 @@ const pullRequest = (overrides: Record<string, unknown> = {}) => ({
   html_url: "https://github.com/acme/widget/pull/42",
   draft: true,
   state: "open",
+  user: { id: 515_151, login: "reintersect-dev[bot]" },
   head: { ref: "reintersect/fix-command-streaming" },
   base: { ref: "main" },
   ...overrides,
@@ -59,6 +61,8 @@ interface GithubResponseOptions {
   readonly occupiedConfigurationBranches?: ReadonlyArray<string>;
   readonly publishedTreeEntries?: ReadonlyArray<Record<string, unknown>>;
   readonly remoteHeadSha?: string;
+  readonly remoteCommit?: Record<string, unknown>;
+  readonly createdPullRequestUserId?: number;
   readonly protectedRules?: ReadonlyArray<{ readonly type: string }>;
   readonly treeShas?: ReadonlyArray<string>;
 }
@@ -74,6 +78,12 @@ const githubResponse = (
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one static test transport keeps request ordering explicit
 ) => {
   const requestCount = requests.length;
+  if (request.url.endsWith("/apps/reintersect-dev")) {
+    return jsonResponse(request, { id: 424_242, slug: "reintersect-dev" });
+  }
+  if (request.url.endsWith("/users/reintersect-dev%5Bbot%5D")) {
+    return jsonResponse(request, { id: 515_151, login: "reintersect-dev[bot]" });
+  }
   if (request.url.includes("/installation/repositories")) {
     return jsonResponse(request, {
       total_count: 1,
@@ -149,7 +159,11 @@ const githubResponse = (
     });
   }
   if (request.url.endsWith("/git/commits/previous-remote-head")) {
-    return jsonResponse(request, { sha: "previous-remote-head", tree: { sha: "previous-tree" } });
+    return jsonResponse(request, {
+      sha: "previous-remote-head",
+      tree: { sha: "previous-tree" },
+      ...options.remoteCommit,
+    });
   }
   const baseTreeEntries = options.baseTreeEntries ?? [
     { path: "README.md", mode: "100644", type: "blob", sha: "base-blob" },
@@ -184,7 +198,20 @@ const githubResponse = (
     });
   }
 
-  return jsonResponse(request, existingPullRequest);
+  const responsePullRequest =
+    request.method === "POST" &&
+    request.url.endsWith("/pulls") &&
+    options.createdPullRequestUserId !== undefined
+      ? {
+          ...existingPullRequest,
+          user: {
+            id: options.createdPullRequestUserId,
+            login: "different-app[bot]",
+          },
+        }
+      : existingPullRequest;
+
+  return jsonResponse(request, responsePullRequest);
 };
 
 const testLayer = (
@@ -222,6 +249,11 @@ const testLayer = (
         } as unknown as Context.Tag.Service<typeof WorkspaceIntegrations>),
       ),
     ),
+    Layer.provide(
+      Layer.setConfigProvider(
+        ConfigProvider.fromMap(new Map([["GITHUB_APP_SLUG", "reintersect-dev"]])),
+      ),
+    ),
   );
 };
 
@@ -232,6 +264,29 @@ const indexEntry = {
   sha: "local-blob",
   contentBase64: "Y29uc29sZS5sb2coMSk7Cg==",
 } as const;
+
+const DEFAULT_AUTHOR = {
+  name: "Reintersect User",
+  email: "user@example.com",
+  date: "2026-09-04T10:00:00Z",
+} as const;
+
+const DEFAULT_COMMITTER = {
+  name: "Reintersect Agent",
+  email: "agent@reintersect.com",
+  date: "2026-09-04T10:00:01Z",
+} as const;
+
+const attributedCommit = (options: {
+  readonly message: string;
+  readonly entries: ReadonlyArray<GithubTreeEntry>;
+  readonly authorDate?: string;
+  readonly committerDate?: string;
+}) => ({
+  ...options,
+  author: { ...DEFAULT_AUTHOR, date: options.authorDate ?? DEFAULT_AUTHOR.date },
+  committer: { ...DEFAULT_COMMITTER, date: options.committerDate ?? DEFAULT_COMMITTER.date },
+});
 
 const publishOptions = {
   orgId: "org-1",
@@ -255,6 +310,28 @@ const submitExisting = (existing: Record<string, unknown>) =>
   }).pipe(Effect.provide(testLayer(existing)), Effect.flip);
 
 describe("GithubCoding", () => {
+  it.effect("resolves the configured GitHub App bot identity for commits", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const identity = yield* github.agentIdentity("org-1");
+
+      expect(identity).toEqual({
+        name: "Reintersect Agent",
+        email: "515151+reintersect-dev[bot]@users.noreply.github.com",
+      });
+      expect(
+        requests
+          .map(({ method, url }) => `${method} ${url}`)
+          .filter((request) => request.includes("/apps/") || request.includes("/users/")),
+      ).toEqual([
+        "GET https://api.github.com/apps/reintersect-dev",
+        "GET https://api.github.com/users/reintersect-dev%5Bbot%5D",
+      ]);
+    }).pipe(Effect.provide(testLayer(pullRequest(), requests)));
+  });
+
   it.effect("rejects the default branch before making any GitHub requests", () =>
     Effect.gen(function* () {
       const github = yield* GithubCoding;
@@ -278,7 +355,12 @@ describe("GithubCoding", () => {
       yield* github.publishBranch({
         ...publishOptions,
         publishedHeadSha: null,
-        commits: [{ message: "fix(agent): check branch protection", entries: [indexEntry] }],
+        commits: [
+          attributedCommit({
+            message: "fix(agent): check branch protection",
+            entries: [indexEntry],
+          }),
+        ],
       });
 
       expect(requests.some(({ url }) => url.includes("/rules/branches/"))).toBe(true);
@@ -294,7 +376,12 @@ describe("GithubCoding", () => {
         .publishBranch({
           ...publishOptions,
           publishedHeadSha: null,
-          commits: [{ message: "fix(agent): reject branch protection", entries: [indexEntry] }],
+          commits: [
+            attributedCommit({
+              message: "fix(agent): reject branch protection",
+              entries: [indexEntry],
+            }),
+          ],
         })
         .pipe(Effect.flip);
 
@@ -413,6 +500,9 @@ describe("GithubCoding", () => {
       expect(requests.some(({ method, url }) => method === "POST" && url.endsWith("/pulls"))).toBe(
         false,
       );
+      expect(requests.some(({ url }) => url.includes("/apps/") || url.includes("/users/"))).toBe(
+        false,
+      );
     }).pipe(
       Effect.provide(
         testLayer(existingDraft, requests, {
@@ -438,9 +528,44 @@ describe("GithubCoding", () => {
 
       expect(result).toMatchObject({ number: 42, created: true });
       expect(requests.some(isPost("POST", "/pulls"))).toBe(true);
+      expect(
+        requests.some(
+          ({ method, url }) => method === "GET" && url.endsWith("/apps/reintersect-dev"),
+        ),
+      ).toBe(true);
+      expect(
+        requests.some(
+          ({ method, url }) => method === "GET" && url.endsWith("/users/reintersect-dev%5Bbot%5D"),
+        ),
+      ).toBe(true);
       expect(requests.some(({ method }) => method === "PATCH")).toBe(false);
     }).pipe(Effect.provide(testLayer(pullRequest(), requests, { existingDrafts: [] })));
   });
+
+  it.effect("rejects a created pull request attributed to another app", () =>
+    Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const error = yield* github
+        .submitDraftPullRequest({
+          orgId: "org-1",
+          repository,
+          branch: "reintersect/fix-command-streaming",
+          title: "Reject the wrong creator",
+          body: "The creator must be the configured app.",
+          pullRequestNumber: null,
+        })
+        .pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "CodingGithubUnavailableError",
+        operation: "verify the draft pull request creator",
+      });
+    }).pipe(
+      Effect.provide(
+        testLayer(pullRequest(), [], { createdPullRequestUserId: 999, existingDrafts: [] }),
+      ),
+    ),
+  );
 
   it.effect("publishes blobs, modes, symlinks, gitlinks, and deletions through Git Data", () => {
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
@@ -451,7 +576,7 @@ describe("GithubCoding", () => {
         ...publishOptions,
         publishedHeadSha: null,
         commits: [
-          {
+          attributedCommit({
             message: "fix(agent): secure publication",
             entries: [
               indexEntry,
@@ -470,7 +595,7 @@ describe("GithubCoding", () => {
               },
               { path: "removed.txt", mode: "100644", type: "blob", sha: null },
             ],
-          },
+          }),
         ],
       });
 
@@ -510,7 +635,9 @@ describe("GithubCoding", () => {
       yield* github.publishBranch({
         ...publishOptions,
         publishedHeadSha: "previous-remote-head",
-        commits: [{ message: "fix(agent): update publication", entries: [indexEntry] }],
+        commits: [
+          attributedCommit({ message: "fix(agent): update publication", entries: [indexEntry] }),
+        ],
       });
 
       expect(requestBody(requests, ({ url }) => url.endsWith("/git/trees"))).toMatchObject({
@@ -541,10 +668,12 @@ describe("GithubCoding", () => {
       const sha = yield* github.publishBranch({
         ...publishOptions,
         publishedHeadSha: "previous-remote-head",
-        commits: messages.map((message, index) => ({
-          message,
-          entries: [{ ...indexEntry, sha: `local-blob-${index + 1}` }],
-        })),
+        commits: messages.map((message, index) =>
+          attributedCommit({
+            message,
+            entries: [{ ...indexEntry, sha: `local-blob-${index + 1}` }],
+          }),
+        ),
       });
       const trees = requests.filter(isPost("POST", "/git/trees")).map(jsonBody);
       const commits = requests.filter(isPost("POST", "/git/commits")).map(jsonBody);
@@ -557,9 +686,27 @@ describe("GithubCoding", () => {
         "tree-2",
       ]);
       expect(commits).toEqual([
-        { message: messages[0], tree: "tree-1", parents: ["previous-remote-head"] },
-        { message: messages[1], tree: "tree-2", parents: ["commit-1"] },
-        { message: messages[2], tree: "tree-3", parents: ["commit-2"] },
+        {
+          message: messages[0],
+          tree: "tree-1",
+          parents: ["previous-remote-head"],
+          author: DEFAULT_AUTHOR,
+          committer: DEFAULT_COMMITTER,
+        },
+        {
+          message: messages[1],
+          tree: "tree-2",
+          parents: ["commit-1"],
+          author: DEFAULT_AUTHOR,
+          committer: DEFAULT_COMMITTER,
+        },
+        {
+          message: messages[2],
+          tree: "tree-3",
+          parents: ["commit-2"],
+          author: DEFAULT_AUTHOR,
+          committer: DEFAULT_COMMITTER,
+        },
       ]);
       expect(references.map(({ method }) => method)).toEqual(["PATCH"]);
       expect(jsonBody(references[0] as HttpClientRequest.HttpClientRequest)).toEqual({
@@ -578,9 +725,9 @@ describe("GithubCoding", () => {
         ...publishOptions,
         publishedHeadSha: "previous-remote-head",
         commits: [
-          { message: "feat(agent): add the parser", entries: [indexEntry] },
-          { message: "chore(agent): touch nothing", entries: [indexEntry] },
-          { message: "test(agent): cover the parser", entries: [indexEntry] },
+          attributedCommit({ message: "feat(agent): add the parser", entries: [indexEntry] }),
+          attributedCommit({ message: "chore(agent): touch nothing", entries: [indexEntry] }),
+          attributedCommit({ message: "test(agent): cover the parser", entries: [indexEntry] }),
         ],
       });
       const commits = requests.filter(isPost("POST", "/git/commits")).map(jsonBody);
@@ -591,8 +738,16 @@ describe("GithubCoding", () => {
           message: "feat(agent): add the parser",
           tree: "tree-1",
           parents: ["previous-remote-head"],
+          author: DEFAULT_AUTHOR,
+          committer: DEFAULT_COMMITTER,
         },
-        { message: "test(agent): cover the parser", tree: "tree-3", parents: ["commit-1"] },
+        {
+          message: "test(agent): cover the parser",
+          tree: "tree-3",
+          parents: ["commit-1"],
+          author: DEFAULT_AUTHOR,
+          committer: DEFAULT_COMMITTER,
+        },
       ]);
       expect(
         requestBody(
@@ -649,7 +804,14 @@ describe("GithubCoding", () => {
       const sha = yield* github.publishBranch({
         ...publishOptions,
         publishedHeadSha: null,
-        commits: [{ message: "fix(agent): recover publication", entries: [] }],
+        commits: [
+          attributedCommit({
+            message: "fix(agent): recover publication",
+            entries: [],
+            authorDate: "2026-09-04T11:00:00+01:00",
+            committerDate: "2026-09-04T11:00:01+01:00",
+          }),
+        ],
       });
 
       expect(sha).toBe("previous-remote-head");
@@ -663,6 +825,19 @@ describe("GithubCoding", () => {
         testLayer(pullRequest(), requests, {
           baseTreeEntries: tree,
           publishedTreeEntries: tree,
+          remoteCommit: {
+            message: "fix(agent): recover publication",
+            author: {
+              name: "Reintersect User",
+              email: "user@example.com",
+              date: "2026-09-04T10:00:00Z",
+            },
+            committer: {
+              name: "Reintersect Agent",
+              email: "agent@reintersect.com",
+              date: "2026-09-04T10:00:01Z",
+            },
+          },
         }),
       ),
     );
@@ -677,7 +852,9 @@ describe("GithubCoding", () => {
         .publishBranch({
           ...publishOptions,
           publishedHeadSha: null,
-          commits: [{ message: "fix(agent): reject conflicting recovery", entries: [] }],
+          commits: [
+            attributedCommit({ message: "fix(agent): reject conflicting recovery", entries: [] }),
+          ],
         })
         .pipe(Effect.flip);
 
@@ -693,6 +870,46 @@ describe("GithubCoding", () => {
     }).pipe(Effect.provide(testLayer(pullRequest(), requests)));
   });
 
+  it.effect("recovers a configuration commit after its local checkpoint was lost", () => {
+    const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+    const commit = attributedCommit({
+      message:
+        "chore(agent): configure workspace setup\n\nCo-authored-by: Retry User <retry@example.com>",
+      entries: [],
+    });
+
+    return Effect.gen(function* () {
+      const github = yield* GithubCoding;
+      const sha = yield* github.publishBranch({
+        ...publishOptions,
+        publishedHeadSha: null,
+        preserveExistingCommitAttribution: true,
+        commits: [commit],
+      });
+
+      expect(sha).toBe("previous-remote-head");
+      expect(
+        requests.some(
+          ({ method, url }) => (method === "POST" || method === "PATCH") && url.includes("/git/"),
+        ),
+      ).toBe(false);
+    }).pipe(
+      Effect.provide(
+        testLayer(pullRequest(), requests, {
+          baseTreeEntries: [{ path: "README.md", mode: "100644", type: "blob", sha: "base-blob" }],
+          publishedTreeEntries: [
+            { path: "README.md", mode: "100644", type: "blob", sha: "base-blob" },
+          ],
+          remoteCommit: {
+            message:
+              "chore(agent): configure workspace setup\n\nCo-authored-by: Original User <original@example.com>",
+            parents: [{ sha: "base-sha" }],
+          },
+        }),
+      ),
+    );
+  });
+
   it.effect("rejects a divergent branch before creating Git objects", () => {
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
 
@@ -702,7 +919,9 @@ describe("GithubCoding", () => {
         .publishBranch({
           ...publishOptions,
           publishedHeadSha: "previous-remote-head",
-          commits: [{ message: "fix(agent): reject divergence", entries: [indexEntry] }],
+          commits: [
+            attributedCommit({ message: "fix(agent): reject divergence", entries: [indexEntry] }),
+          ],
         })
         .pipe(Effect.flip);
 
