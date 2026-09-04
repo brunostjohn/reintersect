@@ -111,9 +111,10 @@ export class CodingWorkspaceCache extends Effect.Service<CodingWorkspaceCache>()
         attachmentBucket: Config.string("AGENT_ATTACHMENTS_R2_BUCKET_NAME").pipe(
           Config.withDefault(""),
         ),
+        proxyUrl: Config.string("CODING_SANDBOX_STORAGE_PROXY_URL").pipe(Config.withDefault("")),
       });
       const authMode = yield* Effect.try({
-        try: () => sandboxStorageAuthMode(config.appStage, config.appEnv),
+        try: () => sandboxStorageAuthMode(config.appStage, config.appEnv, config.proxyUrl),
         catch: (error) => error as SandboxStorageStageError,
       });
       const enabled =
@@ -148,9 +149,14 @@ export class CodingWorkspaceCache extends Effect.Service<CodingWorkspaceCache>()
           ? {
               allow: {
                 ...Object.fromEntries(
-                  [endpointHost, attachmentEndpointHost]
-                    .filter(Boolean)
-                    .map((host) => [host, [{ forwardURL: codingCacheProxyUrl }]]),
+                  [endpointHost, attachmentEndpointHost].filter(Boolean).map((host) => [
+                    host,
+                    [
+                      {
+                        forwardURL: config.proxyUrl === "" ? codingCacheProxyUrl : config.proxyUrl,
+                      },
+                    ],
+                  ]),
                 ),
                 "*": [],
               },
@@ -246,6 +252,7 @@ export class CodingWorkspaceCache extends Effect.Service<CodingWorkspaceCache>()
               .executeCommand({
                 cwd: target.repositoryPath,
                 command: `if test -f ${shellQuote(object)}; then tar --list --verbose --file ${shellQuote(object)}; else exit 3; fi`,
+                timeoutMs: 5 * 60 * 1000,
               })
               .pipe(Effect.mapError(() => commandFailure("restore")));
 
@@ -269,6 +276,7 @@ export class CodingWorkspaceCache extends Effect.Service<CodingWorkspaceCache>()
               .executeCommand({
                 cwd: target.repositoryPath,
                 command: `tar --extract --gzip --file ${shellQuote(object)} --directory ${shellQuote(target.repositoryPath)} --no-same-owner --no-same-permissions`,
+                timeoutMs: 5 * 60 * 1000,
               })
               .pipe(Effect.mapError(() => commandFailure("restore")));
 

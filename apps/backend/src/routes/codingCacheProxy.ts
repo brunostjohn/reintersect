@@ -194,6 +194,16 @@ export const proxyRequestHeaders = (request: Request, host: string): Record<stri
   };
 };
 
+export const proxyResponseHeaders = (response: Response) => {
+  const headers = new Headers(response.headers);
+  if (headers.has("content-encoding")) {
+    headers.delete("content-encoding");
+    headers.delete("content-length");
+  }
+  headers.delete("transfer-encoding");
+  return headers;
+};
+
 interface ForwardRequestOptions {
   readonly endpoint: URL;
   readonly request: Request;
@@ -240,11 +250,29 @@ const forwardSignedRequest = async ({ endpoint, request, signer }: ForwardReques
     body,
   });
 
-  return fetch(upstream, { method: request.method, headers: signed.headers, body });
+  const headers = new Headers(signed.headers);
+  headers.set("accept-encoding", "identity");
+  const response = await fetch(upstream, { method: request.method, headers, body });
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: proxyResponseHeaders(response),
+  });
 };
 
-const rerootedRequest = (request: Request) => {
-  const publicBase = new URL(codingCacheProxyUrl);
+export const proxyAudienceUrl = (request: Request, appEnv: string) => {
+  if (appEnv !== "development") return new URL(codingCacheProxyUrl);
+
+  const host = request.headers.get("x-forwarded-host");
+  const protocol = request.headers.get("x-forwarded-proto");
+  if (host === null || protocol !== "https") return new URL(codingCacheProxyUrl);
+
+  return new URL(`${protocol}://${host}${CODING_CACHE_PROXY_PATH}`);
+};
+
+const rerootedRequest = (request: Request, appEnv: string) => {
+  const publicBase = proxyAudienceUrl(request, appEnv);
   const incoming = new URL(request.url);
   const target = new URL(`${incoming.pathname}${incoming.search}`, publicBase.origin);
 
@@ -259,11 +287,13 @@ export const CodingCacheProxy = HttpLayerRouter.route(
       const configuration = yield* proxyConfiguration;
       const secretAccessKey = Redacted.value(configuration.secretAccessKey);
       const attachmentSecretAccessKey = Redacted.value(configuration.attachmentSecretAccessKey);
-      const deployed =
-        configuration.appEnv === "production" &&
-        (configuration.appStage === "dev" ||
-          configuration.appStage === "staging" ||
-          configuration.appStage === "production");
+      const enabledEnvironment =
+        (configuration.appEnv === "production" &&
+          (configuration.appStage === "dev" ||
+            configuration.appStage === "staging" ||
+            configuration.appStage === "production")) ||
+        (configuration.appEnv === "development" &&
+          (configuration.appStage === "dev" || configuration.appStage === "local-dev"));
       const cache = proxyStorage({
         accessKeyId: configuration.accessKeyId,
         bucket: configuration.bucket,
@@ -278,7 +308,10 @@ export const CodingCacheProxy = HttpLayerRouter.route(
       });
       const identityConfigured =
         configuration.vercelProjectId !== "" && configuration.vercelTeamId !== "";
-      if (!(deployed && identityConfigured) || (cache === undefined && attachments === undefined))
+      if (
+        !(enabledEnvironment && identityConfigured) ||
+        (cache === undefined && attachments === undefined)
+      )
         return HttpServerResponse.empty({ status: 404 });
 
       const runtime = yield* Effect.runtime<PrismaService>();
@@ -337,7 +370,9 @@ export const CodingCacheProxy = HttpLayerRouter.route(
 
       const webRequest = yield* HttpServerRequest.toWeb(request);
 
-      const response = yield* Effect.promise(() => proxy(rerootedRequest(webRequest)));
+      const response = yield* Effect.promise(() =>
+        proxy(rerootedRequest(webRequest, configuration.appEnv)),
+      );
 
       return HttpServerResponse.fromWeb(response);
     },

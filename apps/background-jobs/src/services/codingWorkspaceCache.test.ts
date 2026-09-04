@@ -28,6 +28,13 @@ const sandboxRecorder = () => {
       stderr: "",
       stdout: "",
     });
+  const mountCommand = {
+    id: "mount-s3",
+    status: "running",
+    getLogs: Effect.succeed({ output: "", stderr: "", stdout: "" }),
+    stop: Effect.void,
+    transferToBackground: Effect.void,
+  };
   const sandbox = {
     executeCommand: (options: (typeof calls)[number]) => {
       calls.push(options);
@@ -40,6 +47,11 @@ const sandboxRecorder = () => {
       const mountpointChecks = calls.filter(({ command }) => command === "mountpoint").length;
       return result(mountpointChecks === 1 ? 1 : 0);
     },
+    startCommand: (options: (typeof calls)[number]) => {
+      calls.push(options);
+      return Effect.succeed(mountCommand);
+    },
+    getCommand: () => Effect.succeed(mountCommand),
   } as unknown as VercelSandboxInstance;
 
   return { calls, sandbox };
@@ -95,6 +107,35 @@ describe("coding workspace cache archives", () => {
       Effect.withConfigProvider(cacheConfigurationProvider),
     ),
   );
+
+  it.effect("routes local development storage through an explicit tunnel", () => {
+    const provider = ConfigProvider.fromMap(
+      new Map([
+        ["APP_ENV", "development"],
+        ["APP_STAGE", "local-dev"],
+        ["CODING_SANDBOX_STORAGE_PROXY_URL", "https://example.ngrok.app/coding-cache-proxy"],
+        ["CODING_CACHE_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
+        ["CODING_CACHE_R2_BUCKET_NAME", "cache-bucket"],
+      ]),
+    );
+
+    return Effect.gen(function* () {
+      const cache = yield* CodingWorkspaceCache;
+
+      expect(cache.networkPolicy).toEqual({
+        allow: {
+          "example.r2.cloudflarestorage.com": [
+            { forwardURL: "https://example.ngrok.app/coding-cache-proxy" },
+          ],
+          "*": [],
+        },
+      });
+    }).pipe(
+      Effect.provide(CodingWorkspaceCache.Default),
+      Effect.scoped,
+      Effect.withConfigProvider(provider),
+    );
+  });
 
   it.effect("routes attachment storage through the proxy without a coding cache", () => {
     const provider = ConfigProvider.fromMap(

@@ -18,6 +18,13 @@ const sandboxRecorder = () => {
       stderr: "",
       stdout: "",
     });
+  const mountCommand = {
+    id: "mount-s3",
+    status: "running",
+    getLogs: Effect.succeed({ output: "", stderr: "", stdout: "" }),
+    stop: Effect.void,
+    transferToBackground: Effect.void,
+  };
   const sandbox = {
     executeCommand: (options: (typeof calls)[number]) => {
       calls.push(options);
@@ -30,6 +37,11 @@ const sandboxRecorder = () => {
       const mountpointChecks = calls.filter(({ command }) => command === "mountpoint").length;
       return result(mountpointChecks === 1 ? 1 : 0);
     },
+    startCommand: (options: (typeof calls)[number]) => {
+      calls.push(options);
+      return Effect.succeed(mountCommand);
+    },
+    getCommand: () => Effect.succeed(mountCommand),
   } as unknown as VercelSandboxInstance;
   return { calls, sandbox };
 };
@@ -105,19 +117,61 @@ describe("coding workspace attachment mount", () => {
     );
   });
 
+  it.effect("uses unsigned proxy authentication through a local tunnel", () => {
+    const { calls, sandbox } = sandboxRecorder();
+    const provider = ConfigProvider.fromMap(
+      new Map([
+        ["APP_ENV", "development"],
+        ["APP_STAGE", "local-dev"],
+        ["CODING_SANDBOX_STORAGE_PROXY_URL", "https://example.ngrok.app/coding-cache-proxy"],
+        ["AGENT_ATTACHMENTS_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
+        ["AGENT_ATTACHMENTS_R2_BUCKET_NAME", "attachments-dev"],
+      ]),
+    );
+
+    return Effect.gen(function* () {
+      const attachments = yield* CodingWorkspaceAttachments;
+      yield* attachments.mount({
+        conversationId: "conversation-1",
+        organizationId: "org-1",
+        sandbox,
+      });
+
+      const mount = calls.find(({ command }) => command === "mount-s3");
+
+      expect(mount?.args).toContain("--no-sign-request");
+      expect(mount?.environment).toBeUndefined();
+    }).pipe(
+      Effect.provide(CodingWorkspaceAttachments.Default),
+      Effect.withConfigProvider(provider),
+    );
+  });
+
   it.effect("returns a bounded redacted mount diagnostic", () => {
+    const mountCommand = {
+      id: "mount-s3",
+      status: "finished",
+      getLogs: Effect.succeed({
+        output: `mount failed ${"x".repeat(5000)} secret=read-secret`,
+        stderr: `mount failed ${"x".repeat(5000)} secret=read-secret`,
+        stdout: "",
+      }),
+      stop: Effect.void,
+      transferToBackground: Effect.void,
+    };
     const sandbox = {
       executeCommand: () =>
         Effect.succeed({ commandId: "installed", exitCode: 0, output: "", stderr: "", stdout: "" }),
       runCommand: ({ command }: { readonly command: string }) =>
         Effect.succeed({
           commandId: command,
-          exitCode: command === "mount-s3" || command === "mountpoint" ? 1 : 0,
+          exitCode: command === "mountpoint" ? 1 : 0,
           output: "",
-          stderr:
-            command === "mount-s3" ? `mount failed ${"x".repeat(5000)} secret=read-secret` : "",
+          stderr: "",
           stdout: "",
         }),
+      startCommand: () => Effect.succeed(mountCommand),
+      getCommand: () => Effect.succeed(mountCommand),
     } as unknown as VercelSandboxInstance;
     const provider = ConfigProvider.fromMap(
       new Map([

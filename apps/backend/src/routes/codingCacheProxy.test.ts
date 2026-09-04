@@ -2,12 +2,15 @@ import { createHash } from "node:crypto";
 import { HttpLayerRouter } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { codingCacheProxyUrl } from "@reintersect/effect/utils";
 import { ConfigProvider, Context, Effect, Layer } from "effect";
 import {
   authorizedAttachmentRequest,
   authorizedCacheRequest,
   CodingCacheProxy,
+  proxyAudienceUrl,
   proxyRequestHeaders,
+  proxyResponseHeaders,
   requestTargetsStorageEndpoint,
   trustedSandboxProxyIdentity,
 } from "./codingCacheProxy";
@@ -92,6 +95,33 @@ describe("proxy storage endpoint", () => {
         endpoint,
       ),
     ).toBe(false);
+  });
+});
+
+describe("proxy audience URL", () => {
+  it("uses the ngrok forwarded origin only in local development", () => {
+    const request = new Request("http://localhost/coding-cache-proxy/cache-bucket/key", {
+      headers: {
+        "x-forwarded-host": "example.ngrok.app",
+        "x-forwarded-proto": "https",
+      },
+    });
+
+    expect(proxyAudienceUrl(request, "development").toString()).toBe(
+      "https://example.ngrok.app/coding-cache-proxy",
+    );
+    expect(proxyAudienceUrl(request, "production").toString()).toBe(codingCacheProxyUrl);
+  });
+
+  it("rejects a non-HTTPS forwarded origin", () => {
+    const request = new Request("http://localhost/coding-cache-proxy/cache-bucket/key", {
+      headers: {
+        "x-forwarded-host": "example.ngrok.app",
+        "x-forwarded-proto": "http",
+      },
+    });
+
+    expect(proxyAudienceUrl(request, "development").toString()).toBe(codingCacheProxyUrl);
   });
 });
 
@@ -282,6 +312,34 @@ describe("proxy request headers", () => {
   });
 });
 
+describe("proxy response headers", () => {
+  it("removes decoded compression and hop-by-hop framing", () => {
+    const response = new Response("decoded", {
+      headers: {
+        "content-encoding": "gzip",
+        "content-length": "4",
+        "content-type": "application/xml",
+        "transfer-encoding": "chunked",
+      },
+    });
+    const headers = proxyResponseHeaders(response);
+
+    expect(headers.get("content-encoding")).toBeNull();
+    expect(headers.get("content-length")).toBeNull();
+    expect(headers.get("transfer-encoding")).toBeNull();
+    expect(headers.get("content-type")).toBe("application/xml");
+  });
+
+  it("preserves the length of identity-encoded responses", () => {
+    const response = new Response("decoded", {
+      headers: { "content-length": "7", "content-type": "application/octet-stream" },
+    });
+    const headers = proxyResponseHeaders(response);
+
+    expect(headers.get("content-length")).toBe("7");
+  });
+});
+
 describe("coding cache proxy route", () => {
   it.effect("hides the route when the cache is not configured", () =>
     Effect.gen(function* () {
@@ -327,7 +385,7 @@ describe("coding cache proxy route", () => {
     }),
   );
 
-  it.effect("hides the route for local development", () =>
+  it.effect("enables authenticated proxy handling for local development", () =>
     Effect.gen(function* () {
       const provider = ConfigProvider.fromMap(
         new Map([
@@ -337,6 +395,8 @@ describe("coding cache proxy route", () => {
           ["CODING_CACHE_R2_SECRET_ACCESS_KEY", "secret-key"],
           ["CODING_CACHE_R2_ENDPOINT", "https://example.r2.cloudflarestorage.com"],
           ["CODING_CACHE_R2_BUCKET_NAME", "cache-bucket"],
+          ["VERCEL_SANDBOX_PROJECT_ID", "project-1"],
+          ["VERCEL_TEAM_ID", "team-1"],
         ]),
       );
       const response = yield* runRequest(
@@ -344,7 +404,7 @@ describe("coding cache proxy route", () => {
         provider,
       );
 
-      expect(response.status).toBe(404);
+      expect(response.status).toBe(403);
     }),
   );
 

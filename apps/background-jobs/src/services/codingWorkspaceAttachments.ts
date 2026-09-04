@@ -26,9 +26,10 @@ export class CodingWorkspaceAttachments extends Effect.Service<CodingWorkspaceAt
         ),
         appEnv: Config.string("APP_ENV").pipe(Config.withDefault("development")),
         appStage: Config.string("APP_STAGE").pipe(Config.withDefault("unknown")),
+        proxyUrl: Config.string("CODING_SANDBOX_STORAGE_PROXY_URL").pipe(Config.withDefault("")),
       });
       const authMode = yield* Effect.try({
-        try: () => sandboxStorageAuthMode(config.appStage, config.appEnv),
+        try: () => sandboxStorageAuthMode(config.appStage, config.appEnv, config.proxyUrl),
         catch: () => new SandboxStorageStageError({ stage: config.appStage }),
       });
       const enabled =

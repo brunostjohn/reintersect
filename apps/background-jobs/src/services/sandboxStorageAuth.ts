@@ -10,9 +10,13 @@ export class SandboxStorageStageError extends Schema.TaggedError<SandboxStorageS
 export const sandboxStorageAuthMode = (
   appStage: string,
   appEnv: string,
+  proxyUrl = "",
 ): SandboxStorageAuthMode => {
-  if (appEnv === "development")
-    return appStage === "local-dev" || appStage === "dev" ? "direct" : "disabled";
+  if (appEnv === "development") {
+    if (appStage !== "local-dev" && appStage !== "dev") return "disabled";
+
+    return proxyUrl === "" ? "direct" : "proxy";
+  }
   if (appEnv !== "production") return "disabled";
   if (appStage === "dev" || appStage === "staging" || appStage === "production") return "proxy";
 
