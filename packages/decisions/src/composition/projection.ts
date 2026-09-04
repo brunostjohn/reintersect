@@ -1,6 +1,10 @@
+import type { DecisionObjectReference } from "#conversation/schemas";
+import type { PreparedDecisionConversation } from "#conversation/types";
 import type { DecidedDecisionExtraction } from "#schemas";
 import type { Handle } from "#transport/types";
 import { Array, HashSet, Option, pipe } from "effect";
+import { projectDecisionObjectReference } from "#conversation/referenceProjection";
+import { decisionObjectReferenceKey } from "#conversation/types";
 import { createHandleRegistry } from "#transport/handleRegistry";
 import {
   type CompositionHandleRegistry,
@@ -167,6 +171,7 @@ const createCompositionHandleRegistry = (): CompositionHandleRegistry =>
     option: { prefix: "o" },
     unresolved_question: { prefix: "q" },
     member: { prefix: "m" },
+    reference: { prefix: "r" },
   });
 
 const requiredMemberHandle = (registry: CompositionHandleRegistry, memberId: string) =>
@@ -190,12 +195,56 @@ const internNode = (
   id: string,
 ) => registry.intern({ kind, identity: id, value: { persistentId: id } });
 
+const internReference = (registry: CompositionHandleRegistry, reference: DecisionObjectReference) =>
+  registry.intern({
+    kind: "reference",
+    identity: decisionObjectReferenceKey(reference),
+    value: { reference },
+  });
+
+interface ReferenceCandidateFieldsOptions {
+  readonly conversation: PreparedDecisionConversation | undefined;
+  readonly registry: CompositionHandleRegistry;
+  readonly sources: readonly { readonly messageId: string }[];
+}
+
+const referenceCandidateFields = ({
+  conversation,
+  registry,
+  sources,
+}: ReferenceCandidateFieldsOptions) => {
+  if (conversation === undefined) return {};
+
+  const referenceCandidates = pipe(
+    sources,
+    Array.flatMap((source) =>
+      pipe(conversation.index.messages.get(source.messageId), Option.toArray),
+    ),
+    Array.flatMap((message) =>
+      message.kind === "post"
+        ? [...conversation.conversation.title, ...message.content]
+        : message.content,
+    ),
+    Array.filterMap((segment) =>
+      segment.type === "reference"
+        ? registry.handleFor("reference", decisionObjectReferenceKey(segment))
+        : Option.none(),
+    ),
+    Array.dedupe,
+  );
+
+  return referenceCandidates.length === 0 ? {} : { referenceCandidates };
+};
+
 interface CompactProjectionOptions {
+  readonly conversation: PreparedDecisionConversation | undefined;
   readonly registry: CompositionHandleRegistry;
   readonly selected: SelectedCompositionProjection;
 }
 
-const compactProjection = ({ registry, selected }: CompactProjectionOptions) => {
+const compactProjection = ({ conversation, registry, selected }: CompactProjectionOptions) => {
+  const references = conversation?.index.references.values() ?? [];
+
   for (const member of selected.members) {
     registry.intern({
       kind: "member",
@@ -204,22 +253,37 @@ const compactProjection = ({ registry, selected }: CompactProjectionOptions) => 
     });
   }
 
+  for (const reference of references) {
+    internReference(registry, reference);
+  }
+
   const compactEvidence = (value: Evidence) => ({
     id: internNode(registry, "evidence", value.id),
     kind: value.kind,
     statement: value.statement,
     contributors: compactContributors(registry, value.contributors),
+    ...referenceCandidateFields({ conversation, registry, sources: value.sources }),
   });
   const governingDecision = {
     id: internNode(registry, "decision", selected.governingDecision.id),
     statement: selected.governingDecision.statement,
     contributors: compactContributors(registry, selected.governingDecision.contributors),
+    ...referenceCandidateFields({
+      conversation,
+      registry,
+      sources: selected.governingDecision.sources,
+    }),
   };
   const goals = Array.map(selected.coreEvidence.goals, (value) => ({
     id: internNode(registry, "goal", value.id),
     statement: value.statement,
     contributors: compactContributors(registry, value.contributors),
     successCriteria: value.successCriteria,
+    ...referenceCandidateFields({
+      conversation,
+      registry,
+      sources: [...value.sources, ...(value.successCriteriaSources ?? [])],
+    }),
   }));
   const evidence = Array.map(selected.coreEvidence.evidence, compactEvidence);
   const projection = {
@@ -232,6 +296,12 @@ const compactProjection = ({ registry, selected }: CompactProjectionOptions) => 
       memberId: requiredMemberHandle(registry, member.memberId),
       displayName: member.displayName,
     })),
+    references: Array.map(references, (reference) =>
+      projectDecisionObjectReference({
+        reference,
+        referenceId: internReference(registry, reference),
+      }),
+    ),
     governingDecision,
     coreEvidence: { goals, evidence },
     alternatives: Array.map(selected.alternatives, ({ option, reasonEvidence }) => ({
@@ -241,6 +311,11 @@ const compactProjection = ({ registry, selected }: CompactProjectionOptions) => 
         disposition: option.disposition,
         dispositionReason: option.dispositionReason,
         contributors: compactContributors(registry, option.contributors),
+        ...referenceCandidateFields({
+          conversation,
+          registry,
+          sources: [...option.sources, ...option.dispositionSources],
+        }),
       },
       reasonEvidence: Array.map(reasonEvidence, compactEvidence),
     })),
@@ -249,6 +324,7 @@ const compactProjection = ({ registry, selected }: CompactProjectionOptions) => 
         id: internNode(registry, "unresolved_question", value.id),
         statement: value.statement,
         contributors: compactContributors(registry, value.contributors),
+        ...referenceCandidateFields({ conversation, registry, sources: value.sources }),
       })),
     },
     optionalContext: Array.map(selected.optionalContext, compactEvidence),
@@ -260,17 +336,23 @@ const compactProjection = ({ registry, selected }: CompactProjectionOptions) => 
 };
 
 interface BuildCompositionProjectionOptions {
+  readonly conversation?: PreparedDecisionConversation;
   readonly extraction: DecidedDecisionExtraction;
   readonly graph: DecisionGraphIndex;
 }
 
 export const buildCompositionProjection = ({
+  conversation,
   extraction,
   graph,
 }: BuildCompositionProjectionOptions) => {
   const handles = createCompositionHandleRegistry();
   const selected = selectCompositionProjection({ extraction, graph });
-  const projection = compactProjection({ registry: handles, selected });
+  const projection = compactProjection({
+    conversation,
+    registry: handles,
+    selected,
+  });
 
   return { handles, projection };
 };

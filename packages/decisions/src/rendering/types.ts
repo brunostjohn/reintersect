@@ -1,8 +1,10 @@
 import type { ProvenanceMarks } from "@reintersect/tiptap/isomorphic";
+import type { JSONContent } from "@tiptap/core";
 import type { Effect, HashSet } from "effect";
 import type { DecisionEvidenceRef } from "#composition/schemas";
 import type { DecisionGraphIndex } from "#composition/types";
-import type { DecidedDecisionExtraction, DecisionSource } from "#schemas";
+import type { EntityLookup } from "#conversation/types";
+import type { DecidedDecisionExtraction, DecisionObjectReference, DecisionSource } from "#schemas";
 import type { DecisionReferenceError } from "#shared/referenceValidation";
 import type { DecisionValidationPath } from "#shared/types";
 
@@ -25,9 +27,15 @@ export interface ProvenanceResolver {
   ) => Effect.Effect<ProvenanceMarks, DecisionReferenceError>;
 }
 
+export interface ObjectReferenceResolver {
+  readonly render: (reference: DecisionObjectReference) => JSONContent;
+}
+
 export interface PreparedDecisionRender {
   readonly ambiguousMemberNames: HashSet.HashSet<string>;
   readonly extraction: DecidedDecisionExtraction;
   readonly graph: DecisionGraphIndex;
   readonly provenance: ProvenanceResolver;
+  readonly referenceObjects: EntityLookup<string, DecisionObjectReference>;
+  readonly referenceRenderer: ObjectReferenceResolver;
 }

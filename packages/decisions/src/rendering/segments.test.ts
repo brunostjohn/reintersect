@@ -29,4 +29,18 @@ describe("normalizeSegmentSpacing", () => {
       { type: "text", text: ".", evidence: [] },
     ]);
   });
+
+  it("normalizes spacing around inline object references", () => {
+    expect(
+      normalizeSegmentSpacing([
+        { type: "text", text: "Read", evidence: [] },
+        { type: "reference", kind: "post", referenceId: "post-1" },
+        { type: "text", text: "before launch", evidence: [] },
+      ]),
+    ).toEqual([
+      { type: "text", text: "Read ", evidence: [] },
+      { type: "reference", kind: "post", referenceId: "post-1" },
+      { type: "text", text: " before launch", evidence: [] },
+    ]);
+  });
 });

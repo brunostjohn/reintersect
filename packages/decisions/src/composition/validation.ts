@@ -8,6 +8,7 @@ import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/ty
 import type { DecisionGraphIndex, DecisionRefKey, PreparedDecisionComposition } from "./types";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
 import { DecisionCompositionContext } from "#composition/context";
+import { decisionObjectReferenceKey } from "#conversation/types";
 import { checked, finishChecked, makeDecisionValidationIssue } from "#shared/validation";
 import { decisionEvidenceRefKey } from "./evidenceReference";
 import { resolveCompositionHandles } from "./handles";
@@ -16,7 +17,7 @@ import { brandValidatedDecisionComposition } from "./types";
 const projectedEvidenceRefs = (prepared: PreparedDecisionComposition) =>
   HashSet.fromIterable(
     Array.filterMap(prepared.handles.entries(), (entry) =>
-      entry.kind === "member"
+      entry.kind === "member" || entry.kind === "reference" || !("persistentId" in entry.value)
         ? Option.none()
         : Option.some(decisionEvidenceRefKey({ type: entry.kind, id: entry.value.persistentId })),
     ),
@@ -126,10 +127,11 @@ const memberAttributionIssues = ({
 interface SegmentIssuesOptions {
   readonly graph: DecisionGraphIndex;
   readonly projected: HashSet.HashSet<DecisionRefKey>;
+  readonly references: PreparedDecisionComposition["references"];
   readonly segments: readonly LocatedSegment[];
 }
 
-const segmentIssues = ({ graph, projected, segments }: SegmentIssuesOptions) =>
+const segmentIssues = ({ graph, projected, references, segments }: SegmentIssuesOptions) =>
   Array.flatMap(segments, ({ path, segment }, segmentIndex) => {
     if (segment.type === "member") {
       if (!graph.members.has(segment.memberId)) {
@@ -144,6 +146,12 @@ const segmentIssues = ({ graph, projected, segments }: SegmentIssuesOptions) =>
         segments,
         segmentIndex,
       });
+    }
+
+    if (segment.type === "reference") {
+      return references.has(decisionObjectReferenceKey(segment))
+        ? []
+        : [issue("unknown_reference", [...path, "referenceId"], "Unknown reference")];
     }
 
     return Array.flatMap(segment.evidence, (reference, index) =>
@@ -176,9 +184,19 @@ const validateDecisionComposition = ({ prepared, wire }: ValidateDecisionComposi
     ),
   );
   const issues = [
-    ...segmentIssues({ graph: prepared.graph, projected, segments: summary }),
+    ...segmentIssues({
+      graph: prepared.graph,
+      projected,
+      references: prepared.references,
+      segments: summary,
+    }),
     ...Array.flatMap(context, (segments) =>
-      segmentIssues({ graph: prepared.graph, projected, segments }),
+      segmentIssues({
+        graph: prepared.graph,
+        projected,
+        references: prepared.references,
+        segments,
+      }),
     ),
   ];
   const composition = brandValidatedDecisionComposition({

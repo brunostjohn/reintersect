@@ -11,6 +11,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, HashSet, Option, pipe, Schema } from "effect";
 import { decisionEvidenceRefKey } from "#composition/evidenceReference";
+import { decisionObjectReferenceKey } from "#conversation/types";
 import { DecisionReferenceError } from "#shared/referenceValidation";
 import { makeDecisionValidationIssue } from "#shared/validation";
 import { shortMemberName } from "./members";
@@ -19,6 +20,13 @@ interface ResolveMemberOptions {
   context: PreparedDecisionRender;
   memberId: string;
   path: DecisionValidationPath;
+}
+
+interface ResolveObjectReferenceOptions {
+  readonly context: PreparedDecisionRender;
+  readonly kind: "circle" | "post";
+  readonly path: DecisionValidationPath;
+  readonly referenceId: string;
 }
 
 interface MentionLabelOptions {
@@ -97,21 +105,38 @@ const isSentenceLeading = (segments: readonly DecisionCompositionSegment[], inde
     }),
   );
 
+const isInlineSegment = (segment: DecisionCompositionSegment | undefined) =>
+  segment?.type === "member" || segment?.type === "reference";
+
+const inlineSegmentSeparator = (
+  previous: DecisionCompositionSegment | undefined,
+  current: DecisionCompositionSegment,
+): readonly JSONContent[] => {
+  if (!(isInlineSegment(previous) && isInlineSegment(current))) return [];
+
+  return [
+    {
+      type: "text",
+      text: previous?.type === "member" && current.type === "member" ? ", " : " ",
+    },
+  ];
+};
+
 export const normalizeSegmentSpacing = (segments: readonly DecisionCompositionSegment[]) =>
   Array.map(segments, (segment, index) => {
     if (segment.type !== "text") return segment;
 
     const previous = segments[index - 1];
     const next = segments[index + 1];
-    const text =
-      previous?.type === "member" ? segment.text.replace(/^\s+(?=[.!?,;:'’])/u, "") : segment.text;
-    const needsSpaceAfterMember =
-      previous?.type === "member" && text.length > 0 && !/^[\s\p{P}]/u.test(text);
-    const needsSpaceBeforeMember = next?.type === "member" && !/\s$/u.test(text);
+    const previousIsInline = isInlineSegment(previous);
+    const nextIsInline = isInlineSegment(next);
+    const text = previousIsInline ? segment.text.replace(/^\s+(?=[.!?,;:'’])/u, "") : segment.text;
+    const needsSpaceAfterInline = previousIsInline && text.length > 0 && !/^[\s\p{P}]/u.test(text);
+    const needsSpaceBeforeInline = nextIsInline && !/\s$/u.test(text);
     const needsSpaceBetweenText =
       next?.type === "text" && !/\s$/u.test(text) && /^\p{L}/u.test(next.text);
-    const normalizedText = `${needsSpaceAfterMember ? " " : ""}${text}${
-      needsSpaceBeforeMember || needsSpaceBetweenText ? " " : ""
+    const normalizedText = `${needsSpaceAfterInline ? " " : ""}${text}${
+      needsSpaceBeforeInline || needsSpaceBetweenText ? " " : ""
     }`;
 
     if (normalizedText === segment.text) {
@@ -144,6 +169,31 @@ export const resolveMember = Effect.fn("decision.render.resolveMember")(function
       onSome: Effect.succeed,
     }),
   );
+});
+
+const resolveObjectReference = Effect.fn("decision.render.resolveObjectReference")(function* ({
+  context,
+  kind,
+  path,
+  referenceId,
+}: ResolveObjectReferenceOptions) {
+  return yield* context.referenceObjects
+    .get(decisionObjectReferenceKey({ kind, referenceId }))
+    .pipe(
+      Option.match({
+        onNone: () =>
+          Effect.fail(
+            new DecisionReferenceError({
+              issue: makeDecisionValidationIssue({
+                code: "unknown_reference",
+                path,
+                message: "Unknown reference",
+              }),
+            }),
+          ),
+        onSome: Effect.succeed,
+      }),
+    );
 });
 
 const decodeRenderedMarks = Schema.decodeUnknownOption(ProvenanceMarksSchema);
@@ -223,6 +273,7 @@ export const renderSegments = Effect.fn("decision.render.segments")(function* (
     (accumulator, { index, marks, segment }) => {
       const withMarks = (node: JSONContent) =>
         marks.length === 0 || node.type !== "text" ? node : { ...node, marks };
+      const separator = inlineSegmentSeparator(options.segments[index - 1], segment);
 
       if (segment.type === "text") {
         const promotable = isSentenceLeading(options.segments, index)
@@ -258,6 +309,24 @@ export const renderSegments = Effect.fn("decision.render.segments")(function* (
         );
       }
 
+      if (segment.type === "reference") {
+        return resolveObjectReference({
+          context: options.context,
+          kind: segment.kind,
+          path: [...options.path, index, "referenceId"],
+          referenceId: segment.referenceId,
+        }).pipe(
+          Effect.map((reference) => ({
+            ...accumulator,
+            content: [
+              ...accumulator.content,
+              ...separator,
+              options.context.referenceRenderer.render(reference),
+            ],
+          })),
+        );
+      }
+
       return resolveMember({
         context: options.context,
         memberId: segment.memberId,
@@ -266,9 +335,7 @@ export const renderSegments = Effect.fn("decision.render.segments")(function* (
         Effect.map((member) => ({
           content: [
             ...accumulator.content,
-            ...(options.segments[index - 1]?.type === "member"
-              ? [{ type: "text", text: ", " } satisfies JSONContent]
-              : []),
+            ...separator,
             withMarks(
               memberSegment({
                 context: options.context,

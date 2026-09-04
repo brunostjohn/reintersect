@@ -1,9 +1,10 @@
 import type {
   DecisionCompositionModelOutput,
   DecisionCompositionModelSegment,
+  DecisionCompositionSegment,
   DecisionCompositionWire,
 } from "#schemas";
-import type { Checked, DecisionValidationPath } from "#shared/types";
+import type { Checked, DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
 import type { CompositionHandleRegistry } from "./types";
 import { Array, Option } from "effect";
 import { checked, makeDecisionValidationIssue } from "#shared/validation";
@@ -13,6 +14,18 @@ interface ResolveCompositionHandlesOptions {
   readonly wire: DecisionCompositionModelOutput;
 }
 
+interface ResolvedSegmentResult {
+  readonly issues: readonly DecisionValidationIssue[];
+  readonly segment: DecisionCompositionSegment;
+}
+
+const unknownReferenceIssue = (path: DecisionValidationPath) =>
+  makeDecisionValidationIssue({
+    code: "unknown_reference",
+    path,
+    message: "Unknown reference",
+  });
+
 export const resolveCompositionHandles = ({
   registry,
   wire,
@@ -21,25 +34,52 @@ export const resolveCompositionHandles = ({
     segments: readonly DecisionCompositionModelSegment[],
     path: DecisionValidationPath,
   ) => {
-    const results = Array.map(segments, (segment, segmentIndex) => {
+    const results = Array.map(segments, (segment, segmentIndex): ResolvedSegmentResult => {
       if (segment.type === "member") {
         const memberId = registry
           .resolve("member", segment.memberId)
-          .pipe(Option.map((value) => value.persistentId));
+          .pipe(
+            Option.flatMap((value) =>
+              "persistentId" in value ? Option.some(value.persistentId) : Option.none(),
+            ),
+          );
 
         return Option.match(memberId, {
           onNone: () => ({
             segment,
-            issues: [
-              makeDecisionValidationIssue({
-                code: "unknown_reference",
-                path: [...path, segmentIndex, "memberId"],
-                message: "Unknown reference",
-              }),
-            ],
+            issues: [unknownReferenceIssue([...path, segmentIndex, "memberId"])],
           }),
           onSome: (persistentId) => ({
             segment: { ...segment, memberId: persistentId },
+            issues: [],
+          }),
+        });
+      }
+
+      if (segment.type === "reference") {
+        const reference = registry
+          .resolve("reference", segment.referenceId)
+          .pipe(
+            Option.flatMap((value) =>
+              "reference" in value ? Option.some(value.reference) : Option.none(),
+            ),
+          );
+
+        return Option.match(reference, {
+          onNone: () => ({
+            segment: {
+              type: "reference",
+              kind: "circle",
+              referenceId: segment.referenceId,
+            },
+            issues: [unknownReferenceIssue([...path, segmentIndex, "referenceId"])],
+          }),
+          onSome: (resolved) => ({
+            segment: {
+              type: "reference",
+              kind: resolved.kind,
+              referenceId: resolved.referenceId,
+            },
             issues: [],
           }),
         });
@@ -49,25 +89,13 @@ export const resolveCompositionHandles = ({
         Option.match(registry.resolveAny(handle), {
           onNone: () => ({
             reference: Option.none(),
-            issues: [
-              makeDecisionValidationIssue({
-                code: "unknown_reference",
-                path: [...path, segmentIndex, "refs", referenceIndex],
-                message: "Unknown reference",
-              }),
-            ],
+            issues: [unknownReferenceIssue([...path, segmentIndex, "refs", referenceIndex])],
           }),
           onSome: ({ kind, value }) =>
-            kind === "member"
+            kind === "member" || kind === "reference" || !("persistentId" in value)
               ? {
                   reference: Option.none(),
-                  issues: [
-                    makeDecisionValidationIssue({
-                      code: "unknown_reference",
-                      path: [...path, segmentIndex, "refs", referenceIndex],
-                      message: "Unknown reference",
-                    }),
-                  ],
+                  issues: [unknownReferenceIssue([...path, segmentIndex, "refs", referenceIndex])],
                 }
               : {
                   reference: Option.some({ type: kind, id: value.persistentId }),

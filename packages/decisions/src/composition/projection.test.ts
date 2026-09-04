@@ -261,7 +261,11 @@ describe("buildCompositionProjection", () => {
     expect(serialized).not.toContain("sources");
     expect(serialized).not.toContain("sourceMessageIds");
     expect(() =>
-      handles.intern({ kind: "evidence", identity: "late", value: { persistentId: "late" } }),
+      handles.intern({
+        kind: "evidence",
+        identity: "late",
+        value: { persistentId: "late" },
+      }),
     ).toThrow("Handle registry is sealed");
   });
 });

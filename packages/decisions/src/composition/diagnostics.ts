@@ -11,7 +11,7 @@ import { decisionEvidenceRefKey } from "./evidenceReference";
 
 type TextualCompositionSegment =
   | { readonly type: "text"; readonly text: string }
-  | { readonly type: "member" };
+  | { readonly type: "member" | "reference" };
 
 interface TextualComposition {
   readonly summary: readonly TextualCompositionSegment[];
@@ -61,9 +61,9 @@ export const countMissingRequiredNodes = ({
     segments: typeof composition.summary,
   ) =>
     Array.reduce(segments, collected, (current, segment) =>
-      segment.type === "member"
-        ? current
-        : HashSet.union(current, HashSet.fromIterable(segment.refs)),
+      segment.type === "text"
+        ? HashSet.union(current, HashSet.fromIterable(segment.refs))
+        : current,
     );
   const summary = collectReferences(HashSet.empty(), composition.summary);
   const cited = Array.reduce(composition.context, summary, (current, section) =>
@@ -96,6 +96,7 @@ const countSentencesWithMultipleMemberSegments = (
         if (segment.type === "member") {
           return { ...current, memberSegments: current.memberSegments + 1 };
         }
+        if (segment.type === "reference") return current;
         if (!containsSentenceEnd(segment.text)) return current;
 
         return {

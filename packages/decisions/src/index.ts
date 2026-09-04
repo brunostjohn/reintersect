@@ -13,6 +13,7 @@ export {
 export { resolveCompositionHandles } from "#composition/handles";
 export * from "#composition/projection";
 export { analyzeDecisionCompositionQuantities } from "#composition/quantitativeDiagnostics";
+export { analyzeDecisionCompositionReferences } from "#composition/referenceDiagnostics";
 export * from "#composition/validation";
 export {
   decodePreparedDecisionConversation,
@@ -28,6 +29,10 @@ export {
 } from "#rendering/context";
 export * from "#rendering/document";
 export * from "#rendering/layout";
+export {
+  createNativeObjectReferenceResolver,
+  createTextObjectReferenceResolver,
+} from "#rendering/references";
 export * from "#shared/referenceValidation";
 export { describeDecisionValidationIssues } from "#shared/validation";
 export * from "#shared/validationError";

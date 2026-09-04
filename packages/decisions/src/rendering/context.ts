@@ -4,6 +4,7 @@ import type { PreparedDecisionRender } from "./types";
 import { Context } from "effect";
 import { ambiguousMemberNames } from "./members";
 import { createProductionProvenanceResolver } from "./provenance";
+import { createNativeObjectReferenceResolver } from "./references";
 
 export class DecisionRenderContext extends Context.Tag(
   "@reintersect/decisions/DecisionRenderContext",
@@ -12,23 +13,18 @@ export class DecisionRenderContext extends Context.Tag(
 interface CreateProductionDecisionRenderContextOptions {
   readonly composition: PreparedDecisionComposition;
   readonly conversation: PreparedDecisionConversation;
+  readonly referenceRenderer?: PreparedDecisionRender["referenceRenderer"];
 }
-
-const renderContext = (
-  composition: PreparedDecisionComposition,
-  provenance: PreparedDecisionRender["provenance"],
-): PreparedDecisionRender => ({
-  ambiguousMemberNames: ambiguousMemberNames(composition.graph.members.values()),
-  extraction: composition.extraction,
-  graph: composition.graph,
-  provenance,
-});
 
 export const createProductionDecisionRenderContext = ({
   composition,
   conversation,
-}: CreateProductionDecisionRenderContextOptions) =>
-  renderContext(
-    composition,
-    createProductionProvenanceResolver({ conversation, graph: composition.graph }),
-  );
+  referenceRenderer = createNativeObjectReferenceResolver(),
+}: CreateProductionDecisionRenderContextOptions) => ({
+  ambiguousMemberNames: ambiguousMemberNames(composition.graph.members.values()),
+  extraction: composition.extraction,
+  graph: composition.graph,
+  provenance: createProductionProvenanceResolver({ conversation, graph: composition.graph }),
+  referenceObjects: composition.references,
+  referenceRenderer,
+});

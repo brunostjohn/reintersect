@@ -24,6 +24,11 @@ export const DecisionCompositionSegmentSchema = Schema.Union(
     type: Schema.Literal("member"),
     memberId: IdentifierSchema,
   }),
+  Schema.Struct({
+    type: Schema.Literal("reference"),
+    kind: Schema.Literal("circle", "post"),
+    referenceId: IdentifierSchema,
+  }),
 );
 
 export const DecisionCompositionModelSegmentSchema = Schema.Union(
@@ -35,6 +40,10 @@ export const DecisionCompositionModelSegmentSchema = Schema.Union(
   Schema.Struct({
     type: Schema.Literal("member"),
     memberId: IdentifierSchema,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("reference"),
+    referenceId: IdentifierSchema,
   }),
 );
 

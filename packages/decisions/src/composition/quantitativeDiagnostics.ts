@@ -79,7 +79,7 @@ export const analyzeDecisionCompositionQuantities = ({
   const groundedFacts = Array.flatMap(nodes, (node) => quantitativeFacts(node.statement));
   const segmentStatuses = (segments: typeof composition.summary) =>
     Array.flatMap(segments, (segment) => {
-      if (segment.type === "member") return [];
+      if (segment.type !== "text") return [];
 
       const sourceStatements = Array.filterMap(segment.evidence, (reference) =>
         HashMap.get(byReference, decisionEvidenceRefKey(reference)),
