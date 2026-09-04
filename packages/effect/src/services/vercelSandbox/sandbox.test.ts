@@ -287,6 +287,7 @@ describe("VercelSandboxInstance", () => {
         "/workspace/repo",
         "2",
         "100001",
+        "false",
         "1",
         ".git",
         "0",

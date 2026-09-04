@@ -62,6 +62,14 @@ export const GetWorkStatus = Tool.make("GetWorkStatus", {
 export const ListFiles = Tool.make("ListFiles", {
   dependencies: CodingToolDependencies,
   parameters: {
+    includeIgnored: Schema.optional(
+      Schema.Boolean.pipe(
+        Schema.annotations({
+          description:
+            "Explicitly include ignored files and dependency/build directories for this call. Defaults to false; enable only when intentionally inspecting them.",
+        }),
+      ),
+    ),
     ...RepositoryInput,
     path: Schema.optional(RepositoryPath),
     depth: Schema.optional(
@@ -100,7 +108,7 @@ export const ListFiles = Tool.make("ListFiles", {
     ),
   },
   description:
-    "List files beneath a repository-relative path without reading their contents. Version-control, dependency, build-output, and cache directories (.git, node_modules, dist, build, coverage, .turbo, .cache, .next, .svelte-kit, __pycache__, .venv, target, and similar) are reported but never descended; list one explicitly when you need its contents.",
+    "List files beneath a repository-relative path without reading their contents. Respects Git ignore rules and skips dependency/build/cache directories by default. Set includeIgnored: true for this call to intentionally inspect ignored files or node_modules.",
   success: Schema.Struct({
     path: Schema.String,
     entries: Schema.Array(
@@ -176,13 +184,22 @@ export const PublishFiles = Tool.make("PublishFiles", {
 export const SearchFiles = Tool.make("SearchFiles", {
   dependencies: CodingToolDependencies,
   parameters: {
+    includeIgnored: Schema.optional(
+      Schema.Boolean.pipe(
+        Schema.annotations({
+          description:
+            "Explicitly search ignored files and dependency/build directories for this call. Defaults to false; enable only when intentionally inspecting them.",
+        }),
+      ),
+    ),
     ...RepositoryInput,
     query: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(500)),
     path: Schema.optional(RepositoryPath),
     glob: Schema.optional(Schema.String.pipe(Schema.maxLength(256))),
     limit: Schema.optional(Schema.Int.pipe(Schema.between(1, 200))),
   },
-  description: "Search repository text with ripgrep and return matching lines with exact paths.",
+  description:
+    "Search repository text with ripgrep and return matching lines with exact paths. Respects ignore rules even with glob set. Use includeIgnored: true to intentionally search ignored files or node_modules. Long lines and large results are truncated; narrow the search or read the specific file for more detail.",
   success: Schema.Struct({
     matches: Schema.Array(
       Schema.Struct({ path: Schema.String, line: Schema.Positive, text: Schema.String }),

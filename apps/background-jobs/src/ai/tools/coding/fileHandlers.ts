@@ -34,6 +34,8 @@ const LISTING_PRUNED_DIRECTORIES = [
   ".DS_Store",
 ];
 const DEFAULT_LISTING_ENTRIES = 500;
+const SEARCH_OUTPUT_CHAR_LIMIT = 32_000;
+const SEARCH_LINE_CHAR_LIMIT = 500;
 
 interface ListedFileEntry {
   readonly isDirectory: boolean;
@@ -58,7 +60,8 @@ export const ListFilesLive = Effect.fn("ai.ListFilesLive")(function* (
     .listFiles({
       path: located.absolute,
       depth: input.depth ?? 2,
-      prune: LISTING_PRUNED_DIRECTORIES,
+      prune: input.includeIgnored === true ? [] : LISTING_PRUNED_DIRECTORIES,
+      respectGitIgnore: input.includeIgnored !== true,
       include: input.include,
       exclude: input.exclude,
       limit: input.maxEntries ?? DEFAULT_LISTING_ENTRIES,
@@ -286,7 +289,35 @@ export const SearchFilesLive = Effect.fn("ai.SearchFilesLive")(function* (
         .repositoryPath({ repositoryId: input.repositoryId, path: input.path })
         .pipe(Effect.map(({ relative }) => relative));
   const glob = input.glob === undefined ? "" : ` --glob ${shellQuote(input.glob)}`;
-  const search = `rg --line-number --no-heading --color never${glob} -- ${shellQuote(input.query)} ${shellQuote(path)} | head -n ${input.limit ?? 100}; exit "\${PIPESTATUS[0]}"`;
+  const exclusions =
+    input.includeIgnored === true
+      ? " --no-ignore"
+      : LISTING_PRUNED_DIRECTORIES.map(
+          (directory) => ` --glob ${shellQuote(`!**/${directory}/**`)}`,
+        ).join("");
+  const matchFiles = [
+    `rg --with-filename --line-number --no-heading --color never --max-columns ${SEARCH_LINE_CHAR_LIMIT} --max-columns-preview -- ${shellQuote(input.query)} "$@"`,
+    "code=$?",
+    'case "$code" in 0|1|141) exit 0 ;; *) exit "$code" ;; esac',
+  ].join("\n");
+  const ignoredFilesFilter = [
+    "git check-ignore --stdin -z --verbose --non-matching |",
+    "while IFS= read -r -d '' source && IFS= read -r -d '' line && IFS= read -r -d '' pattern && IFS= read -r -d '' file; do",
+    '  [[ -z "$pattern" || "$pattern" == !* ]] && printf "%s\\0" "$file"',
+    "done",
+    `exit "\${PIPESTATUS[0]}"`,
+  ].join("\n");
+  const search = [
+    `scope=${shellQuote(path)}`,
+    '[ -e "$scope" ] || { printf "No such file or directory\\n" >&2; exit 2; }',
+    '[ -r "$scope" ] || { printf "Permission denied\\n" >&2; exit 2; }',
+    `rg --files --hidden -0${glob}${exclusions} -- "$scope" |`,
+    `${input.includeIgnored === true ? "cat" : `bash -c ${shellQuote(ignoredFilesFilter)}`} |`,
+    `xargs -0 -r bash -c ${shellQuote(matchFiles)} search-files |`,
+    `head -n ${input.limit ?? 100} | head -c ${SEARCH_OUTPUT_CHAR_LIMIT + 1}`,
+    `statuses=("\${PIPESTATUS[@]}")`,
+    `for index in 0 1 2; do code=\${statuses[$index]}; case "$code" in 0|1|141) ;; *) exit "$code" ;; esac; done`,
+  ].join("\n");
   const result = yield* opened.sandbox.executeCommand({
     cwd: opened.repo.localPath,
     command: `bash -c ${shellQuote(search)}`,
@@ -311,6 +342,7 @@ export const SearchFilesLive = Effect.fn("ai.SearchFilesLive")(function* (
     });
   }
   const matches = result.stdout
+    .slice(0, SEARCH_OUTPUT_CHAR_LIMIT)
     .split("\n")
     .filter(Boolean)
     .flatMap((line) => {
@@ -319,7 +351,13 @@ export const SearchFilesLive = Effect.fn("ai.SearchFilesLive")(function* (
       return match === null ? [] : [{ path: match[1], line: Number(match[2]), text: match[3] }];
     });
 
-  return { matches, truncated: matches.length >= (input.limit ?? 100) };
+  return {
+    matches,
+    truncated:
+      result.stdout.length > SEARCH_OUTPUT_CHAR_LIMIT ||
+      matches.length >= (input.limit ?? 100) ||
+      matches.some(({ text }) => text.includes("[... omitted end of long line]")),
+  };
 });
 
 const searchPathErrorCode = (output: string) => {

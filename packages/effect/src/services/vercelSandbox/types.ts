@@ -74,6 +74,7 @@ export interface VercelSandboxFileInfo {
 }
 
 export interface VercelSandboxListFilesOptions {
+  readonly respectGitIgnore?: boolean;
   readonly depth?: number;
   readonly path: string;
   readonly prune?: ReadonlyArray<string>;

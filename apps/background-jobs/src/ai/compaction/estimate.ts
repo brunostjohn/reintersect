@@ -127,12 +127,11 @@ export const estimateContextTokens = ({
   uiMessages,
   lastStepUsage,
 }: ContextTokensOptions) =>
-  pipe(
-    usageTokens(lastStepUsage),
-    Option.getOrElse(() =>
-      Math.max(
-        Option.getOrElse(lastPersistedUsageTokens(uiMessages), () => 0),
-        estimateSerializedTokens(messages),
-      ),
+  Math.max(
+    pipe(
+      usageTokens(lastStepUsage),
+      Option.orElse(() => lastPersistedUsageTokens(uiMessages)),
+      Option.getOrElse(() => 0),
     ),
+    estimateSerializedTokens(messages),
   );

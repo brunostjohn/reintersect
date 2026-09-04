@@ -25,10 +25,15 @@ const LIST_FILES_SCRIPT = [
   "directory=$1",
   "depth=$2",
   "limit=$3",
-  "shift 3",
+  "respect_git_ignore=$4",
+  "shift 4",
   `[ -e "$directory" ] || exit ${NOT_FOUND_EXIT_CODE}`,
   `[ -d "$directory" ] || exit ${NOT_DIRECTORY_EXIT_CODE}`,
   `[ -r "$directory" ] && [ -x "$directory" ] || exit ${PERMISSION_DENIED_EXIT_CODE}`,
+  "ignored=(-false)",
+  'if [ "$respect_git_ignore" = true ] && git -C "$directory" rev-parse --is-inside-work-tree >/dev/null 2>&1; then',
+  '  ignored=(-exec git -C "$directory" check-ignore --quiet -- {} ";")',
+  "fi",
   "prune_count=$1",
   "shift",
   "pruned=(-false)",
@@ -45,7 +50,7 @@ const LIST_FILES_SCRIPT = [
   "shift",
   "excluded=(-false)",
   'for ((i = 0; i < exclude_count; i++)); do excluded+=(-o -path "$directory/$1"); shift; done',
-  `find -H "$directory" -mindepth 1 -maxdepth "$depth" "(" "\${pruned[@]}" ")" -prune -printf "${RECORD_FORMAT}" -o "(" "\${excluded[@]}" ")" -prune -o \${included[@]+"\${included[@]}"} -printf "${RECORD_FORMAT}" | head -z -n "$limit"`,
+  `find -H "$directory" -mindepth 1 -maxdepth "$depth" "(" "\${ignored[@]}" ")" -prune -o "(" "\${pruned[@]}" ")" -prune -printf "${RECORD_FORMAT}" -o "(" "\${excluded[@]}" ")" -prune -o \${included[@]+"\${included[@]}"} -printf "${RECORD_FORMAT}" | head -z -n "$limit"`,
   `exit "\${PIPESTATUS[0]}"`,
 ].join("\n");
 
@@ -56,6 +61,7 @@ export const fileListingCommand = ({
   include = [],
   exclude = [],
   limit = DEFAULT_LISTING_LIMIT,
+  respectGitIgnore = false,
 }: VercelSandboxListFilesOptions) => ({
   args: [
     "-c",
@@ -64,6 +70,7 @@ export const fileListingCommand = ({
     directory,
     Math.max(1, depth).toString(),
     (Math.max(1, limit) + 1).toString(),
+    respectGitIgnore.toString(),
     prune.length.toString(),
     ...prune,
     include.length.toString(),

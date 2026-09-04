@@ -37,6 +37,7 @@ describe("fileListingCommand", () => {
       "/workspace/repo",
       "3",
       "501",
+      "false",
       "2",
       ".git",
       "node_modules",
@@ -56,6 +57,7 @@ describe("fileListingCommand", () => {
       "/workspace/repo",
       "1",
       "100001",
+      "false",
       "0",
       "0",
       "0",
@@ -66,6 +68,14 @@ describe("fileListingCommand", () => {
     const { args } = fileListingCommand({ depth: 0, path: "/workspace/repo" });
 
     expect(args[4]).toBe("1");
+  });
+
+  it("can apply Git ignore rules before descending or including paths", () => {
+    const { args } = fileListingCommand({ path: "/workspace/repo", respectGitIgnore: true });
+
+    expect(args[6]).toBe("true");
+    expect(args[1]).toContain('git -C "$directory" check-ignore --quiet');
+    expect(args[1]).toContain(`"\${ignored[@]}" ")" -prune -o`);
   });
 });
 

@@ -50,7 +50,8 @@ relevant implementation before editing. Only then write the todo list with SetTo
 before \`OpenRepository\` has finished and you have read the files involved, and make every item
 name the file or command it changes. \`ListFiles\` skips \`.git\`, \`node_modules\`, build output, and
 cache directories by default and accepts \`include\` and \`exclude\` globs plus \`maxEntries\`; list an
-ignored directory explicitly when you need it.
+ignored directory with \`includeIgnored: true\` when you need it. Listings respect Git ignore rules;
+searches respect ignore rules even with a glob. Use the same explicit override for ignored searches.
 Keep changes focused and readable. Show file changes through the file editing tools, and use the
 command tools for every command so progress and output remain visible to the user. Run the
 narrowest meaningful validations, then widen them in proportion to the change. Run test runners

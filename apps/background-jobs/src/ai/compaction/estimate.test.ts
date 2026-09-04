@@ -104,7 +104,7 @@ describe("estimateSerializedTokens", () => {
 });
 
 describe("estimateContextTokens", () => {
-  it("trusts the last step's reported usage mid-run", () => {
+  it("uses the last step's reported usage as a floor mid-run", () => {
     const tokens = estimateContextTokens({
       messages: [userMessage("hi")],
       uiMessages: [],
@@ -116,6 +116,31 @@ describe("estimateContextTokens", () => {
     });
 
     expect(tokens).toBe(123_000);
+  });
+
+  it("counts new oversized search results even when previous step usage was small", () => {
+    const messages: ModelMessage[] = [
+      userMessage("Find AGENTS.md"),
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "search-1",
+            toolName: "SearchFiles",
+            output: { type: "text", value: "a".repeat(1_200_000) },
+          },
+        ],
+      },
+    ];
+    const tokens = estimateContextTokens({
+      messages,
+      uiMessages: [],
+      lastStepUsage: { inputTokens: 34_547, outputTokens: 218, totalTokens: 34_765 } as never,
+    });
+
+    expect(tokens).toBe(estimateSerializedTokens(messages));
+    expect(tokens).toBeGreaterThan(272_000);
   });
 
   it("sums input and output when the step usage has no total", () => {
