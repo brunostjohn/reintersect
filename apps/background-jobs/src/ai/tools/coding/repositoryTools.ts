@@ -70,7 +70,7 @@ export const ListFiles = Tool.make("ListFiles", {
         }),
       ),
     ),
-    ...RepositoryInput,
+    ...OptionalRepositoryInput,
     path: Schema.optional(RepositoryPath),
     depth: Schema.optional(
       Schema.Int.pipe(
@@ -108,7 +108,7 @@ export const ListFiles = Tool.make("ListFiles", {
     ),
   },
   description:
-    "List files beneath a repository-relative path without reading their contents. Respects Git ignore rules and skips dependency/build/cache directories by default. Set includeIgnored: true for this call to intentionally inspect ignored files or node_modules.",
+    "List sandbox files without reading their contents. No repository is required. Respects Git ignore rules where available and skips dependency/build/cache directories by default. Set includeIgnored: true for this call to intentionally inspect ignored files or node_modules.",
   success: Schema.Struct({
     path: Schema.String,
     entries: Schema.Array(
@@ -137,7 +137,7 @@ export const ReadFile = Tool.make("ReadFile", {
     endLine: Schema.optional(Schema.Positive.pipe(Schema.int())),
   },
   description:
-    "Read a UTF-8 repository file or a bounded inclusive line range, or an attached file by its exact mounted path under /mnt/reintersect-attachments/ (omit repositoryId). Attached images and PDFs come back as native content when the model accepts them, with an empty content field.",
+    "Read a sandbox file or a bounded inclusive text line range. Absolute paths, including mounted attachments, require no repository. Images and PDFs come back as native content when the model accepts them, with an empty content field.",
   success: Schema.Struct({
     path: Schema.String,
     content: Schema.String,
@@ -158,11 +158,11 @@ export const ReadFile = Tool.make("ReadFile", {
 export const PublishFiles = Tool.make("PublishFiles", {
   dependencies: CodingToolDependencies,
   parameters: {
-    ...RepositoryInput,
+    ...OptionalRepositoryInput,
     paths: Schema.Array(RepositoryPath).pipe(Schema.minItems(1), Schema.maxItems(20)),
   },
   description:
-    "Publish completed files from the repository into this conversation so the user can download them. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response.",
+    "Publish completed sandbox files into this conversation so the user can download them. No repository, GitHub connection, or pull request is required. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response.",
   success: Schema.Struct({
     files: Schema.Array(
       Schema.Struct({
@@ -192,14 +192,14 @@ export const SearchFiles = Tool.make("SearchFiles", {
         }),
       ),
     ),
-    ...RepositoryInput,
+    ...OptionalRepositoryInput,
     query: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(500)),
     path: Schema.optional(RepositoryPath),
     glob: Schema.optional(Schema.String.pipe(Schema.maxLength(256))),
     limit: Schema.optional(Schema.Int.pipe(Schema.between(1, 200))),
   },
   description:
-    "Search repository text with ripgrep and return matching lines with exact paths. Respects ignore rules even with glob set. Use includeIgnored: true to intentionally search ignored files or node_modules. Long lines and large results are truncated; narrow the search or read the specific file for more detail.",
+    "Search sandbox text with ripgrep and return matching lines with exact paths. No repository is required. Respects ignore rules even with glob set. Use includeIgnored: true to intentionally search ignored files or node_modules. Long lines and large results are truncated; narrow the search or read the specific file for more detail.",
   success: Schema.Struct({
     matches: Schema.Array(
       Schema.Struct({ path: Schema.String, line: Schema.Positive, text: Schema.String }),

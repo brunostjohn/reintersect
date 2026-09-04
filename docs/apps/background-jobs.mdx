@@ -103,6 +103,22 @@ job that schedules work means depending on such a narrow scheduler service, not 
 
 ## Coding sandbox runtime
 
+The sandbox is a general-purpose computer. Reading, listing, searching, creating, editing,
+deleting, and publishing files does not require GitHub or an open repository. Absolute paths refer
+to this conversation's sandbox. Relative paths use the default workspace unless `repositoryId`
+selects an already-open repository. Git operations retain their repository authorization.
+
+`codingWorkspacePaths.filePath` owns path resolution for file tools and native image/PDF output.
+The `readFileModelOutput` adapter returns safe tool errors when native conversion fails instead of
+terminating the model stream. Regular-file checks reject devices and pipes; bounded reads avoid
+loading arbitrarily large inputs. Attachments remain read-only, and publishing retains the current
+conversation's storage and database ownership. Standalone outputs use `PublishFiles`, not a pull
+request. The existing `agent_files_published` event records the committed publication outcome.
+
+The source chat and Execute prompts share sandbox-first file guidance and require the smallest
+relevant test files or cases before broader validation. Publish matching PostHog prompt versions
+after deploying the supporting worker code; changing the hosted prompt does not update tool schemas.
+
 Every enabled agent turn receives the coding tools. The worker binds one persistent Vercel Sandbox
 name to each conversation, stores repositories under `/vercel/sandbox/repositories`, and launches
 every user-visible process through the detached Reintersect command runner. The runner records one

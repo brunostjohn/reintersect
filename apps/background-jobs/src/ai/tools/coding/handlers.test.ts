@@ -235,7 +235,7 @@ const ATTACHMENT_ROOT = "/mnt/reintersect-attachments";
 const attachmentWorkspaceLayer = (content: string) =>
   Layer.mergeAll(
     Layer.succeed(CodingWorkspace, {
-      attachmentPath: ({ path }: { readonly path: string }) =>
+      filePath: ({ path }: { readonly path: string }) =>
         Effect.succeed({
           sandbox: {
             readFile: () => Effect.succeed(content),
@@ -309,14 +309,11 @@ describe("ReadFileLive on a mounted attachment", () => {
     }).pipe(Effect.scoped, Effect.provide(attachmentWorkspaceLayer("ignored"))),
   );
 
-  it.effect("points at the repository listing when a repository path arrives without an id", () =>
+  it.effect("reads a workspace file without a repository id", () =>
     Effect.gen(function* () {
-      const error = yield* readAttachment("src/a.ts").pipe(Effect.flip);
+      const result = yield* readAttachment("src/a.ts");
 
-      expect(error).toMatchObject({ _tag: "CodingActionableError", code: "PATH_NOT_FOUND" });
-      expect((error as { suggestedRecovery?: string }).suggestedRecovery).toContain(
-        "List the repositories",
-      );
+      expect(result).toMatchObject({ path: "src/a.ts", content: "ignored" });
     }).pipe(Effect.scoped, Effect.provide(attachmentWorkspaceLayer("ignored"))),
   );
 });

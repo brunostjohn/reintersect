@@ -7,6 +7,7 @@ import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/se
 import { Cause, Effect, Option, Queue, Schema, Stream } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { visibleText } from "#services/codingWorkspaceHelpers";
+import { regularFileSize } from "#services/codingWorkspacePaths";
 import {
   CheckCommandLive,
   ReadCommandOutputLive,
@@ -199,17 +200,18 @@ export const PublishFilesLive = Effect.fn("ai.PublishFilesLive")(function* (
   });
   const prepared = yield* Effect.forEach(input.paths, (path, position) =>
     Effect.gen(function* () {
-      const located = yield* workspace.repositoryPath({ repositoryId: input.repositoryId, path });
-      const bytes = yield* located.sandbox.readBinaryFile({ path: located.absolute });
+      const located = yield* workspace.filePath({ repositoryId: input.repositoryId, path });
+      const byteSize = yield* regularFileSize(located);
       return {
         id: createId(),
-        bytes,
+        located,
+        byteSize,
         fileName: requestedFileNames[position] ?? "file",
         mimeType: publishedMimeType(path),
       };
     }),
   );
-  const totalBytes = prepared.reduce((total, file) => total + file.bytes.byteLength, 0);
+  const totalBytes = prepared.reduce((total, file) => total + file.byteSize, 0);
   if (totalBytes > MAX_PUBLISHED_FILE_BYTES) {
     return yield* new CodingActionableError({
       code: "OUTPUT_LIMIT_EXCEEDED",
@@ -218,8 +220,21 @@ export const PublishFilesLive = Effect.fn("ai.PublishFilesLive")(function* (
     });
   }
 
+  const contents = yield* Effect.forEach(prepared, (file) =>
+    Effect.gen(function* () {
+      const bytes = yield* file.located.sandbox.readBinaryFile({ path: file.located.absolute });
+      if (bytes.byteLength !== file.byteSize) {
+        return yield* new CodingActionableError({
+          code: "STALE_FILE",
+          message: "An output file changed while it was being published.",
+          suggestedRecovery: "Wait for the writer to finish and publish the completed file.",
+        });
+      }
+      return { ...file, bytes };
+    }),
+  );
   const uploaded = yield* Effect.forEach(
-    prepared,
+    contents,
     (file) => {
       const key = `${currentUser.orgId}/${context.conversationId}/${assistantMessageId}/${file.id}-${file.fileName}`;
       return s3
@@ -294,7 +309,7 @@ export const PublishFilesLive = Effect.fn("ai.PublishFilesLive")(function* (
       attachmentId: file.id,
       fileName: file.fileName,
       mimeType: file.mimeType,
-      fileSize: file.bytes.byteLength,
+      fileSize: file.byteSize,
     })),
   };
 });

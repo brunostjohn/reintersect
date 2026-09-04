@@ -1,6 +1,6 @@
 import type { AgentCodingSetupStage } from "@reintersect/effect/services";
 import type { GitDiffMode, GitDiffResult, OpenedRepository } from "#ai/tools/coding/schemas";
-import type { FileOptions, OpenRepositoryOptions, RepositoryOptions } from "./codingWorkspaceTypes";
+import type { OpenRepositoryOptions, RepositoryOptions } from "./codingWorkspaceTypes";
 import { Buffer } from "node:buffer";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
@@ -9,7 +9,6 @@ import { CodingConversationContext } from "#ai/tools/coding/context";
 import {
   CodingActionableError,
   CodingEnvironmentUnavailableError,
-  CodingPathRejectedError,
   CodingRepositoryNotOpenError,
 } from "#ai/tools/coding/errors";
 import {
@@ -22,7 +21,6 @@ import {
   environmentFailure,
   fileChangeSet,
   shellQuote,
-  validatePath,
   visibleRuntimeText,
 } from "./codingWorkspaceHelpers";
 import { sandbox } from "./codingWorkspaceSandbox";
@@ -211,35 +209,6 @@ export const repository = Effect.fn("codingWorkspace.repository")(function* (
     onSome: (repo) =>
       assertRepositoryAccess(options.repositoryId).pipe(Effect.as({ repo, sandbox: wrapper })),
   });
-});
-
-export const repositoryPath = Effect.fn("codingWorkspace.repositoryPath")(function* (
-  options: FileOptions,
-) {
-  const relative = yield* validatePath(options.path);
-  const opened = yield* repository(options);
-  const absolute =
-    relative === "." ? opened.repo.localPath : `${opened.repo.localPath}/${relative}`;
-  const resolved = yield* opened.sandbox
-    .executeCommand({
-      command: `realpath -m -- ${shellQuote(absolute)}`,
-    })
-    .pipe(environmentFailure("check a file path"));
-  if (resolved.exitCode !== 0) {
-    return yield* new CodingEnvironmentUnavailableError({
-      message: "The coding environment couldn't check a file path.",
-    });
-  }
-  const canonical = resolved.stdout.trim();
-
-  if (canonical !== opened.repo.localPath && !canonical.startsWith(`${opened.repo.localPath}/`)) {
-    return yield* new CodingPathRejectedError({
-      path: options.path,
-      message: "The path resolves outside the open repository.",
-    });
-  }
-
-  return { ...opened, absolute, canonical, relative };
 });
 
 export const diff = Effect.fn("codingWorkspace.diff")(function* (

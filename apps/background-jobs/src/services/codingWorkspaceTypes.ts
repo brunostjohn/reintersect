@@ -29,7 +29,8 @@ export interface OpenRepositoryOptions extends RepositoryOptions {
   readonly branchName: string;
 }
 
-export interface FileOptions extends RepositoryOptions {
+export interface FileOptions {
+  readonly repositoryId?: string;
   readonly path: string;
 }
 

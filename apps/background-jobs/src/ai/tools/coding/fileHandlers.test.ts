@@ -43,9 +43,11 @@ const fixture = Effect.acquireRelease(
 
 const workspaceLayer = (directory: string) =>
   Layer.succeed(CodingWorkspace, {
-    repository: () =>
+    filePath: ({ path }: { path: string }) =>
       Effect.succeed({
-        repo: { localPath: directory },
+        root: directory,
+        relative: path,
+        absolute: join(directory, path),
         sandbox: {
           executeCommand: ({ command }: { command: string }) =>
             Effect.sync(() => {
@@ -62,10 +64,35 @@ const workspaceLayer = (directory: string) =>
             }),
         },
       }),
-    repositoryPath: ({ path }: { path: string }) => Effect.succeed({ relative: path }),
   } as unknown as CodingWorkspace).pipe(Layer.merge(callerLayer));
 
 describe("SearchFilesLive", () => {
+  it.scoped("keeps Git ignores for absolute paths with explicit globs", () =>
+    Effect.gen(function* () {
+      const directory = yield* fixture;
+      const result = yield* SearchFilesLive({
+        path: join(directory, "generated"),
+        query: "needle",
+        glob: "*",
+      }).pipe(Effect.provide(workspaceLayer(directory)));
+      expect(result.matches.map(({ path }) => path)).toEqual([
+        join(directory, "generated/keep.ts"),
+      ]);
+    }),
+  );
+  it.scoped("searches a non-Git workspace without a repository id", () =>
+    Effect.gen(function* () {
+      const directory = yield* fixture;
+      rmSync(join(directory, ".git"), { recursive: true });
+      const plain = join(directory, "standalone");
+      mkdirSync(plain);
+      writeFileSync(join(plain, "notes.txt"), "needle\n");
+      const result = yield* SearchFilesLive({ path: ".", query: "needle" }).pipe(
+        Effect.provide(workspaceLayer(plain)),
+      );
+      expect(result.matches.map(({ path }) => path)).toEqual(["./notes.txt"]);
+    }),
+  );
   it.scoped("keeps ignores and negations when an ignored path is requested explicitly", () =>
     Effect.gen(function* () {
       const directory = yield* fixture;
@@ -160,15 +187,46 @@ describe("SearchFilesLive", () => {
 });
 
 describe("ListFilesLive", () => {
+  it.scoped("preserves absolute entry paths outside a repository", () =>
+    Effect.gen(function* () {
+      const layer = Layer.succeed(CodingWorkspace, {
+        filePath: () =>
+          Effect.succeed({
+            relative: "/tmp/results",
+            absolute: "/tmp/results",
+            root: "/vercel/sandbox",
+            sandbox: {
+              listFiles: () =>
+                Effect.succeed({
+                  entries: [
+                    {
+                      path: "/tmp/results/nested/output.pdf",
+                      name: "output.pdf",
+                      isDirectory: false,
+                      isSymbolicLink: false,
+                      size: 123,
+                    },
+                  ],
+                  truncated: false,
+                }),
+            },
+          }),
+      } as unknown as CodingWorkspace).pipe(Layer.merge(callerLayer));
+      const result = yield* ListFilesLive({ path: "/tmp/results" }).pipe(Effect.provide(layer));
+
+      expect(result.entries[0]?.path).toBe("/tmp/results/nested/output.pdf");
+    }),
+  );
+
   it.scoped("requires an explicit override before disabling ignores and dependency pruning", () =>
     Effect.gen(function* () {
       const calls: Array<{ respectGitIgnore: boolean; prune: readonly string[] }> = [];
       const layer = Layer.succeed(CodingWorkspace, {
-        repositoryPath: () =>
+        filePath: () =>
           Effect.succeed({
             relative: ".",
             absolute: "/repo",
-            repo: { localPath: "/repo" },
+            root: "/repo",
             sandbox: {
               listFiles: (options: (typeof calls)[number]) =>
                 Effect.sync(() => {

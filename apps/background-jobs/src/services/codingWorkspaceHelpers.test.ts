@@ -161,22 +161,11 @@ describe("resolveCommandCwd", () => {
     );
   });
 
-  it("rejects absolute paths outside the repository with the accepted forms", () => {
-    const failure = rejection("/reintersect/sandbox/repositories/other");
-
-    expect(failure).toMatchObject({
-      _tag: "CodingActionableError",
-      code: "PATH_OUTSIDE_REPOSITORY",
-      path: "/reintersect/sandbox/repositories/other",
-      acceptedForms: [
-        ".",
-        "a repository-relative path",
-        "/reintersect/sandbox/repositories/acme-widget",
-      ],
-    });
-    expect(rejection("/reintersect/sandbox/repositories/acme-widget-2")).toMatchObject({
-      code: "PATH_OUTSIDE_REPOSITORY",
-    });
+  it("accepts absolute sandbox directories outside the repository", () => {
+    expect(resolve("/tmp/output")).toBe("/tmp/output");
+    expect(resolve("/reintersect/sandbox/repositories/other")).toBe(
+      "/vercel/sandbox/repositories/other",
+    );
   });
 });
 

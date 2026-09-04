@@ -1,6 +1,6 @@
 import { Tool } from "@effect/ai";
 import { Schema } from "effect";
-import { CodingToolDependencies, CodingToolFailure, RepositoryInput } from "./common";
+import { CodingToolDependencies, CodingToolFailure, OptionalRepositoryInput } from "./common";
 import { FileMutationResult, RepositoryPath } from "./schemas";
 
 const EditOperation = Schema.Struct({
@@ -16,7 +16,7 @@ const EditOperation = Schema.Struct({
 export const EditFile = Tool.make("EditFile", {
   dependencies: CodingToolDependencies,
   parameters: {
-    ...RepositoryInput,
+    ...OptionalRepositoryInput,
     path: RepositoryPath,
     edits: Schema.Array(EditOperation).pipe(
       Schema.minItems(1),
@@ -41,8 +41,9 @@ export const EditFile = Tool.make("EditFile", {
 
 export const CreateFile = Tool.make("CreateFile", {
   dependencies: CodingToolDependencies,
-  parameters: { ...RepositoryInput, path: RepositoryPath, content: Schema.String },
-  description: "Create a new repository file and return its complete inline diff and line counts.",
+  parameters: { ...OptionalRepositoryInput, path: RepositoryPath, content: Schema.String },
+  description:
+    "Create a new sandbox file and return its complete inline diff and line counts. No repository is required.",
   success: FileMutationResult,
   failure: CodingToolFailure,
 })
@@ -54,9 +55,9 @@ export const CreateFile = Tool.make("CreateFile", {
 
 export const DeleteFile = Tool.make("DeleteFile", {
   dependencies: CodingToolDependencies,
-  parameters: { ...RepositoryInput, path: RepositoryPath, expectedHash: Schema.String },
+  parameters: { ...OptionalRepositoryInput, path: RepositoryPath, expectedHash: Schema.String },
   description:
-    "Delete an existing repository file after verifying its current hash and return the deletion diff.",
+    "Delete an existing sandbox file after verifying its current hash and return the deletion diff. No repository is required.",
   success: FileMutationResult,
   failure: CodingToolFailure,
 })

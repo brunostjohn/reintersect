@@ -3,18 +3,9 @@ import type { FileMutationResult } from "#ai/tools/coding/schemas";
 import type { FileOptions } from "./codingWorkspaceTypes";
 import { createId } from "@paralleldrive/cuid2";
 import { Effect, Option } from "effect";
-import {
-  CodingActionableError,
-  CodingEnvironmentUnavailableError,
-  CodingPathRejectedError,
-} from "#ai/tools/coding/errors";
-import {
-  AGENT_ATTACHMENTS_MOUNT_PATH,
-  CodingWorkspaceAttachments,
-} from "#services/codingWorkspaceAttachments";
-import { environmentFailure, fileChangeSet, hash, shellQuote } from "./codingWorkspaceHelpers";
-import { repositoryPath } from "./codingWorkspaceRepositories";
-import { sandbox as codingSandbox } from "./codingWorkspaceSandbox";
+import { CodingActionableError } from "#ai/tools/coding/errors";
+import { fileChangeSet, hash, shellQuote } from "./codingWorkspaceHelpers";
+import { filePath, regularFileSize } from "./codingWorkspacePaths";
 
 const SIMILAR_PATH_LIMIT = 5;
 const SIBLING_PATH_LIMIT = 10;
@@ -60,13 +51,10 @@ export const suggestSimilarPaths = Effect.fn("codingWorkspace.suggestSimilarPath
   return suggestions.length === 0 ? undefined : suggestions;
 });
 
-const pathNotFound = (
-  located: Effect.Effect.Success<ReturnType<typeof repositoryPath>>,
-  path: string,
-) =>
+const pathNotFound = (located: Effect.Effect.Success<ReturnType<typeof filePath>>, path: string) =>
   suggestSimilarPaths({
     sandbox: located.sandbox,
-    localPath: located.repo.localPath,
+    localPath: located.root,
     relative: located.relative,
   }).pipe(
     Effect.flatMap((similarPaths) =>
@@ -78,7 +66,7 @@ const pathNotFound = (
           similarPaths,
           suggestedRecovery:
             similarPaths === undefined
-              ? "List or search the repository to find the current path."
+              ? "List or search the sandbox to find the current path."
               : "Use one of the similar paths or list the directory to confirm the current path.",
         }),
       ),
@@ -86,7 +74,7 @@ const pathNotFound = (
   );
 
 const rejectSymlinkMutation = Effect.fn("codingWorkspace.rejectSymlinkMutation")(function* (
-  located: Effect.Effect.Success<ReturnType<typeof repositoryPath>>,
+  located: Effect.Effect.Success<ReturnType<typeof filePath>>,
 ) {
   if (located.canonical === located.absolute) return;
 
@@ -94,8 +82,25 @@ const rejectSymlinkMutation = Effect.fn("codingWorkspace.rejectSymlinkMutation")
     code: "INVALID_PATH",
     path: located.relative,
     message: "Symbolic links can't be edited here.",
-    suggestedRecovery: "Edit the canonical repository file directly.",
+    suggestedRecovery: "Edit the canonical sandbox file directly.",
   });
+});
+
+const checkMutationTarget = Effect.fn("codingWorkspace.checkMutationTarget")(function* (
+  located: Effect.Effect.Success<ReturnType<typeof filePath>>,
+) {
+  const bytes = yield* regularFileSize(located).pipe(
+    Effect.catchTag("CodingActionableError", (error) =>
+      error.code === "PATH_NOT_FOUND" ? Effect.succeed(0) : Effect.fail(error),
+    ),
+  );
+  if (bytes > 20 * 1024 * 1024) {
+    return yield* new CodingActionableError({
+      code: "OUTPUT_LIMIT_EXCEEDED",
+      message: "This file is too large for the text editing tools.",
+      suggestedRecovery: "Use a command suited to the file format and size.",
+    });
+  }
 });
 
 const readOptionalFile = (sandbox: VercelSandboxInstance, path: string) =>
@@ -186,53 +191,16 @@ const staleFile = (options: {
     suggestedRecovery: "Reconcile the current file and retry with its current hash.",
   });
 
-interface AttachmentPathOptions {
-  readonly path: string;
-}
-
-export const attachmentPath = Effect.fn("codingWorkspace.attachmentPath")(function* (
-  options: AttachmentPathOptions,
-) {
-  const attachments = yield* Effect.serviceOption(CodingWorkspaceAttachments);
-
-  if (Option.isNone(attachments)) {
-    return yield* new CodingActionableError({
-      code: "PATH_NOT_FOUND",
-      path: options.path,
-      message: "Attached files are only available inside a coding environment.",
-      suggestedRecovery: "Continue without the file, or ask for it to be sent again.",
-    });
-  }
-
-  const { wrapper } = yield* codingSandbox();
-  const resolved = yield* wrapper
-    .executeCommand({ command: `realpath -m -- ${shellQuote(options.path)}` })
-    .pipe(environmentFailure("check an attachment path"));
-  if (resolved.exitCode !== 0) {
-    return yield* new CodingEnvironmentUnavailableError({
-      message: "The coding environment couldn't check an attachment path.",
-    });
-  }
-  const canonical = resolved.stdout.trim();
-
-  if (!canonical.startsWith(`${AGENT_ATTACHMENTS_MOUNT_PATH}/`)) {
-    return yield* new CodingPathRejectedError({
-      path: options.path,
-      message: "The path resolves outside the mounted attachments.",
-    });
-  }
-
-  return {
-    sandbox: wrapper,
-    absolute: canonical,
-    canonical,
-    relative: canonical.slice(AGENT_ATTACHMENTS_MOUNT_PATH.length + 1),
-  };
-});
-
 export const readFile = Effect.fn("codingWorkspace.readFile")(function* (options: FileOptions) {
-  const located = yield* repositoryPath(options);
-  yield* rejectSymlinkMutation(located);
+  const located = yield* filePath(options);
+  const bytes = yield* regularFileSize(located);
+  if (bytes > 20 * 1024 * 1024) {
+    return yield* new CodingActionableError({
+      code: "OUTPUT_LIMIT_EXCEEDED",
+      message: "This file is too large to read as text in one operation.",
+      suggestedRecovery: "Use a command to extract the relevant portion into a smaller file.",
+    });
+  }
   const content = yield* readMutationTarget(located.sandbox, located.absolute, options.path).pipe(
     Effect.flatMap(
       Option.match({
@@ -253,8 +221,9 @@ export const writeFile = Effect.fn("codingWorkspace.writeFile")(function* (
     readonly operation?: "create" | "edit";
   },
 ) {
-  const located = yield* repositoryPath(options);
+  const located = yield* filePath(options);
   yield* rejectSymlinkMutation(located);
+  yield* checkMutationTarget(located);
   const before = yield* readMutationTarget(located.sandbox, located.absolute, options.path);
 
   if (options.createOnly && Option.isSome(before)) {
@@ -301,7 +270,7 @@ export const writeFile = Effect.fn("codingWorkspace.writeFile")(function* (
     ]);
     const result = yield* singleFileDiff({
       sandbox: located.sandbox,
-      root: located.repo.localPath,
+      root: located.root,
       beforeRoot,
       afterRoot,
       beforeContent: before,
@@ -333,8 +302,9 @@ export const writeFile = Effect.fn("codingWorkspace.writeFile")(function* (
 export const deleteFile = Effect.fn("codingWorkspace.deleteFile")(function* (
   options: FileOptions & { readonly expectedHash: string },
 ) {
-  const located = yield* repositoryPath(options);
+  const located = yield* filePath(options);
   yield* rejectSymlinkMutation(located);
+  yield* checkMutationTarget(located);
   const current = yield* readMutationTarget(located.sandbox, located.absolute, options.path).pipe(
     Effect.flatMap(
       Option.match({
@@ -371,7 +341,7 @@ export const deleteFile = Effect.fn("codingWorkspace.deleteFile")(function* (
     ]);
     const result = yield* singleFileDiff({
       sandbox: located.sandbox,
-      root: located.repo.localPath,
+      root: located.root,
       beforeRoot,
       afterRoot,
       beforeContent: Option.some(current),

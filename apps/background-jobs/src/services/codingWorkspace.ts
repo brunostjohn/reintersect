@@ -17,21 +17,16 @@ import {
   stopCommand,
 } from "./codingWorkspaceCommands";
 import { submitWorkspaceConfigurationPullRequest } from "./codingWorkspaceConfigurationPullRequest";
-import { attachmentPath, deleteFile, readFile, writeFile } from "./codingWorkspaceFiles";
+import { deleteFile, readFile, writeFile } from "./codingWorkspaceFiles";
 import {
   assertRepositoriesPublished,
   commit,
   salvage,
   submitDraftPullRequest,
 } from "./codingWorkspaceGit";
+import { filePath } from "./codingWorkspacePaths";
 import { checkPullRequest } from "./codingWorkspacePullRequests";
-import {
-  diff,
-  listRepositories,
-  openRepository,
-  repository,
-  repositoryPath,
-} from "./codingWorkspaceRepositories";
+import { diff, listRepositories, openRepository, repository } from "./codingWorkspaceRepositories";
 import { sandbox } from "./codingWorkspaceSandbox";
 import { workStatus } from "./codingWorkspaceStatus";
 import {
@@ -165,10 +160,7 @@ export class CodingWorkspace extends Effect.Service<CodingWorkspace>()(
         repository: (options: Parameters<typeof repository>[0]) =>
           withServices(repository(options)),
         command: (commandId: string) => withServices(command(commandId)),
-        repositoryPath: (options: Parameters<typeof repositoryPath>[0]) =>
-          withServices(repositoryPath(options)),
-        attachmentPath: (options: Parameters<typeof attachmentPath>[0]) =>
-          withServices(attachmentPath(options)),
+        filePath: (options: Parameters<typeof filePath>[0]) => withServices(filePath(options)),
         listRepositories: () => withServices(listRepositories()),
         openRepository: (
           options: Parameters<typeof openRepository>[0],

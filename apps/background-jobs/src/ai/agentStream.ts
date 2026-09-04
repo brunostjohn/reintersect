@@ -232,7 +232,7 @@ export const runAgentStream = Effect.fn("ai.runAgentStream")(function* ({
     writeErrorPart(
       writer,
       Option.match(providerCause, {
-        onNone: () => internalAgentError("The model provider stopped responding partway through."),
+        onNone: () => internalAgentError("An internal error interrupted this response."),
         onSome: (cause) => toAgentErrorData({ cause, phase: "failed", attempt: attemptNumber }),
       }),
     ).pipe(

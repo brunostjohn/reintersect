@@ -17,7 +17,8 @@ import {
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
-import { attachmentPath } from "./codingWorkspaceFiles";
+import { readFile } from "./codingWorkspaceFiles";
+import { filePath, regularFileSize } from "./codingWorkspacePaths";
 
 const PROBE_STDOUT = "runner=0\ncurrent=0\nrg=0\n";
 const MOUNTED_PATH = `${AGENT_ATTACHMENTS_MOUNT_PATH}/user-1/file-1-shot.png`;
@@ -36,13 +37,19 @@ const sandboxRow = {
 interface FixtureOptions {
   readonly resolved?: string;
   readonly mounted?: boolean;
+  readonly fileExitCode?: number;
 }
 
-const makeFixture = ({ resolved = MOUNTED_PATH, mounted = true }: FixtureOptions = {}) => {
+const makeFixture = ({
+  resolved = MOUNTED_PATH,
+  mounted = true,
+  fileExitCode = 0,
+}: FixtureOptions = {}) => {
   const commands: Array<string> = [];
   const commandStdout = (command: string) => {
     if (command.startsWith("realpath")) return `${resolved}\n`;
     if (command.includes("runner=$?")) return PROBE_STDOUT;
+    if (command.includes("stat -Lc")) return "2048";
 
     return "";
   };
@@ -53,13 +60,14 @@ const makeFixture = ({ resolved = MOUNTED_PATH, mounted = true }: FixtureOptions
     extendTimeout: () => Effect.void,
     writeFile: () => Effect.void,
     writeFiles: () => Effect.void,
+    readFile: () => Effect.succeed("hello"),
     executeCommand: ({ command }: { readonly command: string }) => {
       commands.push(command);
       const stdout = commandStdout(command);
 
       return Effect.succeed({
         commandId: `command-${commands.length}`,
-        exitCode: 0,
+        exitCode: command.includes("stat -Lc") ? fileExitCode : 0,
         output: stdout,
         stderr: "",
         stdout,
@@ -105,56 +113,66 @@ const makeFixture = ({ resolved = MOUNTED_PATH, mounted = true }: FixtureOptions
   return { commands, layer };
 };
 
-describe("attachmentPath", () => {
-  it.effect("resolves a mounted attachment to its path below the mount root", () => {
+describe("general sandbox file paths", () => {
+  it.effect("accepts an absolute attachment path with an unrelated repository id", () => {
     const fixture = makeFixture();
-
     return Effect.gen(function* () {
-      const located = yield* attachmentPath({ path: MOUNTED_PATH });
-
-      expect(located.canonical).toBe(MOUNTED_PATH);
-      expect(located.relative).toBe("user-1/file-1-shot.png");
-      expect(fixture.commands).toContain(`realpath -m -- '${MOUNTED_PATH}'`);
+      const located = yield* filePath({ path: MOUNTED_PATH, repositoryId: "not-open" });
+      expect(located.absolute).toBe(MOUNTED_PATH);
+      expect(located.relative).toBe(MOUNTED_PATH);
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
-  it.effect("rejects a path that resolves outside the mount", () => {
-    const fixture = makeFixture({ resolved: "/etc/passwd" });
-
+  it.effect("resolves relative paths from the default workspace without GitHub", () => {
+    const fixture = makeFixture({ mounted: false, resolved: "/vercel/sandbox/output.pdf" });
     return Effect.gen(function* () {
-      const error = yield* attachmentPath({
-        path: `${AGENT_ATTACHMENTS_MOUNT_PATH}/../../etc/passwd`,
-      }).pipe(Effect.flip);
-
-      expect(error).toMatchObject({
-        _tag: "CodingPathRejectedError",
-        message: "The path resolves outside the mounted attachments.",
-      });
+      const located = yield* filePath({ path: "output.pdf" });
+      expect(located.absolute).toBe("/vercel/sandbox/output.pdf");
+      expect(located.relative).toBe("output.pdf");
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
-  it.effect("rejects the mount root itself", () => {
-    const fixture = makeFixture({ resolved: AGENT_ATTACHMENTS_MOUNT_PATH });
-
+  it.effect("resolves public aliases and permits non-repository absolute paths", () => {
+    const fixture = makeFixture({ resolved: "/tmp/output.pdf" });
     return Effect.gen(function* () {
-      const error = yield* attachmentPath({ path: AGENT_ATTACHMENTS_MOUNT_PATH }).pipe(Effect.flip);
-
-      expect(error).toMatchObject({ _tag: "CodingPathRejectedError" });
+      const absolute = yield* filePath({ path: "/tmp/work/../output.pdf" });
+      const alias = yield* filePath({ path: "/reintersect/sandbox/output.pdf" });
+      expect(absolute.absolute).toBe("/tmp/output.pdf");
+      expect(alias.absolute).toBe("/vercel/sandbox/output.pdf");
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
-  it.effect("explains that attachments need a coding environment when none is mounted", () => {
-    const fixture = makeFixture({ mounted: false });
-
+  it.effect("rejects null characters before starting a sandbox", () => {
+    const fixture = makeFixture();
     return Effect.gen(function* () {
-      const error = yield* attachmentPath({ path: MOUNTED_PATH }).pipe(Effect.flip);
-
-      expect(error).toMatchObject({
-        _tag: "CodingActionableError",
-        code: "PATH_NOT_FOUND",
-        message: "Attached files are only available inside a coding environment.",
-      });
-      expect(fixture.commands).toHaveLength(0);
+      const error = yield* filePath({ path: "bad\0path" }).pipe(Effect.flip);
+      expect(error).toMatchObject({ code: "INVALID_PATH" });
+      expect(fixture.commands).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
+});
+
+describe("sandbox file reads", () => {
+  it.effect("reads a symlink to an accessible file outside a repository", () => {
+    const fixture = makeFixture({ resolved: "/tmp/target.txt" });
+    return Effect.gen(function* () {
+      const result = yield* readFile({ path: "/tmp/link.txt" });
+      expect(result.content).toBe("hello");
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
+  for (const [fileExitCode, code] of [
+    [2, "PATH_NOT_FOUND"],
+    [3, "UNSUPPORTED_MEDIA"],
+    [4, "PERMISSION_DENIED"],
+  ] as const) {
+    it.effect(`returns ${code} before reading an inaccessible or non-regular file`, () => {
+      const fixture = makeFixture({ fileExitCode });
+      return Effect.gen(function* () {
+        const located = yield* filePath({ path: "/tmp/input" });
+        const error = yield* regularFileSize(located).pipe(Effect.flip);
+        expect(error).toMatchObject({ code });
+      }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+    });
+  }
 });

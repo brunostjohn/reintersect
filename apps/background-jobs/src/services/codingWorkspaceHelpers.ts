@@ -125,23 +125,7 @@ export const resolveCommandCwd = (localPath: string, cwd: string | undefined) =>
       Effect.map((relative) => (relative === "." ? localPath : `${localPath}/${relative}`)),
     );
   }
-  if (requested === localPath) return Effect.succeed(localPath);
-  if (requested.startsWith(`${localPath}/`)) {
-    return validatePath(requested.slice(localPath.length + 1)).pipe(
-      Effect.map((relative) => `${localPath}/${relative}`),
-    );
-  }
-
-  return Effect.fail(
-    new CodingActionableError({
-      code: "PATH_OUTSIDE_REPOSITORY",
-      path: visibleRuntimeText(requested),
-      message: "The working directory is outside the open repository.",
-      acceptedForms: [".", "a repository-relative path", visibleRuntimeText(localPath)],
-      suggestedRecovery:
-        "Use '.', a repository-relative path, or the working directory shown when the repository opened.",
-    }),
-  );
+  return Effect.succeed(posix.resolve(requested));
 };
 
 export const environmentFailure =

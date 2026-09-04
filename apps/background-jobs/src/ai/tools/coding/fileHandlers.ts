@@ -4,6 +4,7 @@ import { Effect, Either } from "effect";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { suggestSimilarPaths } from "#services/codingWorkspaceFiles";
 import { environmentFailure, hash, shellQuote } from "#services/codingWorkspaceHelpers";
+import { regularFileSize } from "#services/codingWorkspacePaths";
 import { isAttachmentMountPath } from "./common";
 import { type EditPlanFailure, planEdits } from "./editPlan";
 import { CodingActionableError } from "./errors";
@@ -52,7 +53,7 @@ export const ListFilesLive = Effect.fn("ai.ListFilesLive")(function* (
   input: Tool.Parameters<typeof ListFiles>,
 ) {
   const workspace = yield* CodingWorkspace;
-  const located = yield* workspace.repositoryPath({
+  const located = yield* workspace.filePath({
     repositoryId: input.repositoryId,
     path: input.path ?? ".",
   });
@@ -71,7 +72,7 @@ export const ListFilesLive = Effect.fn("ai.ListFilesLive")(function* (
         VercelSandboxFileNotFoundError: () =>
           suggestSimilarPaths({
             sandbox: located.sandbox,
-            localPath: located.repo.localPath,
+            localPath: located.root,
             relative: located.relative,
           }).pipe(
             Effect.flatMap((similarPaths) =>
@@ -109,13 +110,18 @@ export const ListFilesLive = Effect.fn("ai.ListFilesLive")(function* (
 
   return {
     path: located.relative,
-    entries: listing.entries.map((entry) => ({
-      path: entry.path?.startsWith(`${located.repo.localPath}/`)
-        ? entry.path.slice(located.repo.localPath.length + 1)
-        : entry.name,
-      kind: listedFileKind(entry),
-      size: entry.isDirectory ? undefined : entry.size,
-    })),
+    entries: listing.entries.map((entry) => {
+      const entryPath = entry.path ?? entry.name;
+      const path =
+        !located.relative.startsWith("/") && entryPath.startsWith(`${located.root}/`)
+          ? entryPath.slice(located.root.length + 1)
+          : entryPath;
+      return {
+        path,
+        kind: listedFileKind(entry),
+        size: entry.isDirectory ? undefined : entry.size,
+      };
+    }),
     truncated: listing.truncated,
   };
 });
@@ -175,8 +181,6 @@ const readFileResult = ({ path, content, hash: contentHash, ...range }: ReadFile
   };
 };
 
-type LocatedAttachment = Effect.Effect.Success<ReturnType<CodingWorkspace["attachmentPath"]>>;
-
 const attachmentNotFound = (path: string) =>
   new CodingActionableError({
     code: "PATH_NOT_FOUND",
@@ -185,27 +189,13 @@ const attachmentNotFound = (path: string) =>
     suggestedRecovery: "Use one of the attachment paths listed with the message.",
   });
 
-const attachmentByteSize = Effect.fn("ai.attachmentByteSize")(function* (
-  located: LocatedAttachment,
-) {
-  const result = yield* located.sandbox
-    .executeCommand({ command: `stat -c %s -- ${shellQuote(located.absolute)}` })
-    .pipe(environmentFailure("measure an attachment"));
-  const size = Number.parseInt(result.stdout.trim(), 10);
-
-  if (result.exitCode !== 0 || !Number.isSafeInteger(size)) {
-    return yield* attachmentNotFound(located.relative);
-  }
-
-  return size;
-});
-
 const readMountedAttachment = Effect.fn("ai.readMountedAttachment")(function* (
   input: Tool.Parameters<typeof ReadFile>,
 ) {
   const workspace = yield* CodingWorkspace;
 
-  const located = yield* workspace.attachmentPath({ path: input.path });
+  const located = yield* workspace.filePath(input);
+  const bytes = yield* regularFileSize(located);
   const extension = attachmentExtension(located.relative);
   const nativeMediaType = ATTACHMENT_NATIVE_MEDIA_TYPES[extension];
   const textMediaType = ATTACHMENT_TEXT_MEDIA_TYPES[extension];
@@ -218,7 +208,7 @@ const readMountedAttachment = Effect.fn("ai.readMountedAttachment")(function* (
       totalLines: 0,
       truncated: false,
       mediaType: nativeMediaType,
-      bytes: yield* attachmentByteSize(located),
+      bytes,
     };
   }
   if (textMediaType === undefined) {
@@ -227,6 +217,14 @@ const readMountedAttachment = Effect.fn("ai.readMountedAttachment")(function* (
       path: input.path,
       message: "That attached file isn't text, an image, or a PDF.",
       suggestedRecovery: "Inspect the file with a shell command instead.",
+    });
+  }
+
+  if (bytes > 20 * 1024 * 1024) {
+    return yield* new CodingActionableError({
+      code: "OUTPUT_LIMIT_EXCEEDED",
+      message: "This attachment is too large to read as text in one operation.",
+      suggestedRecovery: "Extract a smaller portion with a command.",
     });
   }
 
@@ -252,22 +250,15 @@ const readMountedAttachment = Effect.fn("ai.readMountedAttachment")(function* (
 export const ReadFileLive = Effect.fn("ai.ReadFileLive")(function* (
   input: Tool.Parameters<typeof ReadFile>,
 ) {
-  if (isAttachmentMountPath(input.path)) return yield* readMountedAttachment(input);
-
-  const workspace = yield* CodingWorkspace;
-  const { repositoryId } = input;
-
-  if (repositoryId === undefined) {
-    return yield* new CodingActionableError({
-      code: "PATH_NOT_FOUND",
-      path: input.path,
-      message: "Reading a repository file needs the repository it belongs to.",
-      suggestedRecovery:
-        "List the repositories to get its ID, or read an attached file by its exact mounted path.",
-    });
+  if (
+    isAttachmentMountPath(input.path) ||
+    ATTACHMENT_NATIVE_MEDIA_TYPES[attachmentExtension(input.path)] !== undefined
+  ) {
+    return yield* readMountedAttachment(input);
   }
 
-  const file = yield* workspace.readFile({ repositoryId, path: input.path });
+  const workspace = yield* CodingWorkspace;
+  const file = yield* workspace.readFile(input);
 
   return readFileResult({
     path: file.relative,
@@ -282,12 +273,11 @@ export const SearchFilesLive = Effect.fn("ai.SearchFilesLive")(function* (
   input: Tool.Parameters<typeof SearchFiles>,
 ) {
   const workspace = yield* CodingWorkspace;
-  const opened = yield* workspace.repository({ repositoryId: input.repositoryId });
-  const path = yield* input.path === undefined
-    ? Effect.succeed(".")
-    : workspace
-        .repositoryPath({ repositoryId: input.repositoryId, path: input.path })
-        .pipe(Effect.map(({ relative }) => relative));
+  const located = yield* workspace.filePath({
+    repositoryId: input.repositoryId,
+    path: input.path ?? ".",
+  });
+  const path = located.relative;
   const glob = input.glob === undefined ? "" : ` --glob ${shellQuote(input.glob)}`;
   const exclusions =
     input.includeIgnored === true
@@ -301,7 +291,10 @@ export const SearchFilesLive = Effect.fn("ai.SearchFilesLive")(function* (
     'case "$code" in 0|1|141) exit 0 ;; *) exit "$code" ;; esac',
   ].join("\n");
   const ignoredFilesFilter = [
-    "git check-ignore --stdin -z --verbose --non-matching |",
+    'git_root="$1"',
+    '[ -d "$git_root" ] || git_root=$(dirname "$git_root")',
+    'git -C "$git_root" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { cat; exit 0; }',
+    'git -C "$git_root" check-ignore --stdin -z --verbose --non-matching |',
     "while IFS= read -r -d '' source && IFS= read -r -d '' line && IFS= read -r -d '' pattern && IFS= read -r -d '' file; do",
     '  [[ -z "$pattern" || "$pattern" == !* ]] && printf "%s\\0" "$file"',
     "done",
@@ -312,14 +305,14 @@ export const SearchFilesLive = Effect.fn("ai.SearchFilesLive")(function* (
     '[ -e "$scope" ] || { printf "No such file or directory\\n" >&2; exit 2; }',
     '[ -r "$scope" ] || { printf "Permission denied\\n" >&2; exit 2; }',
     `rg --files --hidden -0${glob}${exclusions} -- "$scope" |`,
-    `${input.includeIgnored === true ? "cat" : `bash -c ${shellQuote(ignoredFilesFilter)}`} |`,
+    `${input.includeIgnored === true ? "cat" : `bash -c ${shellQuote(ignoredFilesFilter)} ignored-files ${shellQuote(path.startsWith("/") ? path : located.root)}`} |`,
     `xargs -0 -r bash -c ${shellQuote(matchFiles)} search-files |`,
     `head -n ${input.limit ?? 100} | head -c ${SEARCH_OUTPUT_CHAR_LIMIT + 1}`,
     `statuses=("\${PIPESTATUS[@]}")`,
     `for index in 0 1 2; do code=\${statuses[$index]}; case "$code" in 0|1|141) ;; *) exit "$code" ;; esac; done`,
   ].join("\n");
-  const result = yield* opened.sandbox.executeCommand({
-    cwd: opened.repo.localPath,
+  const result = yield* located.sandbox.executeCommand({
+    cwd: located.root,
     command: `bash -c ${shellQuote(search)}`,
   });
   if (result.exitCode > 1 && result.exitCode !== 141) {
@@ -327,8 +320,8 @@ export const SearchFilesLive = Effect.fn("ai.SearchFilesLive")(function* (
     const similarPaths =
       code === "PATH_NOT_FOUND"
         ? yield* suggestSimilarPaths({
-            sandbox: opened.sandbox,
-            localPath: opened.repo.localPath,
+            sandbox: located.sandbox,
+            localPath: located.root,
             relative: path,
           })
         : undefined;

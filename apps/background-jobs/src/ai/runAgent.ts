@@ -92,6 +92,7 @@ import {
   type PersistAssistantResponseFailure,
   persistAssistantResponse,
 } from "./persistAssistantResponse";
+import { readFileModelOutput } from "./readFileModelOutput";
 import { sanitizeCodingUIStream } from "./sanitizeCodingUIStream";
 import {
   armSegmentBoundary,
@@ -104,7 +105,6 @@ import { makeMessageTiming, recordStreamTiming } from "./streamTiming";
 import { streamErrorMessage } from "./toolErrorText";
 
 const AGENT_STREAM_MAX_REQUEST_RETRIES = 2;
-const MAX_NATIVE_TOOL_FILE_BYTES = 20 * 1024 * 1024;
 
 export interface CreateAgentOptions {
   codingEnabled: boolean;
@@ -332,69 +332,26 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       ),
     runtime,
   }).pipe(Effect.provide(CodingToolkitLive));
-  const nativeMediaType = (path: string) => {
-    const extension = path.toLowerCase().split(".").at(-1);
-    if (extension === "png") return "image/png";
-    if (extension === "jpg" || extension === "jpeg") return "image/jpeg";
-    if (extension === "gif") return "image/gif";
-    if (extension === "webp") return "image/webp";
-    if (extension === "pdf") return "application/pdf";
-    return undefined;
-  };
-  const modelAcceptsMediaType = (mediaType: string) =>
-    mediaType === "application/pdf"
-      ? modelDetails.inputModalities?.includes("pdf") === true
-      : modelDetails.inputModalities?.includes("image") === true;
   const codingToolsForModel = {
     ...codingTools,
     ReadFile: {
       ...codingTools.ReadFile,
-      toModelOutput: async ({
+      toModelOutput: ({
         input,
         output,
-      }: {
-        input: { repositoryId?: string; path: string };
-        output: { readonly bytes?: number };
-      }) => {
-        const jsonOnly = (value: unknown) => ({ type: "json" as const, value: value as never });
-        const mediaType = nativeMediaType(input.path);
-        if (mediaType === undefined || !modelAcceptsMediaType(mediaType)) return jsonOnly(output);
-        if ((output.bytes ?? 0) > MAX_NATIVE_TOOL_FILE_BYTES) {
-          return jsonOnly({ ...output, truncated: true });
-        }
-        const bytes = await workspaceFileBytes(input).pipe(Runtime.runPromise(turnRuntime));
-        if (bytes.byteLength > MAX_NATIVE_TOOL_FILE_BYTES) {
-          return jsonOnly({ ...output, truncated: true });
-        }
-        return {
-          type: "content" as const,
-          value: [
-            { type: "text" as const, text: JSON.stringify(output) },
-            {
-              type: "file" as const,
-              mediaType,
-              filename: input.path.split("/").at(-1),
-              data: { type: "data" as const, data: bytes },
-            },
-          ],
-        };
-      },
+      }: Parameters<NonNullable<typeof codingTools.ReadFile.toModelOutput>>[0]) =>
+        readFileModelOutput({
+          input,
+          output,
+          inputModalities: modelDetails.inputModalities ?? [],
+        }).pipe(
+          Effect.provideService(CurrentUser, { memberId, orgId, userId }),
+          Effect.provideService(CodingConversationContext, codingConversationContext),
+          Effect.provideService(Scope.Scope, scope),
+          Runtime.runPromise(turnRuntime),
+        ),
     },
   };
-
-  function workspaceFileBytes(input: { readonly repositoryId?: string; readonly path: string }) {
-    return Effect.gen(function* () {
-      const workspace = yield* CodingWorkspace;
-      const located = yield* input.repositoryId === undefined
-        ? workspace.attachmentPath({ path: input.path })
-        : workspace.repositoryPath({ repositoryId: input.repositoryId, path: input.path });
-      return yield* located.sandbox.readBinaryFile({ path: located.absolute });
-    }).pipe(
-      Effect.provideService(CurrentUser, { memberId, orgId, userId }),
-      Effect.provideService(CodingConversationContext, codingConversationContext),
-      Effect.provideService(Scope.Scope, scope),
-    );
-  }
 
   const transformCodingToolEffect = <A, E, R>(
     effect: Effect.Effect<A, E, R>,

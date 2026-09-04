@@ -19,8 +19,8 @@ import {
   WEB_RESEARCH_SECTION,
 } from "./sections";
 
-const PUBLISHED_REINTERSECT_AGENT_SHA256 =
-  "9d9dabed34acf446111fd6ea115c792931ecd06d56fe6f6c2e9e7fd27a692060";
+const REINTERSECT_AGENT_PROMPT_SHA256 =
+  "1a30c38c52adce78db18d6d3bd66bc324c016b444f92eeb7b041768ed49faded";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
@@ -41,8 +41,8 @@ const SHARED_SECTIONS = [
 ];
 
 describe("DEV_PROMPT", () => {
-  it("mirrors the published reintersect-agent prompt byte for byte", () => {
-    expect(sha256(DEV_PROMPT(context))).toBe(PUBLISHED_REINTERSECT_AGENT_SHA256);
+  it("locks the reintersect-agent revision prepared for PostHog publication", () => {
+    expect(sha256(DEV_PROMPT(context))).toBe(REINTERSECT_AGENT_PROMPT_SHA256);
   });
 
   it("opens with the chat role and carries every shared section", () => {
@@ -56,6 +56,13 @@ describe("DEV_PROMPT", () => {
 });
 
 describe("DEV_EXECUTE_PROMPT", () => {
+  it("shares sandbox-first file work and narrow test guidance with chat", () => {
+    for (const prompt of [DEV_PROMPT(context), DEV_EXECUTE_PROMPT(context)]) {
+      expect(prompt).toContain("They do not require a GitHub connection, repository setup");
+      expect(prompt).toContain("smallest relevant test files or named cases first");
+      expect(prompt).toContain("Avoid bare pnpm test");
+    }
+  });
   it("shares every core section with the chat prompt", () => {
     const prompt = DEV_EXECUTE_PROMPT(context);
 

@@ -28,7 +28,7 @@ export const OptionalRepositoryInput = {
     RepositoryId.pipe(
       Schema.annotations({
         description:
-          "Repository ID returned by ListRepositories. Omit it to read an attached file by its exact mounted path.",
+          "Optional base for relative paths in an already-open repository. Omit for general sandbox work. Absolute sandbox paths do not require a repository.",
       }),
     ),
   ),
@@ -45,7 +45,7 @@ export const CommandParameters = {
       Schema.maxLength(1024),
       Schema.annotations({
         description:
-          "Working directory: '.', a repository-relative path, or the exact workDir returned by OpenRepository. Defaults to the repository root.",
+          "Working directory inside the sandbox. Absolute paths are accepted. Relative paths use the selected repository or the sandbox workspace when repositoryId is omitted.",
       }),
     ),
   ),

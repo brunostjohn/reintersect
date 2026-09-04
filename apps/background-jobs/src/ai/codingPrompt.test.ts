@@ -6,6 +6,14 @@ import {
 import { CODING_AGENT_PROMPT } from "./codingPrompt";
 
 describe("CODING_AGENT_PROMPT", () => {
+  it("routes standalone file work without repository setup and limits tests to relevant cases", () => {
+    expect(CODING_AGENT_PROMPT).toContain("No GitHub connection is needed");
+    expect(CODING_AGENT_PROMPT).toContain(
+      "Standalone output files are instead preserved through PublishFiles",
+    );
+    expect(CODING_AGENT_PROMPT).toContain("smallest relevant test files or named cases first");
+    expect(CODING_AGENT_PROMPT).toContain("Avoid bare `pnpm test`");
+  });
   it("uses the available package manager without forcing a Corepack download", () => {
     expect(CODING_AGENT_PROMPT).toContain(
       "Use the package-manager command already available on PATH",
@@ -88,10 +96,8 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT).toContain(
       "Never mention a provider-specific internal workspace root",
     );
-    expect(CODING_AGENT_PROMPT).toContain(
-      "A command's `cwd` accepts `.`, a repository-relative path, or the exact `workDir`",
-    );
-    expect(CODING_AGENT_PROMPT).toContain("keep the shell command repository-relative");
+    expect(CODING_AGENT_PROMPT).toContain("A command's `cwd` accepts an absolute sandbox path");
+    expect(CODING_AGENT_PROMPT).toContain("No repository is required");
     expect(CODING_AGENT_PROMPT).not.toContain("/vercel/sandbox");
   });
 
