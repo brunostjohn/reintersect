@@ -37,7 +37,8 @@ sequenceDiagram
 
 ## Queries
 
-Queries live in `apps/backend/src/queries` and are registered in `apps/backend/src/queries/index.ts` through `defineQueries`.
+Queries live in `packages/zero/src/queries` and are registered in
+`packages/zero/src/queries/index.ts` through `defineQueries`.
 
 Registered modules:
 
@@ -49,7 +50,7 @@ Registered modules:
 - `notifications`
 - `replies`
 
-Every query uses `defineQuery` from `apps/backend/src/zero/effect/query.ts` with an Effect Schema args validator and a callback that returns a Zero query.
+Every query uses `defineQuery` from `packages/zero/src/effect/query.ts` with an Effect Schema args validator and a callback that returns a Zero query.
 
 ```ts
 export const meMember = defineQuery(Schema.Struct({}), ({ ctx }) =>
@@ -67,7 +68,7 @@ Server mutators are composed with `defineMutators(clientMutators, __serverOverri
 
 ## Helpers
 
-ZQL helpers live in `apps/backend/src/zero/helpers` and should be preferred over inline authorization chains.
+Shared ZQL helpers live in `packages/zero/src/helpers` and should be preferred over inline authorization chains.
 
 Use helpers like `hasAccess(ctx)`, `bySlug(ctx, slug)`, `isMember(ctx)`, `isAdminOrOwner(ctx)`, `inAccessibleTeam(ctx)`, `myPostSub(ctx)`, and pagination helpers from `pagination.ts`.
 
@@ -115,11 +116,14 @@ Zero maintains derived views incrementally. When a source row changes, only the 
 
 `apps/dashboard/src/lib/prefetches/` registers `usePrefetch(...)` calls so source rows are synced into IndexedDB before any UI subscribes:
 
-- `AppPrefetches.svelte` — fans out per circle/person, and mounts `AgentPrefetches.svelte` when the `agents` flag is on.
+- `AppPrefetches.svelte` — mounts only app-wide prefetches: notifications, pending invitations
+  for admins and owners, and `AgentPrefetches.svelte` when the `agents` flag is on.
 - `CirclePrefetches.svelte` — `circles.thisCircle` plus the shared member-aware initial
-  activity-feed warmup. The feed preload uses the same sort, page size, direction, and persisted or
-  active-visit activity baseline as the route query.
-- `PersonPrefetches.svelte` — DM-related queries per person.
+  activity-feed warmup. Sidebar circle items mount it after `pointerenter` or `focusin`. The feed
+  preload uses the same sort, page size, direction, and persisted or active-visit activity baseline
+  as the route query.
+- `PersonPrefetches.svelte` — DM-related queries for one person. Sidebar person items mount it after
+  `pointerenter` or `focusin`.
 - `AgentPrefetches.svelte` — the initial agent conversations page, `ai.modelProviders`, the
   `available-models` RPC through TanStack, and a fan-out over the conversations the sidebar shows.
 - `AgentConversationPrefetches.svelte` — `ai.conversation` plus the initial event page, per conversation.
@@ -127,6 +131,50 @@ Zero maintains derived views incrementally. When a source row changes, only the 
 
 Agent prefetches are mounted from `AppPrefetches.svelte` rather than from the sidebar, because
 `Sidebar.Root` renders a `Sheet` on mobile and unmounts its whole subtree while the drawer is closed.
+
+#### Prefetch mounting policy
+
+Mount a prefetch globally only when nearly every authenticated route needs the same stable query.
+Do not fan out global prefetches by iterating every circle, person, post, or other collection. That
+turns one app-shell subscription into a number of independently hydrated queries proportional to
+the collection size.
+
+For navigable collections, mount the target's prefetch on user intent (`pointerenter` and
+`focusin`). Latch that intent for the lifetime of the sidebar row so moving the pointer away does
+not immediately discard the handle. The destination route must still mount its own query; a
+prefetch improves latency but never owns correctness.
+
+Before adding or moving a prefetch, verify all of the following:
+
+- Its query name and arguments exactly match the destination query, including pagination direction,
+  cursor shape, ordering, and insertion order.
+- A global mount is justified by app-wide demand rather than convenience.
+- A collection fan-out is bounded by explicit user intent instead of the number of available rows.
+- The before/after active-query count and hydration cost are measured with the inspector.
+
+The existing agent conversation warmup still fans out from the app shell. It predates this policy
+and needs a separate demand and navigation benchmark before changing its mounting behavior.
+
+#### Preload benchmark, September 4, 2026
+
+The seeded Austin account on the managed development stack was captured at 19:46:28 UTC before
+removing the global circle/person loops, then at 19:48:24 UTC after a browser hard reload.
+Both aggregates include only active inspector entries; reported rows can overlap across queries.
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Active queries | 100 | 55 |
+| Reported rows | 1,012 | 766 |
+| Summed server hydration | 688.508 ms | 409.042 ms |
+| `people.messagesPaginated` queries | 15 | 0 |
+| `people.conversation` queries | 15 | 0 |
+| `people.person` queries | 16 | 3 |
+| `events.circleFeed` queries | 3 | 1 |
+
+The four query families account for all 45 removed active queries. The second run was warmer,
+so the timing difference is observational; summed hydration is not page wall-clock latency.
+A hard reload does not clear Zero's IndexedDB or server caches. Manual navigation remained fast;
+an immediate post click without hover time briefly displayed reply skeletons.
 
 Connecting or disconnecting a model provider refreshes the `available-models` entry through
 `refreshAvailableModels` in `lib/components/agents/modelQueries.ts`, which passes
@@ -163,6 +211,81 @@ usePrefetch(() => ({
 Prefetches are subscriptions with a TTL (typically `"10m"`). Their source rows stay cached after the TTL expires. For ephemeral queries like typeahead search, prefer `ttl: "none"` while input is changing, then debounce to a longer-lived query if the final result should stay warm.
 
 Critical for query design: if you're adding a new query whose data already lives in a prefetch (e.g. a different shape of "this circle's team members" alongside `circles.thisCircle`), you're not adding a new wire/source-table cost — only a new derived-view cost. Optimize for clarity of the derived view, not for trimming the underlying sync.
+
+### Inspecting query performance
+
+Use the browser console for the full active-query census. Zero exposes the current client as
+`globalThis.__zero`; production access requires the configured `ZERO_ADMIN_PASSWORD`. Never paste
+that password into docs, source, logs, or a shared benchmark artifact.
+
+```js
+const queries = (await __zero.inspector.client.queries()).filter(
+  (query) => query.inactivatedAt == null,
+);
+
+console.table(
+  queries
+    .map((query) => ({
+      name: query.name,
+      rows: query.rowCount,
+      hydrateClient: query.hydrateClient,
+      hydrateServer: query.hydrateServer,
+      hydrateTotal: query.hydrateTotal,
+    }))
+    .sort((left, right) => (right.hydrateServer ?? 0) - (left.hydrateServer ?? 0)),
+);
+```
+
+Use `await query.analyze()` on expensive entries. Treat `readRowCount` as the main query-work
+signal and compare it with `syncedRowCount`; inspect `dbScansByQuery` and `sqlitePlans` when SQLite
+reads too much. `hydrateTotal` includes transport and scheduling delay, so compare it with
+`hydrateServer` and the analysis `elapsed` value before attributing a slow result to the query plan.
+See the [Zero inspector guide](https://zero.rocicorp.dev/docs/debug/inspector) for field semantics.
+
+For a before/after mount benchmark, hard-refresh into a fresh client state, wait for the initial
+result, and record only entries whose `inactivatedAt` is `null`. A query can remain present but
+inactive until its TTL expires. The managed development stack routes Zero's upstream dependencies
+through Toxiproxy, so local end-to-end timings deliberately include configured latency and will not
+match production exactly.
+
+### Member lifecycle semantics
+
+The following is the agreed target policy. Historical DM visibility and helper renaming are
+follow-up work; this section does not imply that every current query already implements it.
+Member eligibility and historical attribution are different concerns:
+
+- Active member lists and new-action target pickers include only workspace members whose membership
+  is not deactivated and whose user has completed profile onboarding.
+- New messages, invitations, assignments, mentions, and similar actions must validate the target's
+  active membership at the authoritative query or mutation boundary.
+- Existing posts, replies, messages, reactions, and other historical records remain readable when
+  their author later becomes deactivated or had an incomplete profile. Render the related identity;
+  do not remove the historical row by applying an active-member predicate to its author relation.
+- Future UI may distinguish deactivated authors visually, but that presentation work must not gate
+  historical visibility.
+- Authorization always validates the current session member and workspace/circle access in ZQL or
+  the authoritative server mutator. Client filtering is never an authorization boundary.
+
+Direct-message queries need special care because the same two member relations represent both
+authorization and historical attribution. Scope the message pair from the Zero-injected session
+context, validate the current viewer once at query time, and do not require the counterparty to
+remain active for old messages to stay visible. A relationship-scoped historical participant query
+should provide counterparty display data; the active-only `people.person` query should remain the
+picker/new-action contract.
+
+The current helper names mix predicates with caller identity checks. A focused cleanup should
+converge on vocabulary that states the guarantee:
+
+| Desired helper | Meaning |
+| --- | --- |
+| `hasCompletedProfile` | The related user has the required onboarding fields. This replaces the implementation-shaped `hasName`. |
+| `isActiveMember` | A workspace `member` is not deactivated and its user has completed profile onboarding. |
+| `isActiveSessionMember(ctx)` | The row matches the Zero-injected member, user, and workspace ids and is active. This replaces the vague `isMemberFull`. |
+| `isActiveTeamMember` | A circle `teamMember` is enabled and its workspace member is active. |
+
+Use `member` for workspace membership and `teamMember` for circle membership. `isActiveOrgMember`
+is therefore redundant with the model boundary and does not communicate whether it validates the
+current session.
 
 ### Redis cache (server side)
 
