@@ -21,6 +21,7 @@
 
 <main>
   <article>
+    <h1>Reintersect Memo</h1>
     <p>Today, Reintersect is three things:</p>
     <ul>
       <li>A fast and calm communications app for work</li>
@@ -203,13 +204,23 @@
     padding-block: clamp(1.5rem, 4vw, 2.5rem) 5rem;
   }
 
+  h1,
   h2 {
     margin: 0 0 1.25rem;
     font-family: "Instrument Serif", ui-serif, Georgia, serif;
-    font-size: clamp(2rem, 6vw, 2.6rem);
     font-weight: 400;
-    line-height: 1.05;
     letter-spacing: -0.025em;
+  }
+
+  h1 {
+    margin-bottom: 2rem;
+    font-size: clamp(3rem, 10vw, 4.5rem);
+    line-height: 0.95;
+  }
+
+  h2 {
+    font-size: clamp(2rem, 6vw, 2.6rem);
+    line-height: 1.05;
   }
 
   article > section {
