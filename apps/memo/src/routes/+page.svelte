@@ -131,11 +131,16 @@
     <section>
       <h2>Why now</h2>
       <p>
-        Agents are spreading across organizations faster than teams can keep their context aligned.
+        Agents are spreading across organizations faster than teams can stay aligned. Execution
+        outpaces a team’s ability to communicate, and people unintentionally silo themselves from
+        what the rest of the team knows. People and agents have to rediscover what is already known.
       </p>
       <p>
-        More capable models become more valuable when they can act from a current, permissioned, and
-        inspectable record of what the organization has decided, when, and why.
+        As more capable models are created, they can attempt to overcome this, but asking a model to
+        recover and judge information it should have already known is wasted potential. Every
+        increase in a model’s intelligence is more valuable when it can act from a current,
+        permissioned, and inspectable record of everything the organization has decided, learned,
+        endured, and wants to move toward.
       </p>
     </section>
 
