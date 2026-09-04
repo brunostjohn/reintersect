@@ -148,8 +148,9 @@
       <p>
         Agents automatically draw on knowledge from across the company, not just what the person who
         launched them can explain. As work changes, Reintersect keeps that shared source of truth
-        current, brings the right context to the right people when it matters, keeps documents
-        current, and ensures decisions remain traceable.
+        current and brings the right context to the right people when it matters, so no one has to
+        hunt for information, manually keep documents current, or lose track of how decisions were
+        made.
       </p>
       <p>
         That is how a team of fifteen can eventually move like a team of one hundred and fifty,
