@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { ProvenanceSourceKind } from "@reintersect/tiptap/isomorphic";
   import type { JSONContent } from "@tiptap/core";
-  import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { buttonVariants, cn, FacehashAvatar, Timestamp } from "@reintersect/ui";
+  import { FacehashAvatar, Timestamp, useIsPhone } from "@reintersect/ui";
+  import { captureException } from "@sentry/svelte";
+  import { goto } from "$app/navigation";
   import { contentToPlainText } from "#svelte/contentToPlainText.ts";
   import { useMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
-  import { useDecisionUpdatedAt } from "./decisionUpdatedAtContext.ts";
+  import { useDecisionContext } from "./decisionContext.ts";
   import { useCitationSource } from "./useCitationSource.svelte.ts";
 
   interface Props {
@@ -21,7 +22,8 @@
   const CONTEXT_WINDOW = 90;
 
   const { imageResolver } = useMentionAdapter();
-  const decisionUpdatedAt = useDecisionUpdatedAt();
+  const isPhone = useIsPhone();
+  const decisionContext = useDecisionContext();
   const citationSource = useCitationSource(() => ({ kind, ref }));
   const citation = $derived(citationSource.current);
   const source = $derived(citation.source);
@@ -53,60 +55,93 @@
   const trailing = $derived(
     after.length > CONTEXT_WINDOW ? `${after.slice(0, CONTEXT_WINDOW)}…` : after,
   );
-  const decisionTimestamp = $derived(decisionUpdatedAt?.());
+  const decisionTimestamp = $derived(decisionContext?.().decision?.updatedAt);
   const editedSinceDecision = $derived(
     source?.editedAt != null && decisionTimestamp != null && source.editedAt > decisionTimestamp,
   );
+
+  const createdAt = $derived(source?.createdAt ?? null);
+
+  const navigate = (event: MouseEvent) => {
+    if (
+      citation.href === undefined ||
+      event.button !== 0 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    void goto(citation.href).then(onNavigate).catch(captureException);
+  };
 </script>
 
-<div class="flex flex-col gap-2 px-3.5 py-3">
-  <div class="flex items-center gap-1.5">
+<div class="relative flex gap-2.5 rounded-[9px] px-2.5 py-2 transition-colors hover:bg-muted/60">
+  <div class="flex w-5 shrink-0 flex-col items-center">
     <FacehashAvatar
       id={source?.authorId ?? ref}
       name={authorName}
       imageUrl={imageResolver(author?.image)}
-      class="size-6 shrink-0"
+      class="size-5 shrink-0"
     />
-    <p class="min-w-0 truncate text-sm font-medium leading-none" title={authorName}>{authorName}</p>
-    <div class="ml-auto flex shrink-0 items-center gap-1">
-      {#if source?.createdAt}
-        <span class="whitespace-nowrap">
-          <Timestamp time={source.createdAt} format="date" />
-        </span>
-      {/if}
-      <a
-        class={cn(
-          buttonVariants({ variant: "ghost", size: "icon" }),
-          "size-7 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground",
-          citation.href === undefined && "pointer-events-none opacity-50",
-        )}
-        aria-label={citation.navigationLabel}
-        aria-disabled={citation.href === undefined}
-        href={citation.href}
-        onclick={onNavigate}
-      >
-        <ArrowUpRight class="size-4" />
-      </a>
-    </div>
+    <div class="mb-px mt-1.5 w-px flex-1 bg-muted-foreground/35" aria-hidden="true"></div>
   </div>
 
-  {#if citation.label}
-    <p class="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-      {citation.label}
-    </p>
-  {/if}
+  <div class="min-w-0 flex-1">
+    <div class="flex min-h-5 items-center gap-[7px] text-xs">
+      <span class="min-w-0 truncate font-medium text-foreground/75">{authorName}</span>
+      {#if kind === "reply"}
+        <span class="shrink-0 text-muted-foreground">replied</span>
+      {/if}
+      {#if createdAt !== null}
+        <Timestamp
+          time={createdAt}
+          size="xs"
+          class="ml-auto shrink-0 whitespace-nowrap text-muted-foreground/80"
+        />
+      {/if}
+      {#if isPhone.current && citation.href !== undefined}
+        <a
+          href={citation.href}
+          onclick={navigate}
+          aria-label={citation.navigationLabel}
+          class="-my-1 -mr-1 inline-flex min-h-8 shrink-0 items-center px-1 text-xs font-medium text-brand-500 no-underline transition-colors hover:text-brand-600 focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          Open
+        </a>
+      {/if}
+    </div>
 
-  {#if body === ""}
-    <p class="text-[13px] leading-[1.55] text-muted-foreground">Message unavailable</p>
-  {:else if matchIndex < 0}
-    <p class="text-[13px] leading-[1.55] text-muted-foreground">{body}</p>
-  {:else}
-    <!-- biome-ignore format: whitespace around the highlight is rendered, so these must stay adjacent -->
-    <p class="text-[13px] leading-[1.55] text-muted-foreground">{leading}<mark
-        class="bg-transparent font-medium text-foreground">{matched}</mark>{trailing}</p>
-  {/if}
+    {#if citation.label}
+      <p class="mt-1 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+        {citation.label}
+      </p>
+    {/if}
 
-  {#if editedSinceDecision}
-    <p class="text-xs text-muted-foreground">Edited since this decision</p>
+    {#if body === ""}
+      <p class="mt-1 text-[13px] leading-[1.5] text-muted-foreground">Message unavailable</p>
+    {:else if matchIndex < 0}
+      <p class="mt-1 text-[13px] leading-[1.5] text-muted-foreground">{body}</p>
+    {:else}
+      <!-- biome-ignore format: whitespace around the highlight is rendered, so these must stay adjacent -->
+      <p class="mt-1 text-[13px] leading-[1.5] text-muted-foreground">{leading}<mark
+          class="bg-transparent font-medium text-foreground">{matched}</mark>{trailing}</p>
+    {/if}
+
+    {#if editedSinceDecision}
+      <p class="mt-1 text-xs text-muted-foreground">Edited since this decision</p>
+    {/if}
+  </div>
+
+  {#if !isPhone.current && citation.href !== undefined}
+    <a
+      href={citation.href}
+      onclick={navigate}
+      aria-label={citation.navigationLabel}
+      class="absolute inset-0 rounded-[9px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    ></a>
   {/if}
 </div>

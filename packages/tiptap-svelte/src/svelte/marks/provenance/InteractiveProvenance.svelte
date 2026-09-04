@@ -2,7 +2,9 @@
   import type { ProvenanceSource } from "@reintersect/tiptap/isomorphic";
   import type { Snippet } from "svelte";
   import { Drawer, Popover, ScrollArea, useIsPhone } from "@reintersect/ui";
+  import { getPostMentionDisplayLabel } from "#svelte/nodes/mention/displayLabel.ts";
   import CitationSource from "./CitationSource.svelte";
+  import { useDecisionContext } from "./decisionContext.ts";
 
   interface Props {
     children: Snippet;
@@ -12,6 +14,8 @@
   const { children, sources }: Props = $props();
 
   const isPhone = useIsPhone();
+  const decisionContext = useDecisionContext();
+  const postTitle = $derived(getPostMentionDisplayLabel(decisionContext?.().post.title, "").trim());
 
   let open = $state(false);
 </script>
@@ -37,7 +41,7 @@
     </Popover.Trigger>
 
     <Popover.Content
-      class="w-[min(calc(100vw-2rem),394px)] overflow-hidden rounded-[10px] border border-border bg-popover p-0 shadow-2xl"
+      class="w-[min(calc(100vw-2rem),470px)] overflow-hidden rounded-xl border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-0 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
       sideOffset={8}
     >
       {@render sourceList()}
@@ -57,8 +61,21 @@
 {/snippet}
 
 {#snippet sourceList()}
-  <ScrollArea.Root class="[&_[data-scroll-area-viewport]]:max-h-[320px]" type="auto">
-    <div class="flex flex-col gap-1">
+  <ScrollArea.Root
+    class="[&_[data-scroll-area-viewport]]:max-h-[320px]"
+    type={sources.length > 2 ? "always" : "hover"}
+  >
+    <div class="flex items-center gap-2 px-4 pt-3 text-xs">
+      <span class="shrink-0 font-medium text-muted-foreground">
+        {sources.length}
+        {sources.length === 1 ? "citation" : "citations"}
+      </span>
+      {#if postTitle !== ""}
+        <span class="ml-auto min-w-0 truncate text-muted-foreground/80">{postTitle}</span>
+      {/if}
+    </div>
+
+    <div class="flex flex-col gap-0.5 px-1.5 pb-2.5 pt-2">
       {#each sources as source, index (`${source.ref}:${index}`)}
         <CitationSource
           kind={source.kind}

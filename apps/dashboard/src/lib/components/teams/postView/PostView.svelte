@@ -6,6 +6,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import {
     MaybeStaticContent,
+    provideDecisionContext,
     READ_ONLY_RICH_TEXT_CONFIG,
     READ_ONLY_TITLE_CONFIG,
   } from "@reintersect/tiptap-svelte";
@@ -70,6 +71,7 @@
 
   provideThreadComposerState();
   const decisions = providePostDecisionState(() => post);
+  provideDecisionContext(() => ({ post, decision: decisions.decision }));
 
   let controller = $state.raw<ZeroVirtualListController<ConversationEvent>>();
 

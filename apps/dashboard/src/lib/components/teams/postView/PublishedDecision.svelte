@@ -5,7 +5,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Trash from "@lucide/svelte/icons/trash";
-  import { MaybeStaticContent, provideDecisionUpdatedAt } from "@reintersect/tiptap-svelte";
+  import { MaybeStaticContent } from "@reintersect/tiptap-svelte";
   import { Button, cn, Dropdown } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
   import DecisionCardFooter from "./DecisionCardFooter.svelte";
@@ -25,8 +25,6 @@
 
     return current;
   });
-
-  provideDecisionUpdatedAt(() => decision.updatedAt);
 </script>
 
 <div class={cn("flex flex-col", !embedded && "[container-type:inline-size]")}>

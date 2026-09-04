@@ -54,3 +54,96 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
   );
 
 export const projectDocumentSegments = (document: JSONContent) => projectNode(document);
+
+export interface PreviewSegmentMarks {
+  readonly bold: boolean;
+  readonly italic: boolean;
+  readonly strike: boolean;
+  readonly code: boolean;
+}
+
+export type PreviewSegment =
+  | { readonly type: "text"; readonly text: string; readonly marks: PreviewSegmentMarks }
+  | { readonly type: "mention"; readonly attrs: MentionAttrs };
+
+const PLAIN_MARKS: PreviewSegmentMarks = { bold: false, italic: false, strike: false, code: false };
+
+const previewText = (text: string, marks: PreviewSegmentMarks = PLAIN_MARKS): PreviewSegment => ({
+  type: "text",
+  text,
+  marks,
+});
+
+const previewMarks = (node: JSONContent, forceBold: boolean): PreviewSegmentMarks => {
+  const names = HashSet.fromIterable(
+    Array.filterMap(node.marks ?? [], (mark) => Option.fromNullable(mark.type)),
+  );
+
+  return {
+    bold: forceBold || HashSet.has(names, "bold"),
+    italic: HashSet.has(names, "italic"),
+    strike: HashSet.has(names, "strike"),
+    code: HashSet.has(names, "code"),
+  };
+};
+
+const codeBlockPreview = (node: JSONContent): readonly PreviewSegment[] => {
+  const firstLine = pipe(
+    node.content ?? [],
+    Array.filterMap((child) => Schema.decodeUnknownOption(Schema.String)(child.text)),
+    Array.join(""),
+    (text) => text.split("\n")[0] ?? "",
+  );
+
+  if (firstLine === "") return [previewText("\n")];
+
+  return [previewText(firstLine, { ...PLAIN_MARKS, code: true }), previewText("…\n")];
+};
+
+const projectPreviewNode = (node: JSONContent, bold: boolean): readonly PreviewSegment[] =>
+  pipe(
+    Match.value(node.type ?? ""),
+    Match.when("text", () =>
+      pipe(
+        Schema.decodeUnknownOption(Schema.String)(node.text),
+        Option.map((value) => previewText(value, previewMarks(node, bold))),
+        Array.fromOption,
+      ),
+    ),
+    Match.when("mention", () =>
+      pipe(
+        mentionAttrsOption(node.attrs),
+        Option.match({
+          onNone: () => [previewText(`@${mentionFallbackLabel(node)}`)],
+          onSome: (attrs): readonly PreviewSegment[] => [{ type: "mention", attrs }],
+        }),
+      ),
+    ),
+    Match.when("hardBreak", () => [previewText("\n")]),
+    Match.when("codeBlock", () => codeBlockPreview(node)),
+    Match.when("heading", () => [
+      ...pipe(
+        node.content ?? [],
+        Array.flatMap((child) => projectPreviewNode(child, true)),
+      ),
+      previewText("\n"),
+    ]),
+    Match.when("listItem", () => [
+      previewText("· "),
+      ...pipe(
+        node.content ?? [],
+        Array.flatMap((child) => projectPreviewNode(child, bold)),
+      ),
+      previewText("\n"),
+    ]),
+    Match.orElse((type) => [
+      ...pipe(
+        node.content ?? [],
+        Array.flatMap((child) => projectPreviewNode(child, bold)),
+      ),
+      ...(HashSet.has(BLOCK_NODE_TYPES, type) ? [previewText("\n")] : []),
+    ]),
+  );
+
+export const projectPreviewSegments = (document: JSONContent): readonly PreviewSegment[] =>
+  projectPreviewNode(document, false);
