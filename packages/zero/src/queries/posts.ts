@@ -71,7 +71,7 @@ export const postQueries = {
     builder.teamMessageBoardPostSubscriber
       .where("hasUnreadActivity", "=", true)
       .whereExists("teamMember", isActiveTeamMemberBySession(ctx))
-      .whereExists("post", inAccessibleTeamBySession(ctx))
+      .whereExists("post", inAccessibleTeamBySession(ctx), { flip: false })
       .related("teamMember", (q) => q.where("memberId", "=", ctx.memberId).one()),
   ),
   myActionOwnerDecisions: defineQuery(Schema.Undefined, ({ ctx }) =>

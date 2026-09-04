@@ -23,9 +23,9 @@ sequenceDiagram
   ServerMutator-->>Zero: Commit or reject
 ```
 
-## Backend exports
+## Shared package exports
 
-`apps/backend/src/zero/index.ts` exports:
+`packages/zero/src/index.ts` exports the `@reintersect/zero` contract:
 
 - `schema`
 - `builder`
@@ -33,22 +33,18 @@ sequenceDiagram
 - `mutators`
 - session context shape `{ memberId, orgId, userId }`
 
-`apps/backend/src/zero/schema.ts` wraps generated Zero schema and disables legacy queries/mutators. `builder.ts` creates the typed query builder.
+`packages/zero/src/schema.ts` wraps generated Zero schema and disables legacy queries/mutators.
+`packages/zero/src/builder.ts` creates the typed query builder. The backend executes the shared
+definitions through `apps/backend/src/services/zero.ts` and `apps/backend/src/routes/zero.ts`.
 
 ## Queries
 
 Queries live in `packages/zero/src/queries` and are registered in
 `packages/zero/src/queries/index.ts` through `defineQueries`.
 
-Registered modules:
-
-- `circles`
-- `orgs`
-- `people`
-- `posts`
-- `searches`
-- `notifications`
-- `replies`
+The `defineQueries` declaration is the complete registry. It includes circle, member, post,
+reply, event, notification, search, agent, integration, and developer-setting queries; consult
+that declaration when adding or finding a query rather than maintaining a second module list.
 
 Every query uses `defineQuery` from `packages/zero/src/effect/query.ts` with an Effect Schema args validator and a callback that returns a Zero query.
 
@@ -189,16 +185,17 @@ the stale list straight back in.
 Zero's raw `preload(...)` API defaults to no caching (`ttl: "none"` in current docs, equivalent to the older `ttl: 0` behavior), so data is discarded as soon as the component that owns the preload handle unmounts. Use `usePrefetch(...)` from `@reintersect/zero-svelte` instead of calling `preload(...)` directly in Svelte code. It applies a `"10m"` default TTL (exported as `DEFAULT_PREFETCH_TTL`) when callers omit one, which keeps prefetched rows warm across route transitions and matches the longest TTL currently documented for Zero 1.5.
 
 ```ts
+import { getInitialCircleFeedQuery, queries } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
 
 // Uses the 10m default TTL — rows stay warm after this component unmounts.
 usePrefetch(() => ({
-  queries: queries.posts.postsInCircle({ circleId, limit: 20, dir: "backward" }),
+  queries: getInitialCircleFeedQuery({ teamId }),
 }));
 
 // Override the TTL when a query needs a different lifetime.
 usePrefetch(() => ({
-  queries: queries.searches.typeahead({ q: searchValue }),
+  queries: queries.searches({ limit: 5 }),
   ttl: "none",
 }));
 
@@ -242,11 +239,118 @@ reads too much. `hydrateTotal` includes transport and scheduling delay, so compa
 `hydrateServer` and the analysis `elapsed` value before attributing a slow result to the query plan.
 See the [Zero inspector guide](https://zero.rocicorp.dev/docs/debug/inspector) for field semantics.
 
+For repeatable terminal analysis, the installed Zero package exposes `runAnalyzeCLI` from
+`@rocicorp/zero/analyze`. It supports registered query names and server-shaped ASTs and returns
+the same replica-analysis counters as the browser inspector. Inject `ZERO_ADMIN_PASSWORD` with
+Infisical rather than putting it in command arguments. Production connection setup also invokes
+the authenticated query endpoint: the admin password alone returned `401` in the September 4
+test. The successful run supplied both Better Auth session-token and signed session-data cookies
+through `ZERO_COOKIE`; the session-token cookie alone did not authenticate in that capture.
+Keep credentials out of source, output, saved results, and chat, and exclude unrelated cookies.
+
+The worktree schema can be ahead of production. The September 4 CLI initially failed because it
+advertised undeployed tables. For raw server-AST or named-query inspection with no client views,
+an empty client schema (`tables: {}`, `relationships: {}`, with legacy queries and mutators
+disabled) connected successfully for counters-only analysis. Do not assume that it supports
+returning row contents: requesting `syncedRows` later returned an inspector error. Use compatible
+production table mappings when comparing returned rows; the populated benchmark succeeded with
+the six relevant tables and the three server-reported undeployed columns excluded. This is only an inspector harness
+technique, not an application schema change. Chain-form ZQL analysis also needs a compatible
+schema for table and column mapping.
+See the [Zero analyzer CLI guide](https://zero.rocicorp.dev/docs/debug/analyze-query-cli).
+
 For a before/after mount benchmark, hard-refresh into a fresh client state, wait for the initial
 result, and record only entries whose `inactivatedAt` is `null`. A query can remain present but
 inactive until its TTL expires. The managed development stack routes Zero's upstream dependencies
 through Toxiproxy, so local end-to-end timings deliberately include configured latency and will not
 match production exactly.
+
+#### Choosing a join direction
+
+For `parent.whereExists("child", predicate)`, Zero may start from either side. The order in the
+ZQL source does not force execution order. `flip` controls that individual existence join; it
+does not change the predicate, authorization rules, returned relation shape, or every nested join.
+
+| Setting | Which side drives the join | When to consider it |
+| --- | --- | --- |
+| Omit `flip` | Zero chooses | Default for new queries and when measurements show a reasonable plan. |
+| `{ flip: false }` | Filtered parent rows, then matching children | The parent filters produce few candidates, but the child predicate independently matches many rows. |
+| `{ flip: true }` | Matching child rows, then their parents | The child filter is much more selective, such as a small set of document grants within a large document collection. |
+
+The unread-post example is a parent-driven case. The automatic production plan first walked the
+member's circles and all accessible posts, then looked for unread subscriptions to those posts.
+With `flip: false` on the post predicate, Zero first finds the member's unread subscriptions and
+checks post access only for those candidates. An empty unread set needs no post reads.
+
+Use the inspector's `readRowCountsByQuery`, `dbScansByQuery`, and `sqlitePlans` to identify which
+side causes excess work. Compare the same query and data with only the hint changed, alternate
+the variants to reduce warm-cache bias, and verify identical results. Check both sparse/empty and
+populated cases; a hint that wins with no unread rows may lose when nearly every post is unread.
+Record workload size, server version, row reads, SQLite scans, and elapsed time with the change.
+Revisit the hint after material data-distribution or Zero-planner changes.
+
+Do not replace a join-direction hint with `scalar: true`: scalar pre-resolution has separate
+uniqueness and resolvability requirements. See the
+[Zero join-flipping guide](https://zero.rocicorp.dev/docs/zql#manually-flipping-joins).
+
+#### Unread-post query benchmark, September 4, 2026
+
+`posts.myUnreadActivity` keeps `{ flip: false }` on its `post` access predicate. This makes the
+unread subscriber candidates drive that join, so an empty unread set does not first enumerate
+every accessible post. The subscriber membership check, post-circle access check, and returned
+`teamMember` relation remain unchanged. Keep both access checks: the schema does not constrain a
+subscriber's `teamMember` and its post to the same circle.
+
+The production inspector on zero-cache `1.10.0-canary.14` ran four alternating analyses against
+the same account and replica. The two AST variants differed only in the post join's `flip` hint.
+Both returned zero synced rows in every run.
+
+| Variant | Run 1 elapsed | Run 2 elapsed | Reads, both runs | SQLite scans, both runs | Post reads, both runs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Automatic join direction | 67.546 ms | 46.970 ms | 359 | 702 | 305 |
+| Post predicate with `flip: false` | 17.711 ms | 18.300 ms | 14 | 26 | 0 |
+
+Reads fell 96.1% and SQLite scans fell 96.3%. These are server-replica query-analysis measurements,
+not backend named-query fetch latency or browser hydration latency. The candidate was analyzed
+without deploying it or changing production data. The small local Austin seed already chose the
+efficient plan: both variants read 5 rows and scanned 14, with zero synced rows.
+
+A terminal rerun at `2026-09-04T20:28:17.222Z` against the same production server version
+reproduced the counters. The authenticated registered `posts.myUnreadActivity` query read 359 rows,
+scanned 702, and synced zero rows in 22.827 ms, confirming the unhinted AST baseline matches the
+deployed named query. Four subsequent AST analyses alternated current/candidate/current/candidate:
+
+| Variant | Run 1 elapsed | Run 2 elapsed | Reads, both runs | SQLite scans, both runs |
+| --- | ---: | ---: | ---: | ---: |
+| Automatic join direction | 20.749 ms | 21.084 ms | 359 | 702 |
+| Post predicate with `flip: false` | 6.440 ms | 6.912 ms | 14 | 26 |
+
+All four returned zero synced rows; post reads stayed at 305 versus zero. The lower absolute
+timings than the earlier browser capture do not establish a CLI speedup: these were separate
+captures with potentially different cache warmth and load. The repeatable evidence is the same
+96.1% reduction in reads and 96.3% reduction in scans.
+
+At `2026-09-04T20:35:23.056Z`, after the user marked four posts unread, another four alternating
+analyses checked the populated case on the same production server version. Each returned four
+unread subscriptions and a `syncedRowCount` of 16. Full returned row sets, including related data,
+were compared in memory without logging their contents: every AST run matched the first run and
+the authenticated deployed named query. The named query read 383 rows and scanned 734 in 64.979 ms.
+
+| Variant | Run 1 elapsed | Run 2 elapsed | Reads, both runs | SQLite scans, both runs | Post reads, both runs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Automatic join direction | 53.960 ms | 56.960 ms | 383 | 734 | 305 |
+| Post predicate with `flip: false` | 29.160 ms | 42.450 ms | 102 | 118 | 8 |
+
+With four unread posts, reads fell 73.4% and scans fell 83.9%. The join hint shifts rather than
+eliminates work: member reads increased from 7 to 21 and user reads from 15 to 29, while post reads
+fell from 305 to 8. This confirms a benefit for both the empty and this sparse populated workload,
+not every possible unread distribution. These runs requested returned rows for equality checks;
+do not compare their elapsed times directly with the earlier counters-only captures.
+
+Recheck after deployment with the registered query's `analyze()` method, and revisit the hint if
+unread sets become dense or the Zero planner changes. Existing query tests exercise a nonempty
+unread result, disabled circle membership, and a malformed subscription pointing to an inaccessible
+post. The benchmark harness did not mark anything read or otherwise mutate production records.
 
 ### Member lifecycle semantics
 
