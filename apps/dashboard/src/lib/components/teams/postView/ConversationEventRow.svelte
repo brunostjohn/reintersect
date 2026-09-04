@@ -1,7 +1,17 @@
 <script lang="ts">
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
-  import { sortPathDepth, sortPathRootId, subtreeRange } from "@reintersect/database/ulid";
-  import { cn, Separator } from "@reintersect/ui";
+  import {
+    decodeUlidTime,
+    sortPathDepth,
+    sortPathRootId,
+    subtreeRange,
+  } from "@reintersect/database/ulid";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
+  import { getPostMentionDisplayLabel } from "@reintersect/tiptap-svelte";
+  import { cn, Separator, Skeleton, useTimestamp } from "@reintersect/ui";
+  import { useZero } from "@reintersect/zero-svelte";
+  import PersonReference from "$lib/components/teams/postView/PersonReference.svelte";
+  import PostReference from "$lib/components/teams/postView/PostReference.svelte";
   import Reply from "$lib/components/teams/postView/Reply.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import Subreply from "$lib/components/teams/postView/Subreply.svelte";
@@ -12,11 +22,12 @@
 
   interface Props {
     event: ConversationEvent;
+    previousEvent?: ConversationEvent | null | undefined;
     nextEvent?: ConversationEvent | null | undefined;
     teamSlug: string;
   }
 
-  const { event, nextEvent, teamSlug }: Props = $props();
+  const { event, previousEvent, nextEvent, teamSlug }: Props = $props();
 
   const composer = useThreadComposerState();
   const rowSync = useRowSync<ConversationEvent>();
@@ -53,9 +64,124 @@
       .map((row) => row.replyId ?? row.id);
     rowSync.remove([event.replyId ?? event.id, ...subtreeKeys]);
   };
+
+  const mentionSource = $derived(
+    event.kind === "postMentioned" ? (event.sourcePost ?? null) : null,
+  );
+  const mentionSourceTitle = $derived(
+    mentionSource === null
+      ? ""
+      : getPostMentionDisplayLabel(mentionSource.title, "").trim() || "Untitled post",
+  );
+  const z = useZero();
+  const mentionActorName = $derived(
+    event.actorMemberId !== null && event.actorMemberId === z.context?.memberId
+      ? "You"
+      : (event.actorMember?.user?.firstName ?? userDisplayName(event.actorMember?.user)),
+  );
+  const mentionTime = $derived(new Date(decodeUlidTime(event.id)));
+  const mentionCompactTime = useTimestamp(() => ({
+    time: mentionTime,
+    live: interactive.ready,
+    format: "compact",
+  }));
+  const mentionDateTime = useTimestamp(() => ({
+    time: mentionTime,
+    live: false,
+    format: "date",
+  }));
+  const mentionTimeLabel = $derived.by(() => {
+    const compactTime = mentionCompactTime.time;
+    if (compactTime === undefined) return "";
+    if (compactTime === "now") return "just now";
+    if (compactTime.endsWith("y")) return mentionDateTime.time ?? "";
+    return `${compactTime} ago`;
+  });
+  const mentionSourceComment = $derived.by(() => {
+    if (event.kind !== "postMentioned") return null;
+    const comment = event.sourceComment;
+    if (!comment) return null;
+
+    return {
+      id: comment.id,
+      repliesToId: comment.repliesToId ?? null,
+      content: comment.content,
+      createdAt: comment.createdAt,
+      authorId: comment.authorId,
+      authorName: userDisplayName(comment.author?.user),
+      authorImage: comment.author?.user?.image ?? null,
+    };
+  });
+  const linksToNextMention = $derived(
+    event.kind === "postMentioned" && nextEvent != null && nextEvent.kind === "postMentioned",
+  );
+  const linksToPreviousMention = $derived(
+    event.kind === "postMentioned" &&
+      previousEvent != null &&
+      previousEvent.kind === "postMentioned",
+  );
 </script>
 
-{#if event.reply}
+{#if event.kind === "postMentioned"}
+  {#if mentionSource !== null}
+    <div class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8" bind:this={blockElement}>
+      <div
+        class="relative flex items-center gap-1.5 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4"
+      >
+        {#if linksToNextMention}
+          <span
+            class="absolute bottom-0 left-[24.5px] top-[calc(50%+10px)] w-px bg-border sm:left-[28.5px]"
+            aria-hidden="true"
+          ></span>
+        {/if}
+
+        {#if linksToPreviousMention}
+          <span
+            class="absolute left-[24.5px] top-0 h-[calc(50%-10px)] w-px bg-border sm:left-[28.5px]"
+            aria-hidden="true"
+          ></span>
+        {/if}
+
+        <p class="flex min-w-0 items-center">
+          {#if event.actorMemberId !== null}
+            <PersonReference
+              memberId={event.actorMemberId}
+              name={mentionActorName}
+              user={event.actorMember?.user ?? null}
+              class="shrink-0"
+            />
+          {:else}
+            <span class="shrink-0">{mentionActorName}</span>
+          {/if}
+          <span class="shrink-0">&nbsp;mentioned this post in&nbsp;</span>
+          <PostReference
+            postId={mentionSource.id}
+            fallbackTitle={mentionSourceTitle}
+            sourceComment={mentionSourceComment}
+            class="min-w-0"
+          />
+        </p>
+        <span
+          class="shrink-0 whitespace-nowrap tabular-nums"
+          title={mentionTime.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}
+        >
+          · {mentionTimeLabel}
+        </span>
+      </div>
+    </div>
+  {:else}
+    <div class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8" bind:this={blockElement}>
+      <div
+        class="flex items-center gap-2 py-2 pl-[17px] pr-3 sm:pl-[21px] sm:pr-4"
+        role="status"
+        aria-label="Loading mention event"
+      >
+        <Skeleton class="size-5 shrink-0 rounded-full" />
+        <Skeleton class="h-3 w-56 max-w-[60%]" />
+      </div>
+    </div>
+  {/if}
+{:else if event.reply}
   <div
     class={cn(
       "mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8",

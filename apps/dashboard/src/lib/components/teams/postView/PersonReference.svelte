@@ -1,0 +1,173 @@
+<script lang="ts">
+  import { personPath } from "@reintersect/effect/schema";
+  import {
+    MentionCardSkeleton,
+    MentionErrorCard,
+    MentionUnavailableCard,
+    PersonMentionCard,
+  } from "@reintersect/tiptap-svelte";
+  import { cn, Drawer, HoverCard, mergeProps, useIsPhone } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
+  import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
+  import { onDestroy } from "svelte";
+  import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
+  import { wrapApollo } from "$lib/utils";
+
+  interface Props {
+    memberId: string;
+    name: string;
+    user: { firstName?: string | null; lastName?: string | null; image?: string | null } | null;
+    class?: string;
+  }
+
+  const { memberId, name, user, class: className }: Props = $props();
+
+  const z = useZero();
+  const isPhone = useIsPhone();
+  const personQuery = useZeroQuery(() => queries.people.person({ memberId }));
+  const person = $derived(personQuery.current);
+  let open = $state(false);
+  let detailsActive = $state(false);
+  let closeTimer: number | undefined;
+  const sharedCirclesQuery = useZeroQuery(
+    () => (detailsActive && person ? queries.people.sharedCircles({ memberId }) : undefined),
+    { ttl: "30s" },
+  );
+  const sharedCircles = $derived(
+    (sharedCirclesQuery.current ?? []).map((team) => ({
+      emoji: team.emoji,
+      name: team.name,
+      slug: team.slug,
+    })),
+  );
+  const isSelf = $derived(memberId === z.context?.memberId);
+  const href = $derived(person ? personPath({ personId: memberId }) : undefined);
+
+  const setOpen = (nextOpen: boolean) => {
+    open = nextOpen;
+    detailsActive = nextOpen;
+  };
+
+  const beginDetails = () => {
+    if (closeTimer !== undefined) window.clearTimeout(closeTimer);
+    closeTimer = undefined;
+    detailsActive = true;
+  };
+
+  const focusDetails = () => {
+    if (closeTimer !== undefined) window.clearTimeout(closeTimer);
+    closeTimer = undefined;
+    setOpen(true);
+  };
+
+  const scheduleDetailsClose = () => {
+    if (closeTimer !== undefined) window.clearTimeout(closeTimer);
+    closeTimer = window.setTimeout(() => {
+      if (!open) detailsActive = false;
+      closeTimer = undefined;
+    }, 120);
+  };
+
+  onDestroy(() => {
+    if (closeTimer !== undefined) window.clearTimeout(closeTimer);
+  });
+</script>
+
+{#if isPhone.current}
+  <Drawer.Root bind:open={() => open, setOpen} fixed repositionInputs={false}>
+    <Drawer.Trigger>
+      {#snippet child(_trigger)}
+        {@render referenceTrigger(_trigger.props, true)}
+      {/snippet}
+    </Drawer.Trigger>
+    <Drawer.Content class="max-h-[85dvh] overflow-hidden">
+      <Drawer.Title class="sr-only">{name} details</Drawer.Title>
+      <div class="min-h-0 overflow-y-auto pb-6 pt-2">{@render details()}</div>
+    </Drawer.Content>
+  </Drawer.Root>
+{:else}
+  <HoverCard.Root bind:open={() => open, setOpen} openDelay={700} closeDelay={120}>
+    <HoverCard.Trigger>
+      {#snippet child(_trigger)}
+        {@render referenceTrigger(_trigger.props, false)}
+      {/snippet}
+    </HoverCard.Trigger>
+
+    <HoverCard.Content
+      class="w-[296px] max-w-[calc(100vw-2rem)] rounded-xl border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-0 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+      align="start"
+      sideOffset={6}
+      role="dialog"
+      aria-label={`${name} details`}
+      onpointerenter={beginDetails}
+      onfocusin={focusDetails}
+      onfocusout={scheduleDetailsClose}
+    >
+      {@render details()}
+    </HoverCard.Content>
+  </HoverCard.Root>
+{/if}
+
+{#snippet referenceTrigger(rawTriggerProps: Record<string, unknown>, mobile: boolean)}
+  {@const {
+    role: _role,
+    "aria-haspopup": _ariaHaspopup,
+    "aria-expanded": _ariaExpanded,
+    ...triggerProps
+  } = rawTriggerProps}
+  {@const mergedTriggerProps = mergeProps(triggerProps, {
+    onpointerenter: mobile ? undefined : beginDetails,
+    onpointerleave: mobile ? undefined : scheduleDetailsClose,
+    onfocus: focusDetails,
+    onblur: scheduleDetailsClose,
+  })}
+  {@const triggerClass = cn(
+    "group/person inline-flex items-center whitespace-nowrap border-0 bg-transparent p-0 text-inherit no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+    className,
+  )}
+  {#if mobile}
+    <button
+      {...mergedTriggerProps}
+      type="button"
+      class={triggerClass}
+      aria-label={`${name} details`}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+    >
+      {@render referenceLabel()}
+    </button>
+  {:else}
+    <a {...mergedTriggerProps} {href} class={triggerClass} aria-label={name}>
+      {@render referenceLabel()}
+    </a>
+  {/if}
+{/snippet}
+
+{#snippet referenceLabel()}
+  <!-- biome-ignore format: the avatar and name must stay adjacent with no whitespace text node between them -->
+  <RowAvatar {memberId} {user} class="mr-1.5 inline-block size-4 align-[-3px]" /><span
+    class="transition-colors duration-150 group-hover/person:text-foreground"
+    >{name}</span
+  >
+{/snippet}
+
+{#snippet details()}
+  {#if personQuery.error}
+    <MentionErrorCard />
+  {:else if person}
+    <PersonMentionCard
+      id={memberId}
+      name={person.user?.name ?? name}
+      role={person.role}
+      subtitle={person.subtitle}
+      imageUrl={wrapApollo(person.user?.image)}
+      {isSelf}
+      {sharedCircles}
+      {href}
+    />
+  {:else if personQuery.notFound}
+    <MentionUnavailableCard label="Person unavailable" />
+  {:else}
+    <MentionCardSkeleton />
+  {/if}
+{/snippet}

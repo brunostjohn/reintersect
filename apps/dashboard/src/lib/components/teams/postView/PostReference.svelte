@@ -1,0 +1,177 @@
+<script lang="ts">
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
+  import { circlePath, conversationPath, personPath, replyPath } from "@reintersect/effect/schema";
+  import {
+    getMentionDisplayLabel,
+    getPostMentionDisplayLabel,
+    MentionCardSkeleton,
+    MentionErrorCard,
+    MentionUnavailableCard,
+    PostMentionCard,
+    ReplyMentionCard,
+  } from "@reintersect/tiptap-svelte";
+  import { cn, Drawer, HoverCard, useIsPhone } from "@reintersect/ui";
+  import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
+  import { usePrefetch, useZeroQuery } from "@reintersect/zero-svelte";
+  import { wrapApollo } from "$lib/utils";
+
+  interface SourceComment {
+    id: string;
+    repliesToId: string | null;
+    content: unknown;
+    createdAt: number;
+    authorId: string;
+    authorName: string;
+    authorImage: string | null;
+  }
+
+  interface Props {
+    postId: string;
+    fallbackTitle: string;
+    sourceComment?: SourceComment | null;
+    class?: string;
+  }
+
+  const { postId, fallbackTitle, sourceComment = null, class: className }: Props = $props();
+
+  const isPhone = useIsPhone();
+  let open = $state(false);
+  const postQuery = useZeroQuery(() => queries.posts.thisPost({ postId }));
+  const post = $derived(postQuery.current);
+  const _conversationPrefetch = usePrefetch(() => ({
+    queries: post
+      ? getInitialConversationEventPageQuery({ postId, teamId: post.teamId })
+      : undefined,
+  }));
+
+  const title = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
+  const circleLabel = $derived(getMentionDisplayLabel(post?.team?.name, ""));
+  const authorName = $derived(userDisplayName(post?.author?.user, "Unknown author"));
+  const href = $derived.by(() => {
+    if (!post?.team?.slug) return undefined;
+    if (sourceComment === null) {
+      return conversationPath({ postId, teamSlug: post.team.slug });
+    }
+    return replyPath({
+      parentReplyId: sourceComment.repliesToId,
+      postId,
+      replyId: sourceComment.id,
+      teamSlug: post.team.slug,
+    });
+  });
+  const circleHref = $derived(
+    post?.team?.slug ? circlePath({ teamSlug: post.team.slug }) : undefined,
+  );
+</script>
+
+{#if isPhone.current}
+  <Drawer.Root bind:open fixed repositionInputs={false}>
+    <Drawer.Trigger>
+      {#snippet child(_trigger)}
+        {@render referenceTrigger(_trigger.props, true)}
+      {/snippet}
+    </Drawer.Trigger>
+    <Drawer.Content class="max-h-[85dvh] overflow-hidden">
+      <Drawer.Title class="sr-only">{title} details</Drawer.Title>
+      <div class="min-h-0 overflow-y-auto pb-6 pt-2">{@render details()}</div>
+    </Drawer.Content>
+  </Drawer.Root>
+{:else}
+  <HoverCard.Root openDelay={700} closeDelay={120}>
+    <HoverCard.Trigger>
+      {#snippet child(_trigger)}
+        {@render referenceTrigger(_trigger.props, false)}
+      {/snippet}
+    </HoverCard.Trigger>
+
+    <HoverCard.Content
+      class="w-[440px] max-w-[calc(100vw-2rem)] rounded-xl border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-0 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+      align="start"
+      sideOffset={6}
+      role="dialog"
+      aria-label={`${title} details`}
+    >
+      {@render details()}
+    </HoverCard.Content>
+  </HoverCard.Root>
+{/if}
+
+{#snippet referenceTrigger(rawTriggerProps: Record<string, unknown>, mobile: boolean)}
+  {@const {
+    role: _role,
+    "aria-haspopup": _ariaHaspopup,
+    "aria-expanded": _ariaExpanded,
+    ...triggerProps
+  } = rawTriggerProps}
+  {@const triggerClass = cn(
+    "inline-flex min-w-0 max-w-full items-center whitespace-nowrap border-0 bg-transparent p-0 text-inherit no-underline transition-colors duration-150 hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+    className,
+  )}
+  {#if mobile}
+    <button
+      {...triggerProps}
+      type="button"
+      class={triggerClass}
+      aria-label={circleLabel ? `${circleLabel}, ${title}` : title}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+    >
+      {@render referenceLabel()}
+    </button>
+  {:else}
+    <a
+      {...triggerProps}
+      {href}
+      draggable="false"
+      class={triggerClass}
+      aria-label={circleLabel ? `${circleLabel}, ${title}` : title}
+    >
+      {@render referenceLabel()}
+    </a>
+  {/if}
+{/snippet}
+
+{#snippet referenceLabel()}
+  <span class="mr-[3px] inline-block w-[1.2em] shrink-0 select-none text-center"
+    >{post?.team?.emoji ?? "#"}</span
+  ><span class="min-w-0 truncate">{title}</span>
+{/snippet}
+
+{#snippet details()}
+  {#if postQuery.error}
+    <MentionErrorCard />
+  {:else if sourceComment !== null && post?.team?.slug}
+    <ReplyMentionCard
+      circleName={circleLabel}
+      circleEmoji={post.team.emoji}
+      createdAt={sourceComment.createdAt}
+      parentTitle={title}
+      content={sourceComment.content}
+      authorId={sourceComment.authorId}
+      authorName={sourceComment.authorName}
+      authorImageUrl={wrapApollo(sourceComment.authorImage)}
+      {href}
+      {circleHref}
+      authorHref={personPath({ personId: sourceComment.authorId })}
+    />
+  {:else if post?.team?.slug}
+    <PostMentionCard
+      authorId={post.author?.id}
+      {authorName}
+      authorImageUrl={wrapApollo(post.author?.user?.image)}
+      circleName={circleLabel}
+      circleEmoji={post.team.emoji}
+      createdAt={post.createdAt}
+      postTitle={title}
+      content={post.content}
+      replyCount={post.commentCount}
+      {href}
+      {circleHref}
+      authorHref={post.author?.id ? personPath({ personId: post.author.id }) : undefined}
+    />
+  {:else if postQuery.notFound}
+    <MentionUnavailableCard label="Post unavailable" />
+  {:else}
+    <MentionCardSkeleton />
+  {/if}
+{/snippet}

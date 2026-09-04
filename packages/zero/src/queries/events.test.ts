@@ -1,10 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   ALL_HANDS_DISCUSSION_POST_ID,
+  ALL_HANDS_LAUNCH_RETRO_POST_ID,
+  ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  FABIA_ONLY_MENTION_VISUAL_POST_ID,
   FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
@@ -288,6 +291,75 @@ describe("events.conversationEvents", () => {
         );
 
         expect(denied).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "returns mention events only when the viewer can access the source post",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const visibleId = deterministicUlid(Date.UTC(2030, 0, 4), "mention-visible");
+        const hiddenId = deterministicUlid(Date.UTC(2030, 0, 5), "mention-hidden");
+
+        yield* db.teamMessageBoardPostEvent.createMany({
+          data: [
+            {
+              id: visibleId,
+              kind: "postMentioned",
+              rootPostId: ALL_HANDS_DISCUSSION_POST_ID,
+              sortPath: visibleId,
+              sourcePostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              sourceCommentId: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+              actorMemberId: FABIA_MEMBER_ID,
+            },
+            {
+              id: hiddenId,
+              kind: "postMentioned",
+              rootPostId: ALL_HANDS_DISCUSSION_POST_ID,
+              sortPath: hiddenId,
+              sourcePostId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+              actorMemberId: FABIA_MEMBER_ID,
+            },
+          ],
+        });
+
+        const brunoEvents = yield* queryConversation(brunoCtx, 500);
+        const brunoVisible = brunoEvents.find(({ id }) => id === visibleId);
+        const brunoReplies = brunoEvents.filter(({ kind }) => kind === "reply");
+
+        expect(brunoVisible?.sourcePost?.id).toBe(ALL_HANDS_LAUNCH_RETRO_POST_ID);
+        expect(brunoVisible?.sourcePost?.team?.id).toBe(ALL_HANDS_TEAM_ID);
+        expect(brunoVisible?.sourceComment?.id).toBe(ALL_HANDS_MENTION_VISUAL_COMMENT_ID);
+        expect(brunoVisible?.sourceComment?.author?.user?.id).toBeDefined();
+        expect(brunoVisible?.actorMember?.id).toBe(FABIA_MEMBER_ID);
+        expect(brunoEvents.find(({ id }) => id === hiddenId)).toBeUndefined();
+        expect(brunoReplies.length).toBeGreaterThan(0);
+
+        const fabiaCtx = {
+          memberId: FABIA_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: FABIA_USER_ID,
+        };
+        const fabiaEvents = yield* queryConversation(fabiaCtx, 500);
+
+        expect(fabiaEvents.find(({ id }) => id === hiddenId)?.sourcePost?.id).toBe(
+          FABIA_ONLY_MENTION_VISUAL_POST_ID,
+        );
+
+        const deniedById = yield* runZQL(
+          eventQueries.conversationEventById.fn({
+            args: {
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+              id: hiddenId,
+            },
+            ctx: brunoCtx,
+          }),
+        );
+
+        expect(deniedById).toBeUndefined();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

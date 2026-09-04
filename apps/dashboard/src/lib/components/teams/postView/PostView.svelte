@@ -306,8 +306,8 @@
   overscan={replyOverscan}
   class="mx-auto max-w-screen-xl"
 >
-  {#snippet children(event, _index, _previousEvent, nextEvent)}
-    <ConversationEventRow {event} {nextEvent} {teamSlug} />
+  {#snippet children(event, _index, previousEvent, nextEvent)}
+    <ConversationEventRow {event} {previousEvent} {nextEvent} {teamSlug} />
   {/snippet}
   {#snippet permalinkNotFound()}
     <p class="p-8 text-center text-muted-foreground">The linked reply is no longer available.</p>

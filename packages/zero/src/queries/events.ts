@@ -1,3 +1,4 @@
+import type { LiveSchema, Query } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
@@ -5,11 +6,13 @@ import {
   commentReactions,
   executeConversationsChip,
   hasAccessToTeam,
+  inAccessibleTeamBySession,
   myCommentSub,
   myPostSub,
   paginate,
   paginateOptional,
   postReactions,
+  type SessionCtx,
   topCommenters,
   WithPagination,
 } from "#helpers/index";
@@ -20,18 +23,33 @@ export type CircleFeedSort = typeof CircleFeedSort.Type;
 const circleFeedOrderBy = (sort: CircleFeedSort) =>
   sort === "activity" ? "activitySortPath" : "sortPath";
 
+const withVisibleEventKinds =
+  (ctx: SessionCtx) =>
+  <T extends Query<"teamMessageBoardPostEvent", LiveSchema>>(query: T) =>
+    query.where(({ or, and, cmp, exists }) =>
+      or(
+        cmp("kind", "=", "reply"),
+        and(
+          cmp("kind", "=", "postMentioned"),
+          exists("sourcePost", (sourcePost) => inAccessibleTeamBySession(ctx)(sourcePost)),
+        ),
+      ),
+    );
+
 export const eventQueries = {
   conversationEventCursors: defineQuery(
     Schema.Struct({ postId: Schema.String, teamId: Schema.String }).pipe(WithPagination()),
     ({ args: { limit, start, dir, postId, teamId }, ctx }) =>
       paginate(
-        builder.teamMessageBoardPostEvent.whereExists(
-          "rootPost",
-          (q) =>
-            q
-              .where("id", "=", postId)
-              .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-          { scalar: true },
+        withVisibleEventKinds(ctx)(
+          builder.teamMessageBoardPostEvent.whereExists(
+            "rootPost",
+            (q) =>
+              q
+                .where("id", "=", postId)
+                .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+            { scalar: true },
+          ),
         ),
         { limit, dir, start, orderBy: "sortPath" },
       ),
@@ -52,21 +70,25 @@ export const eventQueries = {
     Schema.Struct({ postId: Schema.String, teamId: Schema.String }).pipe(WithPagination()),
     ({ args: { limit, start, dir, postId, teamId }, ctx }) =>
       paginate(
-        builder.teamMessageBoardPostEvent
-          .whereExists(
+        withVisibleEventKinds(ctx)(
+          builder.teamMessageBoardPostEvent.whereExists(
             "rootPost",
             (q) =>
               q
                 .where("id", "=", postId)
                 .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
             { scalar: true },
-          )
+          ),
+        )
           .related("reply", (q) =>
             q
               .related("author", (q) => q.related("user"))
               .related("reactions", commentReactions)
               .related("subscribers", myCommentSub(ctx)),
-          ),
+          )
+          .related("sourcePost", (q) => q.related("team"))
+          .related("sourceComment", (q) => q.related("author", (aq) => aq.related("user")))
+          .related("actorMember", (q) => q.related("user")),
         { limit, dir, start, orderBy: "sortPath" },
       ),
   ),
@@ -160,22 +182,27 @@ export const eventQueries = {
   conversationEventById: defineQuery(
     Schema.Struct({ postId: Schema.String, teamId: Schema.String, id: Schema.String }),
     ({ args: { postId, teamId, id }, ctx }) =>
-      builder.teamMessageBoardPostEvent
-        .where("id", "=", id)
-        .whereExists(
-          "rootPost",
-          (q) =>
-            q
-              .where("id", "=", postId)
-              .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-          { scalar: true },
-        )
+      withVisibleEventKinds(ctx)(
+        builder.teamMessageBoardPostEvent
+          .where("id", "=", id)
+          .whereExists(
+            "rootPost",
+            (q) =>
+              q
+                .where("id", "=", postId)
+                .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+            { scalar: true },
+          ),
+      )
         .related("reply", (q) =>
           q
             .related("author", (q) => q.related("user"))
             .related("reactions", commentReactions)
             .related("subscribers", myCommentSub(ctx)),
         )
+        .related("sourcePost", (q) => q.related("team"))
+        .related("sourceComment", (q) => q.related("author", (aq) => aq.related("user")))
+        .related("actorMember", (q) => q.related("user"))
         .one(),
   ),
   conversationEventByReplyId: defineQuery(
@@ -197,6 +224,9 @@ export const eventQueries = {
             .related("reactions", commentReactions)
             .related("subscribers", myCommentSub(ctx)),
         )
+        .related("sourcePost", (q) => q.related("team"))
+        .related("sourceComment", (q) => q.related("author", (aq) => aq.related("user")))
+        .related("actorMember", (q) => q.related("user"))
         .one(),
   ),
 };
