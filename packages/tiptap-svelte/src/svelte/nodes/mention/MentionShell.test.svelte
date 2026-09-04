@@ -9,6 +9,7 @@
     accessibleLabel?: string;
     contextLabel?: string | null;
     href?: string;
+    onDetailsActiveChange?: (active: boolean) => void;
     chip: Snippet;
     details: Snippet;
   }
@@ -21,6 +22,7 @@
     accessibleLabel = label,
     contextLabel,
     href,
+    onDetailsActiveChange,
     chip,
     details,
   }: Props = $props();
@@ -35,6 +37,10 @@
   data-mention-type={serializedType}
   data-mention-context={contextLabel ?? undefined}
   aria-label={`${typeLabel} mention: ${accessibleLabel}`}
+  onpointerenter={() => onDetailsActiveChange?.(true)}
+  onpointerleave={() => onDetailsActiveChange?.(false)}
+  onfocus={() => onDetailsActiveChange?.(true)}
+  onblur={() => onDetailsActiveChange?.(false)}
 >
   {@render chip()}
 </a>

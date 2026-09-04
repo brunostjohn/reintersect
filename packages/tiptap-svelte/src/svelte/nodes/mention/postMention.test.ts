@@ -1,21 +1,30 @@
 // @vitest-environment jsdom
 
+import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PostMention from "./PostMention.svelte";
 
-const { post, postTitle } = vi.hoisted(() => {
+const { post, postTitle, readQuery, prefetch } = vi.hoisted(() => {
   const titleText =
     "A deliberately long post title that demonstrates how interactive post mentions stay compact without discarding their complete title";
 
   return {
+    readQuery:
+      vi.fn<
+        (getQuery: () => unknown) => {
+          current: unknown;
+          error: undefined;
+          notFound: boolean;
+        }
+      >(),
+    prefetch: vi.fn((_getOptions: () => { queries?: unknown; ttl?: string }) => ({})),
     postTitle: titleText,
     post: {
       author: null,
       commentCount: 0,
       content: null,
       createdAt: null,
-      reactions: [],
       team: {
         emoji: "🧭",
         name: "Product Circle",
@@ -37,8 +46,8 @@ vi.mock("#svelte/editor/extensions.ts", async () => {
 });
 
 vi.mock("@reintersect/zero-svelte", () => ({
-  usePrefetch: vi.fn(() => ({})),
-  useZeroQuery: vi.fn(() => ({ current: post, error: undefined, notFound: false })),
+  usePrefetch: prefetch,
+  useZeroQuery: readQuery,
 }));
 vi.mock("@reintersect/ui", () => ({
   cn: (...values: unknown[]) => values.filter(Boolean).join(" "),
@@ -57,12 +66,57 @@ vi.mock("./searchContext", () => ({
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 
+beforeEach(() => {
+  readQuery.mockReset();
+  prefetch.mockClear();
+  readQuery.mockReturnValue({ current: post, error: undefined, notFound: false });
+});
+
 afterEach(async () => {
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
   document.body.replaceChildren();
 });
 
 describe("PostMention", () => {
+  it.each(["pointerenter", "focus"])(
+    "warms full destination queries only on %s and releases on exit",
+    (event) => {
+      const component = mount(PostMention, {
+        target: document.body,
+        props: { id: "post-1", label: "Post", serializedType: "post" },
+      });
+      mounted.push(component);
+      flushSync();
+
+      expect(readQuery.mock.calls[0]?.[0]()).toEqual(queries.posts.reference({ postId: "post-1" }));
+      expect(readQuery).toHaveBeenCalledTimes(1);
+      expect(prefetch.mock.calls.map(([options]) => options())).toEqual([
+        { queries: undefined, ttl: "2m" },
+        { queries: undefined, ttl: "2m" },
+      ]);
+
+      const chip = document.querySelector<HTMLElement>(".mention-chip");
+      chip?.dispatchEvent(new Event(event));
+      flushSync();
+      const warmed = [
+        { queries: queries.posts.thisPost({ postId: "post-1" }), ttl: "2m" },
+        {
+          queries: getInitialConversationEventPageQuery({ postId: "post-1", teamId: "team-1" }),
+          ttl: "2m",
+        },
+      ];
+      expect(prefetch.mock.calls.map(([options]) => options())).toEqual(warmed);
+
+      chip?.dispatchEvent(new Event(event === "focus" ? "blur" : "pointerleave"));
+      flushSync();
+      expect(prefetch.mock.calls.every(([options]) => options().queries === undefined)).toBe(true);
+
+      chip?.dispatchEvent(new Event(event));
+      flushSync();
+      expect(prefetch.mock.calls.map(([options]) => options())).toEqual(warmed);
+    },
+  );
+
   it("renders the live title compactly while preserving hover and accessibility context", () => {
     const component = mount(PostMention, {
       target: document.body,

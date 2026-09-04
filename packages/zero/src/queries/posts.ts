@@ -27,6 +27,14 @@ export const postQueries = {
         .where("id", "IN", postIds)
         .related("team"),
   ),
+  reference: defineQuery(Schema.Struct({ postId: Schema.String }), ({ args: { postId }, ctx }) =>
+    builder.teamMessageBoardPost
+      .where("id", "=", postId)
+      .whereExists("team", hasAccess(ctx))
+      .related("author", (q) => q.related("user").one())
+      .related("team")
+      .one(),
+  ),
   thisPost: defineQuery(
     Schema.Struct({
       postId: Schema.String,

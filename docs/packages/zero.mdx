@@ -96,6 +96,22 @@ post's circle. The source-post existence check uses `flip: false` to avoid enume
 posts before checking the requested events. It is not scalar because sources are not pinned to
 one literal post. See [join-direction guidance](/architecture/zero#choosing-a-join-direction).
 
+### Post references
+
+`posts.reference({ postId })` returns the authorized post with only its author/user and circle
+relationships. The circle is embedded so the mention can resolve its label and navigation slug
+without a dependent query. This is a lean relationship graph, not a column projection: the post
+row still includes its title and content. Circle access remains enforced in the query.
+
+Post mentions preload `posts.thisPost` and the canonical initial conversation event page on
+hover/focus intent, retaining the handles while the detail card or drawer stays open. Intent ending
+releases the handles; a two-minute Zero TTL keeps the destination warm for a subsequent visit.
+Do not restore eager reply, reaction, subscriber, or decision relationships to the reference query.
+
+Splitting a small relation into a shared query is a tradeoff, not an automatic optimization. Compare
+query-processing work against extra subscriptions and cold-loading dependencies. Zero already
+deduplicates synced rows across overlapping results; a split does not inherently reduce wire data.
+
 ### Decision citations
 
 `citations.citedSource` accepts a provenance `kind` and `ref`, then returns the accessible owning
@@ -122,7 +138,7 @@ the owner's profile and the last assistant message. Both ids are literal-pinned 
 `whereExists` gates stay scalar; the share `exists` branches inside `accessibleAgentConversation`
 remain non-scalar. `executeConversationsChip` is the lighter `memberAgentConversations` leg on
 `posts.thisPost` and the circle feed queries, capped at `EXECUTE_CONVERSATIONS_CHIP_LIMIT` for the
-count chip; the origin chip in the conversation view resolves `initiatedFromPostId` through `posts.thisPost` via the mention chip. `mutators.ai.executePost` is the single-transaction start described in
+count chip; the origin chip in the conversation view resolves `initiatedFromPostId` through `posts.reference` via the mention chip. `mutators.ai.executePost` is the single-transaction start described in
 `/architecture/ai`; its optional `focusReplyId` records the reply a run was started from and is
 validated against the post inside the mutator.
 

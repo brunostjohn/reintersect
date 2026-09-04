@@ -29,12 +29,19 @@
   const { id, label, serializedType, emoji, contextLabel, class: className }: Props = $props();
 
   const { imageResolver } = useMentionAdapter();
-  const postQuery = useZeroQuery(() => queries.posts.thisPost({ postId: id }));
+  const postQuery = useZeroQuery(() => queries.posts.reference({ postId: id }));
   const post = $derived(postQuery.current);
+  let detailsActive = $state(false);
+  const _postPrefetch = usePrefetch(() => ({
+    queries: detailsActive && post ? queries.posts.thisPost({ postId: id }) : undefined,
+    ttl: "2m",
+  }));
   const _conversationPrefetch = usePrefetch(() => ({
-    queries: post
-      ? getInitialConversationEventPageQuery({ postId: id, teamId: post.teamId })
-      : undefined,
+    queries:
+      detailsActive && post
+        ? getInitialConversationEventPageQuery({ postId: id, teamId: post.teamId })
+        : undefined,
+    ttl: "2m",
   }));
   const circleEmoji = $derived(post?.team?.emoji ?? emoji ?? "#");
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
@@ -78,6 +85,7 @@
   detailsClass="w-[440px]"
   {href}
   onActivate={activate}
+  onDetailsActiveChange={(active) => (detailsActive = active)}
 >
   {#snippet chip()}
     <PostMentionChip emoji={circleEmoji} title={displayLabel} {accessibleLabel} />
