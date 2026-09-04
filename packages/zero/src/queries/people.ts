@@ -61,14 +61,26 @@ export const personQueries = {
     ({ args: { personId, dir, start, limit }, ctx }) =>
       paginate(
         builder.memberChatMessage
-          .where(({ or, and, cmp }) =>
+          .where(({ or, and, exists }) =>
             or(
-              and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", personId)),
-              and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", ctx.memberId)),
+              and(
+                exists("fromMember", (q) => isActive(q.where("id", "=", ctx.memberId)), {
+                  scalar: true,
+                }),
+                exists("toMember", (q) => isActive(q.where("id", "=", personId)), {
+                  scalar: true,
+                }),
+              ),
+              and(
+                exists("fromMember", (q) => isActive(q.where("id", "=", personId)), {
+                  scalar: true,
+                }),
+                exists("toMember", (q) => isActive(q.where("id", "=", ctx.memberId)), {
+                  scalar: true,
+                }),
+              ),
             ),
           )
-          .whereExists("fromMember", isActive)
-          .whereExists("toMember", isActive)
           .related("fromMember", (q) => q.related("user"))
           .related("toMember", (q) => q.related("user"))
           .related("reactions", (q) =>

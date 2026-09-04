@@ -66,6 +66,20 @@ the outer post-to-circle relationship and the unique circle-membership relations
 schema, but marking either boundary `{ scalar: true }` makes the pinned query runner omit accessible
 posts. Reconsider the hint only with a Zero upgrade and the access-sensitive query tests passing.
 
+### Direct-message pages
+
+`people.messagesPaginated` pins both participants by `Member.id` inside scalar `exists` branches,
+retaining the active-membership/profile checks before pagination. This resolves eligibility at
+query time rather than repeating it through each message. Keep the nested user check non-scalar
+unless a literal user ID is also available. Both sender and recipient user relations remain part
+of the result contract, together with reactions and their authors.
+
+This performance change preserves current behavior: a deactivated or incomplete-profile
+participant still hides the conversation. The desired historical-visibility policy is separate
+follow-up work, not implemented by these scalar checks. See the
+[production benchmark and scalar proof](/architecture/zero#direct-message-page-benchmark-september-4-2026)
+and [member lifecycle policy](/architecture/zero#member-lifecycle-semantics).
+
 ### Decision citations
 
 `citations.citedSource` accepts a provenance `kind` and `ref`, then returns the accessible owning

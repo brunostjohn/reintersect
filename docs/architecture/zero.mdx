@@ -239,6 +239,14 @@ reads too much. `hydrateTotal` includes transport and scheduling delay, so compa
 `hydrateServer` and the analysis `elapsed` value before attributing a slow result to the query plan.
 See the [Zero inspector guide](https://zero.rocicorp.dev/docs/debug/inspector) for field semantics.
 
+For an already authenticated app in Aside, its [developer REPL](https://docs.aside.com/help/developers)
+can call the same inspector without exporting session cookies. In the September 4 installed runtime,
+`aside repl 'console.log(await listBrowserTabs())'` listed open tabs. Attach the intended app with
+`await attachBrowserTab(targetId)`, using the raw `targetId`, not the `tab:`-prefixed display ID,
+then execute inspector calls with `tab.evaluate(...)`. Enter the admin password in the browser's
+inspector dialog. If that interactive step outlasts the REPL timeout, rerun the read-only call after
+authentication. Print counters only; compare returned rows in memory without logging message content.
+
 For repeatable terminal analysis, the installed Zero package exposes `runAnalyzeCLI` from
 `@rocicorp/zero/analyze`. It supports registered query names and server-shaped ASTs and returns
 the same replica-analysis counters as the browser inspector. Inject `ZERO_ADMIN_PASSWORD` with
@@ -351,6 +359,50 @@ Recheck after deployment with the registered query's `analyze()` method, and rev
 unread sets become dense or the Zero planner changes. Existing query tests exercise a nonempty
 unread result, disabled circle membership, and a malformed subscription pointing to an inaccessible
 post. The benchmark harness did not mark anything read or otherwise mutate production records.
+
+#### Direct-message page benchmark, September 4, 2026
+
+`people.messagesPaginated` resolves its two fixed participants through literal-pinned scalar
+`exists` predicates in both sender/recipient branches. Each predicate retains `isActive`, including
+the existing profile-onboarding check. The resolved member IDs become message foreign-key filters;
+eligibility no longer requires a member/profile join for every message. Both participant user
+relations and reaction data remain in the result. This changes query execution, not lifecycle policy.
+
+Scalar proof: `MemberChatMessage.fromMemberId` and `toMemberId` each reference `Member.id`, a primary
+key. Each scalar callback additionally pins that destination ID to either the injected
+`ctx.memberId` or the requested `personId`, so it resolves independently of the outer message.
+The nested `member.user` existence check remains non-scalar: its profile predicates alone do not
+pin a literal user ID. Do not mark the original unpinned `isActive` joins scalar.
+
+At `2026-09-04T20:54:18.667Z`, Aside's REPL ran four alternating current/candidate analyses against
+the logged-in production app on zero-cache `1.10.0-canary.14`. The workload was a backward page
+with `limit: 100` and no cursor. Every run returned 100 messages and 105 synced rows. Full row sets,
+including users and reactions, matched the deployed named query; contents were compared in browser
+memory and not logged. The unmodified AST reproduced the named query's 1,111 reads and 1,483 scans.
+
+| Metric | Current | Scalar participant checks |
+| --- | ---: | ---: |
+| Reads, both runs | 1,111 | 511 (-54.0%) |
+| SQLite scans, both runs | 1,483 | 883 (-40.5%) |
+| Message reads, both runs | 100 | 100 |
+| Member reads, both runs | 405 | 205 |
+| User reads, both runs | 605 | 205 |
+| Reaction reads, both runs | 1 | 1 |
+| Analysis elapsed, run 1 | 54.175 ms | 50.313 ms |
+| Analysis elapsed, run 2 | 55.216 ms | 29.147 ms |
+
+The repeatable improvement is 600 fewer reads per page. Timing varies and includes requested
+synced rows; these are server-replica analysis timings, not browser navigation or backend fetch
+latency. Remaining member/user reads largely come from the preserved result relations. No schema,
+production data, or deployed code changed during the experiment. Recheck the registered query after
+deployment and when Zero changes. Local query tests cover full-result equivalence, both pagination
+directions, other participants/workspaces, missing participants, deactivation, and incomplete profiles.
+
+This optimization intentionally leaves `messagesWithPerson`, `messageCursorsPaginated`,
+`oneSingularMessage`, and historical visibility policy unchanged. Benchmark those separately before
+expanding the rewrite. The eligibility checks remain in the server-evaluated query; no browser
+validation is trusted to authorize messages. No new analytics event is needed because the result
+contract and product outcome are unchanged.
 
 ### Member lifecycle semantics
 
