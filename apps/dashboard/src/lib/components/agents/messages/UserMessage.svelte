@@ -164,9 +164,7 @@
       {/if}
     {/if}
 
-    {#if pendingSend?.status === "sending"}
-      <span role="status" class="text-muted-foreground text-xs">Sending…</span>
-    {:else if pendingSend?.status === "failed"}
+    {#if pendingSend?.status === "failed"}
       <div role="status" class="flex items-center gap-2 text-xs">
         <span class="text-destructive">
           Couldn't send this message. Your text and attachments are kept here.
