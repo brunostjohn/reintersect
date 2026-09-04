@@ -86,9 +86,9 @@
       {/if}
     </div>
     <Button
-      size="sm"
+      size="icon"
       variant="secondary"
-      class="shrink-0 rounded-lg"
+      class="ml-1 size-9 shrink-0 rounded-full"
       aria-label={`Download ${view?.fileName ?? label}`}
       onclick={() => void download()}
       disabled={downloadMutation.isPending}
@@ -98,7 +98,6 @@
       {:else}
         <DownloadIcon class="size-4" />
       {/if}
-      Download
     </Button>
   </div>
 {/if}
